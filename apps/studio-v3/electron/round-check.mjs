@@ -74,9 +74,8 @@ export const roundFindingsOf = ({ state }) => {
     for (const round of state.layoutRounds ?? []) {
       const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
       const tag = layoutRoundTagOf(round.number);
-      if (round.files < 2 || round.files > 3) {
-        roundFindings.push({ rule: 'round-size', tag, dir, text: 'braucht zwei oder drei Varianten-Dateien' });
-      } else if (
+      if (
+        round.files > 1 &&
         round.files === round.variants.length &&
         round.variants.filter((variant) => variant.recommended).length !== 1
       ) {
@@ -113,20 +112,18 @@ export const roundFindingsOf = ({ state }) => {
     const name = `${round.section}-round-${round.number}`;
     const dir = `${(round.component ? componentRoundsOf(round.section) : pageFilesOf(pageId)).dir}/${name}`;
     const tag = sectionRoundTagOf(round);
-    const most = round.direct ? 1 : round.replace ? 4 : 3;
-    if (round.files > most) {
+    if (round.direct && round.files > 1) {
       roundFindings.push({
         rule: 'round-size',
         tag,
         dir,
-        direct: round.direct,
-        text: round.direct
-          ? 'braucht genau eine Alternativen-Datei: "direct": true lässt keine Wahl'
-          : `braucht ${round.replace ? 'eine bis vier' : 'eine bis drei'} Alternativen-Dateien`,
+        direct: true,
+        text: 'braucht genau eine Alternativen-Datei: "direct": true lässt keine Wahl',
       });
     } else if (
       !round.direct &&
       !round.after &&
+      round.files > 1 &&
       round.files === round.alternatives.filter((alternative) => !alternative.unreadable).length &&
       round.alternatives.filter((alternative) => alternative.recommended).length !== 1
     ) {

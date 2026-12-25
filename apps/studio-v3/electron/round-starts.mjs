@@ -133,22 +133,10 @@ const productPathOf = (root, path) => {
   return rest.length ? { productId, path: rest.join('/') } : null;
 };
 
-/** How many variants a round will have once the agent named them all before it drew the first; null while that is open. */
-const plannedOf = (entry, { isDrawn, ids }) =>
-  entry?.planned ?? (isDrawn && !entry?.drawn && ids.length > 1 ? ids.length : null);
+const FIRST_ROUND_COUNT = 3;
 
-const ROUND_COUNT = 3;
-const FURTHER_LAYOUT_COUNT = 2;
-
-/** How many results the rule of a page or section round leads to: a new round of the whole start page has two variants, every other round usually three. */
-const countOf = ({ kind, number, pageId }) =>
-  kind === 'layout' && number > 1 && (pageId ?? START_PAGE_ID) === START_PAGE_ID ? FURTHER_LAYOUT_COUNT : ROUND_COUNT;
-
-const labelsOf = (label, { from = 0, to }) =>
-  Array.from({ length: Math.max(0, to - from) }, (_, index) => ({
-    id: `plant-${from + index + 1}`,
-    name: `${label} ${from + index + 1}`,
-  }));
+const labelsOf = (label, count) =>
+  Array.from({ length: count }, (_, index) => ({ id: `plant-${index + 1}`, name: `${label} ${index + 1}` }));
 
 const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
@@ -316,7 +304,6 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       );
       const standing = written.productId === session.productId ? [...(session.standing ?? [])] : [];
       const variantPath = variantPathOf(written.path);
-      const isStandingRound = standing.some((path) => dirname(path) === dirname(variantPath));
       const isDrawn = !event.path.endsWith('.json');
       const answersPins =
         written.productId === session.productId &&
@@ -326,7 +313,6 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         ...(entry ?? { key: session.key, held: false }),
         dir: join(session.root, written.productId, dirname(variantPath)),
         drawn: !!entry?.drawn || isDrawn,
-        planned: !isStandingRound && (entry || event.name === 'Write') ? plannedOf(entry, { isDrawn, ids }) : 0,
         rewritten: [...(entry?.rewritten ?? []), ...(standing.includes(variantPath) ? [round.variantId] : [])],
         kind: round.kind,
         number: round.number,
@@ -405,15 +391,15 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     keep(productId, kept);
   };
 
-  /** The placeholders of a round with one file set per variant: each started variant that is not among `landed`, then as many unnamed ones as the round still lacks. */
+  /** The placeholders of a round with one file set per variant: each started variant that is not among `landed`. Before the agent names one, the first start page round shows its usual number and every other round one. */
   const missingOf = (entry, { landed, label, drawing }) => {
+    if (!entry.ids.length && !landed.length) {
+      return labelsOf(label, entry.held ? FIRST_ROUND_COUNT : 1).map((option) => placeholderOf({ ...option, drawing }));
+    }
     const missing = entry.ids.filter((id) => !landed.some((variant) => variant.id === id));
-    const known = landed.length + missing.length;
     const nameOf = (id) => textOf(storedOf(entry.dir, id)?.name) ?? `${label} ${entry.ids.indexOf(id) + 1}`;
-    const started = missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
-    const rest = labelsOf(label, { from: known, to: entry.planned ?? countOf(entry) });
 
-    return { started, rest: rest.map((option) => placeholderOf({ ...option, drawing })) };
+    return missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
   };
 
   /** The further pages of `productId` whose first round has started: Studio lists each until its files land or the turn ends. */
@@ -445,11 +431,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         const landed = rounds.find(({ number }) => number === entry.number) ?? null;
         if (state.page && !(landed && entry.rewritten?.length)) continue;
         const variants = withRewritten(entry, landed?.variants ?? []);
-        const { started, rest } = missingOf(entry, { landed: variants, label: 'Variante', drawing });
-        if (landed && !started.length && !rest.length && !entry.rewritten?.length) continue;
+        const started = missingOf(entry, { landed: variants, label: 'Variante', drawing });
+        if (landed && !started.length && !entry.rewritten?.length) continue;
         const round = {
           ...(landed ?? { number: entry.number, files: 0, note: '', replies: [], ...pageNameIn(state) }),
-          variants: [...[...variants, ...started].sort(byFileOrder), ...rest],
+          variants: [...variants, ...started].sort(byFileOrder),
         };
         shown = {
           ...shown,
@@ -481,11 +467,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           drawing,
         });
         const isOpen = kind === 'open' && !alternatives.length;
-        const started = isOpen
-          ? missing.started.slice(0, 1).map((option) => ({ ...option, name: '' }))
-          : missing.started;
-        const rest = isOpen ? [] : missing.rest;
-        if (landed && !started.length && !rest.length && !entry.rewritten?.length) continue;
+        const started = isOpen ? missing.slice(0, 1).map((option) => ({ ...option, name: '' })) : missing;
+        if (landed && !started.length && !entry.rewritten?.length) continue;
         const sectionless = (option) => ({ ...option, section: null });
         const round = {
           ...(landed ?? {
@@ -498,7 +481,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             note: '',
             replies: [],
           }),
-          alternatives: [...[...alternatives, ...started.map(sectionless)].sort(byFileOrder), ...rest.map(sectionless)],
+          alternatives: [...alternatives, ...started.map(sectionless)].sort(byFileOrder),
           ...(isOpen ? { open: true } : {}),
         };
         shown = {
@@ -525,7 +508,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         number: entry.number,
         note: '',
         replies: [],
-        [optionsKey]: labelsOf(label, { to: Math.max(count, entry.ids.length) }).map((option) => ({
+        [optionsKey]: labelsOf(label, Math.max(count, entry.ids.length)).map((option) => ({
           ...placeholderOf({ ...option, drawing }),
           colors: null,
           ...(entry.kind === 'icons' ? { svgKey: BLANK_ICONS } : {}),

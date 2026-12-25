@@ -125,7 +125,7 @@ const replaceRound = (names) => ({
   replace: true,
   alternatives: names.map((name, index) => alternativeNamed(`r${index}`, name, index === 0)),
 });
-test('a replace round holds one to four alternatives, each with its own name', async () => {
+test('a replace round holds any number of alternatives, each with its own name', async () => {
   const { page } = await startStateOf(await splitProductWithPage('sizes'));
   const of = (data, number = 2) =>
     sectionRoundOf(splitRoundFilesOf(data), {
@@ -146,9 +146,7 @@ test('a replace round holds one to four alternatives, each with its own name', a
   assert.equal(of(round, 1).round.replace, false);
   assert.deepEqual(sizeFindingsOf(replaceRound(names)), []);
   assert.deepEqual(sizeFindingsOf(replaceRound(['Stimmen'])), []);
-  assert.deepEqual(sizeFindingsOf(replaceRound(['A', 'B', 'C', 'D', 'E'])), [
-    'pages/start/header-round-2/ braucht eine bis vier Alternativen-Dateien',
-  ]);
+  assert.deepEqual(sizeFindingsOf(replaceRound(['A', 'B', 'C', 'D', 'E'])), []);
 });
 
 test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {

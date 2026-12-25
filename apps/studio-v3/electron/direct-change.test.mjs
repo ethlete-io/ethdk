@@ -144,12 +144,12 @@ test('an empty file is no alternative to pick', async (t) => {
   assert.equal(state.sectionRounds[0].alternatives[0].unreadable, true);
 });
 
-test('a round to pick from may hold one to three alternatives, a direct one exactly one', async (t) => {
+test('a round to pick from may hold any number of alternatives, a direct one exactly one', async (t) => {
   const open = (count, more = {}) =>
     Object.fromEntries(['a', 'b', 'c', 'd'].slice(0, count).map((key, at) => [key, { recommended: !at, ...more }]));
   const refused = async (alternatives) =>
     sizesOf(await startStateOf(await folderOf(t, productOf('angebot', alternatives)))).length;
-  assert.deepEqual(await Promise.all([1, 2, 3, 4].map((count) => refused(open(count)))), [0, 0, 0, 1]);
+  assert.deepEqual(await Promise.all([1, 2, 3, 4].map((count) => refused(open(count)))), [0, 0, 0, 0]);
   assert.deepEqual(await Promise.all([1, 4].map((count) => refused(open(count, { replace: true })))), [0, 0]);
   assert.deepEqual(await Promise.all([1, 2].map((count) => refused(open(count, { direct: true })))), [0, 1]);
 });

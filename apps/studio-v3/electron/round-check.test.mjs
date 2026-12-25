@@ -2,18 +2,19 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import { roundStartsOf } from './round-starts.mjs';
 import { checkTrackerOf, roundGaveUpLinesOf, turnCheckOf } from './turn-check.mjs';
 
 const WIDE = '.a { width: 100vw; }';
 
-test('a start page layout round of two free pages gets no finding, of one file a round-size finding', () => {
+test('a start page layout round of free pages gets no finding, whatever their number', () => {
   const free = (id) => ({
     id,
     name: `Var ${id}`,
@@ -32,13 +33,61 @@ test('a start page layout round of two free pages gets no finding, of one file a
     sectionRounds: [],
   };
   assert.deepEqual(roundFindingsOf({ state }), []);
-  assert.deepEqual(
-    roundFindingsOf({
-      state: { ...state, layoutRounds: [{ number: 1, files: 1, variants: [free('a')] }] },
-    }).map(({ rule }) => rule),
-    ['round-size'],
-  );
+  for (const ids of [['b'], ['a', 'b', 'c', 'd']]) {
+    const layoutRounds = [{ number: 2, files: ids.length, variants: ids.map(free) }];
+    assert.deepEqual(roundFindingsOf({ state: { ...state, layoutRounds } }), []);
+  }
 });
+
+for (const product of ['tischlerei', 'lagerleitstand']) {
+  test(`${product}: a page round and a section round of one get no finding, no second frame and no recommendation`, async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'studio-round-of-one-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    cpSync(fileURLToPath(new URL(`./fixtures/split-pages/${product}`, import.meta.url)), folder, { recursive: true });
+    const root = join(folder, '..');
+    const id = basename(folder);
+    const session = { key: 'chat', root, cwd: folder, productId: id };
+    const startsWith = (path) => {
+      const starts = roundStartsOf({ refresh: () => null });
+      t.after(() => starts.clear());
+      starts.event(session, { type: 'tool', id: path, name: 'Write', path: join(folder, path) });
+
+      return starts;
+    };
+    const write = (path, text) => {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    };
+    const meta = JSON.stringify({ name: 'Eine', why: 'Weil.', recommended: true });
+    const optionsOf = (round) => (round.variants ?? round.alternatives).map((one) => [one.id, one.recommended]);
+    const shownOf = async (path, key, isRound) => {
+      const state = await startStateOf(folder);
+      const round = startsWith(path)
+        .marked(id, state, () => session)
+        [key].find(isRound);
+
+      return [optionsOf(round), roundFindingsOf({ state }).filter(({ rule }) => rule.startsWith('round-'))];
+    };
+
+    const page = 'pages/start/layouts-round-2/eine';
+    write(`${page}.html`, readFileSync(join(folder, 'pages/start/layouts-round-1/seite.html'), 'utf8'));
+    write(`${page}.json`, meta);
+    assert.deepEqual(await shownOf(`${page}.html`, 'layoutRounds', ({ number }) => number === 2), [
+      [['eine', false]],
+      [],
+    ]);
+
+    await adoptOption(folder, { step: 'startseite', round: 1, id: 'seite' });
+    const section = (await startStateOf(folder)).page.sections[0].id;
+    const alternative = `pages/start/${section}-round-1/eine`;
+    write(`${alternative}.html`, '<h2>Neu</h2>');
+    write(`${alternative}.json`, meta);
+    assert.deepEqual(await shownOf(`${alternative}.json`, 'sectionRounds', (round) => round.section === section), [
+      [['eine', false]],
+      [],
+    ]);
+  });
+}
 
 const refused = (id, refusals = []) => ({
   id,

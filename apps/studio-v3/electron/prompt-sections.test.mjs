@@ -51,9 +51,16 @@ test('every session that draws a page on the SDK reads how an area gets a surfac
   assert.match(lentInstructionsOf(true, 'icons', 'startseite'), /`etProvideSurface="<level>"`/u);
 });
 
-test('the prompt names the limit of a round of new sections, promises nothing after a pick and names the status colours', () => {
+test('the prompt leaves the number of variants to the wish, promises nothing after a pick and names the status colours', () => {
   const prompt = instructionsOf(true, 'startseite');
-  assert.match(prompt, /new sections is one round of one to three files/u);
+  assert.match(
+    prompt,
+    /From here on the wish sets the number of\s+variants of every page, section and component round/u,
+  );
+  assert.doesNotMatch(
+    prompt.slice(prompt.indexOf('From here on')),
+    /(?:two|three|four|two or three|up to four) (?:whole )?(?:variants|alternatives|different answers|files)/u,
+  );
   assert.doesNotMatch(prompt, /Startseite ist\s+fertig/u);
   assert.doesNotMatch(instructionsOf(true, 'farben'), /adds the switch later/u);
   for (const step of ['startseite', 'page'])

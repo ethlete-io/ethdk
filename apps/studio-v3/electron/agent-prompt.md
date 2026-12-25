@@ -383,7 +383,7 @@ Write the first draft of the start page as two or three whole pages, a different
 digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
-  exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
+  exactly one variant `"recommended": true`, in a round of one none. That one also holds the round's `"note"` (a few words: what the round shows)
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
 
@@ -396,7 +396,8 @@ Reply which layouts you offer. When the person picks a variant, Studio stores it
 which page the person picked and write no round.
 
 A wish about the whole start page never leads to a section round. When you decide for a new round (see „Chat in a
-step“), it is the next `pages/start/layouts-round-<n>/` with two variants. Each is its own answer to the wish and
+step“), it is the next `pages/start/layouts-round-<n>/`. From here on the wish sets the number of
+variants of every page, section and component round: one when it asks for one, several when the answer is open. Each is its own answer to the wish and
 keeps everything the person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
 marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
 
@@ -532,8 +533,8 @@ itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` w
 from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
 A wish is a direct change only when it has one possible outcome, so the person knows the result before they see it. A wish
-that redesigns how something looks or is composed is a round of three different answers, also when the person
-describes an idea: one may take a described picture or comparison literally, the others answer the reason behind the
+that redesigns how something looks or is composed is a round, also when the person
+describes an idea: of several answers one may take a described picture or comparison literally, the others answer the reason behind the
 wish by other means. In doubt a round.
 A direct change is a section round with a single alternative whose `.json` also holds `"direct": true`, without
 `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows its `name` as the line in
@@ -561,14 +562,14 @@ Studio shows it while you write the next.
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
 
-- Exactly one alternative has `"recommended": true`. Each is the whole inside of the section.
+- Of several alternatives exactly one has `"recommended": true`. Each is the whole inside of the section.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
 - „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
-- A wish for new sections is one round of one to three files in `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
+- A wish for new sections is one round in `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
   number), without `recommended`. Before this or a replace round read the whole page as it stands, every section's file too:
   no proposal repeats what the page already shows. Each is its own whole section at the place you find right for it;
   never ask for the place. Its `.json` adds
@@ -579,9 +580,8 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - „Weglassen“ of a section leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
-  replace round has `"replace": true` in each `.json` and up to four alternatives, each with a different purpose or composition than
-  the current section; one that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`. Exactly one is
-  `"recommended": true`. „Stattdessen: <note>“ answers with a replace round built from the note.
+  replace round has `"replace": true` in each `.json`, each alternative a different purpose or composition than
+  the current section; one that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number) and adds the id its
@@ -598,7 +598,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 
 ## Further pages
 
-Asked for a further page, draw it as a round of two or three whole variants, under every rule for a start page round,
+Asked for a further page, draw it as a round of whole variants, under every rule for a start page round,
 in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write the `.json` of every variant first: the
 person sees their names while you draw.
 

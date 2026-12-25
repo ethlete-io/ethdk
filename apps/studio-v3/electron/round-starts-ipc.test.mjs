@@ -468,10 +468,7 @@ test(
       const start = lastStart(studio.events);
       assert.equal(listed().name, 'Öffnungszeiten');
       assert.equal(start.pageId, 'oeffnungszeiten');
-      assert.deepEqual(
-        shownOf(layoutRoundOf(start, 1)),
-        [1, 2, 3].map((at) => [`plant-${at}`, `Variante ${at}`, 'Wird geplant']),
-      );
+      assert.deepEqual(shownOf(layoutRoundOf(start, 1)), [['plant-1', 'Variante 1', 'Wird geplant']]);
 
       await studio.open('talk');
       await until(async () => (await studio.turns()).length === 2, 'the turn of the page');

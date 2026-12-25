@@ -245,7 +245,7 @@ for (const one of CASES) {
       const asked = Date.now();
       await studio.build(first.name);
       await row(first.name).first().waitFor({ timeout: 10_000 });
-      await drawnIn(page, 6);
+      await drawnIn(page, 2);
       t.diagnostic(`the page stands after ${Date.now() - asked} ms`);
       const drawing = await settled(page);
       assert.deepEqual(await studio.chosen(), [first.name]);
@@ -284,10 +284,29 @@ for (const one of CASES) {
       const { page, product, script, say, shows } = await studioOf(t, one);
       const gate = join(product, '..', 'start-gate');
       const dir = 'pages/start/layouts-round-2';
+      const onlyGate = join(product, '..', 'only-gate');
+      const onlyDir = 'pages/start/layouts-round-3';
       const draft = { html: `<section data-section="neu" data-name="Neu"><h1>Neuer Weg</h1></section>`, css: '' };
       const files = { ...alternativeOf(dir, 'a', draft), ...alternativeOf(dir, 'b', draft) };
       await script([
-        { when: 'Zeichne neue Wege.', steps: [{ starts: [`${dir}/a.html`] }], gate, files, say: 'Gezeichnet.' },
+        {
+          when: 'Zeichne neue Wege.',
+          steps: [{ starts: [`${dir}/a.html`, `${dir}/b.html`] }],
+          gate,
+          files,
+          say: 'Gezeichnet.',
+        },
+        {
+          when: 'Zeichne eine Seite.',
+          steps: [{ starts: [`${onlyDir}/a.html`] }],
+          gate: onlyGate,
+          files: alternativeOf(onlyDir, 'a', {
+            ...draft,
+            html: draft.html.replace('Neuer Weg', 'Eine Seite'),
+            more: { recommended: true },
+          }),
+          say: 'Gezeichnet.',
+        },
       ]);
       await shows('r1:seite:desktop', '');
       await say('Zeichne neue Wege.');
@@ -328,6 +347,18 @@ for (const one of CASES) {
         await page.keyboard.press('Tab');
       }
       assert.deepEqual(reached, ['r2:a:desktop', 'r2:a:phone', 'r2:b:desktop', 'r2:b:phone']);
+
+      const onlyIds = async () => (await settled(page)).frames.map(({ id }) => id).filter((id) => id.startsWith('r3:'));
+      await say('Zeichne eine Seite.');
+      await drawnIn(page, 2);
+      assert.deepEqual(await onlyIds(), ['r3:a:desktop', 'r3:a:phone']);
+      await shot(page, `${one.id}-one-1-drawing`);
+      await writeFile(onlyGate, '');
+      for (const device of BOTH) await shows(`r3:a:${device}`, 'Eine Seite');
+      await drawnIn(page, 0);
+      assert.deepEqual(await onlyIds(), ['r3:a:desktop', 'r3:a:phone']);
+      assert.equal(await page.locator('[data-chip^="r3:"]').getByText('Empfehlung').count(), 0);
+      await shot(page, `${one.id}-one-2-after`);
     },
   );
 }

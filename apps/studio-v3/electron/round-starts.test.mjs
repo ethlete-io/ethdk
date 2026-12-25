@@ -124,15 +124,11 @@ test('a section round shows a placeholder per alternative as soon as the agent w
       shown.find(({ number }) => number === 3),
       'alternatives',
     ),
-    [
-      ['b', 'Alternative 1', 'Wird gezeichnet\nZeichnet eine Alternative'],
-      ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet eine Alternative'],
-      ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet eine Alternative'],
-    ],
+    [['b', 'Alternative 1', 'Wird gezeichnet\nZeichnet eine Alternative']],
   );
   assert.deepEqual(
     shown.find(({ after }) => after).alternatives.map(({ name }) => name),
-    ['Vorschlag 1', 'Vorschlag 2', 'Vorschlag 3'],
+    ['Vorschlag 1'],
   );
   const whole = [{ id: 'x' }, { id: 'y' }];
   const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }, ...whole] };
@@ -146,8 +142,6 @@ test('a section round shows a placeholder per alternative as soon as the agent w
   const whileDrawn = starts.marked('p', { ...state, sectionRounds: [settled, halfWritten] }, () => session);
   assert.deepEqual(shownOf(roundThree(whileDrawn.sectionRounds), 'alternatives'), [
     ['b', 'Alternative 1', 'Wird gezeichnet\nZeichnet eine Alternative'],
-    ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet eine Alternative'],
-    ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet eine Alternative'],
   ]);
   starts.turnEnded(session);
   assert.deepEqual(
@@ -180,7 +174,7 @@ test('a further page is listed from the message that asks for it, under its own 
   assert.equal(round.name, name);
   assert.deepEqual(
     round.variants.map((variant) => variant.name),
-    ['Variante 1', 'Variante 2', 'Variante 3'],
+    ['Variante 1'],
   );
   starts.turnEnded(session);
   assert.deepEqual(starts.pagesOf('p'), []);
@@ -323,7 +317,7 @@ for (const { product, section, component } of [
           assert.equal(after.changing, undefined);
           assert.deepEqual(
             [after.sectionRounds[0].open, after.sectionRounds[0].alternatives.map(({ name }) => name)],
-            [undefined, ['Ruhiger', 'Alternative 2', 'Alternative 3']],
+            [undefined, ['Ruhiger']],
           );
         }
         starts.clear();
