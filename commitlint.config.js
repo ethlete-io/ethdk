@@ -3,8 +3,6 @@ const AGENT_ATTRIBUTION =
 
 module.exports = {
   extends: ['@commitlint/config-conventional'],
-  // Temporary, for 4a6808ca99: remove once that commit is pushed.
-  ignores: [(message) => message.trim() === 'base'],
   plugins: [
     {
       rules: {
