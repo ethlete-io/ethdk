@@ -112,6 +112,16 @@ test(
 
     await shows([first, first, first, first], 'the first slide is checked in every frame');
 
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await waitFor(
+      () =>
+        inFrame('r1:variante-b:desktop', '.suche').evaluate(
+          (field) => field.getBoundingClientRect().bottom <= window.innerHeight,
+        ),
+      'the last field of the round is in view',
+      5000,
+    );
+
     const drawnIn = async (id) => {
       const drawing = inFrame(id, '.zeichnung');
       const shot = sharp(
