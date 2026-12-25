@@ -215,7 +215,11 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
         const json = paths.find((path) => path.endsWith('a.json'));
         const steps = [
           { starts: [paths[0]] },
-          { gate: gates.json, files: { [paths[0]]: all[paths[0]], [json]: all[json] } },
+          {
+            gate: gates.json,
+            starts: paths.slice(1).filter((path) => path.endsWith('.html')),
+            files: { [paths[0]]: all[paths[0]], [json]: all[json] },
+          },
         ];
 
         return { when, gates, steps, gate: gates.end, files: all, say: 'Fertig.' };
@@ -251,11 +255,20 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
           );
           assert.deepEqual([await heading(), await alternatives()], [0, 0]);
         } else {
+          let seen;
           await waitFor(
-            async () => (await inRound()) === 6 && (await heading()) === 1 && (await drawn()) === 4,
+            async () => {
+              seen = { chips: await inRound(), headings: await heading(), drawings: await drawn() };
+
+              return seen.chips === 6 && seen.headings === 1 && seen.drawings === 4;
+            },
             'the round: the first alternative stands, the other two are drawn',
             30_000,
-          );
+          ).catch((error) => {
+            throw new Error(
+              `${error.message}; wanted 6 chips, 1 heading, 4 drawings, seen last: ${JSON.stringify(seen)}`,
+            );
+          });
           await waitFor(
             async () => (await framesOf()).find(({ id }) => id.includes(':r2:a:desktop'))?.ready,
             'the first alternative paints',
