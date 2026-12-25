@@ -172,6 +172,8 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         [attr.data-studio-page-width]="alone() ? width() : null"
         [style.width.px]="alone() ? width() : null"
         [style.transform]="pageShift()"
+        [style.--studio-shift-left.px]="alone() ? -(aloneBox()?.left ?? 0) : null"
+        [style.--studio-shift-top.px]="alone() ? -(aloneBox()?.top ?? 0) : null"
         (transitionend)="measureAfterMotion()"
         (animationend)="measureAfterMotion()"
       ></div>

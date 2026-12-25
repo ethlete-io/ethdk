@@ -47,6 +47,7 @@ import { LogoViewComponent } from '../app/logo-view.component';
 import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
+import { keepModalsInFrames } from './frame-modals';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
@@ -145,7 +146,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
             [class.overflow-x-hidden]="frame.id === inputMode().operating"
             [class.overflow-y-auto]="frame.id === inputMode().operating"
             (scroll)="frameScrolled(frame.id, $event)"
-            (submit)="$event.preventDefault()"
+            (submit)="holdSubmit($event)"
             class="h-full"
             etFrameScope
           >
@@ -404,6 +405,8 @@ export class CanvasFramesComponent {
         .subscribe();
     });
     if (win) {
+      const modals = keepModalsInFrames();
+
       // Every link, form and script of a page would load over the canvas. A reload must go on: Vite asks for it.
       fromEvent<NavigateEvent>(win.navigation, 'navigate')
         .pipe(
@@ -444,7 +447,7 @@ export class CanvasFramesComponent {
           filter((event) => event.key === 'Escape' && !this.overlayManager.openOverlays().length),
           tap((event) => {
             event.preventDefault();
-            this.input?.({ type: 'escape' });
+            if (!modals.escape()) this.input?.({ type: 'escape' });
           }),
           takeUntilDestroyed(),
         )
@@ -507,6 +510,12 @@ export class CanvasFramesComponent {
 
   protected designVwOf(device: 'desktop' | 'phone' | null | undefined) {
     return DESIGN_FRAME_VW[device ?? 'desktop'];
+  }
+
+  protected holdSubmit(event: SubmitEvent) {
+    const method =
+      (event.submitter as HTMLButtonElement | null)?.formMethod || (event.target as HTMLFormElement).method;
+    if (method !== 'dialog') event.preventDefault();
   }
 
   protected frameScrolled(frameId: string, event: Event) {

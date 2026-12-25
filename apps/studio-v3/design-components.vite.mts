@@ -12,6 +12,7 @@ import {
   withUpdatesForEveryClass,
 } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
+import { reachFrameModals } from './design-modals.mts';
 import { whenFolderAppears } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { holdDesignWrites, sourceOf } from './design-write-hold.mts';
@@ -126,6 +127,7 @@ export function designStyles() {
       root.removeAll();
       root.append(parse(css, { from: file }).nodes);
       reachDrawingIds(root);
+      reachFrameModals(root);
     },
   };
 }
@@ -160,6 +162,7 @@ export function designTailwindOutput() {
       root.removeAll();
       root.append(withoutOwnClasses(parse(css, { from: file })).nodes);
       reachDrawingIds(root);
+      reachFrameModals(root);
     },
   };
 }

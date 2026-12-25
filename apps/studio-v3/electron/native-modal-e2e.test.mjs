@@ -1,0 +1,253 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { waitFor } from './fixtures/canvas-app.mjs';
+import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
+
+const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
+const SCALE = 0.65;
+const LINES = Array.from({ length: 40 }, (_, index) => `<li>Zeile ${index + 1}</li>`).join('');
+const opener = (place) =>
+  `<button type="button" class="oeffner ${place}" (click)="fenster.showModal()">Fenster öffnen</button>`;
+const TOP = `${opener('erste')}
+<dialog #fenster class="fenster" (click)="$event.target === fenster ? fenster.close('daneben') : null" (cancel)="spur.set(spur() + 'cancel ')" (close)="spur.set(spur() + 'close:' + fenster.returnValue + ' ')">
+<form method="dialog"><input aria-label="Suchwort" /><button value="fertig">Fertig</button><button type="button" (click)="fenster.close('knopf')">Zu</button><button type="button" (click)="zweites.showModal()">Weiter</button></form><ul>${LINES}</ul></dialog>
+<dialog #zweites class="zweites"><p>Noch eins</p><button type="button" (click)="zweites.close()">Zurück</button></dialog>
+<output class="spur" hidden>{{ spur() }}</output>`;
+const BOTTOM = `<section class="unten" data-section="unten" data-name="Unten">${opener('letzte')}</section>`;
+const CSS = `
+.unten { padding-top: 900px; }
+.halter { position: sticky; top: 0; z-index: 3; backdrop-filter: blur(4px); }
+.fenster { box-sizing: border-box; padding: 16px; background: rgb(255, 255, 255); color: rgb(0, 0, 0); }
+.fenster::backdrop { background: rgb(200 0 0 / 60%); }
+.fenster:modal { border: 4px solid rgb(0, 0, 200); }
+.zweites { margin: auto; }`;
+/** `place`: where the css of the product puts the dialog on a screen of `width` and `height`. */
+const PRODUCTS = [
+  {
+    id: 'tischlerei',
+    holder: '<header class="kopf',
+    ownCss: '.fenster { width: 80%; height: 50vh; margin: auto; }',
+    place: ({ width, height }) => ({ left: width * 0.1, right: width * 0.9, top: height / 4, bottom: height * 0.75 }),
+  },
+  {
+    id: 'lagerleitstand',
+    holder: '<header class="werkzeuge',
+    ownCss: '.fenster { inset: 0 0 0 auto; width: 300px; height: 100%; max-height: none; margin: 0; }',
+    place: ({ width, height }) => ({ left: width - 300, right: width, top: 0, bottom: height }),
+  },
+];
+
+const filesOf = async ({ id, holder, ownCss }) => {
+  const root = join(PAGES, id);
+  const files = {};
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name).slice(root.length + 1);
+    if (entry.isFile() && /^(?:foundations|assets)\//u.test(path))
+      files[path] = await readFile(join(root, path), 'utf8');
+  }
+  const page = join(root, 'pages/start/layouts-round-1/seite');
+  const [html, css, source] = await Promise.all(
+    ['html', 'css', 'component.ts'].map((ending) => readFile(`${page}.${ending}`, 'utf8')),
+  );
+  assert.ok(html.includes(holder));
+
+  return {
+    ...files,
+    'pages/start/page.html': html
+      .replace('</header>', `${TOP}</header>`)
+      .replace('<footer', `${BOTTOM}<footer`)
+      .replace(holder, `${holder} halter`),
+    'pages/start/page.css': css + CSS + ownCss,
+    'pages/start/page.component.ts': source.replace(
+      'export class Seite {',
+      "export class Seite {\n  protected spur = signal('');",
+    ),
+  };
+};
+
+/** Where an element stands on the screen of its frame that is in view, in the frame's own px. */
+const placeOf = (locator) =>
+  locator.evaluate((node) => {
+    const box = node.closest('[data-frame-box]');
+    const [inner, outer] = [node, box].map((element) => element.getBoundingClientRect());
+    const zoom = outer.width / box.offsetWidth;
+    const height = parseFloat(getComputedStyle(box).getPropertyValue('--studio-vh')) * 100;
+    const left = outer.left / zoom + box.clientLeft;
+    const frameTop = outer.top / zoom + box.clientTop;
+    const top = frameTop + Math.max(0, Math.min(-frameTop, box.clientHeight - height));
+
+    return {
+      left: inner.left / zoom - left,
+      right: inner.right / zoom - left,
+      top: inner.top / zoom - top,
+      bottom: inner.bottom / zoom - top,
+      border: getComputedStyle(node).borderTopColor,
+      width: box.clientWidth,
+      height,
+      frameHeight: box.clientHeight,
+      held: box.style.getPropertyValue('--studio-screen-top'),
+    };
+  });
+
+for (const product of PRODUCTS)
+  test(`${product.id}: a native modal stands and closes inside its own frame`, { timeout: 300_000 }, async (t) => {
+    const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
+    const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
+    for (const device of BOTH)
+      await waitFor(() => boxOf(device).locator('.letzte').count(), `the ${device} page`, 60_000).catch((error) => {
+        throw new Error([error.message, ...errors].join('\n'));
+      });
+    await page.waitForTimeout(2000);
+    const panBy = async (x, y) => {
+      await page.evaluate(
+        ([dx, dy]) => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+          view.tx.update((tx) => tx + dx);
+          view.ty.update((ty) => ty + dy);
+        },
+        [x, y],
+      );
+      await page.waitForTimeout(400);
+    };
+    /** Pans until `frameY` of the frame stands `below` px under the top of the canvas. */
+    const panTo = async (box, { frameY, below }) => {
+      const at = await box.evaluate((node) => {
+        const { left, top, width } = node.getBoundingClientRect();
+
+        return { left, top, zoom: width / node.offsetWidth };
+      });
+      await panBy(20 - at.left, below - frameY * at.zoom - at.top);
+    };
+    await page.evaluate((scale) => {
+      const view = window.ng.getComponent(document.querySelector('et-canvas'));
+      view.zoomBy(scale / view.scale());
+    }, SCALE);
+    await page.waitForTimeout(800);
+    const pressAt = async (x, y) => {
+      // Order: after a screenshot Chromium can give the next press to the iframe element, not to the page in it.
+      await page.mouse.move(x, y, { steps: 12 });
+      await page.waitForTimeout(200);
+      await page.mouse.click(x, y);
+    };
+    const click = async (locator) => {
+      const { x, y, width, height } = await locator.boundingBox();
+      await pressAt(x + width / 2, y + height / 2);
+    };
+    /** The picture of the 200 px of `neighbour` next to `box`, with the canvas panned there and back. */
+    const neighbourOf = async (box, neighbour) => {
+      const view = await page.locator('et-canvas').boundingBox();
+      const [own, before] = [await box.boundingBox(), await neighbour.boundingBox()];
+      const isRight = before.x > own.x;
+      const dx = isRight ? view.x + view.width - 250 - before.x : view.x + 250 - before.x - before.width;
+      await panBy(dx, 0);
+      const at = await neighbour.boundingBox();
+      const x = isRight ? at.x : at.x + at.width - 200;
+      const picture = await page.screenshot({ clip: { x, y: Math.max(at.y, view.y) + 60, width: 200, height: 300 } });
+      await panBy(-dx, 0);
+
+      return picture;
+    };
+    const isOpen = (locator) => locator.evaluate((element) => element.open);
+    const isFocused = (locator) => locator.evaluate((element) => element === document.activeElement);
+    const isOnTop = (locator) =>
+      locator.evaluate((element) => {
+        const { left, top, width } = element.getBoundingClientRect();
+
+        return element.contains(document.elementFromPoint(left + width / 2, top + 6));
+      });
+
+    for (const device of BOTH) {
+      const box = boxOf(device);
+      const neighbour = boxOf(BOTH.find((other) => other !== device));
+      const [dialog, second] = [box.locator('.fenster'), box.locator('.zweites')];
+      const opens = (locator, name) => waitFor(() => isOpen(locator), `${device}: ${name} opens`, 10_000);
+      const closes = (locator, how) =>
+        waitFor(async () => !(await isOpen(locator)), `${device}: ${how} closes`, 10_000);
+      const button = (name) => dialog.getByRole('button', { name, exact: true });
+      const scrollTo = (end) =>
+        box
+          .locator('[data-frame-scroll]')
+          .evaluate((form, isEnd) => (form.scrollTop = isEnd ? form.scrollHeight : 0), end);
+
+      await panTo(box, { frameY: 0, below: 60 });
+      const title = await box.locator('h1').first().boundingBox();
+      await page.mouse.dblclick(title.x + 3, title.y + 3);
+      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+
+      for (const part of ['top', 'lower']) {
+        const from = box.locator(part === 'top' ? '.erste' : '.letzte');
+        if (part === 'lower') {
+          await scrollTo(true);
+          const { height, frameHeight } = await placeOf(from);
+          await panTo(box, { frameY: frameHeight - height - 60, below: 0 });
+        }
+        const before = await neighbourOf(box, neighbour);
+        await click(from);
+        await opens(dialog, `the dialog at the ${part}`);
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(400);
+        await shot(`${product.id}-${device}-${part}`);
+        const place = await placeOf(dialog);
+        t.diagnostic(`${device} ${part}: ${JSON.stringify(place)}`);
+        for (const [side, wanted] of Object.entries(product.place(place)))
+          assert.ok(Math.abs(place[side] - wanted) <= 1, `${device} ${part}: ${side} ${place[side]}, not ${wanted}`);
+        assert.equal(place.border, 'rgb(0, 0, 200)', 'the page styles it with :modal');
+        assert.equal(await isOnTop(dialog), true, 'the dialog lies over its backdrop');
+        const backdrop = await placeOf(box.locator('studio-backdrop'));
+        assert.ok(backdrop.bottom - backdrop.top >= backdrop.frameHeight - 1, 'the backdrop covers the whole frame');
+        assert.ok(before.equals(await neighbourOf(box, neighbour)), `${device} ${part}: the neighbour is unchanged`);
+
+        await panBy(0, -40);
+        assert.equal((await placeOf(dialog)).held, place.held, 'an open dialog holds the screen');
+        await panBy(0, 40);
+        await page.keyboard.press('Escape');
+        await closes(dialog, 'Escape');
+        assert.notEqual(await box.getAttribute('data-operating'), null, 'Escape closes the dialog, not the use');
+        assert.equal(await isFocused(from), true, 'the focus goes back to the button');
+      }
+
+      await scrollTo(false);
+      await panTo(box, { frameY: 0, below: 60 });
+      const open = async () => {
+        await click(box.locator('.erste'));
+        await opens(dialog, 'the dialog');
+      };
+      await open();
+      for (const key of ['Tab', 'Shift+Tab'])
+        for (let step = 0; step < 5; step += 1) {
+          await page.keyboard.press(key);
+          const isInside = await dialog.evaluate((element) => element.contains(document.activeElement));
+          assert.equal(isInside, true, `${key} stays inside the dialog`);
+        }
+      await click(button('Weiter'));
+      await opens(second, 'the second dialog');
+      await page.waitForTimeout(300);
+      await shot(`${product.id}-${device}-second`);
+      assert.equal(await isOnTop(second), true, 'the second dialog lies on top');
+      await page.keyboard.press('Escape');
+      await closes(second, 'Escape');
+      assert.equal(await isOpen(dialog), true, 'Escape closes one dialog at a time');
+      assert.equal(await isFocused(button('Weiter')), true, 'the focus goes back into the first dialog');
+      await click(button('Fertig'));
+      await closes(dialog, 'a form with method="dialog"');
+      await open();
+      await click(button('Zu'));
+      await closes(dialog, 'close()');
+      await open();
+      const frame = await box.boundingBox();
+      await pressAt(frame.x + 8, frame.y + 100);
+      await closes(dialog, 'a click beside it');
+      const spur = async () => (await box.locator('.spur').textContent()).trim();
+      const events = 'cancel close: cancel close: close:fertig close:knopf close:daneben';
+      await waitFor(async () => (await spur()) === events, 'the events of the dialog', 5_000).catch(async () =>
+        assert.equal(await spur(), events),
+      );
+      const left = box.locator('studio-backdrop, [data-design-host] [inert], [data-studio-around]');
+      assert.equal(await left.count(), 0, 'nothing is left behind');
+    }
+    assert.deepEqual(errors, []);
+  });
