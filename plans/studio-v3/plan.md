@@ -229,11 +229,6 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Dummy data (Tom 17.12.): content that later comes from a server (match lists, news, titles in the library) is
   placeholder data in the design, with the dummy-data system Studio v2 had: marked as server data, swappable for
   real data later, never presented as fixed copy. After the flows, with B1797 and B1801 (B1802).
-- Logo after Richtung (Tom 19.12., during the B1797-5 test; B1867): the logo came last (view-state.mjs STEPS). New
-  order: Richtung → Logo → Farben → Schrift → Abstände → Icons, so colours and type can derive from the logo, and
-  case 1 and the later "has a logo" case share one order (there the logo step becomes an upload). The Logo step
-  gets its own screen, because it renders today only after colours, type and icons are adopted
-  (frame-figma.component.ts:111). Built after Tom's test.
 - Thinking label (Tom 19.12., Q1; B1868): the chat shows a label that grows with duration and token estimate,
   then the duration; never the thinking text.
 
@@ -258,6 +253,31 @@ Built in slices, each one step to click. Closes G9, G29, G30, G32.
    "Verwendet": its places; a click opens the page with the place marked.
 7. **No Desktop / Mobil distinction for components**, no device mark in "Komponenten": a component is one thing for both sizes.
    Only the switch at "Aufbau" knows the device.
+
+## Wishes instead of a page list (Tom 25.12., Q1 ok; test 14, H26 and H27; replaces the page list of B1879-4b)
+
+Built after test 14. The brief keeps what people want to do in the product, not a list of further pages. Where something lives is a
+design decision of the agent like every other; Studio names no form for it and has no rule about it. After each step the agent
+records which wishes are met, and "Womit wollen wir weitermachen?" offers the open ones. Studio compares no page names.
+
+## What opens belongs to the part that opens it (Tom 25.12., Q1 ok; test 14, H29 and H31)
+
+Built after test 14, with the wishes above. What a person opens is a row of its own in "Aufbau", under the part that opens it.
+Marking the row shows the frame with it opened, and a round about it is drawn opened, over
+the whole page and never cropped to its owner (H33). It holds for everything that opens; Studio
+names no kinds. A page that was never picked goes when its wish is met elsewhere, with undo. A new round is always
+shown: when it lands at another place than the one on the canvas, the canvas goes there or the chat names the place as a link.
+
+## Inspector (Tom 25.12., Q1 and Q2 ok; test 14, H25)
+
+Built after test 14, in two steps. A plain click stays as it is: it marks the whole component.
+
+1. **Ctrl + hover and Ctrl + click.** Ctrl + hover outlines the innermost element under the pointer and shows its name and size.
+   Ctrl + click marks its row in "Aufbau", opens the way to it and makes it the context of the chat. Inside a component, the
+   component's row unfolds in place on the page and folds again with the next mark; this is the one exception to "Explorer" rule 3.
+   Ctrl + wheel stays zoom.
+2. **Values, read only.** A small field at the marked element shows type, colour and spacing by the names of the product's
+   foundations, not raw numbers. Changes still go through the chat.
 
 ## Agent choice (B1836, Tom 18.12.)
 
@@ -1119,3 +1139,34 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   is accepted (B2027); his own next test follows after the push.
 - 24.12. Dropped after a real round (le6): the variants of a section wish drawn by one parallel session each. 433 s against
   344 s with one session, and two of the three came out nearly alike; one session that draws all sees what it drew before.
+
+## Direction sets the foundations (Tom 25.12., test 14 H4 and H5)
+
+Replaces the separate rounds for colours, type, spacing and icons in the guided start (Tom 16.12.). Built after test 14.
+
+- The guided start is questions → logo → direction → start page (replaces "Logo after Richtung", 19.12.). An own logo is
+  uploaded at the same place.
+- The logo comes with its colours, drawn from the answers, and stays as picked. Every direction is built around it, shows
+  it unchanged (or its inverse drawing where the ground needs it) and differs in what the logo leaves open.
+- The pick of the direction decides colours, type, spacing and icons and stays as picked; the agent derives the missing
+  values itself.
+- To check while building, on two unlike products: logos without a direction are not more generic, and directions around
+  one logo still differ clearly.
+- A direction must show its colours, type and spacing clearly enough to choose by them.
+- Each foundation can still be changed in its own view or in the chat; alternatives come only when the person asks.
+
+## The start state is not animated (Tom 25.12., test 14 H15)
+
+A page stands in place when it opens; elements never slide or grow into their start state. Movement answers an action or a
+change. An entrance the design wants on purpose stays free (principle 1). One general sentence in the agent prompt, no
+check. Built after test 14.
+
+## Order after test 14 (Tom 25.12., Q1 ok, after three Fable scans)
+
+Details and findings per step: test-14-findings.md, last section. (0) Small: every change of a foundation keeps the undo; the
+number of variants follows the wish; the agent judges the whole page and decides the phone per section. (1) A turn appears once,
+when it is finished; until then the last finished state stays, marked "in Arbeit"; only the first page round has empty frames.
+No live view of single edits. (2) One record per message of what it led to and where: undo in the chat, handled comments go,
+the way to a new round, met wishes. (3) A variant is always the whole page, never a crop; then see what "What opens belongs to
+the part that opens it" still needs. (4) Components: SDK parts, names, duplicates. (5) "Direction sets the foundations", then
+the "Inspector".
