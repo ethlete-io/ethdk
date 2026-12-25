@@ -92,3 +92,52 @@ test('a new file that Vite adds as a dependency of its css is still reported', a
   await until(() => told.length);
   assert.deepEqual(told, ['add new/b.html']);
 });
+
+const readingEnds = (watcher, folder, act) => {
+  const handler = watcher._nodeFsHandler;
+  const read = handler._handleRead.bind(handler);
+  let isDone = false;
+  handler._handleRead = async (path, ...rest) => {
+    await read(path, ...rest);
+    if (isDone || path !== folder) return;
+    isDone = true;
+    act();
+  };
+};
+
+test('what is made in a new folder right after its first read is reported, also the later changes', async (t) => {
+  const { pages, told, watcher } = await openedIn(t, { stands: ['a.html'] });
+  await pause(500);
+  const made = join(pages, 'new');
+  readingEnds(watcher, made, () => {
+    mkdirSync(join(made, 'inner'));
+    writeFileSync(join(made, 'inner', 'b.html'), '<p></p>');
+  });
+  mkdirSync(made);
+  await until(() => told.length);
+  assert.deepEqual(told, ['add new/inner/b.html']);
+  await pause(200);
+  await writeFile(join(made, 'inner', 'b.html'), '<b></b>');
+  await until(() => told.length > 1);
+  await pause(200);
+  assert.deepEqual(told, ['add new/inner/b.html', 'change new/inner/b.html']);
+});
+
+test('files of a folder deleted and made again at once are reported, also the later ones', async (t) => {
+  const { pages, told } = await openedIn(t, { stands: ['a.html'] });
+  const made = join(pages, 'new');
+  mkdirSync(made);
+  writeFileSync(join(made, 'b.html'), '<p></p>');
+  await until(() => told.length);
+  await pause(300);
+  told.length = 0;
+  rmSync(made, { recursive: true });
+  mkdirSync(made);
+  writeFileSync(join(made, 'b.html'), '<b></b>');
+  await until(() => told.length);
+  await pause(300);
+  assert.deepEqual(told, ['change new/b.html']);
+  await writeFile(join(made, 'later.html'), '<p></p>');
+  await until(() => told.length > 1);
+  assert.deepEqual(told, ['change new/b.html', 'add new/later.html']);
+});

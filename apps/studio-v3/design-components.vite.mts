@@ -22,6 +22,7 @@ import {
   isWorkspacePackageFile,
 } from './design-source-fence.mts';
 import { holdDesignWrites, sourceOf } from './design-write-hold.mts';
+import { closeWatchGaps } from './design-watch-gaps.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { runtimeErrorPlaceOf } from './runtime-error-place.mts';
@@ -759,6 +760,9 @@ export function designComponents(): Plugin {
       serveDesignFailures(server);
       serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
+      // Before the first design folder is watched.
+      if (server.watcher)
+        closeWatchGaps(server.watcher, (folder) => designRoots.some((root) => isInsideRoot(folder, root)));
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoots(server, [project], []) : [];
       let rootWaits = allowed.map((root) => watchDesignRoot(server, root));
