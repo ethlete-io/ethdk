@@ -277,6 +277,7 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
   let tracker: SwipeTracker | null = null;
   let activePointerId: number | null = null;
   let isCommitted = false;
+  let mayBeBackSwipe = false;
   let axisExtent = 0;
 
   /** Where the overlay sits right now, in px along the dismiss axis. Non-zero while at a snap point. */
@@ -465,7 +466,9 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
         if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
         if (isInteractivePointerTarget(event.target as HTMLElement)) return;
         if (claimsPointerAxis(event.target as HTMLElement, { boundary: el, axis: dismissAxisName })) return;
-        if (event.pointerType === 'touch' && startsInSystemEdgeZone(event, el)) return;
+
+        const startsAtSystemEdge = event.pointerType === 'touch' && startsInSystemEdgeZone(event, el);
+        if (startsAtSystemEdge && dismissAxisName === 'x') return;
 
         // A settle still animating would otherwise smooth the drag and leave the overlay's real
         // position behind its tracked one.
@@ -474,6 +477,7 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
         tracker = createSwipeTracker(event);
         activePointerId = event.pointerId;
         isCommitted = false;
+        mayBeBackSwipe = startsAtSystemEdge;
         gestureStartOffset = currentOffset;
         axisExtent = axis.extentOf(el);
         scrollContainers =
@@ -540,6 +544,16 @@ export const enableDragToDismiss = (context: DragToDismissContext): DragToDismis
         const travelled = axis.project(movementX, movementY);
 
         if (!isCommitted) {
+          if (
+            mayBeBackSwipe &&
+            Math.abs(movementX) >= COMMIT_THRESHOLD_PX &&
+            Math.abs(movementX) > Math.abs(movementY)
+          ) {
+            forgetGesture();
+
+            return;
+          }
+
           // Travel back toward the docked edge only counts when there is somewhere to go back to:
           // sitting at a snap point it drags the overlay in, but fully docked it is not this
           // gesture's business and must stay available to whatever else wants the pointer.

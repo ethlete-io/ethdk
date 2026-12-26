@@ -1,5 +1,16 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { Box, boxOf, openStory, pressKey, setColorScheme, tap, touchDrag, touchSwipe, viewportOf } from '../support';
+import {
+  Box,
+  boxOf,
+  openStory,
+  pressKey,
+  setColorScheme,
+  settle,
+  tap,
+  touchDrag,
+  touchSwipe,
+  viewportOf,
+} from '../support';
 
 const STORY_ID = 'components-overlays-overlay--default';
 
@@ -211,6 +222,35 @@ test.describe('dialog / touch', () => {
     await touchSwipe(page, { x: startX, y: startY }, { x: startX, y: startY + 260 });
 
     await expect(page.locator(DIALOG_ROOT)).toHaveCount(0);
+  });
+
+  test('a downward drag that starts at the screen edge closes the bottom sheet', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    await tap(root.getByRole('button', { name: 'Bottom sheet', exact: true }));
+
+    await waitForEntered(page);
+
+    const { y } = await boxOf(page.locator(PANE));
+
+    await touchSwipe(page, { x: 12, y: y + 12 }, { x: 12, y: y + 272 });
+
+    await expect(page.locator(DIALOG_ROOT)).toHaveCount(0);
+  });
+
+  test('a sideways swipe from the screen edge that drifts down leaves the bottom sheet in place', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    await tap(root.getByRole('button', { name: 'Bottom sheet', exact: true }));
+
+    await waitForEntered(page);
+
+    const pane = page.locator(PANE);
+    const { y } = await boxOf(pane);
+
+    await touchSwipe(page, { x: 12, y: y + 12 }, { x: 340, y: y + 212 });
+    await settle(page, 600);
+
+    await expect(page.locator(DIALOG_ROOT)).toHaveCount(1);
+    expect((await boxOf(pane)).y).toBeCloseTo(y, 0);
   });
 
   test('a swipe on a tab label that scrolls the tabs back leaves the right sheet open', async ({ page }) => {
