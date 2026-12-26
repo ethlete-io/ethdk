@@ -68,6 +68,8 @@ const isNamedRadio = (element: Element): element is HTMLInputElement =>
 const isSameTabStop = (a: Element, b: Element) =>
   a === b || (isNamedRadio(a) && isNamedRadio(b) && a.name === b.name && a.form === b.form);
 
+const isBefore = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
 /** The elements Tab stops on inside `container`, with each named radio group collapsed to its checked (else first) radio. */
 export const getFocusableElements = (container: HTMLElement, document: Document) => {
   const elements = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) =>
@@ -95,6 +97,14 @@ export const focusElement = (element: HTMLElement | null) => {
   }
 
   element.focus({ preventScroll: true });
+};
+
+const focusFirstAccepting = (candidates: HTMLElement[], document: Document) => {
+  for (const candidate of candidates) {
+    focusElement(candidate);
+
+    if (candidate.contains(document.activeElement)) return;
+  }
 };
 
 type InitialFocusOptions = {
@@ -132,11 +142,19 @@ export const applyInitialFocus = (
     return;
   }
 
+  let target: HTMLElement = paneElement;
+
   try {
-    focusElement(resolveInitialFocusTarget({ paneElement, autoFocus, document, containerElement }));
+    target = resolveInitialFocusTarget({ paneElement, autoFocus, document, containerElement });
   } catch {
-    focusElement(paneElement);
+    // An invalid selector falls back to the pane.
   }
+
+  if (autoFocus === 'first-heading' && target !== paneElement && !target.hasAttribute('tabindex')) {
+    target.tabIndex = -1;
+  }
+
+  focusFirstAccepting([target, paneElement], document);
 };
 
 const TEXT_INPUT_TYPES = /* @__PURE__ */ new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'number']);
@@ -198,7 +216,7 @@ export const setupFocusTrap = (
     const focusableElements = getFocusableElements(paneElement, document);
     if (focusableElements.length === 0) {
       event.preventDefault();
-      focusElement(paneElement);
+      focusFirstAccepting([paneElement, overlayRef.elements.hostElement], document);
 
       return;
     }
@@ -214,14 +232,22 @@ export const setupFocusTrap = (
       return;
     }
 
-    if (event.shiftKey && firstElement && isSameTabStop(activeElement, firstElement)) {
+    if (
+      event.shiftKey &&
+      firstElement &&
+      (isSameTabStop(activeElement, firstElement) || isBefore(activeElement, firstElement))
+    ) {
       event.preventDefault();
       focusElement(lastElement ?? null);
 
       return;
     }
 
-    if (!event.shiftKey && lastElement && isSameTabStop(activeElement, lastElement)) {
+    if (
+      !event.shiftKey &&
+      lastElement &&
+      (isSameTabStop(activeElement, lastElement) || isBefore(lastElement, activeElement))
+    ) {
       event.preventDefault();
       focusElement(firstElement ?? null);
     }

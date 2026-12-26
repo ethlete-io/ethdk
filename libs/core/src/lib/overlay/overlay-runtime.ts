@@ -17,6 +17,7 @@ import { injectRenderer } from '../providers';
 import { defineRootProvider, toInjectFn, toProvideFn } from '../utils';
 import {
   applyInitialFocus,
+  focusElement,
   focusOverlayTextField,
   isElement,
   isHTMLOrSVGElement,
@@ -188,6 +189,10 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
         }
 
         applyInitialFocus(paneElement, autoFocus, targetDocument, hostElement);
+
+        if (config.modal !== false && autoFocus !== false && !hostElement.contains(targetDocument.activeElement)) {
+          focusElement(hostElement);
+        }
       };
       let currentHasBackdrop = config.hasBackdrop !== false;
       let currentPositionStrategy = config.positionStrategy;
