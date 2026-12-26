@@ -114,6 +114,8 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
   let observer: MutationObserver | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let hostWidth = 0;
+  let boxesScroll = { top: 0, left: 0 };
+  let paintedScroll = { top: 0, left: 0 };
   let running = 0;
 
   const track = (animation: Animation) => {
@@ -136,6 +138,8 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
 
   const measure = (host: HTMLElement) => {
     const next = new Map<HTMLElement, ItemBox>();
+
+    boxesScroll = paintedScroll = { top: host.scrollTop, left: host.scrollLeft };
 
     const hostRect = host.getBoundingClientRect();
     const scale = scaleOf(host, hostRect);
@@ -196,6 +200,15 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
     fade.finished.then(remove).catch(remove);
   };
 
+  const paintedBoxes = () => {
+    const top = boxesScroll.top - paintedScroll.top;
+    const left = boxesScroll.left - paintedScroll.left;
+
+    if (!top && !left) return boxes;
+
+    return new Map(Array.from(boxes, ([item, box]) => [item, { ...box, top: box.top + top, left: box.left + left }]));
+  };
+
   const run = (host: HTMLElement) => {
     if (config.animateChange?.() === false) {
       boxes = measure(host);
@@ -203,7 +216,7 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
       return;
     }
 
-    const previous = boxes;
+    const previous = paintedBoxes();
     const next = measure(host);
     const shifts: { item: HTMLElement; x: number; y: number }[] = [];
     const entering: HTMLElement[] = [];
@@ -277,7 +290,13 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
     record.type === 'childList' &&
     [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].every((node) => copies.has(node));
 
-  effect(() => {
+  const trackScroll = (event: Event) => {
+    const host = event.currentTarget as HTMLElement;
+
+    paintedScroll = { top: host.scrollTop, left: host.scrollLeft };
+  };
+
+  effect((onCleanup) => {
     const host = hostSignal().currentElement;
     const rendered = isRendered();
 
@@ -289,6 +308,8 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
       if (!host || !rendered || typeof MutationObserver === 'undefined') return;
 
       boxes = measure(host);
+      host.addEventListener('scroll', trackScroll, { passive: true });
+      onCleanup(() => host.removeEventListener('scroll', trackScroll));
       observer ??= new MutationObserver((records) => {
         const current = hostSignal().currentElement;
 

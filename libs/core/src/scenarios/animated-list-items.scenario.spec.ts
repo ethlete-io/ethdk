@@ -71,7 +71,7 @@ describe('animated list items scenarios', () => {
   const originalAnimate = HTMLElement.prototype.animate;
   const originalCheckVisibility = HTMLElement.prototype.checkVisibility;
   let finishLeaves: (() => void)[];
-  let animations: { target: HTMLElement; options: KeyframeAnimationOptions | undefined }[];
+  let animations: { target: HTMLElement; keyframes: Keyframe[]; options: KeyframeAnimationOptions | undefined }[];
   let style: HTMLStyleElement;
 
   beforeEach(() => {
@@ -80,10 +80,14 @@ describe('animated list items scenarios', () => {
 
     HTMLElement.prototype.animate = function (
       this: HTMLElement,
-      _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
       options?: number | KeyframeAnimationOptions,
     ) {
-      animations.push({ target: this, options: typeof options === 'number' ? { duration: options } : options });
+      animations.push({
+        target: this,
+        keyframes: Array.isArray(keyframes) ? keyframes : [],
+        options: typeof options === 'number' ? { duration: options } : options,
+      });
 
       let finish: () => void = () => undefined;
       const finished = new Promise<void>((resolve) => (finish = resolve));
@@ -188,5 +192,49 @@ describe('animated list items scenarios', () => {
 
     expect(animations.map((animation) => animation.target.textContent?.trim())).toEqual(['kiwi']);
     expect(list.querySelector('[inert]')).toBeNull();
+  });
+
+  it('moves items only by the list change when the host itself was scrolled before', async () => {
+    const s = scenario();
+    const rowHeight = 40;
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const parent = this.parentElement;
+      const isRow = this.classList.contains('row') && !!parent;
+      const top = isRow ? Array.from(parent.children).indexOf(this) * rowHeight - parent.scrollTop : 0;
+
+      return { top, left: 0, width: 0, height: rowHeight } as DOMRect;
+    });
+    const fixture = TestBed.createComponent(AnimatedListItemsSilentHostComponent);
+    const list = fixture.componentInstance.list().nativeElement;
+
+    fixture.componentInstance.items.set(['fruit', 'veg', 'bread', 'milk']);
+    fixture.detectChanges();
+    await s.settle();
+
+    list.scrollTop = 80;
+    list.dispatchEvent(new Event('scroll'));
+    animations.length = 0;
+
+    fixture.componentInstance.items.set(['fruit', 'veg', 'bread']);
+    fixture.detectChanges();
+    await s.settle();
+
+    expect(animations.filter(({ target }) => !target.inert)).toEqual([]);
+
+    fixture.componentInstance.items.set(['veg', 'bread']);
+    fixture.detectChanges();
+    await s.settle();
+
+    const moved = animations.filter(({ target }) => !target.inert);
+
+    expect(moved.map(({ target }) => target.textContent)).toEqual(['veg', 'bread']);
+    expect(moved[0]?.keyframes[0]?.['transform']).toBe(`translate(0px, ${rowHeight}px)`);
+
+    for (const finish of finishLeaves) finish();
+
+    await s.settle();
+    rect.mockRestore();
   });
 });
