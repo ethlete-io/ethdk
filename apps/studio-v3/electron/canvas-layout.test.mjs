@@ -649,37 +649,74 @@ test('a round of a component starts at the width the component has, and refits o
   assert.equal(layoutChangeNeedsFit(layoutOf(wider), { ...view, heights: wider }), true);
 });
 
+const WORK_FRAME = { round: null, optionId: null, x: 10, y: 20, w: 1000, h: 500, contentH: 900 };
+const EVERYWHERE = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+const boxOf = (left, top, right, bottom) => ({ left, top, right, bottom });
+const words = (...box) => ({ ...boxOf(...box), isPicture: false, isPinned: false });
+
 test('a mark of the work stands at its place in each frame that shows it, and nowhere else', () => {
   const page = { components: [{ id: 'tor', elements: ['hof', 'halle'] }] };
-  const frame = { round: null, optionId: null, page, x: 10, y: 20, h: 500, contentH: 900 };
   const frames = [
-    { ...frame, id: 'page' },
-    { ...frame, id: 'alone', component: { id: 'tor' } },
-    { ...frame, id: 'option', round: 2, optionId: 'ruhig' },
-    { ...frame, id: 'other', round: 2, optionId: 'laut' },
+    { ...WORK_FRAME, page, id: 'page' },
+    { ...WORK_FRAME, page, id: 'alone', component: { id: 'tor' } },
+    { ...WORK_FRAME, page, id: 'option', round: 2, optionId: 'ruhig' },
+    { ...WORK_FRAME, page, id: 'other', round: 2, optionId: 'laut' },
   ];
-  const marksOf = (place, { scroll = 0, pinned = [] } = {}) =>
+  const marksOf = (place, { scroll = 0, isPinned = false } = {}) =>
     workMarksOf(
       { frames },
       {
         places: [place],
-        sectionTops: { page: { hof: 0, halle: 300, lager: 700 } },
-        pinned: { page: pinned },
+        rects: [
+          { sectionId: 'hof', ...boxOf(0, 0, 1000, 300) },
+          { sectionId: 'halle', ...boxOf(0, 300, 400, 700) },
+          { sectionId: 'lager', ...boxOf(0, 700, 1000, 900) },
+        ].map((rect) => ({ ...rect, frameId: 'page', isPinned, taken: [] })),
         scrolls: { page: scroll },
+        scale: 1,
+        view: EVERYWHERE,
       },
-    ).map(({ frameId, x, y }) => [frameId, x, y]);
+    ).map(({ frameId, boxes, spot }) => [frameId, boxes.map(({ left, top }) => [left, top]), spot && [spot.x, spot.y]]);
   const section = (id) => ({ id, component: false });
-  assert.deepEqual(marksOf(section('halle')), [['page', 10, 320]]);
+  assert.deepEqual(marksOf(section('halle')), [['page', [[10, 320]], [14, 324]]]);
   assert.deepEqual(marksOf(section('lager')), [], 'below the screen');
-  assert.deepEqual(marksOf(section('halle'), { scroll: 350 }), [['page', 10, 20]], 'partly scrolled out');
+  assert.deepEqual(marksOf(section('halle'), { scroll: 350 }), [['page', [[10, 20]], [14, 24]]], 'partly scrolled out');
   assert.deepEqual(marksOf(section('hof'), { scroll: 350 }), [], 'scrolled out');
-  assert.deepEqual(marksOf(section('hof'), { scroll: 350, pinned: ['hof'] }), [['page', 10, 20]]);
-  assert.deepEqual(marksOf({ id: 'tor', component: true }), [
-    ['page', 10, 20],
-    ['page', 10, 320],
-    ['alone', 10, 20],
-  ]);
+  assert.deepEqual(marksOf(section('hof'), { scroll: 350, isPinned: true }), [['page', [[10, 20]], [14, 24]]]);
+  const whole = ['alone', [], null];
+  const both = [
+    [10, 20],
+    [10, 320],
+  ];
+  assert.deepEqual(marksOf({ id: 'tor', component: true }), [['page', both, [14, 24]], whole]);
   assert.deepEqual(marksOf({ ...section('ruhig'), drawn: { kind: null, round: 2, option: 'ruhig' } }), [
-    ['option', 10, 20],
+    ['option', [], null],
   ]);
+});
+
+test('the words of a mark stand in their own section and on none of the words of the page', () => {
+  const spotOf = ({ taken, scale = 1, scroll = 0, view = EVERYWHERE, box = boxOf(500, 0, 1000, 500) }) =>
+    workMarksOf(
+      { frames: [{ ...WORK_FRAME, x: 0, y: 0, page: {}, id: 'page' }] },
+      {
+        places: [{ id: 'rechts', component: false }],
+        rects: [{ frameId: 'page', sectionId: 'rechts', isPinned: false, ...box, taken }],
+        scrolls: { page: scroll },
+        scale,
+        view,
+      },
+    )[0].spot;
+  const heading = words(520, 20, 700, 60);
+  assert.deepEqual(spotOf({ taken: [] }), { x: 504, y: 4 }, 'beside another section');
+  assert.deepEqual(spotOf({ taken: [heading] }), { x: 704, y: 4 }, 'beside the heading');
+  assert.deepEqual(spotOf({ taken: [words(500, 0, 960, 60)] }), { x: 504, y: 64 }, 'below a wide heading');
+  assert.equal(spotOf({ taken: [words(500, 0, 960, 480)] }), null, 'no room at all');
+  assert.equal(spotOf({ taken: [], box: boxOf(500, 0, 560, 500) }), null, 'a section narrower than the words');
+  const picture = { ...words(500, 0, 1000, 400), isPicture: true };
+  assert.deepEqual(spotOf({ taken: [picture] }), { x: 504, y: 404 }, 'beside a picture');
+  assert.deepEqual(spotOf({ taken: [{ ...picture, bottom: 500 }, heading] }), { x: 704, y: 4 }, 'else on it');
+  assert.deepEqual(spotOf({ taken: [heading], scale: 0.5 }), { x: 708, y: 8 }, 'as large on screen at every zoom');
+  assert.deepEqual(spotOf({ taken: [], view: boxOf(600, 100, 900, 400) }), { x: 604, y: 104 }, 'in view');
+  const bar = { ...words(500, 0, 1000, 50), isPinned: true };
+  assert.deepEqual(spotOf({ taken: [heading, bar], scroll: 100 }), { x: 504, y: 54 }, 'below a pinned bar');
 });

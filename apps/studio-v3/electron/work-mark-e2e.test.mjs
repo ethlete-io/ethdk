@@ -193,12 +193,70 @@ const standsStill = async ({ page, canvas }, frames) => {
   });
 };
 
+/** The mark of `frame` covers no words, stands in its section or on the label of the frame, and the section is framed. */
+const assertPlaceOf = async ({ page, canvas }, { frame, section }) => {
+  const box = (locator) => locator.boundingBox();
+  const inFrame = canvas().locator(`[data-frame-box="${frame}"]`);
+  const frameBox = await box(inFrame);
+  const boxesOf = (selector) =>
+    page.locator(selector).evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+  const isIn = (one, other) =>
+    one.x >= other.x - 1 &&
+    one.y >= other.y - 1 &&
+    one.x + one.width <= other.x + other.width + 1 &&
+    one.y + one.height <= other.y + other.height + 1;
+  const canvasBox = await box(page.locator('et-canvas iframe').first());
+  const words = (
+    await inFrame.evaluate((root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      const all = [];
+      while (walker.nextNode()) {
+        const { currentNode: word } = walker;
+        if (!word.textContent.trim() || !word.parentElement.checkVisibility()) continue;
+        range.selectNodeContents(word);
+        all.push(...[...range.getClientRects()].map((rect) => ({ text: word.textContent, ...rect.toJSON() })));
+      }
+
+      return all;
+    })
+  ).map((word) => ({ ...word, x: word.x + canvasBox.x, y: word.y + canvasBox.y }));
+  const marks = await boxesOf('[data-changing]');
+  const covered = words.filter((word) =>
+    marks.some(
+      (mark) =>
+        mark.x < word.x + word.width &&
+        mark.x + mark.width > word.x &&
+        mark.y < word.y + word.height &&
+        mark.y + mark.height > word.y,
+    ),
+  );
+  assert.deepEqual(
+    covered.map(({ text }) => text),
+    [],
+    `${frame}: the mark covers words of the page`,
+  );
+  const chip = await box(page.locator(`[data-chip="${frame}"]`));
+  const onChip = marks.some((mark) => isIn(mark, chip));
+  if (!section) return assert.ok(onChip, `${frame}: the label of the frame names the work`);
+  const place = await box(inFrame.locator(section).first());
+  const right = Math.min(place.x + place.width, frameBox.x + frameBox.width);
+  const bottom = Math.min(place.y + place.height, frameBox.y + frameBox.height);
+  const shown = { x: place.x, y: place.y, width: right - place.x, height: bottom - place.y };
+  const seen = `${frame}: ${JSON.stringify({ shown, marks })}`;
+  assert.ok(onChip || marks.some((mark) => isIn(mark, shown)), `${seen}: the mark stands in its section`);
+  assert.ok(
+    (await boxesOf('[data-changing-box]')).some((one) => isIn(one, shown) && isIn(shown, one)),
+    `${seen}: the section is framed`,
+  );
+};
+
 for (const { name, open, steps: stepsOf, places } of CASES)
   test(`${name} is marked from the first write to the landing, and nothing moves`, { timeout: 240_000 }, async (t) => {
     const steps = await stepsOf();
     const [firstWrite, nextWrite, end] = await agentOf(t, steps);
     const app = await open(t);
-    const { page, canvas } = app;
+    const { page } = app;
     const marks = page.locator('[data-changing]');
     const shot = async (at) => {
       if (shotDir) await page.screenshot({ path: join(shotDir, `${name.replace(/[^a-z]+/gu, '-')}-${at}.png`) });
@@ -228,17 +286,7 @@ for (const { name, open, steps: stepsOf, places } of CASES)
       await marks.allTextContents(),
       places.map(() => 'in Arbeit'),
     );
-    const at = await marks.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
-    for (const { frame, section } of places) {
-      const frameBox = await canvas().locator(`[data-frame-box="${frame}"]`).boundingBox();
-      const top = section
-        ? (await canvas().locator(`[data-frame-box="${frame}"] ${section}`).first().boundingBox()).y
-        : frameBox.y;
-      assert.ok(
-        at.some(({ x, y }) => Math.abs(x - frameBox.x) <= 2 && Math.abs(y - top) <= 2),
-        `${frame}: a mark at ${frameBox.x}, ${top}; seen ${JSON.stringify(at.map(({ x, y }) => [x, y]))}`,
-      );
-    }
+    for (const { frame, section } of places) await assertPlaceOf(app, { frame, section });
 
     await nextWrite();
     await page.waitForTimeout(1500);

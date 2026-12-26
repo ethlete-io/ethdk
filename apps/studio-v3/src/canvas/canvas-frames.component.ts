@@ -27,6 +27,7 @@ import {
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { injectCanvasZoom } from './canvas-zoom';
+import { workRectsIn } from './work-rects-dom';
 import { AloneInputs, CheckedStates, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
@@ -593,6 +594,12 @@ export class CanvasFramesComponent {
           top,
           bottom,
         })),
+      ),
+    workRectsOf: (sectionIds) =>
+      this.pageSites().flatMap(({ site, element }) =>
+        site.isNext()
+          ? []
+          : workRectsIn(element, { sectionIds, frameId: element.dataset['frameId'] ?? '', scale: this.scale }),
       ),
     unsettled: () => {
       const keys = new Set(this.designFrames.unsettled());

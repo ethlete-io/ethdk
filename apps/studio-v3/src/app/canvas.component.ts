@@ -31,7 +31,7 @@ import {
   TEXTAREA_IMPORTS,
   TextareaComponent,
 } from '@ethlete/components';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
 import {
   debounceTime,
@@ -125,7 +125,9 @@ import {
   layoutAwaitsWidth,
   layoutChangeNeedsFit,
   resizeNeedsFit,
+  MARK_SIZE,
   workMarksOf,
+  workSectionsOf,
   WorkPlace,
 } from './canvas-layout';
 import { SdkDrawn } from './sdk-screen';
@@ -384,7 +386,8 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
             [style.width.px]="chip.width"
             [style.transform]="labelTransform()"
             [attr.data-chip]="chip.frame.id"
-            class="absolute flex h-7 origin-top-left flex-wrap items-center gap-x-1.5 overflow-hidden"
+            [class.flex-wrap]="!chip.isChanging"
+            class="absolute flex h-7 origin-top-left items-center gap-x-1.5 overflow-hidden"
           >
             @if (chip.frame.label) {
               <span
@@ -394,11 +397,12 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
                 [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
                 [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
                 [class.cursor-pointer]="!chip.frame.inWork"
+                [class.shrink-0]="!chip.isChanging"
                 [attr.aria-disabled]="chip.frame.inWork || null"
                 [attr.tabindex]="chip.frame.inWork ? -1 : 0"
                 (click)="clickLabel(chip.frame, $event)"
                 (keydown.enter)="chooseFrame(chip.frame)"
-                class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
+                class="pointer-events-auto max-w-full min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
                 role="button"
               >
                 {{ chip.frame.label }}
@@ -408,6 +412,11 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
               <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work>{{
                 inWorkLabelOf(chip.frame)
               }}</span>
+            }
+            @if (chip.isChanging) {
+              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-changing
+                >in Arbeit</span
+              >
             }
             @if (chip.frame.recommended) {
               <span
@@ -432,14 +441,28 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       }
       @for (group of markGroups(); track group.key) {
         <div [class.invisible]="prototype()" class="contents">
-          @for (change of group.changing; track change.key) {
-            <span
-              [style.left.px]="change.left"
-              [style.top.px]="change.top"
-              class="pointer-events-none absolute rounded-sm bg-et-surface-next-background px-1.5 text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
-              data-changing
-              >in Arbeit</span
-            >
+          @for (change of group.changing; track change.frameId) {
+            @for (box of change.boxes; track $index) {
+              <div
+                [style.left.px]="box.left"
+                [style.top.px]="box.top"
+                [style.width.px]="box.width"
+                [style.height.px]="box.height"
+                class="pointer-events-none absolute outline-1 outline-et-surface-text-muted outline-dashed"
+                data-changing-box
+              ></div>
+            }
+            @if (change.words; as words) {
+              <span
+                [style.left.px]="words.left"
+                [style.top.px]="words.top"
+                [style.width.px]="MARK_SIZE.width"
+                [style.transform]="labelTransform()"
+                class="pointer-events-none absolute origin-top-left rounded-sm bg-et-surface-next-background text-center text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
+                data-changing
+                >in Arbeit</span
+              >
+            }
           }
           @for (pin of group.pins; track pin.id) {
             <button
@@ -883,6 +906,7 @@ export class CanvasComponent {
   private readonly canvasSource = this.studio.canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
+  protected readonly MARK_SIZE = MARK_SIZE;
   protected canvasLoad = signal(0);
   private hungFrames = signal<ReadonlySet<string>>(new Set());
   private scrollStore = signal<ScrollStore>({});
@@ -1052,16 +1076,6 @@ export class CanvasComponent {
       top: this.ty() + row.y * this.scale(),
     })),
   );
-  protected chipsOnScreen = computed(() =>
-    this.layout()
-      .frames.filter((frame) => frame.label || frame.inWork)
-      .map((frame) => ({
-        frame,
-        left: this.tx() + frame.x * this.scale(),
-        top: this.ty() + frame.y * this.scale() - CHIP_H * this.labelScale(),
-        width: ((frame.labelW ?? frame.w) * this.scale()) / this.labelScale(),
-      })),
-  );
   /** The layout without the page frames not measured yet: a pin there has no section to stand on and would jump. */
   private pinLayout = computed(() => {
     const layout = this.layout();
@@ -1104,17 +1118,73 @@ export class CanvasComponent {
       })),
   );
 
-  private changingOnScreen = computed(() =>
-    workMarksOf(this.layout(), {
-      places: this.changing(),
-      sectionTops: this.sectionTops(),
-      pinned: this.measure().pinned,
+  private workSections = computed(
+    () => {
+      const { frames } = this.layout();
+
+      return workSectionsOf(
+        frames.filter((frame) => frame.round === null && !frame.component),
+        this.changing(),
+      );
+    },
+    { equal: (a, b) => a.join() === b.join() },
+  );
+
+  private workRects = toSignal(
+    toObservable(
+      computed(() => ({ sections: this.workSections(), bridge: this.bridge(), measure: this.measure() })),
+    ).pipe(
+      switchMap(({ sections, bridge }) =>
+        sections.length && bridge
+          ? bridge.workRectsOf$(sections, { retryStale: () => bridge === this.bridge() })
+          : of([]),
+      ),
+    ),
+    { initialValue: [] },
+  );
+  private workMarks = computed(() => {
+    const changing = this.changing();
+    if (!changing.length) return [];
+    const scale = this.scale();
+    const { width, height } = this.viewportSize().client ?? { width: Infinity, height: Infinity };
+
+    return workMarksOf(this.layout(), {
+      places: changing,
+      rects: this.workRects(),
       scrolls: this.scrolls(),
-    }).map(({ key, frameId, x, y }) => ({
-      key,
+      scale,
+      view: {
+        left: -this.tx() / scale,
+        right: (width - this.tx()) / scale,
+        top: -this.ty() / scale,
+        bottom: (height - this.bottomToolsHeight() - this.ty()) / scale,
+      },
+    });
+  });
+
+  private namedWork = computed(() => new Set(this.workMarks().flatMap(({ frameId, spot }) => (spot ? [] : [frameId]))));
+  protected chipsOnScreen = computed(() =>
+    this.layout()
+      .frames.filter((frame) => frame.label || frame.inWork || this.namedWork().has(frame.id))
+      .map((frame) => ({
+        frame,
+        isChanging: this.namedWork().has(frame.id),
+        left: this.tx() + frame.x * this.scale(),
+        top: this.ty() + frame.y * this.scale() - CHIP_H * this.labelScale(),
+        width: ((frame.labelW ?? frame.w) * this.scale()) / this.labelScale(),
+      })),
+  );
+
+  private changingOnScreen = computed(() =>
+    this.workMarks().map(({ frameId, boxes, spot }) => ({
       frameId,
-      left: this.tx() + x * this.scale(),
-      top: this.ty() + y * this.scale(),
+      boxes: boxes.map(({ left, right, top, bottom }) => ({
+        left: this.tx() + left * this.scale(),
+        top: this.ty() + top * this.scale(),
+        width: (right - left) * this.scale(),
+        height: (bottom - top) * this.scale(),
+      })),
+      words: spot && { left: this.tx() + spot.x * this.scale(), top: this.ty() + spot.y * this.scale() },
     })),
   );
 

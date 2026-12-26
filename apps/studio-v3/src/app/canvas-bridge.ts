@@ -28,12 +28,13 @@ import {
   canvasMessageOf,
   pointInfoOf,
   sectionRectsOf,
+  workRectsOf,
   shellMessageOf,
 } from './canvas-messages.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AloneInputs, CheckedStates } from './canvas-messages';
+import type { AloneInputs, CheckedStates, WorkRect } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   CanvasContent,
@@ -80,6 +81,7 @@ export type CanvasBridge = {
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
   sectionRectsOf(sectionId: string): SectionRect[];
+  workRectsOf(sectionIds: readonly string[]): WorkRect[];
   /** The frames whose design code is loading or running and has not painted yet. */
   unsettled(): string[];
   /** Calls `callback` synchronously each time `unsettled()` changes, before the changed frame runs any design code. */
@@ -102,6 +104,7 @@ export type CanvasRemote = {
   setInputMode(mode: CanvasInputMode): void;
   pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<SectionRect[]>;
+  workRectsOf$(sectionIds: readonly string[], options?: { retryStale?: () => boolean }): Observable<WorkRect[]>;
 };
 
 export const NO_POINT_INFO: CanvasPointInfo = {
@@ -168,6 +171,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
       ask$({ kind: 'point', frameId, point }, { decode: pointInfoOf, retryStale }),
     sectionRectsOf$: (sectionId, { retryStale } = {}) =>
       ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf, retryStale }),
+    workRectsOf$: (sectionIds, { retryStale } = {}) =>
+      ask$({ kind: 'work-rects', sectionIds }, { decode: workRectsOf, retryStale }),
   };
 
   return {
@@ -402,9 +407,14 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     if (data.kind !== 'ask') return;
 
     const { query } = data;
-    const answer =
-      query.kind === 'point' ? bridge.pointInfoAt(query.frameId, query.point) : bridge.sectionRectsOf(query.sectionId);
-    send({ kind: 'answer', revision, id: data.id, answer });
+    const answerOf = () => {
+      if (query.kind === 'point') return bridge.pointInfoAt(query.frameId, query.point);
+
+      return query.kind === 'work-rects'
+        ? bridge.workRectsOf(query.sectionIds)
+        : bridge.sectionRectsOf(query.sectionId);
+    };
+    send({ kind: 'answer', revision, id: data.id, answer: answerOf() });
   };
 
   return () => {
