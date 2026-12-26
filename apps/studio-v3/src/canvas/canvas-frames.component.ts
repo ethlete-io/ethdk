@@ -30,7 +30,7 @@ import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager, KBD_PLATFORM } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
-import { animationFrameScheduler, auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
+import { animationFrameScheduler, auditTime, concatMap, filter, fromEvent, merge, of, Subject, tap } from 'rxjs';
 import {
   CanvasFrame,
   aloneWidthKeyOf,
@@ -60,6 +60,7 @@ import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
+import { pageAnswersEscape$ } from './screen-escape';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
@@ -135,14 +136,19 @@ const FRAME_BORDER_TOP = 1;
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
-          [class.outline-2]="frame.selectId === content().selectedId || frame.id === inputMode().operating"
+          [class.outline-2]="
+            !frame.screen && (frame.selectId === content().selectedId || frame.id === inputMode().operating)
+          "
           [class.outline-et-tone-brand-fill]="
             frame.selectId === content().selectedId || frame.id === inputMode().operating
           "
           [attr.data-frame-box]="frame.id"
           [style.--studio-device]="frame.device ?? 'desktop'"
-          [style.--studio-vh.px]="designVhOf(frame.device)"
-          [style.--studio-vw.px]="designVwOf(frame.device)"
+          [style.--studio-vh.px]="frame.screen ? frame.h / 100 : designVhOf(frame.device)"
+          [style.--studio-vw.px]="frame.screen ? frame.w / 100 : designVwOf(frame.device)"
+          [style.--studio-screen-vw.px]="frame.screen ? frame.w / 100 : null"
+          [attr.data-screen]="frame.screen || null"
+          [attr.data-behind-screen]="(screenId() && !frame.screen) || null"
           [attr.data-operating]="frame.id === inputMode().operating || null"
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
@@ -150,6 +156,7 @@ const FRAME_BORDER_TOP = 1;
           <form
             #frameScroll
             [attr.data-frame-scroll]="frame.id"
+            [inert]="!!screenId() && !frame.screen"
             [class.overflow-hidden]="frame.id !== inputMode().operating"
             [class.overflow-x-hidden]="frame.id === inputMode().operating"
             [class.overflow-y-auto]="frame.id === inputMode().operating"
@@ -302,6 +309,7 @@ export class CanvasFramesComponent {
   private sites = viewChildren<FrameSite>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
+  protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
   protected frameTops = signal<Readonly<Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -485,10 +493,15 @@ export class CanvasFramesComponent {
       fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
         .pipe(
           filter((event) => event.key === 'Escape' && !this.hasOpenOverlay()),
-          tap((event) => {
+          concatMap((event) => {
+            const box = this.screenId() && this.operatedBox();
+            if (box && !modals.escape()) return pageAnswersEscape$(box, event);
             event.preventDefault();
-            if (!modals.escape()) this.input?.({ type: 'escape' });
+            if (!box && !modals.escape()) this.input?.({ type: 'escape' });
+
+            return of(true);
           }),
+          tap((isAnswered) => !isAnswered && this.input?.({ type: 'escape' })),
           takeUntilDestroyed(),
         )
         .subscribe();

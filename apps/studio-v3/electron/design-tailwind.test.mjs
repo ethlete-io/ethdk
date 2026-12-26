@@ -101,7 +101,10 @@ test('designTailwindCssOf defines the frame width variable where the design host
   const css = designTailwindCssOf('@layer utilities { .w-screen { width: 100vw; } }');
 
   assert.match(css, /width: calc\(100 \* var\(--studio-vw\)\)/u);
-  assert.match(css, /style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: 3\.9px/u);
+  assert.match(
+    css,
+    /style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: var\(--studio-screen-vw, 3\.9px\)/u,
+  );
 });
 
 test('the canvas orders the design utilities after its own utilities, whose revert would cancel them', async () => {

@@ -107,6 +107,8 @@ export type CanvasFrame = {
   minH: number;
   contentH: number;
   fit: boolean;
+  /** The frame is a screen of `w` by `h` its page scrolls in; it covers every other frame. */
+  screen?: true;
 };
 
 export type FrameDevice = 'desktop' | 'phone';

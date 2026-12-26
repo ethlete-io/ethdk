@@ -53,6 +53,7 @@ import { AskedPlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
+import { prototypeSourceOf } from './prototype-screen';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
 import { ComponentPlace } from './canvas-messages';
@@ -197,6 +198,8 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
   selector: 'et-studio-shell',
   template: `
     <aside
+      [class.-ml-80]="canvas()?.prototype()"
+      [inert]="!!canvas()?.prototype()"
       class="flex min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-r border-et-surface-border bg-et-surface-background"
       etAutoSurface
     >
@@ -483,7 +486,21 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               <span class="truncate text-et-surface-text-muted">/ {{ alone.label }}</span>
             }
           }
-          <span class="flex-1"></span>
+          <div class="flex flex-1 justify-end">
+            @if (hasPrototype()) {
+              <button
+                [pressed]="!!canvas()?.prototype()"
+                (click)="canvas()?.togglePrototype()"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+              >
+                Prototyp
+              </button>
+            }
+          </div>
         </div>
         <div class="relative flex min-h-0 flex-1">
           @if (board(); as shown) {
@@ -602,7 +619,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
   private platform = inject(KBD_PLATFORM);
-  private canvas = viewChild(CanvasComponent);
+  protected canvas = viewChild(CanvasComponent);
   private canvasElement = viewChild<unknown, ElementRef<HTMLElement>>(CanvasComponent, { read: ElementRef });
   private partBoard = viewChild(PartBoardComponent);
   protected steps = (
@@ -1265,6 +1282,9 @@ export class StudioShellComponent {
       step: this.step,
       adoptedUpTo: this.adoptedUpTo,
     }),
+  );
+  protected hasPrototype = computed(
+    () => !this.board() && !!prototypeSourceOf(this.layoutAt()(1), this.selection()?.id ?? null),
   );
   protected fitKey = computed(
     () =>
@@ -2059,7 +2079,8 @@ export class StudioShellComponent {
         type: 'escaped',
         place: this.changeMode() && (pick || leavesComponent) ? placeAbove : undefined,
       });
-    } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
+    } else if (this.canvas()?.prototype()) return;
+    else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
     else if (event.key === 'v' || event.key === 'V') this.tool.set('move');

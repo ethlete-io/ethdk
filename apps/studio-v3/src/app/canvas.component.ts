@@ -125,6 +125,14 @@ import {
   roundBoxOf,
   unmeasuredPage,
 } from './canvas-reveal';
+import {
+  prototypeFrameOf,
+  prototypeSourceOf,
+  SCREEN_SHORTCUTS,
+  screenPlaceOf,
+  screenSideOf,
+  ScreenSize,
+} from './prototype-screen';
 import { CanvasScrollbarComponent } from './canvas-scrollbar.component';
 
 export type ViewTarget = { productId: string; step: GuideStep; pageId?: string | null };
@@ -187,6 +195,8 @@ const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 const SCROLLBAR_GAP = 4;
+const SCREEN_PADDING = 24;
+const DEFAULT_SCREEN: ScreenSize = { w: 1280, h: 800 };
 const FRAME_BORDERS = 2;
 
 const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
@@ -221,13 +231,41 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       @for (load of [canvasLoad()]; track load) {
         <iframe
           #canvasFrame
+          [class.pointer-events-none]="resizing()"
           [src]="canvasUrl"
           class="absolute inset-0 size-full border-0"
           title="Canvas"
           tabindex="-1"
         ></iframe>
       }
+      @if (screenPlace(); as place) {
+        @for (edge of SCREEN_EDGES; track edge.name) {
+          <div
+            [style.left.px]="place.left + (edge.x ? screen().w * place.scale + 4 : 0)"
+            [style.top.px]="place.top + (edge.y ? screen().h * place.scale + 4 : 0)"
+            [style.width.px]="edge.x ? 12 : screen().w * place.scale"
+            [style.height.px]="edge.y ? 12 : screen().h * place.scale"
+            [style.cursor]="edge.cursor"
+            [attr.data-screen-edge]="edge.name"
+            (pointerdown)="startResize($event)"
+            (pointermove)="resizeScreen($event, edge)"
+            (pointerup)="endResize()"
+            (pointercancel)="resizing.set(null)"
+            class="absolute flex items-center justify-center"
+          >
+            <span
+              [class.h-10]="!edge.y"
+              [class.w-10]="!edge.x"
+              [class.w-1]="edge.x && !edge.y"
+              [class.h-1]="edge.y && !edge.x"
+              [class.size-2]="edge.x && edge.y"
+              class="rounded-full bg-et-surface-text-muted"
+            ></span>
+          </div>
+        }
+      }
       <div
+        [class.invisible]="prototype()"
         [style.transform]="chromeTransform()"
         (pointerdown)="$event.stopPropagation()"
         class="pointer-events-none absolute top-0 left-0 w-full origin-top-left"
@@ -235,7 +273,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       >
         <ng-content />
       </div>
-      <div class="pointer-events-none absolute inset-0">
+      <div [class.hidden]="prototype()" class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
             #canvasLabel
@@ -307,7 +345,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           </div>
         }
       </div>
-      @for (bar of scrollbarsOnScreen(); track bar.frame.id) {
+      @for (bar of prototype() ? [] : scrollbarsOnScreen(); track bar.frame.id) {
         <et-canvas-scrollbar
           [style.left.px]="bar.left"
           [style.top.px]="bar.top"
@@ -320,7 +358,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         />
       }
       @for (group of markGroups(); track group.key) {
-        <div [class.invisible]="group.frameId === operated()" class="contents">
+        <div [class.invisible]="prototype() || group.frameId === operated()" class="contents">
           @for (change of group.changing; track change.key) {
             <span
               [style.left.px]="change.left"
@@ -417,8 +455,44 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         </div>
       }
     </div>
+    @if (screenPlace(); as place) {
+      <div
+        class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+        etAutoSurface
+        data-screen-tools
+      >
+        @for (shortcut of SCREEN_SHORTCUTS; track shortcut.name) {
+          <button
+            [pressed]="screen().w === shortcut.w && screen().h === shortcut.h"
+            (click)="takeShortcut(shortcut)"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+          >
+            {{ shortcut.name }}
+          </button>
+        }
+        @for (side of SCREEN_SIDES; track side.key) {
+          <et-form-field class="w-24" size="sm">
+            <et-input
+              [value]="'' + screen()[side.key]"
+              [attr.data-screen-side]="side.key"
+              [aria-label]="side.name"
+              (change)="typeSide(side.key, $event)"
+              (keydown.enter)="focusPage()"
+              (keydown.escape)="focusPage()"
+              inputmode="numeric"
+            />
+          </et-form-field>
+        }
+        <span class="w-14 text-center text-sm" data-screen-percent>{{ screenPercent() }}%</span>
+      </div>
+    }
     <div
       #bottomTools
+      [class.invisible]="prototype()"
       class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
     >
       <div class="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-3.5">
@@ -654,6 +728,10 @@ export class CanvasComponent {
   private bottomToolsHeight = computed(() => this.bottomToolsSize().client?.height ?? 0);
   protected commentText = signal('');
   private draft = signal<CommentBoxState | null>(null);
+  /** Whether the open page is used at real size in place of the canvas, whose zoom, place and mark stay. */
+  public prototype = signal(false);
+  private prototypeSource = computed(() => prototypeSourceOf(this.layoutAt()(1), this.selection()?.id ?? null));
+  private openedSource = computed(() => (this.prototype() ? this.prototypeSource() : null));
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -690,6 +768,51 @@ export class CanvasComponent {
   private viewUpdates$ = new Subject<void>();
   private clickDropped$ = new Subject<void>();
   public layout = computed(() => this.layoutAt()(this.scale()));
+
+  protected readonly SCREEN_SHORTCUTS = SCREEN_SHORTCUTS;
+  protected readonly SCREEN_SIDES = [
+    { key: 'w', name: 'Breite' },
+    { key: 'h', name: 'Höhe' },
+  ] as const;
+  protected readonly SCREEN_EDGES = [
+    { name: 'right', x: true, y: false, cursor: 'ew-resize' },
+    { name: 'bottom', x: false, y: true, cursor: 'ns-resize' },
+    { name: 'corner', x: true, y: true, cursor: 'nwse-resize' },
+  ] as const;
+  protected screen = signal(DEFAULT_SCREEN);
+  /** The place of the screen when its drag began: a scale that changed under the pointer would run away from it. */
+  protected resizing = signal<{ scale: number; centerX: number; centerY: number; dx: number; dy: number } | null>(null);
+  private prototypeRun = signal(0);
+  private heldWidth: number | null = null;
+  private prototypeFrame = linkedSignal<CanvasFrame | null, CanvasFrame | null>({
+    source: this.openedSource,
+    computation: (source, previous) => {
+      if (!this.prototype()) return null;
+      const id = `prototyp:${this.prototypeRun()}`;
+
+      return source ? prototypeFrameOf(source, { id, ...this.screen() }) : (previous?.value ?? null);
+    },
+  });
+  protected screenPlace = computed(() => {
+    const view = this.viewportSize().client;
+    if (!this.prototype() || !view) return null;
+    const screen = this.screen();
+    const room = {
+      left: SCREEN_PADDING,
+      top: SCREEN_PADDING,
+      w: view.width - SCREEN_PADDING * 2,
+      h: view.height - SCREEN_PADDING * 2 - FIT_PADDING,
+    };
+    const scale = this.resizing()?.scale;
+    if (!scale) return screenPlaceOf(screen, room);
+
+    return {
+      scale,
+      left: room.left + (room.w - screen.w * scale) / 2,
+      top: room.top + (room.h - screen.h * scale) / 2,
+    };
+  });
+  protected screenPercent = computed(() => Math.round((this.screenPlace()?.scale ?? 1) * 100));
 
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
 
@@ -866,6 +989,7 @@ export class CanvasComponent {
     effect(() => {
       const key = this.fitKey();
       untracked(() => {
+        this.prototype.set(false);
         this.expanded.set(new Set());
         this.cancelComment();
         this.flushView();
@@ -966,6 +1090,10 @@ export class CanvasComponent {
       const size = this.viewportSize().client;
       if (!size) return;
       untracked(() => {
+        if (this.prototype()) return;
+        const isBack = this.heldWidth === size.width;
+        this.heldWidth = null;
+        if (isBack) return;
         const element = this.viewport().nativeElement;
         const view = {
           scale: this.scale(),
@@ -1008,7 +1136,7 @@ export class CanvasComponent {
     }
 
     effect(() => {
-      const operating = this.operated();
+      const operating = this.prototypeFrame()?.id ?? this.operated();
       const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
       this.bridge()?.setInputMode({ operating, cursor });
       const frame = this.canvasFrame()?.nativeElement;
@@ -1019,10 +1147,11 @@ export class CanvasComponent {
       const bridge = this.bridge();
       if (!bridge) return;
       const frames = this.layout().frames;
+      const place = this.prototypeFrame() && this.screenPlace();
       bridge.setView({
-        tx: this.tx(),
-        ty: this.ty(),
-        scale: this.scale(),
+        tx: place ? place.left : this.tx(),
+        ty: place ? place.top : this.ty(),
+        scale: place ? place.scale : this.scale(),
         frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
         scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
       });
@@ -1033,9 +1162,12 @@ export class CanvasComponent {
       if (!bridge) return;
       const layout = this.layoutAt()(1);
       const hung = this.hungFrames();
+      const prototype = this.prototypeFrame();
       bridge.setContent(
         {
-          frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
+          frames: [...layout.frames, ...(prototype ? [prototype] : [])].map((frame) =>
+            hung.has(frame.id) ? hungFrameOf(frame) : frame,
+          ),
           selectedId: this.selection()?.id ?? null,
           markedComponent: this.markedComponent(),
           markedElement: this.markedElement(),
@@ -1124,15 +1256,88 @@ export class CanvasComponent {
     this.clickDropped$.next();
   }
 
+  public togglePrototype() {
+    if (!this.prototype()) {
+      this.operating.set(null);
+      this.cancelComment();
+      this.heldWidth = this.viewportSize().client?.width ?? null;
+      this.prototypeRun.update((run) => run + 1);
+    }
+    this.resizing.set(null);
+    this.prototype.update((shown) => !shown);
+    if (this.prototype()) this.focusPage();
+  }
+
   public endOperate() {
+    if (this.prototype()) {
+      this.togglePrototype();
+
+      return true;
+    }
     const was = this.operated() !== null;
     this.operating.set(null);
 
     return was;
   }
 
+  /** Keys go to the page in use, so an Escape closes what is open in it before it closes the prototype. */
+  protected focusPage() {
+    this.canvasFrame()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  protected takeShortcut({ w, h }: ScreenSize) {
+    this.screen.set({ w, h });
+    this.focusPage();
+  }
+
+  protected endResize() {
+    this.resizing.set(null);
+    this.focusPage();
+  }
+
+  protected startResize(event: PointerEvent) {
+    const place = this.screenPlace();
+    event.stopPropagation();
+    if (!place || !(event.currentTarget instanceof HTMLElement)) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const { w, h } = this.screen();
+    const halfW = (w * place.scale) / 2;
+    const halfH = (h * place.scale) / 2;
+    const centerX = place.left + halfW;
+    const centerY = place.top + halfH;
+    this.resizing.set({
+      scale: place.scale,
+      centerX,
+      centerY,
+      dx: event.clientX - centerX - halfW,
+      dy: event.clientY - centerY - halfH,
+    });
+  }
+
+  protected resizeScreen({ clientX, clientY, buttons }: PointerEvent, { x, y }: { x: boolean; y: boolean }) {
+    const from = this.resizing();
+    if (!from) return;
+    if (!buttons) {
+      this.endResize();
+
+      return;
+    }
+    const { w, h } = this.screen();
+    this.screen.set({
+      w: (x && screenSideOf((2 * (clientX - from.dx - from.centerX)) / from.scale)) || w,
+      h: (y && screenSideOf((2 * (clientY - from.dy - from.centerY)) / from.scale)) || h,
+    });
+  }
+
+  protected typeSide(side: keyof ScreenSize, event: Event) {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const value = screenSideOf(Number.parseFloat(event.target.value));
+    if (value) this.screen.update((screen) => ({ ...screen, [side]: value }));
+    event.target.value = `${this.screen()[side]}`;
+  }
+
   protected operateAt(event: MouseEvent) {
-    if (this.tool() !== 'move') return;
+    if (this.prototype() || this.tool() !== 'move') return;
 
     const hit = this.canvasHitOf(event);
     if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
@@ -1250,6 +1455,7 @@ export class CanvasComponent {
     event.preventDefault();
     this.pointerOnShell = event.isTrusted;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
+    if (this.prototype()) return;
     if (event.deltaX) {
       this.viewMovedByHand();
       this.tx.update((value) => value - event.deltaX);
@@ -1262,7 +1468,7 @@ export class CanvasComponent {
 
   protected startPan(event: PointerEvent) {
     this.pointerOnShell = event.isTrusted;
-    if (event.button > 1) return;
+    if (event.button > 1 || this.prototype()) return;
 
     this.pressed = true;
     this.pressedOn = this.pressedOnOf(event);
@@ -1428,7 +1634,7 @@ export class CanvasComponent {
       return;
     }
     if (input.type === 'frame-scroll') {
-      this.scrollFrame(input.frameId, input.top);
+      if (!this.prototype()) this.scrollFrame(input.frameId, input.top);
 
       return;
     }

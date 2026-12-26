@@ -555,7 +555,7 @@ export const withFrameLengthsOf = (text: string) =>
 const frameWidthRulesOf = ({ devices }: FreePageCssOptions) =>
   Object.entries(devices)
     .map(([device, { width }]) => {
-      const rule = `:host, [data-design-host] { --studio-vw: ${pxOf(width / 100)} }`;
+      const rule = `:host, [data-design-host] { --studio-vw: var(--studio-screen-vw, ${pxOf(width / 100)}) }`;
 
       return `${CONTAINER} ${deviceQueryOf(device)} { ${rule} }\n`;
     })

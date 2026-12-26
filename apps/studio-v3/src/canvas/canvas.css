@@ -53,6 +53,12 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   }
 }
 
+/* Laid out still, so the canvas is back at once and its measures stay true. */
+[data-frame-box][data-behind-screen] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 [data-frame-scroll] {
   scrollbar-width: none;
 }

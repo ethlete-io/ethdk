@@ -623,6 +623,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     contentH: number('contentH'),
     fit: flag('fit'),
     ...(frame['pageW'] === undefined ? {} : { pageW: number('pageW') }),
+    ...(frame['screen'] === true && { screen: true as const }),
   };
 
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);
