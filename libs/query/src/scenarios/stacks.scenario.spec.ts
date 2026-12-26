@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { effect, signal } from '@angular/core';
 import {
   ContentfulGqlLikePaginated,
   DynLikePaginated,
@@ -8,6 +8,7 @@ import {
   Paginated,
 } from '@ethlete/types';
 import {
+  AnyPagedQueryStack,
   contentfulGqlLikePaginationAdapter,
   createPagedQueryStack,
   createQueryBatch,
@@ -2094,6 +2095,74 @@ describe('paged stack edge cases', () => {
     pages.fetchNextPage();
     s.tick(20);
     expect(ids()).toEqual([1, 2, 6]);
+
+    c.destroy();
+  });
+
+  const stackWithVanishedNextPage = (s: Scenario) => {
+    const stack = deletablePagedStack(s, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+    s.tick(20);
+    stack.pages.fetchNextPage();
+    s.tick(20);
+
+    stack.server.ids = [1, 2, 3, 4];
+    stack.pages.fetchNextPage();
+    s.tick(20);
+    expectOutOfRange(s);
+
+    return stack;
+  };
+
+  it('stops an infinite scroll when the first fetch of the next page is out of range', () => {
+    const s = scenario();
+    const { c, pages, ids } = stackWithVanishedNextPage(s);
+
+    expect(ids()).toEqual([1, 2, 3, 4]);
+    expect(pages.error()).toBeNull();
+    expect(pages.maxPagination()?.totalPages).toBe(5);
+    expect(pages.canFetchNextPage()).toBe(false);
+
+    c.run(() =>
+      effect(() => {
+        if (pages.canFetchNextPage()) pages.fetchNextPage();
+      }),
+    );
+    s.tick(100);
+    expect(s.api.requests.map((r) => r.query['page'])).toEqual(['1', '2', '3']);
+
+    c.destroy();
+  });
+
+  it.each<{ name: string; refresh: (s: Scenario, pages: AnyPagedQueryStack) => void; expectedIds: number[] }>([
+    { name: 'execute()', refresh: (_, pages) => pages.execute(), expectedIds: [1, 2, 3, 4, 5, 6] },
+    {
+      name: 'execute({ where })',
+      refresh: (_, pages) => pages.execute({ where: () => false }),
+      expectedIds: [1, 2, 3, 4, 5, 6],
+    },
+    {
+      name: 'an invalidation',
+      refresh: (s) => s.client.invalidateQueries({ url: '/deletable-pages' }),
+      expectedIds: [1, 2, 3, 4, 5, 6],
+    },
+    { name: 'reset()', refresh: (_, pages) => pages.reset(), expectedIds: [1, 2] },
+  ])('loads more again after $name once an out of range next page exists', async ({ refresh, expectedIds }) => {
+    const s = scenario();
+    const { c, pages, server, ids } = stackWithVanishedNextPage(s);
+
+    server.ids = [1, 2, 3, 4, 5, 6, 7];
+    refresh(s, pages);
+    await s.settle(20);
+    expect(ids()).toEqual(expectedIds);
+    expect(pages.canFetchNextPage()).toBe(true);
+
+    while (pages.canFetchNextPage()) {
+      pages.fetchNextPage();
+      s.tick(20);
+    }
+
+    expect(ids()).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
     c.destroy();
   });

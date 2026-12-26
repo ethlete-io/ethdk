@@ -573,7 +573,7 @@ export const createPagedQueryStack = <
   const canFetchNextPage = computed(() => {
     const currentMaxPagination = maxPagination();
 
-    if (!currentMaxPagination || stack.anyLoading()) return false;
+    if (!currentMaxPagination || vanishedPageCount() > 0 || stack.anyLoading()) return false;
 
     return loadedMaxPage() < currentMaxPagination.totalPages;
   });
