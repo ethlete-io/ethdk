@@ -73,6 +73,8 @@ test('non-behavioral files select nothing', () => {
         'libs/eslint-plugin/src/rules/x.js',
         '.changeset/x.md',
         'apps/docs/components/table.md',
+        'apps/studio-v3/src/app/app.ts',
+        'libs/studio/src/bin.js',
         lib('table/table.component.spec.ts'),
       ],
       index,
