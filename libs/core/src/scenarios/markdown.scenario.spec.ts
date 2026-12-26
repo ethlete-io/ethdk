@@ -432,6 +432,47 @@ describe('markdown scenarios', () => {
     for (const [html, markdown] of stored) expect(htmlToMarkdown(html)).toBe(markdown);
   });
 
+  it('keeps formatting on both sides of a line break', () => {
+    scenario();
+
+    const link = '<a href="https://a.dev" target="_blank" rel="noopener noreferrer">';
+    const stored: [html: string, markdown: string, reloaded: string][] = [
+      ['<p><strong>a<br>b</strong></p>', '**a**  \n**b**', '<p><strong>a</strong><br><strong>b</strong></p>'],
+      ['<p><em>a<br>b</em> c</p>', '*a*  \n*b* c', '<p><em>a</em><br><em>b</em> c</p>'],
+      ['<p><code>a<br>b</code></p>', '`a`  \n`b`', '<p><code>a</code><br><code>b</code></p>'],
+      ['<p><u>a<br>b</u></p>', '<u>a</u>  \n<u>b</u>', '<p><u>a</u><br><u>b</u></p>'],
+      [
+        '<p><a href="https://a.dev">a<br>b</a></p>',
+        '[a](https://a.dev)  \n[b](https://a.dev)',
+        '<p><a href="https://a.dev">a</a><br><a href="https://a.dev">b</a></p>',
+      ],
+      [`<p>${link}a<br>b</a></p>`, `${link}a</a>  \n${link}b</a>`, `<p>${link}a</a><br>${link}b</a></p>`],
+      ['<p><strong>a<br></strong>b</p>', '**a**  \nb', '<p><strong>a</strong><br>b</p>'],
+      ['<h2><strong>a<br>b</strong></h2>', '## **a b**', '<h2><strong>a b</strong></h2>'],
+      ['<ul><li><u>a<br>b</u></li></ul>', '- <u>a b</u>', '<ul><li><u>a b</u></li></ul>'],
+    ];
+
+    for (const [html, markdown, reloaded] of stored) {
+      expect(htmlToMarkdown(html)).toBe(markdown);
+      expect(markdownToHtml(markdown)).toBe(reloaded);
+      expect(htmlToMarkdown(reloaded)).toBe(markdown);
+    }
+  });
+
+  it('keeps HTML and blank lines written as code', () => {
+    scenario();
+
+    for (const html of [
+      '<pre><code>&lt;b&gt;x&lt;/b&gt;\n\n\n&lt;p&gt;y&lt;/p&gt; &amp;lt;</code></pre>',
+      '<p>use <code>&lt;b&gt;x&lt;/b&gt;</code> and <code>&amp;lt;</code></p>',
+      '<ul><li><code>&lt;ul&gt;</code></li></ul>',
+    ]) {
+      expect(roundTrip(html)).toBe(html);
+    }
+
+    expect(htmlToMarkdown('<p><code>a<strong>b</strong></code></p>')).toBe('`ab`');
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 

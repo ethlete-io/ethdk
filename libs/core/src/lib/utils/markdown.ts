@@ -61,6 +61,32 @@ const unescapeHtml = (str: string) =>
     .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, ' ');
 
+const CODE_ENTITIES: Record<string, string> = {
+  '&amp;': '\u{E007}',
+  '&lt;': '\u{E005}',
+  '&gt;': '\u{E006}',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&nbsp;': ' ',
+};
+
+/** The text of a code element with `<`, `>` and `&` masked, or later passes would read it as markup.
+ *  `unmaskCode` must run after all of them. */
+const maskedCodeText = (html: string) =>
+  stripTags(html).replace(/&(?:amp|lt|gt|quot|#39|nbsp);|&/g, (match) => CODE_ENTITIES[match] ?? '\u{E007}');
+
+const maskedCodeBlock = (html: string) =>
+  maskedCodeText(html)
+    .trim()
+    .replace(/\n(?=\n)/g, '\n\u{E008}');
+
+const unmaskCode = (md: string) =>
+  md
+    .replace(/\u{E005}/gu, '<')
+    .replace(/\u{E006}/gu, '>')
+    .replace(/\u{E007}/gu, '&')
+    .replace(/\u{E008}/gu, '');
+
 const BALANCED_URL = '(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))+';
 const LINK_TARGET_RE = /* @__PURE__ */ new RegExp(`\\]\\((${BALANCED_URL})\\)`, 'g');
 const BALANCED_URL_RE = /* @__PURE__ */ new RegExp(`^${BALANCED_URL}$`);
@@ -325,6 +351,51 @@ const processLines = (lines: string[]) =>
 
 const trimBreaks = (text: string) => text.replace(/^[\s\u{E004}]+|[\s\u{E004}]+$/gu, '');
 
+const INLINE_TAG_NAME_RE = /^(?:strong|b|em|i|del|s|strike|code|u|a|span)$/;
+const SINGLE_LINE_TAG_NAME_RE = /^(?:h[1-6]|li|t[hd])$/;
+const BLOCK_TAG_NAME_RE = /^(?:p|div|blockquote|pre|hr|ul|ol|li|h[1-6]|table|t(?:head|body|foot|r|h|d))$/;
+const EMPTY_INLINE_TAG_RE = /<(strong|b|em|i|del|s|strike|code|u|a|span)\b[^>]*><\/\1>/gi;
+
+/** Closes the inline tags around each `<br>` and opens them again after it, because Markdown emphasis,
+ *  code and links end with their line. In a heading, list item or table cell, which has one line in
+ *  Markdown, the `<br>` becomes a space. */
+const splitInlineTagsAtBreaks = (html: string) => {
+  let open: { name: string; tag: string }[] = [];
+  let singleLineDepth = 0;
+
+  let split = html
+    .replace(/<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi, (tag, closing: string, tagName: string) => {
+      const name = tagName.toLowerCase();
+
+      if (name === 'br') {
+        if (singleLineDepth > 0) return HARD_BREAK;
+
+        const closeTags = open.map((element) => `</${element.name}>`).reverse();
+
+        return `${closeTags.join('')}<br>${open.map((element) => element.tag).join('')}`;
+      }
+
+      if (SINGLE_LINE_TAG_NAME_RE.test(name)) singleLineDepth = Math.max(0, singleLineDepth + (closing ? -1 : 1));
+
+      if (BLOCK_TAG_NAME_RE.test(name)) open = [];
+      else if (INLINE_TAG_NAME_RE.test(name)) {
+        if (!closing) open.push({ name, tag });
+        else if (open.at(-1)?.name === name) open.pop();
+        else open = [];
+      }
+
+      return tag;
+    })
+    .replace(/(?:[ \t\n]*\u{E004})+[ \t\n]*/gu, ' ');
+
+  for (let previous = ''; previous !== split;) {
+    previous = split;
+    split = split.replace(EMPTY_INLINE_TAG_RE, '');
+  }
+
+  return split;
+};
+
 /** Writes each marked break as two trailing spaces, or as a plain newline next to a blank line, where
  *  trailing spaces would be no break. */
 const writeHardBreaks = (md: string) => {
@@ -431,10 +502,8 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, in
 
       n++;
 
-      // list items are single-line in this serializer, so a line break or a block boundary degrades to a space
-      const text = stripTags(content.replace(/(?:[ \t\n]*<\/?(?:br|p|div)\b[^>]*>)+[ \t\n]*/gi, ' '))
-        .replaceAll(HARD_BREAK, '')
-        .trim();
+      // list items are single-line in this serializer, so a block boundary degrades to a space
+      const text = stripTags(content.replace(/(?:[ \t\n]*<\/?(?:p|div)\b[^>]*>)+[ \t\n]*/gi, ' ')).trim();
 
       return [`${indent}${marker}${text}${nestedMarkdown}`];
     })
@@ -757,19 +826,28 @@ export const htmlToMarkdown = (html: string) => {
   md = md.replace(/<(t[hd])\b[^>]*>[\s\S]*?<\/\1>/gi, (cell) => cell.replace(/\|/g, '\u{E003}'));
 
   // Code blocks - process before inline code
-  md = md.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, (block) => block.replace(/<br\s*\/?>/gi, '\n'));
+  md = md.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, (block) => block.replace(/<br\b[^>]*>/gi, '\n'));
   md = md.replace(
     /<pre\b[^>]*><code\b[^>]*class="language-([^"]+)"[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
-    (_, lang: string, code: string) => `\n\`\`\`${lang}\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
+    (_, lang: string, code: string) => `\n\`\`\`${lang}\n${maskedCodeBlock(code)}\n\`\`\`\n`,
   );
   md = md.replace(
     /<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
-    (_, code: string) => `\n\`\`\`\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
+    (_, code: string) => `\n\`\`\`\n${maskedCodeBlock(code)}\n\`\`\`\n`,
   );
   md = md.replace(
     /<pre\b[^>]*>([\s\S]*?)<\/pre>/gi,
-    (_, code: string) => `\n\`\`\`\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
+    (_, code: string) => `\n\`\`\`\n${maskedCodeBlock(code)}\n\`\`\`\n`,
   );
+
+  md = splitInlineTagsAtBreaks(md);
+
+  // Before the emphasis passes, or they would put `**` into the code
+  md = md.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, html: string) => {
+    const code = maskedCodeText(html);
+
+    return code && `\`${code}\``;
+  });
 
   // Headings - keep the inner markup so the inline passes below turn any nested
   // bold/italic/link/code into markdown; leftover tags are stripped at the end.
@@ -786,9 +864,6 @@ export const htmlToMarkdown = (html: string) => {
   md = md.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('**', c));
   md = md.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('*', c));
   md = md.replace(/<(del|s|strike)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('~~', c));
-
-  // Inline code
-  md = md.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, code: string) => `\`${unescapeHtml(code)}\``);
 
   // Links and images. A link with `target="_blank"` has no Markdown form, so it round-trips as raw
   // HTML (keeping only href + target + rel) via a placeholder - like underline below; ordinary links
@@ -838,11 +913,8 @@ export const htmlToMarkdown = (html: string) => {
 
   // Tables
   md = md.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tableContent: string) => {
-    // GFM cells are single-line, so a <br> inside one degrades to a space (not silently dropped)
     const extractCells = (row: string) =>
-      [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) =>
-        stripTags((m[1] ?? '').replace(/<br\s*\/?>/gi, ' ')).trim(),
-      );
+      [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => stripTags(m[1] ?? '').trim());
 
     // GFM alignment is per column, read from the header cells' text-align styles
     const extractAligns = (row: string): TableAlign[] =>
@@ -891,10 +963,12 @@ export const htmlToMarkdown = (html: string) => {
   // their own Markdown block
   md = md.replace(placeholderRe('ALIGN'), (_, i) => `\n\n${alignedBlocks[+i] ?? ''}\n\n`);
 
-  return escapeLineStarts(
-    writeHardBreaks(md)
-      .replace(/\n{3,}/g, '\n\n')
-      .trim(),
+  return unmaskCode(
+    escapeLineStarts(
+      writeHardBreaks(md)
+        .replace(/\n{3,}/g, '\n\n')
+        .trim(),
+    ),
   )
     .replace(/\u{E003}/gu, '\\|')
     .replace(placeholderRe('VERB'), (_, i) => verbatims[+i] ?? '');
