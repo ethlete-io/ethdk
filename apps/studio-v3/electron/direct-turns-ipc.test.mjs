@@ -147,6 +147,21 @@ const heldRecheckOf = (section) => {
   return { held, renderBitmaps };
 };
 
+const CHECK_LIMIT_MS = 3_600_001;
+
+/** Ends the open checks when the test says so: a limit on the clock can pass before the check has begun. */
+const heldCheckLimit = (t) => {
+  const start = globalThis.setTimeout;
+  const limits = [];
+  t.mock.method(globalThis, 'setTimeout', (run, ms, ...more) => {
+    if (ms === CHECK_LIMIT_MS) limits.push(run);
+
+    return start(run, ms, ...more);
+  });
+
+  return { reach: () => limits.splice(0).forEach((run) => run()) };
+};
+
 for (const section of ['angebot', 'stoerungen']) {
   test(`${section}: a repaired direct change waits for the check of its repair, then goes into the page`, async (t) => {
     const { held, renderBitmaps } = heldRecheckOf(section);
@@ -249,11 +264,13 @@ for (const section of ['angebot', 'stoerungen']) {
   test(`${section}: a check that never ends is given up, and the product is free again`, async (t) => {
     const { held, renderBitmaps } = heldRecheckOf(section);
     t.after(held.release);
-    const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false, checkLimitMs: 1500 });
+    const limit = heldCheckLimit(t);
+    const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false, checkLimitMs: CHECK_LIMIT_MS });
     const { call, drawRound, events, pageCss } = studio;
     await drawRound();
     await call('chat:send', { text: 'Mehr Platz am Handy' });
     await until(() => held.isRechecked, 'the change is checked');
+    limit.reach();
     await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the chat is free');
     assert.ok((await pageCss()).includes('92px'), 'taken over as if the check were through');
     assert.equal(events.filter(({ type }) => type === 'error').length, 1);
