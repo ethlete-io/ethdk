@@ -12,7 +12,9 @@ import { ProvideColorDirective, RegisteredColorThemeName } from '@ethlete/core';
         aria-hidden="true"
       ></span>
     }
-    <strong class="et-chart-tooltip-value">{{ value() }}</strong>
+    <strong class="et-chart-tooltip-value"
+      ><bdi>{{ value() }}</bdi></strong
+    >
     @if (series(); as seriesName) {
       <span class="et-chart-tooltip-series">{{ seriesName }}</span>
     }

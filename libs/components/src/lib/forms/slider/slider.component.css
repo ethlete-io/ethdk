@@ -190,6 +190,7 @@
 
     .et-slider-thumb-value {
       position: absolute;
+      unicode-bidi: plaintext;
       /* physical centering is direction-safe — 50% of the thumb is 50% in both directions */
       left: 50%;
       bottom: calc(100% + 8px);

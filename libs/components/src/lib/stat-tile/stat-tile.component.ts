@@ -1,6 +1,7 @@
 import { booleanAttribute, Component, computed, input, isDevMode, ViewEncapsulation } from '@angular/core';
 import { injectLocale, mountVisuallyHidden, ProvideColorDirective } from '@ethlete/core';
 import { injectOptionalSemanticTheme } from '../internals/semantic-theme';
+import { SignedNumberTextDirPipe } from '../internals/signed-number-text';
 import { SkeletonComponent, SkeletonItemComponent } from '../skeleton';
 import { formatStatTileNumber, statTileDirection, statTileSentiment } from './stat-tile-format';
 import { injectStatTileLabels } from './stat-tile-labels';
@@ -20,7 +21,7 @@ import { StatTileAlign, StatTileFormat, StatTileGoodDirection, StatTileLabelPosi
   templateUrl: './stat-tile.component.html',
   styleUrl: './stat-tile.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [ProvideColorDirective, SkeletonComponent, SkeletonItemComponent],
+  imports: [SignedNumberTextDirPipe, ProvideColorDirective, SkeletonComponent, SkeletonItemComponent],
   host: {
     class: 'et-stat-tile',
     '[attr.aria-busy]': 'loading() || null',
@@ -33,7 +34,6 @@ export class StatTileComponent {
   private errorTheme = injectOptionalSemanticTheme('error');
   private locale = injectLocale();
   protected labels = injectStatTileLabels();
-
   public label = input.required<string>();
 
   /** A number is formatted with `format`; a string is shown as given. `null` shows a dash. */

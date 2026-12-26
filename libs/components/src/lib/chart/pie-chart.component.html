@@ -48,7 +48,9 @@
       @if (chart.isDonut()) {
         <div [style.--_et-pie-chart-hole-size.px]="chart.holeRadius() * 2" class="et-pie-chart-center">
           @if (showTotal()) {
-            <strong class="et-pie-chart-total">{{ chart.totalText() }}</strong>
+            <strong class="et-pie-chart-total"
+              ><bdi>{{ chart.totalText() }}</bdi></strong
+            >
             <span class="et-pie-chart-total-label">{{ resolvedTotalLabel() }}</span>
           }
           <ng-content select="[etPieChartCenter]" />
@@ -66,8 +68,12 @@
       >
         <span class="et-pie-chart-legend-swatch" aria-hidden="true"></span>
         <span class="et-pie-chart-legend-label">{{ entry.datum.label }}</span>
-        <span class="et-pie-chart-legend-value">{{ entry.valueText }}</span>
-        <span class="et-pie-chart-legend-percent">{{ entry.percentText }}</span>
+        <span class="et-pie-chart-legend-value"
+          ><bdi>{{ entry.valueText }}</bdi></span
+        >
+        <span class="et-pie-chart-legend-percent"
+          ><bdi>{{ entry.percentText }}</bdi></span
+        >
       </li>
     }
   </ul>

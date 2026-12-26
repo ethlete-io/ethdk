@@ -11,6 +11,10 @@
       text-overflow: ellipsis;
     }
 
+    &:where(.et-bar-chart-value-axis, .et-line-chart-value-axis) .et-chart-axis-label {
+      unicode-bidi: plaintext;
+    }
+
     &:where([data-orientation='horizontal']) {
       container-type: inline-size;
       justify-items: left;

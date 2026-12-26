@@ -20,7 +20,9 @@
           class="et-range-slider-mark"
         >
           @if (mark.label) {
-            <span class="et-range-slider-mark-label">{{ mark.label }}</span>
+            <span class="et-range-slider-mark-label"
+              ><span [attr.dir]="mark.label | etSignedNumberTextDir">{{ mark.label }}</span></span
+            >
           }
         </span>
       }

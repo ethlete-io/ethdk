@@ -39,6 +39,7 @@ import {
 } from '@ethlete/core';
 import { ARROW_UP_ICON } from '../icon/headless/arrow-up-icon';
 import { injectOptionalSemanticTheme } from '../internals/semantic-theme';
+import { SignedNumberTextDirPipe } from '../internals/signed-number-text';
 import { provideIcons } from '../icon/headless/icon-provider';
 import { IconDirective } from '../icon/headless/icon.directive';
 import { TRIANGLE_EXCLAMATION_ICON } from '../icon/headless/triangle-exclamation-icon';
@@ -296,7 +297,14 @@ let uniqueTableId = 0;
   templateUrl: './table.component.html',
   styleUrl: './table.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet, NgTemplateOutlet, IconDirective, ProvideColorDirective, TableCardSurfaceDirective],
+  imports: [
+    SignedNumberTextDirPipe,
+    NgComponentOutlet,
+    NgTemplateOutlet,
+    IconDirective,
+    ProvideColorDirective,
+    TableCardSurfaceDirective,
+  ],
   providers: [
     { provide: TABLE_FEATURE_HOST, useExisting: TableComponent },
     provideIcons(ARROW_UP_ICON, TRIANGLE_EXCLAMATION_ICON),

@@ -9,7 +9,8 @@
 } @else {
   <span class="et-stat-tile-value">
     @if (formattedValue(); as formatted) {
-      {{ formatted }}
+      <span [attr.dir]="formatted | etSignedNumberTextDir">{{ formatted }}</span
+      >&ngsp;
       @if (unit(); as unit) {
         <span class="et-stat-tile-unit">{{ unit }}</span>
       }
@@ -40,7 +41,7 @@
               }
             }
           </svg>
-          <span class="et-visually-hidden">{{ directionLabel() }} </span>{{ delta.text }}
+          <span class="et-visually-hidden">{{ directionLabel() }} </span><bdi>{{ delta.text }}</bdi>
         </span>
       }
       @if (caption(); as caption) {

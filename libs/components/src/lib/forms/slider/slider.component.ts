@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ViewEncapsulation, computed, inject } from '@angular/core';
 import { ProvideColorDirective, createCanAnimateSignal } from '@ethlete/core';
+import { SignedNumberTextDirPipe } from '../../internals/signed-number-text';
 import { FormSupportComponent } from '../form-field/partials/form-support.component';
 import {
   ACCESSIBLE_NAME_INPUTS,
@@ -20,7 +21,13 @@ import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.d
   templateUrl: './slider.component.html',
   styleUrl: './slider.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormSupportComponent, NgTemplateOutlet, SliderThumbDirective, SliderTrackDirective],
+  imports: [
+    SignedNumberTextDirPipe,
+    FormSupportComponent,
+    NgTemplateOutlet,
+    SliderThumbDirective,
+    SliderTrackDirective,
+  ],
   providers: [provideFormSupport()],
   hostDirectives: [
     FormFieldDirective,

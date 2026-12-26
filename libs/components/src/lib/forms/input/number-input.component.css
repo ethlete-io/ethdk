@@ -116,6 +116,18 @@
       &[data-text-align='end'] {
         text-align: end;
       }
+
+      &:dir(rtl):not(:placeholder-shown) {
+        direction: ltr;
+
+        &[data-text-align='start'] {
+          text-align: right;
+        }
+
+        &[data-text-align='end'] {
+          text-align: left;
+        }
+      }
     }
 
     /* an unresolved bulk-edit value reads as provisional — the mixed label shows as the

@@ -18,7 +18,9 @@ import { LineChartSliceEntry } from './headless/line-chart.directive';
             @if (entry.series; as series) {
               <span class="et-line-chart-tooltip-series">{{ series.label }}</span>
             }
-            <strong class="et-line-chart-tooltip-value">{{ entry.valueText }}</strong>
+            <strong class="et-line-chart-tooltip-value"
+              ><bdi>{{ entry.valueText }}</bdi></strong
+            >
           </li>
         }
       </ul>

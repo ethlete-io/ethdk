@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
 import { ProvideColorDirective, createCanAnimateSignal } from '@ethlete/core';
+import { SignedNumberTextDirPipe } from '../../internals/signed-number-text';
 import { FormSupportComponent } from '../form-field/partials/form-support.component';
 import { FormFieldDirective, injectFormSupport, provideFormSupport } from '../form-field/headless';
 import { RangeSliderDirective, SliderThumbDirective, SliderThumbLabelContext, SliderTrackDirective } from './headless';
@@ -16,7 +17,13 @@ import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.d
   templateUrl: './range-slider.component.html',
   styleUrl: './range-slider.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormSupportComponent, NgTemplateOutlet, SliderThumbDirective, SliderTrackDirective],
+  imports: [
+    SignedNumberTextDirPipe,
+    FormSupportComponent,
+    NgTemplateOutlet,
+    SliderThumbDirective,
+    SliderTrackDirective,
+  ],
   providers: [provideFormSupport()],
   hostDirectives: [
     FormFieldDirective,
