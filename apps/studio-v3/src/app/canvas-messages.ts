@@ -66,7 +66,7 @@ export type CanvasInput =
   | { type: 'visit-step'; by: -1 | 1 }
   | { type: 'frame-scroll'; frameId: string; top: number };
 
-/** The values the page gives the component a frame shows alone; `alone` is the attribute that places it. */
+/** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
 export type AloneInputs = { alone: string; device: 'desktop' | 'phone'; values: ShownInputs };
 
 /** A component place in a section, by its number among those of the same component there. */

@@ -943,9 +943,12 @@ export class CanvasFramesComponent {
     const variants = new Set(this.content().frames.flatMap(({ id, variant }) => (variant ? [id] : [])));
     for (const { site } of this.pageSites()) {
       const values = site.shownInputs();
-      const alone = site.alone();
-      if (site.frameId().startsWith(NEXT) || variants.has(site.frameId()) || !values || typeof alone !== 'string')
-        continue;
+      const shown = site.alone();
+      const isSdkUse = typeof shown !== 'string';
+      const alone = isSdkUse ? site.aloneUse()?.key : shown;
+      // The answer of an SDK use goes out before the swap too: without its values the shell would show those of the first frame alone.
+      if (site.frameId().startsWith(NEXT) && !isSdkUse) continue;
+      if (variants.has(site.frameId()) || !values || !alone) continue;
       const inputs: AloneInputs = { alone, device: site.device(), values };
       const place = `${inputs.device}:${alone}`;
       const key = JSON.stringify(values);

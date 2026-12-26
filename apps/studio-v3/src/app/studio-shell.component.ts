@@ -32,6 +32,7 @@ import {
   TreeNode,
 } from '@ethlete/components';
 import { pickLineOf } from './chat-items';
+import { productThemesOf } from './direction-theme';
 import { ChatDesign, isSameDesign } from './chat-design';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { AloneInputs } from './canvas-messages';
@@ -39,8 +40,10 @@ import {
   changedInputValues,
   componentInputsOf,
   errorsBesideTrial,
+  InputTrial,
   InputValue,
   inputValuesChanged,
+  sdkInputsOf,
   setInputValue,
   ShownInputs,
   triedFieldsOf,
@@ -183,7 +186,7 @@ import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 import { SdkMarkComponent } from './sdk-mark.component';
 import { labelWidthMeterOf } from './label-width';
-import { componentFramesOf, drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
+import { areFramesAnswered, componentFramesOf, drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   farben: { adopted: 'Farben', option: 'Palette' },
@@ -856,9 +859,10 @@ export class StudioShellComponent {
   protected readonly INPUTS_SECTION = 'eingaben';
   private shownInputs = signal<Record<string, ShownInputs>>({});
   private triedKey = computed(() => {
-    const alone = this.aloneComponent();
+    const { place } = this.canvasMark();
+    const opened = this.aloneComponent()?.pickedId ?? (place && 'sdkRow' in place ? place.sdkRow : null);
 
-    return alone && `${this.chat()?.key}:${this.chat()?.pageId}:${alone.pickedId}`;
+    return opened && `${this.chat()?.key}:${this.chat()?.pageId}:${opened}`;
   });
   /** The values tried out on the component opened alone; another component or leaving it drops them. */
   protected triedValues = linkedSignal<string | null, Record<string, InputValue>>({
@@ -1049,8 +1053,59 @@ export class StudioShellComponent {
         })
       : null;
   });
+  private askedAt = signal<AskedPlace | null>(null);
+  private canvasState = computed(() =>
+    canvasOf(this.design(), {
+      step: this.step(),
+      roundSection: this.shownSection(),
+      roundComponent: this.aloneComponent()?.id ?? null,
+      ownView: this.componentPick()?.from === undefined ? this.aloneFrames() : null,
+      askedAt: this.askedAt(),
+    }),
+  );
+  private sdkFrames = computed(() => {
+    const row = this.aloneSdkRow();
+
+    return row && sdkFramesOf(row.uses ?? [], { part: sdkPartIdOf(row.value), drawn: this.drawnUses() });
+  });
+  private answeredSdkInputs = computed(() => {
+    const row = this.aloneSdkRow();
+    const chat = this.design();
+    const current = this.canvasState().current;
+    if (!row || !chat) return null;
+    const id = sdkPartIdOf(row.value);
+    const parts = chat.pages.flatMap(({ page }) => page?.sdkParts?.find((part) => part.id === id) ?? []);
+    const frames = this.sdkFrames() ?? [];
+    if (!areFramesAnswered(frames, this.drawnUses()) && !this.canvas()?.frameErrors().length) return null;
+    const kinds = new Set(frames.flatMap(({ places }) => places.map(({ kind }) => kind)));
+    const definitions = new Map(
+      [...kinds].flatMap((kind) =>
+        (parts.find(({ inputFields }) => inputFields?.[kind])?.inputFields?.[kind] ?? []).map(
+          (definition) => [definition.key, definition] as const,
+        ),
+      ),
+    );
+
+    return sdkInputsOf([...definitions.values()], {
+      shown: frames.flatMap(({ device, key }) => {
+        const inputs = this.shownInputs()[`${device}:${key}`];
+
+        return inputs ? [inputs] : [];
+      }),
+      themes: current
+        ? productThemesOf(current.direction, current.palette ?? null).colorThemes.map(({ name }) => name)
+        : [],
+    });
+  });
+  /** The inputs of the open SDK component with the values all its shown uses share; the last ones while a use is still being drawn. */
+  private sdkInputs = linkedSignal<{ key: string | null; inputs: InputTrial | null }, InputTrial | null>({
+    source: () => ({ key: this.aloneSdkRow() && this.triedKey(), inputs: this.answeredSdkInputs() }),
+    computation: ({ key, inputs }, previous) => inputs ?? (key && previous?.source.key === key ? previous.value : null),
+  });
   protected inputTrial = computed(() => {
     const tried = this.triedValues();
+    const sdkTrial = this.sdkInputs();
+    if (sdkTrial) return triedWith(sdkTrial, tried);
     const alone = this.aloneComponent();
     if (!alone) return null;
     const { desktop, phone } = this.aloneFrames() ?? {};
@@ -1060,6 +1115,14 @@ export class StudioShellComponent {
 
     return triedWith(componentInputsOf(part, given), tried);
   });
+  private sdkTried = computed(
+    () => {
+      const trial = this.aloneSdkRow() && this.inputTrial();
+
+      return trial ? changedInputValues(trial) : {};
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   protected hasTriedInputs = computed(() => {
     const trial = this.inputTrial();
 
@@ -1115,11 +1178,6 @@ export class StudioShellComponent {
     const path = markedPathOf(this.elementRow());
 
     return outline && path ? { file: outline.file, device: outline.device, component: outline.id, path } : null;
-  });
-  private sdkFrames = computed(() => {
-    const row = this.aloneSdkRow();
-
-    return row && sdkFramesOf(row.uses ?? [], { part: sdkPartIdOf(row.value), drawn: this.drawnUses() });
   });
   private componentRowValue = computed(() => {
     const sdkRow = this.aloneSdkRow();
@@ -1275,16 +1333,6 @@ export class StudioShellComponent {
       this.project()?.view.sections[this.chat()?.productId ?? ''] ??
       {},
   );
-  private askedAt = signal<AskedPlace | null>(null);
-  private canvasState = computed(() =>
-    canvasOf(this.design(), {
-      step: this.step(),
-      roundSection: this.shownSection(),
-      roundComponent: this.aloneComponent()?.id ?? null,
-      ownView: this.componentPick()?.from === undefined ? this.aloneFrames() : null,
-      askedAt: this.askedAt(),
-    }),
-  );
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
@@ -1310,6 +1358,7 @@ export class StudioShellComponent {
       canvasState: this.canvasState,
       aloneSdkRow: this.aloneSdkRow,
       sdkFrames: this.sdkFrames,
+      sdkTried: this.sdkTried,
       design: this.design,
       heights: this.heights,
       sdkRoom: this.sdkRoom,

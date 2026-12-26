@@ -2,6 +2,7 @@ export type InputValue = string | boolean | number | null;
 
 export type InputDefinition = { key: string } & (
   | { kind: 'text' | 'flag' | 'picture' | 'list' | 'event' }
+  | { kind: 'theme' }
   | { kind: 'state'; choices: readonly string[] }
   | { kind: 'value'; valueType?: 'number' }
 );
@@ -17,7 +18,7 @@ export type InputUse = {
   values: Record<string, InputAtUse>;
 };
 type InputKind =
-  | { kind: Exclude<InputDefinition['kind'], 'state' | 'value'> }
+  | { kind: Exclude<InputDefinition['kind'], 'state' | 'value' | 'theme'> }
   | { kind: 'state'; choices: readonly { value: string; label: string }[] }
   | { kind: 'value'; valueType?: 'number' };
 
@@ -58,17 +59,21 @@ const accepts = (field: InputField, value: InputValue) => {
   }
 };
 
+const choicesOf = (values: readonly string[]) => values.map((value) => ({ value, label: labelOf(value) }));
+
+const inputKindOf = (definition: InputDefinition, themes: readonly string[] = []): InputKind => {
+  if (definition.kind === 'state') return { kind: 'state', choices: choicesOf(definition.choices) };
+
+  return definition.kind === 'theme' ? { kind: 'state', choices: choicesOf(themes) } : definition;
+};
+
 const fieldOf = (
   definition: InputDefinition,
   { start = { reason: 'expression' }, shown }: { start?: InputAtUse; shown?: { value?: InputValue } },
 ): InputField => {
   const { key } = definition;
   const label = labelOf(key);
-  const kind =
-    definition.kind === 'state'
-      ? { kind: definition.kind, choices: definition.choices.map((value) => ({ value, label: labelOf(value) })) }
-      : definition;
-  const field = { ...kind, key, label };
+  const field = { ...inputKindOf(definition), key, label };
   if (definition.kind === 'list' || definition.kind === 'event')
     return { ...field, editable: false, reason: definition.kind };
   const isLocked = 'reason' in start && (start.reason === 'locked' || !shown);
@@ -98,6 +103,25 @@ export const componentInputsOf = (
     ),
   };
 };
+
+/** The inputs of an SDK component as the frames in `shown` draw it: one that no frame reports is left out, one whose value differs between them starts empty. `themes` are the names of the colours the app registered. */
+export const sdkInputsOf = (
+  definitions: readonly InputDefinition[],
+  { shown, themes }: { shown: readonly ShownInputs[]; themes: readonly string[] },
+): InputTrial => ({
+  startUse: null,
+  fields: definitions.flatMap((definition): InputField[] => {
+    const { key } = definition;
+    const drawn = shown.flatMap((inputs) => inputs[key] ?? []);
+    const kind = inputKindOf(definition, themes);
+    if (!drawn.length || (kind.kind === 'state' && !kind.choices.length)) return [];
+    const field: InputField = { ...kind, key, label: labelOf(key), editable: true };
+    const value = drawn[0]?.value;
+    const isShared = value !== undefined && drawn.every((one) => one.value === value) && accepts(field, value);
+
+    return [isShared ? { ...field, startValue: value, value } : field];
+  }),
+});
 
 export const setInputValue = (trial: InputTrial, { key, value }: { key: string; value: InputValue }): InputTrial => {
   const field = trial.fields.find((one) => one.key === key);

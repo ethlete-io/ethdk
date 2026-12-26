@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; creationOnly?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -30,6 +30,34 @@ export const sdkClasses = () => {
 
   return listed;
 };
+
+/** @typedef {{ key: string; kind: 'theme' | 'flag' | 'text' } | { key: string; kind: 'state'; choices: string[] } | { key: string; kind: 'value'; valueType?: 'number' }} SdkInputField */
+
+const FIELD_ORDER = ['state', 'theme', 'flag', 'value', 'text'];
+
+/** @type {Record<string, { kind: 'flag' | 'text' } | { kind: 'value'; valueType?: 'number' }>} */
+const FIELD_OF_TYPE = {
+  boolean: { kind: 'flag' },
+  number: { kind: 'value', valueType: 'number' },
+  'string | number': { kind: 'value' },
+  string: { kind: 'text' },
+};
+
+/** @param {string} key @param {SdkClass['inputs'][string]} input @returns {SdkInputField[]} */
+const inputFieldOf = (key, { type = '', values, open, theme, creationOnly }) => {
+  if (creationOnly || /^aria|Aria/u.test(key)) return [];
+  if (theme) return [{ key, kind: 'theme' }];
+  if (values) return open ? [] : [{ key, kind: 'state', choices: values }];
+  const field = Object.hasOwn(FIELD_OF_TYPE, type) ? FIELD_OF_TYPE[type] : null;
+
+  return field ? [{ key, ...field }] : [];
+};
+
+/** The inputs of the SDK component `kind` a field can hold, by what the SDK declares. @param {string} kind @returns {SdkInputField[]} */
+export const sdkInputFieldsOf = (kind) =>
+  Object.entries(sdkClasses().find(({ name }) => name === kind)?.inputs ?? {})
+    .flatMap(([key, input]) => inputFieldOf(key, input))
+    .sort((a, b) => FIELD_ORDER.indexOf(a.kind) - FIELD_ORDER.indexOf(b.kind));
 
 /** @type {SelectorMatcher<SdkClass> | null} */
 let registry = null;

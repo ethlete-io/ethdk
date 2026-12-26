@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { componentFramesOf, drawnUsesWith, sdkFramesOf } from '../src/app/sdk-screen.ts';
+import { areFramesAnswered, componentFramesOf, drawnUsesWith, sdkFramesOf } from '../src/app/sdk-screen.ts';
 
 const place = (pageId, { only = null, offset = 0, openers } = {}) => ({
   pageId,
@@ -36,6 +36,14 @@ test('each use has one frame, on the phone when it exists only there', () => {
       ['sdk-teil-1-0:phone', 'start', 1],
     ],
   );
+});
+
+test('the frames are answered once the canvas said for each of them, at its places of now, what it draws', () => {
+  const frames = sdkFramesOf([use(place('start')), use(place('start', { offset: 5 }))], { part: 'teil', drawn: {} });
+  const [first, second] = frames.map(({ id, key }) => ({ [id]: { key, settings: null } }));
+  assert.equal(areFramesAnswered(frames, first), false);
+  assert.equal(areFramesAnswered(frames, { ...first, ...second }), true);
+  assert.equal(areFramesAnswered(frames, { ...first, [frames[1].id]: { key: 'older', settings: '' } }), false);
 });
 
 test('a use the page does not draw moves on to the phone, then to its next page', () => {

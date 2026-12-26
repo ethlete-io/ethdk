@@ -17,7 +17,7 @@ import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from '.
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
-import { sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
+import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
 
 const KINDS = [
@@ -257,8 +257,9 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         inputs: sdkInputsOn(element, inputs, scope),
       };
       for (const { id, name, kind } of parts) {
-        const part = sdkParts.get(id) ?? { id, name, places: [], chains: new Map() };
+        const part = sdkParts.get(id) ?? { id, name, places: [], chains: new Map(), inputFields: {} };
         part.chains.set(JSON.stringify(stands), stands);
+        part.inputFields[kind] ??= sdkInputFieldsOf(kind);
         const occurrence = { ...place, kind };
         const { key } = sdkUseOf(occurrence);
         const first = !sdkPreviews.has(key);

@@ -43,6 +43,8 @@ const defaultOf = (checker, expression) => {
   return text === '[]' || text === '{}' ? { default: text } : {};
 };
 
+const INPUT_CALL = /^(?:input|model)\b/u;
+
 const valuesOf = (type) => stringLiteralsOf(type).filter(Boolean);
 
 /** Whether `type` takes a plain value beside its listed `values`: free text, a number, true or false. */
@@ -85,6 +87,61 @@ const configFieldsOf = (checker, type) => {
   return Object.keys(fields).length ? { fields } : {};
 };
 
+/** Whether an SDK colour theme fits an input of `type`, so the name of a registered one does too. */
+const takesColorTheme = (type) =>
+  (type.isUnion() ? type.types : [type]).some((member) => (member.aliasSymbol ?? member.symbol)?.name === 'ColorTheme');
+
+const CREATION_HOOKS = new Set(['ngOnInit', 'ngAfterContentInit', 'ngAfterViewInit']);
+
+/** Whether `read` runs only while its class is created: straight in the constructor, a field or an init hook, or in an effect that destroys itself. */
+const isCreationRead = (read) => {
+  if (!ts.isCallExpression(read.parent) || read.parent.expression !== read) return false;
+  for (let node = read.parent; node; node = node.parent) {
+    if (ts.isConstructorDeclaration(node)) return true;
+    if (ts.isMethodDeclaration(node)) return CREATION_HOOKS.has(node.name.getText());
+    if (ts.isPropertyDeclaration(node)) return true;
+    if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) {
+      if (ts.isFunctionLike(node)) return false;
+      continue;
+    }
+    const call = node.parent;
+    const callee = ts.isCallExpression(call) ? call.expression.getText() : '';
+    if (callee === 'untracked') continue;
+    const name = callee === 'effect' && ts.isVariableDeclaration(call.parent) ? call.parent.name.getText() : null;
+    if (!name || !new RegExp(`\\b${name}\\.destroy\\(\\)`, 'u').test(node.body.getText())) return false;
+  }
+
+  return false;
+};
+
+/** The declarations of the inputs that are read somewhere, but never after their class was created. */
+const creationInputsOf = (program, checker) => {
+  const reads = new Map();
+  const templates = [];
+  for (const file of program.getSourceFiles()) {
+    if (![LIB, CORE_LIB].some((lib) => file.fileName.startsWith(`${lib}/`))) continue;
+    const visit = (node) => {
+      if (ts.isDecorator(node)) templates.push(node.getText());
+      if (ts.isPropertyAccessExpression(node)) {
+        const declaration = checker.getSymbolAtLocation(node.name)?.valueDeclaration;
+        if (declaration && ts.isPropertyDeclaration(declaration) && INPUT_CALL.test(declaration.initializer?.getText()))
+          reads.set(declaration, [...(reads.get(declaration) ?? []), node]);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  const drawn = templates.join('\n');
+
+  return new Set(
+    [...reads].flatMap(([declaration, nodes]) =>
+      nodes.every(isCreationRead) && !new RegExp(`\\b${declaration.name.getText()}\\(\\)`, 'u').test(drawn)
+        ? [declaration]
+        : [],
+    ),
+  );
+};
+
 /** The input or model a class member declares, or `null` for every other member. */
 const signalOf = (checker, symbol) => {
   const member = symbol.valueDeclaration;
@@ -111,10 +168,12 @@ const signalOf = (checker, symbol) => {
 
   return {
     name: alias?.text ?? symbol.name,
+    member,
     input: {
       type: typeTextOf(checker, read),
       ...(values.length ? { values, ...(isOpen(read) ? { open: true } : {}) } : {}),
       ...(required ? { required } : isUnset ? { unset: true } : first ? defaultOf(checker, first) : {}),
+      ...(takesColorTheme(read) ? { theme: 'color' } : {}),
       ...(/BreakpointTransform|BreakpointInput/u.test(member.getText()) ? { perScreenSize: true } : {}),
       doc: docOf(checker, symbol),
       ...configFieldsOf(checker, read),
@@ -138,8 +197,17 @@ const decoratorInputOf = (checker, declaration, name) => {
   return { type: typeTextOf(checker, type), doc: docOf(checker, symbol) };
 };
 
+/** The class member of each listed input. */
+const memberOf = new WeakMap();
+
 const inputsOf = (checker, declaration) => {
-  const inputs = Object.fromEntries(ownInputsOf(checker, declaration).map(({ name, input }) => [name, input]));
+  const inputs = Object.fromEntries(
+    ownInputsOf(checker, declaration).map(({ name, input, member }) => {
+      memberOf.set(input, member);
+
+      return [name, input];
+    }),
+  );
   const hostDirectives = propertyOf(decoratorArgOf(declaration), 'hostDirectives');
 
   for (const entry of hostDirectives && ts.isArrayLiteralExpression(hostDirectives) ? hostDirectives.elements : []) {
@@ -276,6 +344,12 @@ export const sdkInputListOf = async () => {
   };
   addClasses(classes, { group: groupOf });
   addClasses(coreClasses, { group: (file) => `core/${relative(CORE_LIB, dirname(file))}`, from: '@ethlete/core' });
+  // The union members of a type are listed in the order the checker first met them: this look at all sources comes last.
+  const creationOnly = creationInputsOf(program, checker);
+  for (const { classes: listed } of Object.values(parts)) {
+    for (const input of Object.values(listed).flatMap(({ inputs }) => Object.values(inputs)))
+      if (creationOnly.has(memberOf.get(input))) input.creationOnly = true;
+  }
   for (const [group, names] of variables) {
     const own = [...names].filter((name) => !isShared(name)).sort();
     if (own.length) partOf(group).variables = own;

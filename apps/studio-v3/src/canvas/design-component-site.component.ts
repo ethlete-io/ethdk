@@ -90,6 +90,8 @@ import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
+import { elementsAtPath } from './source-place';
+import { InputValue } from '../app/component-inputs';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 
@@ -818,19 +820,41 @@ export class DesignComponentSiteComponent {
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
-    if (typeof alone === 'string') this.shownInputs.set(this.componentTrial.show(target, this.trial()?.values ?? {}));
-    this.shownAlone = target ? alone : null;
+    const values = this.trial()?.values ?? {};
     const use = this.aloneUse();
+    if (typeof alone === 'string') this.shownInputs.set(this.componentTrial.show(target, { values }));
+    this.shownAlone = target ? alone : null;
+    const isTriedAway = !target && typeof alone !== 'string' && !!Object.keys(values).length && !!this.shownInputs();
     if (target || !use) this.aloneMissing.set(!target);
-    if (target && use) this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });
+    if (target && use) this.showUse(target, { alone, use, values });
     const measure = () => {
       if (target && this.measuredAlone() && this.isScreenUsed()) return;
       this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
-      this.notDrawn$.next(!use || this.measuredAlone() ? null : use.key);
+      this.notDrawn$.next(!use || isTriedAway || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+  }
+
+  private showUse(
+    target: HTMLElement,
+    {
+      alone,
+      use,
+      values,
+    }: { alone: AloneTarget; use: NonNullable<StartPage['aloneUse']>; values: Readonly<Record<string, InputValue>> },
+  ) {
+    const isSdk = typeof alone !== 'string';
+    // Uses that render alike share a frame: read with a tried value, frames would leave or change place.
+    if (!isSdk || !this.componentTrial.isTriedOn(target) || this.aloneDrawn()?.key !== use.key) {
+      if (isSdk) this.componentTrial.show(target, { sdk: true });
+      this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });
+    }
+    if (!isSdk) return;
+    const host = this.host().nativeElement;
+    const isOwn = alone.slice(0, use.own).some((path) => elementsAtPath(host, path).includes(target));
+    this.shownInputs.set(isOwn ? this.componentTrial.show(target, { values, sdk: true }) : null);
   }
 
   /** Whether the page and the places of `alone` come from different states of the design: what the frame shows stays until they agree, for a limited time. */

@@ -90,6 +90,10 @@ export const drawnUsesWith = (
     ? current
     : { ...current, ...drawn };
 
+/** Whether the canvas answered for every one of `frames`; before that a frame may still leave or move on to another size. */
+export const areFramesAnswered = (frames: readonly SdkFrame[], drawn: DrawnFrames) =>
+  frames.every(({ id, key }) => drawn[id]?.key === key);
+
 /** One use for each element of the templates: a component placed often with other values is no list of uses. */
 const usesByElementOf = (uses: SdkUses) => {
   const seen = new Set<string>();

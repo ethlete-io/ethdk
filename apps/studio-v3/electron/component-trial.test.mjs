@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 test('a trial reaches the input signals of a component in a production build and gives the values of the page back', async (t) => {
   const source = `
     import '@angular/compiler';
-    import { Component, createComponent, Input, input, isDevMode, provideZonelessChangeDetection } from '@angular/core';
+    import { Component, createComponent, Directive, Input, input, isDevMode, provideZonelessChangeDetection } from '@angular/core';
     import { createApplication } from '@angular/platform-browser';
     import { componentTrial } from './component-trial';
     class Inner {
@@ -26,21 +26,35 @@ test('a trial reaches the input signals of a component in a production build and
       selector: '[inner]',
       template: '{{ text() }}|{{ size() }}|{{ rows().length }}',
     })(Inner);
+    class Shade {
+      tone = input('leise', { transform: (value) => value });
+      static propDecorators = { tone: [{ type: Input, args: [{ alias: 'tone', isSignal: true }] }] };
+    }
+    Directive({ selector: '[shade]', host: { '[title]': 'tone()' } })(Shade);
+    class Part {
+      size = input(1, { transform: Number });
+      static propDecorators = { size: [{ type: Input, args: [{ alias: 'size', isSignal: true }] }] };
+    }
+    Component({
+      selector: '[part]',
+      template: '{{ size() }}',
+      hostDirectives: [{ directive: Shade, inputs: ['tone: color'] }],
+    })(Part);
     class Outer {
       word = 'Seite';
       list = [1, 2];
     }
-    Component({ selector: 'outer-page', template: '<p inner [text]="word" [rows]="list" [must]="word"></p><i></i>', imports: [Inner] })(Outer);
+    Component({ selector: 'outer-page', template: '<p inner [text]="word" [rows]="list" [must]="word"></p><i></i><b part color="laut"></b>', imports: [Inner, Part] })(Outer);
     export const run = async (host) => {
       const app = await createApplication({ providers: [provideZonelessChangeDetection()] });
       const ref = createComponent(Outer, { environmentInjector: app.injector, hostElement: host });
       const trial = componentTrial();
       const place = host.querySelector('p');
-      const undrawn = trial.show(place, {});
+      const undrawn = trial.show(place);
       app.attachView(ref.hostView);
       app.tick();
       const show = (values, element = place) => {
-        const shown = trial.show(element, values);
+        const shown = trial.show(element, { values });
         app.tick();
         return { shown, text: place.textContent };
       };
@@ -54,6 +68,13 @@ test('a trial reaches the input signals of a component in a production build and
         left: (show({ text: 'Probe' }), show({}, null)),
         plain: show({ text: 'Probe' }, host.querySelector('i')).shown,
       };
+      const part = host.querySelector('b');
+      const showPart = (values) => {
+        const shown = trial.show(part, { values, sdk: true });
+        app.tick();
+        return { shown, text: part.title + part.textContent, isTried: trial.isTriedOn(part) };
+      };
+      results.sdk = [showPart({}), showPart({ color: 'neu', size: 5 }), showPart({})];
       app.destroy();
       return results;
     };`;
@@ -71,6 +92,7 @@ test('a trial reaches the input signals of a component in a production build and
   window.eval(`${outputFiles[0].text};window.probe = probe;`);
   const results = JSON.parse(JSON.stringify(await window.probe.run(window.document.querySelector('outer-page'))));
   const shown = { text: { value: 'Seite' }, must: { value: 'Seite' } };
+  const sdk = { size: { value: 1 }, color: { value: 'laut' } };
   assert.deepEqual(results, {
     isDev: false,
     undrawn: null,
@@ -80,5 +102,10 @@ test('a trial reaches the input signals of a component in a production build and
     reset: { shown, text: 'Seite|1|2' },
     left: { shown: null, text: 'Seite|1|2' },
     plain: null,
+    sdk: [
+      { shown: sdk, text: 'laut1', isTried: false },
+      { shown: sdk, text: 'neu5', isTried: true },
+      { shown: sdk, text: 'laut1', isTried: false },
+    ],
   });
 });

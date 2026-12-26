@@ -258,7 +258,8 @@ export type StartPage = {
   /** Set on the page of a frame that shows one component alone: the attribute that places it, or the paths of its places, of which the first the page draws shows. */
   alone?: string | SdkPartPlace['path'][];
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
-  aloneUse?: { key: string; inputs: readonly string[] };
+  /** `own` counts the paths that lead to the element itself, before those of its openers. */
+  aloneUse?: { key: string; inputs: readonly string[]; own?: number };
   /** The place whose component stands alone, and the values tried out on it by input. */
   trial?: {
     use: Pick<InputUse, 'sectionId' | 'component'> | null;
@@ -280,7 +281,14 @@ export type StartPage = {
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
   }[];
-  sdkParts?: { id: string; name: string; places: SdkPartPlace[]; chains: PartChain[] }[];
+  sdkParts?: {
+    id: string;
+    name: string;
+    places: SdkPartPlace[];
+    chains: PartChain[];
+    /** The inputs a field can hold, by the class of the component. */
+    inputFields?: Record<string, InputDefinition[]>;
+  }[];
 };
 
 export type PageLook = {

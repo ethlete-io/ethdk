@@ -1,4 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { InputValue } from './component-inputs';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
 import { pageLayoutOf, pageVariantsLayoutOf, roundsLayoutOf, shownRoundsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -186,6 +188,7 @@ export const canvasOf = (
 
 type LayoutInput = Readonly<{
   canvasState: () => ReturnType<typeof canvasOf>;
+  sdkTried: () => Record<string, InputValue>;
   aloneSdkRow: () => ComponentTreeRow | null;
   sdkFrames: () => SdkFrame[] | null;
   design: () => ChatDesign | null;
@@ -216,6 +219,7 @@ export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout)
       part: { id: sdkPartIdOf(sdkRow.value), name: sdkRow.label },
       frames: sdkFrames,
       inputs: inputNamesOf(sdkRow.uses ?? []),
+      tried: input.sdkTried(),
       current,
       heights: input.heights(),
       room: input.sdkRoom(),

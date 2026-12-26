@@ -62,7 +62,12 @@
               "doc": "What the header reports as its heading level, so the accordion slots into the page's outline instead of flattening it."
             },
             "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
-            "isOpenByDefault": { "type": "boolean", "default": false, "doc": "Expand on first render." },
+            "isOpenByDefault": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Expand on first render.",
+              "creationOnly": true
+            },
             "disabled": { "type": "boolean", "default": false, "doc": "Refuse to toggle." },
             "scrollOnOpen": {
               "type": "boolean",
@@ -81,7 +86,12 @@
           "doc": "One disclosure: a trigger that expands a panel.",
           "inputs": {
             "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
-            "isOpenByDefault": { "type": "boolean", "default": false, "doc": "Expand on first render." },
+            "isOpenByDefault": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Expand on first render.",
+              "creationOnly": true
+            },
             "disabled": { "type": "boolean", "default": false, "doc": "Refuse to toggle." },
             "scrollOnOpen": {
               "type": "boolean",
@@ -202,7 +212,7 @@
             },
             "size": { "type": "AvatarSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
             "shape": { "type": "AvatarShape", "values": ["circle", "square"], "default": "circle" },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "AvatarGroupComponent": {
@@ -235,7 +245,7 @@
             "variant": { "type": "BadgeVariant", "values": ["filled", "tonal", "outline"], "default": "tonal" },
             "size": { "type": "BadgeSize", "values": ["sm", "md", "lg"], "default": "md" },
             "iconAlignment": { "type": "BadgeIconAlignment", "values": ["start", "end"], "default": "start" },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -273,6 +283,7 @@
             "color": {
               "type": "string | ColorTheme",
               "default": null,
+              "theme": "color",
               "doc": "Overrides the type's default color theme."
             }
           }
@@ -841,10 +852,16 @@
           "selector": "[etButtonColor]",
           "doc": "Gives a button a theme `color` and a `pressedColor` for its pressed state.",
           "inputs": {
-            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
+            "color": {
+              "type": "ButtonColor",
+              "unset": true,
+              "theme": "color",
+              "doc": "The color theme the button renders in."
+            },
             "pressedColor": {
               "type": "ButtonColor",
               "unset": true,
+              "theme": "color",
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -887,10 +904,16 @@
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
+            "color": {
+              "type": "ButtonColor",
+              "unset": true,
+              "theme": "color",
+              "doc": "The color theme the button renders in."
+            },
             "pressedColor": {
               "type": "ButtonColor",
               "unset": true,
+              "theme": "color",
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -942,7 +965,7 @@
               "doc": "How far along the work behind `loading` is, as a percentage (`0`-`100`)."
             },
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "IconButtonComponent": {
@@ -977,10 +1000,16 @@
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
+            "color": {
+              "type": "ButtonColor",
+              "unset": true,
+              "theme": "color",
+              "doc": "The color theme the button renders in."
+            },
             "pressedColor": {
               "type": "ButtonColor",
               "unset": true,
+              "theme": "color",
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -1037,7 +1066,7 @@
               "doc": "How far along the work behind `loading` is, as a percentage (`0`-`100`)."
             },
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "WindowControlButtonComponent": {
@@ -1068,7 +1097,7 @@
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -2324,7 +2353,7 @@
         "ProvideColorDirective": {
           "from": "@ethlete/core",
           "selector": "[etProvideColor]",
-          "inputs": { "etProvideColor": { "type": "ColorThemeInput", "unset": true } }
+          "inputs": { "etProvideColor": { "type": "ColorThemeInput", "unset": true, "theme": "color" } }
         },
         "ProvideSurfaceDirective": {
           "from": "@ethlete/core",
@@ -2847,7 +2876,7 @@
               "default": "inline",
               "doc": "`'subgrid'` makes the field span two columns of the parent grid and places the control and the label in those columns, so rows of fields line up."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -4489,7 +4518,7 @@
                 }
               }
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "DropzoneCropComponent": {
@@ -4796,7 +4825,7 @@
               "default": false,
               "doc": "Shows the busy spinner for work the form doesn't know about (saving, a lookup of your own)."
             },
-            "color": { "type": "ColorThemeInput", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" },
             "surface": { "type": "string", "unset": true }
           }
         },
@@ -5396,7 +5425,7 @@
               "default": false,
               "doc": "Renders dots instead of the typed characters (PIN entry)."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "OtpInputDirective": {
@@ -5602,7 +5631,7 @@
               "doc": "Typed `number | undefined` because signal forms reserves `max` on value controls - a schema `max(...)` validator binds straight into this input."
             },
             "allowHalf": { "type": "boolean", "default": false },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "RatingDirective": {
@@ -6511,7 +6540,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "CheckboxGroupSelectAllComponent": {
@@ -6626,7 +6655,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -6709,7 +6738,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -6804,7 +6833,7 @@
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "RangeSliderDirective": {
@@ -6914,7 +6943,7 @@
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "SliderDirective": {
@@ -7513,7 +7542,7 @@
               "default": false,
               "doc": "Round the end of the determinate fill with `--et-progress-bar-border-radius`."
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -7537,7 +7566,7 @@
             "strokeWidth": { "type": "number", "default": 2.25, "doc": "The stroke width in px." },
             "track": { "type": "boolean", "default": false, "doc": "Render a background ring behind the stroke." },
             "value": { "type": "number", "default": null, "doc": "The progress, 0-100 and clamped." },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
       },
@@ -7596,6 +7625,7 @@
             "liveColor": {
               "type": "string | ColorTheme",
               "default": null,
+              "theme": "color",
               "doc": "The color theme the live badge is drawn in."
             },
             "match": {
@@ -8126,7 +8156,7 @@
               "type": "{ id: string; entry: Signal<NotificationEntry>; update: (partial: Partial<NotificationConfig>) => void; replaceConfig: (next: NotificationConfig) => void; replacementCount: () => number; dismiss: () => void; pauseTimer: (reason?: NotificationPauseReason) => void; resumeTimer: (reason?: NotificationPauseReason) => void; afterDismissed: () => Observable<void>; markDismissed: () => void; }",
               "required": true
             },
-            "color": { "type": "ColorThemeInput", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" },
             "surface": { "type": "string", "unset": true }
           }
         },
@@ -8861,6 +8891,7 @@
             "color": {
               "type": "string | ColorTheme",
               "default": null,
+              "theme": "color",
               "doc": "The colour theme for the panel and its retry button."
             },
             "error": {
@@ -9458,7 +9489,7 @@
               "values": ["filled", "tonal", "outline", "transparent"],
               "default": "transparent"
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "ScrollableButtonsDirective": {
@@ -9549,7 +9580,7 @@
             },
             "scrollMargin": { "type": "number", "default": 0 },
             "renderScrollbars": { "type": "boolean", "default": false },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "ScrollableDarkenDirective": {
@@ -11606,7 +11637,7 @@
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
             "surface": { "type": "string", "unset": true },
-            "color": { "type": "ColorThemeInput", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" },
             "orientation": {
               "type": "TabBarOrientation",
               "values": ["vertical", "horizontal"],
@@ -11736,7 +11767,7 @@
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
             "surface": { "type": "string", "unset": true },
-            "color": { "type": "ColorThemeInput", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" },
             "orientation": {
               "type": "TabBarOrientation",
               "values": ["vertical", "horizontal"],
@@ -12017,7 +12048,7 @@
               "values": ["success", "warning", "error", "complete", "current", "upcoming", "skipped"],
               "default": null
             },
-            "color": { "type": "ColorThemeInput", "unset": true }
+            "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         },
         "TimelineItemDirective": {

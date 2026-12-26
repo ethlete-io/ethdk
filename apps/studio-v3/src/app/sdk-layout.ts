@@ -45,6 +45,7 @@ export const sdkLayoutOf = ({
   part,
   frames,
   inputs,
+  tried = {},
   current,
   pageOf,
   heights,
@@ -56,6 +57,8 @@ export const sdkLayoutOf = ({
   frames: readonly SdkFrame[];
   /** The names of the inputs the uses set. */
   inputs: readonly string[];
+  /** The values tried out on every use, by input. */
+  tried?: NonNullable<StartPage['trial']>['values'];
   current: CanvasOption;
   pageOf: (pageId: string) => { name: string; page: StartPage } | null;
   heights: Readonly<Record<string, number>>;
@@ -73,7 +76,14 @@ export const sdkLayoutOf = ({
     const idBase = id.slice(0, id.lastIndexOf(':'));
     const layout = pageLayoutOf({
       option: { ...current, id: idBase, name: part.name, page: shown.page },
-      devicePages: { [device]: { ...shown.page, alone, aloneUse: { key, inputs } } },
+      devicePages: {
+        [device]: {
+          ...shown.page,
+          alone,
+          aloneUse: { key, inputs, own: places.length },
+          trial: { use: null, values: tried },
+        },
+      },
       heights,
       zoom,
       label: part.name,
