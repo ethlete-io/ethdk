@@ -32,6 +32,7 @@ jobs:
       checks: write
     with:
       projects: ${{ needs.groups.outputs.sdk_projects }}
+      decouple_probe: ${{ needs.groups.outputs.decouple_probe != 'false' }}
       deploy: true
       storybook_target: storybook-prod
       docs_target: docs-prod

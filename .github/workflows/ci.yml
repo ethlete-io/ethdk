@@ -10,6 +10,10 @@ on:
         description: Comma list of the SDK projects to check (ci-groups.yml). Empty runs only the repo checks.
         type: string
         default: ''
+      decouple_probe:
+        description: Check that the SDK builds without the apps (ci-groups.yml).
+        type: boolean
+        default: true
       run_storybook:
         description: Build Storybook and run the component behavior tests.
         type: boolean
@@ -104,6 +108,7 @@ jobs:
 
   decouple-probe:
     name: Decouple probe
+    if: inputs.decouple_probe
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
@@ -389,11 +394,16 @@ jobs:
           path: dist/storybook
 
       # Drives the downloaded build; `nx e2e storybook-e2e` would rebuild it. A small selection can
-      # leave a shard without tests.
+      # leave a shard without tests. Playwright shards the projects as one list, desktop first, and counts
+      # the tests a project skips at run time, so one run over both leaves the last shard nearly empty.
       - if: env.E2E_FOLDERS != ''
         run: |
           if [ "$E2E_FOLDERS" = ALL ]; then set --; else set -- $E2E_FOLDERS; fi
-          yarn playwright test -c apps/storybook-e2e/playwright.config.ts --shard=${{ matrix.shard }}/3 --pass-with-no-tests "$@"
+          status=0
+          for project in desktop touch; do
+            yarn playwright test -c apps/storybook-e2e/playwright.config.ts --project="$project" --shard=${{ matrix.shard }}/3 --pass-with-no-tests "$@" || status=1
+          done
+          exit "$status"
 
   csp-e2e:
     name: Strict CSP e2e

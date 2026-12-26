@@ -23,6 +23,7 @@ const roots = {
   components: 'libs/components',
   cli: 'libs/cli',
   studio: 'libs/studio',
+  'agent-rules': 'libs/agent-rules',
   'eslint-plugin': 'libs/eslint-plugin',
   'ethlete-studio': 'apps/ethlete-studio',
   'timetrack-app': 'apps/timetrack',
@@ -83,6 +84,7 @@ test('a change to the app workflows runs the Timetrack group in full', () => {
 test('a change to the CEF action runs only the app group, other actions run everything', () => {
   assert.equal(select(['.github/actions/cef/action.yml'], []).sdk.run, false);
   assert.deepEqual(summary(select(['.github/actions/setup/action.yml'], [])).sdk, [
+    'agent-rules',
     'cli',
     'components',
     'core',
@@ -95,10 +97,23 @@ test('a forced group runs all its projects, for an app with a pending release', 
   assert.deepEqual(summary(select([], [], ['timetrack'])), { sdk: null, timetrack: ['timetrack', 'timetrack-app'] });
 });
 
+test('the decouple probe runs for cli, agent-rules, studio and files no project owns, not for other libs', () => {
+  const probe = (changedFiles, affected, force) => select(changedFiles, affected, force).sdk.decoupleProbe;
+
+  assert.equal(probe(['libs/core/src/index.ts'], ['core', 'components', 'studio']), false);
+  assert.equal(probe(['apps/timetrack/src/main.ts', '.changeset/a.md'], ['timetrack-app']), false);
+  assert.equal(probe(['libs/cli/src/index.ts'], ['cli']), true);
+  assert.equal(probe(['libs/eslint-plugin/src/index.js'], ['eslint-plugin', 'agent-rules']), true);
+  assert.equal(probe(['libs/studio/src/bin.ts'], ['studio']), true);
+  assert.equal(probe(['libs/core/src/index.ts', '.yarnrc.yml'], ['core']), true);
+  assert.equal(probe(['.github/actions/setup/action.yml'], []), true);
+  assert.equal(probe([], [], GROUPS), true);
+});
+
 test('writes one run flag and one project list per group', () => {
   assert.equal(
     githubOutput(select(['apps/timetrack/src/main.ts'], ['timetrack-app'])),
-    'sdk=false\nsdk_projects=\ntimetrack=true\ntimetrack_projects=timetrack-app\n',
+    'sdk=false\nsdk_projects=\ntimetrack=true\ntimetrack_projects=timetrack-app\ndecouple_probe=false\n',
   );
 });
 
@@ -219,7 +234,7 @@ test('a shared CI helper runs every group whose workflows call it, in full', () 
   assert.deepEqual(
     summary(selectGroups({ changedFiles: ['tools/scripts/ci-apt-retry.sh'], affected: [], roots, helperGroups })),
     {
-      sdk: ['cli', 'components', 'core', 'eslint-plugin', 'studio'],
+      sdk: ['agent-rules', 'cli', 'components', 'core', 'eslint-plugin', 'studio'],
       timetrack: ['timetrack', 'timetrack-app'],
     },
   );

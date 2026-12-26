@@ -10,6 +10,9 @@ const APP_GROUP_PROJECTS = {
   timetrack: ['timetrack-app', 'timetrack', 'timetrack-e2e', 'timetrack-vscode'],
 };
 
+/** The projects sdk-decouple-probe.mjs builds, tests, lints and packs without the apps. */
+export const PROBED_PROJECTS = ['cli', 'agent-rules'];
+
 const UNCHECKED_PROJECTS = ['ethlete-studio'];
 
 const FORCE = true;
@@ -155,19 +158,27 @@ export const selectGroups = ({ changedFiles, affected, roots, force = [], helper
     }
   }
 
-  return Object.fromEntries(
+  const selection = Object.fromEntries(
     GROUPS.map((group) => [
       group,
       { run: run[group] || projects[group].size > 0, projects: [...projects[group]].sort() },
     ]),
   );
+  selection.sdk.decoupleProbe =
+    run.sdk ||
+    PROBED_PROJECTS.some((project) => projects.sdk.has(project)) ||
+    changedFiles.some((file) => ownerOf(file, roots) === 'studio');
+  return selection;
 };
 
 export const githubOutput = (selection) =>
-  GROUPS.flatMap((group) => [
-    `${group}=${selection[group].run}`,
-    `${group}_projects=${selection[group].projects.join(',')}`,
-  ]).join('\n') + '\n';
+  [
+    ...GROUPS.flatMap((group) => [
+      `${group}=${selection[group].run}`,
+      `${group}_projects=${selection[group].projects.join(',')}`,
+    ]),
+    `decouple_probe=${selection.sdk.decoupleProbe}`,
+  ].join('\n') + '\n';
 
 const NO_BASE = /^0*$/;
 
@@ -386,5 +397,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       `${group} (base ${bases[group] || fallback || 'unavailable'}): ${run ? `runs (${projects.join(', ') || 'repo checks only'})` : 'skipped'}`,
     );
   }
+  console.log(`Decouple probe: ${selection.sdk.decoupleProbe ? 'runs' : 'skipped'}`);
   if (args.githubOutput) appendFileSync(args.githubOutput, githubOutput(selection));
 }

@@ -32,7 +32,7 @@ yarn e2e:affected
 
 The `storybook` job builds Storybook, uploads `dist/storybook`, and asks
 `apps/storybook-e2e/affected.mjs` which suites the change can reach. Three `storybook-e2e` jobs
-download the build and each run a `--shard` of that selection. The script prints `ALL`, nothing, or
+download the build and each run a `--shard` of that selection, `desktop` and `touch` apart. The script prints `ALL`, nothing, or
 folder names (`node apps/storybook-e2e/affected.mjs <base>` shows it):
 
 - A change under `libs/components/src/lib/<domain>` (`forms/<x>` and `overlay/<x>` count as their

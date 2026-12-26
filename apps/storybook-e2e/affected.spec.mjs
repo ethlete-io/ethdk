@@ -96,6 +96,16 @@ test('shared code, other libs and components the preview loads select everything
   }
 });
 
+test('CI runs every Playwright project', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const configured = [...read('./playwright.config.ts').matchAll(/\{ name: '([^']+)'/g)].map(([, name]) => name);
+  const inCi = read('../../.github/workflows/ci.yml')
+    .match(/for project in ([^;]+);/)?.[1]
+    .split(' ');
+
+  assert.deepEqual(inCi, configured);
+});
+
 const runsAfterRedSuite = JSON.parse(
   readFileSync(new URL('./fixtures/ci-next-runs-after-red-suite.json', import.meta.url), 'utf8'),
 );

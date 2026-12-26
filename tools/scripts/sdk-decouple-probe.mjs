@@ -14,9 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { groupOf } from './ci-groups.mjs';
+import { groupOf, PROBED_PROJECTS } from './ci-groups.mjs';
 
-const SDK_PROJECTS = ['cli', 'agent-rules'];
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const INITIALIZE = {
   jsonrpc: '2.0',
@@ -46,13 +45,13 @@ export const probeSteps = () => [
       '-t',
       target,
       '-p',
-      ...SDK_PROJECTS,
+      ...PROBED_PROJECTS,
       '--skip-nx-cache',
       '--output-style=static',
       ...(target === 'test' ? ['--run'] : []),
     ],
   })),
-  ...SDK_PROJECTS.map((project) => ({
+  ...PROBED_PROJECTS.map((project) => ({
     name: `npm pack --dry-run ${project}`,
     command: 'npm',
     args: ['pack', '--dry-run', '--json'],
