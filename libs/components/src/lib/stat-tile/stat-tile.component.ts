@@ -25,6 +25,8 @@ import { StatTileAlign, StatTileFormat, StatTileGoodDirection, StatTileLabelPosi
   host: {
     class: 'et-stat-tile',
     '[attr.aria-busy]': 'loading() || null',
+    // A static `align` is also a native attribute, and browsers align the content of any element by it.
+    '[attr.align]': 'null',
     '[attr.data-align]': 'align()',
     '[attr.data-label-position]': 'labelPosition()',
   },

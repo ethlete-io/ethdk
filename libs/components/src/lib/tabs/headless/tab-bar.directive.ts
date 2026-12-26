@@ -39,6 +39,8 @@ let nextTabBarId = 0;
   providers: [{ provide: TAB_BAR_TOKEN, useExisting: TabBarDirective }],
   host: {
     '[attr.data-underline-width]': 'underlineWidthResolved()',
+    // A static `align` is also a native attribute, and browsers align the content of any element by it.
+    '[attr.align]': 'null',
     '[attr.role]': 'hostRole()',
     '[attr.aria-orientation]': "hostRole() === 'tablist' ? orientation() : null",
     '(keydown)': 'handleKeydown($event)',

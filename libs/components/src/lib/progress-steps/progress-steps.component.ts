@@ -28,6 +28,8 @@ export type ProgressStepsAlign = (typeof PROGRESS_STEPS_ALIGNS)[keyof typeof PRO
   hostDirectives: [{ directive: ProgressStepsDirective, inputs: ['orientation', 'minStepSize'] }],
   host: {
     class: 'et-progress-steps',
+    // A static `align` is also a native attribute, and browsers align the content of any element by it.
+    '[attr.align]': 'null',
     '[attr.data-align]': 'align()',
   },
 })
