@@ -313,10 +313,10 @@ const colorsOf = (colors, where) =>
     }),
   );
 
-/** Parses one `start/logo-round-<n>.json`, a round of two to four logos with one recommendation. */
+/** Parses one `start/logo-round-<n>.json`, a round of two to four logos with one recommendation; one that Studio cut to its drawn logos (`cutOff`) may have fewer and none. */
 export function logoRoundOf(text, number) {
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.logos) || data.logos.length < 2 || data.logos.length > 4) {
+  if (!data || !Array.isArray(data.logos) || data.logos.length < (data.cutOff ? 1 : 2) || data.logos.length > 4) {
     throw new Error('"logos" braucht zwei bis vier Logos');
   }
   const logos = data.logos.map((logo, index) => {
@@ -334,7 +334,7 @@ export function logoRoundOf(text, number) {
   });
   if (new Set(logos.map((logo) => logo.id)).size !== logos.length)
     throw new Error('Jedes Logo braucht eine eigene "id"');
-  if (logos.filter((logo) => logo.recommended).length !== 1)
+  if (!data.cutOff && logos.filter((logo) => logo.recommended).length !== 1)
     throw new Error('Genau ein Logo braucht "recommended": true');
 
   return {

@@ -161,7 +161,7 @@ export function iconsRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/icons-round-<n>.json`, a round of one to four icon sets. */
+/** Parses one `start/icons-round-<n>.json`, a round of one to four icon sets with one recommendation; one that Studio cut to its drawn sets (`cutOff`) may have none. */
 export function iconRoundOf(text, number) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.sets) || data.sets.length < 1 || data.sets.length > 4) {
@@ -175,7 +175,7 @@ export function iconRoundOf(text, number) {
   if (new Set(sets.map((choice) => choice.svgKey)).size !== sets.length) {
     throw new Error('Jedes Iconset darf nur einmal vorkommen');
   }
-  if (sets.filter((choice) => choice.recommended).length !== 1) {
+  if (!data.cutOff && sets.filter((choice) => choice.recommended).length !== 1) {
     throw new Error('Genau ein Iconset braucht "recommended": true');
   }
 

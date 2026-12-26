@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
-import { begun, filesOf } from './fixtures/stop-checks-studio.mjs';
+import { FOUNDATION_ROUNDS, assertWholeFoundations, begun, filesOf } from './fixtures/stop-checks-studio.mjs';
 
 const KILLED_STUDIO = fileURLToPath(new URL('./fixtures/killed-studio.mjs', import.meta.url));
 const ROUND = 'pages/start/layouts-round-2';
@@ -91,6 +91,25 @@ for (const one of CASES)
       await studio.reopened();
       assert.deepEqual(studio.errors(), [], 'a turn that ended leaves no line');
     });
+
+    for (const isSeen of [false, true])
+      test(`${one.id}, ${cli}: a killed Studio leaves the drawn options of its foundation rounds${isSeen ? ', also beside a second window' : ''}`, async (t) => {
+        const studio = await studioOf(t, one, cli);
+        await studio.closed();
+        const other = await otherStudioIn(t, studio, 'Neue Grundlagen.');
+        if (isSeen) {
+          await studio.reopened();
+          const shown = join(shownProjectOf(studio.userData, studio.project), relative(studio.project, studio.folder));
+          await until(
+            () => existsSync(join(shown, `${FOUNDATION_ROUNDS.logo}-halb-small.svg`)),
+            'the half files in the shown copy',
+          );
+        }
+        await other.kill();
+        await studio.reopened();
+        await assertWholeFoundations(studio);
+        assert.deepEqual(studio.errors(), [KEPT_LINE]);
+      });
 
     test(`${one.id}, ${cli}: a second window leaves the round of a running Studio alone`, async (t) => {
       const studio = await studioOf(t, one, cli);

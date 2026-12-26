@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { studioWith, until } from './names-turn-studio.mjs';
 import { writeSectionPick } from './section-pick.mjs';
 import { productWritesSettled } from '../queue.mjs';
@@ -25,6 +26,33 @@ const ASKED = JSON.stringify({
     },
   ],
 });
+/** The rounds a turn on foundations writes: of each list only the option `ganz` is drawn. */
+export const FOUNDATION_ROUNDS = {
+  logo: 'start/logo-round-7',
+  icons: 'start/icons-round-7',
+  colors: 'start/colors-round-7',
+};
+const colors = { primary: '#5b7553', background: '#f7f4ec', text: '#2b2f28' };
+const LOGOS = ['halb', 'leer', 'ganz'].map((id) => ({
+  id,
+  name: id,
+  why: 'Passt.',
+  recommended: id === 'halb',
+  colors,
+}));
+const SETS = ['leer', 'ganz'].map((id) => ({
+  id,
+  set: 'drawn',
+  name: id,
+  style: 'ruhig',
+  why: 'Passt.',
+  recommended: id === 'leer',
+}));
+const LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect x="1" y="1" width="6" height="6" fill="#5b7553"/></svg>';
+const ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M1 1h6" stroke="currentColor"/></svg>';
+const COLORS_ROUND = readFileSync(new URL('./colors-round-1.json', import.meta.url), 'utf8');
 const FAKE = (cli, dir, folder) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
@@ -95,6 +123,20 @@ const act = (text) => {
         write(to + name.replace('seite', 'eins'), fs.readFileSync(path.join(from, name), 'utf8'));
     write(to + 'zwei.html', fs.readFileSync(path.join(from, 'seite.html'), 'utf8'));
     write(to + 'icons/zwei/pfeil.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    return reached();
+  }
+  if (text.includes('Grundlagen')) {
+    const { logo, icons, colors } = ${JSON.stringify(FOUNDATION_ROUNDS)};
+    const isHalf = text.includes('nur halb');
+    write(logo + '.json', ${JSON.stringify(JSON.stringify({ note: 'Neu', replies: ['Andere'], logos: LOGOS }))});
+    write(logo + '-halb-small.svg', '${LOGO_SVG}');
+    write(icons + '.json', ${JSON.stringify(JSON.stringify({ note: 'Neu', replies: ['Andere'], sets: SETS }))});
+    write(colors + '.json', isHalf ? '{"palettes": [' : ${JSON.stringify(COLORS_ROUND)});
+    if (!isHalf) {
+      write(logo + '-ganz.svg', '${LOGO_SVG}');
+      write(logo + '-ganz-small.svg', '${LOGO_SVG}');
+      write(icons + '/ganz/pfeil.svg', '${ICON_SVG}');
+    }
     return reached();
   }
   if (text.includes('Befehl')) {
@@ -187,6 +229,29 @@ export const begun = async (t, one, cli, { prepare = () => undefined } = {}) => 
     reached: () => until(() => existsSync(join(studio.userData, 'reached')), 'the work'),
     before: await filesOf(studio.folder),
   };
+};
+
+/** Asserts that of the rounds in `FOUNDATION_ROUNDS` only the drawn options stand, on disk and for the person. */
+export const assertWholeFoundations = async ({ folder, events }) => {
+  const files = Object.keys(await filesOf(join(folder, 'start'))).map((path) => relative(folder, path));
+  assert.deepEqual(
+    files.filter((path) => path.includes('-round-7')),
+    [
+      `${FOUNDATION_ROUNDS.colors}.json`,
+      `${FOUNDATION_ROUNDS.icons}.json`,
+      `${FOUNDATION_ROUNDS.icons}/ganz/pfeil.svg`,
+      `${FOUNDATION_ROUNDS.logo}-ganz-small.svg`,
+      `${FOUNDATION_ROUNDS.logo}-ganz.svg`,
+      `${FOUNDATION_ROUNDS.logo}.json`,
+    ],
+  );
+  const state = events.findLast(({ type }) => type === 'start');
+  const optionsOf = (rounds, key) =>
+    rounds.find(({ number }) => number === 7)?.[key].map(({ id, recommended }) => [id, recommended]);
+  assert.deepEqual(optionsOf(state.logoRounds, 'logos'), [['ganz', false]]);
+  assert.deepEqual(optionsOf(state.iconRounds, 'sets'), [['ganz', false]]);
+  assert.ok(optionsOf(state.colorRounds, 'palettes')?.length);
+  assert.ok(state.logoSvgs['7:ganz']);
 };
 
 export const checksBegun = ({ looks }) => until(() => looks.begun > 0, 'the checks');

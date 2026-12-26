@@ -1,9 +1,10 @@
 import { serialized } from './queue.mjs';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
 import { answerComments } from './comments.mjs';
-import { ICON_NAMES } from './icons.mjs';
+import { DRAWN_SET, drawnFolderOf, ICON_NAMES } from './icons.mjs';
+import { LOGO_DRAWINGS, logoFileOf } from './logo.mjs';
 import {
   isRoundOf,
   layoutRoundNumberOf,
@@ -12,6 +13,7 @@ import {
   sectionRoundDirOf,
   START_PAGE_ID,
 } from './page.mjs';
+import { jsonTextOf } from './product-write.mjs';
 
 const STEP_REFRESH_MS = 400;
 
@@ -25,6 +27,9 @@ const FOUNDATIONS = {
     label: 'Logo',
     count: 3,
     file: /^start\/logo-round-(\d+)(?:-([a-z0-9-]+?)(?:-(?:small|inverse))?\.svg|\.json)$/u,
+    isDrawn: (folder, number, { id }) => existsSync(join(folder, 'start', logoFileOf(number, id))),
+    holds: (path, number, { id }) =>
+      [undefined, ...LOGO_DRAWINGS].some((drawing) => path === `start/${logoFileOf(number, id, drawing)}`),
   },
   farben: {
     roundsKey: 'colorRounds',
@@ -49,6 +54,8 @@ const FOUNDATIONS = {
     optionsKey: 'sets',
     label: 'Iconset',
     file: /^start\/icons-round-(\d+)\.json$/u,
+    isDrawn: (folder, number, { id, set }) => set !== DRAWN_SET || existsSync(join(folder, drawnFolderOf(number, id))),
+    holds: (path, number, { id }) => path.startsWith(`${drawnFolderOf(number, id)}/`),
   },
 };
 
@@ -214,6 +221,29 @@ const foundationRoundsIn = (folder) => {
     return [];
   }
 };
+
+/** What stands of the foundation round that the file `path` of the product `folder` belongs to: `isHalf` when `path` is of no drawn option, `cut` the text of the round file with only the drawn ones, null while none is missing. Null for any other file. */
+export const foundationRoundOf = (folder, path) => {
+  const file = path.replace(/^(start\/(?:logo|icons)-round-\d+)[-/].*$/u, '$1.json');
+  const { kind, number } = roundOfPath(file) ?? {};
+  if (!FOUNDATIONS[kind]) return null;
+  const { optionsKey, isDrawn = () => true, holds } = FOUNDATIONS[kind];
+  const data = storedOf(folder, file.replace(/\.json$/u, ''));
+  const all = Array.isArray(data?.[optionsKey]) ? data[optionsKey] : [];
+  const drawn = all.filter((option) => option && isDrawn(folder, number, option));
+
+  return {
+    isHalf: !drawn.length || (path !== file && !drawn.some((option) => holds(path, number, option))),
+    cut: drawn.length && drawn.length < all.length ? jsonTextOf({ ...data, cutOff: true, [optionsKey]: drawn }) : null,
+  };
+};
+
+/** The foundation round files of the product `folder` that name an option without a drawing, by path, each with its text without them. */
+export const cutRoundsIn = (folder) =>
+  foundationRoundsIn(folder)
+    .filter((path) => path.endsWith('.json'))
+    .map((path) => [path, foundationRoundOf(folder, path)?.cut])
+    .filter(([, text]) => text);
 
 const standingRoundsIn = (folder, standing) =>
   new Set(

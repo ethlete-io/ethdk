@@ -4,7 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
-import { begun, filesOf } from './fixtures/stop-checks-studio.mjs';
+import { assertWholeFoundations, begun, filesOf } from './fixtures/stop-checks-studio.mjs';
 
 const ROUND = 'pages/start/layouts-round-2';
 
@@ -64,6 +64,22 @@ for (const one of CASES)
 
     test(`${one.id}, ${cli}: an agent that dies before a variant is whole leaves nothing`, async (t) => {
       const studio = await brokenOff(t, one, cli, 'Entwürfe, nur halb.');
+      assert.deepEqual(await filesOf(studio.folder), studio.before);
+      assert.deepEqual(studio.errors(), ['Die Arbeit ist abgebrochen, bevor etwas fertig war.']);
+    });
+
+    test(`${one.id}, ${cli}: an agent that dies leaves the drawn options of its foundation rounds, to pick`, async (t) => {
+      const studio = await brokenOff(t, one, cli, 'Neue Grundlagen.');
+      await assertWholeFoundations(studio);
+      assert.deepEqual(studio.errors(), [
+        'Die Arbeit ist abgebrochen: Was fertig war, bleibt stehen, Angefangenes ist weg.',
+      ]);
+      await studio.call('option:adopt', { step: 'logo', round: 7, id: 'ganz', text: 'Ganz gewählt.' });
+      assert.equal(JSON.parse(await studio.read('foundations/logo/logo.json')).id, 'ganz');
+    });
+
+    test(`${one.id}, ${cli}: an agent that dies before an option of a foundation is drawn leaves no round`, async (t) => {
+      const studio = await brokenOff(t, one, cli, 'Grundlagen, nur halb.');
       assert.deepEqual(await filesOf(studio.folder), studio.before);
       assert.deepEqual(studio.errors(), ['Die Arbeit ist abgebrochen, bevor etwas fertig war.']);
     });

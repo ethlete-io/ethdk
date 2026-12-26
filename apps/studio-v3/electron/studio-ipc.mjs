@@ -81,7 +81,14 @@ import {
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
-import { openedFoundationOf, roundStartsOf, variantOfPath } from './round-starts.mjs';
+import {
+  cutRoundsIn,
+  foundationRoundOf,
+  openedFoundationOf,
+  roundOfPath,
+  roundStartsOf,
+  variantOfPath,
+} from './round-starts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
@@ -934,10 +941,11 @@ export function registerStudioIpc({
       };
     });
   const isWork = (path) => !/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path);
-  /** Writes what `takenBackIn` says. Resolves with the paths that went and the state the agent still believes in, null when nothing changed. Call it under `serialized(folder)`. */
-  const takeBack = async (folder, productId, options) => {
-    const { restore, remove, next } = await takenBackIn(folder, productId, options);
-    if (!restore.length && !remove.length) return { remove, known: null };
+  /** Writes what `takenBackIn` says, and the texts of `cut` by path. Resolves with the paths that went and the state the agent still believes in, null when nothing changed. Call it under `serialized(folder)`. */
+  const takeBack = async (folder, productId, { cut = {}, ...options }) => {
+    const { remove, next: restored } = await takenBackIn(folder, productId, options);
+    const next = { ...restored, ...cut };
+    if (!Object.keys(next).length && !remove.length) return { remove, known: null };
     const known = await keepDropped(statesDirOf(app.getPath('userData'), run.project, productId), folder);
     // Earlier work that is put back has not landed: the shown copy must not take it here.
     await landsLater(folder, () => writeProduct(folder, { next, remove }));
@@ -972,7 +980,7 @@ export function registerStudioIpc({
         const isHalfIn = (root, path) => {
           const variant = variantOfPath(path);
 
-          return !!variant && !isWholeVariant(root, variant);
+          return variant ? !isWholeVariant(root, variant) : !!foundationRoundOf(root, path)?.isHalf;
         };
         // A second window on the project may have brought the files of a left turn into the shown copy meanwhile.
         const shown = join(designRootOf(shownProject()), productId);
@@ -980,10 +988,11 @@ export function registerStudioIpc({
         const { known } = await takeBack(folder, productId, {
           writes,
           drawn,
+          cut: Object.fromEntries(cutRoundsIn(folder).filter(([path]) => isOwn(path))),
           isOwn: (path) => isOwn(path) && isHalfIn(folder, path),
         });
         await forget(known);
-        const brought = drawn ? Object.keys(await takenOfProduct(folder)).filter(variantOfPath) : [];
+        const brought = drawn ? Object.keys(await takenOfProduct(folder)).filter(roundOfPath) : [];
 
         return [...(await aheadOfShown(folder)).keys(), ...brought].some(isOwn);
       }),
