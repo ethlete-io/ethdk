@@ -322,8 +322,8 @@ A page is these files, each named by its id:
   the decorator.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens, and using a part moves nothing below it:
-movement answers an action or a change, and an entrance or shift the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:
+movement answers an action or a change, and an entrance the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations: a size of type or space is
 one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set `font-sans` on every top-level part,

@@ -43,11 +43,3 @@ test('a session that only draws a page plans its SDK parts too, a product withou
   assert.doesNotMatch(planOf(without), /SDK/u);
   assert.match(without, /never on a part's tag or a `data-section`\)/u);
 });
-
-test('using a part of the page leaves what stands below in place, unless the design wants it to move', () => {
-  for (const sdkBase of [true, false])
-    assert.match(
-      flat(pageInstructionsOf(sdkBase)),
-      /using a part moves nothing below it: .+?, and an entrance or shift the design wants on purpose stays free/u,
-    );
-});
