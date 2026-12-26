@@ -10,6 +10,8 @@ import {
   standScrollsOf,
   revealPlanOf,
   roundBoxOf,
+  sectionBoxesOf,
+  sectionScrollsOf,
   unmeasuredPage,
 } from '../src/app/canvas-reveal.ts';
 
@@ -199,4 +201,31 @@ test('a changed bar at the edge of the screen leaves the frame where it stands a
   assert.deepEqual(placeBoxesOf([bar], { view, device: 'desktop', offsetOf: () => 1940, reach }), [
     { left: 0, right: 1000, top: 710, bottom: 800 },
   ]);
+});
+
+test('a section taller than its screen scrolls to the span asked for, and its box stands there', () => {
+  const phone = frame('page:phone', 'phone', { contentH: 3000, y: 50 });
+  const desktop = frame('page:desktop', 'desktop', { contentH: 3000 });
+  const at = { top: 0, height: 3000, coverTop: 0, coverBottom: 0 };
+  const asked = {
+    section: 'regal',
+    reach: { 'page:phone': { regal: at }, 'page:desktop': { regal: at } },
+    pinned: {},
+    offsetOf: () => 0,
+  };
+  const jump = { ...asked, span: { from: 0.5, to: 0.6 }, device: 'phone' };
+  const scrolls = sectionScrollsOf([phone, desktop], jump);
+  assert.deepEqual(scrolls, { 'page:phone': 1500 });
+  assert.deepEqual(sectionScrollsOf([phone, desktop], { ...jump, offsetOf: () => 1500 }), { 'page:phone': 1500 });
+  assert.deepEqual(sectionScrollsOf([phone], { ...jump, pinned: { 'page:phone': ['regal'] } }), {});
+  const [box] = sectionBoxesOf(
+    { section: 'regal', frames: [phone] },
+    {
+      view: { left: 0, top: 0, tx: 0, ty: 10, scale: 0.5 },
+      sectionTops: { 'page:phone': { regal: 0 } },
+      sectionBottoms: { 'page:phone': { regal: 3000 } },
+      offsetOf: ({ id }) => scrolls[id],
+    },
+  );
+  assert.deepEqual([box.top, box.bottom], [10 + (50 - 1500) * 0.5, 10 + (50 + 1500) * 0.5]);
 });

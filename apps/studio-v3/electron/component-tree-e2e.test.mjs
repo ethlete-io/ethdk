@@ -298,6 +298,10 @@ for (const {
       await waitFor(async () => (await marked(outline)).includes(phoneOnly.name), 'the phone place is marked', 30_000);
       assert.equal(await page.getByRole('radio', { name: 'Mobil', exact: true }).getAttribute('aria-checked'), 'true');
       await waitFor(() => isInView('phone', phoneOnly.words), 'the phone place comes into view', 10_000);
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
+      });
+      assert.ok(await isInView('phone', phoneOnly.words), 'the mark leaves the phone place in view');
       await shot('used-phone');
 
       await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();

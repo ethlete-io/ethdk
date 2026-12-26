@@ -93,7 +93,6 @@ import {
   ScrollStore,
   scrollStoreWith,
   editDraftAtOf,
-  scrollToSectionOf,
   viewShowsFrame,
   MIN_FIT_SCALE,
   zoomAnchorOf,
@@ -129,6 +128,7 @@ import {
   standScrollsOf,
   revealPlanOf,
   sectionBoxesOf,
+  sectionScrollsOf,
   jumpBoxOf,
   roundBoxOf,
   unmeasuredPage,
@@ -226,7 +226,7 @@ type PlacePlan = Extract<RevealPlan, { kind: 'place' }>;
 type CanvasPlace = Pick<CanvasView, 'scale' | 'tx' | 'ty'>;
 
 /** Where a view that is still unseen shows the section `request` asks for. */
-type NextReveal = { request: RevealRequest; at: CanvasPlace };
+type NextReveal = { request: RevealRequest; at: CanvasPlace; scrolls: Readonly<Record<string, number>> };
 
 /** The inputs that name and place what stands on the canvas. */
 type LiveView = {
@@ -1257,7 +1257,7 @@ export class CanvasComponent {
     effect(() => {
       const marked = this.markedSection();
       if (!marked) return;
-      untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.scrollPhonesTo(marked))));
+      untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.scrollToMarked(marked))));
     });
 
     effect(() => {
@@ -1826,10 +1826,11 @@ export class CanvasComponent {
   private nextViewOf(live: LiveView): { view: CanvasView; reveal: NextReveal | null } {
     const { layoutAt, focusRow, viewTarget, step } = live;
     const start = this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow });
-    const reveal = this.nextRevealOf(live, start);
+    const stored = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
+    const reveal = this.nextRevealOf(live, { start, stored });
     const { scale, tx, ty } = reveal?.at ?? start;
     const { frames } = layoutAt(scale);
-    const scrolls = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
+    const scrolls = { ...stored, ...reveal?.scrolls };
 
     const view = {
       tx,
@@ -1845,7 +1846,10 @@ export class CanvasComponent {
   }
 
   /** Where the next view shows the section asked for; null when that is known only once the view is drawn. */
-  private nextRevealOf({ layoutAt, reveal, focusRow }: LiveView, start: CanvasPlace): NextReveal | null {
+  private nextRevealOf(
+    { layoutAt, reveal, focusRow }: LiveView,
+    { start, stored }: { start: CanvasPlace; stored: Readonly<Record<string, number>> },
+  ): NextReveal | null {
     const measure = this.nextMeasure()?.measure;
     if (!reveal || !('section' in reveal) || !measure) return null;
     const needsWidth =
@@ -1860,11 +1864,23 @@ export class CanvasComponent {
       reach: measure.reach ?? {},
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
-    if (plan?.kind !== 'section' || plan.round.length || layout.frames.some((frame) => scrollMaxOf(frame) > 0))
-      return null;
+    if (plan?.kind !== 'section' || plan.round.length) return null;
+    const offsetOf = (frame: CanvasFrame) => Math.min(stored[frame.id] ?? 0, scrollMaxOf(frame));
+    const scrolls = sectionScrollsOf(layout.frames, {
+      ...reveal,
+      reach: measure.reach ?? {},
+      pinned: measure.pinned,
+      offsetOf,
+    });
     const { clientWidth, clientHeight } = this.viewport().nativeElement;
     const toolsHeight = this.everyBottomTools().at(1)?.nativeElement.clientHeight ?? 0;
-    const boxes = sectionBoxesOf(plan, { view: { left: 0, top: 0, ...place }, sectionTops, sectionBottoms });
+    const boxes = sectionBoxesOf(plan, {
+      view: { left: 0, top: 0, ...place },
+      sectionTops,
+      sectionBottoms,
+      offsetOf: (frame) =>
+        measure.pinned[frame.id]?.includes(plan.section) ? 0 : (scrolls[frame.id] ?? offsetOf(frame)),
+    });
     if (!boxes.length) return null;
     const shift = revealShiftOf({
       viewport: { left: 0, right: clientWidth, top: 0, bottom: clientHeight },
@@ -1881,12 +1897,14 @@ export class CanvasComponent {
     return {
       request: reveal,
       at: { scale: place.scale, tx: place.tx + (shift?.dx ?? 0), ty: place.ty + (shift?.dy ?? 0) },
+      scrolls,
     };
   }
 
-  private takeRevealed({ request, at }: NextReveal) {
+  private takeRevealed({ request, at, scrolls }: NextReveal) {
     this.settledReveal = request;
     this.placeAwaited = null;
+    this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets: scrolls }));
     if (this.scale() === at.scale && this.tx() === at.tx && this.ty() === at.ty) return;
     this.stepViews = null;
     this.viewMoved = true;
@@ -2053,26 +2071,23 @@ export class CanvasComponent {
     return current?.frame.id === made.frame.id && !current.frame.inWork ? current : null;
   }
 
+  /** A mark lands after the jump that set it: both have to ask for the same place, or the mark takes the jump back. */
+  private scrollToMarked(section: string) {
+    const wanted = this.wantedReveal();
+    this.scrollPhonesTo(section, wanted && 'section' in wanted && wanted.section === section ? wanted : {});
+  }
+
   private scrollPhonesTo(section: string, { span, device }: Partial<Pick<SectionReveal, 'span' | 'device'>> = {}) {
     const { reach, pinned } = this.measure();
-    this.scrollStore.update((store) =>
-      scrollStoreWith(store, {
-        scope: this.scrollScope(),
-        offsets: Object.fromEntries(
-          this.layout().frames.flatMap((frame) => {
-            const at = reach[frame.id]?.[section];
-            if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
-            if (span && frame.device !== device) return [];
-            const room = frame.h - at.coverTop - at.coverBottom;
-            const { top, bottom } = jumpBoxOf({ top: at.top, bottom: at.top + at.height }, { span, room });
-
-            return [
-              [frame.id, scrollToSectionOf(frame, { ...at, top, height: bottom - top, offset: this.scrollOf(frame) })],
-            ];
-          }),
-        ),
-      }),
-    );
+    const offsets = sectionScrollsOf(this.layout().frames, {
+      section,
+      span,
+      device,
+      reach,
+      pinned,
+      offsetOf: (frame) => this.scrollOf(frame),
+    });
+    this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets }));
   }
 
   private draftHeld(layout: CanvasLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
@@ -2246,7 +2261,7 @@ export class CanvasComponent {
     // Read before the return below: a settled request still has to see the layout its measured place arrives with.
     const layout = this.layout();
     const isSettled = request === this.settledReveal && request !== this.placeAwaited;
-    if (!request || isSettled || !bridge || this.fittedKey() !== this.held.fitKey()) return;
+    if (!request || isSettled || !bridge || this.isPreparing() || this.fittedKey() !== this.held.fitKey()) return;
 
     const plan = revealPlanOf(layout, {
       request,

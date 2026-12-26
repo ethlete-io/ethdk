@@ -71,12 +71,12 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 
 /* The frame box is the containing block of a free page's position: fixed elements, so they pin to the frame's
    screen: no element between it and the page may take a container type, contain or transform. */
-[data-frame-box] {
+[data-frame-key] {
   container: studio-free-page / inline-size;
   anchor-scope: --studio-screen;
 }
 
-[data-frame-box]::before {
+[data-frame-key]::before {
   content: '';
   position: fixed;
   top: var(--studio-screen-top, 0px);
@@ -105,7 +105,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 }
 
 /* The SDK sets the place of its overlay root inline. */
-[data-frame-box] .et-overlay-runtime-root {
+[data-frame-key] .et-overlay-runtime-root {
   position: fixed !important;
   top: var(--studio-screen-top, 0px) !important;
   bottom: auto !important;
@@ -113,7 +113,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 }
 
 /* The backdrop covers the whole frame, whose box clips it. `fixed`: the overlay around it scrolls and would clip it. */
-[data-frame-box] .et-overlay-runtime-root .et-overlay-runtime-backdrop {
+[data-frame-key] .et-overlay-runtime-root .et-overlay-runtime-backdrop {
   position: fixed !important;
   inset: -100000px 0 !important;
 }

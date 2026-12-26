@@ -160,20 +160,23 @@ export const revealPlanOf = (
   return asked && frames.length ? { kind: 'section', section: asked.section, frames, round } : null;
 };
 
-/** The boxes of a section as `view` shows them on frames that do not scroll. */
+/** The boxes of a section as `view` shows them on frames scrolled to `offsetOf`. */
 export const sectionBoxesOf = (
   { section, frames }: { section: string; frames: readonly CanvasFrame[] },
   {
     view,
     sectionTops,
     sectionBottoms,
-  }: { view: View } & Required<Pick<CanvasMeasure, 'sectionTops' | 'sectionBottoms'>>,
+    offsetOf,
+  }: { view: View; offsetOf: (frame: CanvasFrame) => number } & Required<
+    Pick<CanvasMeasure, 'sectionTops' | 'sectionBottoms'>
+  >,
 ) =>
   frames.flatMap((frame) => {
     const top = sectionTops[frame.id]?.[section];
     const bottom = sectionBottoms[frame.id]?.[section];
     if (top === undefined || bottom === undefined) return [];
-    const onScreen = (row: number) => view.top + view.ty + (frame.y + row) * view.scale;
+    const onScreen = (row: number) => view.top + view.ty + (frame.y + row - offsetOf(frame)) * view.scale;
 
     return [{ frameId: frame.id, ...screenSpanOf(frame, view), top: onScreen(top), bottom: onScreen(bottom) }];
   });
@@ -190,6 +193,37 @@ const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
 };
 
 type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
+
+/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. */
+export const sectionScrollsOf = (
+  frames: readonly CanvasFrame[],
+  {
+    section,
+    span,
+    device,
+    reach,
+    pinned,
+    offsetOf,
+  }: {
+    section: string;
+    span?: SectionSpan;
+    device?: FrameDevice;
+    reach: Reaches;
+    pinned: CanvasMeasure['pinned'];
+    offsetOf: (frame: CanvasFrame) => number;
+  },
+) =>
+  Object.fromEntries(
+    frames.flatMap((frame) => {
+      const at = reach[frame.id]?.[section];
+      if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
+      if (span && frame.device !== device) return [];
+      const room = frame.h - at.coverTop - at.coverBottom;
+      const { top, bottom } = jumpBoxOf({ top: at.top, bottom: at.top + at.height }, { span, room });
+
+      return [[frame.id, scrollToSectionOf(frame, { ...at, top, height: bottom - top, offset: offsetOf(frame) })]];
+    }),
+  );
 
 /** The scroll offsets that bring the changed section into view on every drawn alternative whose frame has no offset yet. */
 export const standScrollsOf = (
