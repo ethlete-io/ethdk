@@ -161,4 +161,48 @@ describe('migrate-query-client-features', () => {
     expect(client).toBe(source);
     expect(report).toContain('No open follow-up tasks');
   });
+
+  it('keeps the open tasks of an earlier run when a second run finds nothing new', async () => {
+    const { client, report: first } = await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const CLIENT = createQueryClient({ baseUrl: 'x', name: 'api', persistence: persistenceConfig });\n`,
+    );
+    const { report: second } = await run(client);
+
+    expect(first).toContain('QCF-001 - Client option value is not a literal');
+    expect(second).toBe(first);
+  });
+
+  it('does not record a repeated manual review again after its line moved', async () => {
+    const { client, report: first } = await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const API = createQueryClient({ baseUrl: 'x', name: 'api' });\nexport const CMS = createQueryClient(cmsConfig);\n`,
+    );
+    const { report: second } = await run(`\n\n${client}`);
+
+    expect(first).toContain('createQueryClient called with a non-literal config');
+    expect(second).toBe(first);
+  });
+
+  it('appends new tasks behind the open ones and keeps notes added by hand', async () => {
+    await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const CLIENT = createQueryClient({ baseUrl: 'x', name: 'api', persistence: persistenceConfig });\n`,
+    );
+
+    const path = 'query-client-features-migration-tasks.md';
+    tree.write(path, (tree.read(path, 'utf-8') ?? '').replace('- Status: open', '- Status: open, asked the API team'));
+    tree.write(
+      'cms.ts',
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const CMS = createQueryClient(cmsConfig);\n`,
+    );
+    await migration(tree, {});
+
+    const report = tree.read(path, 'utf-8') ?? '';
+
+    expect(report).toContain('- Status: open, asked the API team');
+    expect(report.match(/### QCF-\d+ - .+/g)).toEqual([
+      '### QCF-001 - Client option value is not a literal',
+      '### QCF-002 - createQueryClient called with a non-literal config',
+    ]);
+    expect(report.match(/- id: QCF-\d+/g)).toEqual(['- id: QCF-001', '- id: QCF-002']);
+    expect(report.trimEnd().endsWith('```')).toBe(true);
+  });
 });
