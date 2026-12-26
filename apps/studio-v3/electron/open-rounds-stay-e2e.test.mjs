@@ -119,7 +119,8 @@ for (const { name, files, id, label, other } of PRODUCTS) {
 
     await sectionRowsIn(page, other).first().click();
     await isMarked(other);
-    await roundsGone('another part is marked');
+    await page.waitForTimeout(1500);
+    await shown();
 
     await row.click();
     await shown();
@@ -219,6 +220,9 @@ for (const { name, files, id, label, other, otherId } of PRODUCTS) {
     assert.ok(!(await framesOf()).some((frame) => frame.id.startsWith('r2:')), 'the section shows its own variants');
     await shot(`${name}-page-8-both-open`);
     await row(other).click();
+    await page.waitForTimeout(1500);
+    assert.ok(!(await framesOf()).some((frame) => frame.id.startsWith('r2:')), 'the variants of the section stay');
+    await row('2 Varianten').click();
     await ready(chip);
     assert.ok(
       !(await framesOf()).some((frame) => frame.id.startsWith('section:')),
@@ -226,6 +230,82 @@ for (const { name, files, id, label, other, otherId } of PRODUCTS) {
     );
     await row(label).click();
     await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+    assert.deepEqual(errors, []);
+  });
+}
+
+const SECTIONS = [
+  { name: 'shop', files: SHOP, id: 'filter', label: 'Filter', other: 'Regal', otherId: 'regal', piece: 'li' },
+  {
+    name: 'club',
+    files: CLUB,
+    id: 'verein',
+    label: 'Verein',
+    other: 'Spieltag',
+    otherId: 'spieltag',
+    piece: 'article',
+  },
+];
+
+for (const { name, files, id, label, other, otherId, piece } of SECTIONS) {
+  test(`the variants of a section stay while something else is marked (${name})`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    const { page, product, canvas, framesOf, shot, errors } = app;
+    const chip = `section:${id}:r1:a:desktop`;
+    const row = (text) => sectionRowsIn(page, text).first();
+    const context = () => page.locator('et-chat-panel').getByText('Im Kontext:').innerText();
+    const clickIn = async (selector) => {
+      const box = await canvas()
+        .locator(`[data-frame-box="page:desktop"] [data-section="${otherId}"] ${selector}`)
+        .first()
+        .boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    const zoom = () => page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).scale());
+
+    await writeRound(product, `${id}-round-1`, { a: copyOf(files, id), b: copyOf(files, id) });
+    await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+    await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+    await chipSettled(app, chip);
+    await tagIn(canvas);
+    const before = await standingIn(canvas);
+    const scale = await zoom();
+    await shot(`${name}-section-1-before`);
+
+    const steps = [
+      { what: 'a click on another section', mark: () => clickIn(':is(h1, h2)'), says: other },
+      { what: 'a click on a component in it', mark: () => clickIn(piece), says: `${other} ›` },
+      { what: 'a click on the empty canvas', mark: () => clickVoidOf(app), says: 'Startseite' },
+      { what: 'a click on the page', mark: () => pageRowIn(page, 'Startseite').click(), says: 'Startseite' },
+      { what: 'a click on another row of „Aufbau“', mark: () => row(other).click(), says: other, jumps: true },
+      { what: 'Escape', mark: () => page.keyboard.press('Escape'), says: 'Startseite' },
+    ];
+    let last = before;
+    for (const [at, { what, mark, says, jumps }] of steps.entries()) {
+      await mark();
+      await page.waitForTimeout(1500);
+      await shot(`${name}-section-${at + 2}`);
+      const said = await context();
+      assert.ok(said.includes(says) && !said.includes(label), `${what}: the chat says "${said}"`);
+      const now = await standingIn(canvas);
+      if (jumps)
+        assert.deepEqual(
+          now.map(({ id: frame, isSame }) => [frame, isSame]).sort(),
+          before.map(({ id: frame, isSame }) => [frame, isSame]).sort(),
+          `${what}: every frame is still there`,
+        );
+      else {
+        assert.deepEqual(now, last, `${what}: every frame stands as before`);
+        if (last === before) assert.equal(await zoom(), scale);
+      }
+      last = now;
+    }
+
+    await row(other).click();
+    await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
+    await waitFor(async () => (await markedIn(page)) === label, 'a chosen variant marks its section', 10_000);
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await waitFor(async () => !(await framesOf()).some((frame) => frame.id.startsWith('section:')), 'one is picked');
     assert.deepEqual(errors, []);
   });
 }

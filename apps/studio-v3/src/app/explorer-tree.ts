@@ -580,7 +580,7 @@ type ComponentPick = PageScope & {
 type SdkPick = PageScope & { sdkRow: string };
 export type CanvasMark = {
   place: SectionPick | ComponentPick | SdkPick | null;
-  /** The section whose rounds the canvas shows: the last one marked, also once its mark is cleared. */
+  /** The section whose rounds the canvas shows: the last one marked that has some, also while something else is marked. */
   shownSection: SectionPick | null;
   selection: CanvasSelection | null;
   seen: readonly RoundTarget[];
@@ -592,10 +592,16 @@ export type MarkSource = {
   renamesBefore: number;
 };
 
-export const placedAt = (place: CanvasMark['place']): Pick<CanvasMark, 'place' | 'shownSection'> => ({
-  place,
-  shownSection: place && 'section' in place ? place : null,
-});
+export const placedAt = (
+  place: CanvasMark['place'],
+  { shownSection, seen }: Pick<CanvasMark, 'shownSection' | 'seen'>,
+): Pick<CanvasMark, 'place' | 'shownSection'> => {
+  if (!place) return { place, shownSection };
+  if (!('section' in place)) return { place, shownSection: null };
+  const hasRounds = seen.some(({ kind, targetId }) => kind === 'section' && targetId === place.section);
+
+  return { place, shownSection: hasRounds ? place : shownSection };
+};
 
 const samePage = (a: PageScope | null, b: PageScope | null) => a?.key === b?.key && a?.pageId === b?.pageId;
 
@@ -606,7 +612,6 @@ export const markForRounds = (
   const same = previous && samePage(scope, previous.source.scope) ? previous.value : null;
   const before = previous?.value.place ?? null;
   const place = same || (before && samePage(scope, before)) ? before : null;
-  const shownSection = same?.shownSection ?? placedAt(place).shownSection;
   const answered = step === 'startseite' && same && answeredTargetOf(same.seen, rounds);
   const known = new Set(rounds.map(roundIdentityOf));
   const seen = [
@@ -614,16 +619,17 @@ export const markForRounds = (
     ...(same?.seen.filter((round) => round.kind === 'component' && !known.has(roundIdentityOf(round))) ?? []),
   ];
   const selection = previous?.source.step === step ? (same?.selection ?? null) : null;
-  if (!scope || !answered) return { place, shownSection, selection, seen };
+  const shown = { shownSection: same?.shownSection ?? null, seen };
+  if (!scope || !answered) return { ...placedAt(place, shown), selection, seen };
 
-  if (roundMarksPage(answered.kind)) return { ...placedAt(null), selection: null, seen };
+  if (roundMarksPage(answered.kind)) return { place: null, shownSection: null, selection: null, seen };
   if (answered.kind === 'component') {
     const from = place && 'id' in place ? place.from : place && 'section' in place ? place : null;
 
-    return { ...placedAt({ ...scope, id: answered.targetId, renamesBefore, from }), selection: null, seen };
+    return { ...placedAt({ ...scope, id: answered.targetId, renamesBefore, from }, shown), selection: null, seen };
   }
 
-  return { ...placedAt({ ...scope, section: answered.targetId }), selection: null, seen };
+  return { ...placedAt({ ...scope, section: answered.targetId }, shown), selection: null, seen };
 };
 
 type ChangeTarget = {

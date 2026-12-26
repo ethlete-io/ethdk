@@ -141,7 +141,9 @@ const studioOf = async (t, one) => {
     );
   };
   const pageFrame = () => canvas().locator('[data-frame-box="page:desktop"]').first();
+  /** The page alone: a foundation puts the variants of a section away, which would change the fitted scale. */
   const looks = async () => {
+    await row('Schrift').first().click();
     await row('Startseite').first().click();
     await pageFrame().waitFor();
     await page.getByRole('button', { name: 'Einpassen' }).click();

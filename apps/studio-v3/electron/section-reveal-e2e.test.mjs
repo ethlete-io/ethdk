@@ -203,9 +203,10 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
 
       const roundFrame = `[data-frame-box="section:${round}:r1:a:desktop"]`;
       const putAway = async () => {
-        await sectionRowsIn(page, rowOf(plain)).click();
+        await componentRowsIn(page, rowOf(component)).first().click();
         await waitFor(async () => (await app.canvas().locator(roundFrame).count()) === 0, 'the round is put away');
-        await page.keyboard.press('Escape');
+        await pageRowIn(page, 'Startseite').click();
+        await app.canvas().locator('[data-frame-box="page:desktop"]').waitFor();
         await page.getByRole('button', { name: 'Einpassen' }).click();
         await page.waitForTimeout(500);
       };
@@ -275,7 +276,9 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       await placeClose(plain);
       await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps a close view');
 
-      await putAway();
+      await app.pick(rowOf(round));
+      await atTop(roundFrame, 'the round is open again');
+      await page.keyboard.press('Escape');
       await placeClose(round);
       const close = await viewOf();
       await clickOnCanvas(round);

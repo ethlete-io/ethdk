@@ -48,10 +48,10 @@ const rows = [
     { type: 'placeOpened', place: component, node },
     { place: component, shownSection: null, selection: null, board: null, nodePick: node },
   ],
-  [{ type: 'pageOpened' }, { place: null, shownSection: null, selection: null, board: null }],
+  [{ type: 'pageOpened' }, { place: null, selection: null, board: null }],
   [
     { type: 'pageOpened', node },
-    { place: null, shownSection: null, selection: null, board: null, nodePick: node },
+    { place: null, selection: null, board: null, nodePick: node },
   ],
   [{ type: 'outlineRowMarked', row: { section: 's', value: 'w' } }, { outlinePick: { section: 's', value: 'w' } }],
   [{ type: 'componentRowPicked', value: 'komponente:punkt' }, { componentRowPick: 'komponente:punkt' }],
@@ -60,7 +60,6 @@ const rows = [
     { type: 'sectionPicked', place: { ...page, section: 'kopf' } },
     {
       place: { ...page, section: 'kopf' },
-      shownSection: { ...page, section: 'kopf' },
       selection: null,
       outlinePick: null,
       replacing: null,
@@ -70,7 +69,6 @@ const rows = [
     { type: 'sectionPicked', place: { ...page, section: 'kopf' }, selection: { id: 'page-drawing-a', label: 'A' } },
     {
       place: { ...page, section: 'kopf' },
-      shownSection: { ...page, section: 'kopf' },
       selection: { id: 'page-drawing-a', label: 'A' },
       outlinePick: null,
       replacing: null,
@@ -78,8 +76,13 @@ const rows = [
   ],
   [
     { type: 'placeMarked', place: null },
-    { place: null, shownSection: null, selection: null },
+    { place: null, selection: null },
   ],
+  [
+    { type: 'pageOpened', node: { ...node, step: 'farben' } },
+    { place: null, shownSection: null, selection: null, board: null, nodePick: { ...node, step: 'farben' } },
+  ],
+  [{ type: 'pageRoundsOpened' }, { shownSection: null }],
   [
     { type: 'variantChosen', selection: null, changeMode: true },
     { place: null, selection: null },
@@ -131,4 +134,22 @@ test('a variant of the rounds still shown marks their section again', () => {
     ...full,
     selection: variantOf('section'),
   });
+});
+
+test('a marked section shows its own rounds, one without rounds leaves the shown ones', () => {
+  const kopf = { ...page, section: 'kopf' };
+  const mark = (place, state = full) => reduced(state, { type: 'sectionPicked', place });
+  const seen = [...full.seen, { kind: 'section', targetId: 'kopf', number: 1 }];
+
+  assert.equal(mark(kopf).shownSection, section);
+  assert.equal(mark(kopf, { ...full, seen }).shownSection, kopf);
+  assert.equal(mark(kopf, { ...full, seen: [{ ...seen[1], kind: 'component' }] }).shownSection, section);
+});
+
+test('a variant chosen while another section is marked marks its own section', () => {
+  const elsewhere = { ...full, place: { ...page, section: 'kopf' } };
+  const chosen = { type: 'variantChosen', selection: variantOf('section'), changeMode: true };
+
+  assert.equal(reduced(elsewhere, chosen).place, section);
+  assert.equal(reduced({ ...full, place: component, shownSection: null }, chosen).place, component);
 });

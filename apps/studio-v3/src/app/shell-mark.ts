@@ -38,6 +38,7 @@ export type MarkEvent =
   | { type: 'usesMarked'; used: MarkedUse | null }
   | { type: 'sectionPicked'; place: Place; selection?: CanvasSelection | null }
   | { type: 'placeMarked'; place: Place }
+  | { type: 'pageRoundsOpened' }
   | { type: 'variantChosen'; selection: CanvasSelection | null; changeMode: boolean }
   | { type: 'selectionCleared' }
   | { type: 'escaped'; place?: Place }
@@ -58,7 +59,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
 
   switch (event.type) {
     case 'projectChanged':
-      return { canvas: { ...unselected, ...placedAt(null) }, picks: { ...picks, nodePick: null } };
+      return { canvas: { ...unselected, place: null, shownSection: null }, picks: { ...picks, nodePick: null } };
     case 'productStarted':
       return { canvas: unselected, picks: { ...picks, board: null } };
     case 'productSelected':
@@ -74,12 +75,16 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
       return { canvas, picks: { ...picks, board: event.board } };
     case 'placeOpened':
       return {
-        canvas: { ...canvas, ...placedAt(event.place), selection: event.selection ?? null },
+        canvas: { ...canvas, ...placedAt(event.place, canvas), selection: event.selection ?? null },
         picks: { ...picks, board: null, nodePick: event.node },
       };
     case 'pageOpened':
       return {
-        canvas: { ...unselected, ...placedAt(null) },
+        canvas: {
+          ...unselected,
+          place: null,
+          shownSection: event.node && event.node.step !== 'startseite' ? null : canvas.shownSection,
+        },
         picks: { ...picks, board: null, nodePick: event.node ?? picks.nodePick },
       };
     case 'outlineRowMarked':
@@ -95,18 +100,23 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
         : state;
     case 'sectionPicked':
       return {
-        canvas: { ...canvas, ...placedAt(event.place), selection: event.selection ?? null },
+        canvas: { ...canvas, ...placedAt(event.place, canvas), selection: event.selection ?? null },
         picks: { ...picks, outlinePick: null, replacing: null },
       };
     case 'placeMarked':
-      return { canvas: { ...unselected, ...placedAt(event.place) }, picks };
+      return { canvas: { ...unselected, ...placedAt(event.place, canvas) }, picks };
+    case 'pageRoundsOpened':
+      return { canvas: { ...canvas, shownSection: null }, picks };
     case 'variantChosen': {
       const { selection, changeMode } = event;
       const variant = selection?.variant;
       const leavesSection = !selection && !!canvas.place && 'section' in canvas.place;
       const leavesPlace = changeMode && (leavesSection || (!!variant && roundMarksPage(variant.kind)));
 
-      const place = variant?.kind === 'section' ? (canvas.place ?? canvas.shownSection) : canvas.place;
+      const { shownSection } = canvas;
+      const isElsewhere =
+        !canvas.place || ('section' in canvas.place && canvas.place.section !== shownSection?.section);
+      const place = variant?.kind === 'section' && shownSection && isElsewhere ? shownSection : canvas.place;
 
       return { canvas: { ...canvas, place: leavesPlace ? null : place, selection }, picks };
     }

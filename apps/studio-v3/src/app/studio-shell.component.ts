@@ -2589,7 +2589,10 @@ export class StudioShellComponent {
       return;
     }
     if (round.kind === 'component') this.openComponent(pageId, round.targetId);
-    else this.pickNode(pageNodeValueOf(pageId));
+    else {
+      this.pickNode(pageNodeValueOf(pageId));
+      this.mark({ type: 'pageRoundsOpened' });
+    }
     this.requestReveal(
       { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }), unfolds },
       pageId,
