@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -63,7 +63,7 @@ const lookOf = (box) =>
 for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of PRODUCTS)
   for (const isStopped of [false, true])
     test(
-      `${one.id}: ${isStopped ? 'a stop in the turn after the pick leaves the page as it was, and no frame breaks' : 'after the pick the cases of the data stand side by side in the opened part, the page stays'}`,
+      `${one.id}: ${isStopped ? 'a stop between the drawings and the change leaves the page and the part as after the pick' : 'after the pick the cases of the data stand side by side in the opened part, the page stays'}`,
       { timeout: 420_000 },
       async (t) => {
         process.env.FAKE_AGENT_NAMES = JSON.stringify({ names, same: [] });
@@ -122,6 +122,12 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         const kept = async () =>
           (await fileOf(`${part}/${id}.component.ts`)) + (await fileOf(`${part}/${id}.drawings.html`));
 
+        /** The part may have its better name by now, so its folder is not known. */
+        const leftOfTurn = async () => {
+          const paths = await readdir(product, { recursive: true });
+
+          return paths.filter((path) => path.endsWith('.drawings.html') || path.includes(round.split('/').at(-1)));
+        };
         const change = alternativeOf(round, 'a', {
           html: html(split.html),
           css: split.css,
@@ -130,17 +136,24 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         });
         const caseFile = { [`${part}/${id}.drawings.html`]: drawings };
         const gate = join(dir, 'draw');
-        const before = Object.fromEntries(Object.entries(change).filter(([path]) => !path.endsWith('.json')));
+        // As the real agent, it names each file it writes: a stop keeps what nobody named as an edit from outside.
+        const drawnFirst = {
+          ...caseFile,
+          ...Object.fromEntries(Object.entries(change).filter(([path]) => !path.endsWith('.json'))),
+        };
+        const LATER = 'Noch ein Fall.';
+        const later = { [`${part}/${id}.drawings.html`]: drawings.replaceAll('data-drawing="', '$&Neu ') };
         await studio.script([
           {
             when: PICKED,
             say: 'Übernommen.',
             steps: isStopped
-              ? [{ gate, files: { ...before, ...caseFile } }]
+              ? [{ gate, starts: Object.keys(drawnFirst), files: drawnFirst }]
               : [{ gate, files: { ...change, ...caseFile } }],
             files: {},
             ...(isStopped && { gate: join(dir, 'never') }),
           },
+          { when: LATER, steps: [{ starts: Object.keys(later), files: later }], gate: join(dir, 'never') },
         ]);
         await studio.take('r1:seite');
         await studio.shows('page:phone', '');
@@ -161,13 +174,16 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         };
         if (isStopped) {
           await waitFor(async () => (await kept()).includes('data-drawing'), 'the drawings are written');
+          await page.waitForTimeout(500);
           await button('Stoppen').click();
           await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn is stopped');
           await page.waitForTimeout(4_000);
+          assert.deepEqual(await leftOfTurn(), [], 'the drawings and the change begun are gone');
           assert.deepEqual(await pageLook(), look, 'the page looks as after the pick');
           await open();
-          await waitFor(async () => (await casesNow()).length === Object.keys(drawn).length, 'the part opens', 60_000);
-          await page.waitForTimeout(2_000);
+          await page.waitForTimeout(4_000);
+          for (const name of Object.keys(drawn))
+            assert.equal(await page.getByText(name, { exact: true }).count(), 0, `no case ${name}`);
           assert.equal(await canvas().locator('[data-design-error]').count(), 0, 'no frame shows an error');
           await shot('2-opened');
 
@@ -202,5 +218,15 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         await shot('4-undone');
         await redo.click();
         await shows(Object.values(drawn), 'redo brings the cases back');
+        const landed = await kept();
+        await studio.say(LATER);
+        await waitFor(async () => (await kept()).includes('data-drawing="Neu '), 'the drawings are written again');
+        await page.waitForTimeout(500);
+        await button('Stoppen').click();
+        await waitFor(async () => !(await button('Stoppen').isVisible()), 'the later turn is stopped');
+        await page.waitForTimeout(4_000);
+        assert.equal(await kept(), landed, 'the drawings and the change from before the stop stay');
+        await shows(Object.values(drawn), 'the cases still stand');
+        await shot('5-later-stop');
       },
     );
