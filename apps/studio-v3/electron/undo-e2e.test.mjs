@@ -6,7 +6,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
@@ -121,14 +121,10 @@ const studioOf = async (t, one) => {
     );
   const labelOf = (path) => JSON.parse(files[path]).name;
   const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
-  const { undo, undoOnce } = stepButtonsOf(page);
-  const looks = async () => {
-    await row('Startseite').first().click();
-    await canvas().locator('[data-frame-box="page:desktop"]').first().waitFor();
-    await page.getByRole('button', { name: 'Einpassen' }).click();
+  const { undo, redo, undoOnce } = stepButtonsOf(page);
+  const pictureOf = async (frame) => {
     await page.mouse.move(700, 80);
     await canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
-    const frame = canvas().locator('[data-frame-box="page:desktop"]').first();
     let last = '';
 
     return waitFor(
@@ -140,9 +136,41 @@ const studioOf = async (t, one) => {
 
         return isStill && next;
       },
-      'the page stands still',
+      'the frame stands still',
       30_000,
     );
+  };
+  const pageFrame = () => canvas().locator('[data-frame-box="page:desktop"]').first();
+  const looks = async () => {
+    await row('Startseite').first().click();
+    await pageFrame().waitFor();
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+
+    return pictureOf(pageFrame());
+  };
+  /** The drawing of the opened component `id` once the page and the drawing hold the text of the pick, or no longer do: both texts, and its picture at full size. */
+  const drawingOf = async (id, isPicked) => {
+    const textIn = async (frame) =>
+      (await frame.locator(`[studio-component-${id}]`).first().innerText()).replace(/\s+/gu, ' ').trim();
+    await row('Startseite').first().click();
+    const shows = (frame, what) => waitFor(async () => /Neu$/u.test(await textIn(frame)) === isPicked, what, 30_000);
+    await shows(pageFrame(), 'the page follows');
+    const used = await textIn(pageFrame());
+    await componentRowsIn(page, labelOf(`components/${id}/${id}.json`))
+      .first()
+      .click();
+    const frame = canvas().locator(`[data-frame-box="${drawingFrameOf(id)}"]`);
+    await shows(frame, 'the drawing follows');
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => {
+      const view = window.ng.getComponent(document.querySelector('et-canvas'));
+      view.viewMoved = true;
+      view.scale.set(1);
+      view.tx.set(40);
+      view.ty.set(120);
+    });
+
+    return { used, picture: await pictureOf(frame), text: await textIn(frame) };
   };
   const take = async (chip) => {
     await page.getByRole('button', { name: 'Einpassen' }).click();
@@ -188,7 +216,9 @@ const studioOf = async (t, one) => {
     labelOf,
     row,
     undo,
+    redo,
     looks,
+    drawingOf,
     take,
     undoOnce,
     lastChange,
@@ -248,6 +278,37 @@ for (const one of PICKS) {
       await app.shot(`undo-${name}-3-round-open`);
       assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');
       assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
+    },
+  );
+
+  test(
+    `${name}: the drawing of an opened component is right after an undo and a redo`,
+    { timeout: 240_000 },
+    async (t) => {
+      const { app, page, undo, redo, namesWritten, drawingOf, take, undoOnce } = await studioOf(t, one);
+      const before = await drawingOf(piece, false);
+      assert.equal(before.text, before.used);
+      await take(`component:${piece}:r1:nested:desktop`);
+      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
+      await namesWritten(2, 'the component pick');
+      const picked = await drawingOf(piece, true);
+      assert.equal(picked.text, picked.used);
+      await app.shot(`undo-${name}-6-drawing-picked`);
+
+      await undoOnce();
+      await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
+      const undone = await drawingOf(piece, false);
+      assert.deepEqual([undone.text, undone.used], [before.text, before.used]);
+      assert.equal(diffOf(before.picture, undone.picture), null, 'the drawing looks as before the pick');
+      await app.shot(`undo-${name}-7-drawing-undone`);
+
+      await redo.click();
+      await waitFor(() => redo.isDisabled(), 'the redo is taken', 60_000);
+      await waitFor(() => undo.isEnabled(), 'the pick is done again', 60_000);
+      const redone = await drawingOf(piece, true);
+      assert.deepEqual([redone.text, redone.used], [picked.text, picked.used]);
+      assert.equal(diffOf(picked.picture, redone.picture), null, 'the drawing looks as after the pick');
+      await app.shot(`undo-${name}-8-drawing-redone`);
     },
   );
 
