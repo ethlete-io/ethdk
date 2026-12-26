@@ -37,6 +37,19 @@ const settled = async (page) => {
   return viewOf(page);
 };
 
+/** The canvas draws the frame `id` before Studio's own view of it follows: only then are its place and zoom the ones that stay. */
+const taken = (page, id) =>
+  waitFor(
+    () =>
+      page.evaluate((wanted) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+
+        return view.fittedKey() === view.held.fitKey() && view.layout().frames.some((frame) => frame.id === wanted);
+      }, id),
+    `Studio shows ${id} at its own zoom`,
+    30_000,
+  );
+
 const written = (path) => waitFor(() => existsSync(path), `the agent wrote ${path}`, 60_000);
 const standsStill = async (page, before, what) => assert.deepEqual(await settled(page), before, what);
 const wholeInWidth = async (page, { scale, tx }, frames) => {
@@ -403,14 +416,11 @@ for (const { id, files, section, component } of SPLIT) {
         async () => (await canvas().locator('[data-frame-box="page:desktop"] [data-ready]').count()) > 0,
         'the page paints',
       );
+      await taken(page, 'page:desktop');
       for (const { kind, when, gate, first, round, isMovedByHand } of turns) {
         if (kind === 'section') await markSectionIn(page, titleOf(section));
         else await pick(titleOf(component));
-        if (kind === 'component') {
-          await canvas()
-            .locator(`[data-frame-box="${drawingFrameOf(component)}"]`)
-            .waitFor({ timeout: 30_000 });
-        }
+        if (kind === 'component') await taken(page, drawingFrameOf(component));
         const before = await settled(page);
         const input = page.getByLabel('Nachricht an den Agent');
         await input.fill(when);
@@ -446,11 +456,8 @@ for (const { id, files, section, component } of SPLIT) {
 }
 
 /** Opens the component again after the page: its first view fits the page's width, only the next one its own. */
-const reopen = async ({ page, pick, canvas }, { component, title }) => {
-  const stands = () =>
-    canvas()
-      .locator(`[data-frame-box="${drawingFrameOf(component)}"]`)
-      .waitFor({ timeout: 30_000 });
+const reopen = async ({ page, pick }, { component, title }) => {
+  const stands = () => taken(page, drawingFrameOf(component));
   await pick(title);
   await stands();
   await settled(page);
@@ -518,7 +525,7 @@ for (const { id, files, component } of SPLIT) {
           'the page paints',
         );
         const title = component[0].toUpperCase() + component.slice(1);
-        const before = await reopen({ page, pick, canvas }, { component, title });
+        const before = await reopen({ page, pick }, { component, title });
         const name = `${id}-${isWider ? 'wider' : 'same'}`;
         await shot(page, `${name}-1-before`);
         const input = page.getByLabel('Nachricht an den Agent');
