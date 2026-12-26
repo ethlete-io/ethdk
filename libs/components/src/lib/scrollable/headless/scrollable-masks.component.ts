@@ -3,6 +3,7 @@ import { Component, DestroyRef, PLATFORM_ID, computed, inject, ViewEncapsulation
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
 import { EMPTY, animationFrameScheduler, auditTime, fromEvent, merge, switchMap, tap } from 'rxjs';
+import { renderedScale } from './internals/rendered-scale';
 import { ScrollableDirective } from './scrollable.directive';
 
 const MASK_HOLE_PROPERTIES = {
@@ -72,14 +73,23 @@ export class ScrollableMasksComponent {
     }
 
     const containerRect = container.getBoundingClientRect();
-    const holeRects = holes.map((hole) => hole.element.getBoundingClientRect());
+    const scaleX = renderedScale(containerRect.width, container.offsetWidth);
+    const scaleY = renderedScale(containerRect.height, container.offsetHeight);
+    const holeRects = holes.map((hole) => {
+      const rect = hole.element.getBoundingClientRect();
+
+      return {
+        left: (rect.left - containerRect.left) / scaleX,
+        top: (rect.top - containerRect.top) / scaleY,
+        width: rect.width / scaleX,
+        height: rect.height / scaleY,
+      };
+    });
 
     this.renderer.setCssProperties(container, {
       [MASK_HOLE_PROPERTIES.image]: holeRects.map(() => 'linear-gradient(#000 0 0)').join(', '),
       [MASK_HOLE_PROPERTIES.size]: holeRects.map((rect) => `${rect.width}px ${rect.height}px`).join(', '),
-      [MASK_HOLE_PROPERTIES.position]: holeRects
-        .map((rect) => `${rect.left - containerRect.left}px ${rect.top - containerRect.top}px`)
-        .join(', '),
+      [MASK_HOLE_PROPERTIES.position]: holeRects.map((rect) => `${rect.left}px ${rect.top}px`).join(', '),
     });
   }
 }

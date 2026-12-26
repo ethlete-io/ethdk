@@ -44,6 +44,33 @@ async function expectTitleStaysAtStart(container: Locator, title: Locator) {
 }
 
 test.describe('bracket / section titles', () => {
+  test('the mask leaves the whole title clear when an ancestor scales the bracket', async ({ page }) => {
+    await openStory(page, SECTION_TITLES_ID);
+    await page.locator('#storybook-root').evaluate((el) => {
+      el.style.transform = 'scale(0.5)';
+      el.style.transformOrigin = '0 0';
+    });
+
+    const container = page.locator('.et-scrollable-container').first();
+    const title = page.locator(UPPER_TITLE);
+
+    await expectTitleStaysAtStart(container, title);
+
+    const layoutSize = await title.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+
+    await expect
+      .poll(() =>
+        container.evaluate((el) =>
+          el.style
+            .getPropertyValue('--_et-scrollable-mask-hole-size')
+            .split(', ')[0]
+            ?.split(' ')
+            .map((size) => Math.round(parseFloat(size))),
+        ),
+      )
+      .toEqual(layoutSize);
+  });
+
   test('the upper section title stays at the scroll container start while scrolling sideways', async ({ page }) => {
     await openStory(page, SECTION_TITLES_ID);
 
