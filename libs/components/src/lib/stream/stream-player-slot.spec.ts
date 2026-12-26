@@ -340,6 +340,17 @@ describe('streamSlotPipControlsColor', () => {
 });
 
 describe('streamSlotAutoPip', () => {
+  beforeEach(() => {
+    Object.defineProperty(Element.prototype, 'moveBefore', {
+      configurable: true,
+      value(this: Element, child: Node, before: Node | null) {
+        this.insertBefore(child, before);
+      },
+    });
+  });
+
+  afterEach(() => Reflect.deleteProperty(Element.prototype, 'moveBefore'));
+
   const mount = async (options: StreamSlotDriverOptions = {}) => {
     const observer = fakeIntersectionObserver();
     const driver = createStreamSlotDriver({

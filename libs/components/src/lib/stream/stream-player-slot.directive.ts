@@ -84,6 +84,7 @@ export class StreamPlayerSlotDirective {
   /**
    * Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is
    * in view again. Needs `provideStreamPip()` and a player that reports playback (not Kick, SOOP or Dailymotion).
+   * Has no effect in a browser without `Node.moveBefore()` (Safari), where a move restarts the video.
    */
   public streamSlotAutoPip = input(false, { transform: booleanAttribute });
 

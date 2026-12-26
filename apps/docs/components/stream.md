@@ -218,7 +218,7 @@ returns when the slot is in view again:
 - The window ends when its slot is destroyed. One opened with `pipActivate()` stays, as before.
 - The focus button in the window calls `streamSlotOnPipBack`, or scrolls to the slot when that is not set.
 - Kick, SOOP and Dailymotion do not report whether they play, so the input has no effect on their slots.
-- In a browser without `Node.moveBefore()`, moving a player reloads its iframe, as with every PiP hand-over.
+- In a browser without `Node.moveBefore()` (Safari, and the browsers on iOS) the input has no effect, since each move into or out of the window restarts the video there; `pipActivate()` still opens the window.
 
 Without `provideStreamPip()` the slot reports `ET1612` once in development.
 

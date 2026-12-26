@@ -459,7 +459,8 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
     return !!id && streamPip.manager.pipDeactivate(id);
   };
 
-  const isAutoPipEnabled = computed(() => options.streamSlotAutoPip?.() ?? false);
+  const canMoveWithoutReload = 'moveBefore' in el;
+  const isAutoPipEnabled = computed(() => canMoveWithoutReload && (options.streamSlotAutoPip?.() ?? false));
   const slotIntersection = signalHostElementIntersection({ enabled: isAutoPipEnabled, skipInitialMeasure: true });
   const isPlaying = computed(() => currentState().isPlaying);
 

@@ -42,6 +42,8 @@ import {
   StreamPipChromeComponent,
   TikTokPlayerSlotComponent,
   STREAM_TIKTOK_IMPORTS,
+  STREAM_YOUTUBE_IMPORTS,
+  YtPlayerConfig,
 } from '../index';
 import { Scenario, useScenario } from './harness';
 
@@ -81,6 +83,16 @@ class MatchCenterComponent {
     this.slots()[index]?.controls.pipActivate();
   }
 }
+
+@Component({
+  selector: 'et-scenario-article',
+  imports: [STREAM_IMPORTS, STREAM_YOUTUBE_IMPORTS],
+  template: `
+    <et-youtube-player-slot videoId="match-recap" streamSlotAutoPip />
+    <p>Match report</p>
+  `,
+})
+class ArticleComponent {}
 
 @Component({ selector: 'et-scenario-sheet-content', template: '<p>Match details</p>' })
 class SheetContentComponent {}
@@ -125,6 +137,46 @@ class FinishingAnimation {
     this.oncancel?.();
   }
 }
+
+const YT_PLAYING = 1;
+
+const installYoutube = () => {
+  const configs: YtPlayerConfig[] = [];
+
+  class Player {
+    constructor(placeholder: HTMLElement, config: YtPlayerConfig) {
+      placeholder.replaceWith(document.createElement('iframe'));
+      configs.push(config);
+    }
+
+    isMuted = () => true;
+    getCurrentTime = () => 42;
+    getDuration = () => 212;
+    destroy = () => undefined;
+  }
+
+  Object.defineProperty(window, 'YT', { configurable: true, value: { Player, PlayerState: { ENDED: 0, PLAYING: 1 } } });
+
+  return {
+    play: () => {
+      const events = configs[0]?.events as unknown as {
+        onReady: () => void;
+        onStateChange: (event: { data: number }) => void;
+      };
+
+      events.onReady();
+      events.onStateChange({ data: YT_PLAYING });
+    },
+  };
+};
+
+const installMoveBefore = () =>
+  Object.defineProperty(Element.prototype, 'moveBefore', {
+    configurable: true,
+    value(this: Element, child: Node, before: Node | null) {
+      this.insertBefore(child, before);
+    },
+  });
 
 // jsdom has no Web Animations API, matchMedia or scrollIntoView; the PiP window needs all three.
 const installBrowserStubs = () => {
@@ -253,6 +305,61 @@ describe('stream picture-in-picture scenarios', () => {
 
     expect(fixture.componentInstance.focused()).toBe(1);
     expect(browser.scrolled).toEqual([bringBack]);
+  });
+
+  describe('a video in an article with streamSlotAutoPip', () => {
+    const openArticle = async () => {
+      const youtube = installYoutube();
+      const s = scenario();
+      const host = TestBed.createComponent(ArticleComponent).nativeElement as HTMLElement;
+      s.flush();
+      query('script[src*="iframe_api"]').dispatchEvent(new Event('load'));
+      await s.settle();
+      youtube.play();
+
+      const slot = query('et-youtube-player-slot', host);
+      slot.getBoundingClientRect = () => new DOMRect(0, 0, 640, 360);
+
+      const scroll = async (isIntersecting: boolean) => {
+        s.intersect(slot, isIntersecting);
+        // A playing video polls its time, so the scenario never gets idle.
+        for (let round = 0; round < 20; round++) {
+          s.frame();
+          s.tick(16);
+          await Promise.resolve();
+        }
+      };
+      await scroll(true);
+
+      return { slot, iframe: query('iframe', slot), scroll };
+    };
+
+    afterEach(() => {
+      document.head.querySelector('script[src*="iframe_api"]')?.remove();
+      Reflect.deleteProperty(window, 'YT');
+      Reflect.deleteProperty(Element.prototype, 'moveBefore');
+    });
+
+    it('goes on in the PiP window while the reader scrolls, and returns to the article', async () => {
+      installMoveBefore();
+      const { slot, iframe, scroll } = await openArticle();
+
+      await scroll(false);
+      expect(query('body > et-stream-pip-chrome et-pip-player').contains(iframe)).toBe(true);
+      expect(slot.querySelector('.et-pip-slot-placeholder-overlay')).not.toBeNull();
+
+      await scroll(true);
+      expect(slot.contains(iframe)).toBe(true);
+      expect(document.querySelector('et-stream-pip-chrome')).toBeNull();
+    });
+
+    it('stays in the article where a move would reload the video', async () => {
+      const { slot, iframe, scroll } = await openArticle();
+
+      await scroll(false);
+      expect(document.querySelector('et-stream-pip-chrome')).toBeNull();
+      expect(slot.contains(iframe)).toBe(true);
+    });
   });
 
   it('closes every floating stream from the window close button', async () => {
