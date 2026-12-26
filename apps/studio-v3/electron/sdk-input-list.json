@@ -8909,7 +8909,7 @@
         },
         "ProgressStepDirective": {
           "selector": "[etProgressStep]",
-          "doc": "The behavior of one step, with no look: its state, `aria-current=\"step\"` on the current one, and the `listitem` role unless the host is a link or a button.",
+          "doc": "The behavior of one step, with no look: its state, `aria-current=\"step\"` on the current one, and the `listitem` role unless the host, or another direct child of the group, is a link or a button.",
           "inputs": {
             "stepState": {
               "type": "ProgressStepState",
@@ -8949,7 +8949,7 @@
         },
         "ProgressStepsDirective": {
           "selector": "[etProgressSteps]",
-          "doc": "The behavior of a group of progress steps, with no look: the `list` role, the step registry, and the orientation.",
+          "doc": "The behavior of a group of progress steps, with no look: the `list` role (`group` once a link or a button is a direct child), the step registry, and the orientation.",
           "inputs": {
             "orientation": {
               "type": "ProgressStepsOrientation",
