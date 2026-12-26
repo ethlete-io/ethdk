@@ -101,6 +101,13 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
           element.getBoundingClientRect().top,
         ]),
       ),
+    sectionBottomsOf: () =>
+      Object.fromEntries(
+        shownSectionElementsOf().map((element): [string, number] => [
+          freeSectionIdOf(element) ?? '',
+          element.getBoundingClientRect().bottom,
+        ]),
+      ),
     sectionEntriesOf: () =>
       shownSectionElementsOf().map((element): [string, HTMLElement] => [freeSectionIdOf(element) ?? '', element]),
     pinnedSectionsOf: () =>

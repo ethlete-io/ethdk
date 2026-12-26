@@ -55,7 +55,13 @@ export const spanBoxOf = <T extends { top: number; bottom: number }>(box: T, spa
   return { ...box, top: box.top + span.from * height, bottom: box.top + span.to * height };
 };
 
-/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it, `readable` fits the width first where the zoom is too small to read. */
+/** What a jump shows of a section: all of it where it fits into `room`, else its `span`. */
+export const jumpBoxOf = <T extends { top: number; bottom: number }>(
+  box: T,
+  { span, room }: { span?: SectionSpan; room: number },
+): T => (box.bottom - box.top <= room ? box : spanBoxOf(box, span));
+
+/** A section the view is to show, or its `span` where the section is taller than the free area. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it, `readable` marks a jump: it fits the width first where the zoom is too small to read and shows all of a section that fits. */
 export type SectionReveal = {
   section: string;
   span?: SectionSpan;
@@ -153,6 +159,24 @@ export const revealPlanOf = (
 
   return asked && frames.length ? { kind: 'section', section: asked.section, frames, round } : null;
 };
+
+/** The boxes of a section as `view` shows them on frames that do not scroll. */
+export const sectionBoxesOf = (
+  { section, frames }: { section: string; frames: readonly CanvasFrame[] },
+  {
+    view,
+    sectionTops,
+    sectionBottoms,
+  }: { view: View } & Required<Pick<CanvasMeasure, 'sectionTops' | 'sectionBottoms'>>,
+) =>
+  frames.flatMap((frame) => {
+    const top = sectionTops[frame.id]?.[section];
+    const bottom = sectionBottoms[frame.id]?.[section];
+    if (top === undefined || bottom === undefined) return [];
+    const onScreen = (row: number) => view.top + view.ty + (frame.y + row) * view.scale;
+
+    return [{ frameId: frame.id, ...screenSpanOf(frame, view), top: onScreen(top), bottom: onScreen(bottom) }];
+  });
 
 const screenSpanOf = (frame: CanvasFrame, { left, tx, scale }: View) => ({
   left: left + tx + frame.x * scale,

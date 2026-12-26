@@ -160,7 +160,12 @@ const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: Can
     ...sharedWith(before, rest),
     frames: sharedFramesOf(rest.key, frames),
     ...(next && {
-      next: { key: next.key, frames: sharedFramesOf(next.key, next.frames), ...(product && { product }) },
+      next: {
+        key: next.key,
+        frames: sharedFramesOf(next.key, next.frames),
+        ...(product && { product }),
+        ...(next.soughtPlaces && { soughtPlaces: next.soughtPlaces }),
+      },
     }),
   };
 };
@@ -177,6 +182,7 @@ const splitMeasureOf = (measure: CanvasMeasure) => {
   const partOf = (isNext: boolean): CanvasMeasure => ({
     heights: measure.heights && splitRecordOf(measure.heights, isNext),
     sectionTops: splitRecordOf(measure.sectionTops, isNext),
+    ...(isNext && measure.sectionBottoms && { sectionBottoms: splitRecordOf(measure.sectionBottoms, true) }),
     reach: measure.reach && splitRecordOf(measure.reach, isNext),
     pinned: splitRecordOf(measure.pinned, isNext),
     sections: splitRecordOf(measure.sections, isNext),
@@ -966,7 +972,9 @@ export class CanvasFramesComponent {
   }
 
   private sendOutlines() {
-    const frames = new Map(this.content().frames.map((frame) => [frame.id, frame]));
+    const { next, frames: shown } = this.content();
+    const prepared = next?.soughtPlaces ? next.frames.map((frame) => [`${NEXT}${frame.id}`, frame] as const) : [];
+    const frames = new Map([...shown.map((frame) => [frame.id, frame] as const), ...prepared]);
     for (const { site, element } of this.pageSites()) {
       const frameId = element.dataset['frameId'] ?? '';
       const frame = frames.get(frameId);
@@ -980,7 +988,7 @@ export class CanvasFramesComponent {
       }
       if (site.sectionDom.read()?.error !== null) continue;
       const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
-      const sought = this.content().soughtPlaces;
+      const sought = frameId.startsWith(NEXT) ? next?.soughtPlaces : this.content().soughtPlaces;
       const elements = site.sectionDom.sectionElementsOf();
       const sections = new Map(elements.map((section) => [freeSectionIdOf(section) ?? '', section]));
       const outline: FrameOutline = {
@@ -1025,6 +1033,8 @@ export class CanvasFramesComponent {
   }
 
   private sendMeasure(options?: { includeHeights?: boolean; includeReach?: boolean }) {
+    // The found place goes out first: Studio takes the next view over as soon as a measure names it finished.
+    if (this.content().next?.soughtPlaces) this.sendOutlines();
     if (!this.paintRun) this.measured?.(this.measureOf(options));
   }
 
@@ -1058,7 +1068,8 @@ export class CanvasFramesComponent {
             ...this.aloneWidths(),
           ])
         : null,
-      sectionTops: this.sectionTops(),
+      sectionTops: this.sectionEdges('top'),
+      ...(this.content().next && { sectionBottoms: this.sectionEdges('bottom') }),
       reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(
         this.pageSites().map(({ site, element }) => [
@@ -1099,7 +1110,7 @@ export class CanvasFramesComponent {
     );
   }
 
-  private sectionTops() {
+  private sectionEdges(edge: 'top' | 'bottom') {
     return Object.fromEntries(
       this.pageSites().map(({ site, element }) => {
         const top = element.getBoundingClientRect().top;
@@ -1109,10 +1120,9 @@ export class CanvasFramesComponent {
         return [
           element.dataset['frameId'] ?? '',
           Object.fromEntries(
-            Object.entries(site.sectionDom.sectionTopsOf()).map(([id, value]) => [
-              id,
-              sectionTopInFrameOf({ section: value, site: top, scale: this.scale, border }),
-            ]),
+            Object.entries(edge === 'top' ? site.sectionDom.sectionTopsOf() : site.sectionDom.sectionBottomsOf()).map(
+              ([id, value]) => [id, sectionTopInFrameOf({ section: value, site: top, scale: this.scale, border })],
+            ),
           ),
         ];
       }),

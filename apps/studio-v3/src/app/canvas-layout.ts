@@ -1308,20 +1308,25 @@ export const commentBoxPlacementOf = ({
 
 type ViewRect = { left: number; right: number; top: number; bottom: number };
 
-/** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally (a box wider than the viewport: its left edge `padding` inside); `boxes` are the section's boxes on every frame (desktop and mobile copies). With `onlyIfHidden`, a box whose top already shows (and that overlaps the viewport horizontally) needs no pan: null. With `nearest`, a box that shows whole needs none either, and any other moves by the shortest way that shows it whole. */
+/** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally (a box wider than the viewport: its left edge `padding` inside); `boxes` are the section's boxes on every frame (desktop and mobile copies). With `onlyIfHidden`, a box whose top already shows (and that overlaps the viewport horizontally) needs no pan: null. With `nearest`, a box that shows whole needs none either, and any other moves by the shortest way that shows it whole. `isJump` counts a box that fits as shown only when it shows whole, clear of the tools at the bottom; where the room is tight, the `padding` shrinks. */
 export const revealShiftOf = ({
-  viewport,
+  viewport: { bottom, ...edges },
+  toolsHeight = 0,
   boxes,
   padding,
   onlyIfHidden = false,
   nearest = false,
+  isJump = false,
 }: {
   viewport: ViewRect;
+  toolsHeight?: number;
   boxes: readonly ViewRect[];
   padding: number;
   onlyIfHidden?: boolean;
   nearest?: boolean;
+  isJump?: boolean;
 }) => {
+  const viewport = { ...edges, bottom: nearest || isJump ? bottom - toolsHeight : bottom };
   const overlapX = (box: ViewRect) =>
     Math.max(0, Math.min(box.right, viewport.right) - Math.max(box.left, viewport.left));
   const overlapY = (box: ViewRect) =>
@@ -1337,11 +1342,14 @@ export const revealShiftOf = ({
   );
   if (!best) return null;
   const showsWhole = best.top >= viewport.top && best.bottom <= viewport.bottom;
+  const room = viewport.bottom - viewport.top - (best.bottom - best.top);
+  const inset = !isJump || room < 0 ? padding : Math.min(padding, room / 2);
   if (nearest && showsWhole && overlapX(best) > 0) return null;
   if (
     !nearest &&
     onlyIfHidden &&
     overlapX(best) > 0 &&
+    (!isJump || showsWhole || room < 0) &&
     best.top >= viewport.top &&
     best.top < viewport.bottom - padding
   ) {
@@ -1355,8 +1363,8 @@ export const revealShiftOf = ({
         ? viewport.right - best.right - padding
         : 0;
 
-  const toTop = viewport.top + padding - best.top;
-  const toBottom = viewport.bottom - padding - best.bottom;
+  const toTop = viewport.top + inset - best.top;
+  const toBottom = viewport.bottom - inset - best.bottom;
   if (nearest && showsWhole) return { dx, dy: 0 };
 
   return { dx, dy: nearest && best.top >= viewport.top ? Math.max(toTop, toBottom) : toTop };

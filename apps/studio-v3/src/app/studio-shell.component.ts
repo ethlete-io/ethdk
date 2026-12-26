@@ -491,7 +491,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             }
           </div>
           <span class="truncate text-et-surface-text-muted">{{ productName() }} /</span>
-          @if (board()) {
+          @if (shownBoard()) {
             <span class="truncate font-semibold">{{ boardViewName() }}</span>
             @if (boardItemName(); as item) {
               <span class="truncate text-et-surface-text-muted">/ {{ item }}</span>
@@ -525,7 +525,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           </div>
         </div>
         <div class="relative flex min-h-0 flex-1">
-          @if (board(); as shown) {
+          @if (shownBoard(); as shown) {
             <et-part-board
               [view]="shown.view"
               [selected]="shown.id"
@@ -546,6 +546,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [step]="step()"
             [fitKey]="fitKey()"
             [viewKey]="viewKey()"
+            [isAwaited]="isPageAwaited()"
             [focusRow]="focusRow()"
             [newRound]="newRound()"
             [reveal]="reveal()"
@@ -666,7 +667,7 @@ export class StudioShellComponent {
   protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
   private markPicks = signal<MarkPicks>(NOTHING_PICKED);
-  protected board = computed(() => this.markPicks().board);
+  private board = computed(() => this.markPicks().board);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
   protected agentOpen = signal(false);
   private agentDraft = signal<AgentSettings>({ cli: 'claude' });
@@ -712,7 +713,6 @@ export class StudioShellComponent {
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
-
   private storedChat = computed<Chat | null>(() => {
     const key = this.selected();
 
@@ -724,23 +724,19 @@ export class StudioShellComponent {
 
     return design && withRenderedSectionsOf(design, this.renderedSections());
   });
+
   protected chat = computed<Chat | null>(() => {
     const chat = this.storedChat();
     const design = this.design();
 
     return chat && design && { ...chat, page: design.page, pages: design.pages };
   });
-  protected boardViewName = computed(() => {
-    const shown = this.board();
-
-    return shown ? boardViewNameOf(shown.view) : '';
+  /** The page asked for that is not shown yet; whatever page comes ends the wait. */
+  private askedPage = linkedSignal<string, { pageId: string } | null>({
+    source: () => `${this.chat()?.key}:${this.chat()?.pageId}`,
+    computation: () => null,
   });
-  protected boardItemName = computed(() => {
-    const shown = this.board();
-    const chat = this.chat();
-
-    return shown && chat ? boardItemNameOf(shown, chat) : null;
-  });
+  protected isPageAwaited = computed(() => this.askedPage() !== null);
   private product = computed<Product | null>(() => {
     const id = this.chat()?.productId;
 
@@ -1411,6 +1407,30 @@ export class StudioShellComponent {
     () =>
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
   );
+  /** A board stays until the view that follows it stands on the canvas. */
+  protected shownBoard = linkedSignal<
+    { board: MarkPicks['board']; isViewReady: boolean; product: string | null },
+    MarkPicks['board']
+  >({
+    source: () => ({
+      board: this.board(),
+      isViewReady: !this.isPageAwaited() && (this.canvas()?.shows(this.viewKey()) ?? true),
+      product: this.selected(),
+    }),
+    computation: ({ board, isViewReady, product }, previous) =>
+      board ?? (isViewReady || previous?.source.product !== product ? null : previous.value),
+  });
+  protected boardViewName = computed(() => {
+    const shown = this.shownBoard();
+
+    return shown ? boardViewNameOf(shown.view) : '';
+  });
+  protected boardItemName = computed(() => {
+    const shown = this.shownBoard();
+    const chat = this.chat();
+
+    return shown && chat ? boardItemNameOf(shown, chat) : null;
+  });
   protected savedView = computed(() => {
     const target = this.viewTarget();
 
@@ -1870,7 +1890,7 @@ export class StudioShellComponent {
     }
     if (component) {
       if (chat.pages.length && component.pageId !== (chat.pageId ?? START_PAGE_ID)) {
-        this.bridge.showPage(chat, component.pageId);
+        this.showPage(chat, component.pageId);
       }
       this.mark({
         type: 'placeOpened',
@@ -1882,7 +1902,7 @@ export class StudioShellComponent {
     }
     const target = nodeTargetOf(value);
     if (target.pageId && chat.pages.length && target.pageId !== (chat.pageId ?? START_PAGE_ID)) {
-      this.bridge.showPage(chat, target.pageId);
+      this.showPage(chat, target.pageId);
     }
     if (target.section) {
       const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
@@ -2270,6 +2290,15 @@ export class StudioShellComponent {
 
       return true;
     };
+  }
+
+  private showPage(chat: Chat, pageId: string) {
+    const asked = { pageId };
+    this.askedPage.set(asked);
+    this.bridge.showPage(chat, {
+      pageId,
+      ended: () => this.askedPage.update((current) => (current === asked ? null : current)),
+    });
   }
 
   private pickVariants(value: string) {

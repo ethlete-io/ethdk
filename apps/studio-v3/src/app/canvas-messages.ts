@@ -31,6 +31,8 @@ export type CanvasMeasure = {
   next?: { key: string; measure: CanvasMeasure };
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
+  /** Per frame of the content prepared unseen, where its sections end. */
+  sectionBottoms?: Record<string, Record<string, number>>;
   /** Per frame that scrolls, where its sections stand; null when only the zoom changed. */
   reach: Record<string, Record<string, SectionReach>> | null;
   /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
@@ -122,7 +124,12 @@ export type CanvasContent = CanvasProduct & {
   /** The place of the view, applied together with the frames. */
   view?: CanvasView;
   /** The frames of the next view, drawn unseen; `product` is there when it differs from that of the shown view. */
-  next?: { key: string; frames: readonly CanvasFrame[]; product?: CanvasProduct };
+  next?: {
+    key: string;
+    frames: readonly CanvasFrame[];
+    product?: CanvasProduct;
+    soughtPlaces?: SoughtPlaces;
+  };
   frames: readonly CanvasFrame[];
   selectedId: string | null;
   markedComponent: MarkedComponent | null;
@@ -366,12 +373,14 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   if (!measure) return null;
   const heights = nullableOf(measure['heights'], (item) => recordOf(item, sizeOf));
   const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, extentOf));
+  const sectionBottoms = recordOf(measure['sectionBottoms'] ?? {}, (item) => recordOf(item, extentOf));
   const reach = nullableOf(measure['reach'], (item) => recordOf(item, (frame) => recordOf(frame, reachOf)));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   const sections = recordOf(measure['sections'], sectionsReadOf);
   if (heights === undefined || reach === undefined) return null;
   const errors = measure['errors'] === undefined ? null : recordOf(measure['errors'], frameErrorOf);
-  if (!sectionTops || !pinned || !sections || (measure['errors'] !== undefined && !errors)) return null;
+  if (!sectionTops || !sectionBottoms || !pinned || !sections || (measure['errors'] !== undefined && !errors))
+    return null;
   const drawn = measure['drawn'] === undefined ? null : recordOf(measure['drawn'], drawnOf);
   if (measure['drawn'] !== undefined && !drawn) return null;
 
@@ -384,6 +393,7 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   return {
     heights,
     sectionTops,
+    ...(measure['sectionBottoms'] !== undefined && { sectionBottoms }),
     reach,
     pinned,
     sections,
@@ -784,10 +794,12 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const view = nullableOf(content?.['view'] ?? null, viewOf);
   const nextPlain = plainOf(content?.['next']);
   const nextProduct = nextPlain?.['product'] === undefined ? null : productOf(plainOf(nextPlain['product']));
+  const nextSought = nextPlain?.['soughtPlaces'] === undefined ? null : soughtPlacesOf(nextPlain['soughtPlaces']);
   const next = nextPlain && {
     key: stringOf(nextPlain['key']),
     frames: contentListOf(nextPlain['frames'], frameOf),
     ...(nextProduct && { product: nextProduct }),
+    ...(nextSought && { soughtPlaces: nextSought }),
   };
   if (key === null || view === undefined || (next && hasNull(next)) || (nextProduct && hasNull(nextProduct)))
     return null;

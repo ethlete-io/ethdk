@@ -223,9 +223,11 @@ class StudioBridge {
     );
   }
 
-  public showPage(chat: Chat, pageId: string) {
+  /** `ended` runs once the page is shown or the request failed. */
+  public showPage(chat: Chat, { pageId, ended }: { pageId: string; ended: () => void }) {
     const productId = chat.productId;
-    if (productId) this.call(chat, (api) => api.showPage({ key: chat.key, productId, pageId }));
+    if (!productId || !this.api) return ended();
+    this.call(chat, (api) => api.showPage({ key: chat.key, productId, pageId }).finally(ended));
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {
