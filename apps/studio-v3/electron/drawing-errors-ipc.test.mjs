@@ -8,6 +8,7 @@ import { productWritesSettled } from './queue.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const PAGE = 'pages/start/page.drawings.html';
+const NAMED = 'neuer-name';
 const REPAIR = 'Antworte nicht darauf';
 const WHOLE = '<page data-drawing="Offen" data-press="offen"></page>';
 const PRODUCTS = {
@@ -29,7 +30,12 @@ const FAKE = ({ dir, broken, whole }) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+const end = (text) => {
+  line({ type: 'assistant', message: { id: 'a' + Date.now(), content: [{ type: 'text', text }] } });
+  line({ type: 'result', is_error: false, duration_ms: 1, result: text });
+};
 const act = (text) => {
+  if (text.includes('Give names to the building blocks')) return end(fs.readFileSync(path.join(${JSON.stringify(dir)}, 'answer.txt'), 'utf8'));
   fs.appendFileSync(path.join(${JSON.stringify(dir)}, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
   const isRepair = text.includes('${REPAIR}');
   const files = isRepair ? ${JSON.stringify(whole)} : text.includes('Zeig es offen') ? ${JSON.stringify(broken)} : {};
@@ -39,8 +45,7 @@ const act = (text) => {
     fs.writeFileSync(file, content);
     line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
   }
-  line({ type: 'assistant', message: { id: 'a' + Date.now(), content: [{ type: 'text', text: 'Gut.' }] } });
-  line({ type: 'result', is_error: false, duration_ms: 1, result: 'Gut.' });
+  end('Gut.');
 };
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const one of chunk.split('\\n').filter(Boolean)) act(JSON.stringify(JSON.parse(one).message.content));
@@ -53,8 +58,8 @@ for (const one of CASES)
     const { page, pageError, component, componentError } = PRODUCTS[one.id];
     const studio = await studioWith(t, one);
     const { folder, userData, events } = studio;
-    const tag = `studio-component-${one.component}`;
-    const own = `components/${one.component}/${one.component}.drawings.html`;
+    const tag = `studio-component-${NAMED}`;
+    const own = `components/${NAMED}/${NAMED}.drawings.html`;
     const filesOf = (texts) =>
       Object.fromEntries(Object.entries(texts).map(([path, text]) => [join(folder, path), text]));
     const whole = { [PAGE]: WHOLE, [own]: `<div data-drawing="Voll"><p ${tag}></p></div>` };
@@ -70,6 +75,8 @@ for (const one of CASES)
     };
     await studio.untilShown('start', 1);
     await studio.pick(1);
+    // The new names land once no turn is open; before that the folder the agent writes to can still move.
+    await until(studio.isNamed, 'the names');
     await idle();
 
     const repairsOf = async () =>
@@ -90,7 +97,7 @@ for (const one of CASES)
     for (const [path, text] of Object.entries(whole)) assert.equal(await readFile(join(folder, path), 'utf8'), text);
     const { page: shown, errors } = await startStateOf(folder);
     assert.deepEqual(errors, []);
-    const drawn = shown.components.find(({ id }) => id === one.component).drawings;
+    const drawn = shown.components.find(({ id }) => id === NAMED).drawings;
     assert.deepEqual(
       [...shown.drawings, ...drawn].map(({ name, error }) => [name, error]),
       [
