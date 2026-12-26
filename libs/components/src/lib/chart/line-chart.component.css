@@ -114,10 +114,12 @@
       stroke-linejoin: round;
     }
 
+    .et-line-chart-point-halo {
+      fill: var(--et-surface-background, transparent);
+    }
+
     .et-line-chart-point {
       fill: var(--_et-line-chart-color);
-      stroke: var(--et-surface-background, transparent);
-      stroke-width: 2px;
     }
   }
 

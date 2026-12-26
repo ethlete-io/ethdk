@@ -314,14 +314,14 @@ export const lineChart = (options: LineChartMockOptions) => {
     .map((entry, seriesIndex) => {
       const points = entry.values.map((value, index) => ({ x: positions[index] ?? 0, y: scale(value) }));
       const path = points.map((point, index) => `${index ? 'L' : 'M'}${round(point.x)},${round(point.y)}`).join('');
-      const dots = options.points
-        ? points
-            .map(
-              (point) =>
-                `<circle cx="${round(point.x)}" cy="${round(point.y)}" class="et-line-chart-point" r="5"></circle>`,
-            )
-            .join('')
-        : '';
+      const circles = (className: string, radius: number) =>
+        points
+          .map(
+            (point) =>
+              `<circle cx="${round(point.x)}" cy="${round(point.y)}" class="${className}" r="${radius}"></circle>`,
+          )
+          .join('');
+      const dots = options.points ? circles('et-line-chart-point-halo', 6) + circles('et-line-chart-point', 4) : '';
 
       return `<g class="et-line-chart-series et-color--inherited"${mixStyle(mixes[seriesIndex] ?? null)}><path d="${path}" class="et-line-chart-line"></path>${dots}</g>`;
     })

@@ -88,6 +88,10 @@ export const DenseDaily: Story = {
   },
 };
 
+export const DensePoints: Story = {
+  args: { dataset: 'quarter', points: true, width: 280 },
+};
+
 export const Intraday: Story = {
   args: { dataset: 'intraday', area: true },
 };

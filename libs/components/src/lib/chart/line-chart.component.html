@@ -49,7 +49,12 @@
               <svg:path [attr.d]="line.linePath" class="et-line-chart-line" />
               @for (point of line.points; track point.key) {
                 @if (point.isIsolated || chart.points()) {
-                  <svg:circle [attr.cx]="point.x" [attr.cy]="point.y" class="et-line-chart-point" r="5" />
+                  <svg:circle [attr.cx]="point.x" [attr.cy]="point.y" class="et-line-chart-point-halo" r="6" />
+                }
+              }
+              @for (point of line.points; track point.key) {
+                @if (point.isIsolated || chart.points()) {
+                  <svg:circle [attr.cx]="point.x" [attr.cy]="point.y" class="et-line-chart-point" r="4" />
                 }
               }
             </svg:g>

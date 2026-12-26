@@ -132,3 +132,22 @@ test.describe('sankey chart / labels', () => {
     await expect(root.getByRole('img', { name: 'Stewards and staff', exact: true })).toHaveCount(1);
   });
 });
+
+test('line chart / a dot is never covered by the halo of its neighbour', async ({ page }) => {
+  const root = await openStory(page, 'components-data-display-line-chart--dense-points');
+
+  await expect(root.locator('.et-line-chart-point')).toHaveCount(90);
+
+  const painted = await root.locator('.et-line-chart-series').evaluate((series) =>
+    [...series.children].map((child) => {
+      const { fill, stroke } = getComputedStyle(child);
+
+      return child.matches('.et-line-chart-point') ? { fill, stroke } : null;
+    }),
+  );
+  const firstDot = painted.findIndex((entry) => entry !== null);
+  const dots = painted.slice(firstDot);
+
+  expect(dots).toHaveLength(90);
+  expect(new Set(dots.map((dot) => dot?.stroke))).toEqual(new Set(['none']));
+});
