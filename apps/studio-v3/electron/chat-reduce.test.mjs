@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INITIAL, lineStandsOf, reduce } from '../src/app/chat-reduce.ts';
+import { INITIAL, lineStandsOf, reduce, stoppableIdOf } from '../src/app/chat-reduce.ts';
 
 const KEY = 'p';
 const PROJECT = { type: 'project', project: { path: '/a', name: 'a', products: [], view: {} } };
@@ -202,4 +202,48 @@ test('what follows on an undone message is undone with it, and a pick inside a m
       ['offen', null, false],
     ],
   );
+});
+
+test('only the message the agent works on can be stopped, as the last of the person, and never an answer', () => {
+  const works = [{ type: 'product', productId: 'x' }, sent(), { type: 'delivered', ids: ['m'] }];
+  const stoppable = (...actions) => stoppableIdOf(chatAfter(...actions));
+  assert.equal(stoppable(works[0], sent()), null, 'not at the agent yet');
+  assert.equal(stoppable(...works), 'm');
+  assert.equal(stoppable(...works, sent({ id: 'n' })), null, 'one waits');
+  assert.equal(stoppable(...works, sent({ id: 'n' }), { type: 'delivered', ids: ['n'] }), 'n');
+  assert.equal(stoppable(...works, { type: 'delivered', ids: ['answer'] }), null);
+  assert.equal(stoppable(...works, { type: 'status', text: '', round: { variants: [] } }), null, 'a round is drawn');
+  assert.equal(stoppable(...works, { type: 'busy', busy: false }), null);
+});
+
+test('a stop takes its lines out and gives text and pictures back before what is there', () => {
+  const chat = chatAfter(
+    sent({ id: 'old' }),
+    sent(),
+    { type: 'delivered', ids: ['m'] },
+    { type: 'text', id: 't', text: 'Ich baue' },
+    { type: 'pictures-arriving', id: 'p' },
+    picked('p', picture('neu.png')),
+    { type: 'stopping', id: 'm' },
+    { type: 'taken-back', ids: ['m', 't'] },
+    { type: 'busy', busy: false },
+    { type: 'given-back', text: 'los', pictures: [picture('alt.png')] },
+  );
+  assert.deepEqual(
+    chat.items.map(({ id }) => id),
+    ['old'],
+  );
+  assert.equal(chat.givenBack, 'los');
+  assert.deepEqual(
+    chat.picked.pictures.map(({ name }) => name),
+    ['alt.png', 'neu.png'],
+  );
+  assert.equal(chat.stop, null);
+});
+
+test('a refused stop holds until the work ends', () => {
+  const refused = [sent(), { type: 'stopping', id: 'm' }, { type: 'not-stopped', id: 'm' }];
+  assert.deepEqual(chatAfter(...refused).stop, { id: 'm', isRefused: true });
+  assert.equal(chatAfter(...refused, { type: 'busy', busy: false }).stop, null);
+  assert.equal(chatAfter(sent(), { type: 'busy', busy: false }, { type: 'not-stopped', id: 'm' }).stop, null);
 });

@@ -16,7 +16,7 @@ const { outputText } = ts.transpileModule(panelSource, {
 const panelExports = {};
 const panelImports = {
   '@angular/common': {},
-  '@angular/core': angular,
+  '@angular/core': { ...angular, effect: () => undefined },
   '@ethlete/components': { CLOCK_ICON: { name: 'et-clock' }, provideIcons: () => [] },
   '@ethlete/core': { injectCanHover: () => angular.signal(true) },
   './chat-lines': chatLines,

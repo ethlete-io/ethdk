@@ -33,6 +33,10 @@ export type Action =
       id?: string;
       held?: boolean;
     }
+  | { key: string; type: 'stopping'; id: string }
+  | { key: string; type: 'not-stopped'; id: string }
+  | { key: string; type: 'given-back'; text: string; pictures: PickedPicture[] }
+  | { key: string; type: 'given-back-taken' }
   | { key: string; type: 'pictures-arriving'; id: string }
   | { key: string; type: 'pictures-arrived'; id: string }
   | { key: string; type: 'pictures-picked'; id: string; picked: PickedPictures }
@@ -125,6 +129,13 @@ export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) 
   );
 };
 
+/** The message a stop would end, or null: only one the agent works on, that is no answer, with none waiting behind it. */
+export const stoppableIdOf = ({ busy, productId, round, running, items }: Chat) => {
+  const last = items.filter(({ kind }) => kind === 'user').at(-1);
+
+  return busy && productId && !round && last && running.includes(last.id) ? last.id : null;
+};
+
 const withBeginning = (chat: Chat): Chat => ({ ...chat, begun: ++begun });
 
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
@@ -152,7 +163,15 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'busy':
       return action.busy
         ? withWork(chat)
-        : { ...chat, busy: false, status: null, round: null, items: withoutActivityLines(chat.items) };
+        : {
+            ...chat,
+            busy: false,
+            running: [],
+            stop: null,
+            status: null,
+            round: null,
+            items: withoutActivityLines(chat.items),
+          };
     case 'stands':
       return { ...chat, stands: action.stands, states: action.states };
     case 'stepping':
@@ -160,7 +179,21 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'adopting':
       return withBeginning(withWork(chat));
     case 'delivered':
-      return { ...chat, items: withDeliveredLines(chat.items, action.ids) };
+      return { ...chat, running: action.ids, items: withDeliveredLines(chat.items, action.ids) };
+    case 'taken-back':
+      return { ...chat, running: [], items: chat.items.filter(({ id }) => !action.ids.includes(id)) };
+    case 'stopping':
+      return { ...chat, stop: { id: action.id, isRefused: false } };
+    case 'not-stopped':
+      return chat.stop?.id === action.id ? { ...chat, stop: { id: action.id, isRefused: true } } : chat;
+    case 'given-back':
+      return {
+        ...chat,
+        givenBack: [chat.givenBack, action.text].filter(Boolean).join('\n\n') || null,
+        picked: withPicked({ pictures: action.pictures, refused: null }, chat.picked),
+      };
+    case 'given-back-taken':
+      return { ...chat, givenBack: null };
     case 'settled':
       return { ...chat, items: withoutOpenQuestions(chat.items) };
     case 'status':
@@ -319,6 +352,9 @@ export const reduce = (state: State, action: Action): State => {
       step: action.step,
       productStep: null,
       busy: false,
+      running: [],
+      stop: null,
+      givenBack: null,
       begun: 0,
       status: null,
       round: null,

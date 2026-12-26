@@ -533,6 +533,12 @@ export type Chat = {
   /** The step of the last read state of the product; `step` can be ahead of it by a question. */
   productStep: GuideStep | null;
   busy: boolean;
+  /** The ids of the message the agent works on, as the main process said; empty between two messages. */
+  running: string[];
+  /** The last press on stop: the message it meant, and whether that message cannot be stopped. */
+  stop: { id: string; isRefused: boolean } | null;
+  /** The text of a stopped message until the input field has it. */
+  givenBack: string | null;
   /** Which beginning of all chats, counted since Studio started, the newest message, answer or pick of the person is; 0 before the first. */
   begun: number;
   status: string | null;
@@ -595,6 +601,7 @@ export type StudioEvent =
   | { key: string; type: 'settled' }
   | { key: string; type: 'stands'; stands: Record<string, Stand>; states: KeptState[] }
   | { key: string; type: 'delivered'; ids: string[] }
+  | { key: string; type: 'taken-back'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
@@ -625,6 +632,17 @@ export type AgentSettingsView = {
   codex: AgentOptions & { effort?: string };
 };
 
+/** What a stop took back; `isRefused` when the agent is in a phase that cannot be stopped, neither of both when its work had landed. */
+export type StopResult =
+  | {
+      isStopped: true;
+      isRefused: false;
+      ids: string[];
+      text: string;
+      pictures: PickedPicture[];
+      commentIds: string[];
+    }
+  | { isStopped: false; isRefused: boolean };
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
 export type Stand = { state: string | null; undone: boolean };
@@ -663,6 +681,7 @@ export type StudioApi = {
     picked: PickedPicture[];
     messageId: string;
   }) => Promise<void>;
+  stop: (request: { key: string; productId: string; messageId: string }) => Promise<StopResult>;
   answer: (request: {
     key: string;
     productId: string | null;

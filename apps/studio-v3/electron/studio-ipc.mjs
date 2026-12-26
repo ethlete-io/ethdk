@@ -785,7 +785,14 @@ export function registerStudioIpc({
           .map(({ text }) => text)
           .filter(Boolean)
           .join('\n\n'),
-        pictures: messages.flatMap(({ pictures = [] }) => pictures),
+        pictures: messages.flatMap(({ pictures = [] }) =>
+          pictures.map(({ file, name, pasted, isText }) => ({
+            path: join(productFolderOf(productId), file),
+            name,
+            ...(pasted ? { pasted } : {}),
+            ...(isText ? { isText } : {}),
+          })),
+        ),
         commentIds: messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
       };
     },

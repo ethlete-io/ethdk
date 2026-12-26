@@ -1,5 +1,16 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, linkedSignal, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import {
   ACCORDION_IMPORTS,
   BUTTON_IMPORTS,
@@ -19,7 +30,7 @@ import { injectCanHover } from '@ethlete/core';
 import { linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
-import { goesAlong, lineStandsOf } from './chat-reduce';
+import { goesAlong, lineStandsOf, stoppableIdOf } from './chat-reduce';
 import { injectStudioBridge } from './studio-bridge';
 import { Answers, Chat, ChatItem, ChatPicture, GuideStep, pastedFileOf, Question, StudioComment } from './studio-state';
 import { isVideoFile } from './studio-image';
@@ -452,15 +463,21 @@ const checkedOptionsOf = (
             [rows]="1"
             [maxRows]="8"
             (keydown.enter)="sendOnEnter($event)"
-            (keydown.escape)="closeNote()"
             resize="none"
           />
         </et-form-field>
         <button (click)="picturesPick.emit()" et-button type="button" size="sm" variant="outline" color="surface">
           Dateien
         </button>
-        <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">
-          {{ sendLabel() }}
+        <button
+          [disabled]="isStopButton() ? isStopHeld() : !canSend()"
+          (click)="pressMain($event)"
+          class="min-w-24"
+          et-button
+          type="button"
+          size="sm"
+        >
+          {{ isStopButton() ? 'Stoppen' : sendLabel() }}
         </button>
       </div>
     </div>
@@ -486,6 +503,7 @@ const checkedOptionsOf = (
     '(dragleave)': 'dragLeave($event)',
     '(drop)': 'dropFiles($event)',
     '(paste)': 'pasteFiles($event)',
+    '(keydown.escape)': 'escape($event)',
   },
 })
 export class ChatPanelComponent {
@@ -582,12 +600,30 @@ export class ChatPanelComponent {
     return !!this.draft().trim() || this.drafts() > 0 || this.sendsPictures() || this.chat().arriving.length > 0;
   });
   protected sendLabel = computed(() => sendLabelOf(this.drafts()));
+  private stoppable = computed(() => stoppableIdOf(this.chat()));
+  protected isStopButton = computed(() => !!this.stoppable() && !this.canSend());
+  protected isStopHeld = computed(() => this.chat().stop?.id === this.stoppable());
   protected shownReplies = computed(() => {
     const replies = this.visibleReplies();
     if (!replies) return [];
 
     return replies.notes ? replies.texts : [REJECT_REPLY, ...replies.texts];
   });
+
+  constructor() {
+    effect(() => {
+      const chat = this.chat();
+      const { givenBack } = chat;
+      if (givenBack === null) return;
+
+      untracked(() => {
+        const text = [givenBack, this.field()?.value() ?? this.draft()].filter(Boolean).join('\n\n');
+        this.draft.set(text);
+        this.field()?.value.set(text);
+        this.bridge.givenBackTaken(chat);
+      });
+    });
+  }
 
   protected optionsOf(question: Question, step: GuideStep) {
     const options = question.options.filter(({ id }) => id !== UNSURE_ID && id !== OWN_ID);
@@ -742,11 +778,27 @@ export class ChatPanelComponent {
     return open?.id === note.id && open.alternative === note.alternative;
   }
 
-  protected closeNote() {
-    this.openedNote.set(null);
+  protected escape(event: Event) {
+    if (event.defaultPrevented || (event instanceof KeyboardEvent && event.isComposing)) return;
+    if (this.activeNote()) {
+      this.openedNote.set(null);
+
+      return;
+    }
+    if (!this.stoppable()) return;
+
+    event.stopPropagation();
+    this.bridge.stop(this.chat());
   }
 
-  protected sendDraft() {
+  protected pressMain(event: MouseEvent) {
+    // A stop can end between the two clicks of a double click: the second one would send the message again.
+    if (event.detail > 1) return;
+    if (this.isStopButton()) this.bridge.stop(this.chat());
+    else this.sendDraft();
+  }
+
+  public sendDraft() {
     if (!this.canSend()) return;
 
     const note = this.activeNote();

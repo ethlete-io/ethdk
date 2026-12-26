@@ -23,7 +23,7 @@ import {
   tap,
 } from 'rxjs';
 import { FrameError } from './canvas-messages';
-import { Action, goesAlong, INITIAL, nextId, reduce } from './chat-reduce';
+import { Action, goesAlong, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
 import { unwrapIpcErrors } from './ipc-error';
 import {
   AdoptRequest,
@@ -385,6 +385,32 @@ class StudioBridge {
           messageId,
         }),
     });
+  }
+
+  /** Ends the message the agent of `chat` works on; its text and pictures go back to the chat. */
+  public stop({ key }: Chat) {
+    const api = this.api;
+    // The chat of a template is as old as its last render: a second press before the next one would stop again.
+    const chat = this.chats()[key];
+    const productId = chat?.productId;
+    const id = chat && stoppableIdOf(chat);
+    if (!api || !productId || !id || chat.stop?.id === id) return;
+
+    this.local$.next({ key, type: 'stopping', id });
+    this.requests$.next(
+      from(api.stop({ key, productId, messageId: id })).pipe(
+        map((result): Action =>
+          result.isStopped
+            ? { key, type: 'given-back', text: result.text, pictures: result.pictures }
+            : { key, type: 'not-stopped', id },
+        ),
+        catchError((error: unknown) => from<Action[]>([errorOf(key, error), { key, type: 'not-stopped', id }])),
+      ),
+    );
+  }
+
+  public givenBackTaken({ key }: Chat) {
+    this.local$.next({ key, type: 'given-back-taken' });
   }
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
