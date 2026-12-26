@@ -241,6 +241,8 @@ export type StartPage = {
     error?: string;
     pageId?: string;
     dataSets?: Omit<ProductDataSet, 'uses'>[];
+    /** The class that reads `dataSets`; without it the page itself. */
+    setsReader?: string;
     /** The ids of the elements the frame presses in this order once the page is drawn, to show what is closed at first. */
     press?: string[];
   };

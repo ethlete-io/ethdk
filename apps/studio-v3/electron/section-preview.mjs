@@ -51,10 +51,6 @@ const placedIn = (html, { bausteine }) => {
 };
 
 const htmlOf = ({ dir, id }) => textOf(join(dir, `${id}.html`));
-const drawnOf = (baustein) => ({
-  html: htmlOf(baustein),
-  source: textOf(join(baustein.dir, `${baustein.id}.component.ts`)),
-});
 const cssOf = ({ dir, id }) => textOf(join(dir, `${id}.css`));
 
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('{', '&#123;');
@@ -181,7 +177,7 @@ const aroundSourceOf = ({ names, base, placeSelector = null, template, style, re
   ].join('\n');
 };
 
-/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page, and `around`, the `{ html, source }` of all its frame draws besides the alternative's own files; for a new section also `standsAfter`, as `standsAfterOf`. */
+/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page, and `className`, the alternative's own class; for a new section also `standsAfter`, as `standsAfterOf`. */
 export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, contentAt = 0, round, alternative }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
@@ -316,12 +312,10 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
 
   const refusals = [...ownRefusals, ...scaffoldBausteine(free.html, bausteine, { root: folder }), ...errors];
 
-  const drawnAround = [...around, ...placedByAlternative].map(drawnOf);
-
   return {
     ...refused(refusals, own.unknownElements),
     ...(round.after ? { standsAfter: standsAfterOf(folder, shownHtml, alternative.section.id) } : {}),
-    around: [{ html: aroundHtml, source: textOf(join(pageDir, 'page.component.ts')) }, ...drawnAround],
+    className,
   };
 }
 
@@ -483,16 +477,11 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     read: onPage,
   });
 
-  const others = placedIn(page.free.html, { bausteine: bausteine.filter((baustein) => baustein !== current) });
-
   return {
     ...refused(
       [...ownRefusals, ...scaffoldBausteine(free.html, bausteine, { root: folder }), ...errors],
       own.unknownElements,
     ),
-    around: [
-      { html: page.free.html, source: textOf(join(pageDir, 'page.component.ts')) },
-      ...[...others, ...placedByAlternative].map(drawnOf),
-    ],
+    className,
   };
 }

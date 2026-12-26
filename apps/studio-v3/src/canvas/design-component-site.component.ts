@@ -72,7 +72,7 @@ import {
 } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
-import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
+import { STUDIO_DATA, STUDIO_FRAME, STUDIO_OWN_SETS, StudioData } from './design-data';
 import { Pressed, pressInFrame$ } from './frame-press';
 import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
@@ -158,6 +158,10 @@ const isPlacedIn = (attribute: string, { file, type }: { file: string; type: Typ
 };
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+
+const rowsTextOf = (sets: readonly Pick<ProductDataSet, 'id' | 'rows'>[]) =>
+  JSON.stringify(Object.fromEntries(sets.map(({ id, rows }) => [id, rows])));
+const rowsOfText = (text: string): StudioData => Object.assign(Object.create(null), JSON.parse(text));
 
 @Component({
   selector: 'et-design-component-site',
@@ -300,9 +304,9 @@ export class DesignComponentSiteComponent {
     return [...this.dataSets().filter(({ id }) => !own.some((set) => set.id === id)), ...own];
   });
   /** The rows as Studio sent them. A design writes to its rows, so they are no measure for whether Studio sent others. */
-  private sentRows = computed(() =>
-    JSON.stringify(Object.fromEntries(this.shownSets().map(({ id, rows }) => [id, rows]))),
-  );
+  private sentRows = computed(() => rowsTextOf(this.dataSets()));
+  private sentOwnRows = computed(() => rowsTextOf(this.page()?.component?.dataSets ?? []));
+  private ownSetsReader = computed(() => this.page()?.component?.setsReader ?? null);
   /** The trial as Studio sent it: each message of Studio brings an equal one along, also the one after an error. */
   private sentTrial = computed(() => JSON.stringify(this.trial()));
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
@@ -495,6 +499,7 @@ export class DesignComponentSiteComponent {
     });
     effect(() => {
       this.sentRows();
+      this.sentOwnRows();
       untracked(() => {
         if (this.hasRuntimeError) this.remount();
       });
@@ -882,13 +887,15 @@ export class DesignComponentSiteComponent {
     this.placings$.next(null);
     this.hasRuntimeError = false;
     const hasThemes = this.sdkBase();
-    const rows = computed<StudioData>(() => Object.assign(Object.create(null), JSON.parse(this.sentRows())));
+    const rows = computed(() => rowsOfText(this.sentRows()));
+    const ownSets = computed(() => ({ rows: rowsOfText(this.sentOwnRows()), reader: this.ownSetsReader() }));
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
         this.overlays.provide(() => this.ref),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_DATA, useValue: rows },
+        { provide: STUDIO_OWN_SETS, useValue: ownSets },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },
         {
           provide: STUDIO_BRAND,

@@ -116,7 +116,7 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     assert.deepEqual(picked.errors, []);
   });
 
-  test(`${product}: a further page brings its sets too, an id a shared part reads with other rows is refused`, async (t) => {
+  test(`${product}: a further page brings its sets too, an id a shared part reads with other rows stays its own and gets a free one at the pick`, async (t) => {
     const { folder, variant, stored, setIn } = await productIn(t);
     await variant(START, 'a', {
       html: `<header data-shared data-section="kopf" data-name="Kopf">@for (one of reihe(); track one.titel) {<a href="#">{{ one.titel }}</a>}</header>\n<main>${listOf('reihe')}</main>\n`,
@@ -129,7 +129,8 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     await variant(round, 'a', { html: listOf('reihe', 'neu'), sets: { reihe: setOf('Eigen') } });
     await variant(round, 'b', { html: listOf('andere', 'neu'), sets: { andere: setOf('Eigen') } });
     const open = await startStateOf(folder, { pageId: 'weitere' });
-    assert.match(variantOf(open, 'a').page.component.refusals?.join('\n') ?? '', /"reihe".*neue id/u);
+    assert.equal(variantOf(open, 'a').page.component.error, undefined);
+    assert.deepEqual(ownRowsOf(open, 'a').reihe, [{ titel: 'Eigen' }]);
     assert.equal(variantOf(open, 'b').page.component.error, undefined);
     assert.deepEqual(ownRowsOf(open, 'b').andere, [{ titel: 'Eigen' }]);
     assert.deepEqual(await stored(), ['reihe.json']);

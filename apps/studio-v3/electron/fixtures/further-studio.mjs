@@ -131,9 +131,10 @@ export const productOf = async (dir, { id, pages }) => {
   return { project, product };
 };
 
-export const studioOf = async (t, one, { args } = {}) => {
+export const studioOf = async (t, one, { args, prepare } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-further-flow-'));
   const { project, product } = await productOf(dir, one);
+  await prepare?.(product);
   const script = join(dir, 'script.json');
   const bin = join(dir, 'bin');
   await mkdir(bin);

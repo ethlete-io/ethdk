@@ -1,10 +1,10 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { alternativeOf, BOTH, CASES, studioOf } from './fixtures/further-studio.mjs';
+import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { PICKS } from './fixtures/section-pick.mjs';
 
 const ROUND = 'pages/start/layouts-round-2';
@@ -260,6 +260,95 @@ for (const one of CASES.slice(1)) {
       await page.locator('et-chat-panel').locator(button('Rückgängig')).click();
       await roundDraws();
       await listsNoSet('5-undone-section');
+    },
+  );
+}
+
+const PRODUCT_ROW = 'Zeile vom Produkt';
+const rowsAs = (title) => `@for (one of reihe(); track one.titel) {<b title="${title}">{{ one.titel }}</b>}`;
+
+for (const one of CASES) {
+  test(
+    `${one.id}: a variant of a further page and of a section draw their own rows, the shared part around them the product's`,
+    { timeout: 600_000 },
+    async (t) => {
+      const studio = await studioOf(t, one, {
+        prepare: async (product) => {
+          const start = join(product, 'pages/start/layouts-round-1/seite.html');
+          const drawn = await readFile(start, 'utf8');
+          const read = drawn.replace(/<\/(?:aside|header)>/u, (end) => `${rowsAs('geteilt')}${end}`);
+          assert.notEqual(read, drawn, 'a shared part reads the set');
+          await writeFile(start, read);
+          await mkdir(join(product, 'data'), { recursive: true });
+          await writeFile(join(product, 'data/reihe.json'), JSON.stringify(setOf(PRODUCT_ROW)));
+        },
+      });
+      const { page, box, button, row } = studio;
+      const [further] = one.pages;
+      const { id: section, name } = further.section;
+      const textsOf = (frame, title) => box(frame).locator(`b[title="${title}"]`).allTextContents();
+      const drawsBoth = async (frame, own) => {
+        for (const device of BOTH) {
+          await studio.shows(`${frame}:${device}`, own);
+          assert.deepEqual(await textsOf(`${frame}:${device}`, 'eigen'), [own], `${frame}:${device}: its own rows`);
+          assert.deepEqual(
+            await textsOf(`${frame}:${device}`, 'geteilt'),
+            [PRODUCT_ROW],
+            `${frame}:${device}: the shared part`,
+          );
+          assert.doesNotMatch(await box(`${frame}:${device}`).innerText(), /Datensatz/u);
+        }
+      };
+      const setsOf = (dir, id, text) => ({
+        [`${dir}/data/${id}.json`]: JSON.stringify({ sets: { reihe: setOf(text) } }),
+      });
+      const turn = pageTurnOf(further);
+      const dir = `pages/${further.id}/layouts-round-1`;
+      for (const id of ['a', 'b']) {
+        turn.files[`${dir}/${id}.html`] = turn.files[`${dir}/${id}.html`].replace(
+          '</section>',
+          `${rowsAs('eigen')}</section>`,
+        );
+        Object.assign(turn.files, setsOf(dir, id, `Zeile der Seite ${id}`));
+      }
+      const wish = 'Etwas Ruhigeres, bitte.';
+      const sectionDir = `pages/${further.id}/${section}-round-1`;
+      const sectionFiles = ['a', 'b'].map((id) => ({
+        ...alternativeOf(sectionDir, id, {
+          html: `<h2>Ruhig</h2>${rowsAs('eigen')}`,
+          css: 'h2 { font-size: 32px; }',
+          more: { replace: true },
+        }),
+        ...setsOf(sectionDir, id, `Zeile des Abschnitts ${id}`),
+      }));
+      await studio.script([
+        { when: 'So sieht deine Variante gerendert aus', say: 'Passt so.', files: {} },
+        turn,
+        { when: wish, say: 'Zwei Alternativen gezeichnet.', files: Object.assign({}, ...sectionFiles) },
+      ]);
+      await studio.shows('r1:seite:desktop', '');
+      await studio.take('r1:seite');
+      await row(one.startRow).first().waitFor({ timeout: 60_000 });
+
+      await studio.build(further.name);
+      for (const id of ['a', 'b']) await drawsBoth(`r1:${id}`, `Zeile der Seite ${id}`);
+      await studio.shot('6-further-round');
+
+      await studio.take('r1:b');
+      await studio.shows('page:desktop', 'Nur im zweiten Weg');
+      await row(name).last().click();
+      await button('Durch etwas anderes ersetzen').click();
+      await studio.say(wish);
+      for (const id of ['a', 'b']) {
+        const frame = `section:${section}:r1:${id}`;
+        for (const device of BOTH) {
+          await studio.shows(`${frame}:${device}`, `Zeile des Abschnitts ${id}`);
+          assert.ok((await textsOf(`${frame}:${device}`, 'eigen')).includes(`Zeile des Abschnitts ${id}`));
+          assert.deepEqual(await textsOf(`${frame}:${device}`, 'geteilt'), [PRODUCT_ROW], `${frame}: the shared part`);
+        }
+      }
+      await page.waitForTimeout(500);
+      await studio.shot('7-section-round');
     },
   );
 }

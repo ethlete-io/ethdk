@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
-import { pagesWithBausteine } from './bausteine.mjs';
 import { dataReadsOf, dataSetIdsIn, dataSetsOfClass, ownSetsFileOf } from './data-loops.mjs';
 import { DATA_DIR, dataSetOf, roundSetsOf } from './data-sets.mjs';
 import { readText } from './product-state.mjs';
@@ -25,34 +24,15 @@ const isTakenBy = async (folder, id, set) => {
 
 const readsThis = (source, id) => new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'u').test(source);
 
-/** How often the html and the classes read each data set of `ids`. */
-const readCountsOf = (html, sources, ids) => {
-  const counts = new Map(ids.map((id) => [id, 0]));
-  const add = (id) => counts.has(id) && counts.set(id, counts.get(id) + 1);
-  for (const { set } of dataReadsOf(html, ids).reads) add(set);
-  for (const source of sources) dataSetsOfClass(source).forEach(add);
+const readCountOf = ({ html, source }, id) =>
+  dataReadsOf(html, [id]).reads.length +
+  [...(source ?? '').matchAll(new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'gu'))].length;
 
-  return counts;
-};
-
-/** The own sets of a variant whose id a shared part around or in its content reads from the product's set of another content: one frame cannot draw both. `page` is the whole page, `content` the variant's own html. */
+/** The own sets of a variant whose id the frame around its `content` reads in the class of the page itself while the product holds another set with it: one class cannot read both. A part of its own class reads the product's set (see `injectStudioRows`). */
 export async function clashingSetsOf(folder, { page, content, sets }) {
-  const taken = [];
-  for (const [id, set] of Object.entries(sets)) if (await isTakenBy(folder, id, set)) taken.push(id);
-  if (!taken.length) return [];
-  const [whole] = pagesWithBausteine(folder, [{ id: '', page: { free: { html: page } } }], { split: true });
-  const all = readCountsOf(whole.page.free.html, whole.classes, taken);
-  const own = readCountsOf(content, [], taken);
-
-  return taken.filter((id) => all.get(id) > own.get(id));
-}
-
-/** `clashingSetsOf` for an alternative of a section or component: `around` is what its frame draws besides its own files (see `scaffoldSectionPreview`). */
-export async function clashingSetsAroundOf(folder, { around, sets }) {
   const clashing = [];
   for (const [id, set] of Object.entries(sets)) {
-    const isRead = around.some(({ html, source }) => dataReadsOf(html, [id]).sets.has(id) || readsThis(source, id));
-    if (isRead && (await isTakenBy(folder, id, set))) clashing.push(id);
+    if (readCountOf(page, id) > readCountOf(content, id) && (await isTakenBy(folder, id, set))) clashing.push(id);
   }
 
   return clashing;

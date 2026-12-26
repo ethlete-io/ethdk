@@ -431,17 +431,15 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     return { ...component, error: component.error ?? refusals.join('\n'), refusals };
   };
   const withAlternativeSetsOf = async (round, roundDir) => {
-    const { clashingSetsAroundOf } = await import('./round-sets.mjs');
     const alternatives = await Promise.all(
       round.alternatives.map(async (alternative) => {
-        const { around = [], ...component } = alternative.component;
+        const { className, ...component } = alternative.component;
         const sets = await ownSetsOf(roundDir, alternative.id);
-        const clashing = await clashingSetsAroundOf(folder, { around, sets });
 
         return {
           ...alternative,
           component: await withPress(
-            withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, alternative.id)), sets),
+            withOwnSets(Object.keys(sets).length ? { ...component, setsReader: className } : component, sets),
             roundDir,
             alternative.id,
           ),
@@ -466,7 +464,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       );
       const sets = await ownSetsOf(roundDir, id);
       const { clashingSetsOf } = await import('./round-sets.mjs');
-      const clashing = await clashingSetsOf(folder, { page: page.html, content: html, sets });
+      const clashing = await clashingSetsOf(folder, { page, content: { html, source }, sets });
 
       return {
         content,
