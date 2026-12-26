@@ -290,6 +290,26 @@
     max-block-size: var(--_et-qdt-list-height, none);
   }
 
+  .et-query-devtools-panel:where([data-pane-axis='block'])
+    .et-query-devtools-master-detail:has(> .et-query-devtools-detail--empty)
+    > .et-query-devtools-list {
+    flex: 1 1 var(--_et-qdt-list-height, 0);
+  }
+
+  .et-query-devtools-panel:where([data-pane-axis='block'])
+    .et-query-devtools-master-detail
+    > .et-query-devtools-detail--empty {
+    flex: 0 0 auto;
+    padding-block: 0;
+  }
+
+  /* Stacked in a short dock, a pinned toolbar is as tall as the list and covers every row. */
+  .et-query-devtools-panel:where([data-pane-axis='block']):is([data-dock='bottom'], [data-dock='top'])
+    .et-query-devtools-list
+    > .et-query-devtools-toolbar {
+    position: static;
+  }
+
   .et-query-devtools-panel:where([data-pane-axis='block']) .et-query-devtools-split .et-query-devtools-drawer {
     flex: 0 1 var(--_et-qdt-drawer-height, 50%);
     min-block-size: var(--_et-qdt-drawer-height, 0);

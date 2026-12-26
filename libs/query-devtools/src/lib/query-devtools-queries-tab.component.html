@@ -426,7 +426,7 @@
     aria-hidden="true"
   ></div>
 
-  <div class="et-query-devtools-detail">
+  <div [class.et-query-devtools-detail--empty]="!host.selectedQuery()" class="et-query-devtools-detail">
     @if (host.selectedQuery(); as sel) {
       <et-query-devtools-detail [sel]="sel" />
     } @else {

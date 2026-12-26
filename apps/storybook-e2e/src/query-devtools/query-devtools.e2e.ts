@@ -1,5 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
-import { openStory, settle } from '../support';
+import { openStory, settle, tap } from '../support';
 
 const DEFAULT_STORY_ID = 'components-dev-tools-query-devtools--default';
 const LAZY_STORY_ID = 'components-dev-tools-query-devtools--lazy';
@@ -195,5 +195,23 @@ test.describe('query devtools / queries tab', () => {
     await page.locator(TOGGLE_BUTTON).click();
 
     await expect(page.locator('.et-query-devtools-route-param').first()).toHaveCSS('color', 'rgb(4, 5, 6)');
+  });
+});
+
+test.describe('query devtools / touch', () => {
+  test.skip(({ isMobile }) => !isMobile, 'touch-only');
+
+  test('a query can be tapped in the list before and after another one is open', async ({ page }) => {
+    await openStory(page, DEFAULT_STORY_ID);
+    await tap(page.locator(TOGGLE_BUTTON));
+
+    const detail = page.locator('.et-query-devtools-detail');
+    const row = (route: string) => page.locator('.et-query-devtools-row-select', { hasText: route }).first();
+
+    await tap(row('/server-time'));
+    await expect(detail).toContainText('/server-time');
+
+    await tap(row('/graphql'));
+    await expect(detail).toContainText('/graphql');
   });
 });
