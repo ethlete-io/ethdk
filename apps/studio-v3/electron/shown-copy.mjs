@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { designRootOf } from './product-state.mjs';
 import { queueOf } from './queue.mjs';
 
@@ -122,7 +123,13 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   // A replacement that began during the reads may have been read by half.
   if (hasWholeCopy && (await isReplacing(from))) return [];
   const removed = Object.keys(before).filter((path) => !files.has(path) && standing.has(path));
-  const isGone = (path) => !folders.has(path);
+  // Ordering: a state read can generate drawings in the copy before the product has them. Deleted here and generated
+  // again at once, they can stay out of the watcher for good, and no later edit of them is drawn.
+  const generated = copy.files
+    .filter((path) => isGeneratedDrawing(path) && !before[path] && folders.has(dirname(dirname(dirname(path)))))
+    .flatMap((path) => [dirname(path), dirname(dirname(path))]);
+  const kept = new Set([...product.folders, ...generated]);
+  const isGone = (path) => !kept.has(path);
   if (writes.length + removed.length) writeBegins(to);
   if (writes.length + removed.length > 1) await replace(journal, JSON.stringify({ writer: process.pid }));
   await Promise.all(removed.map((path) => rm(join(to, path), { force: true })));

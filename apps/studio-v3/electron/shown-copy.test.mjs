@@ -100,6 +100,41 @@ test('a source generated in the copy stays until the product changes it', async 
   assert.deepEqual(await readdir(join(product, 'weitere')), ['page.json']);
 });
 
+for (const [id, drawing, markup] of [
+  ['zeile', 'langer-titel', '<div studio-component-zeile titel="Ausziehbarer Esstisch"></div>'],
+  ['auftrag', 'leer', '<p studio-component-auftrag [nr]="0"></p>'],
+]) {
+  test(`${id}: a drawing generated in the copy before the product has it is not written again`, async (t) => {
+    const component = `components/${id}`;
+    const own = `${component}/drawings/${drawing}/${drawing}`;
+    const files = [`${own}.html`, `${own}.component.ts`];
+    const { product, shown, write } = await foldersOf(t, { [`${component}/${id}.json`]: '{}' });
+    const standing = () =>
+      Promise.all(
+        files.map((path) =>
+          stat(join(shown, path)).then(
+            ({ ino }) => ino,
+            () => 'gone',
+          ),
+        ),
+      );
+    await syncShown(product, shown);
+    for (const path of files) await write(path, markup, shown);
+    const generated = await standing();
+
+    assert.deepEqual(await syncShown(product, shown), []);
+    assert.deepEqual(await standing(), generated);
+
+    for (const path of files) await write(path, markup);
+    assert.deepEqual(await syncShown(product, shown), []);
+    assert.deepEqual(await standing(), generated);
+
+    await rm(join(product, component), { recursive: true });
+    await syncShown(product, shown);
+    assert.deepEqual(await readdir(join(shown, 'components')), []);
+  });
+}
+
 test('the journal of a write and files still being written are not copied', async (t) => {
   const { product, shown } = await foldersOf(t, { 'start/replacing.json': '{}', 'page.html.tmp': 'halb' });
   assert.deepEqual(await syncShown(product, shown), []);
