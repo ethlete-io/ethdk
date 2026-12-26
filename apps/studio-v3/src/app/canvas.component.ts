@@ -1196,7 +1196,8 @@ export class CanvasComponent {
     effect(() => {
       const key = this.held.fitKey();
       untracked(() => {
-        this.expanded.set(new Set());
+        const unfolds = this.held.reveal()?.unfolds;
+        this.expanded.set(new Set(unfolds === undefined ? [] : [unfolds]));
         this.cancelComment();
         this.flushView();
         this.pageKey = key;

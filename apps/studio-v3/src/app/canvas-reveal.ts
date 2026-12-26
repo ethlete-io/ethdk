@@ -75,7 +75,8 @@ export type SectionReveal = {
 /** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
 export type RoundReveal = { row: string; device: FrameDevice };
 
-export type RevealRequest = SectionReveal | RoundReveal;
+/** `unfolds` is the key of the round that has to be open for it. */
+export type RevealRequest = (SectionReveal | RoundReveal) & { unfolds?: number };
 
 type Box = { left: number; right: number; top: number; bottom: number };
 type View = { left: number; top: number; tx: number; ty: number; scale: number };

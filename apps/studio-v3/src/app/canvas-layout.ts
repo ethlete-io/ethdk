@@ -163,7 +163,7 @@ export const roundIdsOf = (
 };
 
 /** The number that toggles a round open: a new-section round's is negative, so it never shares a toggle with a round of the same number. */
-const roundKeyOf = (round: { kind?: RoundKind; number: number }) =>
+export const roundKeyOf = (round: { kind?: RoundKind; number: number }) =>
   round.kind === 'new' ? -round.number : round.number;
 
 /** The id of the heading row of a round; a new-section round's is its own. */

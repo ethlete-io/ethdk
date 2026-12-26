@@ -90,3 +90,43 @@ for (const { name, files, id, label, piece } of PRODUCTS) {
     assert.deepEqual(app.errors, []);
   });
 }
+
+for (const { name, files, id, label } of PRODUCTS) {
+  test(`the line in the chat opens a round that new sections fold (${name})`, { timeout: 300_000 }, async (t) => {
+    const { page, canvas, product, shot } = await openProduct(t, { ...files, ...SECOND });
+    const lines = page.locator('et-chat-panel [data-round-elsewhere]');
+    const dort = canvas().locator('[data-frame-box="page:desktop"] [data-section="dort"]');
+    await pageRowIn(page, 'Zweite').click();
+    await dort.waitFor();
+    const drawn = { html: '<h2>Neu</h2>', css: ':host { display: block; padding: 24px; }' };
+    await writeRound(product, 'layouts-round-1', {
+      a: { files: { html: '<main data-section="ganz" data-name="Ganz"><h1>Weg a</h1></main>', css: '' } },
+      b: { files: { html: '<main data-section="ganz" data-name="Ganz"><h1>Weg b</h1></main>', css: '' } },
+    });
+    await writeRound(product, `${id}-round-1`, { a: copyOf(files, id), b: copyOf(files, id) });
+    await writeRound(product, 'new-sections-round-2', {
+      a: { files: drawn, section: { id: 'neu-a', name: 'Neu a', after: id } },
+    });
+    await waitFor(async () => (await lines.count()) === 3, 'a line for each round', 30_000);
+    const texts = await lines.allInnerTexts();
+    const opensAt = async (text, frame) => {
+      await lines.filter({ hasText: text }).first().click();
+      await waitFor(
+        async () => {
+          const area = await page.locator('et-canvas').boundingBox();
+          const box = await canvas().locator(`[data-frame-box="${frame}"]`).first().boundingBox({ timeout: 1_000 });
+
+          return box.y < area.y + area.height && box.y + box.height > area.y;
+        },
+        `${frame} is in view, lines: ${texts}`,
+        20_000,
+      );
+    };
+    await opensAt(`„${label}“ auf`, `section:${id}:r1:a:desktop`);
+    await shot(`${name}-4-section-folded`);
+    await pageRowIn(page, 'Zweite').click();
+    await dort.waitFor();
+    await opensAt(/^\s*„Startseite“: 2 Varianten/u, 'r1:a:desktop');
+    await shot(`${name}-5-page-folded`);
+  });
+}

@@ -104,6 +104,7 @@ import {
 import {
   adoptTargetOf,
   drawingFrameOf,
+  roundKeyOf,
   roundRowIdOf,
   CanvasSelection,
   openPinsOf,
@@ -1792,6 +1793,11 @@ export class StudioShellComponent {
     });
 
     effect(() => {
+      const unfolds = this.reveal()?.unfolds;
+      if (unfolds !== undefined) untracked(() => this.expanded.update((expanded) => new Set([...expanded, unfolds])));
+    });
+
+    effect(() => {
       const request = this.reveal();
       if (!request || !('row' in request)) return;
       const frame = this.layoutAt()(1).frames.find(({ selectId, variant }) => !variant && selectId === request.row);
@@ -2470,15 +2476,17 @@ export class StudioShellComponent {
   }
 
   protected openRoundOf({ pageId, round }: Pick<RoundElsewhere, 'pageId' | 'round'>) {
+    const unfolds = roundKeyOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind });
     if (round.kind === 'section') {
       this.pickNode(sectionNodeValueOf(pageId, round.targetId));
+      this.requestReveal({ section: round.targetId, onlyIfHidden: true, readable: true, unfolds }, pageId);
 
       return;
     }
     if (round.kind === 'component') this.openComponent(pageId, round.targetId);
     else this.pickNode(pageNodeValueOf(pageId));
     this.requestReveal(
-      { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }) },
+      { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }), unfolds },
       pageId,
     );
   }
@@ -2739,7 +2747,10 @@ export class StudioShellComponent {
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   }
 
-  private requestReveal(request: Omit<SectionReveal, 'device'> | Omit<RoundReveal, 'device'>, pageId?: string | null) {
+  private requestReveal(
+    request: (Omit<SectionReveal, 'device'> | Omit<RoundReveal, 'device'>) & Pick<RevealRequest, 'unfolds'>,
+    pageId?: string | null,
+  ) {
     const chat = this.chat();
     if (!chat) return;
 
