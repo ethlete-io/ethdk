@@ -6,7 +6,7 @@ import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
 
@@ -248,7 +248,7 @@ for (const one of CASES.slice(1)) {
       );
       assert.ok(isUnnamed(workingName), `${component.id} has only its working name: ${workingName}`);
       await componentRow(workingName).first().click();
-      const alone = `component-${component.id}:desktop`;
+      const alone = drawingFrameOf(component.id);
       await painted(alone);
       await page.waitForTimeout(1_000);
       await comment(alone, 'Allein im Leeren', { x: 0.6, y: 0.9 });
