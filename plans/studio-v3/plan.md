@@ -1325,6 +1325,29 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   and phone, who writes the source.
 - Way (Tom 27.12.): step by step, the basics first, then more; the hard cases above are not all of them.
 
+## Motion editor, later, open (Tom 27.12. 00:4x)
+
+- Wanted by Tom, "wichtig": a good editor for everything that moves, whatever the technique: transition, animation, SVG animation "oder
+  was auch immer man heute nutzen kann".
+- Idea of the doc, not decided: Studio reads the running motion from the browser, not from a list of techniques, and shows it on one
+  time axis: play, slow down, stop at any moment, drag start, duration and curve; the source is written on release. CSS transitions,
+  CSS and script animations and scroll-driven ones come from `getAnimations()`, SVG's own from the time of its `<svg>`. Motion
+  that a script computes frame by frame can be played and stopped, its values are changed by the agent.
+- To settle in a round of its own: where it opens (the canvas rests all motion, the prototype runs it), one motion used in many
+  places, values from the foundations, reduced motion. v1 had a keyframe strip and a timeline: only the model may be taken (principle 9).
+
+## The prototype in its own window, links that lead somewhere (Tom 27.12. 00:5x, wishes)
+
+- Window: the prototype can also be opened in a window of its own (Tom: "es wäre cool"). Slice after proto-shift, proto-resize and
+  page-open have landed.
+- Links, his wish: while it builds a page, the agent checks which existing pages it could link to. No ready rule as in v1.
+  Facts: the prompt asks for a target only in shared parts (`data-page`); test 15 holds 135 `href="#"` in all its files, old
+  variants included, and 8 links with a page. A link without a target does nothing in the prototype.
+- Way (Tom, 27.12. 00:5x: "cool ist dann halt dass man im proto dann die seite quasi nutzen kann durch die links ... quasi schon eine
+  richtige web page nur eben ohne das brain dahinter"; read as the ok to Q2): (1) the request names the pages that exist, the agent links where the content means one of them; (2) a new
+  page also connects the links on older pages that meant it; (3) a link whose page does not exist yet names what is meant, and
+  a click on it in the prototype offers to build it. Nothing blocks, nothing is counted.
+
 ## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
 
 - A page has any number of named states ("Zustände"). Each is the same real page drawn under other conditions, never a copy, so a
