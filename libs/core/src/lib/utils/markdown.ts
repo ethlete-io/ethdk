@@ -16,10 +16,8 @@ const escapeHtmlPreservingEntities = (str: string) =>
  *  text only. */
 export const MARKDOWN_VERBATIM_ATTR = 'data-markdown-verbatim';
 
-const VERBATIM_RE = /* @__PURE__ */ new RegExp(
-  `<span\\b[^>]*\\b${MARKDOWN_VERBATIM_ATTR}\\b[^>]*>([^<]*)<\\/span>`,
-  'gi',
-);
+const VERBATIM_RE = /* @__PURE__ */ (() =>
+  new RegExp(`<span\\b[^>]*\\b${MARKDOWN_VERBATIM_ATTR}\\b[^>]*>([^<]*)<\\/span>`, 'gi'))();
 
 const codePointToString = (codePoint: number) => (codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : '\ufffd');
 
@@ -95,8 +93,8 @@ const unmaskCode = (md: string) =>
     .replace(/\u{E008}/gu, '');
 
 const BALANCED_URL = '(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))+';
-const LINK_TARGET_RE = /* @__PURE__ */ new RegExp(`\\]\\((${BALANCED_URL})\\)`, 'g');
-const BALANCED_URL_RE = /* @__PURE__ */ new RegExp(`^${BALANCED_URL}$`);
+const LINK_TARGET_RE = /* @__PURE__ */ (() => new RegExp(`\\]\\((${BALANCED_URL})\\)`, 'g'))();
+const BALANCED_URL_RE = /* @__PURE__ */ (() => new RegExp(`^${BALANCED_URL}$`))();
 
 const escapeUnbalancedParens = (url: string) => (BALANCED_URL_RE.test(url) ? url : url.replace(/[()]/g, '\\$&'));
 
