@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
 import { componentRowsIn, pageRowIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 
@@ -151,7 +151,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       assert.ok(await inside.count(), 'f: the second click folds nothing away');
       await returnsOnSecondClick(inside.first(), plainSection);
       await returnsOnSecondClick(pageRowIn(page, 'Startseite'), '[data-frame-box="page:desktop"]');
-      const aloneFrame = `[data-frame-box="component-${component}:desktop"]`;
+      const aloneFrame = `[data-frame-box="${drawingFrameOf(component)}"]`;
       await returnsOnSecondClick(componentRowsIn(page, rowOf(component)).first(), aloneFrame);
       await returnsOnSecondClick(outline.locator('.et-tree-node-label').first(), aloneFrame);
       await app.shot(`reveal-${name}-f`);
