@@ -71,9 +71,9 @@ const stripTags = (str: string) => str.replace(/<[^>]+>/g, '');
 
 const parseTableRow = (line: string): string[] =>
   line
-    .split('|')
+    .split(/(?<!\\)\|/)
     .slice(1, -1)
-    .map((cell) => cell.trim());
+    .map((cell) => cell.trim().replace(/\\\|/g, '|'));
 
 const isTableSeparatorLine = (line: string) => /^\|?(\s*:?-+:?\s*\|)+\s*$/.test(line);
 
@@ -644,6 +644,7 @@ export const htmlToMarkdown = (html: string) => {
   );
 
   md = escapeTextNodes(md);
+  md = md.replace(/<(t[hd])\b[^>]*>[\s\S]*?<\/\1>/gi, (cell) => cell.replace(/\|/g, '\u{E003}'));
 
   // Code blocks - process before inline code
   md = md.replace(
@@ -778,8 +779,7 @@ export const htmlToMarkdown = (html: string) => {
   // their own Markdown block
   md = md.replace(placeholderRe('ALIGN'), (_, i) => `\n\n${alignedBlocks[+i] ?? ''}\n\n`);
 
-  return escapeLineStarts(md.replace(/\n{3,}/g, '\n\n').trim()).replace(
-    placeholderRe('VERB'),
-    (_, i) => verbatims[+i] ?? '',
-  );
+  return escapeLineStarts(md.replace(/\n{3,}/g, '\n\n').trim())
+    .replace(/\u{E003}/gu, '\\|')
+    .replace(placeholderRe('VERB'), (_, i) => verbatims[+i] ?? '');
 };

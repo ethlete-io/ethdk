@@ -147,6 +147,32 @@ describe('markdown scenarios', () => {
     expect(markdownToHtml('[x](https\\://a.dev/a\\_b)')).toBe('<p><a href="https://a.dev/a_b">x</a></p>');
   });
 
+  it('keeps a pipe inside its table cell through a round trip', () => {
+    scenario();
+
+    const table = (cell: string) =>
+      `<table><thead><tr><th>A</th><th>${cell}</th></tr></thead><tbody><tr><td>${cell}</td><td>b</td></tr></tbody></table>`;
+
+    expect(htmlToMarkdown(table('x|y'))).toBe('| A | x\\|y |\n| --- | --- |\n| x\\|y | b |');
+
+    for (const cell of [
+      'x|y',
+      '|',
+      '| lead',
+      'back\\|slash\\',
+      '<strong>x|y</strong> | z',
+      '<code>a|b \\| c||d</code>',
+      '<u>x|y</u>',
+      '<a href="/a|b">x|y</a>',
+      '<a href="/a|b" target="_blank" rel="noopener noreferrer">x|y</a>',
+      '<img src="/a|b.png" alt="x|y">',
+    ]) {
+      expect(roundTrip(table(cell))).toBe(table(cell));
+    }
+
+    expect(htmlToMarkdown('<p>x|y</p>')).toBe('x|y');
+  });
+
   it('keeps only the text of a link whose url scheme is not safe', () => {
     scenario();
 
