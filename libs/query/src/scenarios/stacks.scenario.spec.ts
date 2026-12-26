@@ -1811,6 +1811,109 @@ describe('paged stack edge cases', () => {
     c.destroy();
   });
 
+  const failingPagedStack = (s: Scenario, route: `/${string}`, failing: Set<number>, initialPage = 1) => {
+    s.api.on('GET', route, ({ query }) => {
+      const page = Number(query['page']);
+
+      return failing.has(page) ? { status: 500, body: { message: 'boom' } } : { body: ethletePage(page, 4) };
+    });
+
+    const getPage = s.get<PagedQueryArgs>(route);
+    const c = s.consumer();
+    const pages = c.run(() =>
+      createPagedQueryStack({
+        queryCreator: getPage,
+        responseNormalizer: ethletePaginationAdapter,
+        args: (page) => ({ queryParams: { page } }),
+        initialPage,
+      }),
+    );
+
+    return { c, pages };
+  };
+
+  const expectServerError = (s: Scenario) =>
+    s.expectError((entry) => entry.error instanceof HttpErrorResponse && entry.error.status === 500);
+
+  it('fetchNextPage retries a failed page instead of skipping it', () => {
+    const s = scenario();
+    const failing = new Set([2, 4]);
+    const { c, pages } = failingPagedStack(s, '/failed-next-pages', failing);
+
+    s.tick();
+    const failed = pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+
+    failing.delete(2);
+    expect(pages.fetchNextPage() === failed).toBe(true);
+    s.tick();
+
+    expect(pages.error()).toBeNull();
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }]);
+
+    pages.fetchNextPage();
+    s.tick();
+    pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+
+    failing.delete(4);
+    pages.fetchNextPage();
+    s.tick();
+
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(pages.isLastPageLoaded()).toBe(true);
+    expect(s.api.requests.map((r) => r.query['page'])).toEqual(['1', '2', '2', '3', '4', '4']);
+
+    c.destroy();
+  });
+
+  it('fetchNextPage retries every page that failed at the end of the stack', () => {
+    const s = scenario();
+    const failing = new Set([2, 3]);
+    const { c, pages } = failingPagedStack(s, '/failed-overlapping-pages', failing);
+
+    s.tick();
+    pages.fetchNextPage();
+    pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+    expectServerError(s);
+
+    failing.clear();
+    pages.fetchNextPage();
+    s.tick();
+
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+
+    c.destroy();
+  });
+
+  it('fetchPreviousPage retries a failed page instead of skipping it', () => {
+    const s = scenario();
+    const failing = new Set([2]);
+    const { c, pages } = failingPagedStack(s, '/failed-previous-pages', failing, 3);
+
+    s.tick();
+    const failed = pages.fetchPreviousPage();
+    s.tick();
+    expectServerError(s);
+
+    pages.fetchNextPage();
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 3 }, { id: 4 }]);
+
+    failing.clear();
+    expect(pages.fetchPreviousPage() === failed).toBe(true);
+    s.tick();
+
+    expect(pages.items()).toEqual([{ id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(pages.direction()).toBe('previous');
+
+    c.destroy();
+  });
+
   it('execute({ where }) re-runs a failed page even when no item matches', () => {
     const s = scenario();
     s.api.once('GET', '/flaky-pages', ({ query }) =>

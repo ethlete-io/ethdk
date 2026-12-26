@@ -61,7 +61,7 @@ The loading gate on those two signals is unconditional; `blockExecutionDuringLoa
 
 The methods:
 
-- `fetchNextPage()` / `fetchPreviousPage()` - return the new page's query, or `null` when no page was added: there is no page in that direction, or the page's args repeat a loaded page. In dev mode, a call with no page in that direction throws instead.
+- `fetchNextPage()` / `fetchPreviousPage()` - return the new page's query, or `null` when no page was added: there is no page in that direction, or the page's args repeat a loaded page. In dev mode, a call with no page in that direction throws instead. When the page at that end failed, the call retries it and returns its query, so no page is skipped.
 - `reset({ initialPage? })`
 - `execute({ where?, allowCache? })` - `where: (item) => boolean` selectively re-executes the pages containing matching items (plus their neighbors), e.g. after editing one row.
 

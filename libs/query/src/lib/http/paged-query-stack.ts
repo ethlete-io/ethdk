@@ -214,14 +214,14 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
   isFirstPageLoaded: Signal<boolean>;
 
   /**
-   * Fetches the previous page of the paged query.
+   * Fetches the previous page of the paged query, or retries it if its last fetch failed.
    *
    * @throws If the paged query is already at the first page.
    */
   fetchPreviousPage: () => TQuery | null;
 
   /**
-   * Fetches the next page of the paged query.
+   * Fetches the next page of the paged query, or retries it if its last fetch failed.
    *
    * @throws If the paged query is already at the last page.
    */
@@ -374,6 +374,23 @@ export const createPagedQueryStack = <
     return max ? loadedMaxPage() >= max.totalPages : false;
   });
 
+  const isFailedPage = (query: Query<TArgs>) => query.error() !== null && query.response() === null && !query.loading();
+
+  const retryFailedPagesAtEnd = (direction: PagedQueryStackDirection) => {
+    const queries = stack.queries();
+    const fromEnd = direction === 'next' ? [...queries].reverse() : queries;
+    const firstLoaded = fromEnd.findIndex((query) => !isFailedPage(query));
+    const failed = firstLoaded === -1 ? fromEnd : fromEnd.slice(0, firstLoaded);
+
+    if (!failed.length) return null;
+
+    pageDirection.set(direction);
+
+    for (const query of failed) query.execute();
+
+    return failed[0] ?? null;
+  };
+
   const fetchPreviousPage = () => {
     const page = loadedMinPage() - 1;
     const allResponses = stack.response();
@@ -381,6 +398,10 @@ export const createPagedQueryStack = <
     if (!canFetchNewPage(page)) {
       return null;
     }
+
+    const retried = retryFailedPagesAtEnd('previous');
+
+    if (retried) return retried;
 
     if (page < 1) {
       if (isDevMode()) {
@@ -438,6 +459,10 @@ export const createPagedQueryStack = <
 
       return null;
     }
+
+    const retried = retryFailedPagesAtEnd('next');
+
+    if (retried) return retried;
 
     if (page > currentPagination.totalPages) {
       if (isDevMode()) {
