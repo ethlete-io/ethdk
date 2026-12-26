@@ -985,6 +985,27 @@ test('the shell tells the canvas each press of Ctrl once, and its end by the rel
   assert.deepEqual(held, [true, false, true, false]);
 });
 
+test('on a Mac Cmd is the key the canvas hears of, and Ctrl is not', async (t) => {
+  const { shell, offers, hello } = shellOf(t);
+  Object.assign(shell, { navigator: { platform: 'MacIntel' } });
+  hello();
+  const { port } = offers[0];
+  const held = [];
+  port.addEventListener('message', ({ data }) => data.kind === 'control' && held.push(data.isHeld));
+  port.start();
+  port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Control', repeat: false }));
+  shell.dispatchEvent(keyEvent('keyup', { key: 'Control' }));
+  await settle();
+  assert.deepEqual(held, []);
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Meta', repeat: false }));
+  shell.dispatchEvent(keyEvent('keyup', { key: 'Meta' }));
+  await settle();
+  assert.deepEqual(held, [true, false]);
+});
+
 test('the canvas passes on a control message and that the pointer left', async (t) => {
   const { hellos, calls, connect } = canvasOf(t);
   const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));

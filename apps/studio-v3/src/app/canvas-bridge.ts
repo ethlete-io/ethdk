@@ -185,15 +185,23 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   };
 };
 
-/** Whether Ctrl is held, as `win` sees it: each press, and its end by the release or the lost focus. */
+/** The key that inspects: Cmd on a Mac, where Ctrl and a click open the context menu. */
+const inspectKeyOf = (win: Window) =>
+  /^Mac/u.test(win.navigator?.platform ?? '')
+    ? ({ key: 'Meta', flag: 'metaKey' } as const)
+    : ({ key: 'Control', flag: 'ctrlKey' } as const);
+
+export const isInspecting = (event: MouseEvent) => !!event.view && event[inspectKeyOf(event.view).flag];
+
+/** Whether the inspector's key is held, as `win` sees it: each press, and its end by the release or the lost focus. */
 export const controlHeld$ = (win: Window) =>
   merge(
     fromEvent<KeyboardEvent>(win, 'keydown', { capture: true }).pipe(
-      filter((event) => event.key === 'Control' && !event.repeat),
+      filter((event) => event.key === inspectKeyOf(win).key && !event.repeat),
       map(() => true),
     ),
     fromEvent<KeyboardEvent>(win, 'keyup', { capture: true }).pipe(
-      filter((event) => event.key === 'Control'),
+      filter((event) => event.key === inspectKeyOf(win).key),
       map(() => false),
     ),
     fromEvent(win, 'blur').pipe(map(() => false)),

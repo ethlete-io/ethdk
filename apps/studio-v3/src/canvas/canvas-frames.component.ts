@@ -24,6 +24,7 @@ import {
   CanvasPointerInput,
   CanvasView,
   controlHeld$,
+  isInspecting,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { injectCanvasZoom } from './canvas-zoom';
@@ -1016,7 +1017,7 @@ export class CanvasFramesComponent {
     this.trackPress(event);
     if (event.type === 'pointermove') {
       this.pointer = event.buttons === 0 ? { x: event.clientX, y: event.clientY } : null;
-      this.isControlHeld = event.ctrlKey;
+      this.isControlHeld = isInspecting(event);
       this.inspects$.next();
     }
     if (!wheel?.ctrlKey && this.belongsToFrame(event)) return;
