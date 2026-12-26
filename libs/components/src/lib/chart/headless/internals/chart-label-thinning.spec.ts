@@ -1,4 +1,8 @@
-import { createCategoryLabelStride, estimateCategoryLabelSpacing } from './chart-label-thinning';
+import {
+  createCategoryLabelStride,
+  createValueLabelFilter,
+  estimateCategoryLabelSpacing,
+} from './chart-label-thinning';
 
 describe('createCategoryLabelStride', () => {
   it('shows every label when each band has the room', () => {
@@ -25,16 +29,44 @@ describe('createCategoryLabelStride', () => {
 
 describe('estimateCategoryLabelSpacing', () => {
   it('sizes side-by-side labels by the longest one', () => {
-    expect(estimateCategoryLabelSpacing(['Jan', 'February'], 'horizontal')).toBe(8 * 7 + 12);
+    expect(estimateCategoryLabelSpacing(['Jan', 'February'], { direction: 'horizontal' })).toBe(8 * 7 + 12);
   });
 
   it('keeps a floor for short labels and a ceiling for long ones', () => {
-    expect(estimateCategoryLabelSpacing(['1', '2'], 'horizontal')).toBe(24);
-    expect(estimateCategoryLabelSpacing(['United Athletic Football Club'], 'horizontal')).toBe(96);
-    expect(estimateCategoryLabelSpacing([], 'horizontal')).toBe(24);
+    expect(estimateCategoryLabelSpacing(['1', '2'], { direction: 'horizontal' })).toBe(24);
+    expect(estimateCategoryLabelSpacing(['United Athletic Football Club'], { direction: 'horizontal' })).toBe(96);
+    expect(estimateCategoryLabelSpacing([], { direction: 'horizontal' })).toBe(24);
+  });
+
+  it('grows with the font size', () => {
+    expect(estimateCategoryLabelSpacing(['Jan', 'February'], { direction: 'horizontal', scale: 2 })).toBe(
+      2 * (8 * 7 + 12),
+    );
   });
 
   it('spaces stacked labels by one line, whatever their length', () => {
-    expect(estimateCategoryLabelSpacing(['United Athletic Football Club'], 'vertical')).toBe(20);
+    expect(estimateCategoryLabelSpacing(['United Athletic Football Club'], { direction: 'vertical' })).toBe(20);
+  });
+});
+
+describe('createValueLabelFilter', () => {
+  const shownOf = (options: Parameters<typeof createValueLabelFilter>[0]) => {
+    const isShown = createValueLabelFilter(options);
+
+    return options.texts.filter((_, index) => isShown(index));
+  };
+
+  it('leaves room for the last label that is moved in from the edge of the chart', () => {
+    const texts = ['$0', '$100,000.00', '$200,000.00', '$300,000.00', '$400,000.00'];
+
+    expect(shownOf({ texts, step: 90, zeroIndex: 0 })).toEqual(['$0', '$200,000.00', '$400,000.00']);
+    expect(shownOf({ texts, step: 110, zeroIndex: 0 })).toEqual(texts);
+  });
+
+  it('shows fewer labels when the font is larger', () => {
+    const texts = ['0', '500', '1,000', '1,500', '2,000'];
+
+    expect(shownOf({ texts, step: 45, zeroIndex: 0 })).toEqual(texts);
+    expect(shownOf({ texts, step: 45, zeroIndex: 0, scale: 2 })).toEqual(['0', '1,000', '2,000']);
   });
 });

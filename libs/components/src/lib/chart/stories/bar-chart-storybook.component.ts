@@ -150,6 +150,7 @@ const DATASETS: Record<BarChartStoryDataset, StoryDataset> = {
           [colorToken]="colorToken() || null"
           [maxBarWidth]="maxBarWidth()"
           [categoryLabelSpacing]="categoryLabelSpacing()"
+          [valueFormatter]="valueFormatter()"
         >
           @if (chartTitle()) {
             <h3 etBarChartTitle>{{ chartTitle() }}</h3>
@@ -177,6 +178,7 @@ export class BarChartStorybookComponent {
   public categoryLabelSpacing = input<BarChartCategoryLabelSpacing>('auto');
   public chartTitle = input('');
   public chartNote = input('');
+  public currency = input('');
 
   protected story = computed(() => DATASETS[this.dataset()]);
   protected series = computed(() => {
@@ -186,6 +188,15 @@ export class BarChartStorybookComponent {
     if (!override || !series.length) return series;
 
     return series.map((entry, index) => (index === series.length - 1 ? { ...entry, colorToken: override } : entry));
+  });
+  protected valueFormatter = computed(() => {
+    const currency = this.currency();
+
+    if (!currency) return null;
+
+    const format = new Intl.NumberFormat('en', { style: 'currency', currency });
+
+    return (value: number) => format.format(value);
   });
   protected boxWidth = computed(() => `min(${this.width()}px, 100%)`);
 }

@@ -29,6 +29,7 @@ export default {
     categoryLabelSpacing: 'auto',
     chartTitle: '',
     chartNote: '',
+    currency: '',
   },
   argTypes: {
     dataset: {
@@ -56,6 +57,7 @@ export default {
     categoryLabelSpacing: { control: 'text' },
     chartTitle: { control: 'text' },
     chartNote: { control: 'text' },
+    currency: { control: 'text' },
   },
 } as Meta<BarChartStorybookComponent>;
 

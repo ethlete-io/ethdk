@@ -1,5 +1,5 @@
 import { computed, Directive, effect, input, numberAttribute, signal } from '@angular/core';
-import { injectSurfaceColorPalette, injectLocale, RegisteredColorThemeName } from '@ethlete/core';
+import { injectHostElement, injectSurfaceColorPalette, injectLocale, RegisteredColorThemeName } from '@ethlete/core';
 import {
   ChartAxisLabel,
   ChartLegendItem,
@@ -17,6 +17,7 @@ import {
   createCategoryLabelStride,
   createValueLabelFilter,
   estimateCategoryLabelSpacing,
+  readLabelScale,
 } from './internals/chart-label-thinning';
 import {
   describeSeriesDataMismatch,
@@ -142,6 +143,7 @@ const finiteOrNull = (value: number | null | undefined) =>
   providers: [{ provide: CHART_PLOT_HOST, useExisting: BarChartDirective }],
 })
 export class BarChartDirective implements ChartPlotHost {
+  private element = injectHostElement();
   private palette = injectSurfaceColorPalette();
   private locale = injectLocale();
   private labels = injectChartLabels();
@@ -198,6 +200,10 @@ export class BarChartDirective implements ChartPlotHost {
   public plot = signal<ChartPlotDirective | null>(null);
 
   public plotWidth = computed(() => this.plot()?.width() ?? 0);
+
+  private labelScale = computed(() =>
+    this.plotWidth() ? readLabelScale(this.element, '--et-bar-chart-font-size') : 1,
+  );
 
   public isHorizontal = computed(() => this.orientation() === 'horizontal');
 
@@ -300,7 +306,7 @@ export class BarChartDirective implements ChartPlotHost {
       spacing === 'auto'
         ? estimateCategoryLabelSpacing(
             this.categories().map((category) => category.label),
-            this.isHorizontal() ? 'vertical' : 'horizontal',
+            { direction: this.isHorizontal() ? 'vertical' : 'horizontal', scale: this.labelScale() },
           )
         : spacing;
 
@@ -338,6 +344,7 @@ export class BarChartDirective implements ChartPlotHost {
       texts: ticks.map((tick) => tick.text),
       step: this.plotWidth() / Math.max(1, ticks.length - 1),
       zeroIndex: Math.round(-domain[0] / step),
+      scale: this.labelScale(),
     });
 
     return labels.filter((_, index) => isShown(index));

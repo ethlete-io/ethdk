@@ -86,6 +86,10 @@
         '. value-axis';
       padding-block-start: 0;
       padding-inline-end: 1.5em;
+
+      .et-bar-chart-category-axis {
+        min-inline-size: calc(1.5em - var(--et-bar-chart-axis-gap));
+      }
     }
   }
 

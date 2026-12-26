@@ -16,7 +16,7 @@
       justify-items: left;
 
       .et-chart-axis-label {
-        translate: calc(var(--_et-chart-axis-position) - 50%) 0;
+        translate: clamp(-1.5em, calc(var(--_et-chart-axis-position) - 50%), calc(100cqi + 1.5em - 100%)) 0;
       }
 
       .et-chart-axis-label:where([data-extent]) {

@@ -1,7 +1,13 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, openStory, tabSequence } from '../support';
+import { boxOf, openStory, settle, tabSequence } from '../support';
 
 const HORIZONTAL_STORY_ID = 'components-data-display-bar-chart--horizontal';
+const LARGE_VALUES_STORY_ID = 'components-data-display-bar-chart--horizontal-large-values';
+const LARGE_VALUES_ARGS: Record<string, string | number>[] = [
+  { width: 280 },
+  { width: 280, currency: 'USD' },
+  { width: 280, currency: 'USD', dataset: 'budget' },
+];
 const SANKEY_STORY_ID = 'components-data-display-sankey-chart--default';
 
 const CATEGORIES = ['Falcons', 'Harbour City', 'Rovers', 'United Athletic Club', 'Wanderers'];
@@ -10,6 +16,7 @@ const VALUES = [54, 47, 41, 36, 29];
 const barMark = (root: Locator, name: string) =>
   root.getByRole('img', { name, exact: true }).locator('.et-bar-chart-bar-mark');
 const categoryLabels = (root: Locator) => root.locator('.et-bar-chart-category-axis .et-chart-axis-label');
+const valueLabels = (root: Locator) => root.locator('.et-bar-chart-value-axis .et-chart-axis-label');
 const sankeyNode = (root: Locator, name: string) =>
   root.getByRole('img', { name, exact: true }).locator('.et-sankey-chart-node-mark');
 const sankeyLabel = (root: Locator, name: string) =>
@@ -26,6 +33,25 @@ const setDirection = (page: Page, direction: string) =>
   page.evaluate((dir) => {
     document.documentElement.dir = dir;
   }, direction);
+
+async function expectValueLabelsInsideAndApart(root: Locator) {
+  const chart = await boxOf(root.locator('et-bar-chart'));
+  const labels = await valueLabels(root).evaluateAll((els) =>
+    els.map((el) => {
+      const { left, right } = el.getBoundingClientRect();
+
+      return { left, right, isCut: el.scrollWidth > el.clientWidth };
+    }),
+  );
+
+  expect(labels.length).toBeGreaterThan(1);
+  labels.forEach((label, index) => {
+    expect(label.isCut).toBe(false);
+    expect(label.left).toBeGreaterThanOrEqual(chart.x - 0.5);
+    expect(label.right).toBeLessThanOrEqual(chart.x + chart.width + 0.5);
+    expect(label.left).toBeGreaterThan(labels[index - 1]?.right ?? -Infinity);
+  });
+}
 
 test.describe('bar chart / horizontal layout', () => {
   test('the categories run top to bottom, each label left of the plot and level with its bar', async ({ page }) => {
@@ -79,6 +105,28 @@ test.describe('bar chart / horizontal layout', () => {
 
       expect(box.x).toBeGreaterThan((previous?.x ?? 0) + (previous?.width ?? 0));
     });
+  });
+
+  for (const direction of ['ltr', 'rtl']) {
+    for (const args of LARGE_VALUES_ARGS) {
+      test(`${direction}, ${JSON.stringify(args)}: value labels stay inside the chart, uncut and apart`, async ({
+        page,
+      }) => {
+        const root = await openStory(page, LARGE_VALUES_STORY_ID, { args });
+        await setDirection(page, direction);
+
+        await expectValueLabelsInsideAndApart(root);
+      });
+    }
+  }
+
+  test('at twice the font size the value labels stay inside the chart, uncut and apart', async ({ page }) => {
+    const root = await openStory(page, LARGE_VALUES_STORY_ID, { args: { dataset: 'sign-ups', width: 400 } });
+
+    await page.evaluate(() => document.documentElement.style.setProperty('--et-bar-chart-font-size', '24px'));
+    await expect(valueLabels(root).first()).toHaveCSS('font-size', '24px');
+    await settle(page, 200);
+    await expectValueLabelsInsideAndApart(root);
   });
 
   test('in a narrow chart the label column stops at 40% and cuts a long name off', async ({ page }) => {
