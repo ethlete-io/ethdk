@@ -1,4 +1,5 @@
 import {
+  createCssSelectorFromNode,
   Conditional,
   Interpolation,
   LiteralPrimitive,
@@ -12,7 +13,7 @@ import {
   TmplAstTemplate,
   TmplAstText,
 } from '@angular/compiler';
-import { isSdkHost, sdkHoldsContent, sdkHostOf, sdkRowsOf } from './sdk-hosts.mjs';
+import { isSdkHost, sdkHoldsContent, sdkHostOf, sdkMatcher, sdkRowsOf } from './sdk-hosts.mjs';
 import { drawingsOf } from './split-drawings.mjs';
 import { namesOf } from './split-mixed.mjs';
 import { elementsOf } from './tailwind-css.mjs';
@@ -30,6 +31,14 @@ export const classesOf = (value) => (value ?? '').split(/\s+/u).filter(Boolean);
 export const isStatic = (value) => typeof value === 'string';
 
 const isInForeign = (node) => Boolean(node && (node.isForeign || isInForeign(node.parent)));
+
+/** All SDK components and directives on a node: Angular creates them from the template alone, so a binding never adds or removes one. */
+const sdkClassNamesOn = (node) => {
+  const names = new Set();
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, { name }) => names.add(name));
+
+  return [...names].sort().join(' ');
+};
 
 export const treeOf = (html) => {
   const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
@@ -121,6 +130,7 @@ export const treeOf = (html) => {
         isForeign: !isTemplate && node.name.startsWith(':'),
         isHost: isSdkHost(node),
         holdsContent: sdkHoldsContent(node),
+        sdkClasses: sdkClassNamesOn(node),
         defaults: sdkHostOf(node)?.defaults,
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
         isVoid: !node.endSourceSpan || VOID_TAGS.has(tag),
@@ -223,7 +233,11 @@ const pathOf = (node) => {
 };
 export const keyOf = (node) => (node.own[0] ? `${node.tag}.${node.own[0]}` : pathOf(node));
 export const kindOfNode = (node) =>
-  node.component ? `component ${node.component.id}` : node.kind === 'element' ? keyOf(node) : node.kind;
+  node.component
+    ? `component ${node.component.id}`
+    : node.kind === 'element'
+      ? `${keyOf(node)} ${node.sdkClasses}`
+      : node.kind;
 
 const isWholeDrawing = (node) => Boolean(node.isDrawing || node.drawings);
 
@@ -241,7 +255,7 @@ const scoreOf = (a, b) => {
   if (a.kind !== b.kind || a.of !== b.of) return 0;
   if (a.kind !== 'element') return a.kind === 'block' && a.shape !== b.shape ? 0 : 2;
   if (a.component || b.component) return a.component?.id === b.component?.id ? 4 : 0;
-  if (a.tag !== b.tag) return 0;
+  if (a.tag !== b.tag || a.sdkClasses !== b.sdkClasses) return 0;
   const shared = a.classes.filter((name) => b.classes.includes(name)).length;
   const all = new Set([...a.classes, ...b.classes]).size;
 

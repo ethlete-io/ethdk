@@ -1598,3 +1598,36 @@ test('one drawing with values of the page keeps them as inputs, its label too', 
   assert.doesNotMatch(split.components[0].html, /@switch/u);
   assert.match(split.elements[0].html, /="first\(\)".*="second\(\)"/u);
 });
+
+const SDK_LOOKS = [
+  {
+    name: 'a shop, a colour in one place',
+    page: `<ul>${['Oak', 'Ash', 'Elm']
+      .map(
+        (title, index) =>
+          `<li class="offer"><h3>${title}</h3><p>Solid wood</p><div class="${index === 1 ? 'price sale' : 'price'}"${index === 1 ? ' etProvideColor="accent"' : ''}><b>${index + 4} €</b><i>net</i></div></li>`,
+      )
+      .join('')}</ul>`,
+    given: 'etProvideColor="accent"',
+  },
+  {
+    name: 'a tool, surfaces and colours in rows',
+    page: ['North', 'South']
+      .map(
+        (title, index) =>
+          `<article class="shift"><h3>${title}</h3><div class="lanes"><div class="lane"><b>early</b><i>6</i></div><div class="lane" ${index ? 'etProvideSurface="raised"' : 'etProvideColor="danger"'}><b>late</b><i>14</i></div><div class="lane"><b>night</b><i>22</i></div></div></article>`,
+      )
+      .join(''),
+    given: 'etProvideColor="danger"',
+  },
+];
+
+for (const { name, page, given } of SDK_LOOKS)
+  test(`an SDK directive that only some places have stays a directive: ${name}`, () => {
+    const split = splitComponentsOf({ html: pageOf(`${page}<p>End</p>`), css: '' });
+    assert.equal(split.components.length > 0, true);
+    const all = [...split.components, ...split.elements].map(({ html }) => html).join('\n');
+    assert.doesNotMatch(all, /attr\.et/u);
+    const [directive, value] = given.split('=');
+    assert.ok(all.includes(given) || (all.includes(`[${directive}]=`) && all.includes(value)), all);
+  });
