@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, computed, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
@@ -11,7 +11,6 @@ import {
   SelectComponent,
   SelectDirective,
   SelectOptionComponent,
-  SelectOptionGroupComponent,
   SelectOptionsDirective,
   selectOptionsFromQuery,
   selectOptionsFromV2Query,
@@ -52,50 +51,25 @@ class AssigneePickerComponent {
   });
 }
 
-type Issue = { key: string; summary: string };
+type TeamMember = { id: string; name: string };
 
 @Component({
-  selector: 'et-scenario-issue-picker',
-  imports: [SelectComponent, SelectOptionComponent, SelectOptionGroupComponent, SelectSearchDirective],
+  selector: 'et-scenario-team-member-picker',
+  imports: [SelectComponent, SelectOptionComponent, SelectSearchDirective],
   template: `
-    <et-select
-      [(value)]="issue"
-      [loading]="loading()"
-      [filterMode]="externalFilter"
-      (queryChange)="query.set($event)"
-      allowCustomValues
-      aria-label="Issue"
-    >
+    <et-select [(value)]="memberId" [loading]="loading()" [filterMode]="externalFilter" aria-label="Team member">
       <input etSelectSearch />
-      @if (recent().length) {
-        <et-select-option-group label="Used before">
-          @for (issue of recent(); track issue.key) {
-            <et-select-option [value]="issue.key" [label]="issue.key + ' ' + issue.summary">
-              {{ issue.key }}
-            </et-select-option>
-          }
-        </et-select-option-group>
-      }
-      @for (issue of listed(); track issue.key) {
-        <et-select-option [value]="issue.key" [label]="issue.key + ' ' + issue.summary">{{
-          issue.key
-        }}</et-select-option>
+      @for (member of members(); track member.id) {
+        <et-select-option [value]="member.id">{{ member.name }}</et-select-option>
       }
     </et-select>
   `,
 })
-class IssuePickerComponent {
+class TeamMemberPickerComponent {
   externalFilter = SELECT_FILTER_MODES.EXTERNAL;
-  issue = signal<string | null>(null);
-  loading = signal(true);
-  query = signal('');
-  listed = signal<Issue[]>([{ key: 'APP-9', summary: 'Release notes' }]);
-  recent = computed(() =>
-    [
-      { key: 'APP-1', summary: 'Login page' },
-      { key: 'APP-2', summary: 'Search field' },
-    ].filter((issue) => `${issue.key} ${issue.summary}`.toLowerCase().includes(this.query().toLowerCase())),
-  );
+  memberId = signal<string | null>(null);
+  loading = signal(false);
+  members = signal<TeamMember[]>([{ id: 'old-team-alex', name: 'Alex' }]);
 }
 
 type LegacyArgs = { queryParams: { q: string } };
@@ -413,45 +387,34 @@ describe('forms select query scenarios', () => {
       s.frame(4);
     });
 
-    it('picks a locally filtered row that matches the text while a hand-wired list still loads', () => {
+    it('does not pick a matching row of the previous team while a hand-wired list loads the new one', () => {
       const s = scenario();
-      const fixture = TestBed.createComponent(IssuePickerComponent);
+      const fixture = TestBed.createComponent(TeamMemberPickerComponent);
       const app = fixture.componentInstance;
 
       s.tick();
 
       const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
 
-      type(s, input, 'search');
+      app.loading.set(true);
+      s.tick();
+      type(s, input, 'alex');
       s.frame(4);
-      expect(optionLabels().slice(0, 2)).toEqual(['APP-2', 'APP-9']);
+      expect(optionLabels()).toEqual(['Alex']);
 
       s.keydown('Enter', input);
       s.tick();
-      expect(app.issue()).toBe('APP-2');
+      expect(app.memberId()).toBeNull();
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(input.value).toBe('alex');
 
-      fixture.destroy();
-      s.tick(1000);
-      s.frame(4);
-    });
-
-    it('does not pick a row that misses the text while a hand-wired list still loads', () => {
-      const s = scenario();
-      const fixture = TestBed.createComponent(IssuePickerComponent);
-      const app = fixture.componentInstance;
-
+      app.members.set([{ id: 'new-team-alex', name: 'Alex' }]);
+      app.loading.set(false);
       s.tick();
-
-      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
-
-      type(s, input, 'billing');
-      s.frame(4);
-      expect(optionLabels()[0]).toBe('APP-9');
-
+      s.frame(2);
       s.keydown('Enter', input);
       s.tick();
-      expect(app.issue()).toBeNull();
-      expect(input.value).toBe('billing');
+      expect(app.memberId()).toBe('new-team-alex');
 
       fixture.destroy();
       s.tick(1000);
