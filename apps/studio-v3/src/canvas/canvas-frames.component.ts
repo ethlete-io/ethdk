@@ -26,6 +26,7 @@ import {
   controlHeld$,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
+import { injectCanvasZoom } from './canvas-zoom';
 import { AloneInputs, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
@@ -178,6 +179,7 @@ const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: Can
         frames: sharedFramesOf(next.key, next.frames),
         ...(product && { product }),
         ...(next.soughtPlaces && { soughtPlaces: next.soughtPlaces }),
+        ...(next.scale !== undefined && { scale: next.scale }),
       },
     }),
   };
@@ -266,6 +268,7 @@ const FRAME_BORDER_TOP = 1;
                 [linkedPageId]="component.pageId ?? null"
                 [templateError]="component.error ?? null"
                 [frameId]="frame.id"
+                [isNext]="isNext"
                 [direction]="frame.direction"
                 [palette]="frame.palette"
                 [typography]="frame.typography"
@@ -383,6 +386,7 @@ const FRAME_BORDER_TOP = 1;
 })
 export class CanvasFramesComponent {
   private appRef = inject(ApplicationRef);
+  private zoom = injectCanvasZoom();
   private destroyRef = inject(DestroyRef);
   private renderer = injectRenderer();
   private overlayManager = injectOverlayManager();
@@ -815,6 +819,7 @@ export class CanvasFramesComponent {
     this.frameTops.set(frameTops);
     this.frameLefts.set(frameLefts);
     this.scale = scale || 1;
+    this.zoom.shown.set(this.scale);
     this.offsetY = ty;
     this.scrollOffsets = scrolls;
     this.inspects$.next();
@@ -827,6 +832,7 @@ export class CanvasFramesComponent {
     if (isOther && key !== undefined) this.answerAfterPaint();
     this.content.update((previous) => sharedContentOf(previous, content));
     if (content.view) this.placeLayer(content.view);
+    this.zoom.next.set(content.next?.scale ?? this.scale);
     this.appRef.tick();
     if (isOther) this.outlineChanges$.next();
     this.endFramesOnWholePixels();
@@ -1063,9 +1069,20 @@ export class CanvasFramesComponent {
       ...shown,
       key: content.key ?? '',
       ...(content.next && {
-        next: { key: content.next.key, measure: { ...next, finished: this.finishedFrames() } },
+        next: {
+          key: content.next.key,
+          measure: {
+            ...next,
+            finished: this.finishedFrames(),
+            ...(this.isNextNoted() && { noteScale: this.zoom.next() }),
+          },
+        },
       }),
     };
+  }
+
+  private isNextNoted() {
+    return this.pageSites().some(({ site }) => site.isNext() && site.showsNote());
   }
 
   private wholeMeasureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {

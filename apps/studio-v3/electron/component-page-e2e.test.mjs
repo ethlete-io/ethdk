@@ -7,7 +7,7 @@ import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const BOTH = ['desktop', 'phone'];
-const NOTE = 'Keine Seite zeigt diese Komponente auf diesem Gerät gerade.';
+const NOTE = 'Keine Seite zeigt diese Komponente gerade.';
 
 const component = (id, { name, tag, html, css, source }) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name, tag }),

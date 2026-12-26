@@ -45,6 +45,8 @@ export type CanvasMeasure = {
   errors?: Record<string, FrameError>;
   /** Per frame that shows one use of an SDK component, what it found; left out when there is none. */
   drawn?: Record<string, SdkDrawn>;
+  /** The zoom the notes in the frames are sized for, which their heights depend on; left out when no frame shows one. */
+  noteScale?: number;
 };
 
 export type FrameError = { file: string; text: string };
@@ -131,6 +133,8 @@ export type CanvasContent = CanvasProduct & {
     frames: readonly CanvasFrame[];
     product?: CanvasProduct;
     soughtPlaces?: SoughtPlaces;
+    /** The zoom the view will stand at: a note in a frame is sized for it before it is shown. */
+    scale?: number;
   };
   frames: readonly CanvasFrame[];
   selectedId: string | null;
@@ -387,6 +391,9 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   const drawn = measure['drawn'] === undefined ? null : recordOf(measure['drawn'], drawnOf);
   if (measure['drawn'] !== undefined && !drawn) return null;
 
+  const noteScale = measure['noteScale'] === undefined ? undefined : finiteOf(measure['noteScale']);
+  if (noteScale === null) return null;
+
   const key = measure['key'] === undefined ? undefined : stringOf(measure['key']);
   const finished = measure['finished'] === undefined ? undefined : listOf(measure['finished'], stringOf);
   const nextPlain = plainOf(measure['next']);
@@ -402,6 +409,7 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
     sections,
     ...(errors && { errors }),
     ...(drawn && { drawn }),
+    ...(noteScale !== undefined && { noteScale }),
     ...(key !== undefined && { key }),
     ...(finished && { finished }),
     ...(next && { next: next as NonNullable<CanvasMeasure['next']> }),
@@ -802,6 +810,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     frames: contentListOf(nextPlain['frames'], frameOf),
     ...(nextProduct && { product: nextProduct }),
     ...(nextSought && { soughtPlaces: nextSought }),
+    ...(nextPlain['scale'] !== undefined && { scale: finiteOf(nextPlain['scale']) }),
   };
   if (key === null || view === undefined || (next && hasNull(next)) || (nextProduct && hasNull(nextProduct)))
     return null;

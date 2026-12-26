@@ -239,6 +239,35 @@ const openDrawing = async ({ page, canvas, pick, shot }, { id, row, device, text
   return shown;
 };
 
+const expectReadableNote = async ({ page, canvas, shot }, name) => {
+  const sizeOnScreen = () =>
+    canvas()
+      .locator('[data-frame-box] p:is([data-alone-missing], :has(+ [data-design-error]))')
+      .evaluateAll(([note]) => {
+        const box = note.closest('[data-frame-box]');
+
+        return parseFloat(getComputedStyle(note).fontSize) * (box.getBoundingClientRect().width / box.offsetWidth);
+      });
+  const isAsLargeAsNames = async (at) => {
+    let size;
+    await waitFor(async () => Math.abs((size = await sizeOnScreen()) - 14) < 0.2, `the note ${at}`).catch(() =>
+      assert.fail(`the note is ${size} px large ${at}`),
+    );
+  };
+  const zoom = async (button, times) => {
+    for (let time = 0; time < times; time++) await page.getByRole('button', { name: button, exact: true }).click();
+  };
+  await isAsLargeAsNames('fitted');
+  await zoom('Verkleinern', 3);
+  await isAsLargeAsNames('zoomed out');
+  await shot(`${name}-small`);
+  await zoom('Vergrößern', 6);
+  await isAsLargeAsNames('zoomed in');
+  await shot(`${name}-large`);
+  await zoom('Verkleinern', 3);
+  assert.equal(await page.locator('[data-chip]').count(), 0, 'no device stands over the note');
+};
+
 const openRepaired = async ({ canvas, shot }, { id, device, text }) => {
   await until(
     () => shownIn(canvas, id),
@@ -293,6 +322,7 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
         'the note that no page shows it',
       );
       assert.ok(frames.every(({ text }) => !text));
+      await expectReadableNote(app, `measure-${nowhere.toLowerCase()}`);
       await shot(`measure-${nowhere.toLowerCase()}`);
     },
   );
@@ -309,6 +339,7 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
         (found) => found.length === 1 && !!found[0].error && !found[0].missing,
         'the one frame with the error of the page',
       );
+      await expectReadableNote(app, `measure-fails-${parts[0].id}`);
       await shot(`measure-fails-${parts[0].id}`);
       await writeFile(join(product, 'pages/start/page.component.ts'), files['pages/start/page.component.ts']);
       await openRepaired(app, parts[0]);

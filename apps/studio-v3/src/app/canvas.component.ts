@@ -790,6 +790,7 @@ export class CanvasComponent {
     this.isPreparing() && !this.isAwaited() ? this.contentFramesOf(this.layoutAt()(1).frames) : null,
   );
   private sentKey: string | null = null;
+  private sentNextScale: number | null = null;
   /** What the swap brought into view, until the shell has taken it over. */
   private swapped: { reveal: NextReveal | null } | null = null;
   private live = computed(() => ({
@@ -1387,6 +1388,7 @@ export class CanvasComponent {
       const live = swap?.live ?? this.shown();
       const key = swap?.key ?? this.shownKey() ?? '';
       const next = this.viewKey() === key ? null : this.nextFrames();
+      const nextScale = next && untracked(() => this.nextScaleOf(this.live()));
       this.sentKey = key;
       const { designImageUrls, dataSets, sdkBase } = next ? this.live() : live;
       const isOtherProduct =
@@ -1416,6 +1418,7 @@ export class CanvasComponent {
         this.hungFrames(),
         next,
         soughtPlaces,
+        nextScale,
         designImageUrls,
         dataSets,
         sdkBase,
@@ -1424,6 +1427,7 @@ export class CanvasComponent {
       ];
       if (parts.every((part, index) => part === this.sentContent[index])) return;
       this.sentContent = parts;
+      this.sentNextScale = nextScale;
       bridge.setContent(
         {
           key,
@@ -1434,6 +1438,7 @@ export class CanvasComponent {
               frames: next,
               ...(product && { product }),
               ...(soughtPlaces && { soughtPlaces }),
+              ...(nextScale !== null && { scale: nextScale }),
             },
           }),
           frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
@@ -1855,9 +1860,16 @@ export class CanvasComponent {
     const next = this.nextMeasure();
     const frames = this.nextFrames() ?? [];
     if (!frames.length) return true;
-    const finished = new Set(next?.key === key ? next.measure.finished : []);
+    const measure = next?.key === key ? next.measure : null;
+    if (measure?.noteScale !== undefined && measure.noteScale !== this.sentNextScale) return false;
+    const finished = new Set(measure?.finished);
 
     return frames.every((frame) => frame.drawing || finished.has(finishedKeyOf(frame)));
+  }
+
+  /** Never read from the heights: those of the notes follow this zoom, and the two would chase each other. */
+  private nextScaleOf({ layoutAt, savedView, viewTarget }: LiveView) {
+    return (viewTarget && savedView?.scale) || this.widthScale(layoutAt);
   }
 
   private nextViewOf(live: LiveView): { view: CanvasView; reveal: NextReveal | null } {

@@ -43,7 +43,7 @@ import {
   throwError,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
-import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
+import { FrameDevice, labelUnitOf, observeBorderBoxes } from '../app/canvas-layout';
 import { DESIGN_DEVICES } from '../app/design-devices';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/direction-theme';
@@ -90,6 +90,7 @@ import { StandingSections } from '../app/standing-sections';
 import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
+import { injectCanvasZoom } from './canvas-zoom';
 import { drawingPlaceIn } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
@@ -177,7 +178,10 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
   selector: 'et-design-component-site',
   template: `
     @if (error(); as error) {
-      <p class="m-0 p-4 text-sm text-red-400">
+      <p
+        [style.--studio-label-unit]="labelUnit()"
+        class="m-0 p-[1em] text-[length:calc(var(--text-base)*var(--studio-label-unit))] leading-normal text-red-400"
+      >
         Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.
       </p>
       <!-- round-render reads the text of this hidden box for the agent's repair -->
@@ -210,10 +214,14 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
       ></div>
     </div>
     @if (aloneMissing()) {
-      <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
+      <p
+        [style.--studio-label-unit]="labelUnit()"
+        [attr.data-alone-missing]="frameId()"
+        class="m-0 p-[1em] text-[length:calc(var(--text-base)*var(--studio-label-unit))] leading-normal text-et-surface-text-muted"
+      >
         {{
           aloneUse()
-            ? 'Keine Seite zeigt diese Komponente auf diesem Gerät gerade.'
+            ? 'Keine Seite zeigt diese Komponente gerade.'
             : 'Die Seite zeigt diese Komponente auf diesem Gerät gerade nicht.'
         }}
       </p>
@@ -273,10 +281,13 @@ export class DesignComponentSiteComponent {
   private renderer = injectRenderer();
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private groundChanges = injectGroundChanges();
+  private zoom = injectCanvasZoom();
   public file = input.required<string>();
   public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
   public frameId = input.required<string>();
+  /** Whether the frame is drawn unseen for the next view. */
+  public isNext = input(false);
   /** Stays the same when a frame drawn unseen becomes a shown one and takes another `frameId`. */
   public frameKey = input.required<string>();
   public direction = input.required<Direction>();
@@ -376,6 +387,9 @@ export class DesignComponentSiteComponent {
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
+  public showsNote = computed(() => this.error() !== null || this.aloneMissing());
+  /** What a note is multiplied by to stand as large as the names of the frames. */
+  protected labelUnit = computed(() => labelUnitOf(this.isNext() ? this.zoom.next() : this.zoom.shown()));
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);

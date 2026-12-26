@@ -610,6 +610,18 @@ test('the next view brings its own product, checked like that of the shown view'
   assert.equal(shellMessageOf(messageWith(null)), null);
 });
 
+test('the next view brings the zoom it will stand at', () => {
+  const nextOf = (scale) =>
+    shellMessageOf({
+      kind: 'content',
+      revision: 0,
+      content: { ...CONTENT, key: 'one', next: { key: 'two', frames: [FRAME], scale } },
+    })?.content.next;
+  assert.equal(nextOf(0.5).scale, 0.5);
+  assert.equal('scale' in nextOf(undefined), false);
+  assert.equal(nextOf('0.5'), undefined);
+});
+
 test('the canvas dispatches no malformed command and answers no unknown query kind', async (t) => {
   const { hellos, calls, connect } = canvasOf(t);
   const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));

@@ -306,8 +306,16 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
       rounds: input.canvasState().rounds,
       expanded: input.expanded(),
     };
+    if (!placeless) return (zoom: number) => pageLayoutOf({ ...options, zoom });
 
-    return (zoom: number) => pageLayoutOf({ ...options, zoom });
+    return (zoom: number) => {
+      const layout = pageLayoutOf({ ...options, zoom });
+      const frames = layout.frames.map((frame) =>
+        frame.id === placeless.id ? { ...frame, label: '', selectLabel: alone.name } : frame,
+      );
+
+      return { ...layout, frames };
+    };
   }
   if (current && page) {
     const heights = input.heights();
