@@ -46,6 +46,9 @@ import {
   NO_HAND_MOVE,
   PlacedRow,
   placedRowOn,
+  showsOneOf,
+  StepView,
+  stepViewsOn,
 } from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { FrameOutline } from './page-outline';
@@ -682,7 +685,13 @@ export class CanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
-  public newRound = input<{ count: number; row: string | null; device: FrameDevice } | null>(null);
+  public newRound = input<{
+    count: number;
+    key: string;
+    isStep: boolean;
+    row: string | null;
+    device: FrameDevice;
+  } | null>(null);
   public reveal = input<RevealRequest | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
@@ -1068,6 +1077,9 @@ export class CanvasComponent {
   });
 
   private seenRounds: number | null = null;
+  private seenRoundsKey: string | null = null;
+  /** The views to go back through after steps of undo and redo; null once anything else moved the view. */
+  private stepViews: readonly StepView[] | null = null;
   private handMove = NO_HAND_MOVE;
 
   private start = { x: 0, y: 0 };
@@ -1129,6 +1141,8 @@ export class CanvasComponent {
         this.wantedReveal.update((wanted) => (wanted && 'row' in wanted ? null : wanted));
         this.viewMoved = false;
         this.isFitAwaited = false;
+        this.stepViews = null;
+        this.seenRoundsKey = this.held.newRound()?.key ?? null;
         const target = this.held.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
         const run = ++this.fitRun;
@@ -1154,7 +1168,7 @@ export class CanvasComponent {
       const awaitsWidth = this.awaitsWidth();
       const geometry = `${layoutGeometryKey(layoutAt(1))}|${awaitsWidth}`;
       untracked(() => {
-        this.holdInPlace(layoutAt);
+        if (!this.takeStep(layoutAt)) this.holdInPlace(layoutAt);
         if (geometry === this.fitGeometry) return;
         this.fitGeometry = geometry;
         const element = this.viewport().nativeElement;
@@ -1171,7 +1185,9 @@ export class CanvasComponent {
         const wanted = this.wantedReveal();
         const row = this.isFitAwaited && wanted && 'row' in wanted ? wanted.row : this.held.focusRow();
         this.isFitAwaited = awaitsWidth && (this.isFitAwaited || !this.viewMoved);
-        if (layoutChangeNeedsFit(layout, { moved, heights, ...view })) this.fit('width', row);
+        if (!layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
+        if (this.stepViews) this.panToPage();
+        else this.fit('width', row);
       });
     });
 
@@ -1191,6 +1207,7 @@ export class CanvasComponent {
       const next = this.held.newRound();
       if (!next) return;
       untracked(() => {
+        this.takeStep(this.held.layoutAt());
         const row = newRoundPanOf({
           previous: this.seenRounds,
           count: next.count,
@@ -1198,7 +1215,9 @@ export class CanvasComponent {
           isMovedByHand: this.handMove.isMoved,
         });
         if (this.seenRounds !== null && next.count > this.seenRounds) this.handMove = handMoveOnLanding(this.handMove);
+        if (next.key !== this.seenRoundsKey) this.stepViews = null;
         this.seenRounds = next.count;
+        this.seenRoundsKey = next.key;
         if (row && !this.heldId()) {
           requestAnimationFrame(() => requestAnimationFrame(() => this.revealRound({ row, device: next.device })));
         }
@@ -1352,6 +1371,7 @@ export class CanvasComponent {
 
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.held.focusRow()) {
     if (mode === 'all') this.viewMovedByHand();
+    this.stepViews = null;
     const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });
     this.scale.set(scale);
     this.tx.set(tx);
@@ -2025,6 +2045,55 @@ export class CanvasComponent {
     if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
   }
 
+  /** Shows the open rounds undo or redo led to at the zoom of the view; false when the rounds are still the seen ones or the agent changed them. */
+  private takeStep(layoutAt: LiveView['layoutAt']) {
+    const next = this.held.newRound();
+    if (!next?.isStep || this.seenRoundsKey === null || next.key === this.seenRoundsKey) return false;
+
+    const left = { key: this.seenRoundsKey, scale: this.scale(), tx: this.tx(), ty: this.ty() };
+    const { views, back } = stepViewsOn(this.stepViews ?? [], { key: next.key, left });
+    const known = this.shownLayoutAt?.(left.scale).rows ?? [];
+    this.seenRounds = next.count;
+    this.seenRoundsKey = next.key;
+    this.shownLayoutAt = layoutAt;
+    this.settledReveal = this.wantedReveal();
+    this.placeAwaited = null;
+    this.placedRow = null;
+    this.isFitAwaited = false;
+    this.viewMoved = true;
+    if (back) {
+      this.scale.set(back.scale);
+      this.tx.set(back.tx);
+      this.ty.set(back.ty);
+    } else if (next.row && known.every(({ id }) => id !== next.row)) this.panToStepRound(next.row, next.device);
+    this.stepViews = views;
+
+    return true;
+  }
+
+  private panToStepRound(rowId: string, device: FrameDevice) {
+    const layout = this.layout();
+    const { clientWidth: width, clientHeight } = this.viewport().nativeElement;
+    const from = layout.rows.find(({ id }) => id === rowId)?.y;
+    if (from === undefined) return;
+
+    const to = Math.min(...layout.rows.filter(({ y }) => y > from).map(({ y }) => y));
+    const frames = layout.frames.filter(({ y }) => y >= from && y < to);
+    const height = clientHeight - this.bottomToolsHeight();
+    if (!frames.length || showsOneOf(frames, { scale: this.scale(), tx: this.tx(), ty: this.ty(), width, height }))
+      return;
+
+    this.panToBoxes([roundBoxOf(layout, { frames, view: this.viewOnScreen(), device })], {});
+    this.placeRow(rowId, this.ty());
+  }
+
+  /** Brings the page back into a view that shows no frame after a step, at the same zoom. */
+  private panToPage() {
+    const views = this.stepViews;
+    this.revealFrames(this.held.newRound()?.device ?? 'desktop');
+    this.stepViews = views;
+  }
+
   private holdPlacedRow(from: CanvasLayout, to: CanvasLayout) {
     this.placedRow = placedRowOn(this.placedRow, { from, to, view: { ty: this.ty(), scale: this.scale() } });
     if (this.placedRow) this.ty.set(this.placedRow.ty);
@@ -2064,6 +2133,7 @@ export class CanvasComponent {
   }
 
   private viewMovedByHand() {
+    this.stepViews = null;
     this.isFitAwaited = false;
     this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
@@ -2196,6 +2266,7 @@ export class CanvasComponent {
     });
     if (!shift) return;
 
+    this.stepViews = null;
     this.viewMoved = true;
     this.tx.update((tx) => tx + shift.dx);
     this.ty.update((ty) => ty + shift.dy);

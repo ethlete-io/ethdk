@@ -209,12 +209,14 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'busy', busy: true });
+    const { key } = chat;
+    this.local$.next({ key, type: 'busy', busy: true });
+    this.local$.next({ key, type: 'stepping', stepping: true });
     this.call(chat, (api) =>
-      this.arranged(chat.key, {
+      this.arranged(key, {
         change: { kind: 'takeBack' },
-        request: () => api.undoChange({ key: chat.key, productId, id }),
-      }),
+        request: () => api.undoChange({ key, productId, id }),
+      }).finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
     );
   }
 

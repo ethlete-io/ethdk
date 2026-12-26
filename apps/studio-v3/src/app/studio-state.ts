@@ -582,6 +582,8 @@ export type Chat = {
   undoId: string | null;
   steps: Steps;
   stepping: boolean;
+  /** Whether undo or redo brought the last change of `sectionRounds`, not the agent. */
+  isRoundStep: boolean;
 };
 
 export type StudioEvent =

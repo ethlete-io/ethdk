@@ -9,6 +9,8 @@ import {
   middleHoldOf,
   NO_HAND_MOVE,
   placedRowOn,
+  showsOneOf,
+  stepViewsOn,
 } from '../src/app/canvas-hold.ts';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 
@@ -189,4 +191,27 @@ test('a turn nobody set going, such as an undo, ends without a move after it cou
 test('opening a chat whose work began earlier keeps what the person moved', () => {
   const moved = handMoveOnMove(workOn(NO_HAND_MOVE, { begun: 3, busy: true }));
   assert.equal(workOn(moved, { begun: 2, busy: false }, { begun: 3, busy: true }).isMoved, true);
+});
+
+test('a step that takes the last one back returns to its view, any other step keeps the view it left', () => {
+  const [page, round] = [
+    { key: '', scale: 1, tx: 0, ty: 0 },
+    { key: 'section:a:1', scale: 1, tx: 0, ty: -900 },
+  ];
+  const { views, back } = stepViewsOn([], { key: round.key, left: page });
+
+  assert.deepEqual([views, back], [[page], null]);
+  assert.deepEqual(stepViewsOn(views, { key: '', left: round }), { views: [], back: page });
+  assert.deepEqual(stepViewsOn(views, { key: 'section:b:1', left: round }), { views: [page, round], back: null });
+});
+
+test('a frame shows once it is whole or a quarter of the viewport in view', () => {
+  const view = { scale: 0.5, tx: 0, ty: 0, width: 800, height: 800 };
+  const shows = (frame) => showsOneOf([{ x: 0, w: 400, ...frame }], view);
+
+  assert.equal(shows({ y: 1400, h: 100 }), true);
+  assert.equal(shows({ y: 1300, h: 2000 }), false);
+  assert.equal(shows({ y: 1200, h: 2000 }), true);
+  assert.equal(shows({ y: 1700, h: 100 }), false);
+  assert.equal(shows({ y: 0, h: 100, x: 1700 }), false);
 });

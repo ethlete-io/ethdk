@@ -16,6 +16,7 @@ import type {
   PickedPictures,
   ProjectInfo,
   QuestionSet,
+  SectionRound,
   StudioComment,
   StudioEvent,
 } from './studio-state';
@@ -121,6 +122,12 @@ const stepWith = ({ step, productStep }: Chat, next: GuideStep | null) => {
   return isBehind ? next : laterStepOf(step, next);
 };
 
+/** Names the open rounds `rounds`: equal only for the same ones. */
+export const openRoundsKeyOf = (rounds: readonly Pick<SectionRound, 'section' | 'number' | 'component'>[]) =>
+  rounds
+    .map(({ section, number, component }) => `${component ? 'component' : 'section'}:${section}:${number}`)
+    .join('|');
+
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
     case 'text':
@@ -189,6 +196,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         missingPages: action.missingPages ?? [],
         principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
+        isRoundStep:
+          openRoundsKeyOf(action.sectionRounds ?? []) === openRoundsKeyOf(chat.sectionRounds)
+            ? chat.isRoundStep
+            : chat.stepping,
         changing: action.changing ?? [],
         base: action.base ?? null,
         images: action.images ?? [],
@@ -334,6 +345,7 @@ export const reduce = (state: State, action: Action): State => {
       undoId: null,
       steps: { undo: false, redo: false },
       stepping: false,
+      isRoundStep: false,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

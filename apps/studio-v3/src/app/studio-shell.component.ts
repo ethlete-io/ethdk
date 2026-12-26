@@ -155,7 +155,7 @@ import {
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
-import { heldCommentIdsOf } from './chat-reduce';
+import { heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
@@ -1402,6 +1402,8 @@ export class StudioShellComponent {
 
     return {
       count: chat.sectionRounds.length,
+      key: openRoundsKeyOf(chat.sectionRounds),
+      isStep: chat.isRoundStep,
       row: newest ? roundRowIdOf(newest) : null,
       device: this.outlineDevice(),
     };

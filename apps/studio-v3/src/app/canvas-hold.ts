@@ -56,6 +56,35 @@ export const placedRowOn = (
   return before === null || after === null ? null : { ...row, ty: row.ty + (before - after) * row.scale };
 };
 
+/** A view a step of undo or redo left, and the open rounds it showed. */
+export type StepView = { key: string; scale: number; tx: number; ty: number };
+
+/** The views left by steps once a step leads to the open rounds `key`: the one to return to when that takes the last step back, else the left one is kept for its way back. */
+export const stepViewsOn = (views: readonly StepView[], { key, left }: { key: string; left: StepView }) => {
+  const last = views.at(-1);
+
+  return last?.key === key ? { views: views.slice(0, -1), back: last } : { views: [...views, left], back: null };
+};
+
+const SHOWN_SHARE = 0.25;
+
+/** Whether the view shows enough of one of `frames` to see it: the whole frame, or a quarter of the viewport's height. */
+export const showsOneOf = (
+  frames: CanvasLayout['frames'],
+  { scale, tx, ty, width, height }: { scale: number; tx: number; ty: number; width: number; height: number },
+) =>
+  frames.some(({ x, y, w, h }) => {
+    const top = ty + y * scale;
+    const shown = Math.min(top + h * scale, height) - Math.max(top, 0);
+
+    return (
+      tx + (x + w) * scale > 0 &&
+      tx + x * scale < width &&
+      shown > 0 &&
+      shown >= Math.min(h * scale, height * SHOWN_SHARE)
+    );
+  });
+
 /** Whether the person moved the view by hand since they last set work going; `isOpen` from that moment, `begun`, to the landing shown, or only to the end of a turn nobody set going. */
 export type HandMove = { isOpen: boolean; isMoved: boolean; begun: number; endsWithTurn: boolean };
 
