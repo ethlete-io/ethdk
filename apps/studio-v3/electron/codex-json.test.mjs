@@ -23,12 +23,11 @@ const eventsOf = (text, prefix = 'p') => {
   return split(text).flatMap(parse);
 };
 
-test('a real first Codex turn maps to thread, text, write and one turn-end', async () => {
+test('a real first Codex turn maps to thread, write, its last text and one turn-end', async () => {
   const events = eventsOf(await read('codex-first-turn.jsonl'));
 
   assert.deepEqual(events, [
     { type: 'thread', id: THREAD },
-    { type: 'text', id: 'p:1:item_0', text: 'Ich lege die Datei mit dem Datei-Werkzeug an.' },
     { type: 'tool', id: 'p:1:item_1:0', name: 'Write', path: `${CAPTURED_ROOT}/frischling/product.json` },
     { type: 'tool-result', id: 'p:1:item_1:0', error: false },
     {
@@ -200,8 +199,8 @@ test('cli codex runs codex exec with the Studio instructions, then resumes its t
     assert.deepEqual(ids, { [resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' } })]: THREAD });
     assert.deepEqual(Object.keys(knownStates), Object.keys(ids));
     const texts = studio.events.filter((event) => event.type === 'text');
-    assert.equal(texts.length, 4);
-    assert.equal(new Set(texts.map((event) => event.id)).size, 4);
+    assert.equal(texts.length, 2);
+    assert.equal(new Set(texts.map((event) => event.id)).size, 2);
   } finally {
     await studio.close();
   }

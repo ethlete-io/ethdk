@@ -30,7 +30,15 @@ const toolsOf = (item, id) => {
   }
   if (SILENT_ITEMS.includes(item.type)) return [];
 
-  return [{ type: 'tool', id, name: item.type === 'command_execution' ? 'Bash' : String(item.type), path: null }];
+  return [
+    {
+      type: 'tool',
+      id,
+      name: item.type === 'command_execution' ? 'Bash' : String(item.type),
+      path: null,
+      ...(item.type === 'web_search' && item.query ? { about: item.query } : {}),
+    },
+  ];
 };
 
 const resultsOf = (item, id) => {
@@ -56,9 +64,11 @@ export function codexParserOf({
   const started = new Set();
   let turn = 0;
   let failure = null;
+  let reply = null;
   let lastCompletedAt = now();
 
   const idOf = (item) => `${prefix}:${turn}:${item.id}`;
+  const turnEndOf = (error) => [...(reply ? [reply] : []), { type: 'turn-end', error }];
   const errorOf = (message) => (NOT_LOGGED_IN.test(message) ? notLoggedIn : message);
 
   return (line) => {
@@ -71,6 +81,7 @@ export function codexParserOf({
     if (entry.type === 'turn.started') {
       turn++;
       failure = null;
+      reply = null;
       started.clear();
       lastCompletedAt = now();
       return [];
@@ -79,9 +90,9 @@ export function codexParserOf({
       failure = String(entry.message ?? '');
       return [];
     }
-    if (entry.type === 'turn.completed') return [{ type: 'turn-end', error: null }];
+    if (entry.type === 'turn.completed') return turnEndOf(null);
     if (entry.type === 'turn.failed') {
-      return [{ type: 'turn-end', error: errorOf(String(entry.error?.message ?? failure ?? 'Codex-Fehler')) }];
+      return turnEndOf(errorOf(String(entry.error?.message ?? failure ?? 'Codex-Fehler')));
     }
 
     const item = entry.item;
@@ -101,7 +112,9 @@ export function codexParserOf({
       return [started.has(id) ? { type: 'thinking-end' } : { type: 'thinking-end', estimatedMs: elapsed }];
     }
     if (item.type === 'agent_message') {
-      return typeof item.text === 'string' && item.text ? [{ type: 'text', id, text: item.text }] : [];
+      if (typeof item.text === 'string' && item.text) reply = { type: 'text', id, text: item.text };
+
+      return [];
     }
 
     return [...(started.has(id) ? [] : toolsOf(item, id)), ...resultsOf(item, id)];

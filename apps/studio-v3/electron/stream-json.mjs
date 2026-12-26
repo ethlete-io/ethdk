@@ -12,7 +12,10 @@ export function lineSplitterOf() {
   };
 }
 
-const FILE_PATH = /"file_path"\s*:\s*"((?:[^"\\]|\\.)*)"/;
+const inputPatternOf = (key) => new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`);
+const FILE_PATH = inputPatternOf('file_path');
+const WEB_INPUTS = { WebSearch: 'query', WebFetch: 'url' };
+const SAVED_FILE = /[^\s"\]]*[\\/]tool-results[\\/]webfetch-[^\s"\]]+/g;
 
 const parsed = (line) => {
   try {
@@ -22,11 +25,14 @@ const parsed = (line) => {
   }
 };
 
-/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. `notLoggedIn` is the error an authentication failure ends the turn with. */
+/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. A turn gives one `text`, its last one, right before `turn-end`: what the agent says between two tools is about its own work. `notLoggedIn` is the error an authentication failure ends the turn with. */
 export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } = {}) {
   const texts = new Map();
   const toolBlocks = new Map();
   const shownTools = new Set();
+  const fetched = new Map();
+  const savedFrom = new Map();
+  let reply = null;
   let messageId = null;
   let thinkingIndex = null;
   let authFailed = false;
@@ -43,10 +49,21 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     return [{ type: 'tokens', total }];
   };
 
-  const toolOf = (block, path) => {
+  const toolOf = (block, value) => {
     shownTools.add(block.id);
+    const event = { type: 'tool', id: block.id, name: block.name };
+    if (WEB_INPUTS[block.name]) {
+      if (block.name === 'WebFetch') fetched.set(block.id, value);
 
-    return [{ type: 'tool', id: block.id, name: block.name, path }];
+      return [{ ...event, path: null, about: value }];
+    }
+    const from = savedFrom.get(value);
+
+    return [{ ...event, path: value, ...(from ? { about: from } : {}) }];
+  };
+
+  const keepReply = (id, text) => {
+    if (text.trim()) reply = { type: 'text', id, text };
   };
 
   const blockStartOf = (event) => {
@@ -60,7 +77,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       return [];
     }
     if (block.type !== 'tool_use') return [];
-    if (!['Read', 'Write', 'Edit'].includes(block.name)) return toolOf(block, null);
+    if (!['Read', 'Write', 'Edit', ...Object.keys(WEB_INPUTS)].includes(block.name)) return toolOf(block, null);
     toolBlocks.set(event.index, { block, json: '' });
 
     return [];
@@ -70,7 +87,8 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     const pending = toolBlocks.get(index);
     if (!pending) return [];
     pending.json += partial;
-    const match = FILE_PATH.exec(pending.json);
+    const key = WEB_INPUTS[pending.block.name];
+    const match = (key ? inputPatternOf(key) : FILE_PATH).exec(pending.json);
     if (!match) return [];
     toolBlocks.delete(index);
 
@@ -119,7 +137,9 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       const text = (texts.get(messageId) ?? '') + event.delta.text;
       texts.set(messageId, text);
 
-      return [{ type: 'text', id: messageId, text }, ...tokensOf()];
+      keepReply(messageId, text);
+
+      return tokensOf();
     }
 
     if (entry.type === 'assistant') {
@@ -132,7 +152,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       const content = entry.message?.content ?? [];
       const events = content
         .filter((block) => block.type === 'tool_use' && !shownTools.has(block.id))
-        .map((block) => ({ type: 'tool', id: block.id, name: block.name, path: block.input?.file_path ?? null }));
+        .flatMap((block) => toolOf(block, block.input?.[WEB_INPUTS[block.name] ?? 'file_path'] ?? null));
       const blockText = content
         .filter((block) => block.type === 'text')
         .map((block) => block.text)
@@ -141,7 +161,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
         const streamed = texts.get(id);
         const text = streamed && !streamed.endsWith(blockText) ? `${streamed}\n\n${blockText}` : streamed || blockText;
         texts.set(id, text);
-        events.push({ type: 'text', id, text });
+        keepReply(id, text);
       }
 
       return events;
@@ -149,6 +169,12 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
 
     if (entry.type === 'user') {
       const content = Array.isArray(entry.message?.content) ? entry.message.content : [];
+
+      for (const block of content) {
+        const url = fetched.get(block.tool_use_id);
+        if (url)
+          for (const [path] of JSON.stringify(block.content ?? '').matchAll(SAVED_FILE)) savedFrom.set(path, url);
+      }
 
       return content
         .filter((block) => block.type === 'tool_result')
@@ -169,7 +195,10 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       thinkingEstimate = 0;
       shown = 0;
 
-      return [{ type: 'turn-end', error, durationMs, result, tokens }];
+      const said = reply ? [reply] : [];
+      reply = null;
+
+      return [...said, { type: 'turn-end', error, durationMs, result, tokens }];
     }
 
     return [];

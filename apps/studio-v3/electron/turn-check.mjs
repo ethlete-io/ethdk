@@ -129,7 +129,7 @@ export function turnCheckOf({
 }) {
   const { fix, giveUp: ended } = tracker.step(
     [
-      ...refusals.map((error) => ({ key: error, refusal: error })),
+      ...[...questionErrors, ...refusals].map((error) => ({ key: error, refusal: error })),
       ...findings.map((finding) => ({ key: finding.key, finding })),
       ...roundFindings.map((finding) => ({ key: finding.key, roundFinding: finding })),
     ],
@@ -137,7 +137,7 @@ export function turnCheckOf({
   );
   // What a direct round leaves open is told once, when Studio drops that round.
   const giveUp = ended.filter(({ roundFinding }) => !roundFinding?.direct);
-  const unreadable = [...questionErrors, ...fix.flatMap(({ refusal }) => (refusal ? [refusal] : []))];
+  const unreadable = fix.flatMap(({ refusal }) => (refusal ? [refusal] : []));
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
   const message = [
@@ -256,12 +256,9 @@ export const turnAfterOf = ({
             queueQuestions(session, set);
           }
         } catch (error) {
+          session.questions = before;
           // An open turn may still be writing the file; its own after-turn check reads it again.
-          if (session.openTurns.open) session.questions = before;
-          else {
-            questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
-            emit({ key, type: 'error', text: questionErrors[0] });
-          }
+          if (!session.openTurns.open) questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
         }
       }
     }

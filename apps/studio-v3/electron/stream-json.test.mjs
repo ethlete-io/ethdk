@@ -13,7 +13,7 @@ const eventsOf = (chunks) => {
   return chunks.flatMap((chunk) => split(chunk).flatMap(parse));
 };
 
-test('a real reply turns into tool, growing text and turn-end events', () => {
+test('a real reply turns into tool, one text and turn-end events', () => {
   const events = eventsOf([fixture]);
   const texts = events.filter((event) => event.type === 'text');
 
@@ -26,9 +26,7 @@ test('a real reply turns into tool, growing text and turn-end events', () => {
       ['Write', 'start/questions.json'],
     ],
   );
-  assert.ok(texts.length > 1);
-  assert.ok(texts.every((event) => event.id === texts[0].id));
-  assert.ok(texts.every((event, index) => index === 0 || event.text.startsWith(texts[index - 1].text)));
+  assert.equal(texts.length, 1);
   assert.equal(texts.at(-1).text, REPLY);
   assert.deepEqual(events.at(-1), {
     type: 'turn-end',
@@ -50,6 +48,25 @@ test('the final assistant message does not repeat the streamed text', () => {
   const texts = eventsOf([lines.join('\n')]).filter((event) => event.type === 'text');
 
   assert.equal(texts.at(-1).text, REPLY);
+});
+
+test('what the agent says between two tools never reaches the chat, only its last text does', () => {
+  const said = (id, text) => ({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } });
+  const wrote = { type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'start/questions.json' } };
+  const lines = [
+    ...streamedBlocksOf('m1', ['Eine Antwort fehlt, ich ergänze sie.']),
+    { type: 'assistant', message: { id: 'm1', content: [wrote] } },
+    said('m2', 'Was hast du schon?'),
+    { type: 'result', is_error: false },
+    said('m3', 'Gut.'),
+    { type: 'result', is_error: false },
+  ];
+  const texts = eventsOf(lines.map((line) => `${JSON.stringify(line)}\n`)).filter(({ type }) => type === 'text');
+
+  assert.deepEqual(
+    texts.map(({ text }) => text),
+    ['Was hast du schon?', 'Gut.'],
+  );
 });
 
 test('an authentication failure ends the turn with the login hint', () => {
@@ -84,7 +101,7 @@ test('two text blocks of one message stay apart in the streamed and the final te
   const events = eventsOf([
     streamedBlocksOf('msg_a', ['Erster Block.', 'Zweiter Block.'])
       .map((l) => JSON.stringify(l))
-      .join('\n') + '\n',
+      .join('\n') + '\n{"type":"result","is_error":false}\n',
   ]);
   const texts = events.filter((event) => event.type === 'text');
 

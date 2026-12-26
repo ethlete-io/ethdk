@@ -40,7 +40,7 @@ const optionOf = (option, index) => {
     throw new Error(`Antwort ${index + 1} braucht "id" und "label"`);
   }
 
-  return { id: option.id, label: option.label };
+  return { id: option.id, label: option.label, ...(option.alone === true ? { alone: true } : {}) };
 };
 
 const questionOf = (question, index) => {
@@ -67,6 +67,10 @@ const questionOf = (question, index) => {
     throw new Error(
       `Frage "${question.id}" ist Einzelauswahl ("choice": "single") und hat höchstens eine Empfehlung, nicht ${recommended.length}`,
     );
+  }
+
+  if (recommended.length > 1 && options.some(({ id, alone }) => alone && recommended.includes(id))) {
+    throw new Error(`Frage "${question.id}" empfiehlt eine Antwort mit "alone" zusammen mit einer anderen`);
   }
 
   if (question.principle !== undefined) return principleQuestionOf(question, options);

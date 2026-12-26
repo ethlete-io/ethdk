@@ -2,7 +2,8 @@ import { isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
 const THINKING = 'Überlegt';
-const LOOKING = 'Sieht sich das Vorbild an';
+const SEARCHING = 'Sucht im Web';
+const MAX_ABOUT = 40;
 /** Where the Claude CLI saves a picture it fetched from the web. */
 const FETCHED_FILE = /[\\/]tool-results[\\/]webfetch-[^\\/]+$/;
 const TOKEN_REFRESH_MS = 250;
@@ -235,13 +236,23 @@ const fileStatusOf = (path, folder, writes) => {
   return writes ? 'Schreibt eine Datei' : 'Liest eine Datei';
 };
 
+const shortOf = (text) => (text.length > MAX_ABOUT ? `${text.slice(0, MAX_ABOUT - 1).trimEnd()}…` : text);
+
+const searchStatusOf = (query) => (query ? `Sucht nach „${shortOf(query)}“` : SEARCHING);
+
+const pageStatusOf = (url) => {
+  const host = url && URL.parse(url)?.hostname.replace(/^www\./, '');
+
+  return host ? `Sieht sich ${shortOf(host)} an` : 'Sieht sich eine Seite im Web an';
+};
+
 export function agentStatusOf(event, folder) {
   if (event.type === 'text') return 'Schreibt die Antwort';
   if (event.type !== 'tool') return null;
 
   switch (event.name) {
     case 'Read':
-      return FETCHED_FILE.test(event.path ?? '') ? LOOKING : fileStatusOf(event.path, folder, false);
+      return FETCHED_FILE.test(event.path ?? '') ? pageStatusOf(event.about) : fileStatusOf(event.path, folder, false);
     case 'Write':
     case 'Edit':
       return fileStatusOf(event.path, folder, true);
@@ -250,9 +261,10 @@ export function agentStatusOf(event, folder) {
     case 'Grep':
       return 'Durchsucht die Dateien';
     case 'WebSearch':
-    case 'WebFetch':
     case 'web_search':
-      return LOOKING;
+      return searchStatusOf(event.about);
+    case 'WebFetch':
+      return pageStatusOf(event.about);
     default:
       return WORKING;
   }

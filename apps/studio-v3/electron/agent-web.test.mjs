@@ -10,7 +10,6 @@ import { designRefusalsOf } from './design-refusals.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 
 const SAVED = '/home/x/.claude/projects/p/s/tool-results/webfetch-1-a.jpg';
-const LOOKING = 'Sieht sich das Vorbild an';
 
 /** Runs `claudeAgentOf` against a fake CLI that looks something up; gives its arguments and the statuses the chat shows. */
 const runOf = async (t, options = {}) => {
@@ -22,7 +21,8 @@ const runOf = async (t, options = {}) => {
   });
   const lines = [
     use('1', 'WebSearch', { query: 'x' }),
-    use('2', 'WebFetch', { url: 'x' }),
+    use('2', 'WebFetch', { url: 'https://www.example.org/a.jpg' }),
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '2', content: `[saved to ${SAVED}]` }] } },
     use('3', 'Read', { file_path: SAVED }),
     { type: 'result', is_error: false, result: '' },
   ];
@@ -68,11 +68,11 @@ setInterval(() => undefined, 1000);
   };
 };
 
-test('the chat agent may use the web without a permission stop and says that it looks', async (t) => {
+test('the chat agent may use the web without a permission stop and says what it looks at', async (t) => {
   const { after, statuses } = await runOf(t);
   assert.equal(after('--tools'), 'Read,Glob,Grep,Write,Edit,WebSearch,WebFetch');
   assert.equal(after('--allowedTools'), 'WebSearch,WebFetch');
-  assert.deepEqual(statuses, [LOOKING, LOOKING, LOOKING]);
+  assert.deepEqual(statuses, ['Sucht nach „x“', 'Sieht sich example.org an', 'Sieht sich example.org an']);
 });
 
 test('an agent with tools of its own gets no web', async (t) => {
@@ -85,7 +85,7 @@ test('an agent with tools of its own gets no web', async (t) => {
 
 test('Codex searches with its own tool, shows the same line and keeps its sandbox without network', () => {
   const [event] = codexParserOf()('{"type":"item.started","item":{"id":"i","type":"web_search","query":"x"}}');
-  assert.equal(agentStatusOf(event, '/p'), LOOKING);
+  assert.equal(agentStatusOf(event, '/p'), 'Sucht nach „x“');
   assert.doesNotMatch(codexArgsOf({ cwd: '/p', launchArgs: [] }).join(' '), /network_access/u);
 });
 

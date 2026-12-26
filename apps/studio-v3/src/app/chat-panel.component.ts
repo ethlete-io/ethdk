@@ -49,12 +49,15 @@ const REMOVE_ICON: IconDefinition = {
 
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
 
-const checkedOptionsOf = (current: string[], { option, checked }: { option: string; checked: boolean }) => {
+const checkedOptionsOf = (
+  current: string[],
+  { option, checked, alone }: { option: string; checked: boolean; alone: string[] },
+) => {
   if (!checked) return current.filter((id) => id !== option);
-  if (option === UNSURE_ID) return [option];
+  if (alone.includes(option)) return [option];
   if (current.includes(option)) return current;
 
-  return [...current.filter((id) => id !== UNSURE_ID), option];
+  return [...current.filter((id) => !alone.includes(id)), option];
 };
 
 const labelOf = (question: Question, id: string) =>
@@ -239,9 +242,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                             <et-checkbox
                               [checked]="isPicked(item, { question: question.id, option: option.id })"
                               [disabled]="chat().busy"
-                              (checkedChange)="
-                                setChecked(item.id, { question: question.id, option: option.id, checked: $event })
-                              "
+                              (checkedChange)="setChecked(item.id, { question, option: option.id, checked: $event })"
                             />
                             <et-label>
                               {{ option.label }}
@@ -578,13 +579,16 @@ export class ChatPanelComponent {
     this.picks.update((all) => ({ ...all, [itemId]: { ...all[itemId], [pick.question]: [option] } }));
   }
 
-  protected setChecked(itemId: string, pick: { question: string; option: string; checked: boolean }) {
+  protected setChecked(itemId: string, pick: { question: Question; option: string; checked: boolean }) {
+    const { id, options } = pick.question;
+    const alone = [UNSURE_ID, ...options.filter((option) => option.alone).map((option) => option.id)];
+
     this.picks.update((all) => {
       const answers = all[itemId] ?? {};
 
       return {
         ...all,
-        [itemId]: { ...answers, [pick.question]: checkedOptionsOf(answers[pick.question] ?? [], pick) },
+        [itemId]: { ...answers, [id]: checkedOptionsOf(answers[id] ?? [], { ...pick, alone }) },
       };
     });
   }

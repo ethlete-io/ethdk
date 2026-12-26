@@ -28,11 +28,22 @@ after(() => injector.destroy());
 const OWN = { id: '__own', label: 'Eigene Antwort' };
 const panelOf = () => angular.runInInjectionContext(injector, () => new panelExports.ChatPanelComponent());
 
-test('the agent prompt requires every pair of multiple-choice options to be compatible', () => {
+test('an answer that excludes the rest is marked in the file, and the prompt names the mark', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
-  assert.match(prompt, /"multiple".*only if every option can be combined with every other option/);
-  assert.match(prompt, /If any pair conflicts, use `choice: "single"` .* or reword the options/);
+  assert.match(prompt, /rules out all others gets `"alone": true`/);
+  const data = JSON.parse(fixture);
+  const [first] = data.questions[0].options;
+  first.alone = true;
+  data.questions[0].recommended = [first.id];
+  const [question] = questionSetOf(JSON.stringify(data)).questions;
+  assert.deepEqual(
+    question.options.map(({ alone }) => alone),
+    [true, undefined, undefined, undefined],
+  );
+  assert.deepEqual(questionSetOf(JSON.stringify({ step: 'fragen', questions: [question] })).questions, [question]);
+  data.questions[0].recommended = data.questions[0].options.slice(0, 2).map(({ id }) => id);
+  assert.throws(() => questionSetOf(JSON.stringify(data)), /"alone" zusammen mit einer anderen/);
 });
 
 test('every step the prompt offers is one a question round may have', () => {
@@ -93,7 +104,7 @@ test('the real light or dark question offers Beides, Eigene Antwort and no unsur
 test('the agent prompt offers Beides for light or dark and keeps freeText to the app', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
-  assert.match(prompt, /hell oder dunkel.*„Beides“/s);
+  assert.match(prompt, /hell oder dunkel.*„Beides“/is);
   assert.doesNotMatch(prompt, /"freeText"/);
 });
 
@@ -213,8 +224,10 @@ test('unsure is offered only when the question has a recommendation', () => {
 test('checking unsure clears other picks, checking another answer clears unsure, and unchecking clears the pick', () => {
   const panel = panelOf();
   const item = { id: 'round', kind: 'questions' };
+  const options = [{ id: 'keine', label: 'Keine', alone: true }];
   const isPicked = (option) => panel.isPicked(item, { question: 'audience', option });
-  const setChecked = (option, checked) => panel.setChecked(item.id, { question: 'audience', option, checked });
+  const setChecked = (option, checked) =>
+    panel.setChecked(item.id, { question: { id: 'audience', options }, option, checked });
 
   setChecked('kinder', true);
   setChecked('__own', true);
@@ -238,6 +251,16 @@ test('checking unsure clears other picks, checking another answer clears unsure,
   setChecked('unsure', true);
   setChecked('unsure', false);
   assert.equal(isPicked('unsure'), false);
+
+  setChecked('kinder', true);
+  setChecked('__own', true);
+  setChecked('keine', true);
+  assert.deepEqual(['kinder', '__own', 'keine'].map(isPicked), [false, false, true]);
+  setChecked('kinder', true);
+  assert.deepEqual(['kinder', 'keine'].map(isPicked), [true, false]);
+  setChecked('keine', true);
+  setChecked('unsure', true);
+  assert.deepEqual(['kinder', 'keine', 'unsure'].map(isPicked), [false, false, true]);
 });
 
 test('a question without a choice mode is refused', () => {

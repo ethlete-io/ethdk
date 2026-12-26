@@ -126,10 +126,10 @@ const drawWholeVariants = (folder, id, name) => {
   }
 };
 
-const tool = (id, file) => {
+const tool = (id, file, use = { name: 'Write', input: { file_path: file } }) => {
   emit({
     type: 'assistant',
-    message: { id: `msg_tool_${id}`, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: file } }] },
+    message: { id: `msg_tool_${id}`, content: [{ type: 'tool_use', id, ...use }] },
   });
   emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
 };
@@ -157,7 +157,7 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, starts, files }`) run first, one after the other; `starts` names files the agent begins to write. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
@@ -175,8 +175,11 @@ const writeAll = (files, folder) => {
 
 const scripted = (entry, folder, steps = entry.steps ?? []) => {
   const [step, ...rest] = steps;
-  const { gate, starts = [], files = {} } = step ?? entry;
+  const { gate, notes = [], visits = [], starts = [], files = {} } = step ?? entry;
   if (gate && !existsSync(gate)) return setTimeout(() => scripted(entry, folder, steps), 50);
+  for (const text of notes)
+    emit({ type: 'assistant', message: { id: `msg_${++counter}`, content: [{ type: 'text', text }] } });
+  for (const url of visits) tool(`tool_${++counter}`, null, { name: 'WebFetch', input: { url } });
   for (const file of starts) tool(`tool_${++counter}`, join(folder, file));
   writeAll(files, folder);
 

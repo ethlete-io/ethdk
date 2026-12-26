@@ -66,6 +66,11 @@ test('a questions file the next open turn is still writing is not sent back to t
     await afterTurn('kino', session, () => undefined);
 
     assert.match(sent[0], /start\/questions\.json ist ungültig/);
+    const errors = () => events.filter(({ type }) => type === 'error').map(({ text }) => text);
+    assert.deepEqual(errors(), [], 'a file the agent still repairs is not named in the chat');
+    for (let turn = 0; turn < 4; turn++) await afterTurn('kino', session, () => undefined);
+    assert.equal(sent.length, 3);
+    assert.deepEqual(errors(), ['Studio hat die Fragen des Agenten nicht übernommen; es bleibt, wie es war.']);
   } finally {
     await rm(dir, { recursive: true });
   }

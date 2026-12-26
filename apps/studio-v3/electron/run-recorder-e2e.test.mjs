@@ -155,11 +155,15 @@ test(
       repairs.every(({ quiet, silent }) => quiet && silent),
       'a later turn is the silent repair turn',
     );
+    assert.ok(
+      repairs.some(({ message }) => /questions\.json ist ungültig/.test(message)),
+      'the reason of the refusal is recorded with the repair turn',
+    );
 
     const kinds = verdicts.map(({ event }) => event.type);
     assert.ok(kinds.includes('busy'), kinds.join());
     assert.ok(
-      verdicts.some(({ event }) => event.type === 'error' && /questions\.json ist ungültig/.test(event.text)),
+      verdicts.some(({ event }) => event.type === 'error' && /Fragen des Agenten nicht übernommen/.test(event.text)),
       "Studio's refusal is recorded",
     );
 

@@ -56,7 +56,7 @@ export type ProjectInfo = { path: string; name: string; products: Product[]; vie
 export type Question = {
   id: string;
   text: string;
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; alone?: boolean }[];
   recommended: string[];
   why: string;
   choice: 'single' | 'multiple';
