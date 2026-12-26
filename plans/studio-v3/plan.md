@@ -1348,6 +1348,16 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   page also connects the links on older pages that meant it; (3) a link whose page does not exist yet names what is meant, and
   a click on it in the prototype offers to build it. Nothing blocks, nothing is counted.
 
+## Studio gets its look with Studio, later, open (Tom 27.12. 00:5x, wish)
+
+- Wanted by Tom: once the features stand, Studio gets a clean look, designed in Studio itself. His point: "studio ist ein programm,
+  keine website".
+- Facts: the flow speaks of a start page, sections that stand one above the other, and new sections at a place in that order
+  (agent-prompt.md). Not tried: a product that is one window with areas side by side, each with its own scrolling and many states.
+- Idea of the doc, not decided: no "program" mode and no set of window layouts (principle 1), Studio reads what the agent drew. First a
+  run with an unlike program, to see where the flow assumes a website; only general causes are fixed. Then Studio itself.
+- To settle in a round of its own: start from the existing app or from nothing, and how the result gets into Studio's code.
+
 ## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
 
 - A page has any number of named states ("Zustände"). Each is the same real page drawn under other conditions, never a copy, so a
