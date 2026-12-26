@@ -432,6 +432,17 @@ A wish that names one screen size changes that size only: its `.json`, direct or
 or `"only": "desktop"`.
 When what a variant or alternative changes is closed at first, its `.json` also holds `"press": ["<id>", …]`: the `id`s of the elements that open it, in the order to press them.
 
+Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
+when the person asks to see one, and keep them in step with what you change.
+
+- A component: `components/<id>/<id>.drawings.html`, one top tag with `data-drawing="<name>"` per drawing. It is markup
+  around the tag that places the component, with other values in its inputs.
+- A page: `pages/start/page.drawings.html`, on a further page `content.drawings.html` in its folder. One tag
+  `<page data-drawing="<name>" [<member>]="<value>"></page>` per drawing sets members of the page's class; a tag inside with
+  the attribute of a part (`studio-element-<id>`, `studio-component-<id>`) sets those of that part. What opens without a
+  member: `data-press="<id> <id>"`, the `id`s to press in order. Studio draws the page itself: copy no markup.
+  Every value is a literal and every member a `signal` that stands in its class.
+
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change a closed round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
 its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done.
