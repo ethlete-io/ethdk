@@ -2,6 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -22,43 +23,16 @@ const centerOf = async (locator) => {
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
 
-/** Puts `locator` at the same whole pixel of the window at scale 1. */
-const placeAt = async ({ page }, locator, spot) => {
-  await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).scale.set(1));
-  await waitFor(async () => {
-    const box = await locator.boundingBox();
-    await page.evaluate(
-      ({ x, y }) => {
-        const view = window.ng.getComponent(document.querySelector('et-canvas'));
-        view.tx.update((tx) => tx + x);
-        view.ty.update((ty) => ty + y);
-      },
-      { x: spot.x - box.x, y: spot.y - box.y },
-    );
-    await page.waitForTimeout(150);
-    const moved = await locator.boundingBox();
-
-    return Math.abs(moved.x - spot.x) < 0.01 && Math.abs(moved.y - spot.y) < 0.01;
-  }, 'the place at scale 1');
-};
-
-const operate = async (opened, device, heading) => {
-  const box = opened.canvas().locator(`[data-frame-box="page:${device}"]`);
-  await placeAt(opened, box.locator('h2').first(), { x: 500, y: 200 });
-  await opened.page.mouse.dblclick(...(await centerOf(box.getByRole('heading', { name: heading, exact: true }))));
-  await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
-
-  return box;
-};
-
-/** Clicks `trigger` once it stands in view, then names the frame `content` opens in. */
+/** Clicks `trigger` once it stands in view, then says whether `content` opens in the prototype. */
 const opensIn = async (opened, trigger, content) => {
-  await placeAt(opened, trigger, { x: 520, y: 300 });
+  await trigger.scrollIntoViewIfNeeded();
   await opened.page.mouse.click(...(await centerOf(trigger)));
   await waitFor(async () => (await content.count()) > 0, 'the overlay opens', 10_000);
   await opened.page.waitForTimeout(700);
 
-  return content.first().evaluate((element) => element.closest('[data-frame-box]')?.dataset.frameBox ?? 'no frame');
+  return content
+    .first()
+    .evaluate((element) => (element.closest('[data-screen]') ? 'the screen' : 'outside the screen'));
 };
 const closes = async ({ page }, content) => {
   await page.keyboard.press('Escape');
@@ -106,7 +80,7 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
   await page.waitForTimeout(2000);
   await shot('all-kinds');
   for (const device of BOTH) {
-    const box = await operate(opened, device, 'Werkzeuge');
+    const box = await openPrototype({ page, canvas: canvas() }, device);
     const cell = (kind) => box.locator(`[data-kind="${kind}"] > .tag`);
     const showOnly = (shown) =>
       box
@@ -116,11 +90,10 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
           shown,
         );
     const click = async (locator) => {
-      await placeAt(opened, locator, { x: 520, y: 300 });
+      await locator.scrollIntoViewIfNeeded();
       await page.mouse.click(...(await centerOf(locator)));
       await page.waitForTimeout(700);
     };
-    // The phone frame cuts what stands below its screen, so each kind is used alone.
     await showOnly('tabs');
     await click(cell('tabs').getByRole('tab', { name: 'Done' }));
     assert.equal(await cell('tabs').getByText('Nine done').isVisible(), true);
@@ -132,7 +105,7 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
     );
     for (const kind of ['carousel', 'carousel-headless']) {
       await showOnly(kind);
-      await placeAt(opened, cell(kind), { x: 500, y: 300 });
+      await cell(kind).scrollIntoViewIfNeeded();
       const before = await shownIn(cell(kind));
       await click(cell(kind).getByRole('button', { name: 'Nächste Folie', exact: true }));
       assert.deepEqual([before, await shownIn(cell(kind))], [['First'], ['Second']], `${device} ${kind}`);
@@ -141,13 +114,13 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
     const entries = canvas().locator('et-menu a');
     const place = await opensIn(opened, cell('menu').getByRole('button', { name: 'More' }), entries);
     await shot(`${device}-menu`);
-    assert.deepEqual([place, await entries.count()], [`page:${device}`, 2]);
+    assert.deepEqual([place, await entries.count()], ['the screen', 2]);
     await closes(opened, entries);
     await showOnly('navigation-sheet');
     const links = canvas().locator('et-overlay-body a');
     assert.equal(
       await opensIn(opened, cell('navigation-sheet').getByRole('button', { name: 'Menu' }), links),
-      `page:${device}`,
+      'the screen',
     );
     await shot(`${device}-sheet`);
     const strategy = await links
@@ -155,7 +128,7 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
       .evaluate((element) => element.closest('[class*="et-overlay--"]')?.className ?? '');
     assert.match(strategy, device === 'phone' ? /bottom-sheet/u : /right-sheet/u);
     await closes(opened, links);
-    await page.keyboard.press('Escape');
+    await leavePrototype({ page, canvas: canvas() });
   }
 });
 
@@ -174,9 +147,9 @@ test('the form fields of the examples draw and keep what is typed and chosen', {
   await page.waitForTimeout(1500);
   await shot('fields');
   for (const device of BOTH) {
-    const box = await operate(opened, device, 'Werkzeuge');
+    const box = await openPrototype({ page, canvas: canvas() }, device);
     const click = async (locator) => {
-      await placeAt(opened, locator, { x: 520, y: 300 });
+      await locator.scrollIntoViewIfNeeded();
       await page.mouse.click(...(await centerOf(locator)));
       await page.waitForTimeout(500);
     };
@@ -185,11 +158,12 @@ test('the form fields of the examples draw and keep what is typed and chosen', {
     await click(box.locator('et-checkbox'));
     await click(box.getByText('Open', { exact: true }));
     const option = canvas().locator('et-select-option:visible', { hasText: 'Second' });
-    assert.equal(await opensIn(opened, box.locator('et-select'), option), `page:${device}`);
+    assert.equal(await opensIn(opened, box.locator('et-select'), option), 'the screen');
     await shot(`${device}-select`);
     await page.mouse.click(...(await centerOf(option)));
     await waitFor(async () => (await box.locator('output').textContent()) === 'Kim/b/true/open', `${device} values`);
-    await page.keyboard.press('Escape');
+    await waitFor(async () => (await option.count()) === 0, `${device} the list closes`, 10_000);
+    await leavePrototype({ page, canvas: canvas() });
   }
 });
 
@@ -208,13 +182,13 @@ test('a menu lists the rows of a data set, one entry each, in both frames', { ti
   await waitFor(async () => (await canvas().locator('[etMenuTrigger]').count()) === 2, 'the page in both frames');
   await page.waitForTimeout(1500);
   for (const device of BOTH) {
-    const box = await operate(opened, device, 'Gruppen');
+    const box = await openPrototype({ page, canvas: canvas() }, device);
     const entries = canvas().locator('et-menu a');
-    assert.equal(await opensIn(opened, box.locator('[etMenuTrigger]'), entries), `page:${device}`);
+    assert.equal(await opensIn(opened, box.locator('[etMenuTrigger]'), entries), 'the screen');
     const lines = (await entries.allTextContents()).map((line) => line.trim());
     assert.deepEqual(lines, ['Jugend', 'Erwachsene', 'Senioren']);
     await shot(`${device}-menu-rows`);
     await closes(opened, entries);
-    await page.keyboard.press('Escape');
+    await leavePrototype({ page, canvas: canvas() });
   }
 });

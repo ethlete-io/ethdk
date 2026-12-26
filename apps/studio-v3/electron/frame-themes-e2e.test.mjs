@@ -8,6 +8,7 @@ import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { canvasProductOf, launchCanvasApp, openCanvas, waitFor } from './fixtures/canvas-app.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 
 const HOST = '[data-design-host="r1:variante-a:desktop"]';
 
@@ -145,14 +146,19 @@ test(
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
     const root = await openCanvas(page);
-    const box = root.locator('[data-frame-box="r1:variante-a:desktop"]');
-    const clickOn = async (locator, clickCount = 1) => {
+    await page.locator('[data-chip="r1:variante-a:desktop"] [role=button]').click();
+    const box = await openPrototype({ page, canvas: root });
+    const clickOn = async (locator) => {
       const { x, y, width, height } = await locator.boundingBox();
-      await page.mouse.click(x + width / 2, y + height / 2, { clickCount });
+      await page.mouse.click(x + width / 2, y + height / 2);
     };
     const menuTheme = async () => {
       await clickOn(box.locator('[etMenuTrigger]'));
-      await waitFor(async () => (await box.locator('et-menu').count()) === 1, 'the menu opens in its frame', 10_000);
+      await waitFor(
+        async () => (await box.locator('et-menu').count()) === 1,
+        'the menu opens in the prototype',
+        10_000,
+      );
       await page.waitForTimeout(500);
       const menu = await styleOf(box.locator('et-menu'), ['background-color', 'color', 'color-scheme']);
       const pane = await styleOf(box.locator('.et-menu-overlay-pane'), ['--et-surface-type', '--et-tone-fill']);
@@ -168,9 +174,6 @@ test(
       '--et-surface-type': type,
       '--et-tone-fill': rgbOf(primary).replaceAll(',', ''),
     });
-    await page.waitForTimeout(1500);
-    await clickOn(box.locator('.in-use h2'), 2);
-    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame in use', 10_000);
     assert.deepEqual(await menuTheme(), themeOf(LIGHT, 'light'));
 
     const list = await box.locator('.in-use .list').elementHandle();
@@ -218,32 +221,20 @@ for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
       t.after(() => rm(dir, { recursive: true, force: true }));
       if (shotDir) await page.setViewportSize({ width: 3800, height: 2400 });
       const root = await openCanvas(page);
-      const box = root.locator('[data-frame-box="r1:variante-a:desktop"]');
+      await page.locator('[data-chip="r1:variante-a:desktop"] [role=button]').click();
+      const box = await openPrototype({ page, canvas: root });
       const centerOf = async (locator) => {
         const { x, y, width, height } = await locator.boundingBox();
 
         return [x + width / 2, y + height / 2];
       };
-      await page.waitForTimeout(1500);
-      if (shotDir) {
-        await page.mouse.move(...(await centerOf(box.locator('.in-use h2'))));
-        await page.keyboard.down('Control');
-        for (let step = 0; step < 40 && (await box.boundingBox()).width < 1440; step++) {
-          await page.mouse.wheel(0, -40);
-          await page.waitForTimeout(100);
-        }
-        await page.keyboard.up('Control');
-        await page.waitForTimeout(500);
-      }
-      await page.mouse.dblclick(...(await centerOf(box.locator('.in-use h2'))));
-      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame in use', 10_000);
 
       const seen = {};
       for (const [kind, selector] of Object.entries(OPENED)) {
         const at = await centerOf(box.locator(`.in-use .${kind}`));
         await (kind === 'tooltip' ? page.mouse.move(...at) : page.mouse.click(...at));
         const content = box.locator(`.et-overlay-runtime-root ${selector}`).first();
-        await waitFor(async () => (await content.count()) === 1, `${kind} opens in its frame`, 10_000);
+        await waitFor(async () => (await content.count()) === 1, `${kind} opens in the prototype`, 10_000);
         await page.waitForTimeout(600);
         seen[kind] = await styleOf(content, [
           'font-family',

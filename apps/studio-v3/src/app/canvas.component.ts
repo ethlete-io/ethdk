@@ -135,6 +135,7 @@ import {
 } from './canvas-reveal';
 import {
   prototypeFrameOf,
+  prototypeSourceAt,
   prototypeSourceOf,
   SCREEN_SHORTCUTS,
   screenPlaceOf,
@@ -261,7 +262,6 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       (pointerdown)="startPan($event)"
       (pointermove)="pointerOnShell = $event.isTrusted"
       (wheel)="zoomWheel($event)"
-      (dblclick)="operateAt($event)"
       (scroll)="resetScroll()"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
@@ -395,7 +395,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         />
       }
       @for (group of markGroups(); track group.key) {
-        <div [class.invisible]="prototype() || group.frameId === operated()" class="contents">
+        <div [class.invisible]="prototype()" class="contents">
           @for (change of group.changing; track change.key) {
             <span
               [style.left.px]="change.left"
@@ -855,19 +855,10 @@ export class CanvasComponent {
   private draft = signal<CommentBoxState | null>(null);
   /** Whether the open page is used at real size in place of the canvas, whose zoom, place and mark stay. */
   public prototype = signal(false);
-  private prototypeSource = computed(() =>
-    prototypeSourceOf(this.held.layoutAt()(1), this.held.selection()?.id ?? null),
-  );
-  private openedSource = computed(() => (this.prototype() ? this.prototypeSource() : null));
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
   protected dragging = signal(false);
-  private operatingReset = computed(() => ({ tool: this.tool(), key: this.held.fitKey() }));
-  private operating = linkedSignal<{ tool: string; key: string }, string | null>({
-    source: this.operatingReset,
-    computation: () => null,
-  });
   private press$ = new Subject<void>();
   private pressed = false;
   private pressedOn: PressedOn | null = null;
@@ -906,6 +897,13 @@ export class CanvasComponent {
     { name: 'corner', x: true, y: true, cursor: 'nwse-resize' },
   ] as const;
   protected screen = signal(DEFAULT_SCREEN);
+  private prototypeSource = computed(() => {
+    const layout = this.held.layoutAt()(1);
+    const source = prototypeSourceOf(layout, this.held.selection()?.id ?? null);
+
+    return source && prototypeSourceAt(layout, { source, w: this.screen().w });
+  });
+  private openedSource = computed(() => (this.prototype() ? this.prototypeSource() : null));
   /** The place of the screen when its drag began: a scale that changed under the pointer would run away from it. */
   protected resizing = signal<{ scale: number; centerX: number; centerY: number; dx: number; dy: number } | null>(null);
   private prototypeRun = signal(0);
@@ -933,6 +931,12 @@ export class CanvasComponent {
     const page = visit.pageId === null ? null : this.pages().find(({ id }) => id === visit.pageId)?.page;
 
     return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment } };
+  });
+  /** The page the prototype shows after its links were followed. */
+  public linkedPageLabel = computed(() => {
+    const pageId = this.prototype() ? (this.visit()?.pageId ?? null) : null;
+
+    return pageId === null ? null : (this.pages().find(({ id }) => id === pageId)?.name ?? null);
   });
   protected screenPlace = computed(() => {
     const view = this.viewportSize().client;
@@ -970,11 +974,6 @@ export class CanvasComponent {
 
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
 
-  protected operated = computed(() => {
-    const id = this.operating();
-
-    return id && this.layout().frames.some((frame) => frame.id === id) ? id : null;
-  });
   protected selectionInWork = computed(() => {
     const id = this.held.selection()?.id;
 
@@ -1029,7 +1028,7 @@ export class CanvasComponent {
 
   protected scrollbarsOnScreen = computed(() =>
     this.layout()
-      .frames.filter((frame) => scrollMaxOf(frame) > 0 && !frame.inWork && frame.id !== this.operated())
+      .frames.filter((frame) => scrollMaxOf(frame) > 0 && !frame.inWork)
       .map((frame) => ({
         frame,
         contentHeight: frame.h + scrollMaxOf(frame),
@@ -1332,11 +1331,10 @@ export class CanvasComponent {
     }
 
     effect(() => {
-      const operating = this.prototypeFrame()?.id ?? this.operated();
       const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
-      this.bridge()?.setInputMode({ operating, cursor });
+      this.bridge()?.setInputMode({ cursor });
       const frame = this.canvasFrame()?.nativeElement;
-      if (!operating && frame && frame.ownerDocument.activeElement === frame) frame.blur();
+      if (!this.prototypeFrame() && frame && frame.ownerDocument.activeElement === frame) frame.blur();
     });
 
     effect(() => {
@@ -1473,8 +1471,6 @@ export class CanvasComponent {
   public togglePrototype() {
     if (!this.prototype()) {
       if (this.isPreparing()) return;
-      this.operating.set(null);
-      this.cancelComment();
       this.heldWidth = this.viewportSize().client?.width ?? null;
       this.prototypeRun.update((run) => run + 1);
       this.visits.set({ at: 0, list: [{ id: ++this.visitCount, pageId: null, fragment: null }] });
@@ -1489,20 +1485,15 @@ export class CanvasComponent {
     this.visits.update(({ at, list }) => ({ list, at: Math.max(0, Math.min(list.length - 1, at + by)) }));
   }
 
-  public endOperate() {
-    if (this.prototype()) {
-      this.togglePrototype();
+  public closePrototype() {
+    if (!this.prototype()) return false;
+    this.togglePrototype();
 
-      return true;
-    }
-    const was = this.operated() !== null;
-    this.operating.set(null);
-
-    return was;
+    return true;
   }
 
   /** Keys go to the page in use, so an Escape closes what is open in it before it closes the prototype. */
-  protected focusPage() {
+  public focusPage() {
     this.canvasFrame()?.nativeElement.focus({ preventScroll: true });
   }
 
@@ -1555,13 +1546,6 @@ export class CanvasComponent {
     const value = screenSideOf(Number.parseFloat(event.target.value));
     if (value) this.screen.update((screen) => ({ ...screen, [side]: value }));
     event.target.value = `${this.screen()[side]}`;
-  }
-
-  protected operateAt(event: MouseEvent) {
-    if (this.prototype() || this.tool() !== 'move') return;
-
-    const hit = this.canvasHitOf(event);
-    if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
   }
 
   protected inWorkLabelOf(frame: CanvasFrame) {
@@ -1752,7 +1736,6 @@ export class CanvasComponent {
     this.endPress();
     if (!wasClick || event.type === 'pointercancel') return;
 
-    this.operating.set(null);
     if (this.tool() === 'comment') {
       this.openComment(event);
     } else {
@@ -1992,7 +1975,8 @@ export class CanvasComponent {
   private canvasInput(input: CanvasInput) {
     const viewport = this.viewport().nativeElement;
     if (input.type === 'escape') {
-      if (!this.endOperate()) viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (!this.closePrototype())
+        viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
       return;
     }
@@ -2011,11 +1995,6 @@ export class CanvasComponent {
 
       return;
     }
-    if (input.type === 'frame-scroll') {
-      if (!this.prototype()) this.scrollFrame(input.frameId, input.top);
-
-      return;
-    }
 
     const offset = this.canvasOffset();
     const init = {
@@ -2031,14 +2010,12 @@ export class CanvasComponent {
     viewport.dispatchEvent(
       input.type === 'wheel'
         ? new WheelEvent('wheel', { ...init, deltaX: input.deltaX, deltaY: input.deltaY })
-        : input.type === 'dblclick'
-          ? new MouseEvent('dblclick', init)
-          : new PointerEvent(input.type, {
-              ...init,
-              pointerId: input.pointerId,
-              pointerType: 'mouse',
-              isPrimary: true,
-            }),
+        : new PointerEvent(input.type, {
+            ...init,
+            pointerId: input.pointerId,
+            pointerType: 'mouse',
+            isPrimary: true,
+          }),
     );
   }
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
@@ -202,3 +203,49 @@ for (const { id, files, section, row } of [
     }
     assert.deepEqual(errors, []);
   });
+
+for (const { id, files, section } of [
+  { id: 'shop', files: SHOP, section: 'filter' },
+  { id: 'club', files: CLUB, section: 'spieltag' },
+])
+  test(
+    `${id}: Escape closes the list, then what is open in the prototype, then the prototype`,
+    { timeout: 240_000 },
+    async (t) => {
+      const path = `elements/${section}/${section}.html`;
+      await agentOf(t, [{ when: 'Bitte Erstens', files: { [path]: `<p>Erstens</p>${files[path]}` }, say: 'Fertig.' }]);
+      const opener = `<div style="padding: 90px 16px 16px"><button et-button type="button" class="blatt" [etSheetTrigger]="blatt">Blatt</button></div>
+<ng-template #blatt><p class="inhalt">Blatt</p></ng-template>`;
+      const page = 'pages/start/page.html';
+      const opened = await openProduct(t, { ...files, [page]: opener + files[page] });
+      const button = (name) => opened.page.locator('[data-canvas-header]').getByRole('button', { name, exact: true });
+      const input = opened.page.getByLabel('Nachricht an den Agent');
+      await input.fill('Bitte Erstens');
+      await input.press('Enter');
+      await waitFor(() => button('Rückgängig').isEnabled(), 'the first state', 60_000);
+      await opened.page.waitForTimeout(2000);
+
+      const screen = await openPrototype({ page: opened.page, canvas: opened.canvas() });
+      const lines = opened.page.getByRole('menuitemradio');
+      const sheet = screen.locator('.inhalt').filter({ visible: true });
+      await screen.locator('.blatt').click();
+      await waitFor(() => sheet.count(), 'the sheet opens', 10_000);
+      await opened.page.waitForTimeout(700);
+      await button('Verlauf').click();
+      await waitFor(() => lines.count(), 'the list opens', 10_000);
+      await opened.page.waitForTimeout(500);
+
+      const seen = [];
+      for (let press = 0; press < 3; press++) {
+        await opened.page.keyboard.press('Escape');
+        await opened.page.waitForTimeout(1000);
+        seen.push([(await lines.count()) > 0, await sheet.count(), await screen.count()]);
+      }
+      assert.deepEqual(seen, [
+        [false, 1, 1],
+        [false, 0, 1],
+        [false, 0, 0],
+      ]);
+      assert.deepEqual(opened.errors, []);
+    },
+  );

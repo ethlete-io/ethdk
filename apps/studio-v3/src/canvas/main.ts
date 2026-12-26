@@ -1,4 +1,4 @@
-import { DOCUMENT, inject, provideZonelessChangeDetection } from '@angular/core';
+import { DOCUMENT, inject, provideAppInitializer, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import {
   provideColorScheme,
@@ -11,6 +11,7 @@ import { THEMES } from '../themes';
 import { CanvasFramesComponent } from './canvas-frames.component';
 import { provideCanvasErrorHandler } from './design-frames';
 import { provideDesignRenderers } from './design-renderers';
+import { showPagesAsScrolled } from './frame-reveals';
 import { watchPageTimers } from './page-rest';
 import './canvas.css';
 import './design-tailwind.css';
@@ -19,6 +20,7 @@ watchPageTimers();
 bootstrapApplication(CanvasFramesComponent, {
   providers: [
     provideZonelessChangeDetection(),
+    provideAppInitializer(() => showPagesAsScrolled(inject(DOCUMENT))),
     ...provideLocale(() => {
       const document = inject(DOCUMENT);
 

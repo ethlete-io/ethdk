@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pressVariant, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
 import { quietBrowser } from './headless-electron.mjs';
 
@@ -14,7 +17,7 @@ const shotDir = process.env['STUDIO_SHOT_DIR'];
 const SCALE = 0.65;
 const LINES = Array.from({ length: 40 }, (_, index) => `<li>Zeile ${index + 1}</li>`).join('');
 const opener = (place) =>
-  `<button type="button" class="oeffner ${place}" (click)="fenster.showModal()">Fenster öffnen</button>`;
+  `<button id="${place}" type="button" class="oeffner ${place}" (click)="fenster.showModal()">Fenster öffnen</button>`;
 const TOP = `${opener('erste')}
 <dialog #fenster class="fenster" (click)="$event.target === fenster ? fenster.close('daneben') : null" (cancel)="spur.set(spur() + 'cancel ')" (close)="spur.set(spur() + 'close:' + fenster.returnValue + ' ')">
 <form method="dialog"><input aria-label="Suchwort" /><button value="fertig">Fertig</button><button type="button" (click)="fenster.close('knopf')">Zu</button><button type="button" (click)="zweites.showModal()">Weiter</button></form><ul>${LINES}</ul></dialog>
@@ -27,7 +30,7 @@ const CSS = `
 .fenster { box-sizing: border-box; padding: 16px; background: rgb(255, 255, 255); color: rgb(0, 0, 0); }
 .fenster::backdrop { background: rgb(200 0 0 / 60%); }
 .fenster:modal { border: 4px solid rgb(0, 0, 200); }
-.zweites { margin: auto; }`;
+.zweites { margin: auto; background: rgb(255, 255, 255); }`;
 const PRODUCTS = [
   {
     id: 'tischlerei',
@@ -174,8 +177,9 @@ const commandsIn = async (page, root) => {
 
 for (const product of PRODUCTS)
   test(`${product.id}: a native modal stands and closes inside its own frame`, { timeout: 300_000 }, async (t) => {
-    const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
-    const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
+    const files = withVariant(await filesOf(product));
+    const { page, product: folder, canvas, shot, errors } = await openProduct(t, files);
+    const boxOf = (device) => canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
     for (const device of BOTH)
       await waitFor(() => boxOf(device).locator('.letzte').count(), `the ${device} page`, 60_000).catch((error) => {
         throw new Error([error.message, ...errors].join('\n'));
@@ -188,53 +192,44 @@ for (const product of PRODUCTS)
       const [own, before] = [await box.boundingBox(), await neighbour.boundingBox()];
       const isRight = before.x > own.x;
       const dx = isRight ? view.x + view.width - 250 - before.x : view.x + 250 - before.x - before.width;
-      await panBy(dx, 0);
+      const dy = view.y - before.y;
+      await panBy(dx, dy);
       const at = await neighbour.boundingBox();
       const x = isRight ? at.x : at.x + at.width - 200;
       const picture = await page.screenshot({ clip: { x, y: Math.max(at.y, view.y) + 60, width: 200, height: 300 } });
-      await panBy(-dx, 0);
+      await panBy(-dx, -dy);
 
       return picture;
     };
     const isOpen = (locator) => locator.evaluate((element) => element.open);
     const isFocused = (locator) => locator.evaluate((element) => element === document.activeElement);
-    const isOnTop = (locator) =>
-      locator.evaluate((element) => {
-        const { left, top, width } = element.getBoundingClientRect();
-
-        return element.contains(document.elementFromPoint(left + width / 2, top + 6));
+    /** Whether the white of `locator` is seen, not darkened by a backdrop over it. */
+    const isOnTop = async (locator) => {
+      const { x, y, width } = await locator.boundingBox();
+      const picture = await page.screenshot({
+        clip: { x: Math.round(x + width / 2), y: Math.round(y + 8), width: 1, height: 1 },
       });
+
+      return [...PNG.sync.read(picture).data].slice(0, 3).every((value) => value >= 250);
+    };
 
     for (const device of BOTH) {
       const box = boxOf(device);
-      const neighbour = boxOf(BOTH.find((other) => other !== device));
-      const [dialog, second] = [box.locator('.fenster'), box.locator('.zweites')];
-      const opens = (locator, name) => waitFor(() => isOpen(locator), `${device}: ${name} opens`, 10_000);
-      const closes = (locator, how) =>
-        waitFor(async () => !(await isOpen(locator)), `${device}: ${how} closes`, 10_000);
-      const button = (name) => dialog.getByRole('button', { name, exact: true });
-      const scrollTo = (end) =>
-        box
-          .locator('[data-frame-scroll]')
-          .evaluate((form, isEnd) => (form.scrollTop = isEnd ? form.scrollHeight : 0), end);
+      // The mark opens the variant on both devices, so the neighbour is a frame of the page itself.
+      const neighbour = canvas().locator(`[data-frame-box="page:${BOTH.find((other) => other !== device)}"]`);
+      const dialog = box.locator('.fenster');
 
       await panTo(box, { frameY: 0, below: 60 });
-      const title = await box.locator('h1').first().boundingBox();
-      await page.mouse.dblclick(title.x + 3, title.y + 3);
-      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
-
       for (const part of ['top', 'lower']) {
-        const from = box.locator(part === 'top' ? '.erste' : '.letzte');
+        const from = part === 'top' ? 'erste' : 'letzte';
         if (part === 'lower') {
-          await scrollTo(true);
-          const { height, frameHeight } = await placeOf(from);
+          const { height, frameHeight } = await placeOf(box.locator(`.${from}`));
           await panTo(box, { frameY: frameHeight - height - 60, below: 0 });
         }
         const before = await neighbourOf(box, neighbour);
-        await click(from);
-        await opens(dialog, `the dialog at the ${part}`);
-        await page.mouse.move(5, 5);
-        await page.waitForTimeout(400);
+        await pressVariant(folder, from);
+        await waitFor(() => isOpen(dialog), `${device}: the dialog at the ${part} opens`, 20_000);
+        await page.waitForTimeout(1200);
         await shot(`${product.id}-${device}-${part}`);
         const place = await placeOf(dialog);
         t.diagnostic(`${device} ${part}: ${JSON.stringify(place)}`);
@@ -252,14 +247,51 @@ for (const product of PRODUCTS)
         await panBy(0, -40);
         assert.equal((await placeOf(dialog)).held, place.held, 'an open dialog holds the screen');
         await panBy(0, 40);
+        await pressVariant(folder);
+        await waitFor(async () => !(await isOpen(dialog)), `${device} ${part}: closed again`, 20_000);
+        await page.waitForTimeout(1000);
+      }
+    }
+
+    const tested = { page, canvas: canvas() };
+    await panTo(boxOf('desktop'), { frameY: 0, below: 60 });
+    await page.locator(`[data-chip="${variantFrame('desktop')}"] [role=button]`).click();
+    for (const device of BOTH) {
+      const box = await openPrototype(tested, device);
+      const [dialog, second] = [box.locator('.fenster'), box.locator('.zweites')];
+      const spur = async () => (await box.locator('.spur').textContent()).trim();
+      const earlier = await spur();
+      const opens = (locator, name) => waitFor(() => isOpen(locator), `${device}: ${name} opens`, 10_000);
+      const closes = (locator, how) =>
+        waitFor(async () => !(await isOpen(locator)), `${device}: ${how} closes`, 10_000);
+      const button = (name) => dialog.getByRole('button', { name, exact: true });
+      const scrollTo = (end) =>
+        box
+          .locator('[data-frame-scroll]')
+          .evaluate((form, isEnd) => (form.scrollTop = isEnd ? form.scrollHeight : 0), end);
+
+      for (const part of ['top', 'lower']) {
+        const from = box.locator(part === 'top' ? '.erste' : '.letzte');
+        await scrollTo(part === 'lower');
+        await page.waitForTimeout(400);
+        await click(from);
+        await opens(dialog, `the dialog at the ${part}`);
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(400);
+        await shot(`${product.id}-${device}-prototype-${part}`);
+        const place = await placeOf(dialog);
+        t.diagnostic(`prototype ${device} ${part}: ${JSON.stringify(place)}`);
+        for (const [side, wanted] of Object.entries(product.place(place)))
+          assert.ok(Math.abs(place[side] - wanted) <= 1, `${device} ${part}: ${side} ${place[side]}, not ${wanted}`);
+        assert.equal(place.border, 'rgb(0, 0, 200)', 'the page styles it with :modal');
+        assert.equal(await isOnTop(dialog), true, 'the dialog lies over its backdrop');
         await page.keyboard.press('Escape');
         await closes(dialog, 'Escape');
-        assert.notEqual(await box.getAttribute('data-operating'), null, 'Escape closes the dialog, not the use');
+        assert.equal(await box.count(), 1, 'Escape closes the dialog, not the prototype');
         assert.equal(await isFocused(from), true, 'the focus goes back to the button');
       }
 
       await scrollTo(false);
-      await panTo(box, { frameY: 0, below: 60 });
       const open = async () => {
         await click(box.locator('.erste'));
         await opens(dialog, 'the dialog');
@@ -289,13 +321,15 @@ for (const product of PRODUCTS)
       const frame = await box.boundingBox();
       await pressAt(frame.x + 8, frame.y + 100);
       await closes(dialog, 'a click beside it');
-      const spur = async () => (await box.locator('.spur').textContent()).trim();
       const events = 'cancel close: cancel close: close:fertig close:knopf close:daneben';
-      await waitFor(async () => (await spur()) === events, 'the events of the dialog', 5_000).catch(async () =>
-        assert.equal(await spur(), events),
+      const ownEvents = async () => (await spur()).slice(earlier.length).trim();
+      await waitFor(async () => (await ownEvents()) === events, 'the events of the dialog', 5_000).catch(async () =>
+        assert.equal(await ownEvents(), events),
       );
       const left = box.locator('studio-backdrop, [data-design-host] [inert], [data-studio-around]');
       assert.equal(await left.count(), 0, 'nothing is left behind');
+      // The dialog keeps its returnValue when only the size changes; each device starts anew here.
+      await leavePrototype(tested);
     }
     assert.deepEqual(errors, []);
   });
@@ -322,23 +356,20 @@ for (const product of PRODUCTS)
           'export class Seite {\n  protected steht = signal(false);',
         ),
       });
-      const { panTo, zoomTo } = handOf(page);
       const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
       for (const device of BOTH)
         await waitFor(() => boxOf(device).locator('.befehl-frueh').count(), `the ${device} page`, 60_000);
       await page.waitForTimeout(2000);
-      await zoomTo(SCALE);
+      const tested = { page, canvas: canvas() };
       const seen = {};
       for (const device of BOTH) {
-        const box = boxOf(device);
-        await panTo(box, { frameY: 0, below: 60 });
-        const title = await box.locator('h1').first().boundingBox();
-        await page.mouse.dblclick(title.x + 3, title.y + 3);
-        await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+        const box = await openPrototype(tested, device);
         seen[device] = await commandsIn(page, box);
         await shot(`${product.id}-${device}-commands`);
         const others = canvas().locator('.auftrag[open]');
         assert.equal(await others.count(), 0, `${device}: no dialog of another frame opens`);
+        // The page keeps its state when only the size changes; each device starts anew here, as the tab did.
+        await leavePrototype(tested);
       }
       t.diagnostic(`frame: ${JSON.stringify(seen)}`);
       assert.deepEqual(seen, Object.fromEntries(BOTH.map((device) => [device, wanted])));
@@ -384,25 +415,21 @@ for (const product of PRODUCTS)
       const browser = await chromium.launch(quietBrowser);
       t.after(() => browser.close());
       const files = await filesOf(product);
-      const { page, canvas, shot, errors } = await openProduct(t, {
+      const anchored = withVariant({
         ...files,
         'pages/start/page.html': `${ANCHORS}${files['pages/start/page.html']}`,
         'pages/start/page.css': files['pages/start/page.css'] + ANCHOR_CSS,
       });
+      const { page, product: folder, canvas, shot, errors } = await openProduct(t, anchored);
       const { panTo, zoomTo, click } = handOf(page);
-      const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
+      const boxOf = (device) => canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
       for (const device of BOTH)
         await waitFor(() => boxOf(device).locator('.anker').count(), `the ${device} page`, 60_000);
       await page.waitForTimeout(2000);
       await zoomTo(SCALE);
       const seen = {};
       const wanted = {};
-      for (const device of BOTH) {
-        const box = boxOf(device);
-        await panTo(box, { frameY: 0, below: 60 });
-        const title = await box.locator('.anker-ort').boundingBox();
-        await page.mouse.dblclick(title.x + 3, title.y + 100);
-        await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+      const compare = async ({ box, device, where, openAt, closeAt }) => {
         const { left, top, width, height } = await placeOf(box.locator('.anker-ort'));
         const tab = await browser.newPage({ viewport: { width: Math.round(width), height: Math.round(height) } });
         await tab.setContent(`<!doctype html><style>body { margin: 0; padding: ${top}px 0 0 ${left}px; }
@@ -417,19 +444,38 @@ ${ANCHOR_CSS}</style>${ANCHORS}`);
           if (shotDir) await tab.screenshot({ path: join(shotDir, `${product.id}-${device}-${id}-tab.png`) });
           await tab.keyboard.press('Escape');
           const dialog = box.locator(`#an-${id}`);
-          await click(box.locator(`#anker-${id}`));
-          await waitFor(() => dialog.evaluate((node) => node.open), `${device}: ${id} opens`, 10_000);
-          await page.waitForTimeout(300);
-          await shot(`${product.id}-${device}-${id}`);
+          await openAt(id);
+          await waitFor(() => dialog.evaluate((node) => node.open), `${where} ${device}: ${id} opens`, 20_000);
+          await page.waitForTimeout(700);
+          await shot(`${product.id}-${where}-${device}-${id}`);
           const place = await placeOf(dialog);
-          wanted[`${device} ${id}`] = inTab;
-          seen[`${device} ${id}`] = [place.left, place.top, place.right - place.left, place.bottom - place.top].map(
-            Math.round,
-          );
-          await page.keyboard.press('Escape');
-          await waitFor(() => dialog.evaluate((node) => !node.open), `${device}: ${id} closes`, 10_000);
+          wanted[`${where} ${device} ${id}`] = inTab;
+          seen[`${where} ${device} ${id}`] = [
+            place.left,
+            place.top,
+            place.right - place.left,
+            place.bottom - place.top,
+          ].map(Math.round);
+          await closeAt();
+          await waitFor(() => dialog.evaluate((node) => !node.open), `${where} ${device}: ${id} closes`, 20_000);
         }
+        await tab.close();
+      };
+      for (const device of BOTH) {
+        const box = boxOf(device);
+        await panTo(box, { frameY: 0, below: 60 });
+        const openAt = (id) => pressVariant(folder, `anker-${id}`);
+        await compare({ box, device, where: 'canvas', openAt, closeAt: () => pressVariant(folder) });
       }
+      const tested = { page, canvas: canvas() };
+      await panTo(boxOf('desktop'), { frameY: 0, below: 60 });
+      await page.locator(`[data-chip="${variantFrame('desktop')}"] [role=button]`).click();
+      for (const device of BOTH) {
+        const box = await openPrototype(tested, device);
+        const openAt = (id) => click(box.locator(`#anker-${id}`));
+        await compare({ box, device, where: 'prototype', openAt, closeAt: () => page.keyboard.press('Escape') });
+      }
+      await leavePrototype(tested);
       for (const key of Object.keys(wanted)) t.diagnostic(`${key}: tab ${wanted[key]} frame ${seen[key]}`);
       assert.deepEqual(seen, wanted);
       assert.deepEqual(errors, []);

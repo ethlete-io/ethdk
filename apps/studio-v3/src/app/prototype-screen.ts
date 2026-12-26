@@ -1,4 +1,5 @@
-import { CanvasFrame, CanvasLayout } from './canvas-layout';
+import { DEFAULT_VIEWPORT_CONFIG } from '@ethlete/core';
+import { CanvasFrame, CanvasLayout, FrameDevice } from './canvas-layout';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices';
 
 export type ScreenSize = { w: number; h: number };
@@ -12,19 +13,41 @@ export const SCREEN_SHORTCUTS = [
 const SMALLEST = 200;
 const LARGEST = 4000;
 /** From this width on a page gets what the agent wrote for a desktop. */
-const DESKTOP_FROM = 700;
+const DESKTOP_FROM = DEFAULT_VIEWPORT_CONFIG.breakpoints.md[0];
 
 export const screenSideOf = (value: number) =>
   Number.isFinite(value) ? Math.round(Math.min(LARGEST, Math.max(SMALLEST, value))) : null;
 
-/** The frame whose page the prototype shows: the selected one, else the page itself. */
-export const prototypeSourceOf = ({ frames }: CanvasLayout, selectedId: string | null) => {
-  const pages = frames.filter(
-    ({ page, drawing, inWork, component }) => page?.component && !page.alone && !drawing && !inWork && !component,
-  );
+const deviceOf = (w: number): FrameDevice => (w < DESKTOP_FROM ? 'phone' : 'desktop');
+
+const usableFramesOf = ({ frames }: CanvasLayout) =>
+  frames.filter(({ page, drawing, inWork }) => page?.component && !drawing && !inWork);
+
+/** The frame the prototype opens: the selected one, else what is designed now, else its first variant. */
+export const prototypeSourceOf = (layout: CanvasLayout, selectedId: string | null) => {
+  const usable = usableFramesOf(layout);
 
   return (
-    pages.find(({ selectId }) => selectId === selectedId) ?? pages.find(({ variant }) => !variant) ?? pages[0] ?? null
+    usable.find(({ selectId }) => selectId === selectedId) ??
+    usable.find(({ variant }) => !variant) ??
+    usable[0] ??
+    null
+  );
+};
+
+/** The frame of the same component for a screen `w` wide: each device can show it from another place on its page. */
+export const prototypeSourceAt = (layout: CanvasLayout, { source, w }: { source: CanvasFrame; w: number }) => {
+  if (!source.component) return source;
+  const { round, selectId } = source;
+
+  return (
+    usableFramesOf(layout).find(
+      (frame) =>
+        frame.component?.id === source.component?.id &&
+        frame.device === deviceOf(w) &&
+        frame.round === round &&
+        (round === null || frame.selectId === selectId),
+    ) ?? source
   );
 };
 
@@ -35,7 +58,7 @@ export const prototypeFrameOf = (source: CanvasFrame, { id, w, h }: ScreenSize &
   label: '',
   marked: null,
   variant: true,
-  device: w < DESKTOP_FROM ? 'phone' : 'desktop',
+  device: deviceOf(w),
   x: 0,
   y: 0,
   w,

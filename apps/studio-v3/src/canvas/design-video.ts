@@ -16,7 +16,9 @@ export class DesignVideoDirective {
   public constructor() {
     afterRenderEffect(() => {
       const video = this.host.nativeElement;
-      if (this.runs()) void video.play().catch(() => undefined);
+      // eslint-disable-next-line ethlete/no-dom-query -- a part of the product does not know the frame it is drawn in
+      const isInPrototype = !!video.closest('[data-screen]');
+      if (isInPrototype && this.runs()) void video.play().catch(() => undefined);
       else video.pause();
     });
   }

@@ -116,7 +116,6 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let revision = 0;
   let contentRevision = 0;
   let scrollScope = '';
-  let firstFrameRevisions = new Map<string, number>();
   const pending = new Map<CanvasQuery['kind'], ReplaySubject<void>>();
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(
@@ -157,11 +156,7 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     setView: (view) => send({ kind: 'view', revision: ++revision, view }),
     setContent: (content, scope = '') => {
       contentRevision = ++revision;
-      if (scrollScope !== scope) firstFrameRevisions.clear();
       scrollScope = scope;
-      firstFrameRevisions = new Map(
-        content.frames.map(({ id }) => [id, firstFrameRevisions.get(id) ?? contentRevision]),
-      );
       send({ kind: 'content', revision, content });
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
@@ -178,11 +173,6 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     pointerLeft: () => send({ kind: 'pointer-left', revision }),
     isCurrentContent: (eventRevision: number) => eventRevision >= contentRevision && eventRevision <= revision,
     contentScope: () => scrollScope,
-    acceptsFrameScroll: (frameId: string, eventRevision: number) => {
-      const firstRevision = firstFrameRevisions.get(frameId);
-
-      return firstRevision !== undefined && eventRevision >= firstRevision && eventRevision <= revision;
-    },
   };
 };
 
@@ -267,14 +257,10 @@ const connectedRemote$ = (
       pointerLeft,
       isCurrentContent,
       contentScope,
-      acceptsFrameScroll,
     } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
-      if (
-        message?.kind === 'input' &&
-        (message.input.type !== 'frame-scroll' || acceptsFrameScroll(message.input.frameId, message.revision))
-      ) {
+      if (message?.kind === 'input') {
         if (message.input.type === 'pointermove') isPointerOver = true;
         listeners.input(message.input);
       }

@@ -10,6 +10,7 @@ import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { designClassOf, freePageNamesOf } from './design-component.mjs';
 import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { splitFilesOf } from './split-page.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { dataSetIdsIn } from './data-loops.mjs';
@@ -174,7 +175,7 @@ const bitmapOf = async (png) => {
   return { width: info.width, height: info.height, bitmap: data };
 };
 
-/** Opens the start page of `product` afresh, its `device` frame alone at scale 1 and in operate mode, and yields it after every step. */
+/** Opens the start page of `product` afresh, its prototype on the `device` alone at scale 1, and yields it after every step. */
 async function* walkOf(page, product, device, steps, height) {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.reload();
@@ -188,22 +189,12 @@ async function* walkOf(page, product, device, steps, height) {
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const { selector } = designClassOf(freePageNamesOf(product, 'start'));
-  const drawn = `[data-frame-id="page:${device}"][data-ready] ${selector}`;
-  const frame = () => canvas().locator(drawn);
-  await waitFor(() => frame().count(), `${product} ${device} painted`, 60_000);
+  const painted = `[data-frame-id="page:${device}"][data-ready] ${selector}`;
+  await waitFor(() => canvas().locator(painted).count(), `${product} ${device} painted`, 60_000);
   assert.equal(await canvas().locator('[data-design-error], [data-section-error]').count(), 0, `${product} error`);
-  const box = canvas().locator(`[data-frame-box="page:${device}"]`);
-  await waitFor(
-    async () => {
-      const { x, y, width, height } = await box.boundingBox();
-      await page.mouse.dblclick(x + width / 2, y + Math.min(height * 0.75, 450));
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      return (await box.getAttribute('data-operating')) !== null;
-    },
-    `${product} ${device} operating`,
-    20_000,
-  );
+  const box = await openPrototype({ page, canvas: canvas() }, device);
+  const drawn = `[data-screen] [data-frame-id][data-ready] ${selector}`;
+  const frame = () => canvas().locator(drawn);
   const full =
     height ??
     GROWTH +
@@ -230,7 +221,7 @@ async function* walkOf(page, product, device, steps, height) {
   }, full);
   const seen = async (name) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
-    assert.notEqual(await box.getAttribute('data-operating'), null, `${product} ${device} ${name}: still operating`);
+    assert.equal(await box.count(), 1, `${product} ${device} ${name}: still in the prototype`);
     const state = await stateOf(canvas(), drawn);
     // Chromium drops the hover at some point while it takes a picture, so the pointer leaves the page before it.
     await page.mouse.move(5, full + 90);

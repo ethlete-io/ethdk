@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { sdkTagsPromptOf } from './sdk-parts-prompt.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -97,13 +98,7 @@ for (const id of Object.keys(FIXTURES))
 
       return [box.x + box.width / 2, box.y + box.height / 2];
     };
-    const desktop = canvas().locator('[data-frame-box="page:desktop"]');
-    await waitFor(async () => {
-      await page.mouse.dblclick(...(await centre(desktop.getByRole('heading', { name: 'Werkzeuge' }))));
-      await page.waitForTimeout(500);
-
-      return (await desktop.getAttribute('data-operating')) !== null;
-    }, `${id} frame in use`);
+    const desktop = await openPrototype({ page, canvas: canvas() });
     await page.mouse.click(...(await centre(desktop.locator('button[etmenutrigger]'))));
     await waitFor(async () => (await canvas().locator('et-menu a').count()) === 1, `${id} menu`, 10_000);
     if (shotDir) await page.screenshot({ path: join(shotDir, `${id}-menu.png`) });

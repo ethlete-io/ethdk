@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
@@ -53,7 +54,7 @@ const say = async (page, text) => {
 };
 
 test(
-  'the first start-page draft shows 3 free pages below each other; a click selects a frame, the comment tool hits a section inside the page frame, and an operated frame forwards its events to the Canvas',
+  'the first start-page draft shows 3 free pages below each other; a click selects a frame, the comment tool hits a section inside the page frame, and the page is used in the prototype',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-layouts-'));
@@ -161,11 +162,9 @@ test(
     await page.getByRole('button', { name: /Bewegen/ }).click();
 
     const freePage = root.locator(`[data-frame-id="r1:seitenleiste:desktop"] ${PAGE}`);
-    const operated = () => freePage.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
-    assert.equal(await operated(), false, 'a page frame takes no pointer input until it is operated');
+    const takesInput = () => freePage.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
+    assert.equal(await takesInput(), false, 'a page on the canvas takes no pointer input');
     const point = await onPage('r1:seitenleiste:desktop', 'inhalt');
-    await page.mouse.dblclick(...point);
-    await waitFor(operated, 'a double click operates the frame');
     const before = await root.locator('[data-frame-box="r1:seitenleiste:desktop"]').boundingBox();
     await page.mouse.move(...point);
     await page.keyboard.down('Control');
@@ -175,12 +174,20 @@ test(
       const box = await root.locator('[data-frame-box="r1:seitenleiste:desktop"]').boundingBox();
 
       return Math.abs(box.width - before.width) > 1 ? box : null;
-    }, 'a wheel zoom inside the operated page reaches the Canvas');
+    }, 'a wheel zoom over the page reaches the Canvas');
     console.log(JSON.stringify({ before: before.width, after: after.width }));
-    await freePage
-      .locator('[data-section="inhalt"]')
-      .evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    await waitFor(async () => !(await operated()), 'Escape inside the page ends operating');
+    await page.locator('[data-chip="r1:seitenleiste:desktop"] [role="button"]').click();
+    const screen = await openPrototype({ page, canvas: root });
+    const used = screen.locator('[data-section="inhalt"]');
+    assert.notEqual(
+      await used.evaluate((element) => getComputedStyle(element).pointerEvents),
+      'none',
+      'the prototype takes pointer input',
+    );
+    await used.evaluate((element) =>
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
+    await waitFor(async () => !(await screen.count()), 'Escape inside the page closes the prototype');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968-free-round.png') });
   },
 );

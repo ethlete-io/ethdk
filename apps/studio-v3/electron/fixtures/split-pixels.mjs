@@ -8,6 +8,7 @@ import { bitmapDiffOf } from './bitmap-diff.mjs';
 import { isUnnamed } from '../split-components.mjs';
 import { splitFilesOf } from '../split-page.mjs';
 import { launchCanvasApp, waitFor } from './canvas-app.mjs';
+import { openPrototype } from './prototype.mjs';
 
 const DEVICES = ['desktop', 'phone'];
 const MARGIN = 200;
@@ -188,16 +189,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
       });
     }
     if (act) {
-      const frame = canvasOf().locator('[data-frame-box="page:desktop"]');
-      const operated = canvasOf().locator(
-        '[data-operating] [data-frame-id="page:desktop"], [data-frame-id="page:desktop"][data-operating], [data-frame-box="page:desktop"][data-operating]',
-      );
-      await waitFor(async () => {
-        const { x, y, width } = await frame.boundingBox();
-        await studio.mouse.dblclick(x + width / 2, y + 40);
-
-        return operated.count();
-      }, `${product} in use`);
+      const frame = await openPrototype({ page: studio, canvas: canvasOf() });
 
       return act(page, frame, join(design, product));
     }
@@ -287,7 +279,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
  * `{ id, crossing, devices: { desktop, phone } }`: the `bitmapDiffOf` of the full page height, the number of pictures
  * that show in both and the page height, or `error` when a side does not paint. `change` edits the split files before they are drawn.
  * A page with `sides` (`{ whole, split }`, each `{ folder, pageId, title }`) is not split here: each side draws the page `title` of a product folder as it stands.
- * With `act(page, frame, folder)` nothing is measured: it runs on the desktop frame of each side, the product in `folder`, while that is in use, and a row holds `acted: { whole, split }`.
+ * With `act(page, frame, folder)` nothing is measured: it runs on the prototype of each side at the desktop size, the product in `folder`, and a row holds `acted: { whole, split }`.
  */
 export async function* splitPixelsOf(pages, { shotDir = null, change = null, act = null } = {}) {
   for (let from = 0; from < pages.length; from += PAGES_PER_STUDIO) {

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGE = `<section data-section="antraege" data-name="Anträge"><h2>Anträge</h2>
@@ -27,7 +28,7 @@ test(
   { timeout: 240_000 },
   async (t) => {
     const { page, canvas, shot } = await openProduct(t, { 'pages/start/page.html': PAGE, 'pages/start/page.css': CSS });
-    const box = canvas().locator('[data-frame-box="page:desktop"]');
+    let box = canvas().locator('[data-frame-box="page:desktop"]');
     const click = async (locator) => page.mouse.click(...(await centerOf(locator)));
     const boxHolding = (selector) =>
       waitFor(
@@ -35,13 +36,9 @@ test(
           canvas()
             .locator(selector)
             .first()
-            .evaluate(
-              (element) => element.closest('[data-frame-box]')?.dataset.frameBox ?? 'outside every frame',
-              null,
-              {
-                timeout: 1000,
-              },
-            ),
+            .evaluate((element) => (element.closest('[data-screen]') ? 'the screen' : 'outside the screen'), null, {
+              timeout: 1000,
+            }),
         `${selector} opens`,
         10_000,
       );
@@ -60,10 +57,9 @@ test(
     );
     await page.waitForTimeout(500);
     await shot('direct-1-selected');
-    assert.equal(await box.getAttribute('data-operating'), null, 'a click does not start the use of the frame');
+    assert.equal(await canvas().locator('[data-screen]').count(), 0, 'a click does not start the use of the page');
 
-    await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
-    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame in use');
+    box = await openPrototype({ page, canvas: canvas() });
     const second = box.locator('[role=tab]').nth(1);
     await click(second);
     await waitFor(async () => (await second.getAttribute('aria-selected')) === 'true', 'the second tab', 10_000);
@@ -77,7 +73,7 @@ test(
     await shot('direct-3-menu');
     await page.keyboard.press('Escape');
     await waitFor(async () => (await canvas().locator('et-menu').count()) === 0, 'the menu closes');
-    assert.notEqual(await box.getAttribute('data-operating'), null, 'Esc closes the menu first');
+    assert.equal(await box.count(), 1, 'Esc closes the menu first');
 
     await click(box.locator('et-select'));
     places.select = await boxHolding('et-select-panel, [role=listbox]');
@@ -90,7 +86,7 @@ test(
     places.tooltip = await boxHolding('et-tooltip');
     await page.waitForTimeout(300);
     await shot('direct-5-tooltip');
-    assert.deepEqual(places, { menu: 'page:desktop', select: 'page:desktop', tooltip: 'page:desktop' });
+    assert.deepEqual(places, { menu: 'the screen', select: 'the screen', tooltip: 'the screen' });
   },
 );
 
@@ -114,19 +110,18 @@ const OVERLAYS = {
   hinweis: ['Hinweis', 'Gespeichert'],
 };
 
-/** Opens the sheet and the two dialogs of `OVERLAY_PAGE` with real clicks, in the frame of each device. */
-const opensItsOverlays = async ({ page, canvas, shot }, prefix = 'overlay') => {
+/** Opens the sheet and the two dialogs of `OVERLAY_PAGE` with real clicks, in the prototype at the size of each device. */
+const opensItsOverlays = async ({ page, canvas, shot }, prefix = 'overlay', left = null) => {
   const seen = {};
   for (const device of ['desktop', 'phone']) {
-    const box = canvas().locator(`[data-frame-box="page:${device}"]`);
+    const drawn = canvas().locator(`[data-frame-box="page:${device}"]`);
     await waitFor(
-      async () => (await box.getByRole('button', { name: 'Hinweis' }).count()) === 1,
+      async () => (await drawn.getByRole('button', { name: 'Hinweis' }).count()) === 1,
       `the ${device} page`,
       40_000,
     );
     await page.waitForTimeout(1500);
-    await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
-    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+    const box = await openPrototype({ page, canvas: canvas() }, device);
     for (const [name, [trigger, text]] of Object.entries(OVERLAYS)) {
       const content = canvas().getByText(text, { exact: true });
       await page.mouse.click(...(await centerOf(box.getByRole('button', { name: trigger, exact: true }))));
@@ -137,7 +132,7 @@ const opensItsOverlays = async ({ page, canvas, shot }, prefix = 'overlay') => {
       await shot(`${prefix}-${device}-${name}`);
       seen[`${device} ${name}`] = isOpen
         ? await content.evaluate((element) => {
-            const frame = element.closest('[data-frame-box]');
+            const frame = element.closest('[data-screen]');
             const [inner, outer] = [element, frame ?? document.body].map((node) => node.getBoundingClientRect());
             const isInside =
               inner.left >= outer.left - 1 &&
@@ -147,22 +142,18 @@ const opensItsOverlays = async ({ page, canvas, shot }, prefix = 'overlay') => {
             const isScaled =
               Math.abs(inner.width / element.offsetWidth - outer.width / (frame ?? document.body).offsetWidth) < 0.02;
 
-            return `${frame?.dataset.frameBox ?? 'outside every frame'}${isInside ? '' : ', cut'}${isScaled ? '' : ', unscaled'}`;
+            return `${frame ? 'the screen' : 'outside the screen'}${isInside ? '' : ', cut'}${isScaled ? '' : ', unscaled'}`;
           })
         : 'closed';
       await page.keyboard.press('Escape');
       if (isOpen) await waitFor(async () => (await content.count()) === 0, `${name} closes`, 10_000);
-      if ((await box.getAttribute('data-operating')) === null)
-        await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
+      assert.equal(await box.count(), 1, `Escape closes ${name}, not the prototype`);
       await page.waitForTimeout(400);
     }
-    await page.keyboard.press('Escape');
-    await waitFor(
-      async () => (await box.getAttribute('data-operating')) === null,
-      `the use of the ${device} frame ends`,
-    );
+    if (left) assert.equal(await box.getByText(left).count(), 1, `${device}: what the overlays leave on the page`);
+    await leavePrototype({ page, canvas: canvas() });
   }
-  const placed = (device) => Object.keys(OVERLAYS).map((name) => [`${device} ${name}`, `page:${device}`]);
+  const placed = (device) => Object.keys(OVERLAYS).map((name) => [`${device} ${name}`, 'the screen']);
   assert.deepEqual(seen, Object.fromEntries([...placed('desktop'), ...placed('phone')]));
 };
 
@@ -248,14 +239,12 @@ test(
       css: CSS,
       source,
     });
-    const { canvas, product } = picked;
+    const { product } = picked;
     assert.deepEqual((await readdir(join(product, 'elements'))).sort(), ['antraege', 'stand']);
     const written = await readFile(join(product, 'pages/start/page.component.ts'), 'utf8');
     for (const kept of ["const TON = 'ruhig';", "selector: 'app-hinweis'", 'class Hinweis { protected ton = TON; }'])
       assert.ok(written.includes(kept), written);
-    await opensItsOverlays(picked, 'pick');
-    for (const device of ['desktop', 'phone'])
-      assert.equal(await canvas().locator(`[data-frame-box="page:${device}"]`).getByText('1 gesehen').count(), 1);
+    await opensItsOverlays(picked, 'pick', '1 gesehen');
   },
 );
 

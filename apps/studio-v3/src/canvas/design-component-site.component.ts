@@ -219,7 +219,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
         class="absolute inset-x-0 top-0 m-0 bg-et-surface-background p-4 font-mono text-sm whitespace-pre-wrap text-red-400"
         >{{ sectionError }}</pre>
     }
-    <div class="contents in-data-operating:invisible">
+    <div class="contents in-data-screen:invisible">
       @for (rect of markedRects(); track $index) {
         <div
           [style.left.px]="rect.left"

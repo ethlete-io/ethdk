@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { copyOf, element, openProduct, roundShown, writeRound } from './fixtures/split-canvas.mjs';
 
 const MENU = `<div etMenu class="menue"><button et-button etMenuTrigger type="button">Mehr</button><ng-template etMenuSurface><et-menu><a et-menu-item href="/hilfe">Hilfe</a><a et-menu-item href="https://example.com/">Partner</a></et-menu></ng-template></div>`;
@@ -70,33 +71,11 @@ const isAtRest = (locator) =>
     );
   });
 
-const operate = async ({ page, canvas }, frameId) => {
-  const box = canvas().locator(`[data-frame-box="${frameId}"]`);
-  await waitFor(async () => {
-    const at = await box.boundingBox();
-    await page.evaluate(
-      ({ x, y }) => {
-        const view = window.ng.getComponent(document.querySelector('et-canvas'));
-        view.scale.set(0.6);
-        view.tx.update((tx) => tx + 480 - x);
-        view.ty.update((ty) => ty + 140 - y);
-      },
-      { x: at.x, y: at.y },
-    );
-    await page.waitForTimeout(200);
-    const moved = await box.boundingBox();
-
-    return Math.abs(moved.x - 480) < 1 && Math.abs(moved.y - 140) < 1 && Math.abs(moved.width - at.width) < 1;
-  }, `${frameId} in view`);
-  await box.locator('h1').first().dblclick();
-  await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `${frameId} in use`);
-
-  return box;
-};
-
-const useEveryLink = async (app, frameId) => {
+const useEveryLink = async (app, device, chosen) => {
   const { page, canvas } = app;
-  const box = await operate(app, frameId);
+  if (chosen) await page.locator(`[data-chip="${chosen}"] [role="button"]`).click();
+  const box = await openPrototype({ page, canvas: canvas() }, device);
+  const place = `${chosen ?? 'page'} ${device}`;
   const menuLinks = canvas().locator('et-menu a');
   const overlay = canvas().locator('et-overlay-body');
   const openMenu = async () => {
@@ -177,30 +156,29 @@ const useEveryLink = async (app, frameId) => {
         failed,
       },
       { url, same: true, windows, failed: null },
-      `${frameId}: ${what} leaves the canvas as it is`,
+      `${place}: ${what} leaves the canvas as it is`,
     );
   }
-  await app.shot(`links-${frameId.replaceAll(':', '-')}`);
+  await app.shot(`links-${place.replaceAll(/[: ]/gu, '-')}`);
   await page.keyboard.press('Escape');
   await waitFor(async () => (await overlay.count()) === 0, 'the overlay closes');
-  await page.keyboard.press('Escape');
-  await waitFor(async () => (await box.getAttribute('data-operating')) === null, `${frameId} no longer in use`);
+  await leavePrototype({ page, canvas: canvas() });
 };
 
 test('no link or form takes the canvas away: a split page and its round', { timeout: 300_000 }, async (t) => {
   const app = await openProduct(t, SHOP);
   await waitFor(async () => (await app.canvas().locator('.menue').count()) === 2, 'the page');
-  for (const device of ['desktop', 'phone']) await useEveryLink(app, `page:${device}`);
+  for (const device of ['desktop', 'phone']) await useEveryLink(app, device);
 
   const copy = copyOf(SHOP, 'kopf');
   await writeRound(app.product, 'kopf-round-1', { a: { ...copy, recommended: true }, b: copy });
   await app.pick('Kopf');
   await roundShown(app, { id: 'kopf', alternatives: ['a', 'b'], devices: ['desktop', 'phone'] });
-  for (const device of ['desktop', 'phone']) await useEveryLink(app, `section:kopf:r1:b:${device}`);
+  for (const device of ['desktop', 'phone']) await useEveryLink(app, device, `section:kopf:r1:b:${device}`);
 });
 
 test('no link or form takes the canvas away: a page in one file', { timeout: 300_000 }, async (t) => {
   const app = await openProduct(t, TOOL);
   await waitFor(async () => (await app.canvas().locator('.menue').count()) === 2, 'the page');
-  for (const device of ['desktop', 'phone']) await useEveryLink(app, `page:${device}`);
+  for (const device of ['desktop', 'phone']) await useEveryLink(app, device);
 });

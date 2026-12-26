@@ -48,7 +48,7 @@ export type CanvasMeasure = {
 export type FrameError = { file: string; text: string };
 
 export type CanvasPointerInput = {
-  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'wheel';
   x: number;
   y: number;
   button: number;
@@ -65,8 +65,7 @@ export type CanvasInput =
   | { type: 'escape' }
   | { type: 'step'; direction: 'undo' | 'redo' }
   | { type: 'link'; pageId: string | null; fragment: string | null }
-  | { type: 'visit-step'; by: -1 | 1 }
-  | { type: 'frame-scroll'; frameId: string; top: number };
+  | { type: 'visit-step'; by: -1 | 1 };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
 export type AloneInputs = {
@@ -142,7 +141,7 @@ export type CanvasContent = CanvasProduct & {
   measuresOpened?: boolean;
 };
 
-export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
+export type CanvasInputMode = { cursor: 'grabbing' | 'crosshair' | 'default' };
 
 /** `revision` counts the view and content commands the shell sent; every other command repeats the latest one. */
 export type ShellMessage = { revision: number } & (
@@ -181,14 +180,7 @@ const MAX_EXTENT = 1_000_000;
 const CURSORS: readonly string[] = ['grabbing', 'crosshair', 'default'];
 const ROUND_KINDS: readonly string[] = ['section', 'new', 'component'];
 const DEVICES: readonly string[] = ['desktop', 'phone'];
-const POINTER_TYPES: readonly string[] = [
-  'pointerdown',
-  'pointermove',
-  'pointerup',
-  'pointercancel',
-  'dblclick',
-  'wheel',
-];
+const POINTER_TYPES: readonly string[] = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel'];
 
 type Plain = Record<string, unknown>;
 
@@ -308,13 +300,6 @@ const inputOf = (value: unknown): CanvasInput | null => {
 
     return by === -1 || by === 1 ? { type: 'visit-step', by } : null;
   }
-  if (input['type'] === 'frame-scroll') {
-    const frameId = textOf(input['frameId']);
-    const top = sizeOf(input['top']);
-
-    return frameId !== null && top !== null ? { type: 'frame-scroll', frameId, top } : null;
-  }
-
   return pointerInputOf(input);
 };
 
@@ -618,10 +603,9 @@ const viewOf = (value: unknown): CanvasView | null => {
 
 const inputModeOf = (value: unknown): CanvasInputMode | null => {
   const mode = plainOf(value);
-  const operating = nullableOf(mode?.['operating'], stringOf);
   const cursor = oneOf<CanvasInputMode['cursor']>(mode?.['cursor'], CURSORS);
 
-  return operating !== undefined && cursor ? { operating, cursor } : null;
+  return cursor ? { cursor } : null;
 };
 
 const queryOf = (value: unknown): CanvasQuery | null => {

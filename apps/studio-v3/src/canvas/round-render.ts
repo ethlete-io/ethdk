@@ -1,4 +1,5 @@
 /* eslint-disable ethlete/no-dom-query, ethlete/no-direct-dom-manipulation -- the round render measures the agent's free markup inside a frame; no Angular query or renderer reaches that DOM */
+import { restAnimation } from './frame-rest';
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
 import { PAGE_PHONE_H } from '../app/design-devices';
@@ -611,12 +612,7 @@ const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, numb
 
 /** Stops every animation in one state: an endless one and a video at its start, any other at its end. */
 const freezeAnimations = (win: Window) => {
-  for (const animation of win.document.getAnimations()) {
-    if (animation.effect?.getComputedTiming().endTime === Infinity) {
-      animation.pause();
-      animation.currentTime = 0;
-    } else animation.finish();
-  }
+  for (const animation of win.document.getAnimations()) restAnimation(animation);
   for (const video of win.document.querySelectorAll('video')) {
     video.autoplay = false;
     video.load();

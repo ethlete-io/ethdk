@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { namedSplitOf } from './fixtures/named-split.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { PICKS } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { splitOf } from './split-start-page.mjs';
@@ -39,29 +40,27 @@ const filesOf = async ({ name, section }) => {
 const middleOf = ({ x, y, width, height }) => [x + width / 2, y + height / 2];
 
 for (const fixture of PICKS.slice(1)) {
-  test(`${fixture.name}: a drag that leaves the interactive frame ends on release`, { timeout: 240_000 }, async (t) => {
+  test(`${fixture.name}: a drag that leaves the prototype ends on release`, { timeout: 240_000 }, async (t) => {
     const { page, canvas, shot } = await openProduct(t, await filesOf(fixture));
-    const box = canvas().locator('[data-frame-box="page:desktop"]');
-    const section = box.locator(`[data-section="${fixture.section}"]`);
-    await section.locator('.folge .feld').first().waitFor({ timeout: 60_000 });
+    const drawn = canvas().locator('[data-frame-box="page:desktop"]');
+    const drawnSection = drawn.locator(`[data-section="${fixture.section}"]`);
+    await drawnSection.locator('.folge .feld').first().waitFor({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await waitFor(async () => {
-      const before = await section.boundingBox();
+      const before = await drawnSection.boundingBox();
       await page.waitForTimeout(500);
 
-      return JSON.stringify(before) === JSON.stringify(await section.boundingBox());
+      return JSON.stringify(before) === JSON.stringify(await drawnSection.boundingBox());
     }, 'the canvas stands');
 
+    const marks = () => drawn.locator('.outline-4').count();
+    await page.mouse.click(...middleOf(await drawnSection.boundingBox()));
+    const marksBefore = await waitFor(marks, 'the click marks the section');
+    const box = await openPrototype({ page, canvas: canvas() });
+    const section = box.locator(`[data-section="${fixture.section}"]`);
+    await section.scrollIntoViewIfNeeded();
     const view = await page.locator('et-canvas iframe').boundingBox();
     const chat = await page.locator('et-chat-panel').boundingBox();
-    const isOperating = async () => (await box.getAttribute('data-operating')) !== null;
-    const marks = () => box.locator('.outline-4').count();
-    const operate = async () => {
-      await page.mouse.dblclick(...middleOf(await section.boundingBox()));
-      await waitFor(isOperating, 'the frame is interactive');
-    };
-    await operate();
-    const marksBefore = await waitFor(marks, 'the double click marks the section');
     await canvas().evaluate(() => {
       window.ends = [];
       for (const type of ['pointerup', 'pointercancel', 'mouseup'])
@@ -114,7 +113,7 @@ for (const fixture of PICKS.slice(1)) {
         const rest = ends.length ? released.left : seen[0];
         assert.deepEqual(seen, [rest, rest, rest], `${part}, released over the ${where}`);
         assert.deepEqual(await endsOf(), ends.length ? [] : ['pointercancel', 'mouseup'], `${part}: one end per drag`);
-        assert.ok(await isOperating(), `${part}: the release over the ${where} keeps the frame interactive`);
+        assert.equal(await box.count(), 1, `${part}: the release over the ${where} keeps the prototype open`);
         assert.equal(await marks(), marksBefore, `${part}: the release over the ${where} selects nothing`);
       }
     }

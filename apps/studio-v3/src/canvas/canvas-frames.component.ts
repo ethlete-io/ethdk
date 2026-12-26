@@ -67,6 +67,7 @@ import { injectDesignFrames } from './design-frames';
 import { frameEdgeCutOf } from './frame-edge';
 import { watchBeyondScreen } from './frame-beyond-screen';
 import { keepModalsInFrames } from './frame-modals';
+import { keepAtRest } from './frame-rest';
 import { createInspector, InspectMark } from './inspect-dom';
 import { InspectMarkComponent } from './inspect-mark.component';
 import { FrameScopeDirective } from './frame-scope';
@@ -76,7 +77,7 @@ import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
-import { pageAnswersEscape$ } from './screen-escape';
+import { isOverlayClosing, overlayPartsOf, pageAnswersEscape$ } from './screen-escape';
 import { createScreenVisits, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
 import { sectionReachIn } from './section-reach-dom';
 
@@ -113,7 +114,6 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'pointermove',
   'pointerup',
   'pointercancel',
-  'dblclick',
   'wheel',
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
@@ -224,12 +224,7 @@ const FRAME_BORDER_TOP = 1;
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
-          [class.outline-2]="
-            !frame.screen && (frame.selectId === content().selectedId || frame.id === inputMode().operating)
-          "
-          [class.outline-et-tone-brand-fill]="
-            frame.selectId === content().selectedId || frame.id === inputMode().operating
-          "
+          [class.outline-2]="!frame.screen && frame.selectId === content().selectedId"
           [attr.data-frame-box]="isNext ? null : frame.id"
           [attr.data-frame-key]="one.key"
           [style.--studio-device]="frame.device ?? 'desktop'"
@@ -238,7 +233,6 @@ const FRAME_BORDER_TOP = 1;
           [style.--studio-screen-vw.px]="frame.screen ? frame.w / 100 : null"
           [attr.data-screen]="frame.screen || null"
           [attr.data-behind-screen]="(screenId() && !frame.screen) || null"
-          [attr.data-operating]="frame.id === inputMode().operating || null"
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
@@ -246,9 +240,9 @@ const FRAME_BORDER_TOP = 1;
             #frameScroll
             [attr.data-frame-scroll]="frame.id"
             [inert]="!!screenId() && !frame.screen"
-            [class.overflow-hidden]="frame.id !== inputMode().operating"
-            [class.overflow-x-hidden]="frame.id === inputMode().operating"
-            [class.overflow-y-auto]="frame.id === inputMode().operating"
+            [class.overflow-hidden]="!frame.screen"
+            [class.overflow-x-hidden]="frame.screen"
+            [class.overflow-y-auto]="frame.screen"
             (scroll)="frameScrolled(frame.id, $event)"
             (submit)="holdSubmit($event)"
             class="h-full"
@@ -420,13 +414,12 @@ export class CanvasFramesComponent {
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
   private scrollOffsets: Readonly<Record<string, number>> = {};
-  protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });
+  private inputMode = signal<CanvasInputMode>({ cursor: 'default' });
   protected hitSurfaceCursor = computed(() => {
-    const { operating, cursor } = this.inputMode();
+    const { cursor } = this.inputMode();
 
-    return cursor === 'grabbing' || (cursor === 'crosshair' && !operating) ? cursor : null;
+    return cursor === 'default' || this.screenId() ? null : cursor;
   });
-  private rootCursor: string | null = null;
   private scale = 1;
   /** Above zero while a new view waits for its paint. */
   private paintRun = 0;
@@ -645,10 +638,12 @@ export class CanvasFramesComponent {
 
       fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
         .pipe(
-          filter((event) => event.key === 'Escape' && !this.hasOpenOverlay()),
+          filter((event) => event.key === 'Escape' && this.screenOverlays().every(isOverlayClosing)),
           concatMap((event) => {
-            const box = this.screenId() && this.operatedBox();
-            if (box && !modals.escape()) return pageAnswersEscape$(box, event);
+            const box = this.screenBox();
+            if (box && !modals.escape()) {
+              return pageAnswersEscape$(event, { box, closing: this.screenOverlays().flatMap(overlayPartsOf) });
+            }
             event.preventDefault();
             if (!box && !modals.escape()) this.input?.({ type: 'escape' });
 
@@ -684,6 +679,8 @@ export class CanvasFramesComponent {
     effect(() => {
       if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
     });
+    effect((onCleanup) => onCleanup(keepAtRest(this.layer().nativeElement)));
+
     this.outlineChanges$
       .pipe(
         audit(() => canvasTimer$(OUTLINE_PAUSE_MS)),
@@ -758,10 +755,8 @@ export class CanvasFramesComponent {
   }
 
   protected frameScrolled(frameId: string, event: Event) {
-    if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
-
-    if (frameId === this.screenId()) this.visits.scrolled(event.target.scrollTop);
-    this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
+    if (frameId === this.screenId() && event.target instanceof HTMLElement)
+      this.visits.scrolled(event.target.scrollTop);
   }
 
   protected markedElementIn({ device, page }: CanvasFrame) {
@@ -773,7 +768,7 @@ export class CanvasFramesComponent {
 
   private followLink(event: MouseEvent) {
     const frame = this.content().frames.find(({ screen }) => screen);
-    const box = this.operatedBox();
+    const box = this.screenBox();
     if (!frame || !box || event.defaultPrevented || !(event.target instanceof Element)) return;
     const link = screenLinkOf(event.target, {
       box,
@@ -791,13 +786,12 @@ export class CanvasFramesComponent {
 
   private inspectedAt() {
     const { pointer } = this;
-    const { operating, cursor } = this.inputMode();
-    if (!this.isControlHeld || !pointer || cursor !== 'default') return null;
+    if (!this.isControlHeld || !pointer || this.screenId() || this.inputMode().cursor !== 'default') return null;
     const box = this.frameBoxes().find((ref) => rectHolds(ref.nativeElement.getBoundingClientRect(), pointer));
     const frameId = box?.nativeElement.dataset['frameBox'];
     const pageSite = this.pageSites().find(({ site }) => site.frameId() === frameId);
 
-    return pageSite && frameId !== operating ? this.inspector.markAt(pageSite, pointer) : null;
+    return pageSite ? this.inspector.markAt(pageSite, pointer) : null;
   }
 
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
@@ -857,7 +851,7 @@ export class CanvasFramesComponent {
       const element = ref.nativeElement;
       const frameId = element.dataset['frameScroll'] ?? '';
       const top = this.scrollOffsets[frameId] ?? 0;
-      if (frameId === this.inputMode().operating || element.scrollTop === top) continue;
+      if (frameId === this.screenId() || element.scrollTop === top) continue;
       const previous = element.scrollTop;
       element.scrollTop = top;
       scrolled ||= element.scrollTop !== previous;
@@ -869,41 +863,36 @@ export class CanvasFramesComponent {
   private setInputMode(mode: CanvasInputMode) {
     this.inputMode.set(mode);
     this.inspects$.next();
-    const rootCursor = mode.operating && mode.cursor === 'crosshair' ? mode.cursor : null;
-    if (rootCursor !== this.rootCursor) {
-      this.rootCursor = rootCursor;
-      this.renderer.setStyle(this.layer().nativeElement.ownerDocument.documentElement, { cursor: rootCursor });
-    }
     this.appRef.tick();
   }
 
-  private operatedBox() {
-    const operating = this.inputMode().operating;
+  private screenBox() {
+    const screenId = this.screenId();
 
-    return operating
-      ? (this.frameBoxes().find((ref) => ref.nativeElement.dataset['frameBox'] === operating)?.nativeElement ?? null)
+    return screenId
+      ? (this.frameBoxes().find((ref) => ref.nativeElement.dataset['frameBox'] === screenId)?.nativeElement ?? null)
       : null;
   }
 
-  private operates(event: Event) {
-    return event.target instanceof Node && !!this.operatedBox()?.contains(event.target);
+  private isOnScreen(event: Event) {
+    return event.target instanceof Node && !!this.screenBox()?.contains(event.target);
   }
 
-  private hasOpenOverlay() {
-    const used = this.pageSites().find(({ element }) => element.dataset['frameId'] === this.inputMode().operating);
+  private screenOverlays() {
+    const used = this.pageSites().find(({ element }) => element.dataset['frameId'] === this.screenId());
 
-    return !!this.overlayManager.openOverlays().length || !!used?.site.overlays.openOverlays().length;
+    return [...this.overlayManager.openOverlays(), ...(used?.site.overlays.openOverlays() ?? [])];
   }
 
   private belongsToFrame(event: MouseEvent) {
     const isKeyboardClick = event.type === 'click' && event.detail === 0;
 
-    return this.press && !isKeyboardClick ? this.press === 'frame' : this.operates(event);
+    return this.press && !isKeyboardClick ? this.press === 'frame' : this.isOnScreen(event);
   }
 
   private trackPress(event: MouseEvent) {
     if (event.type === 'pointerdown') {
-      this.pressedBox = this.operates(event) ? this.operatedBox() : null;
+      this.pressedBox = this.isOnScreen(event) ? this.screenBox() : null;
       this.press = this.pressedBox ? 'frame' : 'studio';
     }
     if (event.type === 'pointerup' || event.type === 'pointercancel') this.pressedBox = null;

@@ -10,6 +10,7 @@ import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { dragIntoView } from './fixtures/drag-into-view.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 import { readInFrame } from './fixtures/read-in-frame.mjs';
@@ -337,7 +338,7 @@ test(
     for (const ending of ['json', 'html', 'css', 'component.ts']) await rm(join(roundDir, `variante-fehler.${ending}`));
     await waitFor(
       async () => (await root.locator('[data-frame-box^="r1:variante-fehler"]').count()) === 0,
-      'a round of three variants has no open finding, so its frames can be operated',
+      'a round of three variants has no open finding, so its frames can be used',
       30_000,
     );
     const freeHtml = join(roundDir, 'variante-c.html');
@@ -361,44 +362,40 @@ test(
         `the free page template edit lands (${id})`,
         30_000,
       );
-      const toggle = root.locator(`${host(id)} .schalter`);
-      await toggle.evaluate((element) => {
-        window.toggleClicks = [];
-        element.addEventListener('click', (event) => window.toggleClicks.push(event.isTrusted));
-      });
-      const clickToggle = async () => {
-        await dragIntoView(page, () => toggle.boundingBox());
+      const clickToggle = async (toggle) => {
+        await toggle.evaluate((element) => {
+          window.toggleClicks = [];
+          element.addEventListener('click', (event) => window.toggleClicks.push(event.isTrusted));
+        });
         const at = await toggle.boundingBox();
         await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
 
         return toggle.evaluate((element) => ({ clicks: window.toggleClicks, checked: element.checked }));
       };
+      const toggle = root.locator(`${host(id)} .schalter`);
+      await dragIntoView(page, () => toggle.boundingBox());
       assert.deepEqual(
-        await clickToggle(),
+        await clickToggle(toggle),
         { clicks: [], checked: false },
-        `outside the mode the canvas holds a click before the page sees it (${id})`,
+        `the canvas holds a click before the page sees it (${id})`,
       );
       assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
-      const mark = root.locator(`[data-frame-box="${id}"] .marke`);
-      await dragIntoView(page, () => mark.boundingBox());
-      const box = await mark.boundingBox();
-      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
-      await waitFor(
-        async () => (await root.locator(`[data-frame-box="${id}"]`).getAttribute('data-operating')) !== null,
-        `a double click operates the free frame (${id})`,
-        10_000,
-      );
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.locator(`[data-chip="${id}"] [role=button]`).click();
+      const screen = await openPrototype({ page, canvas: root }, id.split(':').at(-1));
+      const used = screen.locator('.schalter');
+      await used.scrollIntoViewIfNeeded();
       assert.deepEqual(
-        await clickToggle(),
+        await clickToggle(used),
         { clicks: [true], checked: true },
-        `in the mode the same click reaches the page (${id})`,
+        `in the prototype the same click reaches the page (${id})`,
       );
       await waitFor(
-        async () => (await root.locator(`${host(id)} .offen`).count()) === 1,
-        `in the mode a (click) binding re-renders the @if block (${id})`,
+        async () => (await screen.locator('.offen').count()) === 1,
+        `in the prototype a (click) binding re-renders the @if block (${id})`,
         10_000,
       );
-      const own = await readInFrame(root, `${host(id)} p.hidden`, (element) => {
+      const own = await screen.locator('p.hidden').evaluate((element) => {
         element.click();
         const flex = element.parentElement.querySelector('span.flex');
         const css = [...document.styleSheets]
@@ -437,20 +434,19 @@ test(
         },
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
-      await root.locator(`${host(id)} a.weg`).evaluate((element, frameId) => {
+      await screen.locator('a.weg').evaluate((element, frameId) => {
         window.sameDocument = frameId;
         element.click();
       }, id);
       await page.waitForTimeout(500);
       assert.equal(await root.evaluate(() => window.sameDocument), id, `the canvas document stays (${id})`);
-      assert.match(root.url(), /canvas\.html$/u, `in the mode an ordinary link does not navigate the canvas (${id})`);
+      assert.match(
+        root.url(),
+        /canvas\.html$/u,
+        `in the prototype an ordinary link does not navigate the canvas (${id})`,
+      );
+      await leavePrototype({ page, canvas: root });
     }
-    await page.keyboard.press('Escape');
-    await waitFor(
-      async () => (await root.locator('[data-operating]').count()) === 0,
-      'Esc ends the mode on the free frame',
-      10_000,
-    );
 
     const kopf = root.locator(`${host('r1:variante-c:desktop')} [data-section="kopf"]`);
     const kopfBefore = await kopf.boundingBox();

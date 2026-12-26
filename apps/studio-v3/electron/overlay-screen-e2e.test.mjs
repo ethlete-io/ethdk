@@ -5,14 +5,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pressVariant, ROUND, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const openers = (place) => `<div class="oeffner ${place}">
-<button et-button type="button" (click)="oeffnen()">Hinweis</button>
-<button et-button type="button" [etSheetTrigger]="blatt">Blatt</button>
-<div etOverlay mode="modal" role="dialog"><button et-button type="button" etOverlayTrigger>Frage</button><ng-template etOverlaySurface><p>Wirklich löschen?</p></ng-template></div>
-<div etMenu><button et-button etMenuTrigger type="button">Aktionen</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Archivieren</button></et-menu></ng-template></div></div>`;
+<button id="${place}-Hinweis" et-button type="button" (click)="oeffnen()">Hinweis</button>
+<button id="${place}-Blatt" et-button type="button" [etSheetTrigger]="blatt">Blatt</button>
+<div etOverlay mode="modal" role="dialog"><button id="${place}-Frage" et-button type="button" etOverlayTrigger>Frage</button><ng-template etOverlaySurface><p>Wirklich löschen?</p></ng-template></div>
+<div etMenu><button id="${place}-Aktionen" et-button etMenuTrigger type="button">Aktionen</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Archivieren</button></et-menu></ng-template></div></div>`;
 const OPENERS_CSS =
   '\n.oeffner { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }\n.unten { padding-top: 900px; }';
 const TOP = `${openers('erste')}<ng-template #blatt><p>Filter wählen</p></ng-template>`;
@@ -53,6 +55,17 @@ const filesOf = async (id) => {
   };
 };
 
+const QUIET = 'ruhig';
+/** `files` with a second variant beside the pressed one, in which nothing ever opens. */
+const withQuietVariant = (files) => ({
+  ...files,
+  ...Object.fromEntries(
+    Object.entries(files)
+      .filter(([path]) => path.startsWith(`${ROUND}/seite.`))
+      .map(([path, text]) => [path.replace('/seite.', `/${QUIET}.`), text]),
+  ),
+});
+
 /** Where `element` and its backdrop stand in their frame, in the frame's own px, and the part of the frame in view. */
 const placeOf = (element) =>
   element.evaluate((node) => {
@@ -78,14 +91,22 @@ const placeOf = (element) =>
     };
   });
 
+/** A page on the canvas takes no pointer, so a hit test finds nothing in it. This changes no pixel. */
+const HIT_TEST_CSS = `:is(#hit, [data-frame-box]) * { pointer-events: auto !important; }
+:is(#hit, [data-canvas-hit-surface]) { pointer-events: none !important; }`;
+
 /** Whether nothing cuts or covers a corner of `element`. */
 const isSeenWhole = (element) =>
-  element.evaluate((node) => {
+  element.evaluate((node, css) => {
+    const style = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
     const { left, right, top, bottom } = node.getBoundingClientRect();
     const corners = [left + 8, right - 8].flatMap((x) => [top + 4, bottom - 4].map((y) => [x, y]));
 
-    return corners.every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
-  });
+    const isWhole = corners.every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
+    style.remove();
+
+    return isWhole;
+  }, HIT_TEST_CSS);
 
 /** What is wrong with a place, in words; empty when the content stands on the screen the person sees. */
 const faultsOf = ({ content, backdrop, view, height, width, screen }) => {
@@ -106,8 +127,14 @@ for (const product of ['tischlerei', 'lagerleitstand'])
     `${product}: what opens over a page stands on the screen in view of its own frame`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
-      const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
+      const {
+        page,
+        product: folder,
+        canvas,
+        shot,
+        errors,
+      } = await openProduct(t, withQuietVariant(withVariant(await filesOf(product))));
+      const boxOf = (device) => canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
       for (const device of BOTH)
         await waitFor(() => boxOf(device).locator('.letzte').count(), `the ${device} page`, 60_000).catch((error) => {
           throw new Error([error.message, ...errors].join('\n'));
@@ -146,6 +173,8 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         await page.mouse.click(x + width / 2, y + height / 2);
       };
       const seen = {};
+      const heights = {};
+      const heightOf = ({ content }) => content.bottom - content.top;
       const wanted = {};
       /** The picture of the 200 px of `neighbour` next to `box`, with the canvas panned there and back. */
       const neighbourOf = async (box, neighbour, name) => {
@@ -153,83 +182,147 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         const [own, before] = [await box.boundingBox(), await neighbour.boundingBox()];
         const isRight = before.x > own.x;
         const dx = isRight ? view.x + view.width - 250 - before.x : view.x + 250 - before.x - before.width;
-        await panBy(dx, 0);
+        const isBeside = before.y < view.y + view.height - 400 && before.y + before.height > view.y + 400;
+        const dy = isBeside ? 0 : view.y + 20 - before.y;
+        await panBy(dx, dy);
         if (name) await shot(name);
         const at = await neighbour.boundingBox();
         const x = isRight ? at.x : at.x + at.width - 200;
         const picture = await page.screenshot({ clip: { x, y: Math.max(at.y, view.y) + 60, width: 200, height: 300 } });
-        await panBy(-dx, 0);
+        await panBy(-dx, -dy);
 
         return picture;
       };
-      const opensAtItsTrigger = async (box, row, device, part) => {
-        const key = `${device} ${part} Aktionen`;
+      const menuIn = async ({ box, row, key, frame, name }) => {
         const trigger = row.getByRole('button', { name: 'Aktionen', exact: true });
-        const menu = canvas().locator('et-menu');
-        await click(trigger);
-        await waitFor(async () => (await menu.count()) === 1, `${key} opens`, 10_000);
-        await page.waitForTimeout(600);
-        await shot(`${product}-${device}-${part}-Aktionen`);
+        const menu = box.locator('et-menu');
+        await waitFor(async () => (await menu.count()) === 1, `${key} opens`, 20_000);
+        await page.waitForTimeout(1200);
+        await shot(name);
         const [at, by] = [await placeOf(menu), await placeOf(trigger)];
         const gap = Math.max(at.content.top - by.content.bottom, by.content.top - at.content.bottom);
         const isWhole = await isSeenWhole(menu);
         t.diagnostic(`${key}: gap ${gap}, whole ${isWhole}, ${JSON.stringify([at.content, by.content, at.view])}`);
         seen[key] = { frame: at.frame, isAtItsTrigger: Math.abs(gap - MENU_GAP) <= 1, isWhole };
-        wanted[key] = { frame: `page:${device}`, isAtItsTrigger: true, isWhole: true };
-        await page.keyboard.press('Escape');
-        await waitFor(async () => (await menu.count()) === 0, `${key} closes`, 10_000);
+        wanted[key] = { frame, isAtItsTrigger: true, isWhole: true };
+      };
+      const openMarked = canvas().locator('.et-overlay-runtime-root');
+      /** Opens what the button `name` of a row opens, the way a variant shows it on the canvas. */
+      const pressMark = (place, name) => pressVariant(folder, `${place}-${name}`);
+      let scrolledTo = 0;
+      const closeAll = async (box, key) => {
+        await pressVariant(folder);
+        await waitFor(async () => !(await openMarked.count()), `${key} closes`, 20_000);
+        await waitFor(() => box.locator('.letzte').count(), `${key}: the page again`, 20_000);
+        const isBack = () =>
+          box.locator('[data-frame-scroll]').evaluate((form, top) => Math.abs(form.scrollTop - top) <= 1, scrolledTo);
+        await waitFor(isBack, `${key}: the scroll place`, 5000).catch(() => null);
+        seen[`${key} closed`] = { isScrolledAsBefore: await isBack() };
+        wanted[`${key} closed`] = { isScrolledAsBefore: true };
+        await panBy(0, 1);
+        await panBy(0, -1);
+        await page.waitForTimeout(1000);
+      };
+      const opensAtItsTrigger = async (box, place, device, part) => {
+        const key = `${device} ${part} Aktionen`;
+        await pressMark(place, 'Aktionen');
+        const row = box.locator(`.${place}`);
+        await menuIn({ box, row, key, frame: variantFrame(device), name: `${product}-${device}-${part}-Aktionen` });
+        await closeAll(box, key);
       };
       for (const device of BOTH) {
         const box = boxOf(device);
-        const neighbour = boxOf(BOTH.find((other) => other !== device));
+        const neighbour = canvas().locator(`[data-frame-box="r1:${QUIET}:${device}"]`);
+        scrolledTo = 0;
         await panTo(box, { frameY: 0, below: 60 });
-        const first = await box.locator('.erste').boundingBox();
-        await page.mouse.dblclick(first.x + 3, first.y + 3);
-        await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
         for (const part of ['top', 'lower']) {
-          const row = box.locator(part === 'top' ? '.erste' : '.letzte');
+          const row = part === 'top' ? 'erste' : 'letzte';
           if (part === 'lower') {
-            await box.locator('[data-frame-scroll]').evaluate((form) => (form.scrollTop = form.scrollHeight));
+            scrolledTo = await box
+              .locator('[data-frame-scroll]')
+              .evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight);
+            await page.evaluate(
+              ([id, top]) => window.ng.getComponent(document.querySelector('et-canvas')).scrollFrame(id, top),
+              [variantFrame(device), scrolledTo],
+            );
             await page.waitForTimeout(400);
-            const { height, screen } = await placeOf(row);
+            const { height, screen } = await placeOf(box.locator(`.${row}`));
             await panTo(box, { frameY: height - screen - 60, below: 0 });
           }
           for (const [name, text] of Object.entries(ON_THE_SCREEN)) {
             const key = `${device} ${part} ${name}`;
-            const content = canvas().getByText(text, { exact: true });
-            await click(row.getByRole('button', { name, exact: true }));
-            await waitFor(async () => (await content.count()) === 1, `${key} opens`, 10_000);
-            await page.mouse.move(5, 5);
-            await page.waitForTimeout(900);
+            const content = box.getByText(text, { exact: true });
+            await pressMark(row, name);
+            await waitFor(async () => (await content.count()) === 1, `${key} opens`, 20_000);
+            await page.waitForTimeout(1500);
             await shot(`${product}-${device}-${part}-${name}`);
             const place = await placeOf(content);
             t.diagnostic(`${key}: ${JSON.stringify(place)}`);
+            heights[`${device} ${part} ${name}`] = heightOf(place);
             const open = await neighbourOf(box, neighbour, `${product}-${device}-${part}-${name}-neighbour`);
             await panBy(0, -90);
             const moved = await placeOf(content);
             await panBy(0, 90);
-            await page.keyboard.press('Escape');
-            await waitFor(async () => (await content.count()) === 0, `${key} closes`, 10_000);
-            await page.waitForTimeout(400);
+            await closeAll(box, key);
             seen[key] = {
               frame: place.frame,
               faults: faultsOf(place),
               isHeld: moved.view.top !== place.view.top && moved.content.top === place.content.top,
               isNeighbourKept: isSamePicture(open, await neighbourOf(box, neighbour)),
             };
-            wanted[key] = { frame: `page:${device}`, faults: [], isHeld: true, isNeighbourKept: true };
+            wanted[key] = { frame: variantFrame(device), faults: [], isHeld: true, isNeighbourKept: true };
           }
           await opensAtItsTrigger(box, row, device, part);
         }
         for (const [part, from] of Object.entries(LOW_IN_VIEW)) {
-          const row = box.locator('.letzte');
-          const { content } = await placeOf(row);
+          const { content } = await placeOf(box.locator('.letzte'));
           await panTo(box, { frameY: content.top - from, below: 0 });
-          await opensAtItsTrigger(box, row, device, part);
+          await opensAtItsTrigger(box, 'letzte', device, part);
         }
-        await page.keyboard.press('Escape');
-        await waitFor(async () => (await box.getAttribute('data-operating')) === null, 'Escape ends the use');
+        await panTo(box, { frameY: 0, below: 60 });
       }
+      const tested = { page, canvas: canvas() };
+      await panTo(boxOf('desktop'), { frameY: 0, below: 60 });
+      await page.locator(`[data-chip="${variantFrame('desktop')}"] [role=button]`).click();
+      for (const device of BOTH) {
+        const box = await openPrototype(tested, device);
+        const frame = await box.getAttribute('data-frame-box');
+        for (const part of ['top', 'lower']) {
+          const row = box.locator(part === 'top' ? '.erste' : '.letzte');
+          await box
+            .locator('[data-frame-scroll]')
+            .evaluate((form, isTop) => (form.scrollTop = isTop ? 0 : form.scrollHeight), part === 'top');
+          await page.waitForTimeout(400);
+          for (const [name, text] of Object.entries(ON_THE_SCREEN)) {
+            const key = `prototype ${device} ${part} ${name}`;
+            const content = box.getByText(text, { exact: true });
+            await click(row.getByRole('button', { name, exact: true }));
+            await waitFor(async () => (await content.count()) === 1, `${key} opens`, 10_000);
+            await page.mouse.move(5, 5);
+            await page.waitForTimeout(900);
+            await shot(`${product}-${key.replaceAll(' ', '-')}`);
+            const place = await placeOf(content);
+            t.diagnostic(`${key}: ${JSON.stringify(place)}`);
+            await page.keyboard.press('Escape');
+            await waitFor(async () => (await content.count()) === 0, `${key} closes`, 10_000);
+            await page.waitForTimeout(400);
+            const onCanvas = heights[`${device} ${part} ${name}`];
+            seen[key] = {
+              frame: place.frame,
+              faults: faultsOf(place),
+              isAsHighAsOnCanvas: Math.abs(heightOf(place) - onCanvas) <= 1,
+              isStillOpen: (await box.count()) === 1,
+            };
+            wanted[key] = { frame, faults: [], isAsHighAsOnCanvas: true, isStillOpen: true };
+          }
+          const key = `prototype ${device} ${part} Aktionen`;
+          await click(row.getByRole('button', { name: 'Aktionen', exact: true }));
+          await menuIn({ box, row, key, frame, name: `${product}-${key.replaceAll(' ', '-')}` });
+          await page.keyboard.press('Escape');
+          await waitFor(async () => !(await box.locator('et-menu').count()), `${key} closes`, 10_000);
+        }
+      }
+      await leavePrototype(tested);
       assert.deepEqual(seen, wanted);
       assert.deepEqual(errors, []);
     },

@@ -35,8 +35,10 @@ html[data-round-hit-test] [data-frame-box] [data-design-host] * {
   pointer-events: auto !important;
 }
 
-[data-frame-box]:not([data-operating]) [data-design-host] {
-  pointer-events: none;
+[data-frame-key]:not([data-screen]) [data-design-host],
+[data-frame-key]:not([data-screen]) [data-design-host] *,
+[data-frame-key]:not([data-screen]) .et-overlay-runtime-root * {
+  pointer-events: none !important;
 }
 
 html[data-round-hit-test] [data-canvas-hit-surface] {
@@ -63,7 +65,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   scrollbar-width: none;
 }
 
-[data-frame-box]:not([data-operating]) * {
+[data-frame-key]:not([data-screen]) * {
   cursor: inherit;
 }
 

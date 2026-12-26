@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -46,22 +47,8 @@ for (const product of PRODUCTS)
     const { page, canvas } = await openProduct(t, await filesOf(product));
     await waitFor(() => canvas()?.locator('[data-frame-box="page:phone"] .oeffner').count(), 'the page');
     await page.waitForTimeout(2000);
-    const view = (change) =>
-      page.evaluate(({ zoom, x = 0, y = 0 }) => {
-        const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
-        if (zoom) canvasView.zoomBy(zoom / canvasView.scale());
-        canvasView.tx.update((tx) => tx + x);
-        canvasView.ty.update((ty) => ty + y);
-      }, change);
-    await view({ zoom: 0.65 });
-    await page.waitForTimeout(700);
-    const box = canvas().locator('[data-frame-box="page:phone"]');
-    const at = await box.boundingBox();
-    await view({ x: 450 - at.x, y: 150 - at.y });
-    await page.waitForTimeout(400);
+    const box = await openPrototype({ page, canvas: canvas() }, 'phone');
     const opener = await box.locator('.oeffner').boundingBox();
-    await page.mouse.dblclick(opener.x - 3, opener.y + opener.height + 3);
-    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame in use');
     await box
       .locator(product.tag)
       .last()

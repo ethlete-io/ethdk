@@ -31,14 +31,6 @@ test('a canvas input message is rebuilt from its checked fields only', () => {
     revision: 0,
     input: { type: 'escape' },
   });
-  assert.deepEqual(
-    canvasMessageOf({ kind: 'input', revision: 0, input: { type: 'frame-scroll', frameId: 'f', top: 4 } }),
-    {
-      kind: 'input',
-      revision: 0,
-      input: { type: 'frame-scroll', frameId: 'f', top: 4 },
-    },
-  );
 });
 
 test('a canvas input with a wrong type, a non-finite number or a missing field is dropped', () => {
@@ -49,8 +41,8 @@ test('a canvas input with a wrong type, a non-finite number or a missing field i
     { ...pointer, button: 0.5 },
     { ...pointer, ctrlKey: 'yes' },
     { ...pointer, deltaY: undefined },
-    { type: 'frame-scroll', frameId: 'x'.repeat(501), top: 1 },
-    { type: 'frame-scroll', frameId: 'f', top: '1' },
+    { type: 'frame-scroll', frameId: 'f', top: 4 },
+    { ...pointer, type: 'dblclick' },
     null,
     [pointer],
   ]) {
@@ -534,14 +526,11 @@ test('a shell command is rebuilt from its checked fields, nested content include
     revision: 0,
     view,
   });
-  assert.deepEqual(
-    shellMessageOf({ kind: 'input-mode', revision: 0, mode: { operating: null, cursor: 'crosshair' } }),
-    {
-      kind: 'input-mode',
-      revision: 0,
-      mode: { operating: null, cursor: 'crosshair' },
-    },
-  );
+  assert.deepEqual(shellMessageOf({ kind: 'input-mode', revision: 0, mode: { cursor: 'crosshair' } }), {
+    kind: 'input-mode',
+    revision: 0,
+    mode: { cursor: 'crosshair' },
+  });
   assert.deepEqual(
     shellMessageOf({ kind: 'ask', revision: 0, id: 2, query: { kind: 'section-rects', sectionId: 's' } }),
     {
@@ -588,7 +577,7 @@ test('a shell command of another kind, query kind or payload shape is dropped', 
   for (const bad of [
     { kind: 'eval', code: '1' },
     { kind: 'view', revision: 0, view: { tx: 1, ty: Number.NaN, scale: 1 } },
-    { kind: 'input-mode', revision: 0, mode: { operating: null, cursor: 'pointer' } },
+    { kind: 'input-mode', revision: 0, mode: { cursor: 'pointer' } },
     { kind: 'ask', revision: 0, id: 1, query: { kind: 'rects', sectionId: 's' } },
     { kind: 'ask', revision: 0, id: 1, query: { kind: 'point', frameId: 'f' } },
     { kind: 'ask', revision: 0, id: -1, query: { kind: 'section-rects', sectionId: 's' } },
@@ -732,8 +721,6 @@ test('a newer request completes its predecessor immediately and keeps other quer
 
 test('the shell refuses canvas geometry out of range: negative sizes and huge offsets', () => {
   const input = (fields) => canvasMessageOf({ kind: 'input', revision: 0, input: { ...pointer, ...fields } });
-  const scroll = (top) =>
-    canvasMessageOf({ kind: 'input', revision: 0, input: { type: 'frame-scroll', frameId: 'f', top } });
   const measure = (fields) =>
     canvasMessageOf({
       kind: 'measure',
@@ -749,13 +736,10 @@ test('the shell refuses canvas geometry out of range: negative sizes and huge of
     });
 
   assert.ok(input({ x: -40, y: -8 }), 'a captured pointer left of or above the canvas is a pointer');
-  assert.ok(scroll(0));
   assert.ok(measure({ sectionTops: { f: { s: -120 } } }), 'a section above the frame top is a section');
   for (const bad of [{ x: 1e9 }, { y: -1e12 }, { deltaY: 1e300 }, { deltaX: -1e7 }]) {
     assert.equal(input(bad), null, JSON.stringify(bad));
   }
-  assert.equal(scroll(-1), null, 'a negative scroll top');
-  assert.equal(scroll(1e9), null, 'a huge scroll top');
   assert.equal(measure({ heights: { f: -1 } }), null, 'a negative height');
   assert.equal(measure({ heights: { f: 1e9 } }), null, 'a huge height');
   assert.equal(measure({ sectionTops: { f: { s: 1e12 } } }), null, 'a huge section top');
@@ -795,7 +779,7 @@ test('every bridge message needs a whole, non-negative revision', () => {
 test('the shell counts a revision per view and content command, and repeats it on the others', async (t) => {
   const { remote, asks } = await connectedShellOf(t);
   remote.setView({ tx: 1, ty: 2, scale: 1 });
-  remote.setInputMode({ operating: null, cursor: 'default' });
+  remote.setInputMode({ cursor: 'default' });
   remote.setContent(CONTENT);
   remote.sectionRectsOf$('s').subscribe();
   await settle();
@@ -816,7 +800,7 @@ test('the canvas tags its answers, inputs and measures with the latest view or c
   await nextMessage(port);
   port.postMessage({ kind: 'view', revision: 3, view: { tx: 1, ty: 2, scale: 1 } });
   port.postMessage({ kind: 'content', revision: 3, content: CONTENT });
-  port.postMessage({ kind: 'input-mode', revision: 3, mode: { operating: null, cursor: 'default' } });
+  port.postMessage({ kind: 'input-mode', revision: 3, mode: { cursor: 'default' } });
   const answer = nextMessage(port);
   port.postMessage({ kind: 'ask', revision: 3, id: 1, query: { kind: 'section-rects', sectionId: 's' } });
   assert.deepEqual(await answer, { kind: 'answer', revision: 3, id: 1, answer: [] });
@@ -846,13 +830,13 @@ test('an answer from a revision older than the latest view or content sent compl
   assert.deepEqual(await fresh, { values: [INFO], complete: true });
 });
 
-test('a content refresh keeps queued scrolls for a surviving frame and drops stale measures', async (t) => {
-  const { remote, canvasPort, inputs, measures } = await connectedShellOf(t);
+test('a content refresh drops stale measures', async (t) => {
+  const { remote, canvasPort, measures } = await connectedShellOf(t);
   remote.setView({ tx: 0, ty: 0, scale: 1 });
   remote.setContent(CONTENT);
   remote.setView({ tx: 5, ty: 0, scale: 1 });
   remote.setContent({ ...CONTENT, selectedId: 'f' });
-  remote.setInputMode({ operating: null, cursor: 'default' });
+  remote.setInputMode({ cursor: 'default' });
   remote.setView({ tx: 10, ty: 0, scale: 1 });
   const measure = (height) => ({
     heights: { f: height },
@@ -861,31 +845,11 @@ test('a content refresh keeps queued scrolls for a surviving frame and drops sta
     pinned: {},
     sections: {},
   });
-  const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
   canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
-  canvasPort.postMessage({ kind: 'input', revision: 1, input: input(20) });
   canvasPort.postMessage({ kind: 'measure', revision: 3, measure: measure(95) });
-  canvasPort.postMessage({ kind: 'input', revision: 2, input: input(30) });
   canvasPort.postMessage({ kind: 'measure', revision: 4, measure: measure(100) });
-  canvasPort.postMessage({ kind: 'input', revision: 3, input: input(40) });
   await settle();
-  assert.deepEqual({ measures, inputs }, { measures: [measure(100)], inputs: [input(30), input(40)] });
-
-  remote.setContent({ ...CONTENT, frames: [] });
-  canvasPort.postMessage({ kind: 'input', revision: 5, input: input(50) });
-  await settle();
-  remote.setContent(CONTENT);
-  canvasPort.postMessage({ kind: 'input', revision: 5, input: input(60) });
-  canvasPort.postMessage({ kind: 'input', revision: 7, input: input(70) });
-  canvasPort.postMessage({ kind: 'input', revision: 8, input: input(80) });
-  await settle();
-  assert.deepEqual(inputs, [input(30), input(40), input(70)]);
-
-  remote.setContent(CONTENT, 'another-page');
-  canvasPort.postMessage({ kind: 'input', revision: 7, input: input(90) });
-  canvasPort.postMessage({ kind: 'input', revision: 8, input: input(100) });
-  await settle();
-  assert.deepEqual(inputs, [input(30), input(40), input(70), input(100)]);
+  assert.deepEqual(measures, [measure(100)]);
 });
 
 test('a beat carries the revision, and the canvas answer names its unsettled frames', () => {

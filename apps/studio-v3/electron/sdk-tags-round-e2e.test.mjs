@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { BOTH, element, openProduct, roundShown, writeRound } from './fixtures/split-canvas.mjs';
 
@@ -82,11 +83,11 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const { page, product, canvas, shot, errors } = app;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
       const frame = (id) => canvas().locator(`[data-frame-box="${id}"]`);
-      const opensMenu = async (box, heading = 'h2') => {
-        const entries = canvas().locator('et-menu a');
+      const opensMenu = async (chosen) => {
         await showAll();
-        await box.locator(heading).first().dblclick();
-        await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame is in use', 15_000);
+        if (chosen) await page.locator(`[data-chip="${chosen}"] [role="button"]`).click();
+        const box = await openPrototype({ page, canvas: canvas() });
+        const entries = box.locator('et-menu a');
         await box.locator('[etMenuTrigger]').first().click();
         await waitFor(async () => (await entries.count()) === rows.length, 'the menu lists its rows', 15_000).catch(
           told('menu'),
@@ -99,7 +100,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         await shot(`${name}-menu`);
         await entries.first().press('Escape');
         await waitFor(async () => (await entries.count()) === 0, 'the menu closes', 15_000);
-        await page.keyboard.press('Escape');
+        await leavePrototype({ page, canvas: canvas() });
       };
       const showAll = async () => {
         await page.getByRole('button', { name: 'Einpassen' }).click();
@@ -146,7 +147,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const drawn = frame(`section:${section.id}:r1:a:desktop`);
       assert.equal(await drawn.locator(SURFACE).count(), cards.length);
       assert.equal(await frame(`section:${section.id}:r1:b:desktop`).locator('et-card').count(), 1);
-      await opensMenu(drawn);
+      await opensMenu(`section:${section.id}:r1:a:desktop`);
       await showAll();
       await shot(`${name}-section-round`);
 
@@ -168,7 +169,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         .locator(PICKED)
         .evaluateAll((all) => all.map((at) => at.dataset.variant ?? at.className));
       assert.equal(new Set(looks).size, cards.length, `each button has its own variant: ${looks}`);
-      await opensMenu(frame('page:desktop'));
+      await opensMenu();
       await showAll();
       await shot(`${name}-section-picked`);
 
@@ -193,7 +194,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(
           told('component round'),
         );
-      await opensMenu(frame(shown), 'h3');
+      await opensMenu(shown);
       await showAll();
       await shot(`${name}-component-round`);
 
@@ -207,7 +208,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         async () => (await uses.locator(`et-card ${PICKED}`).count()) === cards.length,
         'the page shows the picked component',
       ).catch(told('page after the component pick'));
-      await opensMenu(frame('page:desktop'));
+      await opensMenu();
       await showAll();
       await shot(`${name}-component-picked`);
       assert.deepEqual(errors, []);

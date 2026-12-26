@@ -29,6 +29,18 @@ const pathOf = ({ dialog, page }: FrameModal) => {
   return path;
 };
 
+/** Where everything around `dialog` is scrolled to; returns the way back there. */
+const holdScroll = (dialog: HTMLElement, box: HTMLElement) => {
+  const places: (() => void)[] = [];
+  for (let element = dialog.parentElement; element && element !== box; element = element.parentElement) {
+    const { scrollLeft: left, scrollTop: top } = element;
+    const around = element;
+    places.push(() => around.scrollTo({ left, top, behavior: 'instant' }));
+  }
+
+  return () => places.forEach((goBack) => goBack());
+};
+
 /** `position-area` ignores `auto` in insets and margins. */
 const placeSelfOf = (style: StylePropertyMapReadOnly) => {
   const isAuto = (name: string) => style.get(name)?.toString() === 'auto';
@@ -153,6 +165,8 @@ export const keepModalsInFrames = () => {
       placeFrameScreen(renderer, box);
       // Order: `show()` moves the focus into the dialog, which fails while an older modal holds it inert.
       release();
+      // `show()` scrolls the page to the dialog, which stands in it until it is marked below; a modal never scrolls its page.
+      const scrollBack = holdScroll(this, box);
       this.show();
       if (!this.open) return arrange();
       const backdrop = backdropOf(this);
@@ -162,6 +176,7 @@ export const keepModalsInFrames = () => {
       const hasArea = style.get('position-area')?.toString() !== 'none';
       renderer.setAttribute(this, 'data-studio-modal', hasOwnAnchor ? (hasArea ? 'area' : 'insets') : 'screen');
       if (!hasOwnAnchor) renderer.setCssProperty(this, 'place-self', placeSelfOf(style));
+      scrollBack();
       open.push({ dialog: this, page, backdrop, state: 'open' });
       observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open'] });
       arrange();
@@ -207,7 +222,7 @@ export const keepModalsInFrames = () => {
     .subscribe();
 
   const newestInUse = () =>
-    open.filter(({ page, state }) => state === 'open' && page.closest('[data-operating]')).at(-1)?.dialog;
+    open.filter(({ page, state }) => state === 'open' && page.closest('[data-screen]')).at(-1)?.dialog;
 
   fromEvent<KeyboardEvent>(document, 'keydown')
     .pipe(

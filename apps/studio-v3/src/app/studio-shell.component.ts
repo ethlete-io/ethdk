@@ -214,7 +214,8 @@ const CANVAS_PADDING = 72;
 const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 
 /** A key in an open menu belongs to the menu, not to the canvas behind it. */
-const isTakenByMenu = ({ target }: KeyboardEvent) => target instanceof HTMLElement && target.matches('[role^="menu"]');
+const isTakenByMenu = ({ target }: KeyboardEvent) =>
+  target instanceof HTMLElement && target.matches('[role^="menu"], [aria-haspopup="menu"][aria-expanded="true"]');
 
 @Component({
   selector: 'et-studio-shell',
@@ -502,9 +503,11 @@ const isTakenByMenu = ({ target }: KeyboardEvent) => target instanceof HTMLEleme
               <span class="truncate text-et-surface-text-muted">/ {{ item }}</span>
             }
           } @else {
-            <span class="truncate font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
-            @if (selection(); as picked) {
-              <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
+            <span class="truncate font-semibold">{{
+              canvas()?.linkedPageLabel() ?? (guided() ? stepName() : 'Übersicht')
+            }}</span>
+            @if (!canvas()?.linkedPageLabel() && selection()?.label; as shown) {
+              <span class="truncate text-et-surface-text-muted">/ {{ shown }}</span>
             }
             @if (aloneComponent(); as alone) {
               <span class="truncate text-et-surface-text-muted">/ {{ alone.name }}</span>
@@ -2229,11 +2232,12 @@ export class StudioShellComponent {
 
       return;
     }
+    if (event.key === 'Escape' && isTakenByMenu(event) && this.canvas()?.prototype()) this.canvas()?.focusPage();
     if (event.metaKey || event.ctrlKey || typing || isTakenByMenu(event)) return;
 
     if (event.key === 'Escape') {
       const closesList = target instanceof HTMLElement && target.matches('[role="combobox"][aria-expanded="true"]');
-      if (closesList || this.canvas()?.endOperate()) return;
+      if (closesList || this.canvas()?.closePrototype()) return;
 
       this.canvas()?.dropClick();
 

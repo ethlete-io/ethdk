@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { freePageTreeOf } from './page.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 
@@ -153,10 +154,10 @@ test(
 
     for (const device of ['desktop', 'phone']) {
       const box = canvas().locator(`[data-frame-box="page:${device}"]`);
-      const menuButton = site(device).locator('.mehr button[et-button]');
-      const sheetButton = site(device).locator('button.navi[et-button]');
-      await waitFor(async () => (await menuButton.count()) === 1, `${device}: the menu trigger is an SDK button`);
-      const icon = sheetButton.locator('studio-icon');
+      const drawnMenuButton = site(device).locator('.mehr button[et-button]');
+      const drawnSheetButton = site(device).locator('button.navi[et-button]');
+      await waitFor(async () => (await drawnMenuButton.count()) === 1, `${device}: the menu trigger is an SDK button`);
+      const icon = drawnSheetButton.locator('studio-icon');
       assert.match(
         (await icon.getAttribute('style')) ?? '',
         /mask-image: url\("data:image\/svg\+xml/u,
@@ -167,8 +168,9 @@ test(
       assert.match((await logo.getAttribute('src')) ?? '', /^data:image\/svg\+xml/u, `${device}: the adopted logo`);
       if (shots) await box.screenshot({ path: join(shots, `${device}-closed.png`) });
 
-      await page.mouse.dblclick(...(await centerOf(site(device).locator('.marke'))));
-      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `${device}: operate mode`);
+      const screen = await openPrototype({ page, canvas: canvas() }, device);
+      const menuButton = screen.locator('.mehr button[et-button]');
+      const sheetButton = screen.locator('button.navi[et-button]');
 
       await page.mouse.click(...(await centerOf(menuButton)));
       const items = canvas().locator('et-menu a[et-menu-item]');
@@ -177,15 +179,11 @@ test(
         `${device}: the open menu`,
       );
       assert.deepEqual(await items.allTextContents(), ['Spiele', 'Tabelle']);
-      assert.ok(await insideOf(canvas().locator('et-menu'), box), `${device}: the menu opens inside its frame`);
+      assert.ok(await insideOf(canvas().locator('et-menu'), screen), `${device}: the menu opens inside the screen`);
       if (shots) await page.screenshot({ path: join(shots, `${device}-menu-open.png`) });
       await page.keyboard.press('Escape');
       await waitFor(async () => (await items.count()) === 0, `${device}: Escape closes the menu`);
-      assert.notEqual(
-        await box.getAttribute('data-operating'),
-        null,
-        `${device}: Escape on the menu keeps operate mode`,
-      );
+      assert.equal(await screen.count(), 1, `${device}: Escape on the menu keeps the prototype`);
 
       await page.mouse.click(...(await centerOf(menuButton)));
       await waitFor(
@@ -206,23 +204,15 @@ test(
       );
       assert.deepEqual(await links.allTextContents(), ['Start', 'Kader', 'Tickets']);
       await page.waitForTimeout(600);
-      assert.ok(await insideOf(sheet, box), `${device}: the sheet opens inside its frame`);
+      assert.ok(await insideOf(sheet, screen), `${device}: the sheet opens inside the screen`);
       if (shots) await page.screenshot({ path: join(shots, `${device}-sheet-open.png`) });
       await page.mouse.click(...(await centerOf(links.nth(1))));
       await page.waitForTimeout(500);
       assert.deepEqual(await urls(), before, `${device}: a sheet link does not navigate`);
       await page.keyboard.press('Escape');
       await waitFor(async () => (await sheet.count()) === 0, `${device}: Escape closes the sheet`);
-      assert.notEqual(
-        await box.getAttribute('data-operating'),
-        null,
-        `${device}: Escape on the sheet keeps operate mode`,
-      );
-      await page.keyboard.press('Escape');
-      await waitFor(
-        async () => (await box.getAttribute('data-operating')) === null,
-        `${device}: the next Escape ends operate mode`,
-      );
+      assert.equal(await screen.count(), 1, `${device}: Escape on the sheet keeps the prototype`);
+      await leavePrototype({ page, canvas: canvas() });
     }
   },
 );

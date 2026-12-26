@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, CLUB, openProduct, roundIds, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
 
 const css =
@@ -26,6 +27,7 @@ const roundOf = (word, sourceOf) => ({
     sourceOf(''),
   ),
 });
+const PROTOTYPE = 'the prototype';
 const PRODUCTS = [
   {
     name: 'shop',
@@ -59,23 +61,25 @@ for (const { name, files, id, row, round } of PRODUCTS)
     const opened = () =>
       canvas()
         .locator('.inhalt')
-        .evaluateAll((all) =>
-          all
-            .filter((element) => element.checkVisibility())
-            .map((element) => {
-              const box = element.closest('[data-frame-box]');
-              const [inner, outer] = [element, box].map((one) => one.getBoundingClientRect());
-              const isInside = inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
+        .evaluateAll(
+          (all, prototype) =>
+            all
+              .filter((element) => element.checkVisibility())
+              .map((element) => {
+                const box = element.closest('[data-frame-box]');
+                const [inner, outer] = [element, box].map((one) => one.getBoundingClientRect());
+                const isInside = inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
 
-              return `${box.dataset.frameBox}${isInside ? '' : ' outside'}`;
-            })
-            .sort(),
+                return `${box.matches('[data-screen]') ? prototype : box.dataset.frameBox}${isInside ? '' : ' outside'}`;
+              })
+              .sort(),
+          PROTOTYPE,
         );
     const all = roundIds(id, alternatives, BOTH).sort();
-    const allOpen = async (when) => {
-      await waitFor(async () => (await opened()).length === all.length, when, 15_000).catch(() => undefined);
+    const allOpen = async (when, expected = all) => {
+      await waitFor(async () => (await opened()).length === expected.length, when, 15_000).catch(() => undefined);
       await page.waitForTimeout(1500);
-      assert.deepEqual(await opened(), all, when);
+      assert.deepEqual(await opened(), expected, when);
     };
     await allOpen('every variant shows its opened content in its own frame');
     await shot(name);
@@ -130,60 +134,47 @@ for (const { name, files, id, row, round } of PRODUCTS)
     );
     await allOpen('a missing mark leaves every variant as it is');
 
-    const boxOf = (alternative) => canvas().locator(`[data-frame-box="section:${id}:r1:${alternative}:desktop"]`);
-    const intoView = async (locator) => {
-      const { x, y } = await locator.boundingBox();
-      await page.mouse.move(700, 500);
-      await page.mouse.wheel(x - 370, y - 300);
-      await page.waitForTimeout(500);
-      const now = await locator.boundingBox();
-      assert.ok(now.y > 110 && now.y < 800 && now.x > 320, `in view: ${JSON.stringify(now)}`);
+    const choose = async (alternative, device) => {
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.locator(`[data-chip="section:${id}:r1:${alternative}:${device}"] [role=button]`).click();
 
-      return now;
+      return openPrototype({ page, canvas: canvas() }, device);
     };
+    const used = [...all, PROTOTYPE].sort();
     for (const alternative of alternatives) {
-      const box = boxOf(alternative);
-      const own = all.filter((one) => one !== `section:${id}:r1:${alternative}:desktop`);
-      const opener = box.locator('#oeffner');
-      const { x, y, width } = await intoView(opener);
-      const scale = width / (await opener.evaluate((element) => element.offsetWidth));
-      if (alternative === 'sdk') await shot(`${name}-sdk`);
-      await page.mouse.dblclick(x - 12 * scale, y + 6 * scale);
-      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `${alternative} in use`);
+      const screen = await choose(alternative, 'desktop');
+      const opener = screen.locator('#oeffner');
       const press = async () => {
         const place = await opener.boundingBox();
         await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
       };
-      if (!(await opened()).includes(`section:${id}:r1:${alternative}:desktop`)) await press();
-      await allOpen(`${alternative}: every variant is open when the person starts to use one`);
+      await allOpen(`${alternative}: the prototype starts opened and every variant stays open`, used);
+      await shot(`${name}-${alternative}`);
       if (alternative === 'eigen') await press();
       else {
-        const field = await canvas()
-          .locator(`[data-frame-box="section:${id}:r1:${alternative}:desktop"] input`)
-          .boundingBox();
+        const field = await screen.locator('input').boundingBox();
         await page.mouse.click(field.x + field.width / 2, field.y + field.height / 2);
         await page.keyboard.press('Escape');
       }
-      await waitFor(async () => (await opened()).length === own.length, `${alternative}: the person closes it`, 10_000);
-      assert.deepEqual(await opened(), own, `${alternative}: only the used one closes`);
+      await waitFor(async () => (await opened()).length === all.length, `${alternative}: the person closes it`, 10_000);
+      assert.deepEqual(await opened(), all, `${alternative}: only the used one closes`);
       await press();
-      await allOpen(`${alternative}: the person opens it again`);
+      await allOpen(`${alternative}: the person opens it again`, used);
+      if (alternative !== 'eigen') {
+        await page.keyboard.press('Escape');
+        await screen.locator('dialog[open], #oeffner[aria-expanded="true"]').waitFor({ state: 'hidden' });
+        assert.equal(await screen.count(), 1, `${alternative}: the first Escape leaves the prototype open`);
+      }
+      await leavePrototype({ page, canvas: canvas() });
+      await allOpen(`${alternative}: every variant is open back on the canvas`);
     }
-    const phone = `section:${id}:r1:sdk:phone`;
-    const phoneBox = canvas().locator(`[data-frame-box="${phone}"]`);
-    const { x, y, width } = await phoneBox.locator('#oeffner').boundingBox();
-    const scale = width / (await phoneBox.locator('#oeffner').evaluate((element) => element.offsetWidth));
-    const beside = [x - 12 * scale, y + 6 * scale];
-    await page.mouse.dblclick(...beside);
-    await waitFor(async () => (await phoneBox.getAttribute('data-operating')) !== null, 'the phone in use');
-    await allOpen('every variant is open when the person starts to use the phone');
-    await page.mouse.click(...beside);
-    await waitFor(async () => (await opened()).length < all.length, 'a press beside the overlay closes it', 10_000);
+    const phone = await choose('sdk', 'phone');
+    await allOpen('every variant is open when the person starts to use the phone', used);
+    const { x, y, width } = await phone.locator('#oeffner').boundingBox();
+    const scale = width / (await phone.locator('#oeffner').evaluate((element) => element.offsetWidth));
+    await page.mouse.click(x - 12 * scale, y + 6 * scale);
+    await waitFor(async () => (await opened()).length < used.length, 'a press beside the overlay closes it', 10_000);
     await page.waitForTimeout(500);
-    assert.deepEqual(
-      await opened(),
-      all.filter((one) => one !== phone),
-      'a press beside the older overlay closes it and leaves the newer one of the other frame',
-    );
+    assert.deepEqual(await opened(), all, 'a press beside the overlay closes it and leaves those of the canvas');
     assert.deepEqual(errors, []);
   });

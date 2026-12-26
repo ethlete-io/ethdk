@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { dragScrollbar } from './fixtures/drag-scrollbar.mjs';
 import { CASES, productOf } from './fixtures/further-studio.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -143,26 +144,28 @@ for (const [index, one] of CASES.entries()) {
         await page.mouse.move(300, 300);
         await settle();
         assert.equal(await scrolled(), dragged, 'the released bar stands');
-        assert.equal(await phone.getAttribute('data-operating'), null, 'no interactive mode');
+        assert.equal(await canvas.locator('[data-screen]').count(), 0, 'no prototype');
         await shot('2-dragged');
 
         const zoomed = await widthOf();
-        await page.mouse.dblclick(...(await middleOf(phone)));
-        await waitFor(async () => (await phone.getAttribute('data-operating')) !== null, 'the interactive mode');
-        await waitFor(async () => !(await bar.count()), 'an interactive frame shows only the design', 5_000);
+        const screen = await openPrototype({ page, canvas }, 'phone');
+        await waitFor(async () => !(await bar.count()), 'the prototype shows only the design', 5_000);
+        const used = screen.locator('[data-frame-scroll]');
+        const { width } = await screen.boundingBox();
+        await page.mouse.move(...(await middleOf(screen)));
         await page.mouse.wheel(0, 200);
-        await waitFor(async () => (await scrolled()) > dragged, 'the wheel scrolls the interactive page', 5_000);
+        await waitFor(
+          () => used.evaluate((element) => element.scrollTop > 0),
+          'the wheel scrolls the page of the prototype',
+          5_000,
+        );
         await settle();
-        assert.equal(await widthOf(), zoomed, 'and keeps the zoom');
-        const inMode = await scrolled();
-        await page.keyboard.down('Control');
-        await page.mouse.wheel(0, -100);
-        await page.keyboard.up('Control');
-        await waitFor(async () => (await widthOf()) > zoomed, 'Ctrl and the wheel zoom', 5_000);
-        await page.keyboard.press('Escape');
+        assert.equal((await screen.boundingBox()).width, width, 'and keeps the zoom');
+        await leavePrototype({ page, canvas });
         await bar.waitFor();
         await settle();
-        near(await scrolled(), inMode, 'the page stays where it was', 1);
+        assert.equal(await widthOf(), zoomed, 'the canvas keeps its zoom');
+        near(await scrolled(), dragged, 'the page stays where it was', 1);
 
         if (!pick) return;
         const names = await phone

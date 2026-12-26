@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pressVariant, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -13,14 +15,14 @@ const SCALE = 0.3;
 const FADED = [0.08, 0.16];
 const WHOLE = [0.96, 1.01];
 const OPENERS = { nativ: true, blatt: true, offen: false };
-const CLOSINGS = ['Escape', 'beside', 'outside'];
-const TOP = `<button type="button" class="nativ" (click)="fenster.showModal()">Nativ</button>
-<button type="button" class="offen" (click)="fenster.show()">Offen</button>
-<button et-button type="button" class="blatt" [etSheetTrigger]="blatt">Blatt</button>
+const CLOSINGS = ['Escape', 'beside'];
+const TOP = `<button type="button" id="nativ" class="nativ" (click)="fenster.showModal()">Nativ</button>
+<button type="button" id="offen" class="offen" (click)="fenster.show()">Offen</button>
+<button et-button type="button" id="blatt" class="blatt" [etSheetTrigger]="blatt">Blatt</button>
 <ng-template #blatt><p>Inhalt</p></ng-template><dialog #fenster class="fenster" (click)="$event.target === fenster && fenster.close()">Fenster</dialog>`;
 const LONG = `<section data-section="lang" data-name="Lang" style="height: 1800px"><i class="rand"></i><i class="fest unten-fest"></i><i class="fest mitte-fest"></i></section>`;
 const CSS = `
-.rand { position: absolute; z-index: 1; left: 0; top: 0; width: 60px; height: 400px; background: rgb(255, 0, 0); }
+.rand { position: absolute; z-index: 1; left: 0; top: 0; width: 60px; height: 400px; background: rgb(255, 0, 0); pointer-events: none; }
 .fest { position: fixed; z-index: 2; right: 0; width: 60px; height: 40px; background: rgb(0, 0, 255); }
 .unten-fest { bottom: 10px; }
 .mitte-fest { top: calc(50% - 20px); }
@@ -71,8 +73,14 @@ for (const product of ['tischlerei', 'lagerleitstand'])
       `${product} ${device}: outside the screen the page fades while a backdrop lies over it, and comes back`,
       { timeout: 300_000 },
       async (t) => {
-        const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
-        const box = canvas().locator(`[data-frame-box="page:${device}"]`);
+        const {
+          page,
+          product: folder,
+          canvas,
+          shot,
+          errors,
+        } = await openProduct(t, withVariant(await filesOf(product)));
+        const box = canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
         await waitFor(() => box.locator('.rand').count(), 'the page', 60_000);
         await page.waitForTimeout(2000);
         const view = (change, arg) =>
@@ -111,34 +119,20 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         };
 
         const { height, screen } = await stateOf(box);
-        const isInUse = async () => (await box.getAttribute('data-operating')) !== null;
         const opened = box.locator('.et-overlay-runtime-root, dialog[open]');
         const open = async (opener) => {
-          await box.locator(`.${opener}`).evaluate((button) => button.click());
-          await waitFor(() => opened.count(), `${opener} opens`, 10_000);
-          await page.waitForTimeout(1000);
+          await pressVariant(folder, opener);
+          await waitFor(() => opened.count(), `${opener} opens`, 20_000);
+          await page.waitForTimeout(1500);
         };
-        const closeBy = async (closing, screenTop) => {
-          if (closing === 'Escape') await page.keyboard.press('Escape');
-          else {
-            const own = await box.boundingBox();
-            const [x, y] = [
-              own.x + own.width * 0.4,
-              own.y + (screenTop + (closing === 'beside' ? 60 : screen + 150)) * SCALE,
-            ];
-            // Order: after a screenshot Chromium can give the next press to the iframe element, not to the page in it.
-            await page.mouse.move(x, y, { steps: 12 });
-            await page.waitForTimeout(200);
-            await page.mouse.click(x, y);
-            await page.mouse.move(5, 5);
-          }
+        const close = async (name) => {
+          await pressVariant(folder);
+          await waitFor(async () => !(await opened.count()), `${name} closes`, 20_000);
+          await waitFor(() => box.locator('.rand').count(), `${name}: the page again`, 20_000);
+          await page.waitForTimeout(1500);
         };
         assert.ok(height > screen * 2, `${device}: the page is longer than two screens`);
         await panTo(0);
-        const first = await box.boundingBox();
-        await page.mouse.dblclick(first.x + 100, first.y + 150);
-        await waitFor(isInUse, 'the frame in use');
-        await page.mouse.move(5, 5);
         for (const part of ['top', 'lower']) {
           await panTo(part === 'top' ? 0 : Math.round(screen * 0.7));
           const before = await stateOf(box);
@@ -167,14 +161,15 @@ for (const product of ['tischlerei', 'lagerleitstand'])
                 `${name}: what is fixed stands on the screen, ${during.fixed}, not ${wanted}`,
               );
             }
-            for (const closing of fades ? CLOSINGS : ['close()']) {
-              if (!(await opened.count())) await open(opener);
-              if (fades) await closeBy(closing, screenTop);
-              else await box.locator('.fenster').evaluate((dialog) => dialog.close());
-              await waitFor(async () => !(await opened.count()), `${name} closes by ${closing}`, 10_000);
-              assert.ok(await isInUse(), `${name}: ${closing} does not end the use`);
+            if (opener !== 'blatt') {
+              await box.locator('.fenster').evaluate((dialog) => dialog.close());
+              await waitFor(async () => !(await opened.count()), `${name} closes by the page`, 10_000);
+              await page.waitForTimeout(400);
+              const closed = await stateOf(box);
+              assert.deepEqual([closed.rect, closed.fixed, closed.marks], [before.rect, before.fixed, 0], name);
+              assert.ok((await strengthAt(screenTop + screen + 60)) >= WHOLE[0], `${name}: the page comes back`);
             }
-            await page.waitForTimeout(400);
+            await close(name);
             const after = await stateOf(box);
             assert.deepEqual([after.rect, after.fixed, after.marks], [before.rect, before.fixed, 0], `${name}: back`);
             assert.ok((await strengthAt(screenTop + screen + 60)) >= WHOLE[0], `${name}: the page is back`);
@@ -184,9 +179,36 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         await panTo(0);
         const { x, y } = await box.boundingBox();
         await open('nativ');
-        await shot(`${product}-${device}-in-use`);
+        await shot(`${product}-${device}-outline`);
         const outlineAt = (frameY) => colorAt(Math.round(x) - 1, y + frameY * SCALE);
         assert.deepEqual(await outlineAt(screen + 200), await outlineAt(200), 'the outline of the frame stays whole');
+        await close('nativ');
+
+        const chip = page.locator(`[data-chip="${variantFrame(device)}"] [role=button]`);
+        await panTo(0);
+        await chip.click();
+        const tested = { page, canvas: canvas() };
+        const screenBox = await openPrototype(tested, device);
+        const openedThere = screenBox.locator('.et-overlay-runtime-root, dialog[open]');
+        for (const opener of Object.keys(OPENERS).filter((id) => OPENERS[id]))
+          for (const closing of CLOSINGS) {
+            const name = `${product}-${device}-prototype-${opener}-${closing}`;
+            await screenBox.locator(`.${opener}`).click();
+            await waitFor(() => openedThere.count(), `${name} opens`, 10_000);
+            await page.waitForTimeout(1000);
+            await shot(name);
+            if (closing === 'Escape') await page.keyboard.press('Escape');
+            else {
+              const own = await screenBox.boundingBox();
+              // Order: after a screenshot Chromium can give the next press to the iframe element, not to the page in it.
+              await page.mouse.move(own.x + own.width * 0.4, own.y + 60, { steps: 12 });
+              await page.waitForTimeout(200);
+              await page.mouse.click(own.x + own.width * 0.4, own.y + 60);
+            }
+            await waitFor(async () => !(await openedThere.count()), `${name} closes`, 10_000);
+            assert.equal(await screenBox.count(), 1, `${name}: ${closing} does not leave the prototype`);
+          }
+        await leavePrototype(tested);
         assert.deepEqual(errors, []);
       },
     );

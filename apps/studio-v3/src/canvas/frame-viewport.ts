@@ -22,12 +22,16 @@ const boundsOf = (query: string): WidthBound[] | null => {
 const matchesWidth = (bounds: readonly WidthBound[], width: number) =>
   bounds.every((bound) => ('min' in bound ? width >= bound.min : width <= bound.max));
 
-/** A `matchMedia` that answers min/max-width queries from one element's inner width and passes every other query to the window. */
+/** The frame of a component shown alone is cropped to it; its page keeps the width of the screen. */
+const screenWidthOf = (element: HTMLElement) =>
+  parseFloat(getComputedStyle(element).getPropertyValue('--studio-vw')) * 100 || element.clientWidth;
+
+/** A `matchMedia` that answers min/max-width queries from the width of the frame's screen and passes every other query to the window. */
 const frameMatchMediaOf = (element: HTMLElement, win: Window) => {
   const lists = new Set<{ bounds: WidthBound[]; list: MediaQueryList; matches: boolean }>();
   const disconnect = observeBorderBoxes([element], () => {
     for (const entry of lists) {
-      const matches = matchesWidth(entry.bounds, element.clientWidth);
+      const matches = matchesWidth(entry.bounds, screenWidthOf(element));
       if (matches === entry.matches) continue;
       entry.matches = matches;
       entry.list.dispatchEvent(Object.assign(new Event('change'), { matches, media: entry.list.media }));
@@ -39,7 +43,7 @@ const frameMatchMediaOf = (element: HTMLElement, win: Window) => {
     // eslint-disable-next-line ethlete/prefer-match-media -- this is the matchMedia the SDK breakpoint observer calls; a query that is not about width stays the window's
     if (!bounds) return win.matchMedia(query);
     const list = new EventTarget() as MediaQueryList;
-    const entry = { bounds, matches: matchesWidth(bounds, element.clientWidth), list };
+    const entry = { bounds, matches: matchesWidth(bounds, screenWidthOf(element)), list };
     Object.defineProperties(list, {
       media: { value: query },
       matches: { get: () => entry.matches },
@@ -85,7 +89,7 @@ const frameBreakpointObserverProviders = (): StaticProvider[] =>
       : [],
   );
 
-/** Gives a canvas frame its own SDK breakpoint observer: width breakpoints answer from the frame's inner width, the frame being the page's viewport. */
+/** Gives a canvas frame its own SDK breakpoint observer: width breakpoints answer from the width of the frame's screen, the frame being the page's viewport. */
 @Directive({
   selector: '[etFrameViewport]',
   providers: [frameBreakpointObserverProviders()],

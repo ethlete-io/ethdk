@@ -2,6 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
 
 const CASES = [
@@ -213,12 +214,17 @@ for (const { name, files, section, element, component, inside } of CASES) {
 
     await placed('page:desktop', { scale: 0.5 });
     await page.waitForTimeout(400);
-    const box = canvas().locator('[data-frame-box="page:desktop"]');
-    await target.dblclick();
-    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the page is in use');
+    const drawn = await target.evaluate((element) => {
+      const page = element.closest('[data-frame-box]');
+
+      return [...page.querySelectorAll(element.localName)].indexOf(element);
+    });
+    const tag = await target.evaluate((element) => element.localName);
+    const used = (await openPrototype({ page, canvas: canvas() })).locator(tag).nth(drawn);
+    await used.scrollIntoViewIfNeeded();
     await page.keyboard.down('Control');
-    await move(await pointIn(target));
-    await staysAway('in a page in use');
+    await move(await pointIn(used));
+    await staysAway('in the prototype');
     await page.keyboard.up('Control');
     assert.deepEqual(app.errors, []);
   });

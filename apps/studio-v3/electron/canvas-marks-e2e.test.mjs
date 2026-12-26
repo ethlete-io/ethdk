@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { namedSplitOf } from './fixtures/named-split.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { PICKS } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { splitOf } from './split-start-page.mjs';
@@ -105,16 +106,9 @@ for (const fixture of PICKS) {
     assert.equal(rings.length, 2);
     for (const ring of rings) assert.ok(sameBox(await ring.boundingBox(), rows[0]), 'the outline excludes decoration');
 
-    await button.evaluate((element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      element.dispatchEvent(
-        new MouseEvent('dblclick', { bubbles: true, clientX: x + width / 2, clientY: y + height / 2 }),
-      );
-    });
-    await canvas().locator('[data-frame-box="page:desktop"][data-operating]').waitFor();
     await shot(`g27-${fixture.name}-vor`);
     const before = await component.boundingBox();
-    await button.click();
+    await component.locator('> div').evaluate((element) => element.classList.add('versetzt'));
     await waitFor(
       () => component.evaluate((element) => element.matches(':has(.versetzt)') && element.getAnimations().length === 0),
       'transform transition finished',
@@ -209,17 +203,18 @@ const marksSeen = async ({ page, canvas }) => {
           (element.matches('[data-draft-marker]') ? 'draft marker' : 'mark'),
       )
       .sort();
-  const of = (id) => canvas().locator(`[data-frame-box="${id}"]`).locator(FRAME_MARKS).evaluateAll(seenIn);
+  const of = (box) => canvas().locator(box).locator(FRAME_MARKS).evaluateAll(seenIn);
 
   return {
-    desktop: await of('page:desktop'),
-    phone: await of('page:phone'),
+    desktop: await of('[data-frame-box="page:desktop"]'),
+    phone: await of('[data-frame-box="page:phone"]'),
+    prototype: await of('[data-screen]'),
     shell: await page.locator(SHELL_MARKS).evaluateAll(seenIn),
   };
 };
 
 for (const fixture of PICKS) {
-  test(`${fixture.name}: an interactive frame shows only the design`, { timeout: 280_000 }, async (t) => {
+  test(`${fixture.name}: the prototype shows only the design`, { timeout: 280_000 }, async (t) => {
     const files = await filesOf(fixture);
     const path = `elements/${fixture.section}/${fixture.section}`;
     files[`${path}.html`] += '<div class="rolle"><p>Ende</p></div>';
@@ -231,7 +226,6 @@ for (const fixture of PICKS) {
     const sectionIn = (id) => boxOf(id).locator(`[data-section="${fixture.section}"]`);
     const desktop = sectionIn('page:desktop');
     const button = desktop.getByRole('button', { name: 'Verschieben' });
-    const roll = desktop.locator('.rolle');
     await button.waitFor({ timeout: 60_000 });
     await sectionIn('page:phone').waitFor();
 
@@ -287,22 +281,33 @@ for (const fixture of PICKS) {
     };
     await shot(`g33-${fixture.name}-1-before`);
 
-    await page.mouse.dblclick(...(await pointIn(desktop, [0.6, 0.1])));
-    await canvas().locator('[data-frame-box="page:desktop"][data-operating]').waitFor();
-    await waitFor(async () => !(await marks()).desktop.length, 'no hint and no mark over the interactive frame', 5_000);
-    assert.deepEqual(await marks(), { desktop: [], phone: before.phone, shell: ['Am Telefon'] });
-    await assertPlacesStand('nothing moves and the selection stands');
-    await shot(`g33-${fixture.name}-2-interactive`);
+    const screen = await openPrototype({ page, canvas: canvas() });
+    const noMarks = { desktop: [], phone: [], prototype: [], shell: [] };
+    assert.deepEqual(await marks(), noMarks, 'no hint, no mark and no pin while the prototype is open');
+    assert.deepEqual((await places()).picked, placesBefore.picked, 'the selection stands');
+    await shot(`g33-${fixture.name}-2-prototype`);
 
-    await page.mouse.click(...(await pointIn(button)));
-    await waitFor(() => desktop.locator('.versetzt').count(), 'the click under a hidden pin reaches the page', 5_000);
+    const pinsHit = await page.locator('et-canvas [data-pin]').evaluateAll(
+      (pins) =>
+        pins.filter((pin) => {
+          const { x, y, width, height } = pin.getBoundingClientRect();
+
+          return pin.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }).length,
+    );
+    assert.equal(pinsHit, 0, 'a hidden pin takes no press');
+    const used = screen.getByRole('button', { name: 'Verschieben' });
+    await used.scrollIntoViewIfNeeded();
+    await page.mouse.click(...(await pointIn(used)));
+    await waitFor(() => screen.locator('.versetzt').count(), 'the click reaches the page', 5_000);
+    const roll = screen.locator('.rolle');
+    await roll.scrollIntoViewIfNeeded();
     await page.mouse.move(...(await pointIn(roll)));
     await page.mouse.wheel(0, 120);
     await waitFor(() => roll.evaluate((element) => element.scrollTop > 0), 'the wheel scrolls in the page', 5_000);
-    assert.deepEqual((await marks()).desktop, [], 'using the page brings no mark back');
+    assert.deepEqual(await marks(), noMarks, 'using the page brings no mark back');
 
-    await page.keyboard.press('Escape');
-    await canvas().locator('[data-frame-box="page:desktop"]:not([data-operating])').waitFor();
+    await leavePrototype({ page, canvas: canvas() });
     await waitFor(async () => (await marks()).desktop.length, 'the marks are back', 5_000);
     assert.deepEqual(await marks(), before);
     await assertPlacesStand('the same thing is still selected');
@@ -381,9 +386,11 @@ for (const fixture of PICKS) {
     const late = await component.evaluate(async (element) => {
       const drawn = element.closest('et-design-component-site').querySelector('.outline-4');
       const lefts = [];
-      const motion = element.animate([{ transform: 'translateX(-20px)' }, { transform: 'translateX(60px)' }], 1500);
-      motion.addEventListener('finish', () => (motion.done = true));
-      while (!motion.done) {
+      for (const motion of element.getAnimations()) motion.cancel();
+      const start = performance.now();
+      for (let part = 0; part < 1;) {
+        part = Math.min(1, (performance.now() - start) / 1500);
+        element.style.transform = `translateX(${80 * part - 20}px)`;
         await new Promise((next) => requestAnimationFrame(next));
         lefts.push([element, drawn].map((box) => box.getBoundingClientRect().left));
       }

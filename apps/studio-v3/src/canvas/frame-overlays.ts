@@ -8,22 +8,30 @@ import {
   Injector,
   Provider,
 } from '@angular/core';
-import { OverlayManager, OverlayStrategyBreakpoint, provideOverlayManager } from '@ethlete/components';
-import { injectBreakpointObserver, injectRenderer, OverlayRuntime, provideOverlayRuntime } from '@ethlete/core';
+import { OverlayManager, provideOverlayManager } from '@ethlete/components';
+import {
+  injectBreakpointObserver,
+  injectRenderer,
+  OverlayRuntime,
+  provideBreakpointObserver,
+  provideOverlayRuntime,
+} from '@ethlete/core';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
 
 type FramePage = Pick<ComponentRef<unknown>, 'injector' | 'location'>;
+type BreakpointObserver = NonNullable<ReturnType<typeof injectBreakpointObserver>>;
 type RootProvider<T> = { provide: InjectionToken<T>; useFactory: () => T };
 
 const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as [RootProvider<OverlayManager>];
 const OVERLAY_RUNTIME_PROVIDERS = provideOverlayRuntime() as [RootProvider<OverlayRuntime>];
+const BREAKPOINT_OBSERVER_PROVIDERS = provideBreakpointObserver() as [RootProvider<BreakpointObserver>];
 
 const frameDocumentOf = (container: HTMLElement, box: HTMLElement) => {
   const document = container.ownerDocument;
   const heard = new WeakMap<EventListener, EventListener>();
   const isOwn = ({ type, target }: Event) =>
-    type.startsWith('key') ? box.hasAttribute('data-operating') : target instanceof Node && box.contains(target);
+    type.startsWith('key') ? box.hasAttribute('data-screen') : target instanceof Node && box.contains(target);
   const ownListenerOf = (listener: EventListener) => {
     const ownListener = heard.get(listener) ?? ((event: Event) => isOwn(event) && listener(event));
     heard.set(listener, ownListener);
@@ -69,23 +77,22 @@ const createFrameRuntime = (): OverlayRuntime => {
   };
 };
 
-/** The one entry of `entries` that holds at the frame's width: the SDK itself would ask the width of the Studio window. */
-const frameStrategyOf = (
-  entries: OverlayStrategyBreakpoint[],
-  frame: NonNullable<ReturnType<typeof injectBreakpointObserver>>,
-): OverlayStrategyBreakpoint[] => {
-  const sizeOf = ({ breakpoint }: OverlayStrategyBreakpoint) =>
-    typeof breakpoint === 'number' ? breakpoint : breakpoint ? frame.getBreakpointSize(breakpoint, 'min') : 0;
-  const sorted = [...entries].sort((a, b) => sizeOf(b) - sizeOf(a));
-  const held = sorted.find(({ breakpoint }) => !breakpoint || frame.isBreakpointMatched({ min: breakpoint }));
-  const entry = held ?? sorted.at(-1);
-
-  return entry ? [{ strategy: entry.strategy }] : [];
-};
-
 export const createFrameOverlays = (host: Element) => {
+  const studioBreakpoints = injectBreakpointObserver();
+  let opening: BreakpointObserver | null = null;
+  const breakpointsOfOpening: BreakpointObserver = {
+    ...studioBreakpoints,
+    observeBreakpoint: (options) => (opening ?? studioBreakpoints).observeBreakpoint(options),
+    isBreakpointMatched: (options) => (opening ?? studioBreakpoints).isBreakpointMatched(options),
+    observeMediaQuery: (query) => (opening ?? studioBreakpoints).observeMediaQuery(query),
+    isMediaQueryMatched: (query) => (opening ?? studioBreakpoints).isMediaQueryMatched(query),
+  };
   const injector = createEnvironmentInjector(
-    [{ provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: createFrameRuntime }, OVERLAY_MANAGER_PROVIDERS],
+    [
+      { provide: BREAKPOINT_OBSERVER_PROVIDERS[0].provide, useValue: breakpointsOfOpening },
+      { provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: createFrameRuntime },
+      OVERLAY_MANAGER_PROVIDERS,
+    ],
     inject(EnvironmentInjector),
   );
   inject(DestroyRef).onDestroy(() => injector.destroy());
@@ -103,19 +110,23 @@ export const createFrameOverlays = (host: Element) => {
         return {
           ...manager,
           open: (component, config) => {
-            const strategies = config?.strategies;
             const page = pageOf();
             const asked = config?.container ?? frameBoxOf(host);
             const box = asked && frameBoxOf(asked);
             const container = asked === box ? (page?.location.nativeElement ?? box) : asked;
             if (box) placeFrameScreen(renderer, box);
 
-            return manager.open(component, {
-              ...config,
-              ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
-              container,
-              injector: config?.injector ?? config?.viewContainerRef?.injector ?? page?.injector ?? frameInjector,
-            });
+            // Order: the SDK takes the breakpoints an overlay follows from here while `open` runs, never later.
+            opening = breakpoints;
+            try {
+              return manager.open(component, {
+                ...config,
+                container,
+                injector: config?.injector ?? config?.viewContainerRef?.injector ?? page?.injector ?? frameInjector,
+              });
+            } finally {
+              opening = null;
+            }
           },
         };
       },

@@ -9,6 +9,7 @@ import { parse } from 'postcss';
 import sharp from 'sharp';
 import { reachDrawingIds } from '../design-drawing-ids.mts';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 
 const round = fileURLToPath(new URL('./fixtures/radio-hero-round', import.meta.url));
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -93,24 +94,26 @@ test(
       return ready === FRAMES.length ? frame : null;
     }, 'both variants painted on desktop and phone');
     const inFrame = (id, selector) => root.locator(`[data-design-host="${id}"] ${selector}`);
-    const shownOf = () =>
-      Promise.all(FRAMES.map(async (id) => (await inFrame(id, '.folie:visible h2').allTextContents()).join()));
+    const screen = root.locator('[data-screen] [data-design-host]');
+    const slideIn = async (host) => (await host.locator('.folie:visible h2').allTextContents()).join();
+    const shownOf = async () => ({
+      frames: await Promise.all(FRAMES.map((id) => slideIn(root.locator(`[data-design-host="${id}"]`)))),
+      prototype: (await screen.count()) ? await slideIn(screen) : null,
+    });
     const shows = async (expected, what) => {
       await waitFor(async () => JSON.stringify(await shownOf()) === JSON.stringify(expected), what, 3000).catch(
         () => undefined,
       );
       assert.deepEqual(await shownOf(), expected, what);
     };
-    const operate = async (id) => {
-      await inFrame(id, 'h1').dblclick();
-      await waitFor(
-        async () => (await root.locator(`[data-frame-box="${id}"]`).getAttribute('data-operating')) !== null,
-        `mode on ${id}`,
-      );
+    const use = async (id, device) => {
+      await page.locator(`[data-chip="r1:${id}:${device}"] [role=button]`).click();
+      await openPrototype({ page, canvas: root }, device);
     };
     const [first, second] = ['Erster Titel', 'Zweiter Titel'];
 
-    await shows([first, first, first, first], 'the first slide is checked in every frame');
+    const untouched = [first, first, first, first];
+    await shows({ frames: untouched, prototype: null }, 'the first slide is checked in every frame');
 
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await waitFor(
@@ -147,37 +150,38 @@ test(
     }
     assert.deepEqual(drawn, expected, 'each drawing is painted by the elements of its own frame');
 
-    await operate('r1:variante-a:phone');
-    await inFrame('r1:variante-a:phone', '.folie-a .weiter').click();
-    await shows([first, second, first, first], 'a label for an id moves its own frame');
-    await inFrame('r1:variante-a:phone', '#hk-a').click();
-    await shows([first, first, first, first], 'a radio click changes its own frame');
-    await inFrame('r1:variante-a:phone', '.mehr').click();
+    await use('variante-a', 'phone');
+    await screen.locator('.folie-a .weiter').click();
+    await shows({ frames: untouched, prototype: second }, 'a label for an id moves its own frame');
+    await screen.locator('#hk-a').click();
+    await shows({ frames: untouched, prototype: first }, 'a radio click changes its own frame');
+    await screen.locator('.mehr').click();
     const openPopovers = () =>
       root
         .locator('[popover]')
         .evaluateAll((all) =>
           all
             .filter((popover) => popover.matches(':popover-open'))
-            .map((popover) => popover.closest('[data-design-host]').dataset.designHost),
+            .map((popover) => (popover.closest('[data-screen]') ? 'the prototype' : 'a frame of the canvas')),
         );
-    assert.deepEqual(await openPopovers(), ['r1:variante-a:phone'], 'a popover opens in its own frame');
-    await inFrame('r1:variante-a:phone', '.mehr').click();
+    assert.deepEqual(await openPopovers(), ['the prototype'], 'a popover opens in its own frame');
+    await screen.locator('.mehr').click();
     assert.deepEqual(await openPopovers(), [], 'the same button closes it');
 
-    await operate('r1:variante-b:desktop');
-    await inFrame('r1:variante-b:desktop', '#hk-b').click();
-    await shows([first, first, second, first], "a radio in the page's own form can be clicked");
-    await inFrame('r1:variante-b:desktop', '.suche').click();
+    await leavePrototype({ page, canvas: root });
+    await use('variante-b', 'desktop');
+    await screen.locator('#hk-b').click();
+    await shows({ frames: untouched, prototype: second }, "a radio in the page's own form can be clicked");
+    await screen.locator('.suche').click();
     await page.keyboard.type('abc');
     await page.keyboard.press('Enter');
     assert.equal(
-      await inFrame('r1:variante-b:desktop', '.suche').inputValue(),
+      await screen.locator('.suche').inputValue(),
       'abc',
       "Enter in a field outside a form does not click the page's first button",
     );
-    await inFrame('r1:variante-b:desktop', '.knopf').click();
-    assert.equal(await inFrame('r1:variante-b:desktop', '.suche').inputValue(), 'Knopf');
+    await screen.locator('.knopf').click();
+    assert.equal(await screen.locator('.suche').inputValue(), 'Knopf');
     assert.ok(root.url().includes('canvas.html') && !root.url().includes('hk='), 'no form navigates the canvas');
   },
 );
