@@ -1,5 +1,6 @@
 import { Component, inject, Injector, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormControl } from '@angular/forms';
 import { FieldTree, form } from '@angular/forms/signals';
 import { provideLocationMocks } from '@angular/common/testing';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
@@ -13,6 +14,7 @@ import {
   UNSAVED_CHANGES_CONFIRM,
   UNSAVED_CHANGES_ERROR_CODES,
   UnsavedChangesConfirmContext,
+  UnsavedChangesSource,
 } from '../index';
 import { Scenario, useScenario } from './harness';
 
@@ -25,7 +27,8 @@ const harness: {
   confirms: unknown[];
   editor: EditorComponent | null;
   late: LateEditorComponent | null;
-} = { answer: () => true, confirms: [], editor: null, late: null };
+  dueDate: DueDateComponent | null;
+} = { answer: () => true, confirms: [], editor: null, late: null, dueDate: null };
 
 const confirm = (value: unknown, context: UnsavedChangesConfirmContext) => {
   harness.confirms.push(value);
@@ -63,6 +66,16 @@ class LateEditorComponent {
 
   load(value: Model) {
     this.tree.set(runInInjectionContext(this.injector, () => form(signal(value))));
+  }
+}
+
+@Component({ selector: 'et-scenario-due-date', template: '' })
+class DueDateComponent {
+  dueDate = new FormControl<string | null>('2026-01-31');
+  guard = createUnsavedChangesGuard({ source: this.dueDate, confirm });
+
+  constructor() {
+    harness.dueDate = this;
   }
 }
 
@@ -124,6 +137,7 @@ describe('unsaved-changes scenarios', () => {
     harness.confirms = [];
     harness.editor = null;
     harness.late = null;
+    harness.dueDate = null;
     badgeCalls.length = 0;
     document.title = 'Editor';
     installBadging();
@@ -139,6 +153,7 @@ describe('unsaved-changes scenarios', () => {
       provideRouter([
         { path: 'edit', component: EditorComponent, canDeactivate: [canDeactivate] },
         { path: 'late', component: LateEditorComponent, canDeactivate: [canDeactivate] },
+        { path: 'due-date', component: DueDateComponent, canDeactivate: [canDeactivate] },
         { path: 'other', children: [] },
       ]),
       provideLocationMocks(),
@@ -378,5 +393,60 @@ describe('unsaved-changes scenarios', () => {
     expect(harness.confirms).toEqual([]);
 
     fixture.destroy();
+  });
+
+  it('asks before leaving a route whose control was cleared to null', async () => {
+    const s = scenario();
+    const { fixture, router } = await boot(s, '/due-date');
+
+    harness.answer = () => false;
+    harness.dueDate?.dueDate.setValue(null);
+    s.tick();
+
+    expect(isTabLocked()).toBe(true);
+    await expect(navigate(s, '/other')).resolves.toBe(false);
+    expect(router.url).toBe('/due-date');
+    expect(harness.confirms).toEqual([null]);
+
+    harness.dueDate?.guard.restoreDefaultValue();
+    s.tick();
+
+    expect(harness.dueDate?.dueDate.value).toBe('2026-01-31');
+    await expect(navigate(s, '/other')).resolves.toBe(true);
+    expect(harness.confirms).toHaveLength(1);
+
+    fixture.destroy();
+  });
+
+  it('counts a cleared signal or field as a change, but not an emptied text or a form that went away', () => {
+    const s = scenario();
+    const c = s.consumer();
+    const track = <T>(source: UnsavedChangesSource<T>) =>
+      c.run(() => createUnsavedChangesTracker<T>({ source, confirm, tab: false }));
+
+    const color = signal<string | null>('red');
+    const text = new FormControl<string | null>('');
+    const model = signal<{ due: string | null }>({ due: '2026-01-31' });
+    const dueField = c.run(() => form(model)).due;
+    const lateTree = signal<FieldTree<Model> | null>(c.run(() => form(signal<Model>({ name: 'Ada' }))));
+
+    const colorTracker = track(color);
+    const textTracker = track(text);
+    const dueTracker = track(dueField);
+    const lateTracker = track(lateTree);
+
+    s.tick();
+    color.set(null);
+    text.reset();
+    model.set({ due: null });
+    lateTree.set(null);
+    s.tick();
+
+    expect(colorTracker.hasChanges()).toBe(true);
+    expect(dueTracker.hasChanges()).toBe(true);
+    expect(textTracker.hasChanges()).toBe(false);
+    expect(lateTracker.hasChanges()).toBe(false);
+
+    c.destroy();
   });
 });

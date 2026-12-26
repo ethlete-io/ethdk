@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   isDevMode,
+  isSignal,
   signal,
   Signal,
   untracked,
@@ -105,6 +106,14 @@ export type UnsavedChangesTrackerRef<T> = {
   tab: UnsavedChangesTabLockRef | null;
 };
 
+const isLateSource = (source: unknown) => {
+  if (!isSignal(source)) return false;
+
+  const current = untracked(source);
+
+  return current === null || current === undefined || typeof current === 'function';
+};
+
 const toBooleanPromise = (
   result: boolean | Promise<boolean> | Observable<boolean> | unknown,
   signal: AbortSignal,
@@ -158,7 +167,9 @@ export const createUnsavedChangesTracker = <T>(
     );
   }
 
-  const normalized = normalizeUnsavedChangesSource(config.source);
+  const { source } = config;
+  const normalized = normalizeUnsavedChangesSource(source);
+  const lateSource = isLateSource(source) ? (source as Signal<unknown>) : null;
 
   const explicitDefault =
     typeof config.defaultValue === 'function' ? (config.defaultValue as () => T)() : config.defaultValue;
@@ -184,14 +195,16 @@ export const createUnsavedChangesTracker = <T>(
 
   const hasChanges = computed(() => {
     const current = normalized.value();
+    const defaultValue = _defaultValue();
 
-    if (current === null || current === undefined) {
+    if (defaultValue === null || defaultValue === undefined) {
       return false;
     }
 
-    const defaultValue = _defaultValue();
-    if (defaultValue === null || defaultValue === undefined) {
-      return false;
+    if (current === null || current === undefined) {
+      const isFormMissing = !!lateSource && (lateSource() ?? null) === null;
+
+      return !isFormMissing && defaultValue !== '';
     }
 
     return !(compareFn ? compareFn(current, defaultValue) : equal(current, defaultValue));
