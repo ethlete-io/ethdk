@@ -19,15 +19,7 @@ import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { gitEnv } from './git-test-env.mjs';
-import {
-  initScript,
-  LINUX_IMAGE,
-  lfsFiles,
-  neededCacheFiles,
-  NO_VERDICT_EXIT,
-  parseArgs,
-  remoteScript,
-} from './remote-run.mjs';
+import { initScript, lfsFiles, neededCacheFiles, NO_VERDICT_EXIT, parseArgs, remoteScript } from './remote-run.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'remote-run.mjs');
 const SHA = 'a'.repeat(40);
@@ -237,17 +229,27 @@ test('sends no bundle when the commit is an ancestor of a ref the remote mirror 
   assert.match(unreached.calls, /git bundle create --quiet \S+ refs\/remote-run\/a{40}-[\da-f-]+ \^b{40}\n/);
 });
 
-test('--linux runs the suite in the pinned Playwright image, on the rack through the WSL helper', () => {
+test('--linux runs the suite in the pinned Playwright image, on the Mac in its Colima VM, on the rack through the WSL helper', () => {
   const mac = run(['--host', 'mac', '--linux', '--', 'yarn test'], { FAKE_SUITE_CODE: '3' });
   assert.equal(mac.status, 3);
   assert.match(mac.calls, /ethlete-mac bash -l -s/);
 
-  const script = remoteScript({ sha: SHA, slot: 'w1', suite: 'yarn test', host: 'mac', linux: true });
+  const script = remoteScript({
+    sha: SHA,
+    slot: 'w1',
+    suite: 'yarn test',
+    host: 'mac',
+    linux: true,
+    electron: true,
+    rackHelper: 'echo helper\n',
+  });
+  assert.match(script, /colima start --profile rr --activate=false --ssh-config=false /);
+  assert.match(script, /export RR_ENV='' RR_ELECTRON=1\n/);
   assert.match(
     script,
-    new RegExp(`docker run --rm --init --ipc=host .*\\n.*\\n.*\\n.*\\n *${LINUX_IMAGE.replace(/[.]/g, '\\.')} bash -c`),
+    /bash "\$RR_GUARD" 'w1' -- bash "\$rr_home\/rack-docker-run-[0-9a-f]{12}\.sh" "\$sha" 'w1' -- 'yarn test'/,
   );
-  assert.match(script, /work="\$HOME\/ethlete-rr\/w1-linux"/);
+  assert.equal(spawnSync('bash', ['-n'], { input: script }).status, 0);
 
   const rack = remoteScript({
     sha: SHA,
@@ -460,11 +462,7 @@ test('the rack helper keeps the yarn install state of the slot', () => {
   assert.match(helper, /git -C "\$work" clean [^\n]*-e \.yarn\/install-state\.gz/);
 });
 
-test('the Linux container and the rack helper pin node to .node-version before the install', () => {
-  const container = remoteScript({ sha: SHA, slot: 'w1', suite: 'true', host: 'mac', linux: true });
-  assert.ok(
-    container.indexOf('.node-version') > 0 && container.indexOf('.node-version') < container.indexOf('yarn install'),
-  );
+test('the Linux container helper pins node to .node-version before the install', () => {
   const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
   assert.ok(helper.indexOf('.node-version') > 0 && helper.indexOf('.node-version') < helper.indexOf('yarn install'));
 });
@@ -493,11 +491,8 @@ test('the pack step differs per host and runs after the suite', () => {
     /suite exit \$code[^\n]*\n {2}rr_fetch "\$work" "\$HOME\/ethlete-rr\/out-r1\.tar" 'out\/a b\.txt'\n {2}return \$code/,
   );
 
-  const mac = remoteScript({ ...base, host: 'mac', linux: true });
-  assert.match(
-    mac,
-    /exit \$code`?\)?[^\n]*\n {2}local code=\$\?\n {2}rr_fetch "\$work" "\$HOME\/ethlete-rr\/out-r1\.tar"/,
-  );
+  const mac = remoteScript({ ...base, host: 'mac', linux: true, rackHelper: 'echo helper\n' });
+  assert.match(mac, /rr_fetch "\$HOME\/rack-linux\/w1" "\$\{rr_home%\/\*\}\/ethlete-rr\/out-r1\.tar" 'out\/a b\.txt'/);
 
   const rack = remoteScript({ ...base, host: 'rack', linux: true, rackHelper: 'echo helper\n' });
   assert.match(
@@ -617,8 +612,8 @@ test('--env values go into the ssh script, and only the names into the container
   const native = remoteScript({ ...base, host: 'mac', linux: false });
   assert.match(native, /export NPM_TOKEN='s3'\\''cret'/);
 
-  const mac = remoteScript({ ...base, host: 'mac', linux: true });
-  assert.match(mac, /-e NX_DAEMON=false -e NPM_TOKEN \\/);
+  const mac = remoteScript({ ...base, host: 'mac', linux: true, rackHelper: 'echo helper\n' });
+  assert.match(mac, /export RR_ENV_NPM_TOKEN='s3'\\''cret'\n {2}export RR_ENV='NPM_TOKEN'/);
   assert.equal(mac.split('s3').length, 2);
 
   const rack = remoteScript({ ...base, host: 'rack', linux: true, rackHelper: 'echo helper\n' });
@@ -915,7 +910,7 @@ test('--cpus is a rack Linux option that reaches the docker run of the rack help
 
 test('--electron opens the rack container for Electron with the narrow seccomp profile', () => {
   assert.equal(parseArgs(['--host', 'rack', '--linux', '--electron', '--', 'true']).electron, true);
-  assert.throws(() => parseArgs(['--host', 'mac', '--linux', '--electron', '--', 'true']), /rack Linux container only/);
+  assert.throws(() => parseArgs(['--host', 'mac', '--electron', '--', 'true']), /use it with --linux/);
 
   const options = { sha: 'abc', slot: 'w1', suite: 'true', host: 'rack', linux: true, rackHelper: 'x\n', guard: '' };
   assert.match(remoteScript({ ...options, electron: true }), /export RR_ELECTRON=1/);

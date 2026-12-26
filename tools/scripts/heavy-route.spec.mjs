@@ -8,6 +8,9 @@ import {
   jobStartsElectron,
   jobMachine,
   jobMayNeedLinuxBrowser,
+  macRunsInLinux,
+  mayOverflowToMac,
+  MACHINES,
   machineOrder,
   probeScript,
   probeVerdict,
@@ -628,7 +631,7 @@ test('an Electron test goes to rack, an app launch stays on tank, a unit spec of
   }
 });
 
-test('a spec that starts Electron only through an imported fixture stays off mac', () => {
+test('a spec that starts Electron only through an imported fixture runs in the Linux VM of mac', () => {
   const dir = tempDir('heavy-electron-import-');
   const files = {
     'apps/s/electron/fixtures/app.mjs': "const headless = new URL('../headless.mjs', import.meta.url);\n",
@@ -640,12 +643,57 @@ test('a spec that starts Electron only through an imported fixture stays off mac
   const command = ['node', '--test', 'apps/s/electron/flow.test.mjs'];
   assert.equal(jobStartsElectron(command, dir), true);
   assert.equal(jobMachine(command, dir), 'rack');
-  const env = { ...cleanEnv(), HEAVY_LOCK_PREFIX: join(dir, 'lock') };
-  const run = spawnSync(process.execPath, [heavy, 'run', '--on', 'mac', '--', ...command], {
-    cwd: dir,
-    env,
-    encoding: 'utf8',
-  });
-  assert.equal(run.status, 2);
-  assert.match(run.stderr, /Electron is not proven on mac/);
+  assert.equal(macRunsInLinux(command, dir), true);
+  assert.equal(macRunsInLinux(['npx', 'vitest', '--run', 'libs/none/plain.spec.ts'], dir), false);
+});
+
+const windowTest = (ctx) => {
+  const folder = join(ctx.repo, 'apps/s/electron');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'e2e.test.mjs'), "import { _electron } from 'playwright';\n");
+  return ['node', '--test', 'apps/s/electron/e2e.test.mjs'];
+};
+
+const own = ({ argv }) => argv.slice(0, argv.indexOf('--'));
+
+test('a window test on mac runs in its Linux VM with the Electron sandbox, another job runs on macOS', () => {
+  const ctx = setup();
+  const command = windowTest(ctx);
+  assert.equal(ctx.runHeavy(['--on', 'mac', '--', ...command]).status, 5);
+  assert.equal(ctx.runHeavy(['--on', 'mac', '--', 'npx', 'nx', 'lint', 'cli']).status, 5);
+  const suite = ctx.runHeavy(['--on', 'mac', '--', 'node', 'tools/scripts/studio-v3-electron-suite.mjs']);
+  assert.equal(suite.status, 2);
+  assert.match(suite.stderr, /too slow for mac/);
+  const [electron, lint] = ctx.remoteCalls().map(own);
+  assert.ok(electron.includes('--linux') && electron.includes('--electron'), electron.join(' '));
+  assert.ok(!lint.includes('--linux') && !lint.includes('--electron'), lint.join(' '));
+});
+
+test('a window test goes to mac only while every rack slot is taken', () => {
+  const ctx = setup();
+  const command = windowTest(ctx);
+  const env = { HEAVY_MAX_LOAD: '100000' };
+  Object.assign(ctx.env, env);
+  const hostOf = (call) => call.argv[call.argv.indexOf('--host') + 1];
+  assert.equal(ctx.runHeavy(['--', ...command]).status, 5);
+  for (let n = 1; n <= MACHINES.rack.slots; n++) {
+    ctx.hold(join(ctx.dir, `lock.rack-${n}.lock`));
+    waitForLock(join(ctx.dir, `lock.rack-${n}.lock`));
+  }
+  assert.equal(ctx.runHeavy(['--', ...command]).status, 5);
+  assert.deepEqual(ctx.remoteCalls().map(hostOf), ['rack', 'mac']);
+  assert.ok(own(ctx.remoteCalls()[1]).includes('--linux'));
+});
+
+test('only window tests named by file may move to mac, never the suite, a folder or a glob', () => {
+  const ctx = setup();
+  const command = windowTest(ctx);
+  assert.equal(mayOverflowToMac(command, ctx.repo), true);
+  for (const other of [
+    ['node', '--test', 'apps/s/electron'],
+    ['node', '--test', 'apps/s/electron/*.test.mjs'],
+    ['node', 'tools/scripts/studio-v3-electron-suite.mjs'],
+    ['npx', 'nx', 'lint', 'cli'],
+  ])
+    assert.equal(mayOverflowToMac(other, ctx.repo), false, other.join(' '));
 });

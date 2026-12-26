@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage (inside the rack's WSL distro): rack-docker-run.sh <sha> <slot> -- <suite command>
-# Checks <sha> out of the Windows-side mirror into ~/rack-linux/<slot> (ext4) and runs the suite in the
+# Usage (inside the rack's WSL distro or the Mac's Colima VM): rack-docker-run.sh <sha> <slot> -- <suite command>
+# Checks <sha> out of the host-side mirror into ~/rack-linux/<slot> (ext4) and runs the suite in the
 # Playwright image CI pins, so tank, rack and CI render the same pixels. The container runs as the distro user, so
 # the checkout stays writable for the next fetch.
 set -euo pipefail
@@ -45,11 +45,17 @@ docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
 # digest and the setup revision (-rN, bump it when the Dockerfile changes), so either builds a new image.
 build_image="rack-linux-ci:${image##*sha256:}"
 build_image="${build_image:0:32}-r2"
+own_home=""
+if [ "$(id -u)" != 1000 ]; then
+  build_image="$build_image-u$(id -u)"
+  own_home="RUN usermod -u $(id -u) ubuntu && chown -R ubuntu /home/ubuntu"
+fi
 docker image inspect "$build_image" >/dev/null 2>&1 || docker build --quiet -t "$build_image" - >/dev/null <<DOCKERFILE
 FROM $image
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config tmux >/dev/null && rm -rf /var/lib/apt/lists/*
 ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:\$PATH
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --quiet --profile minimal --no-modify-path && chmod -R a+rwX /usr/local/cargo /usr/local/rustup
+$own_home
 DOCKERFILE
 
 cache="$HOME/rack-linux/.cache"

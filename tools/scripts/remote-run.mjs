@@ -30,15 +30,15 @@ export const HOSTS = {
   },
 };
 
-export const LINUX_IMAGE =
-  'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f';
-
 /** The exit code of a run whose suite never reported an exit code: ssh, mirror, install, WSL or Docker failed. */
 export const NO_VERDICT_EXIT = 199;
 
 const SUITE_EXIT = /^\[(remote-run|rack-linux)\] suite exit \d+/m;
 
 const stagedName = (base, content) => `${base}-${createHash('sha256').update(content).digest('hex').slice(0, 12)}.sh`;
+
+/** The Colima profile on the Mac that holds the Linux runs: apart from the user's own default profile. */
+export const MAC_VM = { profile: 'rr', cpus: 10, memory: 14, rootDisk: 80, disk: 30 };
 
 const STAGE_FUNCTION = `rr_stage() {
   local target=$1 tmp
@@ -117,8 +117,8 @@ export const parseArgs = (argv) => {
   if (opts.cpus && !(opts.linux && opts.host === 'rack')) {
     throw new Error('--cpus limits the rack Linux container only: use it with --host rack --linux');
   }
-  if (opts.electron && !(opts.linux && opts.host === 'rack')) {
-    throw new Error('--electron opens the sandbox of the rack Linux container only: use it with --host rack --linux');
+  if (opts.electron && !opts.linux) {
+    throw new Error('--electron opens the sandbox of the Linux container: use it with --linux');
   }
   return opts;
 };
@@ -145,14 +145,14 @@ export const withForward = (suite, ports, caller) =>
 
 // The values travel in the ssh script on stdin, never in an argv the remote process list shows. On the rack
 // they cross into WSL as RR_ENV_<name>: Git Bash drops TZ from the environment of a native program like wsl.exe.
-const envExports = (env, rackLinux) =>
+const envExports = (env, rackLinux, prefix = '') =>
   (rackLinux && env.length
     ? [
         ...env.map(([name, value]) => `export RR_ENV_${name}=${shellQuote(value)}`),
         `export RR_ENV=${shellQuote(env.map(([name]) => name).join(' '))}`,
         `export WSLENV="${[...env.map(([name]) => `RR_ENV_${name}/u`), 'RR_ENV/u'].join(':')}\${WSLENV:+:$WSLENV}"`,
       ]
-    : env.map(([name, value]) => `export ${name}=${shellQuote(value)}`)
+    : env.map(([name, value]) => `export ${prefix}${name}=${shellQuote(value)}`)
   ).join('\n  ') || ':';
 
 const cpuExports = (cpus) =>
@@ -188,29 +188,6 @@ const nativeRun = (
   }
   return $code`;
 
-const containerSetup = `[ -x /opt/tools/bin/corepack ] || npm install --global --silent --prefix /opt/tools corepack >/dev/null
-export PATH=/opt/tools/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-corepack enable --install-directory /opt/tools/bin
-${nodePin('/opt/tools', 'exit 1')}
-started=$SECONDS
-yarn install --immutable >/tmp/yarn-install.log 2>&1 || { tail -40 /tmp/yarn-install.log; exit 1; }
-echo "[remote-run] install $((SECONDS - started))s"
-started=$SECONDS
-`;
-
-const linuxRun = (suite, slot, fetch, runId, env) => `  export PATH="/usr/local/bin:$PATH"
-  docker image inspect ${LINUX_IMAGE} >/dev/null 2>&1 || docker pull --quiet ${LINUX_IMAGE} || return 1
-  docker run --rm --init --ipc=host -v "$work:$work" -w "$work" -v "$mirror:$mirror" \\
-    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0="*" \\
-    -v ethlete-rr-yarn-${slot}:/root/.yarn/berry -v ethlete-rr-tools:/opt/tools --label ethlete-rr-slot=${slot} \\
-    -e CI=1 -e NX_NO_CLOUD=true -e NX_DAEMON=false ${env.map(([name]) => `-e ${name} `).join('')}\\
-    ${LINUX_IMAGE} bash -c ${shellQuote(`${containerSetup}${suite}
-code=$?
-echo "[remote-run] suite exit $code after $((SECONDS - started))s"
-exit $code`)}
-  local code=$?${fetch.length ? `\n  rr_fetch "$work" "$HOME/${outTar(runId)}" ${fetchArgs(fetch)}` : ''}
-  return $code`;
-
 const rackLinuxRun = (
   suite,
   slot,
@@ -229,6 +206,42 @@ ${helper}REMOTE_RUN_HELPER
       : ''
   }
   return $code`;
+
+const MAC_SSH = `ssh -F "$HOME/.colima/_lima/colima-${MAC_VM.profile}/ssh.config" lima-colima-${MAC_VM.profile}`;
+
+const startMacVm = `rr_vm_up() { ${MAC_SSH} docker info >/dev/null 2>&1; }
+  rr_vm_start() {
+    rr_vm_up || colima start --profile ${MAC_VM.profile} --activate=false --ssh-config=false --cpus ${MAC_VM.cpus} --memory ${MAC_VM.memory} \\
+      --root-disk ${MAC_VM.rootDisk} --disk ${MAC_VM.disk} --mount "$HOME/ethlete-mirror.git" --mount "$HOME/ethlete-rr:w" >"$HOME/ethlete-rr/colima.log" 2>&1 9>&-
+    rr_vm_up
+  }
+  rr_vm_up || { (rr_lock colima && { rr_vm_start; code=$?; rr_unlock; exit $code; }) || { tail -20 "$HOME/ethlete-rr/colima.log"; return 1; }; }`;
+
+// The exports travel in the script on stdin, so no value shows in a process list of the Mac or the VM.
+const macLinuxRun = (suite, slot, helper, fetch, runId, guardName, { env, electron }) => {
+  const helperName = stagedName('rack-docker-run', helper);
+  return `  export PATH="/usr/local/bin:$PATH"
+  rr_stage "$HOME/ethlete-rr/${helperName}" <<'REMOTE_RUN_HELPER'
+${helper}REMOTE_RUN_HELPER
+  . "$HOME/ethlete-rr/${guardName}"
+  ${startMacVm}
+  { printf 'rr_home=%q sha=%q\n' "$HOME/ethlete-rr" "$sha"; cat <<'REMOTE_RUN_VM'
+main() {
+  ${envExports(env, false, 'RR_ENV_')}
+  export RR_ENV=${shellQuote(env.map(([name]) => name).join(' '))} RR_ELECTRON=${electron ? 1 : ''}
+  export RR_GUARD="$rr_home/${guardName}" RACK_MIRROR="\${rr_home%/*}/ethlete-mirror.git"
+  bash "$RR_GUARD" ${shellQuote(slot)} -- bash "$rr_home/${helperName}" "$sha" ${shellQuote(slot)} -- ${shellQuote(suite)}
+  local code=$?${
+    fetch.length
+      ? `\n  (. "$RR_GUARD"; rr_fetch "$HOME/rack-linux/${slot}" "\${rr_home%/*}/${outTar(runId)}" ${fetchArgs(fetch)})`
+      : ''
+  }
+  return $code
+}
+main </dev/null
+REMOTE_RUN_VM
+  } | ${MAC_SSH} -S none bash -s`;
+};
 
 export const remoteScript = ({
   sha,
@@ -255,12 +268,12 @@ export const remoteScript = ({
     ? nativeRun(wrapped, fetch, runId, host)
     : rackLinux
       ? rackLinuxRun(wrapped, slot, rackHelper, fetch, runId, guardName)
-      : linuxRun(wrapped, slot, fetch, runId, env);
+      : macLinuxRun(wrapped, slot, rackHelper, fetch, runId, guardName, { env, electron });
   return `suite_run() {
 ${run}
 }
 ${
-  rackLinux
+  linux
     ? ''
     : `checkout_and_run() {
   if [ -e "$work/.git" ]; then
@@ -279,8 +292,8 @@ ${
 `
 }${STAGE_FUNCTION}
 main() {
-  local mirror="$HOME/ethlete-mirror.git" work="$HOME/ethlete-rr/${slot}${linux ? '-linux' : ''}" sha=${shellQuote(sha)}
-  ${envExports(env, rackLinux)}
+  local mirror="$HOME/ethlete-mirror.git" work="$HOME/ethlete-rr/${slot}" sha=${shellQuote(sha)}
+  ${linux && !rackLinux ? ':' : envExports(env, rackLinux)}
   ${rackLinux ? cpuExports(cpus) : ':'}
   ${rackLinux ? electronExports(electron) : ':'}
   ${
@@ -300,8 +313,8 @@ ${lfsList}REMOTE_RUN_LFS`
       : ':'
   }
   ${
-    rackLinux
-      ? 'echo "[remote-run] $(hostname) WSL ethlete container run"\n  suite_run'
+    linux
+      ? `echo "[remote-run] $(hostname) ${rackLinux ? 'WSL ethlete' : 'Colima'} container run"\n  suite_run`
       : `. "$HOME/ethlete-rr/${guardName}"
   rr_guard ${shellQuote(slot)} checkout_and_run`
   }
@@ -495,7 +508,7 @@ export const remoteRun = async (opts) => {
       bundle,
       host: opts.host,
       linux: opts.linux,
-      rackHelper: opts.linux && opts.host === 'rack' ? readFileSync(RACK_HELPER, 'utf8') : undefined,
+      rackHelper: opts.linux ? readFileSync(RACK_HELPER, 'utf8') : undefined,
     }),
     {
       onData: (chunk, stream) => {

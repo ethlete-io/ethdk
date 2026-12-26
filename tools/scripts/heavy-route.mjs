@@ -17,14 +17,15 @@ export const MACHINES = {
 export const slotFile = (machine, n, prefix = process.env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy') =>
   machine !== 'tank' ? `${prefix}.${machine}-${n}.lock` : n === 1 ? `${prefix}.lock` : `${prefix}.slot-${n}.lock`;
 
-export const tankHasFreeSlot = (prefix = process.env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy') =>
-  Array.from({ length: Number(process.env.HEAVY_SLOTS ?? MACHINES.tank.slots) }, (_, i) =>
-    slotFile('tank', i + 1, prefix),
+export const hasFreeSlot = (machine, prefix = process.env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy') =>
+  Array.from(
+    { length: machine === 'tank' ? Number(process.env.HEAVY_SLOTS ?? MACHINES.tank.slots) : MACHINES[machine].slots },
+    (_, i) => slotFile(machine, i + 1, prefix),
   ).some((file) => spawnSync('flock', ['-n', '-E', '200', file, 'true'], { stdio: 'ignore' }).status !== 200);
 
 /** Whether tank has no free slot or a one-minute load above HEAVY_MAX_LOAD (default: its core count). */
 export const tankIsLoaded = (env = process.env, prefix = env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy') =>
-  loadavg()[0] > Number(env.HEAVY_MAX_LOAD || cpus().length) || !tankHasFreeSlot(prefix);
+  loadavg()[0] > Number(env.HEAVY_MAX_LOAD || cpus().length) || !hasFreeSlot('tank', prefix);
 
 const WRITES_FILES = /^(--fix|--write|-u|--update|--update-snapshots)(=|$)/;
 const PICTURE = /visual|screenshot|golden|baseline/i;
@@ -66,7 +67,7 @@ const ELECTRON_SUITE = /studio-v\d-electron-suite|^test:studio-v\d-electron$/;
 /**
  * Whether a command starts Electron: it names `headless.mjs` or `electron-headless`, or a spec file it names (or a
  * directory or glob under an `electron/` folder, which is read file by file) launches it, under `electron/` also
- * through a relative import. Electron is proven on rack and tank only, never on mac.
+ * through a relative import.
  */
 export const jobStartsElectron = (command, cwd = process.cwd()) => {
   const words = command
@@ -96,6 +97,25 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
       }
     });
 };
+
+const wordsOf = (command) => command.join(' ').replace(/['"]/g, '').split(/\s+/).filter(Boolean);
+
+/**
+ * Whether a run on mac goes into its Linux VM: macOS cannot hide an Electron window, and the plain tests of an
+ * `electron/` folder fail there on file watching and on paths.
+ */
+export const macRunsInLinux = (command, cwd = process.cwd()) =>
+  jobStartsElectron(command, cwd) || wordsOf(command).some((word) => ELECTRON_DIR.test(word));
+
+/** Whether a full rack may hand the run to mac: window tests named by file, not the whole suite and not a folder. */
+export const mayOverflowToMac = (command, cwd = process.cwd()) =>
+  jobMachine(command, cwd) === 'rack' &&
+  jobStartsElectron(command, cwd) &&
+  wordsOf(command).every((word) => SPEC_FILE.test(word) || !(ELECTRON_SUITE.test(word) || ELECTRON_DIR.test(word))) &&
+  !wordsOf(command).some((word) => word.includes('*'));
+
+/** Whether a command is the whole Electron suite or a shard: on mac it takes three times as long and hits deadlines. */
+export const isElectronSuite = (command) => wordsOf(command).some((word) => ELECTRON_SUITE.test(word));
 
 const SHELL = /(^|\/)(ba|z)?sh$/;
 
@@ -332,14 +352,16 @@ export const REMOTES = ['rack', 'mac'];
 /**
  * The machines a run tries, in order; the last one is always tank, and its lock is where a run waits when all are
  * busy. A movable job leaves a loaded tank for the first usable remote; a remote job tries the other remote too
- * while tank is loaded.
+ * while tank is loaded, and mac while `overflow` says that rack is full.
  */
-export const machineOrder = ({ preferred, movable, tankLoaded, usable, limited = false }) => {
+export const machineOrder = ({ preferred, movable, tankLoaded, usable, limited = false, overflow = () => false }) => {
   if (limited) return usable(preferred) ? [preferred] : [];
   if (!movable) return preferred === 'tank' ? ['tank'] : [...(usable(preferred) ? [preferred] : []), 'tank'];
   const loaded = tankLoaded();
   if (preferred === 'tank' && !loaded) return ['tank'];
   const remotes =
-    preferred === 'tank' ? REMOTES : [preferred, ...(loaded ? REMOTES.filter((m) => m !== preferred) : [])];
+    preferred === 'tank'
+      ? REMOTES
+      : [preferred, ...(loaded || overflow() ? REMOTES.filter((m) => m !== preferred) : [])];
   return [...remotes.filter((machine) => usable(machine)), 'tank'];
 };

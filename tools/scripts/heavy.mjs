@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  hasFreeSlot,
+  isElectronSuite,
   jobIsPinned,
   jobStartsElectron,
   jobCannotBeRead,
@@ -12,6 +14,8 @@ import {
   machineHealth,
   machineOrder,
   MACHINES,
+  macRunsInLinux,
+  mayOverflowToMac,
   readVisualSeedNow,
   remoteSuite,
   slotFile as slotFileOf,
@@ -152,7 +156,8 @@ const runMachines = (command, wanted, remoteOpts) => {
     process.env.HEAVY_ROUTE !== 'off' &&
     !jobIsPinned(command) &&
     (preferred !== 'tank' || remoteOpts.movable || remoteOpts.fetch.length > 0);
-  const noMac = wanted !== 'mac' && (jobStartsElectron(command) || jobMayNeedLinuxBrowser(command));
+  const noMac =
+    wanted !== 'mac' && !mayOverflowToMac(command) && (jobStartsElectron(command) || jobMayNeedLinuxBrowser(command));
   let loaded = false;
   const order = machineOrder({
     preferred,
@@ -160,6 +165,7 @@ const runMachines = (command, wanted, remoteOpts) => {
     tankLoaded: () => (loaded = tankIsLoaded()),
     usable: (machine) => !(machine === 'mac' && noMac) && usableRemote(machine),
     limited: Boolean(remoteOpts.cpus),
+    overflow: () => mayOverflowToMac(command) && !hasFreeSlot('rack', prefix),
   });
   if (loaded && order.length > 1) console.error(`heavy: tank is loaded, trying ${order.join(', ')}`);
   return order;
@@ -200,7 +206,7 @@ const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache, cpus }) 
   remoteRunScript,
   '--host',
   target.machine,
-  ...(MACHINES[target.machine].linux ? ['--linux'] : []),
+  ...(MACHINES[target.machine].linux || target.macLinux ? ['--linux'] : []),
   '--ref',
   target.sha,
   '--slot',
@@ -210,7 +216,7 @@ const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache, cpus }) 
   ...forward.flatMap((port) => ['--forward', port]),
   ...(yarnCache && target.machine === 'rack' ? ['--yarn-cache'] : []),
   ...(cpus ? ['--cpus', cpus] : []),
-  ...(target.electron && target.machine === 'rack' ? ['--electron'] : []),
+  ...(target.electron && (target.machine === 'rack' || target.macLinux) ? ['--electron'] : []),
   '--',
   suite,
 ];
@@ -261,7 +267,7 @@ const run = async (command, wanted, remoteOpts) => {
         machine,
         n: i + 1,
         argv: remoteArgv(
-          { machine, electron, ...snapshot },
+          { machine, electron, macLinux: machine === 'mac' && macRunsInLinux(command), ...snapshot },
           remoteSuite(command, snapshot.rel),
           i + 1,
           machine === 'rack' && visualRack ? visualRack.opts : remoteOpts,
@@ -358,8 +364,8 @@ for (let i = 0; i < own.length; i += 2) {
   else remoteOpts[key].push(own[i + 1]);
 }
 const wanted = wantedMachine ?? process.env.HEAVY_MACHINE;
-if (wanted === 'mac' && jobStartsElectron(command)) {
-  console.error('heavy: Electron is not proven on mac, run it on rack or tank');
+if (wanted === 'mac' && isElectronSuite(command)) {
+  console.error('heavy: the Electron suite is too slow for mac, run it on rack or name single test files');
   process.exit(2);
 }
 if (remoteOpts.cpus && wanted !== 'rack') {
