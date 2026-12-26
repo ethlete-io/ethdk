@@ -1707,7 +1707,9 @@ describe('TableComponent', () => {
       expect(anchors.length).toBe(1);
 
       const anchor = anchors[0] as HTMLAnchorElement;
-      const row = anchor.parentElement as HTMLElement;
+      const row = anchor.parentElement?.parentElement as HTMLElement;
+
+      expect(anchor.parentElement?.getAttribute('role')).toBe('cell');
 
       expect(anchor.getAttribute('href')).toBe('/people/1');
       // A child of the row, not of a cell: a pinned cell is `position: sticky` and would otherwise be
@@ -1755,7 +1757,9 @@ describe('TableComponent', () => {
 
       const labelKeyOf = (fixture: ComponentFixture<unknown>, row: number) => {
         const anchor = links(fixture)[row] as HTMLAnchorElement;
-        const cell = anchor.parentElement?.querySelector(`[id="${anchor.getAttribute('aria-labelledby')}"]`);
+        const cell = anchor.parentElement?.parentElement?.querySelector(
+          `[id="${anchor.getAttribute('aria-labelledby')}"]`,
+        );
 
         return (cell as HTMLElement).dataset['colKey'];
       };

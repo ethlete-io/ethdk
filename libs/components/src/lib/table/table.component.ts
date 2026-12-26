@@ -2297,7 +2297,9 @@ export class TableComponent<T> implements TableFeatureHost {
     const cells = this.bodyCells().map((ref) => ref.nativeElement);
 
     for (const { nativeElement: anchor } of this.rowLinks()) {
-      const candidates = cells.filter((cell) => cell.parentElement === anchor.parentElement && !!cell.id);
+      const candidates = cells.filter(
+        (cell) => cell.parentElement === anchor.parentElement?.parentElement && !!cell.id,
+      );
       const label = candidates.find((cell) => !!cell.textContent?.trim()) ?? candidates[0];
 
       if (label && anchor.getAttribute('aria-labelledby') !== label.id) {

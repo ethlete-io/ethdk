@@ -205,6 +205,10 @@
       linear-gradient(var(--_et-table-card-edge), var(--_et-table-card-edge)) 100% 0 / 1px 100% no-repeat;
   }
 
+  .et-table-row-link-cell {
+    display: contents;
+  }
+
   /* One real anchor per row, stretched over the row box: middle click, Ctrl/Cmd-click, "open in a new
      tab" and "copy link address" are the browser's again, and the row stays one link in the
      accessibility tree and one stop in the tab order. It holds no text — the identity cell names it —

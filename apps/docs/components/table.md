@@ -2264,7 +2264,8 @@ Cell-by-cell keyboard navigation is [opt-in](#keyboard-navigation): without it T
 skips past the body, which is what a read-only display table usually wants.
 
 A [row link](#row-links) is one `<a href>` in the row, named by one cell (see [the link's name](#row-links)) -
-so a linked row reads as one link, in one tab stop, and the grid roles stay as they are.
+so a linked row reads as one link, in one tab stop. The link sits in a cell of its own at the end of the row
+(`role="cell"`, no box and no column header), since a row may only own cells.
 
 ## Theming
 

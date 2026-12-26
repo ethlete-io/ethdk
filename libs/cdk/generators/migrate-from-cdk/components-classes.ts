@@ -1146,6 +1146,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-table-row--placeholder',
   'et-table-row--stripe',
   'et-table-row-link',
+  'et-table-row-link-cell',
   'et-table-scroll-fade',
   'et-table-scroll-fade--end',
   'et-table-scroll-fade--start',

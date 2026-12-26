@@ -291,17 +291,19 @@
                It carries no text of its own and is named by the identity cell instead - `aria-labelledby`
                resolves to that cell's content, which is the row's identity.
 
-               A child of the row, not of a cell: a cell that is pinned is `position: sticky` and would
-               therefore be the anchor's containing block, shrinking the row's hit area to that one
-               column. The row box is the containing block that spans every cell. -->
-          <a
-            #rowLinkAnchor
-            [attr.href]="rowVm.href"
-            [attr.title]="rowVm.title"
-            [attr.aria-labelledby]="rowVm.linkLabelId"
-            (click)="activateRowLink(rowVm.link, $event)"
-            class="et-table-row-link"
-          ></a>
+               In a cell of its own, since a row may only own cells, and not in a data cell: a pinned cell is
+               `position: sticky` and would be the anchor's containing block, shrinking the row's hit area
+               to that one column. The link's cell has no box, so the row box stays the containing block. -->
+          <div [attr.role]="cellRole()" class="et-table-row-link-cell">
+            <a
+              #rowLinkAnchor
+              [attr.href]="rowVm.href"
+              [attr.title]="rowVm.title"
+              [attr.aria-labelledby]="rowVm.linkLabelId"
+              (click)="activateRowLink(rowVm.link, $event)"
+              class="et-table-row-link"
+            ></a>
+          </div>
         }
 
         @if (cardRows()) {
