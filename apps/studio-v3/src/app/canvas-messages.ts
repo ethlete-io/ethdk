@@ -95,8 +95,12 @@ export type ComponentPlace = {
 /** The component place that is marked in its section, with the places that repeat it: the first one shown carries the mark. */
 export type MarkedComponent = { id: string; places: readonly number[]; opened?: readonly string[] };
 
-/** An element of a component standing alone; `path` fits only the render of `file` on `device` it was read from. */
-export type MarkedElement = { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] };
+/**
+ * An element of a component standing alone, whose `path` fits only the render of `file` on `device` it was read from, or one
+ * of the page, by the place `at` where every drawing of the page draws it.
+ */
+export type MarkedElement =
+  { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] } | { at: string };
 
 export type CanvasPointInfo = {
   sectionId: string | null;
@@ -829,6 +833,8 @@ const markedElementOf = (value: unknown): MarkedElement | null => {
   const component = textOf(marked?.['component']);
   const device = marked?.['device'];
   const path = listOf(marked?.['path'], revisionOf);
+  const at = textOf(marked?.['at']);
+  if (at !== null) return { at };
 
   return file !== null && component !== null && path && (device === 'desktop' || device === 'phone')
     ? { file, device, component, path }

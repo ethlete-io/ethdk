@@ -17,8 +17,11 @@ import {
   outlineWayToElement,
   outlineSelectionWayOf,
   outlineWayTo,
+  placesOnWay,
   sectionDecorativeImagesOf,
   sectionOutlineOf,
+  stoodRowOf,
+  wayLineOf,
   withFrameOutline,
   withUndrawnImages,
 } from '../src/app/page-outline.ts';
@@ -418,7 +421,8 @@ test('a component unfolds in place for an element inside it, and only that one d
     ['b', 'B'],
   ]);
   const entries = [useOf('a', 'x'), useOf('b', 'y')];
-  const rowsOf = (unfolded) => outlineRowsOf(entries, { parent: 'start/a', names, unfolded });
+  const rowsOf = (unfolded) =>
+    outlineRowsOf(entries, { parent: 'start/a', names, unfolded: unfolded && { at: unfolded } });
   const labelsOf = (rows) => rows.map(({ label, children }) => [label, children.map((row) => row.label)]);
   const folded = [
     ['A', []],
@@ -445,4 +449,46 @@ test('a component unfolds in place for an element inside it, and only that one d
     ),
     [],
   );
+});
+
+test('a way names the same thing once', () => {
+  assert.equal(
+    wayLineOf(['Seite', null, 'Tor', 'Rampe 5', 'Rampe 5', undefined, 'Tor']),
+    'Seite › Tor › Rampe 5 › Tor',
+  );
+});
+
+test('an element that is gone gives its mark to what stands around it, never to its neighbour', () => {
+  const names = new Map([['a', 'A']]);
+  const rowsOf = (texts, unfolded) =>
+    outlineRowsOf(
+      [
+        { name: 'Davor', at: 'v' },
+        {
+          name: '',
+          component: 'a',
+          places: [3],
+          at: 'x',
+          children: texts.map((name, index) => ({ name, at: `x/${index + 1}` })),
+        },
+      ],
+      { parent: 'start/a', names, unfolded },
+    );
+  const labelsOf = (way) => way.map(({ label }) => label);
+  const at = 'x/1';
+  const before = rowsOf(['Eins', 'Zwei', 'Drei'], { at });
+  const pick = { value: '', inspected: [at, 'x'] };
+  const way = outlineSelectionWayOf(before, pick);
+  assert.deepEqual(labelsOf(way), ['A', 'Eins']);
+  assert.deepEqual(placesOnWay(way), [{ id: 'a', at: 3 }]);
+
+  const stood = stoodRowOf(before, way);
+  const unfolded = { at, value: stood.values.at(-1) };
+  const wayIn = (texts) => labelsOf(outlineSelectionWayOf(rowsOf(texts, unfolded), { ...pick, stood }));
+  assert.deepEqual(wayIn(['Eins', 'Zwei', 'Drei']), ['A', 'Eins'], 'it stands where it stood');
+  assert.deepEqual(wayIn(['Anders', 'Zwei', 'Drei']), ['A', 'Anders'], 'it has a new text');
+  assert.deepEqual(wayIn(['Zwei', 'Drei']), ['A'], 'the next one took its place');
+  assert.deepEqual(wayIn([]), ['A'], 'nothing is left in the component');
+  assert.deepEqual(labelsOf(outlineSelectionWayOf([], { ...pick, stood })), [], 'the component is gone too');
+  assert.equal(stoodRowOf(before, []), undefined);
 });

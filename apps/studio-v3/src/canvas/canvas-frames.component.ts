@@ -845,6 +845,7 @@ export class CanvasFramesComponent {
 
   protected markedElementIn({ device, page }: CanvasFrame) {
     const marked = this.content().markedElement;
+    if (marked && 'at' in marked) return typeof page?.alone === 'string' ? null : marked.at;
     if (!marked || typeof page?.alone !== 'string' || page.component?.file !== marked.file) return null;
 
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.drawingOf ?? page.alone) === marked.component

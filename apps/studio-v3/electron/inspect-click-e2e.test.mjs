@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { inspecting } from './fixtures/inspecting.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 import { BOTH, copyOf, element, openProduct, roundShown, squeezed, writeRound } from './fixtures/split-canvas.mjs';
 
 const PAGE = 'pages/start/page';
+const CALMER = 'Das hier ruhiger.';
+const WITHOUT = 'Das hier weg.';
 const component = (id, { name, tag, html }) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name, tag }),
   [`components/${id}/${id}.html`]: html,
@@ -35,6 +38,8 @@ const PRODUCTS = {
     beside: { selector: '[studio-element-anfrage] h2', name: 'Ihr Wunsch' },
     inside: { selector: '[studio-component-preis] u', name: 'Mit Einbau', component: 'Preis' },
     siblings: ['Ab 90 Euro', 'Mit Einbau'],
+    first: { selector: '[studio-component-preis] i', html: '<i>Ab 90 Euro</i>' },
+    component: { id: 'preis', selector: '[studio-component-preis]', way: 'Preis' },
     drawing: { name: 'Offen', selector: '[studio-component-hinweis] p', row: 'Tiefe messen' },
   },
   lagerleitstand: {
@@ -62,6 +67,9 @@ const PRODUCTS = {
     beside: { selector: '[studio-element-halle] h2', name: 'Halle Nord' },
     inside: { selector: '[studio-component-tor] p', name: 'Mit Kran', component: 'Tor', use: 'Rampe 5' },
     siblings: ['Frei ab Mittag', 'Mit Kran'],
+    first: { selector: '[studio-component-tor] p:nth-of-type(1)', html: '<p>Frei ab Mittag</p>' },
+    component: { id: 'tor', selector: '[studio-component-tor]', way: 'Tor › Rampe 5' },
+    heading: { selector: '[studio-component-tor] h3', way: 'Tor › Rampe 5' },
     drawing: { name: 'Voll', selector: '[studio-element-halle] aside p', row: 'Wieder ab Montag' },
   },
 };
@@ -202,6 +210,98 @@ for (const [name, { files, other, section, beside, inside, siblings, drawing }] 
     assert.deepEqual(await stateAfter(inspect), plain);
   });
 }
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(`${name}: the marked element is what the chat and the canvas name`, { timeout: 300_000 }, async (t) => {
+    const { files, section, beside, inside, siblings, first, component, heading } = product;
+    const source = `components/${component.id}/${component.id}.html`;
+    const agent = await toldAgent([
+      { when: CALMER, say: 'Gut.', files: {} },
+      { when: WITHOUT, say: 'Ist weg.', files: { [source]: files[source].replace(first.html, '') } },
+    ]);
+    const app = await openProduct(t, files).finally(() => t.after(agent.clear));
+    const { page, canvas, shot } = app;
+    const { placed, inFrame } = inspecting(app);
+    const { selected, context, is, click, inspect, shows } = clicking(app);
+    const outline = page.locator('et-tree[aria-label="Aufbau"]');
+    const here = `Startseite › ${section.name}`;
+    const contextIs = (way, what) => is(context, `Im Kontext: ${way}`, what);
+    const outlined = (selector, what) =>
+      Promise.all(
+        BOTH.map((device) =>
+          is(
+            async () => {
+              const marks = await canvas()
+                .locator(`[data-frame-box="page:${device}"] .outline-et-tone-brand-fill.outline-4`)
+                .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+              const wanted = await inFrame(`page:${device}`, selector).evaluate((one) =>
+                one.getBoundingClientRect().toJSON(),
+              );
+
+              return marks.map((mark) =>
+                ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(mark[side] - wanted[side]) < 1.5),
+              );
+            },
+            [true],
+            `${what}: outlined on ${device}`,
+          ),
+        ),
+      );
+    const say = async (text) => {
+      const field = page.getByLabel('Nachricht an den Agent');
+      await field.fill(text);
+      await field.press('Enter');
+      await waitFor(async () => (await agent.turns()).includes(text), `the agent is told ${text}`);
+      await page.getByRole('button', { name: 'Senden', exact: true }).waitFor({ timeout: 30_000 });
+
+      return (await agent.turns()).trim().split('\n').at(-1);
+    };
+    await waitFor(async () => (await canvas().locator('[data-ready]').count()) >= 4, 'the frames', 90_000);
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1_500);
+    await placed('page:desktop', { scale: 0.6, x: 16 });
+    await page.waitForTimeout(400);
+    const at = (selector) => inFrame('page:desktop', selector);
+
+    await inspect(at(beside.selector));
+    await contextIs(`${here} › ${beside.name}`, 'the element of the section');
+    await outlined(beside.selector, 'the element of the section');
+    await shot(`inspect-context-${name}-page`);
+
+    await inspect(at(inside.selector));
+    await contextIs(`${here} › ${component.way} › ${inside.name}`, 'the element inside the component');
+    await outlined(inside.selector, 'the element inside the component');
+    await shot(`inspect-context-${name}-row`);
+    const told = await say(CALMER);
+    assert.ok(told.includes(`${here} › ${component.way} › ${inside.name} (Komponente ${component.id}, `), told);
+
+    if (heading) {
+      await inspect(at(heading.selector));
+      await contextIs(`${here} › ${heading.way}`, 'the same name is said once');
+      await outlined(heading.selector, 'the heading');
+    }
+
+    await click(at(inside.selector));
+    await contextIs(`${here} › ${component.way}`, 'the next plain click');
+    await outlined(component.selector, 'the next plain click');
+
+    await inspect(at(inside.selector));
+    await shows(siblings, 'the component unfolds');
+    await outline
+      .locator('.et-tree-node-label')
+      .filter({ has: page.locator(`[title="${siblings[0]}"]`) })
+      .click();
+    await is(selected, [siblings[0]], 'a click on the row');
+    await contextIs(`${here} › ${component.way} › ${siblings[0]}`, 'a click on the row');
+    await outlined(first.selector, 'a click on the row');
+
+    await say(WITHOUT);
+    await at(first.selector).filter({ hasText: siblings[0] }).waitFor({ state: 'detached', timeout: 30_000 });
+    await contextIs(`${here} › ${component.way}`, 'the element is gone');
+    await outlined(component.selector, 'the element is gone');
+    await shot(`inspect-context-${name}-gone`);
+    assert.deepEqual(app.errors, []);
+  });
 
 test('on a Mac Cmd outlines and marks, Ctrl does not', { timeout: 300_000 }, async (t) => {
   const { files, beside } = PRODUCTS.tischlerei;

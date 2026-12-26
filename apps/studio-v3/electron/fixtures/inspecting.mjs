@@ -12,8 +12,18 @@ export const inspecting = (app) => {
         ? { box, text: label.innerText, label: label.getBoundingClientRect().toJSON(), width: innerWidth }
         : null;
     });
-  const placed = (frameId, { scale, x = 420, y = 60 }) =>
-    page.evaluate(
+  const placed = async (frameId, { scale, x = 420, y = 60 }) => {
+    await waitFor(
+      () =>
+        page.evaluate((frameId) => {
+          const canvas = document.querySelector('et-canvas');
+
+          return !!canvas && window.ng.getComponent(canvas).layout().frames.some(({ id }) => id === frameId);
+        }, frameId),
+      `the frame ${frameId}`,
+      30_000,
+    );
+    await page.evaluate(
       ({ frameId, scale, x, y }) => {
         const view = window.ng.getComponent(document.querySelector('et-canvas'));
         const frame = view.layout().frames.find(({ id }) => id === frameId);
@@ -25,6 +35,7 @@ export const inspecting = (app) => {
       },
       { frameId, scale, x, y },
     );
+  };
   const inFrame = (frameId, selector) => canvas().locator(`[data-frame-box="${frameId}"] ${selector}`).last();
   const move = async ({ x, y }) => {
     await page.mouse.move(x - 3, y);

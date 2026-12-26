@@ -7,6 +7,8 @@ import { placedAt, roundMarksPage } from './explorer-tree.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { StoodRow } from './page-outline';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { MarkedUse } from './used-places';
 
 type Place = CanvasMark['place'];
@@ -18,6 +20,8 @@ type OutlinePick = {
   set?: string;
   /** Where the page draws the marked element and what it stands in, the innermost first. */
   inspected?: readonly string[];
+  /** The rows the marked element had when it was marked. */
+  stood?: StoodRow;
 };
 type Replacing = { key: string; section: string };
 

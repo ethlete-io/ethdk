@@ -79,8 +79,11 @@ import {
   outlineRowsOf,
   outlineSelectionWayOf,
   PageOutlines,
+  placesOnWay,
   sectionDecorativeImagesOf,
   sectionOutlineOf,
+  stoodRowOf,
+  wayLineOf,
   withDrawingsOf,
   withFrameOutline,
   componentOutlineNodeValueOf,
@@ -1009,10 +1012,10 @@ export class StudioShellComponent {
       const section = this.markedIn();
 
       return picked && at && section !== null && picked.section === rowsValueOf(this.design()?.pageId, section)
-        ? { section: picked.section, at }
+        ? { section: picked.section, at, value: picked.stood?.values.at(-1) }
         : null;
     },
-    { equal: (a, b) => a?.section === b?.section && a?.at === b?.at },
+    { equal: (a, b) => a?.section === b?.section && a?.at === b?.at && a?.value === b?.value },
   );
   /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
   private outlineRows = computed(() => {
@@ -1058,7 +1061,7 @@ export class StudioShellComponent {
               decorativeImages,
             });
 
-            const unfolded = inspected?.section === parent ? inspected.at : undefined;
+            const unfolded = inspected?.section === parent ? inspected : undefined;
 
             return [parent, outlineRowsOf(shown, { parent, names, unfolded })];
           }),
@@ -1084,7 +1087,7 @@ export class StudioShellComponent {
     const row = way.at(-1);
     if (!place || !row || this.step() !== 'startseite' || this.selection()?.variant) return null;
 
-    const label = way.map((above) => above.label).join(' › ');
+    const label = wayLineOf(way.map((above) => above.label));
 
     return {
       id: place.id,
@@ -1095,24 +1098,41 @@ export class StudioShellComponent {
       ...(place.opened && { opened: [place.opened, ...(row.opened ?? [])] }),
     };
   });
+  /** The rows down to the marked element of the page; empty when a component or a section carries the mark. */
+  private inspectedWay = computed(() => {
+    const picked = this.outlinePick();
+    const section = this.markedIn();
+    if (!picked?.inspected || section === null || this.step() !== 'startseite' || this.selection()?.variant) return [];
+    if (picked.section !== rowsValueOf(this.design()?.pageId, section)) return [];
+    const way = outlineSelectionWayOf(this.outlineRows().get(picked.section) ?? [], picked);
+
+    return way.at(-1)?.component ? [] : way;
+  });
   /** The component a wish about the mark goes to. */
   private markedComponentId = computed(() => {
     const use = this.markedUse();
 
     return use?.kind === 'product' ? use.id : (this.markedPlace()?.id ?? null);
   });
-  private markedLabel = computed(() => {
+  private markedNames = computed(() => {
     const use = this.markedUse();
     const place = this.markedPlace();
+    const inspected = this.inspectedWay();
+    if (inspected.length) return inspected.map(({ label }) => label);
 
-    return use ? markedUseLabelOf(use, place) : place?.label;
+    return [use ? markedUseLabelOf(use, place) : place?.label];
   });
   protected sectionTools = computed(() => {
     const chat = this.chat();
     const page = chat?.page;
     const marked = this.markedSection();
 
-    return this.changeMode() && page && marked && !this.markedPlace() && !this.markedUse()
+    return this.changeMode() &&
+      page &&
+      marked &&
+      !this.markedPlace() &&
+      !this.markedUse() &&
+      !this.inspectedWay().length
       ? sectionToolsOf(page, marked)
       : null;
   });
@@ -1421,6 +1441,8 @@ export class StudioShellComponent {
     return first === picked ? value : (outlineTwinOf(value, { from: picked, to: first })?.value ?? null);
   });
   protected markedElement = computed(() => {
+    const at = this.inspectedWay().at(-1)?.at;
+    if (at) return { at };
     const outline = this.pickedOutline();
     const path = markedPathOf(this.elementRow());
 
@@ -2165,9 +2187,10 @@ export class StudioShellComponent {
       return;
     }
     this.elementPick.set(null);
+    const shownRows = this.outlineRows();
     this.mark({ type: 'rowPicked' });
     if (typeof value === 'string' && isOutlineValue(value)) {
-      this.pickOutlineRow(value);
+      this.pickOutlineRow(value, shownRows);
 
       return;
     }
@@ -2415,7 +2438,7 @@ export class StudioShellComponent {
       selection: frame && this.drawingOf(frame) ? { ...frame, step: this.step() } : null,
     });
     if (inspected) {
-      this.mark({ type: 'outlineRowMarked', row: { section: rowsValueOf(pageId, section), value: '', inspected } });
+      this.markInspected({ section: rowsValueOf(pageId, section), value: '', inspected });
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value: this.outlineValue() }));
     }
     if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
@@ -2763,8 +2786,17 @@ export class StudioShellComponent {
     this.requestReveal({ section, span: target?.span, onlyIfHidden: true, nearest: !!target, readable: true });
   }
 
-  private pickOutlineRow(value: string) {
-    for (const [section, rows] of this.outlineRows()) {
+  private markInspected(row: { section: string; value: string; inspected: readonly string[] }) {
+    this.mark({ type: 'outlineRowMarked', row });
+    const rows = this.outlineRows().get(row.section) ?? [];
+    this.mark({
+      type: 'outlineRowMarked',
+      row: { ...row, stood: stoodRowOf(rows, outlineSelectionWayOf(rows, row)) },
+    });
+  }
+
+  private pickOutlineRow(value: string, shownRows: ReadonlyMap<string, OutlineRow[]>) {
+    for (const [section, rows] of shownRows) {
       const row = outlineRowIn(rows, value);
       if (!row) continue;
       const { pageId, section: marked } = nodeTargetOf(section);
@@ -2776,11 +2808,16 @@ export class StudioShellComponent {
       const image = this.chat()?.images.find(({ id }) => id === row.image);
       if (row.drawing && !marked) this.mark({ type: 'pageOpened' });
       else this.pickNode(image && !row.drawing ? boardValueOf({ view: 'bilder', id: image.id }) : section);
+      const isInspected = !row.image && !!row.at;
+      const components = isInspected && marked ? placesOnWay(outlineSelectionWayOf(rows, { value })) : [];
+      const place = this.sectionPick();
+      if (place && components.length) this.mark({ type: 'placeMarked', place: { ...place, components } });
       this.mark({
         type: 'outlineRowMarked',
-        row: { section, value, ...(row.image ? { image: row.image } : row.at && { inspected: [row.at] }) },
+        row: { section, value, ...(row.image && { image: row.image }) },
         selection: this.drawingSelectionOf(row.drawing),
       });
+      if (isInspected && row.at) this.markInspected({ section, value, inspected: [row.at] });
       if (row.drawing) this.requestReveal({ row: row.drawing }, pageId);
 
       return;
@@ -2930,7 +2967,7 @@ export class StudioShellComponent {
     const context = this.shownContextOf(replaceAware);
     const inside = this.step() === 'startseite' ? this.elementWay().map(({ label }) => label) : [];
 
-    return context && [context, ...inside].filter(Boolean).join(' › ');
+    return context && wayLineOf([context, ...inside]);
   }
 
   private shownContextOf(replaceAware: boolean) {
@@ -2958,8 +2995,8 @@ export class StudioShellComponent {
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
     const drawing = step === 'startseite' ? this.selectedDrawing() : null;
     const shown = drawing ? `${words.adopted} „${drawing.name}“` : words.adopted;
-    if (section) return [shown, section, this.markedLabel()].filter(Boolean).join(' › ');
-    const beside = step === 'startseite' ? this.markedLabel() : null;
+    if (section) return wayLineOf([shown, section, ...this.markedNames()]);
+    const beside = step === 'startseite' ? wayLineOf(this.markedNames()) : null;
     if (beside) return `${shown} › ${beside}`;
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;

@@ -62,6 +62,7 @@ import {
 } from '../app/studio-state';
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
+import { pageElementAt } from './opened-outline';
 import { areStatesForced, isShownAsNamed, markStates, NamedState, stillCopyOf, WHEN_ATTRIBUTE } from './browser-states';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownEntries, ShownInputs } from '../app/component-inputs';
@@ -338,8 +339,8 @@ export class DesignComponentSiteComponent {
   public markedComponent = input<MarkedComponent | null>(null);
   /** The uses of one component that carry the mark in the marked section where it draws them. */
   public markedUses = input<SoughtPlaces | null>(null);
-  /** The path of the element that carries the mark in the Baustein shown alone. */
-  public markedElement = input<readonly number[] | null>(null);
+  /** The element that carries the mark: its path in the Baustein shown alone, or its place in the page. */
+  public markedElement = input<readonly number[] | string | null>(null);
   /** What to show alone, out of the page it is placed on. */
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
@@ -526,6 +527,9 @@ export class DesignComponentSiteComponent {
       return [element && this.sectionDom.shownLocalRectOf(element)].filter((rect) => !!rect);
     }
     if (!this.freePage()) return [];
+    const inPage = this.markedPageElement();
+    const shown = inPage && this.sectionDom.shownLocalRectOf(inPage);
+    if (shown) return [shown];
     const uses = this.markedUseElements().flatMap((element) => this.sectionDom.shownLocalRectOf(element) ?? []);
     if (uses.length) return uses;
     const component = this.markedComponent();
@@ -587,6 +591,7 @@ export class DesignComponentSiteComponent {
         this.layoutCount();
         this.motionCount();
         const alone = this.markedAloneElement();
+        const inPage = this.markedPageElement();
         if (!alone && !this.freePage()) return;
 
         onCleanup(
@@ -594,6 +599,7 @@ export class DesignComponentSiteComponent {
             alone
               ? [alone]
               : [
+                  ...(inPage ? [inPage] : []),
                   ...this.markedUseElements(),
                   ...this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()),
                 ],
@@ -864,7 +870,13 @@ export class DesignComponentSiteComponent {
   private markedAloneElement() {
     const path = this.alone() ? this.markedElement() : null;
 
-    return path && aloneElementAt(this.host().nativeElement, path);
+    return path && typeof path !== 'string' ? aloneElementAt(this.host().nativeElement, path) : null;
+  }
+
+  private markedPageElement() {
+    const at = this.alone() || this.marked() === null ? null : this.markedElement();
+
+    return typeof at === 'string' ? pageElementAt(this.elementRef.nativeElement, at) : null;
   }
 
   private standing$(file: string) {

@@ -214,10 +214,13 @@ const withRepeats = (entries: readonly OutlineEntry[], names: ComponentNames) =>
 const openedIn = (entries: readonly OutlineEntry[]): OutlineEntry[] =>
   entries.flatMap((entry) => (entry.drawing ? [entry] : openedIn(entry.children ?? [])));
 
+/** An element and, once known, its row, whose component unfolds. */
+export type UnfoldedElement = { at: string; value?: string };
+
 const holdsElement = (entries: readonly OutlineEntry[], at: string): boolean =>
   entries.some((entry) => entry.at === at || holdsElement(entry.children ?? [], at));
 
-/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`, or unless it holds the element at `unfolded`. */
+/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`, or unless it holds the element `unfolded`. */
 export const outlineRowsOf = (
   entries: readonly OutlineEntry[],
   {
@@ -225,11 +228,12 @@ export const outlineRowsOf = (
     names,
     inside = false,
     unfolded,
-  }: { parent: string; names: ComponentNames; inside?: boolean; unfolded?: string },
+  }: { parent: string; names: ComponentNames; inside?: boolean; unfolded?: UnfoldedElement },
 ): OutlineRow[] => {
   const insideOf = (use: OutlineEntry, value: string) => {
     const held = use.children ?? [];
-    const isOpen = inside || (unfolded !== undefined && holdsElement(held, unfolded));
+    const isOpen =
+      inside || (!!unfolded && (holdsElement(held, unfolded.at) || !!unfolded.value?.startsWith(`${value}>`)));
 
     return outlineRowsOf(isOpen ? held : use.drawing ? [] : openedIn(held), { parent: value, names, inside, unfolded });
   };
@@ -342,15 +346,74 @@ const wayToRow = (rows: readonly OutlineRow[], isIt: (row: OutlineRow) => boolea
   return [];
 };
 
-/** The rows down to the selected one: the row with `value`, or else that of the first element of `inspected` with a row of its own, or the one that shows `image` or the repeat of the data set `set`. */
+/** Where a row stood when it was marked: the tree values down to it, and the names of it and of the rows beside it. */
+export type StoodRow = { values: readonly string[]; name: string; beside: readonly string[] };
+
+const nameUnder = (value: string, parent: string | undefined) => uncountedOf(value).slice(parent?.length ?? 0);
+
+export const stoodRowOf = (rows: readonly OutlineRow[], way: readonly OutlineRow[]): StoodRow | undefined => {
+  const row = way.at(-1);
+  const parent = way.at(-2);
+
+  return (
+    row && {
+      values: way.map(({ value }) => value),
+      name: nameUnder(row.value, parent?.value),
+      beside: (parent?.children ?? rows).map(({ value }) => nameUnder(value, parent?.value)),
+    }
+  );
+};
+
+/** A place in a template counts the elements before it: after an edit it may name what stood beside the marked one. */
+const isOther = (way: readonly OutlineRow[], { name, beside }: StoodRow) => {
+  const now = nameUnder(way.at(-1)?.value ?? '', way.at(-2)?.value);
+
+  return now !== name && beside.includes(now);
+};
+
+const inspectedWayOf = (
+  rows: readonly OutlineRow[],
+  { inspected, stood }: { inspected: readonly string[]; stood?: StoodRow },
+) => {
+  const ways = inspected.map((at) => outlineWayToElement(rows, at));
+  const [own = []] = ways;
+  if (!stood) return ways.find(({ length }) => length) ?? [];
+  if (own.length && !isOther(own, stood)) return own;
+
+  return (
+    [...stood.values]
+      .reverse()
+      .map((value) => wayToRow(rows, (row) => row.value === value))
+      .find(({ length }) => length) ?? []
+  );
+};
+
+/** The names of a way as one line; a name that repeats the one before it adds nothing. */
+export const wayLineOf = (names: readonly (string | null | undefined)[]) =>
+  names.reduce<string[]>((line, name) => (!name || name === line.at(-1) ? line : [...line, name]), []).join(' › ');
+
+/** The component places on the way down to a row, the outermost first. */
+export const placesOnWay = (way: readonly OutlineRow[]): ComponentPlace[] =>
+  way.flatMap(({ component: id, count, places: [at] = [], opened: [opened] = [] }) => {
+    if (!id || count) return [];
+    if (opened) return [{ id, at: at ?? 0, opened }];
+
+    return at === undefined ? [] : [{ id, at }];
+  });
+
+/** The rows down to the selected one: the row with `value`, or else that of the element `inspected` or of what it stands in, or the one that shows `image` or the repeat of the data set `set`. */
 export const outlineSelectionWayOf = (
   rows: readonly OutlineRow[],
-  { value, image, set, inspected }: { value: string; image?: string; set?: string; inspected?: readonly string[] },
+  {
+    value,
+    image,
+    set,
+    inspected,
+    stood,
+  }: { value: string; image?: string; set?: string; inspected?: readonly string[]; stood?: StoodRow },
 ) => {
+  if (inspected) return inspectedWayOf(rows, { inspected, stood });
   const way = wayToRow(rows, (row) => row.value === value);
-  if (!way.length && inspected) {
-    return inspected.map((at) => outlineWayToElement(rows, at)).find(({ length }) => length) ?? [];
-  }
   if (way.length || (!image && !set)) return way;
 
   return wayToRow(rows, (row) => (set ? row.set === set : row.image === image));

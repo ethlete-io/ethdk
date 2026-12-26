@@ -55,6 +55,28 @@ export const pageElementKeysOf = (root: Element, element: Element) => {
   return keys;
 };
 
+/** The element that `pageElementKeysOf` names `key`; null when `root` does not draw it. */
+export const pageElementAt = (root: Element, key: string): Element | null => {
+  const places = drawnPlacesIn(root);
+  const placed = [...places].find(([, { place }]) => place === key)?.[0];
+  if (placed) return placed;
+
+  return (
+    [...places]
+      .filter(([, { place }]) => key.startsWith(`${place}>`))
+      .map(([element, { place }]) =>
+        outlineElementAt(
+          element,
+          key
+            .slice(place.length + 1)
+            .split('>')
+            .map(Number),
+        ),
+      )
+      .find((element) => !!element && elementKeyOf(element, places) === key) ?? null
+  );
+};
+
 const placedEntries = (
   entries: readonly OutlineEntry[],
   {
