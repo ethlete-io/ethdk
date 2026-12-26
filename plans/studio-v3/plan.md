@@ -1318,6 +1318,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - They are drawings of the part that shows the data, in the format of "A component is drawn itself": opened, all stand side by side.
 - A page gets a state for it only when the page as a whole looks different.
 - Exception to "A state comes only from what was designed or wished" in "A page in several states": it holds for all but these cases.
+- A section can be opened from "Aufbau" with the same view as a component (Tom 26.12., Q1 ok): most lists stand in a section, and their
+  cases stand there.
 - Order: after the drawings of a component (B2041 slice 2) and the states of a page (H53); the prompt sentence after sm32 and r1-prompt.
 
 ## One entry, many places (Tom 26.12., Q1 and Q2 ok; test 14, H56)
