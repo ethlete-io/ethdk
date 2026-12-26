@@ -121,7 +121,8 @@
       place-items: center;
       min-block-size: var(--et-dropzone-min-height);
       padding: 16px;
-      border: var(--et-dropzone-border-width) dashed var(--et-surface-border, currentColor);
+      border: var(--et-dropzone-border-width) dashed
+        var(--et-dropzone-border-color, var(--et-surface-border, currentColor));
       border-radius: var(--et-dropzone-border-radius);
       background-color: transparent;
       color: var(--et-surface-text-muted, currentColor);

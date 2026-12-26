@@ -410,24 +410,25 @@ handle.execute();
 
 Colors come from the app-registered [surface and color theme systems](/components/forms#theming) - the drag-over highlight and error states use the active color theme (`--et-tone-*`; the error state is scoped to the app's `type: 'error'` theme automatically). Public tokens:
 
-| Token                               | Default | Purpose                               |
-| ----------------------------------- | ------- | ------------------------------------- |
-| `--et-dropzone-min-height`          | `160px` | Drop area height                      |
-| `--et-dropzone-readonly-min-height` | `96px`  | Height of an empty read-only box      |
-| `--et-dropzone-row-height`          | `56px`  | Height of the compact row layout      |
-| `--et-dropzone-border-radius`       | `12px`  | Drop area corner radius               |
-| `--et-dropzone-border-width`        | `2px`   | Dashed border width                   |
-| `--et-dropzone-gap`                 | `10px`  | Vertical gap between building blocks  |
-| `--et-dropzone-thumbnail-size`      | `48px`  | List thumbnail size (multiple mode)   |
-| `--et-dropzone-transition-duration` | `150ms` | Hover/drag-over transition            |
-| `--et-dropzone-disabled-opacity`    | `0.5`   | Disabled dimming                      |
-| `--et-dropzone-label-font-size`     | `13px`  | Projected `et-label` font size        |
-| `--et-dropzone-support-duration`    | `180ms` | Hint/error region animation           |
-| `--et-dropzone-error-font-size`     | `12px`  | Error text font size                  |
-| `--et-dropzone-warning-font-size`   | `12px`  | Warning text font size                |
-| `--et-dropzone-hint-font-size`      | `12px`  | Hint text font size                   |
-| `--et-dropzone-crop-max-height`     | `320px` | Largest image height in the crop step |
-| `--et-dropzone-crop-handle-size`    | `14px`  | Crop frame corner handle size         |
+| Token                               | Default               | Purpose                                                         |
+| ----------------------------------- | --------------------- | --------------------------------------------------------------- |
+| `--et-dropzone-min-height`          | `160px`               | Drop area height                                                |
+| `--et-dropzone-readonly-min-height` | `96px`                | Height of an empty read-only box                                |
+| `--et-dropzone-row-height`          | `56px`                | Height of the compact row layout                                |
+| `--et-dropzone-border-radius`       | `12px`                | Drop area corner radius                                         |
+| `--et-dropzone-border-width`        | `2px`                 | Dashed border width                                             |
+| `--et-dropzone-border-color`        | `--et-surface-border` | Border color at rest; hover, drag-over and error keep their own |
+| `--et-dropzone-gap`                 | `10px`                | Vertical gap between building blocks                            |
+| `--et-dropzone-thumbnail-size`      | `48px`                | List thumbnail size (multiple mode)                             |
+| `--et-dropzone-transition-duration` | `150ms`               | Hover/drag-over transition                                      |
+| `--et-dropzone-disabled-opacity`    | `0.5`                 | Disabled dimming                                                |
+| `--et-dropzone-label-font-size`     | `13px`                | Projected `et-label` font size                                  |
+| `--et-dropzone-support-duration`    | `180ms`               | Hint/error region animation                                     |
+| `--et-dropzone-error-font-size`     | `12px`                | Error text font size                                            |
+| `--et-dropzone-warning-font-size`   | `12px`                | Warning text font size                                          |
+| `--et-dropzone-hint-font-size`      | `12px`                | Hint text font size                                             |
+| `--et-dropzone-crop-max-height`     | `320px`               | Largest image height in the crop step                           |
+| `--et-dropzone-crop-handle-size`    | `14px`                | Crop frame corner handle size                                   |
 
 ## Error codes
 

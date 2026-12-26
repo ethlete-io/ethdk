@@ -227,3 +227,17 @@ test.describe('dropzone / touch', () => {
     expect(await chooser).toBeTruthy();
   });
 });
+
+test.describe('dropzone / border colour token', () => {
+  test('--et-dropzone-border-color colours the resting border, a drag still shows the accent', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID);
+    const trigger = root.locator(TRIGGER);
+
+    await root.evaluate((el) => el.style.setProperty('--et-dropzone-border-color', 'rgb(1, 2, 3)'));
+    await expect(trigger).toHaveCSS('border-top-color', 'rgb(1, 2, 3)');
+
+    await trigger.dispatchEvent('dragenter', { dataTransfer: await filesDataTransfer(page) });
+    await expect(root.locator('et-dropzone')).toHaveAttribute('data-drag-over', 'true');
+    await expect(trigger).not.toHaveCSS('border-top-color', 'rgb(1, 2, 3)');
+  });
+});
