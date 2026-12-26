@@ -775,6 +775,8 @@ export class CanvasComponent {
   });
   /** The view the canvas was told to show; Studio follows once the canvas answers that it does. */
   private swapping = signal<{ key: string; live: LiveView; view: CanvasView } | null>(null);
+  /** Ends before the swap: a spinner that leaves in the swap would delay the frame of the new names. */
+  public isDrawingNext = computed(() => this.isPreparing() && !this.swapping());
   private sentContent: readonly unknown[] = [];
   /** The inputs as the shown view has them. */
   protected held = {

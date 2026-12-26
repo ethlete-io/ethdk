@@ -9,7 +9,7 @@ import { chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
 const out = process.env.STUDIO_SHOT_DIR;
 const project = process.env.VIEW_SWAP_PROJECT;
-/** The canvas paints on its own clock and Studio redraws after it: 19 to 54 ms apart, more on a loaded machine. */
+/** Two frames on a quiet machine: the canvas paints on its own clock and Studio redraws after it. More under load. */
 const SAME_PICTURE_MS = 100;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -114,7 +114,15 @@ for (const [name, files] of [
   test(`${name}: a component takes the place of the page in one step`, { timeout: 120_000 }, async (t) => {
     const { page, pick } = await openProduct(t, files);
     await pause(4000);
+    await page.evaluate(() => {
+      globalThis.leftSheets = 0;
+      new MutationObserver((changes) => {
+        const removed = changes.flatMap(({ removedNodes }) => [...removedNodes]);
+        globalThis.leftSheets += removed.filter(({ nodeName }) => nodeName === 'STYLE').length;
+      }).observe(document.head, { childList: true });
+    });
     assertOneStep(t, name, await picturesOf(page, { act: () => pick('Button'), name, restMs: 3000 }));
+    assert.equal(await page.evaluate(() => globalThis.leftSheets), 0, 'no style sheet leaves with the old view');
   });
 }
 

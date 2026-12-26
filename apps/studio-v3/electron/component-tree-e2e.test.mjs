@@ -304,7 +304,9 @@ for (const {
       await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 60_000);
       assert.equal(await outline.count(), 0);
       assert.equal(await page.getByLabel('Gerät', { exact: true }).count(), 0);
-      assert.deepEqual((await page.locator('[data-chip^="sdk-"]').allInnerTexts()).filter(Boolean), titles);
+      const chips = async () => (await page.locator('[data-chip^="sdk-"]').allInnerTexts()).filter(Boolean);
+      await waitFor(async () => (await chips()).length === titles.length, 'the names of the uses', 10_000);
+      assert.deepEqual(await chips(), titles);
 
       const at = await drawn.last().boundingBox();
       await page.getByRole('button', { name: 'Kommentar (C)' }).click();

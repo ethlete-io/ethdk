@@ -419,7 +419,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                       "
                       class="flex w-full min-w-0 items-baseline gap-x-2"
                     >
-                      @if (canvas()?.isPreparing() && group.value === node.value) {
+                      @if (canvas()?.isDrawingNext() && group.value === node.value) {
                         <et-spinner class="self-center" diameter="12" />
                       }
                       @if (componentValues().has(node.value)) {
