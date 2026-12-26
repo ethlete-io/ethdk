@@ -364,7 +364,8 @@ instead.
 
 These panels are not modal, so nothing traps <kbd>Tab</kbd> inside them. A pointer down or a
 focus move into a popover the panel itself opened - a nested select, a menu, a tooltip - does
-not count as outside.
+not count as outside. A press inside the panel that hits no control - its padding, a heading,
+a disabled button - leaves the panel open and the focus where it is.
 
 A control of your own gets the same rules from `createAnchoredPanelController`. Hand it the open
 model, the surface template and the anchor; it renders the template in the pane with a `close`

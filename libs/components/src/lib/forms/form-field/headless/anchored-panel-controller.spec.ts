@@ -49,6 +49,8 @@ describe('createAnchoredPanelController', () => {
     <button id="after" type="button">After</button>
     <ng-template #surface>
       <button id="first" type="button">First</button>
+      <p id="text">Text</p>
+      <div id="focusable" tabindex="-1"><span id="focusable-text">Focusable</span></div>
       <button id="last" type="button">Last</button>
     </ng-template>
   `,
@@ -150,6 +152,33 @@ describe('createAnchoredPanelController with a real overlay', () => {
     byId('trigger').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await driver.settle();
 
+    expect(host.open()).toBe(true);
+    expect(host.closes).toEqual([]);
+    driver.closeAll();
+  });
+
+  it('keeps the focus on a press in the pane, except on something that takes it', async () => {
+    const { driver } = await setup();
+    const isPrevented = (selector: string) =>
+      !driver
+        .paneEl(selector)!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true }));
+
+    expect(isPrevented('#text')).toBe(true);
+    expect(isPrevented('#first')).toBe(false);
+    expect(isPrevented('#focusable-text')).toBe(false);
+    driver.closeAll();
+  });
+
+  it('hands focus back and stays open when it lands on the wrapper of its own pane', async () => {
+    const { host, driver } = await setup();
+    const first = driver.paneEl('#first')!;
+
+    first.focus();
+    host.overlayRef()!.elements!.hostElement.focus();
+    await driver.settle();
+
+    expect(document.activeElement).toBe(first);
     expect(host.open()).toBe(true);
     expect(host.closes).toEqual([]);
     driver.closeAll();

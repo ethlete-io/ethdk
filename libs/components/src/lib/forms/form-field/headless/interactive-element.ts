@@ -23,7 +23,8 @@ export const hitsInteractiveElement = (target: HTMLElement, frame: HTMLElement) 
   return false;
 };
 
-const takesFocusOnPress = (element: HTMLElement) => isInteractiveElement(element) || element.tabIndex >= 0;
+const takesFocusOnPress = (element: HTMLElement) =>
+  isInteractiveElement(element) || element.tabIndex >= 0 || element.hasAttribute('tabindex');
 
 /**
  * Keeps the focus where it is on a `mousedown` in `panel` that hits nothing focusable.

@@ -18,7 +18,7 @@ import {
 import { takeUntilDestroyed, toObservable, outputFromObservable } from '@angular/core/rxjs-interop';
 import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { RuntimeError, enableAnchoredOverlayPositionExtras, injectHostElement, nextFrame } from '@ethlete/core';
-import { EMPTY, Subscription, catchError, defer, fromEvent, merge, switchMap, take, takeUntil, tap } from 'rxjs';
+import { EMPTY, Subscription, catchError, defer, fromEvent, merge, switchMap, take, tap } from 'rxjs';
 import { createTypeahead } from '../../../internals/typeahead';
 import { warnOnValueShapeMismatch } from '../../../internals/value-shape';
 import { mountFloatingPanelStyles } from '../../../overlay/floating-panel-styles.component';
@@ -30,7 +30,6 @@ import {
   FORM_FIELD_TOKEN,
   FormFieldControl,
   hitsInteractiveElement,
-  keepFocusOnPanelPress,
 } from '../../form-field/headless';
 import { injectCascaderLabels } from '../cascader-labels';
 import { CASCADER_ERROR_CODES } from '../cascader-errors';
@@ -455,20 +454,7 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
         });
       });
     },
-    onMounted: (overlayRef) => {
-      const pane = overlayRef.elements?.paneElement;
-
-      if (pane) {
-        fromEvent<MouseEvent>(pane, 'mousedown')
-          .pipe(
-            tap((event) => keepFocusOnPanelPress(event, pane)),
-            takeUntil(overlayRef.afterClosed()),
-          )
-          .subscribe();
-      }
-
-      this.afterOpen.emit();
-    },
+    onMounted: () => this.afterOpen.emit(),
     onDocumentKeydown: (event) => this.handlePanelKeydown(event),
     onAfterClosed: ({ byOutsidePointer, byFocusLeave }) => {
       this.focusInside.set(false);

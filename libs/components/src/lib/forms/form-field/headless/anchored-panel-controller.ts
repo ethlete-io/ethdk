@@ -8,6 +8,7 @@ import { OverlayConfig } from '../../../overlay/overlay-config';
 import { injectOverlayManager } from '../../../overlay/overlay-manager';
 import { OverlayRef } from '../../../overlay/overlay-ref';
 import { OverlayTemplateHostComponent } from '../../../overlay/overlay-template-host.component';
+import { keepFocusOnPanelPress } from './interactive-element';
 
 export type AnchoredPanelSurfaceLike = { templateRef: unknown };
 
@@ -182,6 +183,15 @@ export const createAnchoredPanelController = (options: CreateAnchoredPanelContro
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
 
+      // a press on a disabled button fires no mousedown to prevent, yet moves focus to the pane's wrapper
+      if (target === overlayRef()?.elements?.hostElement && !closedByOutsidePointer) {
+        if (event.relatedTarget instanceof HTMLElement) {
+          event.relatedTarget.focus({ preventScroll: true });
+        }
+
+        return;
+      }
+
       if (!(target instanceof Element) || !isOutsideThePanel(target)) {
         return;
       }
@@ -199,6 +209,9 @@ export const createAnchoredPanelController = (options: CreateAnchoredPanelContro
 
     if (pane) {
       subscriptions.push(
+        fromEvent<MouseEvent>(pane, 'mousedown')
+          .pipe(tap((event) => keepFocusOnPanelPress(event, pane)))
+          .subscribe(),
         fromEvent<KeyboardEvent>(pane, 'keydown')
           .pipe(
             filter((event) => isTabPastThePaneEdge(event, pane) && !moveFocusBesideTheAnchor(event, pane)),
