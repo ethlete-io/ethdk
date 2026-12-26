@@ -81,7 +81,6 @@ const isTextGesture = (target: EventTarget | null) =>
     '[class.et-table-host--dragging]': 'dragging()',
     '(pointerdown)': 'startDrag($event)',
     '(dragstart)': 'preventNativeDrag($event)',
-    '(scroll)': 'syncScrollable()',
   },
 })
 export class TableDragScrollDirective {
@@ -117,14 +116,15 @@ export class TableDragScrollDirective {
       this.table.visibleColumnsMeta();
       afterNextRender({ read: () => this.syncScrollable() }, { injector: this.injector });
     });
-  }
 
-  protected syncScrollable() {
-    const scroller = this.table.scrollElement();
-    const scrollable =
-      this.enabled() && (scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight);
-
-    if (scrollable !== this.scrollable()) this.scrollable.set(scrollable);
+    // A host `(scroll)` listener marks the view dirty and checks every rendered row on each scroll frame.
+    // eslint-disable-next-line ethlete/prefer-scroll-state -- only the overflow is read here, not the scroll position
+    fromEvent(this.elementRef.nativeElement, 'scroll')
+      .pipe(
+        tap(() => this.syncScrollable()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
   }
 
   /**
@@ -174,6 +174,14 @@ export class TableDragScrollDirective {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  private syncScrollable() {
+    const scroller = this.table.scrollElement();
+    const scrollable =
+      this.enabled() && (scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight);
+
+    if (scrollable !== this.scrollable()) this.scrollable.set(scrollable);
   }
 
   /**

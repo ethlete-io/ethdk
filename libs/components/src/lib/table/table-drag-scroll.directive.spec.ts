@@ -28,6 +28,26 @@ class HostComponent {
   public data = signal<Person[]>(PEOPLE);
 }
 
+@Component({
+  template: `
+    <et-table [columns]="cols" [data]="data" etTableDragScroll>
+      <ng-template [etTableCell]="cols.name">{{ countCheck() }}</ng-template>
+    </et-table>
+  `,
+  imports: [TABLE_IMPORTS, TABLE_DRAG_SCROLL_IMPORTS],
+})
+class CheckCountHostComponent {
+  public readonly cols = columns();
+  public readonly data = PEOPLE;
+  public checks = 0;
+
+  protected countCheck() {
+    this.checks++;
+
+    return '';
+  }
+}
+
 const create = () => {
   const fixture = TestBed.createComponent(HostComponent);
 
@@ -78,6 +98,35 @@ describe('TableDragScrollDirective', () => {
     fixture.detectChanges();
 
     expect(driver.host().classList.contains('et-table-host--drag-scrollable')).toBe(true);
+  });
+
+  it('does not check the rows again when a scroll changes nothing', () => {
+    const fixture = TestBed.createComponent(CheckCountHostComponent);
+    fixture.detectChanges();
+    const host = createTableDriver(fixture).host();
+    const scroll = () => {
+      host.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+    };
+
+    scroll();
+
+    const checks = fixture.componentInstance.checks;
+
+    scroll();
+    expect(fixture.componentInstance.checks).toBe(checks);
+  });
+
+  it('becomes drag-scrollable when a scroll reveals that it overflows', () => {
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    const driver = createTableDriver(fixture);
+
+    driver.fakeScrollExtent({ scrollWidth: 680, viewportWidth: 320 });
+    driver.host().dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(driver.host().classList).toContain('et-table-host--drag-scrollable');
   });
 
   it('stops panning when the table is destroyed mid-drag', async () => {
