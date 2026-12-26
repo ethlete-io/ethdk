@@ -378,6 +378,15 @@ export const chatSessionsOf = ({
       if (session.openTurns.open) return;
       for (const resolve of session.idleWaiters.splice(0)) resolve();
     };
+    if (productId) {
+      const told = toldKeyOf(session);
+      if (!resumedId) {
+        toldNamings.set(told, renamedSince(productId, 0).count);
+        knownStates.delete(told);
+      } else if (!knownStates.has(told)) knownStates.set(told, await knownStateOf(cwd, resumeKey));
+      if (!isCurrent(at)) return null;
+    }
+    // Nothing may wait between this start and `sessions.set`: an agent that ends before it leaves the chat busy for good.
     session.agent = agentOf({
       cwd,
       settings,
@@ -501,14 +510,6 @@ export const chatSessionsOf = ({
         }
       },
     });
-    if (productId) {
-      const told = toldKeyOf(session);
-      if (!resumedId) {
-        toldNamings.set(told, renamedSince(productId, 0).count);
-        knownStates.delete(told);
-      } else if (!knownStates.has(told)) knownStates.set(told, await knownStateOf(cwd, resumeKey));
-      if (!isCurrent(at)) return null;
-    }
     sessions.set(key, session);
 
     return session;
