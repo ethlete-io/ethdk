@@ -422,7 +422,7 @@ export const framePickOf = ({
 }): { kind: 'section'; section: string } | { kind: 'frame' } | { kind: 'none' } => {
   if (!changeMode || !frame.page || frame.round !== null) return { kind: 'frame' };
 
-  return section ? { kind: 'section', section } : { kind: 'none' };
+  return section !== null ? { kind: 'section', section } : { kind: 'none' };
 };
 
 export type SectionTools = { up: boolean; down: boolean; drop: boolean; isFixed?: true };

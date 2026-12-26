@@ -17,6 +17,12 @@ export type OpenedMemory = Map<string, { things: Thing[]; places: Set<string> }>
 /** What the page itself shows, and the section of „Aufbau“ that lists each component only a condition shows. */
 export type PageMemory = { conditions: OpenedMemory; known: ReadonlySet<string>; sectionOf: Map<string, string> };
 
+const areaOf = (element: Element) => {
+  const { width, height } = element.getBoundingClientRect();
+
+  return width * height;
+};
+
 const outermostOf = ({ place }: TemplatePlace) => place.slice(0, place.indexOf(')') + 1);
 
 /** The places of what `root` shows, without the elements the canvas itself draws around a page. */
@@ -30,9 +36,14 @@ const drawnPlacesIn = (root: Element) => {
 
 const placedEntries = (
   entries: readonly OutlineEntry[],
-  { root, places, drawing }: { root: Element; places: Map<Element, TemplatePlace>; drawing?: string },
+  {
+    root,
+    places,
+    drawing,
+    isBeside = false,
+  }: { root: Element; places: Map<Element, TemplatePlace>; drawing?: string; isBeside?: boolean },
 ): Placed[] => {
-  const components = drawing ? componentPlacesIn(root) : [];
+  const components = drawing || isBeside ? componentPlacesIn(root) : [];
   const openedOf = ({ component, places: uses }: OutlineEntry) =>
     components.flatMap(({ element, id, at }) =>
       id === component && uses?.includes(at) ? (places.get(element)?.place ?? []) : [],
@@ -46,11 +57,11 @@ const placedEntries = (
 
     return {
       ...entry,
-      ...(drawing
-        ? { drawing, ...(opened.length && { opened }) }
+      ...(drawing || isBeside
+        ? { ...(drawing && { drawing }), ...(opened.length && { opened }) }
         : { ...(uses && { places: uses }), ...(set && { set }) }),
       ...(at && { at }),
-      ...(children && { children: placedEntries(children, { root, places, drawing }) }),
+      ...(children && { children: placedEntries(children, { root, places, drawing, isBeside }) }),
     };
   });
 };
@@ -131,16 +142,35 @@ const thingsIn = ({ drawing, press, element }: Condition & { element: HTMLElemen
   return { things, places: new Set([...places.values()].map(({ place }) => place)) };
 };
 
+/** The components that stand on the page outside every section. */
+const besideEntriesIn = (root: Element, places: Map<Element, TemplatePlace>) => {
+  const beside = componentPlacesIn(root)
+    .map(({ element }) => element)
+    .filter((one) => places.has(one) && !one.closest('[data-section]') && !one.querySelector('[data-section]'));
+  const groups = new Map<Element, Element[]>();
+  for (const one of beside) {
+    const parent = one.parentElement;
+    if (!parent || beside.some((other) => other !== one && other.contains(one))) continue;
+    groups.set(parent, [...(groups.get(parent) ?? []), one]);
+  }
+
+  return [...groups].flatMap(([parent, elements]) =>
+    placedEntries(inspectThingOf(elements), { root: parent, places, isBeside: true }),
+  );
+};
+
 const openedPlacesIn = (entries: readonly Placed[]): string[] =>
   entries.flatMap(({ opened, children }) => [...(opened ?? []), ...openedPlacesIn(children ?? [])]);
 
-/** The component places of a condition frame under `point`, the outermost first; those that only a condition shows carry `opened`. */
+/** The component places of a page under `point`, the outermost first; those outside every section or that only a condition shows carry `opened`. The section is empty for a component outside every section. */
 export const openedPlacesAt = (
   root: Element,
   { point, inSection, memory }: { point: { x: number; y: number }; inSection: ComponentPlace[]; memory: PageMemory },
 ): { components: ComponentPlace[]; section: string | null } => {
   const places = templatePlacesIn(root);
-  const isOpened = (place: string | undefined): place is string => !!place && !memory.known.has(place);
+  const isFresh = (place: string | undefined) => !!place && !memory.known.has(place);
+  const isOpened = (place: string | undefined): place is string =>
+    !!place && (isFresh(place) || memory.sectionOf.has(place));
   const drawn = componentPlacesIn(root).filter(({ element }) => isDrawn(element));
   const over = drawn.filter(
     ({ element }) => !element.closest('[data-section]') && isOpened(places.get(element)?.place),
@@ -149,10 +179,16 @@ export const openedPlacesAt = (
     over.map(({ element }, index) => ({ partId: `${index}`, rect: shownRectOf(element as HTMLElement) })),
     point,
   );
-  const top = hit === null ? undefined : over[Number(hit)]?.element;
+  const innermost = hit === null ? undefined : over[Number(hit)]?.element;
   const sectionElement = [...root.querySelectorAll('[data-section]')].find(
     (section) => isDrawn(section) && rectHolds(section.getBoundingClientRect(), point),
   );
+  const isBehindSection =
+    !!innermost &&
+    !!sectionElement &&
+    !isFresh(places.get(innermost)?.place) &&
+    areaOf(innermost) > areaOf(sectionElement);
+  const top = isBehindSection ? undefined : innermost;
   const own = top
     ? over.filter(({ element }) => element.contains(top))
     : sectionElement
@@ -165,9 +201,9 @@ export const openedPlacesAt = (
 
     return { id, at, ...(isOpened(place) && { opened: place }) };
   });
-  const listed = components.flatMap(({ opened }) => (opened && memory.sectionOf.get(opened)) || []);
+  const listed = components.flatMap(({ opened }) => (opened ? memory.sectionOf.get(opened) : undefined) ?? []);
 
-  return { components, section: (top && listed.at(-1)) || null };
+  return { components, section: (top && listed.at(-1)) ?? null };
 };
 
 /** The sections of the page in `root`, with what only its `conditions` show under the row that opens it or that it stands in. */
@@ -188,6 +224,8 @@ export const openedOutlineOf = (
       placedEntries(inspectOutlineOf(section, section.getAttribute('data-name')?.trim()), { root: section, places }),
     ]),
   );
+  const beside = besideEntriesIn(root, places);
+  if (beside.length) listed.set('', beside);
   const sectionAt = new Map([...sections].map(([id, section]) => [places.get(section)?.place, id]));
   const sectionDrawings: Record<string, string> = {};
   const loops = new Set<string>();

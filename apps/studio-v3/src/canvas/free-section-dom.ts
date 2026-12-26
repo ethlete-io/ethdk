@@ -67,7 +67,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     shownLocalRectOf,
     localRectOf: (element: Element) => localRectOf(element),
     markedElementsOf: (id: string | null, component: MarkedComponent | null): Element[] => {
-      if (id && component?.opened) return openedElementsOf(component);
+      if (id !== null && component?.opened) return openedElementsOf(component);
       const section = sectionElementOf(id);
       if (!section) return [];
       const marked = component
@@ -130,7 +130,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     },
     /** The shown rect of the first of `places` that a section shows. */
     componentRectOf: (id: string | null, marked: MarkedComponent): LocalRect | null => {
-      if (id && marked.opened)
+      if (id !== null && marked.opened)
         return (
           openedElementsOf(marked)
             .map(shownLocalRectOf)

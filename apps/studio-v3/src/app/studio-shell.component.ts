@@ -239,6 +239,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 const isTakenByMenu = ({ target }: KeyboardEvent) =>
   target instanceof HTMLElement && target.matches('[role^="menu"], [aria-haspopup="menu"][aria-expanded="true"]');
 
+/** The key of the rows of a section; those outside every section stand on the page itself. */
+const rowsValueOf = (pageId: string | null | undefined, section: string) =>
+  section ? sectionNodeValueOf(pageId, section) : outlineNodeValueOf(pageId ?? START_PAGE_ID);
+
 type DrawingFile = { file: string; device: 'desktop' | 'phone' };
 
 @Component({
@@ -1038,10 +1042,18 @@ export class StudioShellComponent {
 
     return used && found?.key === used.key && found.place ? { ...used, count: found.place.count } : null;
   });
+  /** The section of the mark; empty when a component outside every section carries it. */
+  private markedIn = computed(() => {
+    const picked = this.sectionPick();
+    const isBeside =
+      this.changeMode() && picked?.section === '' && picked.pageId === (this.design()?.pageId ?? START_PAGE_ID);
+
+    return isBeside ? '' : this.markedSection();
+  });
   private markedPlaces = computed(() => {
-    const section = this.markedSection();
-    const rows = this.outlineRows().get(sectionNodeValueOf(this.design()?.pageId, section ?? '')) ?? [];
-    const found = (section ? (this.sectionPick()?.components ?? []) : []).map((place) => ({
+    const section = this.markedIn();
+    const rows = this.outlineRows().get(rowsValueOf(this.design()?.pageId, section ?? '')) ?? [];
+    const found = (section !== null ? (this.sectionPick()?.components ?? []) : []).map((place) => ({
       place,
       way: outlineWayTo(rows, place).filter(({ component }) => component),
     }));
@@ -1505,6 +1517,8 @@ export class StudioShellComponent {
     const marked = this.selectedNode() === 'startseite' ? this.markedSection() : null;
     if (this.componentRowValue()) return null;
     if (!marked) {
+      const beside = this.markedPlace();
+      if (beside && this.selectedNode() === 'startseite') return beside.value;
       const drawing = picked && outlineRowIn(rows, picked.value)?.drawing;
       const isShown =
         !!drawing &&
@@ -1602,7 +1616,7 @@ export class StudioShellComponent {
       placelessFrame: this.placelessFrame,
       pageTrial: this.pageTrial,
       expanded: this.expanded,
-      markedSection: this.markedSection,
+      markedSection: this.markedIn,
       step: this.step,
       adoptedUpTo: this.adoptedUpTo,
     }),
@@ -2364,10 +2378,10 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     if (!key) return;
     const pageId = this.chat()?.pageId ?? START_PAGE_ID;
-    const sectionValue = sectionNodeValueOf(pageId, section);
-    const rows = this.outlineRows().get(sectionValue) ?? [];
+    const rows = this.outlineRows().get(rowsValueOf(pageId, section)) ?? [];
     const listed = components.filter((place) => outlineWayTo(rows, place).length);
-    const places = section === this.markedSection() ? listed : [];
+    if (!section && !listed.length) return;
+    const places = !section || section === this.markedSection() ? listed : [];
     const [marked] = places.slice(-1);
     if (marked) {
       const value = outlineWayTo(rows, marked).at(-1)?.value ?? null;
@@ -2379,7 +2393,7 @@ export class StudioShellComponent {
       place: { key, pageId, section, components: places, used },
       selection: frame && this.drawingOf(frame) ? { ...frame, step: this.step() } : null,
     });
-    this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
+    if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
   protected moveSection(chat: Chat, delta: -1 | 1) {
@@ -2902,6 +2916,8 @@ export class StudioShellComponent {
     const drawing = step === 'startseite' ? this.selectedDrawing() : null;
     const shown = drawing ? `${words.adopted} „${drawing.name}“` : words.adopted;
     if (section) return [shown, section, this.markedLabel()].filter(Boolean).join(' › ');
+    const beside = step === 'startseite' ? this.markedLabel() : null;
+    if (beside) return `${shown} › ${beside}`;
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;
     if (drawing) return shown;

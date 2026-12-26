@@ -574,7 +574,7 @@ export class CanvasFramesComponent {
       const sections = pageSite?.sectionDom ?? null;
       const inSection = sections?.componentPlacesAt(point) ?? [];
       const opened = this.openedAt(frameId, { point, inSection });
-      const sectionId = opened?.section ?? sections?.sectionIdAt(point) ?? null;
+      const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
 
       return {
         sectionId,
@@ -1123,7 +1123,7 @@ export class CanvasFramesComponent {
     const component = shown?.site.page()?.component;
     const memory = shown && this.openedMemories.get(JSON.stringify([shown.site.file(), shown.site.device()]));
 
-    return component?.condition && memory ? openedPlacesAt(shown.element, { ...at, memory }) : null;
+    return component && !shown.site.alone() && memory ? openedPlacesAt(shown.element, { ...at, memory }) : null;
   }
 
   /** The conditions of the page in `file` on the device of `frame`, in page order. */

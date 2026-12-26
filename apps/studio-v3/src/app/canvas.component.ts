@@ -1755,7 +1755,7 @@ export class CanvasComponent {
               file: frame.page.component?.file ?? null,
               path: element ?? null,
             });
-          else this.pickFrame(frame, { section: sectionId, components, changeMode });
+          else this.pickFrame(frame, { section: sectionId ?? (components.length ? '' : null), components, changeMode });
         }),
         takeUntil(this.clickDropped$),
         takeUntilDestroyed(this.destroyRef),
