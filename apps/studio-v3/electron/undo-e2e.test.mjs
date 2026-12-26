@@ -12,6 +12,7 @@ import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { writeSources } from './product-state.mjs';
 
 const TYPE_ROUND = await readFile(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
@@ -79,12 +80,21 @@ const studioOf = async (t, one) => {
   const clear = await agentOf();
   const app = await openProduct(t, files, { exactPixels: true }).finally(() => t.after(clear));
   const { page, product, canvas } = app;
-  const read = (folder = product) =>
-    readAll(
+  // Studio draws an opened component from a place it holds only in memory, so a fresh write in a copy lacks that drawing.
+  const read = async (folder = product) => {
+    const all = await readAll(
       folder,
       /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^(?:parts|start\/adopted)\.json$/u,
       'latin1',
     );
+    const isOwnDrawing = (path) => {
+      const id = path.split('/')[1];
+
+      return isGeneratedDrawing(path) && !(`components/${id}/${id}.drawings.html` in all);
+    };
+
+    return Object.fromEntries(Object.entries(all).filter(([path]) => !isOwnDrawing(path)));
+  };
   /** The files once Studio has written every page source that follows from them: the same as a fresh write in a copy gives. */
   const stand = () =>
     waitFor(
