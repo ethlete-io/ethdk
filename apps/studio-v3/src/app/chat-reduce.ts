@@ -131,11 +131,11 @@ export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) 
   );
 };
 
-/** The message a stop would end, or null: only one the agent works on, that is no answer. */
-export const stoppableIdOf = ({ busy, productId, round, running, items }: Chat) => {
-  const worked = items.filter(({ kind, id }) => kind === 'user' && running.includes(id)).at(-1);
+/** The message or pick a stop would end, or null: only one the agent works on, that is no answer. */
+export const stoppableIdOf = ({ busy, productId, round, running, runningPick, items }: Chat) => {
+  const worked = items.filter(({ kind, id }) => kind === 'user' && running.includes(id)).at(-1)?.id ?? runningPick;
 
-  return busy && productId && !round && worked ? worked.id : null;
+  return busy && productId && !round ? worked : null;
 };
 
 const withoutWaiting = ({ waiting }: Chat, ids: readonly string[]): Chat['waiting'] =>
@@ -172,6 +172,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             ...chat,
             busy: false,
             running: [],
+            runningPick: null,
             waiting: {},
             stop: null,
             status: null,
@@ -188,6 +189,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return {
         ...chat,
         running: action.ids,
+        runningPick: action.isPick ? (action.ids.at(-1) ?? null) : null,
         waiting: withoutWaiting(chat, action.ids),
         items: withDeliveredLines(chat.items, action.ids),
       };
@@ -379,6 +381,7 @@ export const reduce = (state: State, action: Action): State => {
       productStep: null,
       busy: false,
       running: [],
+      runningPick: null,
       waiting: {},
       stop: null,
       givenBack: null,

@@ -766,17 +766,19 @@ export const chatSessionsOf = ({
     onTurnStart(session, { isRepair });
     if (!isRepair) {
       const isOverUnlanded = [...unlanded].some(({ productId }) => productId === session.productId);
-      const isPlain = !!session.productId && !quiet && !fanOut && !isOverUnlanded && messageIds.length > 0;
+      const isPick = quiet && event;
+      const isPlain = !!session.productId && (!quiet || isPick) && !fanOut && !isOverUnlanded && messageIds.length > 0;
       session.said.clear();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
-      session.message = isPlain ? { messageIds, round } : null;
+      session.message = isPlain ? { messageIds, round, isPick } : null;
     }
     session.openTurns.sent(quiet);
     session.unanswered.push({ message, messageIds, quiet, isRepair, before, round, images, fanOut });
     deliver(session, message, { silent, quiet, event }, images);
     if (!messageIds.length) return;
     recordInBackground(session, (items) => withDelivered(items, messageIds));
-    emit({ key: session.key, type: 'delivered', ids: messageIds });
+    const isPick = !!session.message?.isPick;
+    emit({ key: session.key, type: 'delivered', ids: messageIds, ...(isPick ? { isPick } : {}) });
   };
 
   const deliver = (session, message, flags, images = []) => {
@@ -910,14 +912,16 @@ export const chatSessionsOf = ({
     !session.isStopping &&
     !session.exited &&
     !session.busyHeld &&
-    session.message.messageIds.every((id) => session.items.some((item) => item.id === id && item.kind === 'user'));
+    session.message.messageIds.every((id) =>
+      session.items.some((item) => item.id === id && item.kind === (session.message.isPick ? 'event' : 'user')),
+    );
   /** Whether the work of the last message is through its checks: Studio takes it over, or has done so. */
   const isLanding = (session) =>
     !session.openTurns.open &&
     !session.busyHeld &&
     (!session.turnChecks.size || [...session.turnChecks].some(({ isTaking }) => isTaking));
   /**
-   * Ends the running message of the chat `key` with its checks and repair turns and takes it out of the chat. `drop(session, messages)` takes back what the agent wrote,
+   * Ends the running message of the chat `key` with its checks and repair turns and takes it out of the chat; a pick and its line stay. `drop(session, messages)` takes back what the agent wrote,
    * once its process has ended; it resolves with the state the agent still believes in, or null. `messageId` names the message meant.
    * Resolves with `isStopped`, and with `isRefused` when the chat is in a phase that cannot be stopped.
    */
@@ -946,8 +950,9 @@ export const chatSessionsOf = ({
       if (!(await session.agent.stop())) console.error(`Studio v3: the stopped agent of ${key} may still run`);
       await session.idSaved;
       if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
-      const messages = session.items.filter(({ id }) => turn.messageIds.includes(id));
-      const gone = new Set([...turn.messageIds, ...session.said]);
+      const givenBack = turn.isPick ? [] : turn.messageIds;
+      const messages = session.items.filter(({ id }) => givenBack.includes(id));
+      const gone = new Set([...givenBack, ...session.said]);
       const rounds = roundsOf({ unanswered: [turn], waiting: [] });
       try {
         await drop(session, messages, {
@@ -956,7 +961,7 @@ export const chatSessionsOf = ({
             for (const waiting of session.waiting)
               waiting.before -= session.items.slice(0, waiting.before).filter(({ id }) => gone.has(id)).length;
             record(session, (items) => items.filter(({ id }) => !gone.has(id)));
-            for (const id of turn.messageIds) keptIds.delete(id);
+            for (const id of givenBack) keptIds.delete(id);
             if (!known) return undefined;
             knownStates.set(toldKeyOf(session), known);
 

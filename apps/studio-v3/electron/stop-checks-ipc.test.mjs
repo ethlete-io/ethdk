@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { writeSectionPick } from './fixtures/section-pick.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
 
@@ -62,6 +63,14 @@ const act = (text) => {
     put('${OLD}', 'half');
     return reached();
   }
+  if (text.includes('Bereich gewählt')) {
+    const own = fs.readdirSync(path.join(folder, 'elements')).filter((name) => fs.existsSync(path.join(folder, 'elements', name, name + '.html')));
+    for (const name of own) write('elements/' + name + '/' + name + '.html', 'half');
+    if (!text.includes('Baue')) {
+      write('elements/neues/element.html', 'half');
+      return reached();
+    }
+  }
   if (text.includes('Baue')) {
     write('${OLD}', 'half');
     write('elements/neues/element.html', 'half');
@@ -91,7 +100,7 @@ const filesOf = async (folder) => {
   return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
 };
 
-const begun = async (t, one, cli) => {
+const begun = async (t, one, cli, { prepare = () => undefined } = {}) => {
   const looks = { begun: 0, end: Promise.withResolvers() };
   // Before the hooks of the fixture: closing Studio waits for the check this holds.
   t.after(() => looks.end.resolve());
@@ -107,6 +116,7 @@ const begun = async (t, one, cli) => {
     prepare: async (folder) => {
       await mkdir(join(folder, 'assets/images'), { recursive: true });
       await writeFile(join(folder, OLD), PICTURE);
+      await prepare(folder);
     },
   });
   await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, studio.userData, studio.folder), { mode: 0o755 });
@@ -246,3 +256,60 @@ for (const [at, cli] of ['claude', 'codex'].entries())
     await studio.idle();
     assert.equal(await studio.read(OLD), PICTURE);
   });
+
+const PICK_PHASES = {
+  'its turn': { text: 'Bereich gewählt.', reached: (studio) => studio.reached() },
+  'the checks': { text: 'Baue: Bereich gewählt.', reached: PHASES.checks.reached },
+  'a repair turn': { text: 'Baue Fragen: Bereich gewählt.', reached: (studio) => studio.reached() },
+};
+const pickBegun = (t, one, cli) =>
+  begun(t, one, cli, {
+    prepare: (folder) =>
+      writeSectionPick(folder, { name: one.id, section: one.section, piece: one.component }, { replaces: true }),
+  });
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    for (const [phase, { text, reached }] of Object.entries(PICK_PHASES))
+      test(`${one.id}, ${cli}: a stop during ${phase} after a pick drops only the files of the agent`, async (t) => {
+        const studio = await pickBegun(t, one, cli);
+        const page = `elements/${one.section}/${one.section}.html`;
+        const old = await studio.read(page);
+        await studio.pick(1, { id: 'wide', section: one.section, text });
+        await reached(studio);
+        assert.equal(await studio.read(page), 'half');
+        const { states } = await historyOf(studio.dir);
+        const mark = studio.events.findLast(({ type }) => type === 'delivered');
+        assert.equal(mark.isPick, true);
+        const isWaiting = phase === 'its turn';
+        const waiting =
+          isWaiting && studio.call('chat:send', { text: 'Danach.', step: 'startseite', messageId: 'zwei' });
+        if (isWaiting)
+          await until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes('zwei')), 'wait');
+
+        const result = await studio.call('chat:stop', { messageId: mark.ids.at(-1) });
+        assert.equal(result.isStopped, true, JSON.stringify(result));
+        assert.deepEqual([result.text, result.ids, result.pictures], ['', [], []]);
+        studio.looks.end.resolve();
+        await waiting;
+        if (isWaiting)
+          await until(async () => (await studio.chats()).some((sent) => sent.text.includes('Danach.')), 'the message');
+        await studio.idle();
+
+        const now = await studio.read(page);
+        assert.ok(now !== old && /mitmarke/iu.test(now), now);
+        assert.equal(await studio.read(OLD), PICTURE);
+        assert.ok(!existsSync(join(studio.folder, 'elements/neues')));
+        assert.ok(!existsSync(join(studio.folder, 'pages/start/layouts-round-2')));
+        assert.equal((await studio.read('start/chat.json')).split(text).length, 2, 'the line stays once');
+        assert.deepEqual(
+          studio.events.filter(({ type }) => type === 'error'),
+          [],
+        );
+        assert.deepEqual(
+          (await historyOf(studio.dir)).states.slice(0, states.length).map(({ id }) => id),
+          states.map(({ id }) => id),
+        );
+        const { text: told } = (await studio.chats()).at(-1);
+        if (isWaiting) assert.ok(told.includes('Studio hat den Stand gewechselt.'), told);
+      });

@@ -7,6 +7,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { CASES, studioOf } from './fixtures/further-studio.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
+import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 
 const shotDir = process.env['STUDIO_V3_STOP_SHOTS'];
 const PAGE = 'pages/start/layouts-round-1/seite.html';
@@ -356,4 +357,47 @@ for (const one of CASES)
     assert.equal(await line('Baue um.').count(), 0);
     assert.equal(await read(NEW).then(Boolean, () => false), false);
     assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+  });
+
+for (const [at, pick] of PICKS.entries())
+  test(`${pick.name}: the send button stops what follows a pick, the pick stays`, { timeout: 600_000 }, async (t) => {
+    const studio = await studioOf(t, CASES[at], {
+      prepare: async (product) => {
+        await writeSectionPick(product, pick, { replaces: true });
+        await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+      },
+    });
+    const { page, button, read } = studio;
+    const chat = page.locator('et-chat-panel');
+    const input = chat.locator('textarea').last();
+    const section = `elements/${pick.section}/${pick.section}.html`;
+    const gate = join(dirname(studio.project), 'gate');
+    await studio.script([
+      { when: 'bernommen', steps: [{ starts: [section, NEW], files: { [section]: 'halb', [NEW]: 'halb' } }, { gate }] },
+    ]);
+    await studio.row(CASES[at].startRow).first().click({ timeout: 60_000 });
+    const chip = page.locator(`[data-chip="section:${pick.section}:r1:wide:desktop"] [role="button"]`);
+    await waitFor(async () => (await chip.count()) > 0, 'the round', 60_000);
+    await studio.fit();
+    await page.waitForTimeout(1_000);
+    await chip.click();
+    await button('Übernehmen').click();
+    await waitFor(async () => (await read(section)) === 'halb', 'the work of the agent', 60_000);
+    const line = chat.getByText(/übernommen/u);
+    const lines = await line.count();
+    const stop = button('Stoppen');
+    await stop.waitFor();
+    assert.equal(await stop.isEnabled(), true);
+    if (shotDir) {
+      await mkdir(shotDir, { recursive: true });
+      await page.screenshot({ path: join(shotDir, `${pick.name}-pick-stop.png`) });
+    }
+    await stop.click();
+    await button('Senden').waitFor({ timeout: 30_000 });
+    assert.match(await read(section), /mitmarke/iu);
+    assert.equal(await read(NEW).then(Boolean, () => false), false);
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await line.count(), lines, 'the line stays');
+    assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+    if (shotDir) await page.screenshot({ path: join(shotDir, `${pick.name}-pick-stopped.png`) });
   });

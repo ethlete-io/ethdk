@@ -212,6 +212,10 @@ test('only the message the agent works on can be stopped, as the last of the per
   assert.equal(stoppable(...works, sent({ id: 'n' })), 'm', 'one waits');
   assert.equal(stoppable(...works, sent({ id: 'n' }), { type: 'delivered', ids: ['n'] }), 'n');
   assert.equal(stoppable(...works, { type: 'delivered', ids: ['answer'] }), null);
+  const pick = { type: 'delivered', ids: ['earlier', 'line'], isPick: true };
+  assert.equal(stoppable(...works, pick), 'line');
+  assert.equal(stoppable(...works, pick, { type: 'busy', busy: false }), null);
+  assert.equal(stoppable(...works, pick, { type: 'delivered', ids: ['answer'] }), null);
   assert.equal(stoppable(...works, { type: 'status', text: '', round: { variants: [] } }), null, 'a round is drawn');
   assert.equal(stoppable(...works, { type: 'busy', busy: false }), null);
 });
