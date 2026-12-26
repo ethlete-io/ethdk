@@ -153,7 +153,7 @@ export const sdkLayoutOf = ({
   return placedLayoutOf(first.layout, { cells, room, labelGap });
 };
 
-/** The drawings of a component beside each other in their order, each under its name. */
+/** The drawings of a component beside each other in their order, each under its name; the first one takes the tried `values`. */
 export const drawingsLayoutOf = ({
   component,
   drawings,
@@ -175,15 +175,16 @@ export const drawingsLayoutOf = ({
   room: number | null;
   labelWidthOf: (label: string) => number;
 }): CanvasLayout | null => {
-  const layouts = drawings.map(({ id, name, file, error }) => {
+  const layouts = drawings.map(({ id, name, file, error }, index) => {
     const idBase = `drawing-${component.id}-${id}`;
     const { error: _pageError, press: _press, ...own } = page.component;
+    const { trial: _trial, ...from } = page;
     const drawn: StartPage = {
-      ...page,
+      ...from,
       component: { ...own, file, ...(error && { error }) },
       alone: 'data-drawing',
       drawingOf: component.attribute,
-      trial: { use: null, values },
+      ...(index === 0 && { trial: { use: null, values } }),
     };
 
     return {

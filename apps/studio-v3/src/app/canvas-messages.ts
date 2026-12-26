@@ -102,6 +102,7 @@ export type CanvasView = {
   ty: number;
   scale: number;
   frameTops?: Readonly<Record<string, number>>;
+  frameLefts?: Readonly<Record<string, number>>;
   scrolls?: Readonly<Record<string, number>>;
 };
 
@@ -595,10 +596,18 @@ const viewOf = (value: unknown): CanvasView | null => {
 
   if (!view || tx === null || ty === null || scale === null) return null;
   const frameTops = view['frameTops'] === undefined ? undefined : contentRecordOf(view['frameTops'], finiteOf);
+  const frameLefts = view['frameLefts'] === undefined ? undefined : contentRecordOf(view['frameLefts'], finiteOf);
   const scrolls = view['scrolls'] === undefined ? undefined : contentRecordOf(view['scrolls'], sizeOf);
-  if (frameTops === null || scrolls === null) return null;
+  if (frameTops === null || frameLefts === null || scrolls === null) return null;
 
-  return { tx, ty, scale, ...(frameTops && { frameTops }), ...(scrolls && { scrolls }) };
+  return {
+    tx,
+    ty,
+    scale,
+    ...(frameTops && { frameTops }),
+    ...(frameLefts && { frameLefts }),
+    ...(scrolls && { scrolls }),
+  };
 };
 
 const inputModeOf = (value: unknown): CanvasInputMode | null => {

@@ -102,7 +102,7 @@ export type CanvasFrame = {
   h: number;
   /** The width the page is laid out in, when the frame shows only a component of it and is as wide as that. */
   pageW?: number;
-  /** The width the frame's label may take, when it is more than the frame's own. */
+  /** The width the frame's label may take, when it is not the frame's own. */
   labelW?: number;
   minH: number;
   contentH: number;
@@ -140,6 +140,7 @@ const COMMENT_BOX_OFFSET = 12;
 const COMMENT_BOX_GAP = 4;
 const ROW_LABEL_GAP = 8;
 const FRAME_LABEL_GAP = 16;
+const NAME_GAP = 8;
 const ROUND_LABEL_GAP = 40;
 export const LABEL_MIN_ZOOM = 0.25;
 
@@ -689,21 +690,81 @@ const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 export const MIN_FIT_SCALE = 0.001;
 
+/** `layout` with the frames of each row far enough apart that every name can be read, each name with the free room up to the next frame. */
+export const withNameRoom = (layout: CanvasLayout, nameWidthOf: (name: string) => number): CanvasLayout => {
+  const unit = labelUnitOf(layout.zoom);
+  const endOf = ({ x, w, label }: CanvasFrame) => x + Math.max(w, label ? Math.ceil(nameWidthOf(label) * unit) : 0);
+  const rows = new Map<number, CanvasFrame[]>();
+  for (const frame of layout.frames) rows.set(frame.y, [...(rows.get(frame.y) ?? []), frame]);
+  const placed = new Map<string, CanvasFrame>();
+  for (const row of rows.values()) {
+    let push = 0;
+    const sorted = [...row].sort((a, b) => a.x - b.x);
+    const moved = sorted.map((frame, index) => {
+      const at = { ...frame, x: frame.x + push };
+      const next = sorted[index + 1];
+      if (next) push = Math.max(push, endOf(at) + NAME_GAP * unit - next.x);
+
+      return at;
+    });
+    for (const [index, frame] of moved.entries()) {
+      const next = moved[index + 1];
+      const labelW = next
+        ? Math.max(frame.w, next.x - NAME_GAP * unit - frame.x)
+        : Math.max(frame.labelW ?? 0, endOf(frame) - frame.x);
+      placed.set(frame.id, { ...frame, labelW });
+    }
+  }
+  const frames = layout.frames.map((frame) => placed.get(frame.id) ?? frame);
+
+  return {
+    ...layout,
+    frames,
+    bounds: { ...layout.bounds, width: Math.max(layout.bounds.width, ...frames.map(endOf)) },
+  };
+};
+
+/** The largest zoom up to `max` at which `layoutAt` is no wider than `room` on screen; names keep their size, so a layout can grow as the zoom falls. */
+export const zoomToFitWidth = (
+  layoutAt: (zoom: number) => CanvasLayout,
+  { room, max }: { room: number; max: number },
+) => {
+  const scale = Math.max(MIN_FIT_SCALE, Math.min(room / layoutAt(1).bounds.width, max));
+  if (layoutAt(scale).bounds.width * scale <= room + 0.5) return scale;
+
+  return zoomUpTo(scale, (zoom) => layoutAt(zoom).bounds.width * zoom <= room);
+};
+
+const zoomUpTo = (max: number, fits: (zoom: number) => boolean) => {
+  let low = MIN_FIT_SCALE;
+  let high = max;
+  for (let step = 0; step < 24; step++) {
+    const middle = (low + high) / 2;
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+
+  return low;
+};
+
+/** Where the canvas point `at` of `from` lies in `to`, whose frames can stand further left or right. */
+export const anchorXOf = (to: CanvasLayout, { from, at }: { from: CanvasLayout; at: { x: number; y: number } }) => {
+  const anchor = zoomAnchorOf(from, at.y);
+  const top = from.frames.find(({ id }) => id === anchor?.frameId)?.y;
+  const row = from.frames.filter(({ y }) => y === top).sort((a, b) => a.x - b.x);
+  const frame = row.filter(({ x }) => x <= at.x).at(-1) ?? row[0];
+  const next = to.frames.find(({ id }) => id === frame?.id);
+
+  return frame && next ? next.x + at.x - frame.x : at.x;
+};
+
 export const zoomToFitHeight = (
   layoutAt: (zoom: number) => CanvasLayout,
   { height, max }: { height: number; max: number },
 ) => {
   if (layoutAt(max).bounds.height * max <= height) return max;
 
-  let low = MIN_FIT_SCALE;
-  let high = max;
-  for (let step = 0; step < 24; step++) {
-    const middle = (low + high) / 2;
-    if (layoutAt(middle).bounds.height * middle <= height) low = middle;
-    else high = middle;
-  }
-
-  return low;
+  return zoomUpTo(max, (zoom) => layoutAt(zoom).bounds.height * zoom <= height);
 };
 
 export const zoomByHandOf = ({ scale, factor }: { scale: number; factor: number }) =>

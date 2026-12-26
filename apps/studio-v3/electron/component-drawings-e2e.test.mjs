@@ -33,8 +33,9 @@ const PRODUCTS = {
       ['Allein', 'Regal Eiche'],
     ],
     broken: ['titel="Regal"', '[titel]="$any(null)"'],
-    field: 'holz',
-    tried: ['Ausziehbarer Esstisch Ulme', 'Bank Ulme', 'Regal Ulme'],
+    fields: { titel: 'Ausziehbarer Esstisch', holz: 'Eiche' },
+    change: ['holz', 'Ulme'],
+    tried: 'Ausziehbarer Esstisch Ulme',
   },
   lagerleitstand: {
     files: productOf({
@@ -51,13 +52,16 @@ const PRODUCTS = {
       ['Leer', 'Auftrag 0'],
     ],
     broken: ['[nr]="0"', '[nr]="$any(null)"'],
+    fields: { nr: '80' },
+    change: ['nr', '95'],
+    tried: 'Auftrag 95',
     height: 240,
   },
 };
 
-for (const [name, { files, drawn, broken, field, tried, height }] of Object.entries(PRODUCTS)) {
+for (const [name, { files, drawn, broken, fields, change, tried, height }] of Object.entries(PRODUCTS)) {
   test(`${name}: an opened component shows the drawings of its file, by name and in order`, async (t) => {
-    const { page, product, canvas, pick, shot } = await openProduct(t, files);
+    const { page, product, canvas, pick, framesOf, shot } = await openProduct(t, files);
     const read = () =>
       canvas()
         .locator('et-design-component-site[data-frame-id^="drawing-"]')
@@ -90,12 +94,47 @@ for (const [name, { files, drawn, broken, field, tried, height }] of Object.entr
     }
     await shot(`${name}-drawings`);
     if (height) assert.equal((await read())[0].height, height);
-    if (field) {
-      await page.locator(`[data-section-stack="eingaben"] [data-input-field="${field}"] input`).fill('Ulme');
-      await shows(tried);
-      await shot(`${name}-tried`);
+    const texts = drawn.map(([, text]) => text);
+    const field = (key) => page.locator(`[data-section-stack="eingaben"] [data-input-field="${key}"] input`);
+    for (const [key, value] of Object.entries(fields)) {
+      await waitFor(async () => (await field(key).inputValue()) === value, `${key} of the first drawing`);
     }
-    const texts = tried ?? drawn.map(([, text]) => text);
+    const names = () =>
+      page.locator('[data-chip] [role="button"]').evaluateAll((all) =>
+        all.map((name) => {
+          const { left, right, top } = name.getBoundingClientRect();
+
+          return { text: name.textContent.trim(), left, right, top, isCut: name.scrollWidth > name.clientWidth };
+        }),
+      );
+    const namesAreReadable = async (at) => {
+      await page.waitForTimeout(400);
+      const shown = await names();
+      const frames = await framesOf();
+      const offset = await page.locator('iframe[title="Canvas"]').evaluate((one) => one.getBoundingClientRect().left);
+      assert.deepEqual(
+        shown.map(({ text, isCut }) => [text, isCut]),
+        drawn.map(([text]) => [text, false]),
+        at,
+      );
+      for (const [index, { text, left, right, top }] of shown.entries()) {
+        const next = shown[index + 1];
+        assert.ok(Math.abs(frames[index].box.left + offset - left) < 3, `${text} stands over its drawing, ${at}`);
+        if (next?.top === top) assert.ok(right < next.left, `${text} ends before the next name, ${at}`);
+      }
+    };
+    const zoom = async (name, times) => {
+      for (let time = 0; time < times; time++) await page.getByRole('button', { name, exact: true }).click();
+    };
+    await namesAreReadable('fitted');
+    await zoom('Verkleinern', 3);
+    await namesAreReadable('zoomed out');
+    await zoom('Vergrößern', 6);
+    await namesAreReadable('zoomed in');
+    await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+    await field(change[0]).fill(change[1]);
+    await shows([tried, ...texts.slice(1)]);
+    await shot(`${name}-tried`);
     const component = join(product, 'components/zeile');
     const template = files['components/zeile/zeile.drawings.html'];
     const generated = async () => (await readdir(join(component, 'drawings'))).length;
@@ -118,6 +157,8 @@ for (const [name, { files, drawn, broken, field, tried, height }] of Object.entr
     await shows(texts);
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.waitForTimeout(800);
+    await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+    await namesAreReadable('at 1024 px');
     await shot(`${name}-1024`);
   });
 }

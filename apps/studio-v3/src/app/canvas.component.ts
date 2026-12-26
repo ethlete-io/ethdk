@@ -94,11 +94,12 @@ import {
   scrollStoreWith,
   editDraftAtOf,
   viewShowsFrame,
-  MIN_FIT_SCALE,
   zoomAnchorOf,
+  anchorXOf,
   anchorYOf,
   zoomByHandOf,
   zoomToFitHeight,
+  zoomToFitWidth,
   draftAtOf,
   draftHeldBy,
   labelledYOf,
@@ -966,6 +967,7 @@ export class CanvasComponent {
       ty: place ? place.top : this.ty(),
       scale: place ? place.scale : this.scale(),
       frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
+      frameLefts: Object.fromEntries(frames.map(({ id, x }) => [id, x])),
       scrolls: Object.fromEntries(frames.map(({ id }) => [id, this.scrolls()[id] ?? 0])),
     };
   });
@@ -1453,13 +1455,14 @@ export class CanvasComponent {
     this.viewMovedByHand();
     this.viewMoved = true;
     const next = zoomByHandOf({ scale: this.scale(), factor });
-    const ratio = next / this.scale();
     const x = origin?.x ?? element.clientWidth / 2;
     const y = origin?.y ?? element.clientHeight / 2;
     const canvasY = (y - this.ty()) / this.scale();
     const anchor = zoomAnchorOf(this.layout(), canvasY);
-    this.tx.set(x - (x - this.tx()) * ratio);
-    this.ty.set(y - anchorYOf(this.held.layoutAt()(next), { anchor, fallback: canvasY }) * next);
+    const layout = this.held.layoutAt()(next);
+    const at = { x: (x - this.tx()) / this.scale(), y: canvasY };
+    this.tx.set(x - anchorXOf(layout, { from: this.layout(), at }) * next);
+    this.ty.set(y - anchorYOf(layout, { anchor, fallback: canvasY }) * next);
     this.scale.set(next);
   }
 
@@ -1785,14 +1788,13 @@ export class CanvasComponent {
 
   private fitOf(layoutAt: LiveView['layoutAt'], { mode, focusId }: { mode: 'all' | 'width'; focusId: string | null }) {
     const element = this.viewport().nativeElement;
-    const width = layoutAt(1).bounds.width;
     if (!layoutAt(1).frames.length || !element.clientWidth) {
       return { scale: 1, tx: element.clientWidth / 2, ty: element.clientHeight / 2, row: null };
     }
 
     const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
     const room = bottom - FIT_PADDING;
-    const widthScale = this.widthScale(width);
+    const widthScale = this.widthScale(layoutAt);
     const scale = mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale });
     const layout = layoutAt(scale);
     const height = layout.bounds.height * scale;
@@ -1800,7 +1802,7 @@ export class CanvasComponent {
 
     return {
       scale,
-      tx: (element.clientWidth - width * scale) / 2,
+      tx: (element.clientWidth - layout.bounds.width * scale) / 2,
       ty: focus
         ? FIT_PADDING - focus.y * scale
         : Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)),
@@ -1837,6 +1839,7 @@ export class CanvasComponent {
       ty,
       scale,
       frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
+      frameLefts: Object.fromEntries(frames.map(({ id, x }) => [id, x])),
       scrolls: Object.fromEntries(
         frames.map((frame) => [frame.id, Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame))]),
       ),
@@ -1852,8 +1855,7 @@ export class CanvasComponent {
   ): NextReveal | null {
     const measure = this.nextMeasure()?.measure;
     if (!reveal || !('section' in reveal) || !measure) return null;
-    const needsWidth =
-      reveal.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt(1).bounds.width) > start.scale;
+    const needsWidth = reveal.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt) > start.scale;
     const place = needsWidth ? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }) : start;
     const layout = layoutAt(place.scale);
     const { sectionTops, sectionBottoms = {} } = measure;
@@ -2311,10 +2313,10 @@ export class CanvasComponent {
     return scale < LABEL_MIN_ZOOM && this.widthScale() > scale;
   }
 
-  private widthScale(width = this.held.layoutAt()(1).bounds.width) {
+  private widthScale(layoutAt = this.held.layoutAt()) {
     const room = this.viewport().nativeElement.clientWidth - FIT_PADDING * 2;
 
-    return Math.max(MIN_FIT_SCALE, Math.min(room / width, 1));
+    return zoomToFitWidth(layoutAt, { room, max: 1 });
   }
 
   private viewOnScreen() {

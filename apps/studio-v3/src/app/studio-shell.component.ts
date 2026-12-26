@@ -875,13 +875,20 @@ export class StudioShellComponent {
 
     return opened && `${this.chat()?.key}:${this.chat()?.pageId}:${opened}`;
   });
-  /** The values tried out on the component opened alone; another component or leaving it drops them. */
+  /** What the tried values belong to: of a component with drawings the first one. */
+  private triedOn = computed(() => {
+    const id = this.aloneComponent()?.id;
+    const drawn = this.design()?.page?.components?.find((part) => part.id === id)?.drawings?.[0]?.id;
+
+    return this.triedKey() && [this.triedKey(), drawn].join(':');
+  });
+  /** The values tried out on the component opened alone; another component, another first drawing or leaving it drops them. */
   public triedValues = linkedSignal<string | null, Record<string, InputValue>>({
-    source: this.triedKey,
+    source: this.triedOn,
     computation: () => ({}),
   });
   private triedEntry = linkedSignal<string | null, number | null>({
-    source: this.triedKey,
+    source: this.triedOn,
     computation: () => null,
   });
   private replacing = computed(() => this.markPicks().replacing);

@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
-import { pageLayoutOf, pageVariantsLayoutOf, roundsLayoutOf, shownRoundsOf } from './canvas-layout.ts';
+import { pageLayoutOf, pageVariantsLayoutOf, roundsLayoutOf, shownRoundsOf, withNameRoom } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { PageHeights } from './canvas-reveal';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -206,7 +206,13 @@ type LayoutInput = Readonly<{
   adoptedUpTo: () => number | null;
 }>;
 
-export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) => {
+export const layoutAtOf = (input: LayoutInput) => {
+  const layoutAt = plainLayoutAtOf(input);
+
+  return (zoom: number) => withNameRoom(layoutAt(zoom), input.labelWidthOf);
+};
+
+const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) => {
   const current = input.canvasState().current;
   const page = current?.page;
   const sdkRow = input.aloneSdkRow();

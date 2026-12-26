@@ -220,7 +220,7 @@ const FRAME_BORDER_TOP = 1;
           [class.opacity-0]="isNext"
           [class.pointer-events-none]="isNext"
           [inert]="isNext"
-          [style.left.px]="frame.x"
+          [style.left.px]="frameLefts()[frame.id] ?? frame.x"
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
@@ -410,6 +410,10 @@ export class CanvasFramesComponent {
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
   private visits = createScreenVisits();
   protected frameTops = signal<Readonly<Record<string, number>>>(
+    {},
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  protected frameLefts = signal<Readonly<Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
@@ -794,18 +798,20 @@ export class CanvasFramesComponent {
     return pageSite ? this.inspector.markAt(pageSite, pointer) : null;
   }
 
-  private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
+  private setView({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
     const previousTops = this.frameTops();
-    this.placeLayer({ tx, ty, scale, frameTops, scrolls });
-    if (this.frameTops() !== previousTops) this.appRef.tick();
+    const previousLefts = this.frameLefts();
+    this.placeLayer({ tx, ty, scale, frameTops, frameLefts, scrolls });
+    if (this.frameTops() !== previousTops || this.frameLefts() !== previousLefts) this.appRef.tick();
     this.endFramesOnWholePixels();
     const scrolled = this.applyScrolls();
     if (rescaled || scrolled) this.sendMeasure({ includeReach: scrolled });
   }
 
-  private placeLayer({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
+  private placeLayer({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
     this.frameTops.set(frameTops);
+    this.frameLefts.set(frameLefts);
     this.scale = scale || 1;
     this.offsetY = ty;
     this.scrollOffsets = scrolls;
@@ -965,6 +971,7 @@ export class CanvasFramesComponent {
       const values = site.shownInputs();
       const shown = site.alone();
       const isSdkUse = typeof shown !== 'string';
+      if (site.page()?.drawingOf && !site.page()?.trial) continue;
       const alone = isSdkUse ? site.aloneUse()?.key : (site.page()?.drawingOf ?? shown);
       // The answer of an SDK use goes out before the swap too: without its values the shell would show those of the first frame alone.
       if (site.frameId().startsWith(NEXT) && !isSdkUse) continue;

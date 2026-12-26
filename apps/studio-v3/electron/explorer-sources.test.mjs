@@ -90,7 +90,7 @@ const marksOf = (state) =>
 const layoutInput = (state = {}) => {
   const step = state.step ?? 'startseite';
 
-  return readsOf({
+  const reads = readsOf({
     canvasState: canvasOf(state.design ?? design, { step, roundSection: null, roundComponent: null, askedAt: null }),
     aloneSdkRow: null,
     sdkFrames: null,
@@ -105,6 +105,8 @@ const layoutInput = (state = {}) => {
     adoptedUpTo: null,
     ...state,
   });
+
+  return { ...reads, labelWidthOf: () => 0 };
 };
 const framesOf = (state) => layoutAtOf(layoutInput(state))(1).frames.map(({ id }) => id);
 
