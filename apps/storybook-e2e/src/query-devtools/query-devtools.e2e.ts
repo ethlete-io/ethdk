@@ -215,3 +215,34 @@ test.describe('query devtools / touch', () => {
     await expect(detail).toContainText('/graphql');
   });
 });
+
+test.describe('query devtools / stacks tab', () => {
+  test('the card of a paged stack names the error its tab counts', async ({ page }) => {
+    await openStory(page, DEFAULT_STORY_ID);
+    await page.locator(TOGGLE_BUTTON).click();
+
+    const panel = page.locator(PANEL);
+    const pagedCard = panel.locator('.et-query-devtools-card', { hasText: 'paged stack' });
+    const errorChip = pagedCard.locator('.et-query-devtools-chip--error');
+
+    await panel.getByRole('tab', { name: /^\s*Stacks/ }).click();
+    await expect(pagedCard).toBeVisible();
+    await expect(errorChip).toHaveCount(0);
+
+    await panel.getByRole('button', { name: /^\s*More/ }).click();
+    await page.getByRole('menuitem', { name: 'Mocks' }).click();
+    await panel
+      .locator('.et-query-devtools-mock-head', { hasText: '/posts' })
+      .getByRole('button', { name: 'Capture', exact: true })
+      .click();
+    const mock = panel.locator('.et-query-devtools-mock-row');
+    await mock.getByLabel('Status').fill('500');
+    await mock.getByLabel('Status').press('Tab');
+    await mock.getByRole('button', { name: 'Arm', exact: true }).click();
+
+    await page.locator('et-sb-qd-paged').getByRole('button', { name: 'Next page' }).click();
+    await panel.getByRole('tab', { name: /^\s*Stacks/ }).click();
+
+    await expect(errorChip).toHaveText('error');
+  });
+});

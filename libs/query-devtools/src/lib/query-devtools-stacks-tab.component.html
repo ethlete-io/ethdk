@@ -10,6 +10,9 @@
             @if (paged.loading()) {
               <span class="et-query-devtools-chip et-query-devtools-chip--loading">loading</span>
             }
+            @if (paged.error()) {
+              <span class="et-query-devtools-chip et-query-devtools-chip--error">error</span>
+            }
           </div>
 
           @let pagedId = stackIdentity(paged);
