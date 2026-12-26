@@ -52,6 +52,13 @@ import {
   RichTextEditorHeadingLevel,
 } from './internals/rich-text-editor-dom-core';
 import { injectRegisteredRichTextEditorTools } from './internals/rich-text-editor-registered-tools';
+import {
+  cloneSelection,
+  readEditorCopy,
+  rememberEditorCopy,
+  removePageColors,
+  shapePastedBlocks,
+} from './internals/rich-text-editor-clipboard';
 import { clipboardPlainText } from './internals/rich-text-editor-dom-paste';
 import {
   alignStylesToClasses,
@@ -771,7 +778,9 @@ export class RichTextEditorDirective
     // eslint-disable-next-line ethlete/no-dom-query -- clipboard HTML (e.g. from Word) embeds <style> blocks whose CSS text would survive the tag-strip as plain text
     body.querySelectorAll('style, script, noscript, meta, link, title').forEach((junk) => junk.remove());
 
-    if (!this.toolDefs.has(RICH_TEXT_EDITOR_TOOLS.ALIGN)) stripPastedAlignment(body, this.renderer);
+    const isHtml = this.valueFormat() === 'html';
+
+    if (!isHtml && !this.toolDefs.has(RICH_TEXT_EDITOR_TOOLS.ALIGN)) stripPastedAlignment(body, this.renderer);
 
     if (this.editorDom.markStates()?.codeBlock) return this.pasteIntoCodeBlock(clipboardPlainText(body));
 
@@ -779,6 +788,8 @@ export class RichTextEditorDirective
 
     this.parseTokensInText(body);
     this.serializeTokens(body);
+
+    if (isHtml) return this.insertHtmlValue(body);
 
     const markdown = htmlToMarkdown(restoreStyleAttributes(body.innerHTML));
 
@@ -879,6 +890,8 @@ export class RichTextEditorDirective
       ),
       this.renderer.listen(element, 'beforeinput', (event) => this.interceptBeforeInput(event as InputEvent)),
       this.renderer.listen(element, 'keydown', (event) => this.interceptKeydown(event as KeyboardEvent)),
+      this.renderer.listen(element, 'copy', () => this.rememberCopy()),
+      this.renderer.listen(element, 'cut', () => this.rememberCopy()),
       this.renderer.listen(element, 'paste', (event) => this.interceptPaste(event as ClipboardEvent)),
       this.renderer.listen(element, 'drop', (event) => this.interceptDrop(event as DragEvent)),
       this.renderer.listen(element, 'click', (event) => this.interceptClick(event as MouseEvent)),
@@ -1013,7 +1026,10 @@ export class RichTextEditorDirective
 
     if (html) {
       event.preventDefault();
-      this.pasteHtml(html);
+
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+
+      this.pasteHtml((this.valueFormat() === 'html' && readEditorCopy({ html, text })) || html);
 
       return;
     }
@@ -1185,6 +1201,49 @@ export class RichTextEditorDirective
         console.warn(missingToolWarning(tool));
       }
     });
+  }
+
+  private insertHtmlValue(body: HTMLElement) {
+    removePageColors(body, this.renderer);
+
+    const html = withEditorMarks(sanitizeRichTextHtml(restoreStyleAttributes(body.innerHTML)));
+
+    if (isBlankHtml(html)) return false;
+
+    const codec = this.tokenCodec();
+    const content = this.renderer.createElement('div') as HTMLElement;
+
+    writeStyledHtml(content, { html: codec ? codec.render(html) : html, renderer: this.renderer });
+    alignStylesToClasses(content, this.renderer);
+    shapePastedBlocks(content, this.renderer);
+    this.ownColors = new Set([...this.ownColors, ...readOwnColors(content)]);
+    this.editorDom.insertContent(content);
+
+    const root = this.editorDom.root();
+
+    if (root) {
+      this.ownColors = new Set([...this.ownColors, ...readOwnColors(root)]);
+      codec?.hydrate(root);
+    }
+
+    this.syncFromDom({ boundary: true });
+
+    return true;
+  }
+
+  private rememberCopy() {
+    const root = this.editorDom.root();
+    const range = this.editorDom.getSelection()?.range;
+    const clone =
+      root && range && this.valueFormat() === 'html' ? cloneSelection(range, { root, renderer: this.renderer }) : null;
+
+    if (!clone || !range) return rememberEditorCopy(null);
+
+    this.serializeTokens(clone);
+
+    const html = readHtmlValue(clone, { renderer: this.renderer, keepLineShape: true, ownColors: this.ownColors });
+
+    rememberEditorCopy({ text: this.document.getSelection()?.toString() ?? '', html });
   }
 
   private pasteIntoCodeBlock(text: string) {

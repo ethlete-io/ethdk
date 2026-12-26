@@ -352,7 +352,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     collapseInto(lineBreak.parentNode as Node, [...(lineBreak.parentNode as Node).childNodes].indexOf(lineBreak) + 1);
   };
 
-  return { joinAtCaret, deleteAcrossBlocks, insertBreak };
+  return { joinAtCaret, deleteAcrossBlocks, insertBreak, withBlockColors };
 };
 
 export type RichTextEditorDomJoin = ReturnType<typeof createRichTextEditorDomJoin>;

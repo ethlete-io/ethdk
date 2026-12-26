@@ -127,7 +127,7 @@ const ROOT_BLOCK = /^(?:P|DIV|H[1-6]|UL|OL|DL|BLOCKQUOTE|PRE|TABLE|FIGURE|HR)$/;
 // eslint-disable-next-line ethlete/no-dom-query -- the editor's own content, no component tree to query
 const hasInside = (root: Element, selector: string) => !!root.querySelector(selector);
 
-const isRootBlock = (node: Node) => node instanceof Element && ROOT_BLOCK.test(node.tagName);
+export const isRootBlock = (node: Node) => node instanceof Element && ROOT_BLOCK.test(node.tagName);
 
 const isVisible = (node: Node) =>
   !!node.textContent?.trim() || (node instanceof Element && (node.matches('img') || hasInside(node, 'img')));
@@ -136,7 +136,9 @@ const isVisible = (node: Node) =>
 export const hasOwnLineShape = (root: HTMLElement) =>
   hasInside(root, 'div') || [...root.childNodes].some((node) => !isRootBlock(node) && isVisible(node));
 
-const nativeLinesToParagraphs = (root: HTMLElement, renderer: EditorRenderer) => {
+export const isBlankText = (node: Node) => node instanceof Text && !node.data.trim();
+
+export const wrapInlineRuns = (root: HTMLElement, renderer: EditorRenderer) => {
   let run: Node[] = [];
 
   const wrapRun = () => {
@@ -158,6 +160,10 @@ const nativeLinesToParagraphs = (root: HTMLElement, renderer: EditorRenderer) =>
   }
 
   wrapRun();
+};
+
+const nativeLinesToParagraphs = (root: HTMLElement, renderer: EditorRenderer) => {
+  wrapInlineRuns(root, renderer);
 
   // eslint-disable-next-line ethlete/no-dom-query -- detached clone of the editor's content
   for (const div of root.querySelectorAll('div')) {

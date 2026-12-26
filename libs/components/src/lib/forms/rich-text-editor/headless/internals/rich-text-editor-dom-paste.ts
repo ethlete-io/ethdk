@@ -1,4 +1,5 @@
-import { HEADING_SELECTOR, RichTextEditorDomCore } from './rich-text-editor-dom-core';
+import { copyBlockStyle, HEADING_SELECTOR, RichTextEditorDomCore } from './rich-text-editor-dom-core';
+import { RichTextEditorDomJoin } from './rich-text-editor-dom-join';
 
 const LINE_BLOCK_TAGS = /* @__PURE__ */ new Set([
   'P',
@@ -60,8 +61,8 @@ export const clipboardPlainText = (root: Node) => {
   return out.replace(/[ \n]+$/, '');
 };
 
-export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
-  const { doc, renderer, root, getSelection, collectDescendants } = core;
+export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: RichTextEditorDomJoin) => {
+  const { doc, renderer, root, getSelection, collectDescendants, closestWithin } = core;
 
   const isEmptyBlock = (node: Node) =>
     !node.textContent &&
@@ -79,6 +80,14 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
     if (item instanceof HTMLElement && item.tagName === 'LI' && isEmptyBlock(item)) {
       renderer.removeChild(list, item);
     }
+  };
+
+  /** Takes the content out of a pasted paragraph that merges into `target`; an empty target also takes its style. */
+  const mergedContent = (paragraph: HTMLElement, target: HTMLElement): Node[] => {
+    if (isEmptyBlock(target)) copyBlockStyle(paragraph, target);
+    else return join.withBlockColors([...paragraph.childNodes], { from: paragraph, to: target });
+
+    return [...paragraph.childNodes];
   };
 
   /** Returns where the caret goes when the last pasted paragraph merged into the half after the caret. */
@@ -121,11 +130,13 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
     const first = pasted[0];
 
     if (mergeable && isParagraph(first)) {
+      const content = mergedContent(first, anchor);
+
       if (isEmptyBlock(anchor)) {
         Array.from(anchor.childNodes).forEach((child) => renderer.removeChild(anchor, child));
       }
 
-      Array.from(first.childNodes).forEach((child) => renderer.appendChild(anchor, child));
+      content.forEach((child) => renderer.appendChild(anchor, child));
       pasted.shift();
     } else if (isEmptyBlock(anchor)) {
       renderer.removeChild(el, anchor);
@@ -135,7 +146,7 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
     const last = pasted[pasted.length - 1];
 
     if (mergeable && isParagraph(last)) {
-      const moved = Array.from(last.childNodes);
+      const moved = mergedContent(last, tail);
       const tailStart = tail.firstChild;
       moved.forEach((child) => renderer.insertBefore(tail, child, tailStart));
       pasted[pasted.length - 1] = tail;
@@ -150,21 +161,31 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
   };
 
   const insertNormalizedHtml = (html: string) => {
+    const template = renderer.createElement('template') as HTMLTemplateElement;
+
+    template.innerHTML = html;
+    insertContent(template.content);
+  };
+
+  const insertContent = (content: ParentNode & Node) => {
+    if (!content.firstChild) return;
+
+    join.deleteAcrossBlocks(getSelection()?.range);
+
     const editable = getSelection();
     const el = root();
 
     if (!editable || !el) return;
 
-    const template = renderer.createElement('template') as HTMLTemplateElement;
-    template.innerHTML = html;
-
-    const only = template.content.childNodes.length === 1 ? template.content.firstChild : null;
+    const only = content.childNodes.length === 1 ? content.firstChild : null;
 
     if (only instanceof HTMLElement && only.tagName === 'P') {
-      only.replaceWith(...only.childNodes);
+      const line = closestWithin(editable.range.startContainer, `p, div, li, td, th, ${HEADING_SELECTOR}`);
+
+      only.replaceWith(...(line ? mergedContent(only, line) : only.childNodes));
     }
 
-    const nodes = Array.from(template.content.childNodes);
+    const nodes = Array.from(content.childNodes);
 
     if (nodes.length === 0) return;
 
@@ -172,7 +193,7 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
     range.deleteContents();
 
     const isBlock = (node: Node) =>
-      node instanceof HTMLElement && !node.matches('a, strong, em, del, u, code, span, br, img');
+      node instanceof HTMLElement && !node.matches('a, strong, em, del, u, code, span, br, img, sub, sup');
 
     if (nodes.some(isBlock)) {
       const position = insertBlocks(range, nodes);
@@ -203,5 +224,5 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore) => {
     el.normalize();
   };
 
-  return { insertNormalizedHtml };
+  return { insertNormalizedHtml, insertContent };
 };

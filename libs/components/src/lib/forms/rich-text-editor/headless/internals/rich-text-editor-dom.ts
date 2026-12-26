@@ -105,9 +105,9 @@ const richTextEditorDomFactory = () => {
   }
 
   const keymap = createRichTextEditorKeymap(core, { lists, features });
-  const paste = createRichTextEditorPaste(core);
   const history = createRichTextEditorDomHistory(core);
   const join = createRichTextEditorDomJoin(core);
+  const paste = createRichTextEditorPaste(core, join);
 
   return {
     root: core.root,
@@ -125,6 +125,7 @@ const richTextEditorDomFactory = () => {
     indentListItem: lists.indentListItem,
     outdentListItem: lists.outdentListItem,
     insertNormalizedHtml: paste.insertNormalizedHtml,
+    insertContent: paste.insertContent,
     handleBackspace: keymap.handleBackspace,
     handleEnter: keymap.handleEnter,
     codeExit: keymap.codeExit,
