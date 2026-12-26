@@ -58,6 +58,7 @@ import { drawingStatesOf } from './drawing-states.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
+import { metPagesOf } from './met-pages.mjs';
 import { pageAfterStep } from './step-page.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
 import { takenBackOf, writesSince } from './turn-writes.mjs';
@@ -65,6 +66,7 @@ import {
   historyOf,
   isKept,
   keepDropped,
+  currentStateOf,
   keepState,
   keptStatesOf,
   pathsBetween,
@@ -96,9 +98,11 @@ const questionSetIn = async (start) => {
 const CHECK_TIMED_OUT = 'Die Prüfung hat zu lange gedauert, Studio hat sie beendet. Die letzte Änderung ist ungeprüft.';
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
+const BRIEF_JSON = 'start/brief.json';
+
 const openWishesIn = (folder) => {
   try {
-    return openWishesOf(JSON.parse(readFileSync(join(folder, 'start/brief.json'), 'utf8')));
+    return openWishesOf(JSON.parse(readFileSync(join(folder, BRIEF_JSON), 'utf8')));
   } catch {
     return [];
   }
@@ -380,6 +384,34 @@ export function registerStudioIpc({
     for (const place of places) idsAtLanding.delete(place);
     unkept.set(productId, { key, ids: [...(unkept.get(productId)?.ids ?? []), ...ids] });
   };
+  /** Leads each chat whose page on the canvas is gone to the page `changed` is on. */
+  const leaveGonePages = async (productId, changed) => {
+    const folder = productFolderOf(productId);
+    for (const key of watch.keysOn(productId)) {
+      const shown = shownPageIdFor(key, productId);
+      if (!shown || existsSync(join(folder, 'pages', shown))) continue;
+      watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: START_PAGE_ID }));
+    }
+  };
+  const drawnPagesOf = (productId) => starts.pagesOf(productId).map(({ id }) => id);
+  /** Removes the pages nobody picked whose wishes the ended work of `productId` met. Resolves with the id of the state before that work, or null when no page went. */
+  const clearMetPages = async (productId) => {
+    const folder = productFolderOf(productId);
+    const state = await currentStateOf(statesDirOf(app.getPath('userData'), run.project, productId));
+    const text = await state?.textOf(BRIEF_JSON);
+    if (!text) return null;
+    const drawn = drawnPagesOf(productId);
+    const isKeptRound = (round) => state.paths.some((path) => path.startsWith(`${round}/`));
+    const remove = metPagesOf(folder, {
+      before: JSON.parse(text),
+      after: await readJson(join(folder, BRIEF_JSON)),
+      stays: ({ pageId, rounds }) => drawn.includes(pageId) || !rounds.every(isKeptRound),
+    });
+    if (!remove.length) return null;
+    await writeProduct(folder, { remove });
+
+    return state.id;
+  };
   /** Keeps the ended work of `productId` as the state of its messages, unless that is done. */
   const keepLanding = async (productId, { isEnded = false } = {}) => {
     const landing = unkept.get(productId);
@@ -387,7 +419,19 @@ export function registerStudioIpc({
     unkept.delete(productId);
     const { id, isFollowed } = lastKept.get(productId) ?? {};
     const page = shownPageIdFor(landing.key, productId);
+    const cleared =
+      run.project && (isEnded || !isWorkedOn(productId))
+        ? await clearMetPages(productId).catch((error) => {
+            console.error(`Studio v3: the pages ${productId} no longer needs stay: ${error.message}`);
+
+            return null;
+          })
+        : null;
     await keepShown(productId, { page, ids: landing.ids, into: isFollowed ? id : null, isFollowed, isEnded });
+    const now = lastKept.get(productId)?.id;
+    if (!cleared || !now) return;
+    const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+    await leaveGonePages(productId, await pathsBetween(dir, cleared, now).catch(() => []));
   };
   /** Keeps the work of a turn that is only still checked before the next message adds to it. A direct change not taken over yet is no part of the page: that work lands with the next. */
   const keepChecked = async (key, productId) => {
@@ -1116,6 +1160,7 @@ export function registerStudioIpc({
         after,
         component,
         pageId,
+        drawnPages: drawnPagesOf(productId),
       }).catch((error) => {
         pickSettled(null);
         if (error instanceof PickRefusal) return { refusal: error.message };
@@ -1138,6 +1183,7 @@ export function registerStudioIpc({
       }
       const isFollowed = replyRepeatsEvent && !(await isWorkedOnOnceBound(productId));
       await keepShown(productId, { page: pageId, ids: [change.id], isFollowed });
+      await leaveGonePages(productId, picked?.written ?? []);
       if (step === 'startseite' && !section) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage && !(picked && isCurrent(at))) names.stop(folder);

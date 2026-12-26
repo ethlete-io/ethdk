@@ -569,6 +569,20 @@ export const pathsBetween = (dir, from, to) =>
     return Object.keys({ ...a.files, ...b.files }).filter((path) => !isSameFile(a, b, path));
   });
 
+/** The current state: its `id`, the `paths` it keeps and `textOf(path)`, null for a path it lacks; null before the first one. */
+export const currentStateOf = (dir) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    if (!history?.current) return null;
+    const { files } = await listOf(dir, stateIn(history, history.current));
+
+    return {
+      id: history.current,
+      paths: Object.keys(files),
+      textOf: async (path) => (path in files ? (await contentOf(dir, files[path])).toString('utf8') : null),
+    };
+  });
+
 /** Reads synchronously on purpose: a wait between this and the delivery of the message would let a step slip in untold. */
 export const stateSince = (dir, known) => {
   let history;

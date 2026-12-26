@@ -46,6 +46,7 @@ import {
 } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { serialized } from './queue.mjs';
+import { metPagesOf } from './met-pages.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
@@ -96,11 +97,17 @@ const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 const BRIEF_JSON = join('start', 'brief.json');
 
-/** The brief of the product `into` once the wishes that the picked variant at `path` of `folder` names are met, as the file it writes. */
-const metBriefOf = async (folder, path, into = folder) => {
-  const brief = briefMeeting(await readJson(join(into, BRIEF_JSON)), (await readJson(join(folder, path)))?.meets);
+/** What the wishes that the picked variant at `path` of `folder` names change in the product `into`: `next` holds its brief with them met, `remove` the pages nobody picked that this leaves without an open wish. */
+const metBy = async (folder, path, { into = folder, pageId = null, clearsPages = true, drawnPages = [] }) => {
+  const before = await readJson(join(into, BRIEF_JSON));
+  const after = briefMeeting(before, (await readJson(join(folder, path)))?.meets);
+  if (!after) return { next: {}, remove: [] };
+  const stays = (page) => page.pageId === pageId || drawnPages.includes(page.pageId);
 
-  return brief ? { [BRIEF_JSON]: jsonOf(brief) } : {};
+  return {
+    next: { [BRIEF_JSON]: jsonOf(after) },
+    remove: clearsPages ? metPagesOf(folder, { before, after, stays }) : [],
+  };
 };
 
 const adoptedJsonOf = async (folder, state, step) => {
@@ -209,6 +216,8 @@ async function adoptSectionAlternative(
     change = null,
     into = folder,
     toProduct = (value) => value,
+    clearsPages,
+    drawnPages,
   },
 ) {
   checkedPageIdOf(pageId);
@@ -278,12 +287,14 @@ async function adoptSectionAlternative(
       ...changesOf(older),
     },
   });
+  const met = await metBy(folder, join(roundDir, `${id}.json`), { into, clearsPages, drawnPages });
   await writeChange(folder, change, {
     into,
-    next: { ...next, ...(await metBriefOf(folder, join(roundDir, `${id}.json`), into)) },
+    next: { ...next, ...met.next },
     // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
     remove: [
       ...unused,
+      ...met.remove,
       ...(component && !entries.some(([path]) => path === recordPath) ? [relative(folder, recordPath)] : []),
     ],
   });
@@ -404,7 +415,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
-const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, dry) => {
+const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, drawnPages }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
   if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -435,6 +446,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
   );
   if (dry) return { refused };
   const { pickedDrawingsOf } = await import('./page-drawings.mjs');
+  const met = await metBy(folder, relative(folder, join(roundDir, `${id}.json`)), { into, pageId, drawnPages });
   const page = {
     free: true,
     split: true,
@@ -450,20 +462,14 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
     ]),
     ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split }),
     ...copies,
-    ...(await metEntriesOf(folder, { roundDir, id, into })),
+    ...Object.entries(met.next).map(([path, text]) => [join(folder, path), text]),
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, removed, { into, line: lineOf(change) })
-    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [] }));
+    ? replacePage(folder, pageId, entries, [...removed, ...met.remove], { into, line: lineOf(change) })
+    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: met.remove }));
 
   return { written: Object.keys(split) };
 };
-
-const metEntriesOf = async (folder, { roundDir, id, into }) =>
-  Object.entries(await metBriefOf(folder, relative(folder, join(roundDir, `${id}.json`)), into)).map(([path, text]) => [
-    join(folder, path),
-    text,
-  ]);
 
 const nextOf = (folder, entries) => Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text]));
 
@@ -495,7 +501,7 @@ export const splitCheckOf = async (folder, pick) => {
 async function adoptLayoutVariant(
   folder,
   state,
-  { round, id, pageId = START_PAGE_ID, change = null, into },
+  { round, id, pageId = START_PAGE_ID, change = null, into, drawnPages },
   { dry = false } = {},
 ) {
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
@@ -505,7 +511,8 @@ async function adoptLayoutVariant(
   }
   const files = pageFilesOf(pageId);
   const adoptedPath = join(folder, 'start', 'adopted.json');
-  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id, change, into }, dry);
+  if (pageId !== START_PAGE_ID)
+    return adoptFurtherVariant(folder, { pageId, round, id, change, into, drawnPages }, dry);
   const stands = existsSync(join(folder, files.page));
   if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
   const roundDir = join(folder, files.dir, `layouts-round-${round}`);
@@ -549,6 +556,7 @@ async function adoptLayoutVariant(
   if (dry) return { refused: split.plain.refused };
   const { pickedDrawingsOf } = await import('./page-drawings.mjs');
   const look = variant.look ? await lookFilesOf(folder, state, variant.look) : { next: {}, remove: [] };
+  const met = await metBy(folder, relative(folder, join(roundDir, `${id}.json`)), { into, pageId, drawnPages });
   const gone = stands ? [...removed, ...Object.values(ownFilesOf(pageId))] : [];
   const isGone = (path) => gone.some((own) => path === own || path.startsWith(`${own}/`));
   const entries = [
@@ -561,12 +569,12 @@ async function adoptLayoutVariant(
       .reverse(),
     ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split.files }),
     ...copies,
-    ...(await metEntriesOf(folder, { roundDir, id, into })),
+    ...Object.entries(met.next).map(([path, text]) => [join(folder, path), text]),
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { into, line: lineOf(change) })
-    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: look.remove }));
+    ? replacePage(folder, pageId, entries, [...removed, ...look.remove, ...met.remove], { into, line: lineOf(change) })
+    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [...look.remove, ...met.remove] }));
 
   return { split, round: newest };
 }
@@ -601,6 +609,8 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
       section,
       component,
       pageId,
+      // Studio clears the pages when the turn lands: only there it knows which rounds the same turn has just drawn.
+      clearsPages: false,
     });
 
     return { picked };

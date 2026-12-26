@@ -45,6 +45,8 @@ export const gaveUpLineOf = (error) => {
   return `Studio hat ${subject ?? 'eine Änderung des Agenten'} nicht übernommen; es bleibt, wie es war.`;
 };
 
+const BROKEN_READERS_LINE = 'Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.';
+
 /** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. */
 export function checkTrackerOf() {
   const asked = new Map();
@@ -119,13 +121,14 @@ const agentOwnsFileOf = (error) => {
   return !(file && (file.startsWith('assets/') || pageIdOfFile(file)));
 };
 
-/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. A refusal in `quietRefusals` (a broken file of a round whose other files still show) goes to the agent only; a variant with a missing file reaches the chat with its reason once the agent gives up. */
+/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. A refusal in `quietRefusals` (a broken file of a round whose other files still show) goes to the agent only; a variant with a missing file reaches the chat with its reason once the agent gives up. The refusals in `brokenReaders` say that a changed data set stands and a part that reads it does not fit: together they get one line. */
 export function turnCheckOf({
   tracker,
   userTurn,
   questionErrors,
   refusals,
   quietRefusals = [],
+  brokenReaders = [],
   findings,
   roundFindings = [],
 }) {
@@ -139,6 +142,8 @@ export function turnCheckOf({
   );
   // What a direct round leaves open is told once, when Studio drops that round.
   const giveUp = ended.filter(({ roundFinding }) => !roundFinding?.direct);
+  const brokenGiveUp = giveUp.filter(({ refusal }) => brokenReaders.includes(refusal));
+  for (const { refusal } of brokenGiveUp) console.warn(`Studio v3: the agent did not fix ${refusal}`);
   const unreadable = fix.flatMap(({ refusal }) => (refusal ? [refusal] : []));
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
@@ -159,11 +164,13 @@ export function turnCheckOf({
   return {
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
     giveUp: giveUp
+      .filter(({ refusal }) => !brokenReaders.includes(refusal))
       .filter(({ refusal }) => !quietRefusals.includes(refusal) || missingVariantLineOf(refusal))
       .filter(({ roundFinding }) => !roundFinding)
       .map(({ refusal, finding }) =>
         refusal ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal)) : shownLineOf(finding),
       )
+      .concat(brokenGiveUp.length ? BROKEN_READERS_LINE : [])
       .concat(roundGaveUpLinesOf(giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : [])))),
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };
@@ -300,6 +307,7 @@ export const turnAfterOf = ({
     const broken = areSetsChanged ? brokenReadersOf(folder, state.dataSets, isSetChanged) : [];
     // Studio's own error names the page; the one of a broken reader names the file that reads the field.
     const isNamedBetter = (error) => broken.some(({ line }) => error.endsWith(`: ${line}`));
+    const brokenReaders = broken.map(({ file, line }) => `${file}: ${line}`);
     const roundFindings = [
       ...openRoundFindingsOf(session.productId, state, { readsClasses: areSetsChanged }),
       ...hidden.flatMap((one) => {
@@ -316,10 +324,11 @@ export const turnAfterOf = ({
       questionErrors,
       refusals: [
         ...state.errors.filter((error) => agentOwnsFileOf(error) && !isNamedBetter(error)),
-        ...broken.map(({ file, line }) => `${file}: ${line}`),
+        ...brokenReaders,
         ...unnamed,
       ],
       quietRefusals: [...state.quietErrors, ...unnamed],
+      brokenReaders,
       findings,
       roundFindings: [...new Map(roundFindings.map((finding) => [finding.key, finding])).values()],
     });
