@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { element, openProduct } from './fixtures/split-canvas.mjs';
 
 const REPAIR = 'Antworte nicht darauf';
 const DRAWINGS = 'components/zeile/zeile.drawings.html';
@@ -70,7 +70,20 @@ const look = () => {
   return { error: site?.querySelector('[data-design-error]')?.textContent ?? null, hover: !!button?.matches(':hover') };
 };
 
-const studioWith = async (t, product, { when = 'button:focus', args = [] } = {}) => {
+/** Keeps every error `seen` reads in the canvas from now on in `window.seenErrors`. */
+const keepErrors = (canvas, seen) =>
+  canvas.evaluate((source) => {
+    const read = new Function(`return (${source})()`);
+    window.seenErrors = [];
+    const next = () => {
+      const { error } = read();
+      if (error) window.seenErrors.push(error);
+      requestAnimationFrame(next);
+    };
+    next();
+  }, seen.toString());
+
+const studioWith = async (t, product, { when = 'button:focus', args = [], files = filesOf(product, when) } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-named-states-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(join(dir, 'bin'));
@@ -78,7 +91,7 @@ const studioWith = async (t, product, { when = 'button:focus', args = [] } = {})
   await appendFile(join(dir, 'log.jsonl'), '');
   const path = process.env.PATH;
   process.env.PATH = [join(dir, 'bin'), path].join(delimiter);
-  const opened = await openProduct(t, filesOf(product, when), { args }).finally(() => (process.env.PATH = path));
+  const opened = await openProduct(t, files, { args }).finally(() => (process.env.PATH = path));
   const messages = async () =>
     (await readFile(join(dir, 'log.jsonl'), 'utf8'))
       .split('\n')
@@ -109,16 +122,7 @@ for (const [name, product] of Object.entries(PRODUCTS))
     const { pick, read, ask, messages, canvas, shot, page } = await studioWith(t, product);
     await pick('Zeile');
     await waitFor(async () => (await read()).error === null, 'the drawing');
-    await canvas().evaluate((source) => {
-      const read = new Function(`return (${source})()`);
-      window.seenErrors = [];
-      const next = () => {
-        const { error } = read();
-        if (error) window.seenErrors.push(error);
-        requestAnimationFrame(next);
-      };
-      next();
-    }, look.toString());
+    await keepErrors(canvas(), look);
 
     await ask(drawing(product.wrong), drawing('button:hover'));
     await waitFor(async () => (await read()).hover, 'the repaired drawing');
@@ -170,8 +174,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       canvas().evaluate(() => !!document.querySelector('[data-when="button:focus"] [data-studio-force]'));
     await waitFor(isMarked, 'the drawing that waits');
     await writeFile(join(dir, DRAWINGS), drawing('button:hover'));
-    await waitFor(async () => (await read()).error, 'the note');
-    assert.match((await read()).error, /Nicht zu zeigen: button:hover/u);
+    await waitFor(async () => (await read()).error?.includes('Nicht zu zeigen: button:hover'), 'the note');
     await inMain(inspect, 'globalThis.openStates()');
     await waitFor(async () => (await read()).error === null && (await read()).hover, 'the new state');
   });
@@ -201,4 +204,51 @@ for (const [name, product] of Object.entries(PRODUCTS))
     assert.ok(repairs[0].includes(`${PAGE_DRAWINGS} ist ungültig: Nicht zu zeigen: ${product.wrong}`), repairs[0]);
     assert.equal((await canvas().evaluate(pageLook)).error, null);
     await shot(`${name}-page-repaired`);
+  });
+
+const SECTION_DRAWINGS = 'elements/auswahl/auswahl.drawings.html';
+const sectionDrawing = (when) =>
+  `<div data-drawing="Maus" data-when="${when}" style="width: 300px; padding: 24px"><section studio-element-auswahl></section></div>`;
+
+const sectionFilesOf = ({ html, css }) => ({
+  'pages/start/page.html': `<section studio-element-auswahl data-section="auswahl" data-name="Auswahl"></section>`,
+  'pages/start/page.css': '',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  ...element('auswahl', { name: 'Auswahl', tag: 'section', html, css, source: 'export class Auswahl {}' }),
+  [SECTION_DRAWINGS]: sectionDrawing('button:focus'),
+});
+
+/** Runs in the canvas: the shown drawing of the section. */
+const sectionLook = () => {
+  const site = document.querySelector('et-design-component-site[data-frame-id^="drawing-elements/auswahl"]');
+  const buttons = [...(site?.querySelectorAll('[data-studio-alone] button') ?? [])];
+
+  return {
+    error: site?.querySelector('[data-design-error]')?.textContent ?? null,
+    hover: buttons.some((one) => !one.closest('[style*="opacity: 0"]') && one.matches(':hover')),
+    isShown: !!buttons.length,
+  };
+};
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(`${name}: the agent repairs a state that matches nothing on a drawing of a section`, async (t) => {
+    const { pick, ask, messages, canvas, shot, page } = await studioWith(t, product, {
+      files: sectionFilesOf(product),
+    });
+    const read = () =>
+      canvas()
+        .evaluate(sectionLook)
+        .catch(() => ({}));
+    await pick('Auswahl');
+    await page.waitForTimeout(500);
+    await pick('Auswahl');
+    await waitFor(async () => (await read()).isShown && (await read()).error === null, 'the drawing');
+    await keepErrors(canvas(), sectionLook);
+    await ask(sectionDrawing(product.wrong), sectionDrawing('button:hover'), undefined, SECTION_DRAWINGS);
+    await waitFor(async () => (await read()).hover, 'the repaired drawing');
+    const repairs = (await messages()).filter((text) => text.includes(REPAIR));
+    assert.equal(repairs.length, 1);
+    assert.ok(repairs[0].includes(`${SECTION_DRAWINGS} ist ungültig: Nicht zu zeigen: ${product.wrong}`), repairs[0]);
+    assert.deepEqual(await canvas().evaluate(() => window.seenErrors), []);
+    await shot(`${name}-section-repaired`);
   });
