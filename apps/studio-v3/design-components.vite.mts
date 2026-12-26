@@ -678,6 +678,10 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
   return null;
 };
 
+/** The `paths` whose component still exists: the frames of a deleted one keep their picture until the canvas takes them away. */
+const withSource = (paths: string[]) =>
+  paths.filter((path) => existsSync(isDesignModule(path) ? path : sourceOf(path)));
+
 /** Mounts the frames again whose design source did not compile, once `file` in its folder changes: no update reaches them. */
 const remountFailed = (environment: DevEnvironment, { file, at }: { file: string; at: number }) => {
   for (const source of failedSources) {
@@ -899,11 +903,14 @@ export function designComponents(): Plugin {
             for (const module of imported) {
               this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
             }
-            this.environment.hot.send({
-              type: 'custom',
-              event: 'studio:design-changed',
-              data: { file, at: Date.now(), importers },
-            });
+            const [first, ...others] = type === 'delete' ? withSource([file, ...importers]) : [file, ...importers];
+            if (first) {
+              this.environment.hot.send({
+                type: 'custom',
+                event: 'studio:design-changed',
+                data: { file: first, at: Date.now(), importers: others },
+              });
+            }
           }
           // Vite takes a deleted component off its template's importers before this hook, and reloads the window for a
           // module that nothing imports.
@@ -940,8 +947,7 @@ export function designComponents(): Plugin {
         // invalidation the told frames join a compile that read the older text, and every later event counts as awaited.
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module);
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
-        // The frames of a deleted component keep their picture until the canvas takes them away.
-        const [first = null, ...others] = type === 'delete' ? importers : [file, ...importers];
+        const [first = null, ...others] = type === 'delete' ? withSource(importers) : [file, ...importers];
         if (first) {
           this.environment.hot.send({
             type: 'custom',

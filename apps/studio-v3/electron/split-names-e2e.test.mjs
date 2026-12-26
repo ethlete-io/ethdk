@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
@@ -22,7 +22,7 @@ const CASES = {
       'elements/kennzahlen': 'Heute im Lager',
     },
     section: { id: 'kennzahlen', name: 'Kennzahlen', next: 'Heute im Lager' },
-    component: { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert' },
+    component: { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert', nextId: 'tageswert' },
   },
   tischlerei: {
     names: {
@@ -31,7 +31,7 @@ const CASES = {
       'elements/fragen': 'Gut zu wissen',
     },
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Baustein 6', next: 'Häufige Frage' },
+    component: { id: 'frage', name: 'Baustein 6', next: 'Häufige Frage', nextId: 'haeufige-frage' },
   },
 };
 
@@ -205,6 +205,11 @@ const assertStays = async ({ page, canvas }, { shot, chosen, land }) => {
   await land();
   const landedMs = Math.round(performance.now() - from);
   await page.locator(`nav[aria-label="Explorer"] [title="${chosen.next}"]`).first().waitFor({ timeout: 30_000 });
+  if (chosen.nextId)
+    await canvas
+      .locator(`[data-frame-id^="drawing-"] [studio-component-${chosen.nextId}]`)
+      .first()
+      .waitFor({ state: 'attached', timeout: 30_000 });
   await page.waitForTimeout(4_000);
   const shots = await pictures.stop();
   const entries = await recorder.stop();
@@ -313,7 +318,7 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
       },
       async (t) => {
         const { studio, product, answer } = await pickedStudioOf(t, { id, names });
-        await choose(studio, component, { frame: 'component-', rowsIn: componentRowsIn });
+        await choose(studio, component, { frame: drawingFrameOf(component.id), rowsIn: componentRowsIn });
         const heldCount = await delayOn(studio);
         await assertStays(studio, {
           shot: `${id}-component${late.replace(/\W+/gu, '-')}`,

@@ -278,7 +278,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
     const drawings = pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings;
     if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
       const drawn = {
-        component: { id: alone.id, name: alone.name, attribute: from.alone },
+        component: { id: alone.id, pickedId: alone.pickedId, name: alone.name, attribute: from.alone },
         drawings,
         page: { ...from.page, component: from.page.component },
         tried: triedOf(trials.desktop ?? trials.phone),

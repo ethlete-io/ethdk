@@ -167,7 +167,8 @@ export const drawingsLayoutOf = ({
   rounds,
   expanded,
 }: {
-  component: { id: string; name: string; attribute: string };
+  /** `pickedId` is the id it was opened with: its frames keep their ids when it gets its next name. */
+  component: { id: string; pickedId: string; name: string; attribute: string };
   drawings: NonNullable<NonNullable<StartPage['components']>[number]['drawings']>;
   page: StartPage & { component: NonNullable<StartPage['component']> };
   tried: { values: SdkTried['values']; entry?: number };
@@ -180,7 +181,7 @@ export const drawingsLayoutOf = ({
   expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
   const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }, index) => {
-    const idBase = `drawing-${component.id}-${id}`;
+    const idBase = `drawing-${component.pickedId}-${id === component.id ? component.pickedId : id}`;
     const { error: _pageError, condition: _condition, ...own } = page.component;
     const { trial: _trial, ...from } = page;
     const drawn: StartPage = {
