@@ -189,9 +189,13 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'delivered':
       return {
         ...chat,
-        running: action.ids,
-        runningPick: action.isPick ? (action.ids.at(-1) ?? null) : null,
-        runningRound: !!action.isRound,
+        ...(action.isBeside
+          ? {}
+          : {
+              running: action.ids,
+              runningPick: action.isPick ? (action.ids.at(-1) ?? null) : null,
+              runningRound: !!action.isRound,
+            }),
         waiting: withoutWaiting(chat, action.ids),
         items: withDeliveredLines(chat.items, action.ids),
       };

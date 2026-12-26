@@ -726,7 +726,7 @@ export function layoutFanOutOf({
 
   /**
    * Ends the round of the product `folder` alone, null when none runs. `ended` resolves once no drawer can write any more; `names` says which files the drawers wrote,
-   * `isNew` which shown ones the round brought. The round holds its place until `leave`.
+   * `holds` which files lie in its folder, `isNew` which shown ones the round brought. The round holds its place until `leave`.
    */
   const stopIn = (folder) => {
     const round = rounds.get(folder);
@@ -742,6 +742,7 @@ export function layoutFanOutOf({
     return {
       ended,
       names: (file) => round.workers.some((worker) => worker.writes.names(file)),
+      holds: (file) => file.startsWith(join(folder, round.dir, '/')),
       isNew: (path) => path.startsWith(`${round.dir}/`) || (!!before && !before.has(path)),
       leave: async () => {
         // An empty folder of the round would count as a start page that stands.

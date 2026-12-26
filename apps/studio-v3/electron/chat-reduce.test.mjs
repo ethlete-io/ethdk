@@ -218,6 +218,10 @@ test('only the message the agent works on can be stopped, as the last of the per
   assert.equal(stoppable(...works, pick, { type: 'delivered', ids: ['answer'] }), null);
   assert.equal(stoppable(...works, { type: 'status', text: '', round: { variants: [] } }), null, 'a round is drawn');
   assert.equal(stoppable(...works, { type: 'busy', busy: false }), null);
+  const draws = [works[0], sent(), { type: 'delivered', ids: ['m'], isRound: true }];
+  const drawn = { type: 'status', text: '', round: { variants: [] } };
+  const beside = [sent({ id: 'n' }), { type: 'delivered', ids: ['n'], isBeside: true }];
+  assert.equal(stoppable(...draws, drawn, ...beside), 'm', 'the round is still drawn');
 });
 
 test('a stop takes its lines out and gives text and pictures back before what is there', () => {

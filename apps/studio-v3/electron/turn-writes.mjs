@@ -91,6 +91,12 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
   };
 };
 
+/** Says of several turns together what each says of its own writes. */
+export const anyWritesOf = (turns) => ({
+  names: (file) => turns.some((writes) => writes.names(file)),
+  mayHaveChanged: (file) => turns.some((writes) => writes.mayHaveChanged(file)),
+});
+
 /** What takes `own`, files of a product, back to its shown copy: those in `taken` are read again, the others go, with each folder that then holds nothing. `ahead` are all files that differ. */
 export const takenBackOf = ({ own, ahead, taken }) => {
   const isOwn = new Set(own);
