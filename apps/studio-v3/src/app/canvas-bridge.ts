@@ -394,6 +394,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
       }
     }
     if (data.kind === 'content') {
+      hasView ||= !!data.content.view;
       if (hasView) setContent(data.content);
       else initialContent = data.content;
     }

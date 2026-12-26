@@ -26,7 +26,7 @@ import {
   controlHeld$,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
-import { AloneInputs, shellOriginOf } from '../app/canvas-messages';
+import { AloneInputs, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -104,6 +104,7 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
+const NEXT = 'next:';
 const MAX_FRAME_ERROR = 2000;
 
 type FrameSite =
@@ -126,15 +127,74 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
   return read ? [[frameId, { ...read, file: site.mountedFile }]] : [];
 };
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** `next` with every part that equals its counterpart in `previous` taken from there, so nothing reads it as changed. */
+const sharedWith = <T>(previous: unknown, next: T): T => {
+  if (!isObject(previous) || !isObject(next) || Array.isArray(previous) !== Array.isArray(next)) return next;
+  const keys = Object.keys(next);
+  const parts = keys.map((key) => [key, sharedWith(previous[key], next[key])] as const);
+  const isSame = keys.length === Object.keys(previous).length && parts.every(([key, part]) => part === previous[key]);
+  if (isSame) return previous as T;
+
+  return (Array.isArray(next) ? parts.map(([, part]) => part) : Object.fromEntries(parts)) as T;
+};
+
+/** A message of Studio is a copy of all its values: unshared, each one would draw every frame again. */
+const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: CanvasContent): CanvasContent => {
+  const known = [
+    { key: previous.key, frames: previous.frames },
+    { key: previous.next?.key, frames: previous.next?.frames ?? [] },
+  ];
+  const sharedFramesOf = (key: string | undefined, all: readonly CanvasFrame[]) => {
+    const before = new Map(known.find((view) => view.key === key)?.frames.map((frame) => [frame.id, frame]));
+
+    return all.map((frame) => sharedWith(before.get(frame.id), frame));
+  };
+
+  return {
+    ...sharedWith(previous, rest),
+    frames: sharedFramesOf(rest.key, frames),
+    ...(next && { next: { key: next.key, frames: sharedFramesOf(next.key, next.frames) } }),
+  };
+};
+
+const splitRecordOf = <T>(record: Record<string, T>, isNext: boolean) =>
+  Object.fromEntries(
+    Object.entries(record).flatMap(([id, value]) =>
+      id.includes(NEXT) === isNext ? [[isNext ? id.replace(NEXT, '') : id, value]] : [],
+    ),
+  );
+
+/** The measure of the shown frames and of those drawn unseen, both by their own frame ids. */
+const splitMeasureOf = (measure: CanvasMeasure) => {
+  const partOf = (isNext: boolean): CanvasMeasure => ({
+    heights: measure.heights && splitRecordOf(measure.heights, isNext),
+    sectionTops: splitRecordOf(measure.sectionTops, isNext),
+    reach: measure.reach && splitRecordOf(measure.reach, isNext),
+    pinned: splitRecordOf(measure.pinned, isNext),
+    sections: splitRecordOf(measure.sections, isNext),
+    ...(measure.errors && { errors: splitRecordOf(measure.errors, isNext) }),
+    ...(measure.drawn && { drawn: splitRecordOf(measure.drawn, isNext) }),
+  });
+
+  return { shown: partOf(false), next: partOf(true) };
+};
+
 const FRAME_BORDER_TOP = 1;
 
 @Component({
   selector: 'et-canvas-frames',
   template: `
     <div #layer class="absolute top-0 left-0 origin-top-left">
-      @for (frame of content().frames; track frame.id) {
+      @for (one of shownFrames(); track one.key) {
+        @let frame = one.frame;
+        @let isNext = one.isNext;
         <div
           #frameBox
+          [class.opacity-0]="isNext"
+          [class.pointer-events-none]="isNext"
+          [attr.aria-hidden]="isNext || null"
           [style.left.px]="frame.x"
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
@@ -145,7 +205,8 @@ const FRAME_BORDER_TOP = 1;
           [class.outline-et-tone-brand-fill]="
             frame.selectId === content().selectedId || frame.id === inputMode().operating
           "
-          [attr.data-frame-box]="frame.id"
+          [attr.data-frame-box]="isNext ? null : frame.id"
+          [attr.data-frame-key]="one.key"
           [style.--studio-device]="frame.device ?? 'desktop'"
           [style.--studio-vh.px]="frame.screen ? frame.h / 100 : designVhOf(frame.device)"
           [style.--studio-vw.px]="frame.screen ? frame.w / 100 : designVwOf(frame.device)"
@@ -181,6 +242,7 @@ const FRAME_BORDER_TOP = 1;
             @if (!frame.drawing && frame.page?.component; as component) {
               <et-design-component-site
                 #site
+                [frameKey]="one.key"
                 [file]="component.file"
                 [linkedPageId]="component.pageId ?? null"
                 [templateError]="component.error ?? null"
@@ -312,6 +374,17 @@ export class CanvasFramesComponent {
   private sites = viewChildren<FrameSite>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
+  protected shownFrames = computed(() => {
+    const { key = '', frames, next } = this.content();
+    const partOf = (part: { key: string; frames: readonly CanvasFrame[] }, isNext: boolean) =>
+      part.frames.map((frame) => ({
+        key: `${part.key}|${frame.id}`,
+        frame: isNext ? { ...frame, id: `${NEXT}${frame.id}`, selectId: `${NEXT}${frame.selectId}` } : frame,
+        isNext,
+      }));
+
+    return [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : [])];
+  });
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
   private visits = createScreenVisits();
   protected frameTops = signal<Readonly<Record<string, number>>>(
@@ -327,6 +400,8 @@ export class CanvasFramesComponent {
   });
   private rootCursor: string | null = null;
   private scale = 1;
+  /** Above zero while a new view waits for its paint. */
+  private paintRun = 0;
   private offsetY = 0;
   private edgeCuts = new WeakMap<HTMLElement, string | null>();
   private measured: ((measure: CanvasMeasure) => void) | null = null;
@@ -358,6 +433,21 @@ export class CanvasFramesComponent {
   });
   private pageSites = computed(() =>
     this.shownSites().flatMap(({ site, element }) => (isPageSite(site) ? [{ site, element }] : [])),
+  );
+
+  private finishedFrames = computed(
+    () => {
+      const sites = new Map(
+        this.shownSites().map(({ site, element }) => [element.dataset['frameId'] ?? '', site] as const),
+      );
+
+      return (this.content().next?.frames ?? []).flatMap((frame) => {
+        const site = sites.get(`${NEXT}${frame.id}`);
+
+        return site && (!isPageSite(site) || site.isFinished()) ? [finishedKeyOf(frame)] : [];
+      });
+    },
+    { equal: (a, b) => a.join() === b.join() },
   );
 
   public readonly bridge: CanvasBridge = {
@@ -425,7 +515,11 @@ export class CanvasFramesComponent {
           bottom,
         })),
       ),
-    unsettled: () => this.designFrames.unsettled(),
+    unsettled: () => {
+      const keys = new Set(this.designFrames.unsettled());
+
+      return this.shownFrames().flatMap(({ key, frame }) => (keys.has(key) ? [frame.id.replace(NEXT, '')] : []));
+    },
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
     onDesignChange: (callback) => this.designFrames.watchChanges(callback),
   };
@@ -589,26 +683,29 @@ export class CanvasFramesComponent {
     // An error text can change without any box changing its size, which is all the observer below reports.
     effect(() => {
       this.frameErrors();
-      untracked(() => this.measured?.(this.measureOf()));
+      untracked(() => this.sendMeasure());
     });
 
     effect(() => {
       if (!this.drawnUses().length) return;
-      untracked(() => this.measured?.(this.measureOf()));
+      untracked(() => this.sendMeasure());
+    });
+
+    effect(() => {
+      this.finishedFrames();
+      untracked(() => this.sendMeasure({ includeHeights: true }));
     });
 
     // The width of a component shown alone changes no box the observer below watches.
     effect(() => {
       if (!this.aloneWidths().length) return;
-      untracked(() => this.measured?.(this.measureOf({ includeHeights: true })));
+      untracked(() => this.sendMeasure({ includeHeights: true }));
     });
 
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
-      onCleanup(
-        observeBorderBoxes([...elements, ...sections], () => this.measured?.(this.measureOf({ includeHeights: true }))),
-      );
+      onCleanup(observeBorderBoxes([...elements, ...sections], () => this.sendMeasure({ includeHeights: true })));
     });
   }
 
@@ -672,24 +769,33 @@ export class CanvasFramesComponent {
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
     const previousTops = this.frameTops();
-    this.frameTops.set(frameTops);
-    this.scale = scale || 1;
-    this.inspects$.next();
-    this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
+    this.placeLayer({ tx, ty, scale, frameTops, scrolls });
     if (this.frameTops() !== previousTops) this.appRef.tick();
-    this.scrollOffsets = scrolls;
-    this.offsetY = ty;
     this.endFramesOnWholePixels();
     const scrolled = this.applyScrolls();
-    if (rescaled || scrolled) this.measured?.(this.measureOf({ includeReach: scrolled }));
+    if (rescaled || scrolled) this.sendMeasure({ includeReach: scrolled });
+  }
+
+  private placeLayer({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
+    this.frameTops.set(frameTops);
+    this.scale = scale || 1;
+    this.offsetY = ty;
+    this.scrollOffsets = scrolls;
+    this.inspects$.next();
+    this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
   }
 
   private setContent(content: CanvasContent) {
-    this.content.set(content);
+    const { key } = this.content();
+    const isOther = key !== content.key;
+    if (isOther && key !== undefined) this.answerAfterPaint();
+    this.content.update((previous) => sharedContentOf(previous, content));
+    if (content.view) this.placeLayer(content.view);
     this.appRef.tick();
+    if (isOther) this.outlineChanges$.next();
     this.endFramesOnWholePixels();
     this.applyScrolls();
-    this.measured?.(this.measureOf({ includeHeights: true }));
+    this.sendMeasure({ includeHeights: true });
   }
 
   private endFramesOnWholePixels() {
@@ -835,7 +941,8 @@ export class CanvasFramesComponent {
     for (const { site } of this.pageSites()) {
       const values = site.shownInputs();
       const alone = site.alone();
-      if (variants.has(site.frameId()) || !values || typeof alone !== 'string') continue;
+      if (site.frameId().startsWith(NEXT) || variants.has(site.frameId()) || !values || typeof alone !== 'string')
+        continue;
       const inputs: AloneInputs = { alone, device: site.device(), values };
       const place = `${inputs.device}:${alone}`;
       const key = JSON.stringify(values);
@@ -889,7 +996,40 @@ export class CanvasFramesComponent {
     this.outlined?.(outline);
   }
 
-  private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
+  /** Studio changes to the view a measure names, so a measure sent before the paint would put Studio ahead of the frames. */
+  private answerAfterPaint() {
+    const run = ++this.paintRun;
+    requestAnimationFrame(() => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        if (run !== this.paintRun) return;
+        this.paintRun = 0;
+        this.sendMeasure({ includeHeights: true });
+      };
+      port2.postMessage(null);
+    });
+  }
+
+  private sendMeasure(options?: { includeHeights?: boolean; includeReach?: boolean }) {
+    if (!this.paintRun) this.measured?.(this.measureOf(options));
+  }
+
+  private measureOf(options: { includeHeights?: boolean; includeReach?: boolean } = {}): CanvasMeasure {
+    const content = this.content();
+    const includeHeights = options.includeHeights || !!content.next;
+    const { shown, next } = splitMeasureOf(this.wholeMeasureOf({ ...options, includeHeights }));
+
+    return {
+      ...shown,
+      key: content.key ?? '',
+      ...(content.next && {
+        next: { key: content.next.key, measure: { ...next, finished: this.finishedFrames() } },
+      }),
+    };
+  }
+
+  private wholeMeasureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
     const errors = this.frameErrors();
     const drawn = this.drawnUses();
 

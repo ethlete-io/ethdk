@@ -48,10 +48,11 @@ import {
 } from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { FrameOutline } from './page-outline';
-import { AloneInputs } from './canvas-messages';
+import { AloneInputs, finishedKeyOf } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
+  CanvasView,
   CanvasPoint,
   CanvasPointInfo,
   canvasPointOf,
@@ -215,6 +216,28 @@ type PressedOn = { frameId: string | null; at: { x: number; y: number } | null }
 
 type SectionPlan = Extract<RevealPlan, { kind: 'section' }>;
 type PlacePlan = Extract<RevealPlan, { kind: 'place' }>;
+/** The inputs that name and place what stands on the canvas. */
+type LiveView = {
+  layoutAt: ReturnType<CanvasComponent['layoutAt']>;
+  step: ReturnType<CanvasComponent['step']>;
+  fitKey: ReturnType<CanvasComponent['fitKey']>;
+  focusRow: ReturnType<CanvasComponent['focusRow']>;
+  newRound: ReturnType<CanvasComponent['newRound']>;
+  reveal: ReturnType<CanvasComponent['reveal']>;
+  viewTarget: ReturnType<CanvasComponent['viewTarget']>;
+  savedView: ReturnType<CanvasComponent['savedView']>;
+  selection: ReturnType<CanvasComponent['selection']>;
+  pins: ReturnType<CanvasComponent['pins']>;
+  markedComponent: ReturnType<CanvasComponent['markedComponent']>;
+  markedElement: ReturnType<CanvasComponent['markedElement']>;
+  soughtPlaces: ReturnType<CanvasComponent['soughtPlaces']>;
+  sectionTools: ReturnType<CanvasComponent['sectionTools']>;
+  changeMode: ReturnType<CanvasComponent['changeMode']>;
+  adoptRefusal: ReturnType<CanvasComponent['adoptRefusal']>;
+  designImageUrls: ReturnType<CanvasComponent['designImageUrls']>;
+  dataSets: ReturnType<CanvasComponent['dataSets']>;
+  sdkBase: ReturnType<CanvasComponent['sdkBase']>;
+};
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
@@ -529,10 +552,10 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           >
             <i etIcon="studio-comment"></i>
           </button>
-          @if (selection()?.variant; as variant) {
+          @if (held.selection()?.variant; as variant) {
             <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
             <button
-              [disabled]="(busy() && step() !== 'startseite') || selectionInWork()"
+              [disabled]="isPreparing() || (busy() && held.step() !== 'startseite') || selectionInWork()"
               (click)="adopt.emit()"
               et-button
               type="button"
@@ -541,7 +564,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
               {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
             </button>
           }
-          @if (adoptRefusal(); as refusal) {
+          @if (held.adoptRefusal(); as refusal) {
             <span class="max-w-80 px-2 text-xs text-et-surface-text-muted" role="alert">{{ refusal }}</span>
           }
         </div>
@@ -588,8 +611,9 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           </div>
         </div>
       </div>
-      @if (!selection()?.variant && sectionTools(); as tools) {
+      @if (!held.selection()?.variant && held.sectionTools(); as tools) {
         <div
+          [inert]="isPreparing()"
           (pointerdown)="$event.stopPropagation()"
           class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
           etAutoSurface
@@ -678,6 +702,8 @@ export class CanvasComponent {
   public changing = input<readonly WorkPlace[]>([]);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
+  /** Names what stands on the canvas. A new one is drawn unseen first and takes the place of the shown one once all its frames are finished. */
+  public viewKey = input('');
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
   public frameDevice = output<FrameDevice>();
@@ -700,18 +726,74 @@ export class CanvasComponent {
   public inputsShown = output<AloneInputs>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
-
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
   private canvasLabels = viewChildren<ElementRef<HTMLElement>>('canvasLabel');
   private bottomTools = viewChild.required<ElementRef<HTMLElement>>('bottomTools');
+  private shownKey = signal<string | null>(null);
+  public isPreparing = computed(() => this.shownKey() !== null && this.shownKey() !== this.viewKey());
+  private nextMeasure = signal<{ key: string; measure: CanvasMeasure } | null>(null);
+  private nextFrames = computed(() => (this.isPreparing() ? this.contentFramesOf(this.layoutAt()(1).frames) : null));
+  private sentKey: string | null = null;
+  private isSwapped = false;
+  private live = computed(() => ({
+    layoutAt: this.layoutAt(),
+    step: this.step(),
+    fitKey: this.fitKey(),
+    focusRow: this.focusRow(),
+    newRound: this.newRound(),
+    reveal: this.reveal(),
+    viewTarget: this.viewTarget(),
+    savedView: this.savedView(),
+    selection: this.selection(),
+    pins: this.pins(),
+    markedComponent: this.markedComponent(),
+    markedElement: this.markedElement(),
+    soughtPlaces: this.soughtPlaces(),
+    sectionTools: this.sectionTools(),
+    changeMode: this.changeMode(),
+    adoptRefusal: this.adoptRefusal(),
+    designImageUrls: this.designImageUrls(),
+    dataSets: this.dataSets(),
+    sdkBase: this.sdkBase(),
+  }));
+
+  private shown = linkedSignal<{ live: LiveView; isHeld: boolean }, LiveView>({
+    source: () => ({ live: this.live(), isHeld: this.isPreparing() }),
+    computation: ({ live, isHeld }, previous) => (isHeld && previous ? previous.value : live),
+  });
+  /** The view the canvas was told to show; Studio follows once the canvas answers that it does. */
+  private swapping = signal<{ key: string; live: LiveView; view: CanvasView } | null>(null);
+  private sentContent: readonly unknown[] = [];
+  /** The inputs as the shown view has them. */
+  protected held = {
+    layoutAt: computed(() => this.shown().layoutAt),
+    step: computed(() => this.shown().step),
+    fitKey: computed(() => this.shown().fitKey),
+    focusRow: computed(() => this.shown().focusRow),
+    newRound: computed(() => this.shown().newRound),
+    reveal: computed(() => this.shown().reveal),
+    viewTarget: computed(() => this.shown().viewTarget),
+    savedView: computed(() => this.shown().savedView),
+    selection: computed(() => this.shown().selection),
+    pins: computed(() => this.shown().pins),
+    markedComponent: computed(() => this.shown().markedComponent),
+    markedElement: computed(() => this.shown().markedElement),
+    soughtPlaces: computed(() => this.shown().soughtPlaces),
+    sectionTools: computed(() => this.shown().sectionTools),
+    changeMode: computed(() => this.shown().changeMode),
+    adoptRefusal: computed(() => this.shown().adoptRefusal),
+    designImageUrls: computed(() => this.shown().designImageUrls),
+    dataSets: computed(() => this.shown().dataSets),
+    sdkBase: computed(() => this.shown().sdkBase),
+  };
   private readonly canvasSource = injectStudioBridge().canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
   protected canvasLoad = signal(0);
   private hungFrames = signal<ReadonlySet<string>>(new Set());
   private scrollStore = signal<ScrollStore>({});
-  private scrollScope = computed(() => canvasScopeOf(this.viewTarget(), this.step()));
+  private scrollScope = computed(() => canvasScopeOf(this.held.viewTarget(), this.held.step()));
   private lastMeasure = signal(unmeasuredPage(''), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private lastErrors = signal<{ scope: string; errors: NonNullable<CanvasMeasure['errors']> }>({
     scope: '',
@@ -723,7 +805,7 @@ export class CanvasComponent {
 
     return measure.scope === scope ? measure : unmeasuredPage(scope);
   });
-  private awaitsWidth = computed(() => layoutAwaitsWidth(this.layoutAt()(1), this.measure().heights));
+  private awaitsWidth = computed(() => layoutAwaitsWidth(this.held.layoutAt()(1), this.measure().heights));
   private sectionTops = computed(() => this.measure().sectionTops);
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
@@ -734,13 +816,15 @@ export class CanvasComponent {
   private draft = signal<CommentBoxState | null>(null);
   /** Whether the open page is used at real size in place of the canvas, whose zoom, place and mark stay. */
   public prototype = signal(false);
-  private prototypeSource = computed(() => prototypeSourceOf(this.layoutAt()(1), this.selection()?.id ?? null));
+  private prototypeSource = computed(() =>
+    prototypeSourceOf(this.held.layoutAt()(1), this.held.selection()?.id ?? null),
+  );
   private openedSource = computed(() => (this.prototype() ? this.prototypeSource() : null));
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
   protected dragging = signal(false);
-  private operatingReset = computed(() => ({ tool: this.tool(), key: this.fitKey() }));
+  private operatingReset = computed(() => ({ tool: this.tool(), key: this.held.fitKey() }));
   private operating = linkedSignal<{ tool: string; key: string }, string | null>({
     source: this.operatingReset,
     computation: () => null,
@@ -771,8 +855,7 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   private clickDropped$ = new Subject<void>();
-  public layout = computed(() => this.layoutAt()(this.scale()));
-
+  public layout = computed(() => this.held.layoutAt()(this.scale()));
   protected readonly SCREEN_SHORTCUTS = SCREEN_SHORTCUTS;
   protected readonly SCREEN_SIDES = [
     { key: 'w', name: 'Breite' },
@@ -801,6 +884,9 @@ export class CanvasComponent {
       return source ? prototypeFrameOf(source, { id, ...this.screen() }) : (previous?.value ?? null);
     },
   });
+  private linkedPageIds = computed(() => this.pages().flatMap(({ id, page }) => (page?.component ? [id] : [])), {
+    equal: (a, b) => a.join() === b.join(),
+  });
   private prototypeFrame = computed<CanvasFrame | null>(() => {
     const frame = this.openedFrame();
     const visit = this.visit();
@@ -828,6 +914,19 @@ export class CanvasComponent {
       top: room.top + (room.h - screen.h * scale) / 2,
     };
   });
+  private canvasView = computed(() => {
+    const { frames } = this.layout();
+    const place = this.prototypeFrame() && this.screenPlace();
+
+    return {
+      tx: place ? place.left : this.tx(),
+      ty: place ? place.top : this.ty(),
+      scale: place ? place.scale : this.scale(),
+      frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
+      scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
+    };
+  });
+
   protected screenPercent = computed(() => Math.round((this.screenPlace()?.scale ?? 1) * 100));
 
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
@@ -838,7 +937,7 @@ export class CanvasComponent {
     return id && this.layout().frames.some((frame) => frame.id === id) ? id : null;
   });
   protected selectionInWork = computed(() => {
-    const id = this.selection()?.id;
+    const id = this.held.selection()?.id;
 
     return !!id && this.layout().frames.some((frame) => frame.selectId === id && frame.inWork);
   });
@@ -878,7 +977,7 @@ export class CanvasComponent {
   });
   private pinsOnScreen = computed(() =>
     pinsOnCanvasOf(this.pinLayout(), {
-      pins: this.pins(),
+      pins: this.held.pins(),
       sectionTops: this.sectionTops(),
       scrolls: this.scrolls(),
       pinHeight: PIN_H / this.scale(),
@@ -1003,9 +1102,24 @@ export class CanvasComponent {
       .subscribe();
 
     effect(() => {
-      const key = this.fitKey();
+      const key = this.viewKey();
+      const bridge = this.bridge();
+      const isPreparing = this.isPreparing();
+      if (isPreparing && (this.swapping() || !this.isNextFinished(key))) return;
       untracked(() => {
-        this.prototype.set(false);
+        if (isPreparing && bridge) this.swapping.set({ key, live: this.live(), view: this.nextViewOf(this.live()) });
+        else this.shownKey.set(key);
+      });
+    });
+
+    effect(() => {
+      this.fitKey();
+      untracked(() => this.prototype.set(false));
+    });
+
+    effect(() => {
+      const key = this.held.fitKey();
+      untracked(() => {
         this.expanded.set(new Set());
         this.cancelComment();
         this.flushView();
@@ -1013,9 +1127,16 @@ export class CanvasComponent {
         this.wantedReveal.update((wanted) => (wanted && 'row' in wanted ? null : wanted));
         this.viewMoved = false;
         this.isFitAwaited = false;
-        const target = this.viewTarget();
+        const target = this.held.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
         const run = ++this.fitRun;
+        if (this.isSwapped) {
+          this.isSwapped = false;
+          if (!this.restoreView()) this.fit('width');
+          this.fittedKey.set(key);
+
+          return;
+        }
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             if (run !== this.fitRun) return;
@@ -1027,7 +1148,7 @@ export class CanvasComponent {
     });
 
     effect(() => {
-      const layoutAt = this.layoutAt();
+      const layoutAt = this.held.layoutAt();
       const awaitsWidth = this.awaitsWidth();
       const geometry = `${layoutGeometryKey(layoutAt(1))}|${awaitsWidth}`;
       untracked(() => {
@@ -1046,7 +1167,7 @@ export class CanvasComponent {
         const { heights } = this.measure();
         const moved = this.viewMoved && !(this.isFitAwaited && isWiderThanView(layout, { ...view, heights }));
         const wanted = this.wantedReveal();
-        const row = this.isFitAwaited && wanted && 'row' in wanted ? wanted.row : this.focusRow();
+        const row = this.isFitAwaited && wanted && 'row' in wanted ? wanted.row : this.held.focusRow();
         this.isFitAwaited = awaitsWidth && (this.isFitAwaited || !this.viewMoved);
         if (layoutChangeNeedsFit(layout, { moved, heights, ...view })) this.fit('width', row);
       });
@@ -1065,7 +1186,7 @@ export class CanvasComponent {
     });
 
     effect(() => {
-      const next = this.newRound();
+      const next = this.held.newRound();
       if (!next) return;
       untracked(() => {
         const row = newRoundPanOf({
@@ -1091,7 +1212,7 @@ export class CanvasComponent {
     effect(() => {
       const zoom = { scale: this.scale(), tx: this.tx(), ty: this.ty() };
       untracked(() => {
-        const target = this.viewTarget();
+        const target = this.held.viewTarget();
         if (!this.viewMoved || !target) return;
 
         if (this.pendingView && zoomKeyOf(this.pendingView.target) !== zoomKeyOf(target)) {
@@ -1118,7 +1239,7 @@ export class CanvasComponent {
           width: element.clientWidth,
           height: element.clientHeight,
         };
-        if (resizeNeedsFit(this.layoutAt()(view.scale), { moved: this.viewMoved, ...view })) this.fit('width');
+        if (resizeNeedsFit(this.held.layoutAt()(view.scale), { moved: this.viewMoved, ...view })) this.fit('width');
       });
     });
 
@@ -1135,6 +1256,13 @@ export class CanvasComponent {
           outline: (outline) => this.outlineChange.emit(outline),
           inputs: (inputs) => this.inputsShown.emit(inputs),
           measure: (measure, scope) => {
+            if (measure.key === this.swapping()?.key) this.finishSwap(measure);
+            if (measure.key !== this.shownKey()) return;
+            if (this.isPreparing()) {
+              if (measure.next) this.nextMeasured(measure.next);
+
+              return;
+            }
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
             this.lastErrors.set({ scope, errors: measure.errors ?? {} });
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
@@ -1162,38 +1290,39 @@ export class CanvasComponent {
     effect(() => {
       const bridge = this.bridge();
       if (!bridge) return;
-      const frames = this.layout().frames;
-      const place = this.prototypeFrame() && this.screenPlace();
-      bridge.setView({
-        tx: place ? place.left : this.tx(),
-        ty: place ? place.top : this.ty(),
-        scale: place ? place.scale : this.scale(),
-        frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
-        scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
-      });
+      const view = this.canvasView();
+      if (this.sentKey === this.shownKey()) bridge.setView(view);
     });
 
     effect(() => {
       const bridge = this.bridge();
       if (!bridge) return;
-      const layout = this.layoutAt()(1);
-      const hung = this.hungFrames();
-      const prototype = this.prototypeFrame();
+      const swap = this.swapping();
+      const live = swap?.live ?? this.shown();
+      const key = swap?.key ?? this.shownKey() ?? '';
+      const next = this.viewKey() === key ? null : this.nextFrames();
+      this.sentKey = key;
+      const prototype = swap ? null : this.prototypeFrame();
+      const pageIds = prototype && this.linkedPageIds();
+      const parts = [bridge, key, live, this.hungFrames(), next, prototype, pageIds];
+      if (parts.every((part, index) => part === this.sentContent[index])) return;
+      this.sentContent = parts;
       bridge.setContent(
         {
-          frames: [...layout.frames, ...(prototype ? [prototype] : [])].map((frame) =>
-            hung.has(frame.id) ? hungFrameOf(frame) : frame,
-          ),
-          selectedId: this.selection()?.id ?? null,
-          markedComponent: this.markedComponent(),
-          markedElement: this.markedElement(),
-          soughtPlaces: this.soughtPlaces(),
-          designImageUrls: this.designImageUrls(),
-          dataSets: this.dataSets(),
-          sdkBase: this.sdkBase(),
-          ...(prototype && { pageIds: this.pages().flatMap(({ id, page }) => (page?.component ? [id] : [])) }),
+          key,
+          view: swap?.view ?? untracked(this.canvasView),
+          ...(next && { next: { key: this.viewKey(), frames: next } }),
+          frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
+          selectedId: live.selection?.id ?? null,
+          markedComponent: live.markedComponent,
+          markedElement: live.markedElement,
+          soughtPlaces: live.soughtPlaces,
+          designImageUrls: live.designImageUrls,
+          dataSets: live.dataSets,
+          sdkBase: live.sdkBase,
+          ...(pageIds && { pageIds }),
         },
-        this.scrollScope(),
+        canvasScopeOf(live.viewTarget, live.step),
       );
     });
 
@@ -1217,30 +1346,13 @@ export class CanvasComponent {
     return [...new Map(found.map((error) => [`${error.file}\n${error.text}`, error])).values()];
   }
 
-  public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.focusRow()) {
+  public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.held.focusRow()) {
     if (mode === 'all') this.viewMovedByHand();
-    const element = this.viewport().nativeElement;
-    const layoutAt = this.layoutAt();
-    const width = layoutAt(1).bounds.width;
-    if (!layoutAt(1).frames.length || !element.clientWidth) {
-      this.scale.set(1);
-      this.tx.set(element.clientWidth / 2);
-      this.ty.set(element.clientHeight / 2);
-
-      return;
-    }
-
-    const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
-    const room = bottom - FIT_PADDING;
-    const widthScale = this.widthScale();
-    const scale = mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale });
-    const layout = layoutAt(scale);
-    const height = layout.bounds.height * scale;
-    const focus = mode === 'width' ? layout.rows.find((row) => row.id === focusId) : undefined;
+    const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });
     this.scale.set(scale);
-    this.tx.set((element.clientWidth - width * scale) / 2);
-    if (focus) this.placeRow(focus.id, FIT_PADDING - focus.y * scale);
-    else this.ty.set(Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)));
+    this.tx.set(tx);
+    if (row) this.placeRow(row, ty);
+    else this.ty.set(ty);
   }
 
   /** Pans to the frames of `device` when their top is out of view; the zoom stays. */
@@ -1264,7 +1376,7 @@ export class CanvasComponent {
     const canvasY = (y - this.ty()) / this.scale();
     const anchor = zoomAnchorOf(this.layout(), canvasY);
     this.tx.set(x - (x - this.tx()) * ratio);
-    this.ty.set(y - anchorYOf(this.layoutAt()(next), { anchor, fallback: canvasY }) * next);
+    this.ty.set(y - anchorYOf(this.held.layoutAt()(next), { anchor, fallback: canvasY }) * next);
     this.scale.set(next);
   }
 
@@ -1275,6 +1387,7 @@ export class CanvasComponent {
 
   public togglePrototype() {
     if (!this.prototype()) {
+      if (this.isPreparing()) return;
       this.operating.set(null);
       this.cancelComment();
       this.heldWidth = this.viewportSize().client?.width ?? null;
@@ -1371,7 +1484,7 @@ export class CanvasComponent {
   }
 
   protected isFrameSelected(frame: CanvasFrame) {
-    return this.selection()?.id === frame.selectId;
+    return this.held.selection()?.id === frame.selectId;
   }
 
   protected resetScroll() {
@@ -1446,19 +1559,19 @@ export class CanvasComponent {
   }
 
   protected chooseFrame(frame: CanvasFrame, event?: ClientPoint) {
-    if (this.tool() === 'comment' || frame.inWork) return;
+    if (this.tool() === 'comment' || frame.inWork || this.isPreparing()) return;
     if (frame.device) this.frameDevice.emit(frame.device);
 
-    const changeMode = this.changeMode();
+    const changeMode = this.held.changeMode();
     const bridge = this.bridge();
     if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
       this.pickFrame(frame, { section: null, components: [], changeMode });
 
       return;
     }
-    const fitKey = this.fitKey();
+    const fitKey = this.held.fitKey();
     const made = { frame, bridge, fitKey, tool: 'move' as const };
-    const isShown = () => this.changeMode() === changeMode && this.isShownAsMade(made);
+    const isShown = () => this.held.changeMode() === changeMode && this.isShownAsMade(made);
     const retryStale = () => isShown() && !!this.hitNow(event, made);
     bridge
       .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), retryStale })
@@ -1597,8 +1710,88 @@ export class CanvasComponent {
     return (this.canvasFrame() ?? this.viewport()).nativeElement.getBoundingClientRect();
   }
 
+  private fitOf(layoutAt: LiveView['layoutAt'], { mode, focusId }: { mode: 'all' | 'width'; focusId: string | null }) {
+    const element = this.viewport().nativeElement;
+    const width = layoutAt(1).bounds.width;
+    if (!layoutAt(1).frames.length || !element.clientWidth) {
+      return { scale: 1, tx: element.clientWidth / 2, ty: element.clientHeight / 2, row: null };
+    }
+
+    const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
+    const room = bottom - FIT_PADDING;
+    const widthScale = this.widthScale(width);
+    const scale = mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale });
+    const layout = layoutAt(scale);
+    const height = layout.bounds.height * scale;
+    const focus = mode === 'width' ? layout.rows.find((row) => row.id === focusId) : undefined;
+
+    return {
+      scale,
+      tx: (element.clientWidth - width * scale) / 2,
+      ty: focus
+        ? FIT_PADDING - focus.y * scale
+        : Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)),
+      row: focus?.id ?? null,
+    };
+  }
+
+  private contentFramesOf(frames: readonly CanvasFrame[]) {
+    const hung = this.hungFrames();
+
+    return frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame));
+  }
+
+  private isNextFinished(key: string) {
+    const next = this.nextMeasure();
+    const frames = this.nextFrames() ?? [];
+    if (!frames.length) return true;
+    const finished = new Set(next?.key === key ? next.measure.finished : []);
+
+    return frames.every((frame) => frame.drawing || finished.has(finishedKeyOf(frame)));
+  }
+
+  private nextViewOf(live: LiveView): CanvasView {
+    const { layoutAt, focusRow, viewTarget, step } = live;
+    const { scale, tx, ty } = this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow });
+    const { frames } = layoutAt(scale);
+    const scrolls = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
+
+    return {
+      tx,
+      ty,
+      scale,
+      frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
+      scrolls: Object.fromEntries(
+        frames.map((frame) => [frame.id, Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame))]),
+      ),
+    };
+  }
+
+  private finishSwap(measure: CanvasMeasure) {
+    const swap = this.swapping();
+    if (!swap) return;
+    this.isSwapped = true;
+    this.shown.set(swap.live);
+    this.shownKey.set(swap.key);
+    this.swapping.set(null);
+    this.nextMeasure.set(null);
+    const scope = this.scrollScope();
+    this.lastMeasure.set(pageMeasureWith(unmeasuredPage(scope), { scope, measure }));
+    this.lastErrors.set({ scope, errors: measure.errors ?? {} });
+  }
+
+  private nextMeasured({ key, measure }: { key: string; measure: CanvasMeasure }) {
+    if (key !== this.viewKey()) return;
+    const scope = canvasScopeOf(this.viewTarget(), this.step());
+    this.nextMeasure.set({ key, measure });
+    const rendered = renderedSectionsByFileOf(this.nextFrames() ?? [], measure.sections);
+    if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
+    if (measure.drawn) this.drawnUses.emit(measure.drawn);
+    if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
+  }
+
   private reloadHungCanvas(unsettled: string[]) {
-    const frames = this.layout().frames;
+    const frames = [...this.layout().frames, ...(this.nextFrames() ?? [])];
     const suspects = unsettled.length
       ? unsettled
       : frames.filter((frame) => frame.page?.component && !frame.drawing).map((frame) => frame.id);
@@ -1713,6 +1906,7 @@ export class CanvasComponent {
   }
 
   private canvasHitOf(event: ClientPoint) {
+    if (this.isPreparing()) return null;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
 
     return frameAt(this.layout(), {
@@ -1722,7 +1916,12 @@ export class CanvasComponent {
   }
 
   private isShownAsMade(made: ClickMade) {
-    return this.bridge() === made.bridge && this.fitKey() === made.fitKey && this.tool() === made.tool;
+    return (
+      !this.isPreparing() &&
+      this.bridge() === made.bridge &&
+      this.held.fitKey() === made.fitKey &&
+      this.tool() === made.tool
+    );
   }
 
   private hitNow(event: ClientPoint, made: ClickMade) {
@@ -1766,7 +1965,7 @@ export class CanvasComponent {
       return editDraftAtOf(this.layout(), {
         editId: draft.editId,
         at: draft.at,
-        pins: this.pins(),
+        pins: this.held.pins(),
         sectionTops: this.sectionTops(),
         scrolls: this.scrolls(),
         pinHeight: PIN_H / this.scale(),
@@ -1804,8 +2003,8 @@ export class CanvasComponent {
     const shownAt = this.shownLayoutAt;
     this.shownLayoutAt = layoutAt;
     const scale = this.scale();
-    const wasDrawn = this.drawnKey === this.fitKey();
-    if (drawsRoundOn(layoutAt(scale), this.measure().heights)) this.drawnKey = this.fitKey();
+    const wasDrawn = this.drawnKey === this.held.fitKey();
+    if (drawsRoundOn(layoutAt(scale), this.measure().heights)) this.drawnKey = this.held.fitKey();
     const id = this.heldId();
     if (!shownAt) return;
     if (!id) {
@@ -1853,7 +2052,7 @@ export class CanvasComponent {
 
   private panToRow(rowId: string) {
     this.pointerOnShell = false;
-    const ty = rowPanOf(this.layoutAt()(this.scale()), { rowId, scale: this.scale(), padding: FIT_PADDING });
+    const ty = rowPanOf(this.held.layoutAt()(this.scale()), { rowId, scale: this.scale(), padding: FIT_PADDING });
     if (ty === null) return;
 
     this.viewMoved = true;
@@ -1874,7 +2073,7 @@ export class CanvasComponent {
     // Read before the return below: a settled request still has to see the layout its measured place arrives with.
     const layout = this.layout();
     const isSettled = request === this.settledReveal && request !== this.placeAwaited;
-    if (!request || isSettled || !bridge || this.fittedKey() !== this.fitKey()) return;
+    if (!request || isSettled || !bridge || this.fittedKey() !== this.held.fitKey()) return;
 
     const plan = revealPlanOf(layout, {
       request,
@@ -1924,10 +2123,10 @@ export class CanvasComponent {
     return scale < LABEL_MIN_ZOOM && this.widthScale() > scale;
   }
 
-  private widthScale() {
+  private widthScale(width = this.held.layoutAt()(1).bounds.width) {
     const room = this.viewport().nativeElement.clientWidth - FIT_PADDING * 2;
 
-    return Math.max(MIN_FIT_SCALE, Math.min(room / this.layoutAt()(1).bounds.width, 1));
+    return Math.max(MIN_FIT_SCALE, Math.min(room / width, 1));
   }
 
   private viewOnScreen() {
@@ -2004,7 +2203,7 @@ export class CanvasComponent {
     if (hit.frame.device) this.frameDevice.emit(hit.frame.device);
 
     const bridge = this.bridge();
-    const fitKey = this.fitKey();
+    const fitKey = this.held.fitKey();
     const point = this.canvasPointOf(event);
     const currentHit = () => this.hitNow(event, { frame: hit.frame, bridge, fitKey, tool: 'comment' });
     (bridge?.pointInfoAt$(hit.frame.id, { ...point, retryStale: () => !!currentHit() }) ?? of(NO_POINT_INFO))
@@ -2035,7 +2234,7 @@ export class CanvasComponent {
       editId: null,
       place: { ...hit, y: hit.y + this.scrollOf(hit.frame), section, ...place },
       at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
-      number: this.pins().length + 1,
+      number: this.held.pins().length + 1,
       label: pinLabelOf({
         frame: hit.frame.label,
         section,
@@ -2045,17 +2244,9 @@ export class CanvasComponent {
   }
 
   private restoreView() {
-    const target = this.viewTarget();
-    const saved = this.savedView();
-    if (!target || !saved || !this.layoutAt()(1).frames.length) return false;
-
-    const element = this.viewport().nativeElement;
-    const shown = viewShowsFrame(this.layoutAt()(saved.scale), {
-      ...saved,
-      width: element.clientWidth,
-      height: element.clientHeight,
-    });
-    if (!shown) return false;
+    const target = this.held.viewTarget();
+    const saved = this.savedViewOf(this.shown());
+    if (!target || !saved) return false;
 
     const key = zoomKeyOf(target);
     if (this.restoredKey === key) return false;
@@ -2068,6 +2259,13 @@ export class CanvasComponent {
     this.ty.set(saved.ty);
 
     return true;
+  }
+
+  private savedViewOf({ savedView, viewTarget, layoutAt }: LiveView) {
+    if (!viewTarget || !savedView || !layoutAt(1).frames.length) return null;
+    const { clientWidth: width, clientHeight: height } = this.viewport().nativeElement;
+
+    return viewShowsFrame(layoutAt(savedView.scale), { ...savedView, width, height }) ? savedView : null;
   }
 
   private flushView() {

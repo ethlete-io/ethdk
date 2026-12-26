@@ -21,6 +21,12 @@ export type CanvasRect = { left: number; right: number; top: number; bottom: num
 export type SectionRect = CanvasRect & { frameId: string };
 
 export type CanvasMeasure = {
+  /** The key of the content the canvas shows. */
+  key?: string;
+  /** The frames that are drawn, absent or failed, by `finishedKeyOf`. */
+  finished?: string[];
+  /** The measure of the content prepared unseen. */
+  next?: { key: string; measure: CanvasMeasure };
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
   /** Per frame that scrolls, where its sections stand; null when only the zoom changed. */
@@ -91,7 +97,16 @@ export type CanvasView = {
   scrolls?: Readonly<Record<string, number>>;
 };
 
+/** A frame with the use it looks for: the answer for an older use does not finish it. */
+export const finishedKeyOf = ({ id, page }: Pick<CanvasFrame, 'id' | 'page'>) => `${id}|${page?.aloneUse?.key ?? ''}`;
+
 export type CanvasContent = {
+  /** Names the view: frames stay mounted when the content prepared as `next` becomes the shown one. */
+  key?: string;
+  /** The place of the view, applied together with the frames. */
+  view?: CanvasView;
+  /** The frames of the next view, drawn unseen. */
+  next?: { key: string; frames: readonly CanvasFrame[] };
   frames: readonly CanvasFrame[];
   selectedId: string | null;
   markedComponent: MarkedComponent | null;
@@ -348,7 +363,24 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   const drawn = measure['drawn'] === undefined ? null : recordOf(measure['drawn'], drawnOf);
   if (measure['drawn'] !== undefined && !drawn) return null;
 
-  return { heights, sectionTops, reach, pinned, sections, ...(errors && { errors }), ...(drawn && { drawn }) };
+  const key = measure['key'] === undefined ? undefined : stringOf(measure['key']);
+  const finished = measure['finished'] === undefined ? undefined : listOf(measure['finished'], stringOf);
+  const nextPlain = plainOf(measure['next']);
+  const next = nextPlain && { key: stringOf(nextPlain['key']), measure: measureOf(nextPlain['measure']) };
+  if (key === null || finished === null || (next && (next.key === null || !next.measure))) return null;
+
+  return {
+    heights,
+    sectionTops,
+    reach,
+    pinned,
+    sections,
+    ...(errors && { errors }),
+    ...(drawn && { drawn }),
+    ...(key !== undefined && { key }),
+    ...(finished && { finished }),
+    ...(next && { next: next as NonNullable<CanvasMeasure['next']> }),
+  };
 };
 
 const outlineEntryAt =
@@ -704,6 +736,11 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
   const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);
   const pageIds = nullableOf(content?.['pageIds'] ?? null, (ids) => listOf(ids, textOf));
+  const key = stringOf(content?.['key'] ?? '');
+  const view = nullableOf(content?.['view'] ?? null, viewOf);
+  const nextPlain = plainOf(content?.['next']);
+  const next = nextPlain && { key: stringOf(nextPlain['key']), frames: contentListOf(nextPlain['frames'], frameOf) };
+  if (key === null || view === undefined || (next && hasNull(next))) return null;
   if (
     hasNull(fields) ||
     selectedId === undefined ||
@@ -718,6 +755,9 @@ const contentOf = (value: unknown): CanvasContent | null => {
     ...(fields as Omit<CanvasContent, 'selectedId' | 'markedComponent' | 'markedElement'>),
     selectedId,
     markedComponent,
+    ...(key && { key }),
+    ...(view && { view }),
+    ...(next && { next: next as NonNullable<CanvasContent['next']> }),
     ...(markedElement && { markedElement }),
     ...(soughtPlaces && { soughtPlaces }),
     ...(pageIds && { pageIds }),

@@ -26,6 +26,7 @@ import {
   SELECT_IMPORTS,
   TOOLTIP_IMPORTS,
   UNDO_ICON,
+  SpinnerComponent,
   TREE_IMPORTS,
   TreeDirective,
   TreeNode,
@@ -410,6 +411,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                       "
                       class="flex w-full min-w-0 items-baseline gap-x-2"
                     >
+                      @if (canvas()?.isPreparing() && group.value === node.value) {
+                        <et-spinner class="self-center" diameter="12" />
+                      }
                       @if (componentValues().has(node.value)) {
                         <et-component-mark />
                       } @else if (isSdkRow(node.value)) {
@@ -533,6 +537,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [layoutAt]="layoutAt()"
             [step]="step()"
             [fitKey]="fitKey()"
+            [viewKey]="viewKey()"
             [focusRow]="focusRow()"
             [newRound]="newRound()"
             [reveal]="reveal()"
@@ -613,6 +618,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     PartBoardComponent,
     SEGMENTED_BUTTON_IMPORTS,
     SELECT_IMPORTS,
+    SpinnerComponent,
     TREE_IMPORTS,
     AutoSurfaceDirective,
     ChatPanelComponent,
@@ -1322,6 +1328,10 @@ export class StudioShellComponent {
   protected fitKey = computed(
     () =>
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
+  );
+  protected viewKey = computed(
+    () =>
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
   );
   protected savedView = computed(() => {
     const target = this.viewTarget();

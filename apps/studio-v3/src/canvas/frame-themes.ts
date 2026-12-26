@@ -11,8 +11,8 @@ import { themeCss } from '@ethlete/core/design/theme-css';
 import { ProductThemes } from '../app/studio-state';
 
 /** The CSS of one frame: the product's SDK themes, with the frame's content standing for the document root. */
-export const frameCssOf = (frameId: string, themes: ProductThemes | null) =>
-  themes ? `[data-frame-box="${CSS.escape(frameId)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}` : '';
+export const frameCssOf = (frameKey: string, themes: ProductThemes | null) =>
+  themes ? `[data-frame-key="${CSS.escape(frameKey)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}` : '';
 
 const liveThemesOf = <T extends object>(themes: () => T[] | undefined): T[] =>
   (themes() ?? []).map((theme, index) =>

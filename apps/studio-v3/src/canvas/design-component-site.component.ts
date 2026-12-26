@@ -267,6 +267,8 @@ export class DesignComponentSiteComponent {
   public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
   public frameId = input.required<string>();
+  /** Stays the same when a frame drawn unseen becomes a shown one and takes another `frameId`. */
+  public frameKey = input.required<string>();
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
   public typography = input<Pairing | null>(null);
@@ -330,7 +332,7 @@ export class DesignComponentSiteComponent {
 
     return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
   });
-  private frameCss = computed(() => frameCssOf(this.frameId(), this.themes()));
+  private frameCss = computed(() => frameCssOf(this.frameKey(), this.themes()));
   private press = computed(() => this.page()?.component?.press ?? [], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
@@ -391,6 +393,16 @@ export class DesignComponentSiteComponent {
     if (!this.alone()) return null;
 
     return this.aloneBox()?.width ?? (this.aloneMissing() || this.error() ? this.width() : null);
+  });
+  /** Whether this frame came to an end: its page is drawn, the component it looks for is measured or absent, or it failed. */
+  public isFinished = computed(() => {
+    if (!this.ready() || this.isPlacing()) return false;
+    if (this.error() !== null || !this.alone()) return true;
+    const use = this.aloneUse();
+    const drawn = this.aloneDrawn();
+    if (use && drawn?.key !== use.key) return false;
+
+    return this.aloneWidth() !== null || (use ? drawn?.settings === null : this.aloneMissing());
   });
   protected screenBottom = computed(() => {
     const box = this.aloneBox();
@@ -569,7 +581,7 @@ export class DesignComponentSiteComponent {
         tap(() => {
           this.mountedAt = Date.now();
           if (this.error() !== null) this.ready.set(false);
-          this.frames.unsettle(this.frameId(), { redraws: !!this.ref });
+          this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
         }),
         switchMap(({ file, source, refusal }) =>
           (this.ref ? of(undefined) : this.frames.redrawn$()).pipe(
@@ -589,7 +601,7 @@ export class DesignComponentSiteComponent {
         ),
         tap(() => {
           this.ready.set(true);
-          this.frames.settle(this.frameId());
+          this.frames.settle(this.frameKey());
         }),
         takeUntilDestroyed(),
       )
@@ -664,7 +676,7 @@ export class DesignComponentSiteComponent {
     this.destroyRef.onDestroy(() => {
       stopObserving();
       this.stopAloneWatch?.();
-      this.frames.settle(this.frameId());
+      this.frames.settle(this.frameKey());
       unregister();
       this.unmount();
     });
@@ -791,11 +803,11 @@ export class DesignComponentSiteComponent {
     this.shownAlone = target ? alone : null;
     const use = this.aloneUse();
     if (target || !use) this.aloneMissing.set(!target);
-    this.notDrawn$.next(target || !use ? null : use.key);
     if (target && use) this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });
     const measure = () => {
       if (target && this.measuredAlone() && this.isScreenUsed()) return;
       this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
+      this.notDrawn$.next(!use || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
     measure();
