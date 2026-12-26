@@ -23,10 +23,10 @@ describe('markdown scenarios', () => {
       ],
       ['<p>`not code` and [not](a-link)</p>', '\\`not code\\` and \\[not\\](a-link)'],
       ['<p>&lt;u&gt;not underlined&lt;/u&gt;</p>', '\\<u>not underlined\\</u>'],
-      ['<p>first<br>- second<br># third</p>', 'first\n\\- second\n\\# third'],
+      ['<p>first<br>- second<br># third</p>', 'first  \n\\- second  \n\\# third'],
       ['<blockquote>&gt; one level</blockquote>', '> \\> one level'],
       ['<ul><li>- item</li></ul>', '- - item'],
-      ['<p>| a | b |<br>--- | ---</p>', '\\| a | b |\n\\--- | ---'],
+      ['<p>| a | b |<br>--- | ---</p>', '\\| a | b |  \n\\--- | ---'],
     ];
 
     for (const [html, stored] of typed) {
@@ -336,6 +336,47 @@ describe('markdown scenarios', () => {
     expect(htmlToMarkdown('<p>~old~ and a ~ b</p>')).toBe('\\~old\\~ and a ~ b');
     expect(roundTrip('<p>~old~ and a ~ b</p>')).toBe('<p>~old~ and a ~ b</p>');
     expect(htmlToMarkdown(markdownToHtml('~old~'))).toBe('~~old~~');
+  });
+
+  it('stores a line break as a hard break that other Markdown renderers keep', () => {
+    scenario();
+
+    const written: [html: string, markdown: string][] = [
+      ['<p>a<br>b</p>', 'a  \nb'],
+      ['a <br>b', 'a  \nb'],
+      ['<p>a<br><br>b</p>', 'a\n\nb'],
+      ['<p><br>a<br></p><p>b<br></p>', 'a\n\nb'],
+      ['<blockquote>a<br>b<br><br>c</blockquote>', '> a  \n> b\n> \n> c'],
+      ['<blockquote><p>a<br>b</p><p>c</p></blockquote>', '> a  \n> b\n> c'],
+      ['<p>C:\\<br>b</p>', 'C:\\\\  \nb'],
+      ['<p>x</p><pre>a<br>b</pre>', 'x\n\n```\na\nb\n```'],
+      ['<ul><li>a<br>b</li></ul>', '- a b'],
+    ];
+
+    for (const [html, markdown] of written) expect(htmlToMarkdown(html)).toBe(markdown);
+
+    expect(roundTrip('<p>a<br>b</p>')).toBe('<p>a<br>b</p>');
+    expect(roundTrip('<blockquote>a<br>b<br><br>c</blockquote>')).toBe('<blockquote>a<br>b<br><br>c</blockquote>');
+    expect(roundTrip('<p>C:\\<br>b</p>')).toBe('<p>C:\\<br>b</p>');
+  });
+
+  it('reads a hard break written as two spaces or as a backslash', () => {
+    scenario();
+
+    const stored: [markdown: string, html: string][] = [
+      ['a  \nb', '<p>a<br>b</p>'],
+      ['a\\\nb', '<p>a<br>b</p>'],
+      ['a\nb', '<p>a<br>b</p>'],
+      ['a\\\\\nb', '<p>a\\<br>b</p>'],
+      ['a\\', '<p>a\\</p>'],
+      ['> a\\\n> b', '<blockquote>a<br>b</blockquote>'],
+      ['- a  \n  b\\\n  c\n- d', '<ul><li>a<br>b<br>c</li><li>d</li></ul>'],
+      ['- a\n  b', '<ul><li>a b</li></ul>'],
+      ['a\\\nb\n===', '<h1>a b</h1>'],
+      ['```\na\\\nb\n```', '<pre><code>a\\\nb</code></pre>'],
+    ];
+
+    for (const [markdown, html] of stored) expect(markdownToHtml(markdown)).toBe(html);
   });
 
   it('keeps tildes in an image description and in a bare URL literal', () => {

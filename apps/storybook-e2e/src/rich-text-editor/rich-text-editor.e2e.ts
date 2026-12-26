@@ -404,7 +404,7 @@ test.describe('rich-text-editor / caret and line breaks', () => {
     await page.keyboard.type('second');
 
     await expect(content.locator('br')).toHaveCount(1);
-    await expectValue(page, 'first\nsecond');
+    await expectValue(page, 'first  \nsecond');
   });
 
   test('Enter after the first line of an empty editor stores a paragraph break', async ({ page }) => {

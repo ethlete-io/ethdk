@@ -153,6 +153,11 @@ const sanitizeInlineHtml = (html: string) => {
   return escapeHtmlPreservingEntities(stashed).replace(placeholderRe('TAG'), (_, i) => kept[+i] ?? '');
 };
 
+const HARD_BREAK = '\u{E004}';
+const HARD_BREAK_END_RE = /(?: {2,}|(?<!\\)((?:\\\\)*)\\)$/;
+
+const trimLineEnd = (line: string) => line.replace(HARD_BREAK_END_RE, '$1').trimEnd();
+
 const processInline = (text: string): string => {
   const inlineCodes: string[] = [];
   const escapes: string[] = [];
@@ -315,10 +320,32 @@ const findBlockquote = (html: string): { start: number; end: number; inner: stri
   return null;
 };
 
+const processLines = (lines: string[]) =>
+  lines.map((line, i) => processInline(i < lines.length - 1 ? trimLineEnd(line) : line)).join('<br>');
+
+const trimBreaks = (text: string) => text.replace(/^[\s\u{E004}]+|[\s\u{E004}]+$/gu, '');
+
+/** Writes each marked break as two trailing spaces, or as a plain newline next to a blank line, where
+ *  trailing spaces would be no break. */
+const writeHardBreaks = (md: string) => {
+  const lines = md.split('\n');
+  const isBlank = (line = '') => /^[\s>\u{E004}]*$/u.test(line);
+
+  return lines
+    .map((line, i) => {
+      if (!line.endsWith(HARD_BREAK)) return line;
+
+      const text = line.slice(0, -1);
+
+      return isBlank(text) || isBlank(lines[i + 1]) ? text : `${text.trimEnd()}  `;
+    })
+    .join('\n');
+};
+
 /** The lines of quoted text in a blockquote's own (non-nested) HTML, each with its `> ` prefix.
  *  `<br>` and paragraph boundaries are the line breaks - the tag-strip would swallow them. */
 const quotedLines = (html: string, prefix: string): string[] => {
-  const text = stripTags(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p\s*>/gi, '\n')).trim();
+  const text = trimBreaks(stripTags(html.replace(/<br\s*\/?>/gi, `${HARD_BREAK}\n`).replace(/<\/p\s*>/gi, '\n')));
 
   return text ? text.split('\n').map((line) => `${prefix}${line.trim()}`) : [];
 };
@@ -347,7 +374,7 @@ const buildBlockquoteHtml = (lines: string[]): string => {
   let run: string[] = [];
 
   const flushRun = () => {
-    if (run.length > 0) html += run.map(processInline).join('<br>');
+    if (run.length > 0) html += processLines(run);
     run = [];
   };
 
@@ -405,7 +432,9 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, in
       n++;
 
       // list items are single-line in this serializer, so a line break or a block boundary degrades to a space
-      const text = stripTags(content.replace(/(?:[ \t\n]*<\/?(?:br|p|div)\b[^>]*>)+[ \t\n]*/gi, ' ')).trim();
+      const text = stripTags(content.replace(/(?:[ \t\n]*<\/?(?:br|p|div)\b[^>]*>)+[ \t\n]*/gi, ' '))
+        .replaceAll(HARD_BREAK, '')
+        .trim();
 
       return [`${indent}${marker}${text}${nestedMarkdown}`];
     })
@@ -435,7 +464,9 @@ const isolateSetextHeadings = (block: string): string[] => {
 
   for (const line of lines) {
     if (SETEXT_UNDERLINE_RE.test(line) && open.length > 0 && !open.some((title) => NOT_A_SETEXT_TITLE_RE.test(title))) {
-      const title = open.map((titleLine) => titleLine.trim()).join(' ');
+      const title = open
+        .map((titleLine, i) => (i < open.length - 1 ? trimLineEnd(titleLine) : titleLine).trim())
+        .join(' ');
 
       blocks.push(`${line.includes('=') ? '#' : '##'} ${title}`);
       open = [];
@@ -462,6 +493,7 @@ const isEmptyListMarker = (line: string, items: ParsedListItem[]) => {
 const parseListItems = (lines: string[]): ParsedListItem[] => {
   const items: ParsedListItem[] = [];
   const indents: number[] = [];
+  let previous = '';
 
   for (const line of lines) {
     const match = LIST_ITEM_RE.exec(line);
@@ -470,9 +502,18 @@ const parseListItems = (lines: string[]): ParsedListItem[] => {
       const item = items.at(-1);
       const text = line.trim();
 
-      if (item && text && !isEmptyListMarker(text, items)) item.text = `${item.text.trimEnd()} ${text}`.trimStart();
+      if (item && text && !isEmptyListMarker(text, items)) {
+        const before = trimLineEnd(item.text);
+        const separator = before && HARD_BREAK_END_RE.test(previous) ? HARD_BREAK : ' ';
+
+        item.text = `${before}${separator}${text}`.trimStart();
+        previous = line;
+      }
+
       continue;
     }
+
+    previous = line;
 
     const indent = (match[1] ?? '').length;
 
@@ -498,7 +539,7 @@ const buildListHtml = (list: ParsedListItem[], start: number, level: number): { 
   let i = start;
 
   for (let line = list[i]; line?.level === level; line = list[i]) {
-    let item = processInline(line.text);
+    let item = processInline(line.text).replaceAll(HARD_BREAK, '<br>');
     i++;
 
     const nested = list[i];
@@ -668,11 +709,8 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
         if (items.length > 0) return buildListHtml(items, 0, 0).html;
       }
 
-      // Paragraph - single newlines within a block become <br>
-      return `<p>${trimmed
-        .split('\n')
-        .map((l) => processInline(l))
-        .join('<br>')}</p>`;
+      // Paragraph - every newline within a block becomes <br>, with or without a hard break's marker
+      return `<p>${processLines(trimmed.split('\n'))}</p>`;
     })
     .filter(Boolean)
     .join('\n');
@@ -719,6 +757,7 @@ export const htmlToMarkdown = (html: string) => {
   md = md.replace(/<(t[hd])\b[^>]*>[\s\S]*?<\/\1>/gi, (cell) => cell.replace(/\|/g, '\u{E003}'));
 
   // Code blocks - process before inline code
+  md = md.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, (block) => block.replace(/<br\s*\/?>/gi, '\n'));
   md = md.replace(
     /<pre[^>]*><code[^>]*class="language-([^"]+)"[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
     (_, lang: string, code: string) => `\n\`\`\`${lang}\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
@@ -832,16 +871,15 @@ export const htmlToMarkdown = (html: string) => {
     return `\n${lines.join('\n')}\n`;
   });
 
-  // Block elements - a <br> inside a paragraph is a soft line break; turn it into a newline before
-  // the tag-strip removes it, so it round-trips (a single newline within a block renders as <br>)
+  // Block elements - mark a <br> before the tag-strip removes it, so it round-trips
   md = md.replace(
     /<p[^>]*>([\s\S]*?)<\/p>/gi,
-    (_, content: string) => `\n${stripTags(content.replace(/<br\s*\/?>/gi, '\n')).trim()}\n`,
+    (_, content: string) => `\n${trimBreaks(stripTags(content.replace(/<br\s*\/?>/gi, `${HARD_BREAK}\n`)))}\n`,
   );
   // A <div> boundary acts as a paragraph boundary - clipboard HTML commonly uses divs as
   // paragraphs, and silently stripping them would merge adjacent blocks into one.
   md = md.replace(/<\/div\s*>/gi, '\n\n').replace(/<div[^>]*>/gi, '\n\n');
-  md = md.replace(/<br\s*\/?>/gi, '\n');
+  md = md.replace(/<br\s*\/?>/gi, `${HARD_BREAK}\n`);
   md = md.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
 
   md = unescapeHtml(stripTags(md)).replace(placeholderRe('U'), (_, i) => `<u>${underlines[+i] ?? ''}</u>`);
@@ -851,7 +889,11 @@ export const htmlToMarkdown = (html: string) => {
   // their own Markdown block
   md = md.replace(placeholderRe('ALIGN'), (_, i) => `\n\n${alignedBlocks[+i] ?? ''}\n\n`);
 
-  return escapeLineStarts(md.replace(/\n{3,}/g, '\n\n').trim())
+  return escapeLineStarts(
+    writeHardBreaks(md)
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+  )
     .replace(/\u{E003}/gu, '\\|')
     .replace(placeholderRe('VERB'), (_, i) => verbatims[+i] ?? '');
 };

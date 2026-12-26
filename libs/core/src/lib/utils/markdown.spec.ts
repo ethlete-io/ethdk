@@ -372,8 +372,8 @@ describe('htmlToMarkdown', () => {
   });
 
   it('converts br to newline', () => {
-    expect(htmlToMarkdown('line one<br>line two')).toBe('line one\nline two');
-    expect(htmlToMarkdown('line one<br/>line two')).toBe('line one\nline two');
+    expect(htmlToMarkdown('line one<br>line two')).toBe('line one  \nline two');
+    expect(htmlToMarkdown('line one<br/>line two')).toBe('line one  \nline two');
   });
 
   it('unescapes html entities', () => {
@@ -413,8 +413,8 @@ describe('htmlToMarkdown', () => {
   });
 
   it('keeps br line breaks inside paragraphs and block quotes', () => {
-    expect(htmlToMarkdown('<p>line a<br>line b</p>')).toBe('line a\nline b');
-    expect(htmlToMarkdown('<blockquote>line a<br>line b</blockquote>')).toBe('> line a\n> line b');
+    expect(htmlToMarkdown('<p>line a<br>line b</p>')).toBe('line a  \nline b');
+    expect(htmlToMarkdown('<blockquote>line a<br>line b</blockquote>')).toBe('> line a  \n> line b');
   });
 
   it('degrades a br inside a table cell or list item to a space', () => {
@@ -424,12 +424,12 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown('<ul><li>a<br>b</li></ul>')).toBe('- a b');
   });
 
-  it('round-trips a soft line break through both directions', () => {
-    expect(htmlToMarkdown(markdownToHtml('line a\nline b'))).toBe('line a\nline b');
+  it('stores a soft line break as a hard one after a round trip', () => {
+    expect(htmlToMarkdown(markdownToHtml('line a\nline b'))).toBe('line a  \nline b');
   });
 
   it('round-trips a multi-line block quote through both directions', () => {
-    expect(htmlToMarkdown(markdownToHtml('> line one\n> line two'))).toBe('> line one\n> line two');
+    expect(htmlToMarkdown(markdownToHtml('> line one  \n> line two'))).toBe('> line one  \n> line two');
   });
 
   it('nests block quotes, one > per level', () => {
