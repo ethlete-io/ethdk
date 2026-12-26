@@ -247,15 +247,24 @@ const drawingsOf = (baustein, { root, bausteine }) => {
   return drawings;
 };
 
-/** Gives each of `components`, the parts of all pages of the product `folder`, its drawings. Ordering: a further page is generated while the pages are read, and a drawing is made from the files of any page, so call it after the last one. */
+/** Gives each of `components`, the parts of all pages of the product `folder`, its drawings. Ordering: a further page is generated while the pages are read, and a drawing is made from the files of any page, so call it after the last one. Returns the error lines of the drawings files. */
 export const drawComponentsIn = (folder, components) => {
-  if (!components.length) return;
+  if (!components.length) return [];
   const bausteine = bausteineIn(folder, basename(folder));
+  const lines = [];
   for (const [id, same] of Map.groupBy(components, (component) => component.id)) {
     const baustein = bausteine.find((one) => one.kind === 'component' && one.id === id);
-    const drawings = baustein ? drawingsOf(baustein, { root: folder, bausteine }) : [];
+    if (!baustein) continue;
+    const drawings = drawingsOf(baustein, { root: folder, bausteine });
     if (drawings.length) for (const component of same) component.drawings = drawings;
+    const file = `${baustein.path}.drawings.html`;
+    const refusals = drawings.length
+      ? drawings.flatMap(({ name, error }) => (name && error ? [error] : []))
+      : drawingsIn(join(folder, file)).errors;
+    lines.push(...refusals.map((reason) => `${file} ist ungültig: ${reason}`));
   }
+
+  return lines;
 };
 
 /** Makes the own drawing of `component` stand for `place` from the next state read on, in each of `folders` (the product and its copies). False when the first of them has no such element there; the place before stays then. */

@@ -636,8 +636,9 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     }
     if (page.component) {
       const { pageDrawingsFileOf, pageDrawingsOf } = await import('./page-drawings.mjs');
-      const { drawings, errors: refusals } = pageDrawingsOf(folder, id);
+      const { drawings, errors: unread } = pageDrawingsOf(folder, id);
       if (drawings.length) page.drawings = drawings;
+      const refusals = [...unread, ...drawings.flatMap(({ error }) => error ?? [])];
       const lines = refusals.map((reason) => `${pageDrawingsFileOf(id)} ist ungültig: ${reason}`);
       errors.push(...lines);
       quietErrors.push(...lines);
@@ -726,7 +727,11 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     });
   }
   const components = pages.flatMap(({ page }) => page.components ?? []);
-  if (components.length) (await import('./bausteine.mjs')).drawComponentsIn(folder, components);
+  if (components.length) {
+    const lines = (await import('./bausteine.mjs')).drawComponentsIn(folder, components);
+    errors.push(...lines);
+    quietErrors.push(...lines);
+  }
   const skippedUpTo = skipsOldRounds
     ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
     : 0;
