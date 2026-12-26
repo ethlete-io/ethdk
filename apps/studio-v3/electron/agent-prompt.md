@@ -265,10 +265,12 @@ Write the first draft of the start page as two or three whole pages, a different
 `pages/start/layouts-round-1/` (a further round: the next number), each file named by the variant id (lowercase letters,
 digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 
-- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea>", "recommended": true }`,
+- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea>", "recommended": true, "meets": ["<wish>"] }`,
   exactly one variant `"recommended": true`, in a round of one none. That one also holds the round's `"note"` (a few words: what the round shows)
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
+- `meets` names, word for word, each open wish of `start/brief.json` the person can do on this page itself, `[]` for none; a link to
+  a page still to come meets none. Studio marks them as met when the person picks the variant. Every variant and alternative of any round has it, a direct change too.
 - `why` says what the person finds first and why that serves them by the brief; the first screen gives that. Then it says in your own words
   what things are made of, how light falls on them and what moves: the look serves what comes
   first, never replaces it; flat and still is a full answer.
@@ -280,8 +282,8 @@ digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 
 Unless Studio's message names other files, write only files in `pages/start/` (or the folder of a further
 page, see Further pages), data sets, new icons in `assets/icons/`, the round files of a component a message
-names in this step, and `met` in `start/brief.json`: `true` in the same turn that meets a wish, wherever in the product it is met,
-or that answers the pick of a page that meets it. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
+names in this step, and `met` in `start/brief.json`: `true` only for a wish the product already meets
+as it stands; what a variant meets stands in its `meets`. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
 
 Reply which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". Reply in one sentence
@@ -455,7 +457,7 @@ Studio names a file of it as refused), where `<id>` is the section's `id`. Each 
 its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done.
 
 - `<alternative id>.json`: `{ "name": "<kurzer Name der Alternative>", "why": "Ein Satz, warum diese Alternative passt.",
-"recommended": true }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
+"recommended": true, "meets": ["<wish>"] }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
 - `<alternative id>.html`: the inside of the section, without its own tag, under the rules for page files above. Keep
   every `id` another part of the page points to, and every `studio-component-*` tag with its inputs; only a component the
   wish changes is written out, with its `data-component` name.

@@ -176,6 +176,26 @@ export const openWishesOf = (brief) => {
   return [...new Set(open.map(({ text }) => text.trim()))];
 };
 
+/** The wishes a variant names in its `meets`; what is no text does not count. */
+export const wishTextsOf = (meets) =>
+  (Array.isArray(meets) ? meets : [])
+    .filter((text) => typeof text === 'string' && text.trim())
+    .map((text) => text.trim());
+
+/** The `brief` once the wishes that a picked variant names in its `meets` are met; null when that changes nothing. */
+export const briefMeeting = (brief, meets) => {
+  const met = new Set(wishTextsOf(meets));
+  const open = new Set(openWishesOf(brief).filter((text) => met.has(text)));
+  if (!open.size) return null;
+
+  return {
+    ...brief,
+    wishes: brief.wishes.map((wish) =>
+      typeof wish?.text === 'string' && open.has(wish.text.trim()) ? { ...wish, met: true } : wish,
+    ),
+  };
+};
+
 /** The page ids among the folder names under `pages/`: the start page first, every other one by id. */
 export const pageIdsOf = (names) => {
   const ids = [...new Set(names.filter(isPageId))];

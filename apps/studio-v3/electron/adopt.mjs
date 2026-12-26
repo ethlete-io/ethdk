@@ -13,6 +13,7 @@ import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.m
 import { adoptedLogoJsonOf, LOGO_DRAWINGS, LOGO_ORIGINAL, logoAssetOf, OWN_LOGO_ID } from './logo.mjs';
 import { ownLogoSvgOf } from '../src/app/own-logo.ts';
 import {
+  briefMeeting,
   isPageId,
   freePageOf,
   layoutVariantOf,
@@ -92,6 +93,15 @@ const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 const ADOPTED_JSON = join('start', 'adopted.json');
 
 const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+const BRIEF_JSON = join('start', 'brief.json');
+
+/** The brief of the product `into` once the wishes that the picked variant at `path` of `folder` names are met, as the file it writes. */
+const metBriefOf = async (folder, path, into = folder) => {
+  const brief = briefMeeting(await readJson(join(into, BRIEF_JSON)), (await readJson(join(folder, path)))?.meets);
+
+  return brief ? { [BRIEF_JSON]: jsonOf(brief) } : {};
+};
 
 const adoptedJsonOf = async (folder, state, step) => {
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[step]] ?? []).map((round) => round.number));
@@ -270,7 +280,7 @@ async function adoptSectionAlternative(
   });
   await writeChange(folder, change, {
     into,
-    next,
+    next: { ...next, ...(await metBriefOf(folder, join(roundDir, `${id}.json`), into)) },
     // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
     remove: [
       ...unused,
@@ -440,6 +450,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
     ]),
     ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split }),
     ...copies,
+    ...(await metEntriesOf(folder, { roundDir, id, into })),
   ];
   await (stands
     ? replacePage(folder, pageId, entries, removed, { into, line: lineOf(change) })
@@ -447,6 +458,12 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
 
   return { written: Object.keys(split) };
 };
+
+const metEntriesOf = async (folder, { roundDir, id, into }) =>
+  Object.entries(await metBriefOf(folder, relative(folder, join(roundDir, `${id}.json`)), into)).map(([path, text]) => [
+    join(folder, path),
+    text,
+  ]);
 
 const nextOf = (folder, entries) => Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text]));
 
@@ -544,6 +561,7 @@ async function adoptLayoutVariant(
       .reverse(),
     ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split.files }),
     ...copies,
+    ...(await metEntriesOf(folder, { roundDir, id, into })),
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
   await (stands
@@ -594,8 +612,6 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
     return null;
   }
 };
-
-const BRIEF_JSON = join('start', 'brief.json');
 
 const writePrinciples = async (folder, change) => {
   const brief = await readJson(join(folder, BRIEF_JSON));

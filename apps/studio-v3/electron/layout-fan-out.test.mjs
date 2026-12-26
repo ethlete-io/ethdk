@@ -33,6 +33,7 @@ const BRIEF = {
       recommended: true,
       direction: 'Für Familien am Wochenende, warm und verspielt; zählt: was die Kinder sehen dürfen.',
       why: 'Ein Sofa für die ganze Familie.',
+      meets: ['Schnell etwas finden', 7],
     },
     {
       id: 'seitenleiste',
@@ -354,6 +355,10 @@ test(
           `${prompt.variant}: its files`,
         );
         assert.match(prompt.text, /Write no other file/u);
+        assert.equal(
+          prompt.text.includes('The wishes the person can meet on it: „Schnell etwas finden“'),
+          prompt.variant === 'pille',
+        );
         const own = BRIEF.variants.find(({ id }) => id === prompt.variant);
         assert.ok(prompt.text.includes(`Direction: ${own.direction}`), `${prompt.variant}: its own direction`);
         for (const sibling of BRIEF.variants.filter(({ id }) => id !== prompt.variant)) {
@@ -431,6 +436,7 @@ test(
       assert.deepEqual(files.pille, {
         name: 'Familiensofa',
         why: BRIEF.variants[1].why,
+        meets: ['Schnell etwas finden'],
         recommended: true,
         place: 1,
         foundations: BRIEF.variants[1].foundations,

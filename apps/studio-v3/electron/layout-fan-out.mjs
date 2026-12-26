@@ -13,7 +13,7 @@ import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
 import { jsonTextOf } from './product-write.mjs';
 import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
-import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishTextsOf } from './page.mjs';
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
@@ -37,8 +37,8 @@ const VERSION_FILES = ['html', 'css', 'component.ts'];
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file. Name a different idea for each variant and answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>"}]}
-Ids of lowercase letters, digits and dashes, exactly one with "recommended": true.`;
+{"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>", "meets": ["<wish>"]}]}
+Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. "meets" as under „Start page“: the wishes this page will meet.`;
 
 const LOOK_FORMAT = `"foundations": {
   "colors": {"primary": "<#rrggbb>", "accent": "<#rrggbb>", "background": "<#rrggbb>", "surface": "<#rrggbb>", "border": "<#rrggbb>", "text": "<#rrggbb>", "textMuted": "<#rrggbb>", "success": "<#rrggbb>", "warning": "<#rrggbb>", "danger": "<#rrggbb>", "material": {"alpha": <number>, "blur": <px>, "edge": <number>}},
@@ -125,7 +125,15 @@ const variantsOfBrief = (text) => {
       throw new Error('Jede Variante braucht "id", "name", "direction" und "why"');
     }
 
-    return { id, name, direction, why, recommended: variant.recommended === true, foundations: variant.foundations };
+    return {
+      id,
+      name,
+      direction,
+      why,
+      meets: wishTextsOf(variant.meets),
+      recommended: variant.recommended === true,
+      foundations: variant.foundations,
+    };
   });
   if (new Set(brief.map(({ id }) => id)).size !== brief.length)
     throw new Error('Die Varianten-ids sind nicht eindeutig');
@@ -136,9 +144,9 @@ const variantsOfBrief = (text) => {
   return brief;
 };
 
-/** The `<id>.json` text Studio writes for a worker's free page: the name, `why` and look of the brief, its recommendation and its place in the brief. */
-const variantMetaTextOf = ({ name, why, foundations }, { recommended, place }) =>
-  `${JSON.stringify({ name, why, recommended, place, foundations }, null, 2)}\n`;
+/** The `<id>.json` text Studio writes for a worker's free page: the name, `why`, met wishes and look of the brief, its recommendation and its place in the brief. */
+const variantMetaTextOf = ({ name, why, meets, foundations }, { recommended, place }) =>
+  `${JSON.stringify({ name, why, meets, recommended, place, foundations }, null, 2)}\n`;
 
 const setsFileOf = (dir, id) => `${dir}/${DATA_DIR}/${id}.json`;
 
@@ -170,7 +178,7 @@ export const workerPromptOf = (variant, brief, folder, request = null, sdkBase =
     : 'an icon the adopted set lacks as a new `assets/icons/<name>.svg`';
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel.
-${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}${hasLook ? lookFactOf(variant, sdkBase) : ''}
+${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}${variant.meets?.length ? `\nThe wishes the person can meet on it: ${variant.meets.map((wish) => `„${wish}“`).join(', ')}` : ''}${hasLook ? lookFactOf(variant, sdkBase) : ''}
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`${hasLook ? '' : ' and any further file of `foundations/`'} as you need them.
