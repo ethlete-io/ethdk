@@ -2971,6 +2971,11 @@
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
             "pending": {
               "type": "boolean",
               "default": false,
@@ -4876,6 +4881,11 @@
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
             "pending": {
               "type": "boolean",
               "default": false,
@@ -5031,6 +5041,11 @@
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
             "pending": {
               "type": "boolean",
               "default": false,
@@ -5137,6 +5152,11 @@
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
             "pending": {
               "type": "boolean",
               "default": false,
@@ -5234,6 +5254,11 @@
               "type": "number",
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
             },
             "pending": {
               "type": "boolean",
@@ -5557,6 +5582,11 @@
               "type": "number",
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
             },
             "pending": {
               "type": "boolean",
@@ -7322,6 +7352,11 @@
               "type": "number",
               "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
             },
             "pending": {
               "type": "boolean",
