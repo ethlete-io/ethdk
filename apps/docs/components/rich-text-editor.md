@@ -1,6 +1,6 @@
 # Rich text editor
 
-`et-rich-text-editor` is a Markdown-valued editor built on `contenteditable` (no ProseMirror dependency): the `value` model is **Markdown**, converted to/from HTML internally. It ships a static toolbar (and, opt-in, [one that follows the selection](#the-selection-toolbar)), and uses the same field shell as the other [form controls](/components/forms). On touch devices, while editing, the toolbar automatically docks above the on-screen keyboard (the top is left to the platform's selection menu), so formatting stays reachable - tracking the keyboard through scrolling and same-origin iframe embeddings. The editable's font size is floored at 16px there, so iOS Safari doesn't zoom the page on focus.
+`et-rich-text-editor` is a Markdown-valued editor built on `contenteditable` (no ProseMirror dependency): the `value` model is **Markdown**, converted to/from HTML internally. An app that already stores HTML can keep it: see [HTML as the value](#html-as-the-value). It ships a static toolbar (and, opt-in, [one that follows the selection](#the-selection-toolbar)), and uses the same field shell as the other [form controls](/components/forms). On touch devices, while editing, the toolbar automatically docks above the on-screen keyboard (the top is left to the platform's selection menu), so formatting stays reachable - tracking the keyboard through scrolling and same-origin iframe embeddings. The editable's font size is floored at 16px there, so iOS Safari doesn't zoom the page on focus.
 
 Out of the box the toolbar has undo/redo, the inline marks (bold, italic, underline, strikethrough, inline code) and the two lists. Everything else - the block-style menu, quotes, code blocks, links, Markdown-as-you-type, tables, alignment, images, the selection toolbar - is a provider you add, so an editor only ships the parts it offers. [Choosing which tools appear](#choosing-which-tools-appear) has the whole set; `provideRichTextEditorDefaultTools()` turns on everything the default toolbar names in one line.
 
@@ -59,7 +59,7 @@ Autoformat is token-aware: characters registered as [trigger characters](#buildi
 
 ## Undo and redo
 
-The editor keeps its own history of the **Markdown value** and routes every undo affordance into it:
+The editor keeps its own history of the **value** and routes every undo affordance into it:
 <kbd>Ctrl/Cmd+Z</kbd>, <kbd>Ctrl+Y</kbd> / <kbd>Ctrl/Cmd+Shift+Z</kbd>, the platform's own undo (the
 macOS Edit menu, iOS shake-to-undo, an Android keyboard's undo key) and the `'undo'` / `'redo'`
 toolbar tools, which disable themselves at the ends of the stack.
@@ -603,12 +603,64 @@ _Rich Text Editor/Triggers_ shows it live.
 
 ¹ `null` falls through to the editor's `insertToken` [label](/components/localization) (`'Insert token'` by default).
 
+## HTML as the value
+
+Set `valueFormat="html"` when the app stores HTML, for example content that another editor wrote over
+the years. `value` is then read and written as HTML; the toolbar, undo, tokens and images work as they
+do with Markdown. Give the [viewer](#displaying-a-stored-value) the same format:
+
+```html
+<et-rich-text-editor [formField]="form.body" valueFormat="html" />
+<et-rich-text-viewer [value]="report.body" valueFormat="html" />
+```
+
+**A value nobody edits is never rewritten.** Opening, focusing and leaving the editor keeps the stored
+string as it is, character by character, and undoing every edit gives that string back. The first real
+edit writes the whole value again in the editor's own spelling: `<b>` becomes `<strong>`, `<i>` becomes
+`<em>`, `#ff0000` becomes `rgb(255, 0, 0)`, and everything in the right column below is gone.
+
+| Kept                                                                                      | Dropped                                                                    |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Headings, paragraphs (also blank ones), lists, quotes, code, rules                        | Any other tag; its text stays                                              |
+| Bold, italic, underline, strikethrough, `sub`, `sup`                                      | Font family, font size, line height, margins, widths and any other style   |
+| Alignment, text and background colours, borders                                           | `class`, `id`, `data-*` and event attributes                               |
+| Tables with `colspan`, `rowspan` and `caption`                                            | Scripts, styles, frames, video, audio and SVG, together with their content |
+| Links with a safe URL, images with their `width` and `height` in pixels                   | `javascript:` links and other unsafe URLs                                  |
+| [Tokens](#building-blocks-triggers), stored as <code v-pre>{{type:id}}</code> in the text | -                                                                          |
+
+The rules are those of [`sanitizeRichTextHtml`](/core/utilities), which runs before anything is shown.
+An editor with only blank lines in it writes an empty string.
+
+::: warning The stored string is not cleaned until it is edited
+The editor and the viewer never show anything unsafe, but a value nobody edited keeps what was in it.
+Where other code shows the same HTML, sanitize it there too.
+:::
+
+**Choose Markdown when you can.** It is the better format for new content: it is short, readable in a
+diff or an email, carries no colours that clash with a dark theme, and works in the multi-language
+editor. Choose HTML when stored HTML must survive, or when colours, blank paragraphs, merged table
+cells or image sizes matter - Markdown has no way to write those.
+
+What HTML mode does not do:
+
+- **It does not convert.** `valueFormat` says how `value` is written. Changing it at run time reads the
+  current string in the new format and starts a fresh undo history, so set the converted `value` along
+  with it (`markdownToHtml` and `htmlToMarkdown` from `@ethlete/core`).
+- **Pasted text still goes through Markdown**, also when it was cut from the same editor. It keeps its
+  formatting but loses colours, blank paragraphs and merged cells.
+- **There is no colour tool.** Colours in the stored HTML stay and can be typed into, but the toolbar
+  cannot set or remove one. A fixed colour also stays the same in a light and a dark theme.
+- **Dragging text can lose a little.** Safari drops bold from dragged text and Firefox the colour of
+  its block, since the browser moves the text itself.
+- **The [multi-language editor](#multi-language-rich-text-editor) takes Markdown only.** It would show
+  the tags of an HTML value as text.
+
 ## Displaying a stored value
 
-`et-rich-text-viewer` renders an editor value - the Markdown string - for display. It uses the
-editor's own Markdown-to-HTML pass and the same content stylesheet as the editable region, so a
+`et-rich-text-viewer` renders an editor value - Markdown, or [HTML](#html-as-the-value) with
+`valueFormat="html"` - for display. It uses the editor's own reading of the value and the same content stylesheet as the editable region, so a
 value reads the same in both, but it ships none of the editor: no toolbar, no selection handling, no
-tools. An app that only displays content pays about 8 kB gz for it, against roughly 39 kB for the bare
+tools. An app that only displays content pays about 12 kB gz for it, against roughly 52 kB for the bare
 editor.
 
 ```ts
@@ -621,11 +673,13 @@ import { RichTextViewerComponent } from '@ethlete/components';
 
 @example rich-text-editor/rich-text-viewer-beside-editor 560px
 
-| Input   | Type                          | Default | Description                                           |
-| ------- | ----------------------------- | ------- | ----------------------------------------------------- |
-| `value` | `string \| null \| undefined` | `''`    | The Markdown value an `et-rich-text-editor` produced. |
+| Input         | Type                          | Default      | Description                                                        |
+| ------------- | ----------------------------- | ------------ | ------------------------------------------------------------------ |
+| `value`       | `string \| null \| undefined` | `''`         | The value an `et-rich-text-editor` produced.                       |
+| `valueFormat` | `'markdown' \| 'html'`        | `'markdown'` | The format of `value`, the same as on the editor that produced it. |
 
-- **Safe by construction.** Raw HTML in the value is escaped and shown as text, and link and image
+- **Safe by construction.** Raw HTML in a Markdown value is escaped and shown as text, an HTML value is
+  sanitized, and link and image
   URLs with a `javascript:` or `vbscript:` scheme, or a `data:` URL that is not a raster image, are
   dropped - the same rules the editor applies when it renders a value. Only the markup the editor itself can produce reaches the
   DOM, so a value typed into an API by hand cannot inject a script.
@@ -642,7 +696,7 @@ import { RichTextViewerComponent } from '@ethlete/components';
 The viewer has no chrome of its own - no padding, border or minimum height.
 
 `@ethlete/contentful`'s `et-contentful-rich-text-renderer` is not an alternative to it: that one
-renders a Contentful rich-text JSON document, this one renders the Markdown the editor stores.
+renders a Contentful rich-text JSON document, this one renders the value the editor stores.
 
 ## Multi-language rich text editor
 
