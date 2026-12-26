@@ -321,17 +321,19 @@ link reads "FC Berlin emblem FC Berlin"), takes the shared [focus ring](/compone
 its name on hover, and loses the button chrome. `interactive` forces it for a host that is a click target some
 other way.
 
-| Input            | Type                                 | Default | What it does                                                                                     |
-| ---------------- | ------------------------------------ | ------- | ------------------------------------------------------------------------------------------------ |
-| `participant`    | `NormalizedMatchParticipant \| null` | `null`  | `null` renders the `tbd` label against an empty emblem frame.                                    |
-| `side`           | `'home' \| 'away' \| null`           | `null`  | Which side this is; an empty slot then uses `tbdHome` / `tbdAway`.                               |
-| `compact`        | `boolean`                            | `false` | Prefer the short `code` over the full name, and drop the subtitle.                               |
-| `hideNames`      | `boolean`                            | `false` | Draw the emblem without the name, country and subtitle; see [below](#the-emblem-alone).          |
-| `showSeed`       | `boolean`                            | `false` | Show the seeding position beside the name.                                                       |
-| `loading`        | `boolean`                            | `false` | Draw [skeleton](/components/skeleton) bones instead of an empty slot.                            |
-| `interactive`    | `boolean \| null`                    | `null`  | `null` infers it from the host tag (`<a>` / `<button>`).                                         |
-| `labels`         | `Partial<MatchLabels> \| null`       | `null`  | Per-instance string overrides.                                                                   |
-| `emblemFallback` | `'initial' \| 'shield' \| null`      | `null`  | `'initial'` or `'shield'`; see [below](#the-shield-fallback). `null` takes the app-wide default. |
+| Input            | Type                                 | Default     | What it does                                                                                     |
+| ---------------- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------ |
+| `participant`    | `NormalizedMatchParticipant \| null` | `null`      | `null` renders the `tbd` label against an empty emblem frame.                                    |
+| `side`           | `'home' \| 'away' \| null`           | `null`      | Which side this is; an empty slot then uses `tbdHome` / `tbdAway`.                               |
+| `compact`        | `boolean`                            | `false`     | Prefer the short `code` over the full name, and drop the subtitle.                               |
+| `hideNames`      | `boolean`                            | `false`     | Draw the emblem without the name, country and subtitle; see [below](#the-emblem-alone).          |
+| `showSeed`       | `boolean`                            | `false`     | Show the seeding position beside the name.                                                       |
+| `loading`        | `boolean`                            | `false`     | Draw [skeleton](/components/skeleton) bones instead of an empty slot.                            |
+| `interactive`    | `boolean \| null`                    | `null`      | `null` infers it from the host tag (`<a>` / `<button>`).                                         |
+| `labels`         | `Partial<MatchLabels> \| null`       | `null`      | Per-instance string overrides.                                                                   |
+| `emblemFit`      | `'contain' \| 'cover' \| 'natural'`  | `'contain'` | How the emblem fills its frame; see [below](#photos-flags-and-national-teams).                   |
+| `flagPlacement`  | `'line' \| 'emblem'`                 | `'line'`    | The country as a line under the name, or its flag alone on the emblem.                           |
+| `emblemFallback` | `'initial' \| 'shield' \| null`      | `null`      | `'initial'` or `'shield'`; see [below](#the-shield-fallback). `null` takes the app-wide default. |
 
 ### The emblem alone
 
@@ -354,6 +356,30 @@ read once.
 
 `--et-match-participant-emblem-background` takes any `background` value and works with the name drawn, too. The
 [shield fallback](#the-shield-fallback) draws its own shape and does not read it.
+
+### Photos, flags and national teams
+
+`emblemFit` sets how the emblem fills its frame:
+
+| Value       | Use it for      | What it does                                                                                            |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------------------- |
+| `'contain'` | a club crest    | The whole image, letterboxed inside the round frame.                                                    |
+| `'cover'`   | a player photo  | The image fills the frame and is cropped by it.                                                         |
+| `'natural'` | a national flag | The image keeps its own ratio and is rounded itself, by `--et-match-participant-emblem-natural-radius`. |
+
+With `'natural'` the emblem still takes a square slot, so the rows of a list line up. The frame has no tint
+unless `--et-match-participant-emblem-background` is set, and a missing or failed image draws the normal frame
+with its fallback.
+
+`flagPlacement="emblem"` draws the `country` as its flag alone, centred on the bottom edge of the emblem. The
+flag's `alt` is then the country name. Unlike the country line it stays with `compact` and `hideNames`. Its width
+is `--et-match-participant-flag-size`, at most 70 % of the emblem. Half of the flag hangs below the emblem, so
+leave space for it.
+
+```html
+<et-match-participant [participant]="player()" emblemFit="cover" flagPlacement="emblem" />
+<et-match-participant [participant]="nation()" emblemFit="natural" />
+```
 
 ### An edit slot
 
@@ -421,10 +447,10 @@ provideMatchDefaults({ emblemFallback: 'shield' });
 
 An `emblemFallback` input on a component wins over the provider; the default is `'initial'`.
 
-The emblem is drawn with `fit="contain"`, so a logo that is not square is letterboxed inside the round frame
+By default the emblem is drawn with `emblemFit="contain"`, so a logo that is not square is letterboxed inside the round frame
 rather than cropped by it.
 
-A participant's `country` renders as a line under the name: its flag (decorative, `alt=""`) and the country
+By default a participant's `country` renders as a line under the name: its flag (decorative, `alt=""`) and the country
 name, or the name alone when `flag` is `null`. Like the subtitle, it is dropped by `compact` and in a dense row,
 and it is drawn only - never part of the card's composed name. The Ethlete adapter maps no country; set it after
 normalizing.
@@ -616,6 +642,7 @@ The participant primitive has its own tokens, which apply wherever it is used st
 | ------------------------------------------------ | ------------------- | ---------------------------------------------------- |
 | `--et-match-participant-emblem-size`             | `28px`              | The emblem frame                                     |
 | `--et-match-participant-emblem-radius`           | `50%`               | The emblem frame's corner radius                     |
+| `--et-match-participant-emblem-natural-radius`   | `10%`               | The image's corner radius with `emblemFit="natural"` |
 | `--et-match-participant-emblem-background`       | 10 % surface tint   | The emblem frame's background                        |
 | `--et-match-participant-emblem-border-width`     | `0px`               | The emblem frame's border                            |
 | `--et-match-participant-emblem-border-color`     | surface border      | The emblem frame's border color                      |

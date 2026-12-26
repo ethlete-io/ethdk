@@ -4,7 +4,7 @@ import '../../test-helpers';
 import { provideMatchDefaults } from './match-defaults';
 import { provideMatchLabels } from './match-labels';
 import { MatchEmblemFallback } from './match-defaults';
-import { MatchParticipantComponent } from './match-participant.component';
+import { MatchEmblemFit, MatchFlagPlacement, MatchParticipantComponent } from './match-participant.component';
 import { NormalizedMatchParticipant } from './match.types';
 
 const TEAM: NormalizedMatchParticipant = {
@@ -21,6 +21,8 @@ const TEAM: NormalizedMatchParticipant = {
     <et-match-participant
       [participant]="participant()"
       [compact]="compact()"
+      [emblemFit]="emblemFit()"
+      [flagPlacement]="flagPlacement()"
       [hideNames]="hideNames()"
       [showSeed]="showSeed()"
       [loading]="loading()"
@@ -34,6 +36,8 @@ const TEAM: NormalizedMatchParticipant = {
 class HostComponent {
   public participant = signal<NormalizedMatchParticipant | null>(TEAM);
   public compact = signal(false);
+  public emblemFit = signal<MatchEmblemFit>('contain');
+  public flagPlacement = signal<MatchFlagPlacement>('line');
   public hideNames = signal(false);
   public showSeed = signal(false);
   public loading = signal(false);
@@ -250,6 +254,35 @@ describe('MatchParticipantComponent', () => {
 
       expect(mark(fixture)).toBeUndefined();
     });
+  });
+
+  it('draws only the flag, named after the country, when it goes on the emblem', () => {
+    const fixture = create();
+
+    fixture.componentInstance.participant.set({
+      ...TEAM,
+      country: { code: 'DE', name: 'Germany', flag: { defaultSrc: '/de.png' } },
+    });
+    fixture.componentInstance.flagPlacement.set('emblem');
+    fixture.componentInstance.compact.set(true);
+    fixture.detectChanges();
+
+    const flag = host(fixture).querySelector('.et-match-participant-emblem > .et-match-participant-flag img');
+
+    expect(flag?.getAttribute('alt')).toBe('Germany');
+    expect(host(fixture).querySelector('.et-match-participant-country')).toBeNull();
+  });
+
+  it('crops the emblem only when asked to', () => {
+    const fixture = create();
+    const fit = () => host(fixture).querySelector('.et-match-participant-picture')?.getAttribute('data-fit');
+
+    expect(fit()).toBe('contain');
+
+    fixture.componentInstance.emblemFit.set('cover');
+    fixture.detectChanges();
+
+    expect(fit()).toBe('cover');
   });
 
   describe('with hidden names', () => {

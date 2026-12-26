@@ -176,6 +176,28 @@ test.describe('match / aria', () => {
     await expect(emblems.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
 
+  test('a flag on the emblem sits centred on its bottom edge', async ({ page }) => {
+    const root = await openStory(page, PARTICIPANT_STORY_ID);
+    const participant = root.locator('[data-case="player"] .et-match-participant').nth(2);
+    const emblem = await boxOf(participant.locator('.et-match-participant-emblem'));
+    const flag = await boxOf(participant.locator('.et-match-participant-flag'));
+
+    expect(flag.x + flag.width / 2).toBeCloseTo(emblem.x + emblem.width / 2, 0);
+    expect(flag.y + flag.height / 2).toBeCloseTo(emblem.y + emblem.height, 0);
+  });
+
+  test('a natural emblem keeps the image ratio inside a square slot, and falls back to the frame', async ({ page }) => {
+    const root = await openStory(page, PARTICIPANT_STORY_ID);
+    const emblems = root.locator('[data-case="nation"] .et-match-participant-emblem');
+    const picture = emblems.nth(1).locator('.et-match-participant-picture');
+
+    await expect(picture).toHaveCSS('height', '32px');
+    await expect(picture).toHaveCSS('width', '48px');
+    await expect(picture).toHaveCSS('border-radius', '10%');
+    expect((await boxOf(emblems.nth(1))).height).toBe(48);
+    await expect(emblems.nth(2)).toHaveCSS('border-radius', '50%');
+  });
+
   test('an undecided slot is drawn and announced as TBD', async ({ page }) => {
     const root = await openStory(page, TBD_STORY_ID);
 

@@ -11,6 +11,12 @@
     initial-value: 50%;
   }
 
+  @property --et-match-participant-emblem-natural-radius {
+    syntax: '<length-percentage>';
+    inherits: true;
+    initial-value: 10%;
+  }
+
   @property --et-match-participant-emblem-border-width {
     syntax: '<length>';
     inherits: true;
@@ -97,6 +103,49 @@
        stretch the frame past the size set above and pull the fallback mark off centre. */
     min-inline-size: 0;
     min-block-size: 0;
+  }
+
+  /* The image is the frame here, so the outer square only keeps the row aligned. */
+  .et-match-participant-emblem:where([data-fit='natural']):has(
+      > .et-match-participant-picture:not([data-state='error'])
+    ) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+
+    > .et-match-participant-picture {
+      inline-size: min(100%, 100% * var(--_et-match-participant-emblem-ratio, 1));
+      block-size: min(100%, 100% / var(--_et-match-participant-emblem-ratio, 1));
+      box-sizing: border-box;
+      overflow: hidden;
+      border: var(--et-match-participant-emblem-border-width) solid
+        var(--et-match-participant-emblem-border-color, var(--et-surface-border, currentColor));
+      border-radius: var(--et-match-participant-emblem-natural-radius);
+      background: var(--et-match-participant-emblem-background, none);
+    }
+  }
+
+  /* The flag hangs over the frame's edge, so the image is clipped instead of the frame. */
+  .et-match-participant-emblem:where([data-flag]) {
+    position: relative;
+    overflow: visible;
+
+    &:where(:not([data-fit='natural'])) > .et-match-participant-picture {
+      overflow: hidden;
+      border-radius: inherit;
+    }
+
+    > .et-match-participant-flag {
+      position: absolute;
+      inset-block-end: 0;
+      inset-inline: 0;
+      margin-inline: auto;
+      inline-size: min(var(--et-match-participant-flag-size), 70%);
+      block-size: auto;
+      aspect-ratio: 4 / 3;
+      transform: translateY(50%);
+    }
   }
 
   /* Stands in for an emblem that is absent or failed to load — a letter rather than an empty disc, so

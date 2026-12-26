@@ -10,6 +10,12 @@ import { injectMatchLabels, MatchLabels } from './match-labels';
 import { matchParticipantDisplayName } from './match-participant-name';
 import { NormalizedMatchParticipant } from './match.types';
 
+/** How an emblem fills its frame: letterboxed, cropped to the frame, or as itself, with the frame following its ratio. */
+export type MatchEmblemFit = 'contain' | 'cover' | 'natural';
+
+/** Where a participant's flag is drawn: beside the country name under the participant's name, or alone on the emblem. */
+export type MatchFlagPlacement = 'line' | 'emblem';
+
 /**
  * One side of a match, drawn: emblem, name, and an optional seed. Used inside `et-match-card` and on
  * its own wherever a team or player is listed - a roster, a standings row, a filter chip's content.
@@ -54,14 +60,22 @@ import { NormalizedMatchParticipant } from './match.types';
 @Component({
   selector: 'et-match-participant, [et-match-participant]',
   template: `
-    <span class="et-match-participant-emblem">
+    <span
+      [attr.data-fit]="emblemFit() === 'contain' ? null : emblemFit()"
+      [attr.data-flag]="emblemFlag() ? '' : null"
+      class="et-match-participant-emblem"
+    >
       @if (emblem(); as media) {
         <et-picture
+          #emblemPicture
           [sources]="media.sources ?? []"
           [defaultSrc]="media.defaultSrc ?? null"
           [alt]="emblemAlt()"
+          [fit]="emblemFit() === 'cover' ? 'cover' : 'contain'"
+          [style.--_et-match-participant-emblem-ratio]="
+            emblemFit() === 'natural' ? emblemPicture.naturalAspectRatio() : null
+          "
           class="et-match-participant-picture"
-          fit="contain"
         >
           <ng-template etPictureError>
             <ng-container [ngTemplateOutlet]="fallbackMark" />
@@ -71,6 +85,18 @@ import { NormalizedMatchParticipant } from './match.types';
         <et-skeleton-item class="et-match-participant-bone" shape="circle" />
       } @else if (participant()) {
         <ng-container [ngTemplateOutlet]="fallbackMark" />
+      }
+
+      @if (emblemFlag(); as flag) {
+        <et-picture
+          [sources]="flag.sources ?? []"
+          [defaultSrc]="flag.defaultSrc ?? null"
+          [alt]="participant()?.country?.name ?? ''"
+          class="et-match-participant-flag"
+          fit="cover"
+        >
+          <ng-template etPictureError />
+        </et-picture>
       }
     </span>
 
@@ -188,6 +214,20 @@ export class MatchParticipantComponent {
    */
   public emblemFallback = input<MatchEmblemFallback | null>(null);
 
+  /**
+   * How the emblem fills its frame. `'contain'` letterboxes it, `'cover'` crops it to the frame (a player photo),
+   * and `'natural'` keeps the image's own ratio and rounds the image itself (a national flag).
+   * @default 'contain'
+   */
+  public emblemFit = input<MatchEmblemFit>('contain');
+
+  /**
+   * Where the country's flag goes. `'line'` draws it with the country name under the participant's name;
+   * `'emblem'` draws the flag alone over the bottom edge of the emblem, also with `compact` and `hideNames`.
+   * @default 'line'
+   */
+  public flagPlacement = input<MatchFlagPlacement>('line');
+
   /** Which side of the match this participant is on, for the per-side TBD label. The card sets it. */
   public side = input<'home' | 'away' | null>(null);
 
@@ -207,7 +247,13 @@ export class MatchParticipantComponent {
    * The quieter second line, where there is one. Dropped in compact: the point of compact is that the
    * row fits a bracket column, and a second line is the first thing that stops fitting.
    */
-  protected country = computed(() => (this.compact() ? null : this.participant()?.country) ?? null);
+  protected country = computed(
+    () => (this.compact() || this.flagPlacement() === 'emblem' ? null : this.participant()?.country) ?? null,
+  );
+
+  protected emblemFlag = computed(() =>
+    this.flagPlacement() === 'emblem' ? (this.participant()?.country?.flag ?? null) : null,
+  );
 
   protected subtitle = computed(() => (this.compact() ? null : this.participant()?.subtitle) ?? null);
 

@@ -6,7 +6,10 @@ import { NormalizedMatchParticipant } from '../match.types';
 @Component({
   selector: 'et-sb-match-participant',
   template: `
-    <div [etProvideSurface]="surface()" class="flex flex-col items-start gap-6 p-8 font-sans">
+    <div
+      [etProvideSurface]="surface()"
+      class="bg-et-surface-background text-et-surface-text flex flex-col items-start gap-6 p-8 font-sans"
+    >
       <section class="flex flex-col gap-2">
         <p class="text-small m-0 opacity-60">Emblem alone</p>
         <div class="flex items-center gap-4" data-case="alone">
@@ -27,6 +30,26 @@ import { NormalizedMatchParticipant } from '../match.types';
           />
         </div>
       </section>
+
+      <section class="flex flex-col gap-2">
+        <p class="text-small m-0 opacity-60">Player photo: contain, cover, cover with the flag on the emblem</p>
+        <div class="flex items-center gap-4 [--et-match-participant-emblem-size:48px]" data-case="player">
+          <et-match-participant [participant]="PLAYER" />
+          <et-match-participant [participant]="PLAYER" emblemFit="cover" />
+          <et-match-participant [participant]="PLAYER" emblemFit="cover" flagPlacement="emblem" />
+          <et-match-participant [participant]="PLAYER" compact emblemFit="cover" flagPlacement="emblem" />
+          <et-match-participant [participant]="PLAYER" emblemFit="cover" flagPlacement="emblem" hideNames />
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-2">
+        <p class="text-small m-0 opacity-60">National team: contain, natural, natural without an image</p>
+        <div class="flex items-center gap-4 [--et-match-participant-emblem-size:48px]" data-case="nation">
+          <et-match-participant [participant]="NATION" />
+          <et-match-participant [participant]="NATION" emblemFit="natural" />
+          <et-match-participant [participant]="BROKEN_NATION" emblemFit="natural" />
+        </div>
+      </section>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -36,6 +59,12 @@ export class MatchParticipantStorybookComponent {
   public surface = input('dark');
 
   protected readonly TEAM = TEAM;
+  protected readonly PLAYER = PLAYER;
+  protected readonly NATION = NATION;
+  protected readonly BROKEN_NATION: NormalizedMatchParticipant = {
+    ...NATION,
+    emblem: { defaultSrc: '/story-missing-emblem.png' },
+  };
   protected readonly NO_EMBLEM: NormalizedMatchParticipant = { ...TEAM, emblem: null };
 }
 
@@ -59,4 +88,38 @@ const TEAM: NormalizedMatchParticipant = {
     }),
   },
   seed: 1,
+};
+
+const GERMANY = svg({
+  width: 60,
+  height: 40,
+  content:
+    '<path d="M0 0h60v14H0z" fill="#111"/><path d="M0 13h60v14H0z" fill="#d00"/><path d="M0 27h60v13H0z" fill="#fc0"/>',
+});
+
+const PLAYER: NormalizedMatchParticipant = {
+  id: 'kai',
+  name: 'kai_10',
+  code: 'KAI',
+  subtitle: null,
+  emblem: {
+    defaultSrc: svg({
+      width: 80,
+      height: 120,
+      content:
+        '<path d="M0 0h80v120H0z" fill="#3a6ea5"/><circle cx="40" cy="52" r="18" fill="#f0c8a0"/>' +
+        '<path d="M8 120c0-28 14-42 32-42s32 14 32 42z" fill="#123"/>',
+    }),
+  },
+  seed: null,
+  country: { code: 'DE', name: 'Germany', flag: { defaultSrc: GERMANY } },
+};
+
+const NATION: NormalizedMatchParticipant = {
+  id: 'de',
+  name: 'Germany',
+  code: 'GER',
+  subtitle: null,
+  emblem: { defaultSrc: GERMANY },
+  seed: null,
 };
