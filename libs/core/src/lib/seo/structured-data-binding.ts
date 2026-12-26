@@ -1,5 +1,5 @@
-import { DOCUMENT } from '@angular/common';
-import { CSP_NONCE, inject, signal } from '@angular/core';
+import { DOCUMENT, isPlatformServer } from '@angular/common';
+import { CSP_NONCE, inject, PLATFORM_ID, signal } from '@angular/core';
 import { injectRenderer } from '../providers';
 import { MaybeSignal } from '../signals';
 import { defineRootProvider, defineStaticRootProvider, toInjectFn, toProvideFn } from '../utils';
@@ -30,23 +30,47 @@ const STRUCTURED_DATA_CONFIG_DEF = /* @__PURE__ */ defineStaticRootProvider<Stru
 export const provideStructuredDataConfig = /* @__PURE__ */ toProvideFn(STRUCTURED_DATA_CONFIG_DEF);
 export const injectStructuredDataConfig = /* @__PURE__ */ toInjectFn(STRUCTURED_DATA_CONFIG_DEF);
 
+const SERVER_SCRIPT_ATTRIBUTE = 'data-et-server-structured-data';
+
+type StructuredData = JsonLD.WithContext<JsonLD.Thing> | JsonLD.Graph;
+
+const structuredDataKind = (data: StructuredData) => ('@type' in data ? String(data['@type']) : '@graph');
+
 const STRUCTURED_DATA_STORE_DEF = /* @__PURE__ */ defineRootProvider(
   () => {
     const document = inject(DOCUMENT);
     const renderer = injectRenderer();
     const config = injectStructuredDataConfig();
     const nonce = inject(CSP_NONCE, { optional: true });
+    const isServer = isPlatformServer(inject(PLATFORM_ID));
     const scripts = signal<Map<symbol, HTMLScriptElement>>(new Map());
+    const serverScripts = new Set(
+      isServer ? [] : document.querySelectorAll<HTMLScriptElement>(`script[${SERVER_SCRIPT_ATTRIBUTE}]`),
+    );
 
     const getTargetElement = (): HTMLElement => {
       return config.placement === 'head' ? document.head : document.body;
     };
 
-    const addStructuredData = (id: symbol, data: JsonLD.WithContext<JsonLD.Thing> | JsonLD.Graph) => {
+    const takeServerScript = (kind: string, json: string) => {
+      const sameKind = Array.from(serverScripts).filter(
+        (script) => script.getAttribute(SERVER_SCRIPT_ATTRIBUTE) === kind,
+      );
+      const match = sameKind.find((script) => script.textContent === json) ?? sameKind[0];
+
+      if (match) serverScripts.delete(match);
+
+      return match;
+    };
+
+    const addStructuredData = (id: symbol, data: StructuredData) => {
+      const json = JSON.stringify(data).replace(/</g, '\\u003C');
+      const kind = structuredDataKind(data);
+
       scripts.update((scriptMap) => {
         const newScripts = new Map(scriptMap);
 
-        const oldScript = newScripts.get(id);
+        const oldScript = newScripts.get(id) ?? takeServerScript(kind, json);
         if (oldScript && oldScript.parentNode) {
           renderer.removeChild(oldScript.parentNode, oldScript);
         }
@@ -55,7 +79,8 @@ const STRUCTURED_DATA_STORE_DEF = /* @__PURE__ */ defineRootProvider(
 
         renderer.setAttributes(script, { type: 'application/ld+json' });
         if (nonce) renderer.setAttribute(script, 'nonce', nonce);
-        renderer.setTextContent(script, JSON.stringify(data).replace(/</g, '\\u003C'));
+        if (isServer) renderer.setAttribute(script, SERVER_SCRIPT_ATTRIBUTE, kind);
+        renderer.setTextContent(script, json);
 
         const target = getTargetElement();
         renderer.appendChild(target, script);

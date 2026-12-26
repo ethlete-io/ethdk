@@ -127,6 +127,8 @@ applyStructuredDataBinding({
 
 By default the script lands in `<body>` (Google's recommendation); switch with `provideStructuredDataConfig({ placement: 'head' })`. Alternatively, render it directly in a template with `<et-structured-data [data]="…" />`.
 
+On a server-rendered page, the client replaces the server's block with its own, so each block is in the page once.
+
 ## Locale awareness
 
 All title and meta content runs through the configured transformers and re-applies when the [locale](/core/providers#locale) signal changes - so translated titles update in place.
