@@ -494,7 +494,8 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
     </div>
     @if (screenPlace(); as place) {
       <div
-        class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+        #screenTools
+        class="absolute inset-x-4 bottom-4 mx-auto flex w-fit flex-wrap items-center justify-center gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
         etAutoSurface
         data-screen-tools
       >
@@ -532,13 +533,14 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         #bottomTools
         [class.invisible]="tools.isNext || prototype()"
         [inert]="tools.isNext"
-        class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
+        class="pointer-events-none absolute inset-x-0 bottom-0 @container flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
       >
-        <div class="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-3.5">
-          <span class="flex-1"></span>
+        <div
+          class="flex w-full flex-col-reverse items-center gap-x-4 gap-y-3.5 @3xl:grid @3xl:grid-cols-[1fr_auto_1fr]"
+        >
           <div
             (pointerdown)="$event.stopPropagation()"
-            class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+            class="pointer-events-auto col-start-2 flex max-w-full flex-wrap @5xl:flex-nowrap items-center justify-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
             etAutoSurface
           >
             <button
@@ -581,54 +583,52 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
               <span class="max-w-80 px-2 text-xs text-et-surface-text-muted" role="alert">{{ refusal }}</span>
             }
           </div>
-          <div class="flex flex-1">
-            <div
-              (pointerdown)="$event.stopPropagation()"
-              class="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-              etAutoSurface
+          <div
+            (pointerdown)="$event.stopPropagation()"
+            class="pointer-events-auto col-start-3 flex justify-self-end items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+            etAutoSurface
+          >
+            <button
+              (click)="zoomBy(1 / 1.25)"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Verkleinern"
             >
-              <button
-                (click)="zoomBy(1 / 1.25)"
-                et-button
-                type="button"
-                size="sm"
-                variant="transparent"
-                color="surface"
-                aria-label="Verkleinern"
-              >
-                <i etIcon="et-minus"></i>
-              </button>
-              <span class="w-11 text-center text-sm">{{ percent() }}%</span>
-              <button
-                (click)="zoomBy(1.25)"
-                et-button
-                type="button"
-                size="sm"
-                variant="transparent"
-                color="surface"
-                aria-label="Vergrößern"
-              >
-                <i etIcon="et-plus"></i>
-              </button>
-              <button
-                (click)="fit()"
-                et-button
-                type="button"
-                size="sm"
-                variant="transparent"
-                color="surface"
-                aria-label="Einpassen"
-              >
-                <i etIcon="studio-fit"></i>
-              </button>
-            </div>
+              <i etIcon="et-minus"></i>
+            </button>
+            <span class="w-11 text-center text-sm">{{ percent() }}%</span>
+            <button
+              (click)="zoomBy(1.25)"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Vergrößern"
+            >
+              <i etIcon="et-plus"></i>
+            </button>
+            <button
+              (click)="fit()"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Einpassen"
+            >
+              <i etIcon="studio-fit"></i>
+            </button>
           </div>
         </div>
         @if (!tools.view.selection?.variant && tools.view.sectionTools; as section) {
           <div
             [inert]="isPreparing()"
             (pointerdown)="$event.stopPropagation()"
-            class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+            class="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
             etAutoSurface
           >
             @if (!section.isFixed) {
@@ -753,6 +753,7 @@ export class CanvasComponent {
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
   private canvasLabels = viewChildren<ElementRef<HTMLElement>>('canvasLabel');
   private bottomTools = viewChild<ElementRef<HTMLElement>>('bottomTools');
+  private screenTools = viewChild<ElementRef<HTMLElement>>('screenTools');
   private everyBottomTools = viewChildren<ElementRef<HTMLElement>>('bottomTools');
   private shownKey = signal<string | null>(null);
   public isPreparing = computed(() => this.shownKey() !== null && this.shownKey() !== this.viewKey());
@@ -846,6 +847,8 @@ export class CanvasComponent {
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
+  private screenToolsSize = signalElementDimensions(this.screenTools);
+  private screenToolsHeight = computed(() => this.screenToolsSize().offset?.height ?? 0);
   private bottomToolsSize = signalElementDimensions(this.bottomTools);
   private bottomToolsHeight = computed(() => this.bottomToolsSize().client?.height ?? 0);
   protected commentText = signal('');
@@ -939,7 +942,7 @@ export class CanvasComponent {
       left: SCREEN_PADDING,
       top: SCREEN_PADDING,
       w: view.width - SCREEN_PADDING * 2,
-      h: view.height - SCREEN_PADDING * 2 - FIT_PADDING,
+      h: view.height - SCREEN_PADDING * 2 - Math.max(FIT_PADDING, this.screenToolsHeight() + FIT_TOOLS_GAP),
     };
     const scale = this.resizing()?.scale;
     if (!scale) return screenPlaceOf(screen, room);
