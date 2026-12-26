@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 
 const PAGE = 'pages/start/page';
+const WISH = 'Das hier ruhiger.';
 
 const PRODUCTS = {
   tischlerei: {
     row: 'Stück',
     opened: 'Komponente „Stück“',
+    target: 'Komponente stueck',
     first: ['h3', 'Esstisch'],
     second: ['em', 'Auf Anfrage'],
     files: {
@@ -29,6 +32,7 @@ const PRODUCTS = {
     row: 'Tore',
     isSection: true,
     opened: 'Startseite › Tore',
+    target: 'Abschnitt tore',
     first: ['h2', 'Halle Nord'],
     second: ['b', 'Tor 7 klemmt'],
     files: {
@@ -47,9 +51,10 @@ const PRODUCTS = {
   },
 };
 
-for (const [name, { row, isSection, opened, first, second, files }] of Object.entries(PRODUCTS))
+for (const [name, { row, isSection, opened, target, first, second, files }] of Object.entries(PRODUCTS))
   test(`${name}: a click names what was clicked in the drawing that was clicked`, { timeout: 300_000 }, async (t) => {
-    const { page, canvas, pick, shot } = await openProduct(t, files);
+    const agent = await toldAgent([{ when: WISH, say: 'Gut.', files: {} }]);
+    const { page, canvas, pick, shot } = await openProduct(t, files).finally(() => t.after(agent.clear));
     const outline = page.locator('et-tree[aria-label="Aufbau"]');
     const rows = async () => (await outline.locator('.et-tree-node-label').allInnerTexts()).map(squeezed);
     const markedRows = async () =>
@@ -109,6 +114,14 @@ for (const [name, { row, isSection, opened, first, second, files }] of Object.en
     await is(marks, [[], [second[0]]], 'only the second drawing carries the mark');
     await is(rows, listed, '"Aufbau" lists the same rows');
     await shot(`${name}-second-drawing`);
+    const field = page.getByLabel('Nachricht an den Agent');
+    await field.fill(WISH);
+    await field.press('Enter');
+    await waitFor(async () => (await agent.turns()).includes(WISH), 'the agent is told the wish');
+    const told = `Gezeigt in Studio: ${opened} › ${second[1]} (${target}).`;
+    assert.ok((await agent.turns()).includes(told), `${told} is missing in: ${await agent.turns()}`);
+    await page.getByRole('button', { name: 'Senden', exact: true }).waitFor({ timeout: 30_000 });
+    await page.evaluate(() => document.activeElement?.blur());
 
     await page.keyboard.press('Escape');
     await is(context, `Im Kontext: ${opened}`, 'Escape takes only the mark');

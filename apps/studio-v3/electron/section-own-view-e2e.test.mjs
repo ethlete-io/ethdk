@@ -102,7 +102,11 @@ for (const [name, { id, row, width, own, drawings, drawn, change, files }] of Ob
       drawn.map(([, text]) => text),
       'the drawings of its file',
     );
-    for (const [title] of drawn) assert.equal(await page.getByText(title, { exact: true }).count(), 1, title);
+    for (const [title] of drawn)
+      await waitFor(
+        async () => (await page.locator('[data-chip]').getByText(title, { exact: true }).count()) === 1,
+        `the title ${title}`,
+      );
     await shot(`${name}-drawings`);
 
     const template = `elements/${id}/${id}.html`;
