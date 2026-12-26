@@ -235,6 +235,20 @@ test.describe('color-input / keyboard', () => {
     await expect(trigger(root)).toContainText('#3366ff');
   });
 
+  test('an unreadable entry reverts when it is typed and committed before a render', async ({ page }) => {
+    await openStory(page, PINNED_NOTATION_ID);
+    await openPickerWithKeyboard(page);
+
+    const entry = entryField(page);
+    await entry.evaluate((element: HTMLInputElement) => {
+      element.value = 'not a color';
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    await expect(entry).toHaveValue('#3366ff');
+  });
+
   test('the entry field reads a color written in another notation', async ({ page }) => {
     const root = await openStory(page, DEFAULT_ID);
 

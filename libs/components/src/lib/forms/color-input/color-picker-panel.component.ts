@@ -17,6 +17,7 @@ import { tap } from 'rxjs';
 import { FormFieldComponent } from '../form-field/form-field.component';
 import { injectOverlaySurfaceContext } from '../form-field/headless';
 import { InputPrefixDirective, InputSuffixDirective } from '../form-field/partials';
+import { InputDirective } from '../input/headless';
 import { InputComponent } from '../input/input.component';
 import { injectColorInputLabels } from './color-input-labels';
 import { ColorNotation } from './color-input.types';
@@ -61,6 +62,8 @@ export class ColorPickerPanelComponent {
   // observed instead of the host: the host's used size is overridden by the resize animation
   // itself, so observing it directly would feed the animation back into the observer
   private panelBody = viewChild<ElementRef<HTMLElement>>('panelBody');
+
+  private entryInput = viewChild(InputDirective);
 
   protected showEyeDropper = isEyeDropperSupported(this.documentRef);
 
@@ -121,13 +124,17 @@ export class ColorPickerPanelComponent {
       // the advisory is set after the commit, never before: committing changes the picked color,
       // which is what drops a stale advisory
       this.colorInput.picker.commitColor(entered);
-
-      if (!isOffered) {
-        this.notationWarning.set(this.labels().notationConverted(this.notationLabel()));
-      }
     }
 
-    this.colorDraft.set(this.displayColor());
+    const committed = this.displayColor();
+
+    // an entry typed and reverted within one frame leaves the bound draft unchanged, so the binding never writes it
+    this.entryInput()?.value.set(committed);
+    this.colorDraft.set(committed);
+
+    if (enteredNotation && !isOffered) {
+      this.notationWarning.set(this.labels().notationConverted(this.notationLabel()));
+    }
   }
 
   protected handleDraftInput(draft: string) {
