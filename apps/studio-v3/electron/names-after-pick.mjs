@@ -16,14 +16,14 @@ const WAITS = Symbol('waits');
  * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
  * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
  */
-export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => undefined }) {
+export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenamed = () => undefined }) {
   const turns = new Map();
   const opened = new Set();
   const stop = (folder) => turns.get(folder)?.stop();
 
   const begin = (folder, { split, round = null, open }, request) => {
     const { productId, handed, isTurnOpen, onWritten, keepBefore = () => undefined, keep = () => undefined } = request;
-    const asked = namesTurnOf(split, { spawn: spawnOf() });
+    const asked = namesTurnOf(split, { spawn: spawnOf(), timeoutMs });
     let isStopped = false;
     const own = askedIn(split);
     const later = new Map([...open].filter(([key]) => !own.has(key)));

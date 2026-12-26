@@ -102,6 +102,7 @@ export function registerStudioIpc({
   stillsOf = undefined,
   savePng = null,
   checkLimitMs = undefined,
+  namesLimitMs = undefined,
   onProject = () => undefined,
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
@@ -412,6 +413,7 @@ export function registerStudioIpc({
   const lifts = new Set();
   const names = namesAfterPickOf({
     spawnOf: () => namesAgentOf(readAgentSettingsSync(agentSettingsPath)),
+    timeoutMs: namesLimitMs,
     running: lifts,
     tracked: watch.tracked,
     onRenamed: (productId, renamed) => watch.renamed(productId, renamed),

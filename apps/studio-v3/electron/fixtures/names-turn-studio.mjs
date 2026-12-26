@@ -29,6 +29,9 @@ export const CASES = [
 ];
 export const ROUND = 'pages/start/layouts-round-';
 
+// Workaround: Node fires a timer with a longer delay, also Infinity, after 1 ms.
+const NO_LIMIT_MS = 2 ** 31 - 1;
+
 const FAKE_CLAUDE = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
@@ -104,6 +107,7 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: {},
     app: { getPath: () => dir },
+    namesLimitMs: NO_LIMIT_MS,
     window: {
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
