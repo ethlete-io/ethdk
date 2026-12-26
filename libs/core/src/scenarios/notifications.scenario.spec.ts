@@ -44,6 +44,11 @@ describe('notifications scenarios', () => {
 
   const scenario = useScenario();
 
+  // `settle()` also runs the pending autoClose timer.
+  const deliver = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
   it('forgets the click handler of a service-worker notification the user dismissed natively', async () => {
     const s = scenario();
     const notifications = s.run(() => injectNotifications());
@@ -63,5 +68,33 @@ describe('notifications scenarios', () => {
     );
 
     expect(onDismissedClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps a notification on screen when the one it replaced had an autoClose', async () => {
+    const s = scenario();
+    const notifications = s.run(() => injectNotifications());
+    const onClick = vi.fn();
+
+    notifications.show({ title: 'One message', tag: 'chat', autoClose: 5000 });
+    await deliver();
+    s.tick(4000);
+
+    tray.length = 0;
+    notifications.show({ title: 'Two messages', tag: 'chat', autoClose: 5000, onClick });
+    await deliver();
+    s.tick(2000);
+    await deliver();
+
+    expect(tray[0]?.close).not.toHaveBeenCalled();
+
+    listeners.forEach((listener) =>
+      listener({ data: { type: NOTIFICATION_CLICK_MESSAGE_TYPE, tag: 'chat' } } as MessageEvent),
+    );
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    s.tick(3000);
+    await deliver();
+
+    expect(tray[0]?.close).toHaveBeenCalled();
   });
 });

@@ -142,6 +142,7 @@ const NOTIFICATIONS_DEF = /* @__PURE__ */ defineRootProvider(
     const clickHandlers = new Map<string, (context: NotificationClickContext) => void>();
     const confirmedTags = new Set<string>();
     const openCloseFns = new Set<() => void>();
+    const shownTag$ = new Subject<string>();
     let isClickRelayAttached = false;
 
     const attachClickRelay = () => {
@@ -334,6 +335,7 @@ const NOTIFICATIONS_DEF = /* @__PURE__ */ defineRootProvider(
       );
 
       openCloseFns.add(close);
+      shownTag$.next(tag);
 
       // `show()` is imperative: the notification appears whether or not anyone subscribes.
       shown$.pipe(takeUntil(destroyed$)).subscribe();
@@ -345,6 +347,7 @@ const NOTIFICATIONS_DEF = /* @__PURE__ */ defineRootProvider(
             switchMap(() => timer(config.autoClose ?? 0)),
             tap(() => close()),
             takeUntil(closed$),
+            takeUntil(shownTag$.pipe(filter((shownTag) => shownTag === tag))),
             takeUntil(destroyed$),
           )
           .subscribe();
