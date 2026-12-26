@@ -41,6 +41,8 @@ export type ExplorerNode = {
   sections: ExplorerSection[];
   /** The elements of a page split into elements, listed under „Aufbau“ instead of its sections. */
   elements: ExplorerSection[];
+  /** The conditions the page is drawn in, in the order of its drawings file. */
+  drawings?: { id: string; name: string }[];
 };
 
 type ExplorerGroup = { id: string; name: string; nodes: ExplorerNode[] };
@@ -92,6 +94,23 @@ export const componentTargetOf = (value: string) => {
 /** The tree value of a section under page `pageId`. */
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
   !pageId || pageId === START_PAGE_ID ? `${SECTION_VALUE_PREFIX}${id}` : `${PAGE_VALUE_PREFIX}${pageId}/${id}`;
+
+const DRAWING_VALUE_PREFIX = 'zustand:';
+
+/** The tree value of the drawing `id` of page `pageId`. */
+export const drawingNodeValueOf = (pageId: string | null | undefined, id: string) =>
+  `${DRAWING_VALUE_PREFIX}${pageId ?? START_PAGE_ID}/${id}`;
+
+/** The page and drawing a row value names, else null. */
+export const drawingTargetOf = (value: string) => {
+  if (!value.startsWith(DRAWING_VALUE_PREFIX)) return null;
+  const [pageId, id] = value.slice(DRAWING_VALUE_PREFIX.length).split('/');
+
+  return pageId && id ? { pageId, id } : null;
+};
+
+const drawingsOf = (page: StartPage | null | undefined): Pick<ExplorerNode, 'drawings'> =>
+  page?.drawings?.length ? { drawings: page.drawings.map(({ id, name }) => ({ id, name })) } : {};
 
 type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null };
 
@@ -233,6 +252,7 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       name: entry.name,
       state,
       result,
+      ...drawingsOf(entry.page),
       ...(entry.page?.split
         ? {
             sections: [],
@@ -258,7 +278,10 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
       const result = resultOf(step, results);
       const state: ExplorerNodeState = result ? 'done' : step === nodeStepOf(current) ? 'running' : 'open';
 
-      return [{ step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [], elements: [] }];
+      const isPage = step === 'startseite';
+      const sections = isPage ? sectionsOf(results) : [];
+
+      return [{ step, name, state, result, ...(isPage && drawingsOf(results.page)), sections, elements: [] }];
     }),
   }));
 };

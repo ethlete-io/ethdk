@@ -1199,7 +1199,7 @@ export class CanvasComponent {
         this.cancelComment();
         this.flushView();
         this.pageKey = key;
-        this.wantedReveal.update((wanted) => (wanted && 'row' in wanted ? null : wanted));
+        this.wantedReveal.update((wanted) => (wanted && 'row' in wanted && wanted !== this.reveal() ? null : wanted));
         this.viewMoved = false;
         this.isFitAwaited = false;
         this.stepViews = null;
@@ -1897,8 +1897,9 @@ export class CanvasComponent {
     { start, stored }: { start: CanvasPlace; stored: Readonly<Record<string, number>> },
   ): NextReveal | null {
     const measure = this.nextMeasure()?.measure;
-    if (!reveal || !('section' in reveal) || !measure) return null;
-    const needsWidth = reveal.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt) > start.scale;
+    if (!reveal || !measure) return null;
+    const asked = 'section' in reveal ? reveal : null;
+    const needsWidth = asked?.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt) > start.scale;
     const place = needsWidth ? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }) : start;
     const layout = layoutAt(place.scale);
     const { sectionTops, sectionBottoms = {}, pinned } = measure;
@@ -1935,7 +1936,7 @@ export class CanvasComponent {
     const head = headed.length
       ? pannedTo(place, {
           boxes: [roundBoxOf(layout, { frames: headed, view: { left: 0, top: 0, ...place }, device })],
-          onlyIfHidden: reveal.roundOnly,
+          onlyIfHidden: asked?.roundOnly,
         })
       : place;
     const view = { left: 0, top: 0, ...head };
@@ -1950,7 +1951,7 @@ export class CanvasComponent {
     }
 
     const { section } = plan;
-    const span = plan.round.length ? undefined : reveal.span;
+    const span = plan.round.length ? undefined : asked?.span;
     const scrolls = sectionScrollsOf(layout.frames, { section, span, device, reach, pinned, offsetOf: storedOf });
     const boxes = sectionBoxesOf(plan, {
       view,

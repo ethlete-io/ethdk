@@ -67,6 +67,13 @@ const PRODUCTS = {
   },
 };
 
+const isInView = async ({ page, canvas }, frameId) => {
+  const chip = await page.locator(`[data-chip="${frameId}"]`).boundingBox();
+  const shown = await (await canvas().frameElement()).boundingBox();
+
+  return !!chip && !!shown && chip.y >= shown.y && chip.y < shown.y + shown.height / 4;
+};
+
 for (const [name, { files, drawn, names, markup, source, broken }] of Object.entries(PRODUCTS)) {
   test(`${name}: the page stands in each of its conditions below itself and takes every change`, async (t) => {
     const { page, product, canvas, shot } = await openProduct(t, files);
@@ -133,5 +140,88 @@ for (const [name, { files, drawn, names, markup, source, broken }] of Object.ent
     const [good, bad, id, member] = broken;
     await edit(`${PAGE}.drawings.html`, [good, bad]);
     await stands({ ...rewritten, [id]: `Fehler: Nicht zu setzen: ${member} (Seite)` }, 'an unknown member');
+  });
+
+  test(`${name}: a condition is opened on the left and runs in the prototype`, async (t) => {
+    const { page, product, canvas, shot } = await openProduct(t, files);
+    const [, second] = names;
+    const id = Object.keys(drawn)[2];
+    const pages = page.locator('et-tree[aria-label="Seiten"]');
+    const marked = () => pages.locator('[aria-selected="true"] .et-tree-node-label').allInnerTexts();
+    const labels = async () => (await pages.locator('.et-tree-node-label').allInnerTexts()).map(squeezed);
+    const isMarked = (label) => async () => (await marked()).map(squeezed).join() === label;
+    const frame = canvas().locator(`[data-frame-box="page-drawing-${id}:desktop"]`);
+    await waitFor(() => frame.locator('[data-ready]').count(), 'the frames', 60_000);
+    const [before] = await labels();
+    await pages.locator('[aria-expanded="false"]').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await waitFor(async () => (await labels()).length === 3, 'the page unfolds', 20_000);
+    assert.deepEqual(await labels(), [before, ...names]);
+
+    await pages.locator('.et-tree-node-label').filter({ hasText: second }).click();
+    await waitFor(isMarked(second), 'the row is marked', 20_000);
+    await waitFor(
+      () => isInView({ page, canvas }, `page-drawing-${id}:desktop`),
+      'its name and the top of its frame are in view',
+      20_000,
+    );
+    await page.waitForTimeout(800);
+    await shot(`page-drawings-row-${name}`);
+
+    const button = page.getByRole('button', { name: 'Prototyp', exact: true });
+    const screen = canvas().locator('[data-screen] [data-design-host]');
+    const runs = async (text, what) => {
+      let last = '';
+      await waitFor(async () => (last = squeezed(await screen.innerText())) === text, what, 20_000).catch(() =>
+        assert.equal(last, text, what),
+      );
+    };
+    await button.click();
+    await runs(drawn[id], 'the prototype starts in the condition');
+    await page.getByRole('button', { name: 'Smartphone' }).click();
+    await runs(drawn[id], 'also on the phone');
+    await button.click();
+
+    const file = join(product, `${PAGE}.drawings.html`);
+    const text = await readFile(file, 'utf8');
+    await writeFile(file, text.split('\n')[0]);
+    await waitFor(async () => (await labels()).length === 2, 'no dead row', 20_000);
+    await waitFor(isMarked(before), 'the page is marked', 20_000);
+    await button.click();
+    await runs(drawn.page, 'the prototype starts as the page');
+  });
+
+  test(`${name}: a condition of another page opens that page and stands in view`, async (t) => {
+    const { page, canvas, shot } = await openProduct(t, {
+      ...files,
+      'pages/team/page.json': JSON.stringify({ free: true, name: 'Team', split: true }),
+      'pages/team/content.html': '<section data-section="leute" data-name="Leute"><h1>{{ wort() }}</h1></section>',
+      'pages/team/content.css': '',
+      'pages/team/content.component.ts': "export class Seite { protected wort = signal('Alle da'); }",
+      'pages/team/content.drawings.html': `<page data-drawing="Einer fehlt" [wort]="'Einer fehlt noch'"></page>
+<page data-drawing="Niemand da" [wort]="'Heute frei'"></page>`,
+    });
+    const pages = page.locator('et-tree[aria-label="Seiten"]');
+    const row = (label) => pages.locator('.et-tree-node-label').filter({ hasText: label });
+    await waitFor(() => canvas().locator('[data-ready]').count(), 'the start page', 60_000);
+    await pages
+      .locator('[role="treeitem"]')
+      .filter({ has: page.getByText('Team', { exact: true }) })
+      .focus();
+    await page.keyboard.press('ArrowRight');
+    await waitFor(() => row('Niemand da').count(), 'the page unfolds', 20_000);
+    await row('Niemand da').click();
+    const site = canvas().locator('[data-frame-id="page-drawing-niemand-da:desktop"] [data-design-host]');
+    await waitFor(
+      async () => (await site.count()) && squeezed(await site.innerText()) === 'Heute frei',
+      'it is drawn',
+      30_000,
+    );
+    await waitFor(() => isInView({ page, canvas }, 'page-drawing-niemand-da:desktop'), 'it is in view', 20_000);
+    await page.waitForTimeout(800);
+    assert.ok(await isInView({ page, canvas }, 'page-drawing-niemand-da:desktop'), 'it stays in view');
+    const marked = await pages.locator('[aria-selected="true"] .et-tree-node-label').allInnerTexts();
+    assert.deepEqual(marked.map(squeezed), ['Niemand da']);
+    await shot(`page-drawings-other-page-${name}`);
   });
 }

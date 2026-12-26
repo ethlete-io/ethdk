@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { element } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
+import { pageDrawingsOf } from './page-drawings.mjs';
+import { commentNameOf, drawingFrameOf, pageLayoutOf } from '../src/app/canvas-layout.ts';
 import { startStateOf } from './product-state.mjs';
 import { syncShown } from './shown-copy.mjs';
 import { changeTo, historyOf, keepState } from './states.mjs';
@@ -85,5 +87,28 @@ for (const [name, { files, drawings, read }] of Object.entries(PRODUCTS)) {
     await keepState(states, folder);
     const { next } = await changeTo(states, folder, (await historyOf(states)).undo);
     assert.equal(next[FILE], drawings);
+  });
+
+  test(`${name}: a further page has the drawings beside its content`, async (t) => {
+    const { folder } = await productOf(t);
+    await mkdir(join(folder, 'pages/team'), { recursive: true });
+    await writeFile(join(folder, 'pages/team/content.drawings.html'), drawings);
+    assert.deepEqual(pageDrawingsOf(folder, 'team').drawings, read);
+  });
+
+  test(`${name}: a comment on a drawing of the page is named after it`, async (t) => {
+    const { folder, write } = await productOf(t);
+    await write(drawings);
+    const { page } = await startStateOf(folder);
+    const { frames } = pageLayoutOf({ option: { id: 'start', name: 'Start', page }, drawings: page.drawings });
+    assert.deepEqual(
+      frames.slice(2).map(commentNameOf),
+      read.flatMap((one) => [`${one.name} · Desktop`, `${one.name} · Mobil`]),
+    );
+    assert.deepEqual(
+      frames.slice(2).map(({ selectId }) => selectId),
+      read.flatMap((one) => [drawingFrameOf(one.id), drawingFrameOf(one.id)]),
+      'both devices are the one drawing',
+    );
   });
 }

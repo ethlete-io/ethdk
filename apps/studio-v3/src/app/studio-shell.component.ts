@@ -103,6 +103,7 @@ import {
 } from './new-product-form';
 import {
   adoptTargetOf,
+  drawingFrameOf,
   roundRowIdOf,
   CanvasSelection,
   openPinsOf,
@@ -150,6 +151,7 @@ import {
   selectedNodeOf,
   waitingNodeOf,
   nodeTargetOf,
+  drawingTargetOf,
   nodeValueOf,
   pageEventOf,
   pageNameOf,
@@ -1473,6 +1475,7 @@ export class StudioShellComponent {
         componentRowValue: this.componentRowValue,
         foldedByHand: () => untracked(this.foldedByHand),
         markedSection: this.markedSection,
+        selectedId: () => this.selection()?.id ?? null,
         explorer: this.explorer,
         shownPage: this.shownPage,
         outlineTree: this.outlineTree,
@@ -1772,7 +1775,22 @@ export class StudioShellComponent {
     effect(() => {
       const selection = this.selection();
       if (selection && !selectionHeldBy(this.layoutAt()(1), { selection, step: this.step() }))
-        untracked(() => this.mark({ type: 'selectionCleared' }));
+        untracked(() => {
+          this.pendingReveal.set(null);
+          this.mark({ type: 'selectionCleared' });
+        });
+    });
+
+    effect(() => {
+      const request = this.reveal();
+      if (!request || !('row' in request)) return;
+      const frame = this.layoutAt()(1).frames.find(({ selectId, variant }) => !variant && selectId === request.row);
+      if (!frame) return;
+      untracked(() => {
+        if (this.selection()?.id === frame.selectId) return;
+        const selection = { id: frame.selectId, label: frame.label, step: this.step() };
+        this.mark({ type: 'variantChosen', selection, changeMode: this.changeMode() });
+      });
     });
 
     effect(() => {
@@ -1956,7 +1974,8 @@ export class StudioShellComponent {
     }
     this.foldedByHand.update((folded) => {
       const next = new Map(folded);
-      for (const row of [...group.expanded, ...folded.keys()]) if (!opened.includes(row)) next.set(row, false);
+      const own = [...folded.keys()].filter((row) => isComponentTreeValue(row) === (group.id === 'komponenten'));
+      for (const row of [...group.expanded, ...own]) if (!opened.includes(row)) next.set(row, false);
       for (const row of opened) if (!group.expanded.includes(row) || next.has(row)) next.set(row, true);
 
       return next;
@@ -2058,6 +2077,15 @@ export class StudioShellComponent {
         place: { key, ...component, renamesBefore: chat.renames.length },
         node: { key, current: this.reached(), step: 'startseite' },
       });
+
+      return;
+    }
+    const drawing = drawingTargetOf(value);
+    if (drawing) {
+      const { pageId, id } = drawing;
+      if (chat.pages.length && pageId !== (chat.pageId ?? START_PAGE_ID)) this.showPage(chat, pageId);
+      this.mark({ type: 'pageOpened', node: { key, current: this.reached(), step: 'startseite' } });
+      this.requestReveal({ row: drawingFrameOf(id) }, pageId);
 
       return;
     }

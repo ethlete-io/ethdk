@@ -72,7 +72,7 @@ export type SectionReveal = {
   readable?: boolean;
 };
 
-/** The round of a heading row that Studio has put in view. */
+/** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
 export type RoundReveal = { row: string; device: FrameDevice };
 
 export type RevealRequest = SectionReveal | RoundReveal;
@@ -83,8 +83,10 @@ type View = { left: number; top: number; tx: number; ty: number; scale: number }
 const roundFramesOf = (layout: CanvasLayout, request: RevealRequest) => {
   const variants = layout.frames.filter((frame) => frame.variant);
   if ('row' in request) {
-    return variants.filter(
-      ({ kind, round }) => round !== null && roundRowIdOf({ kind: kind ?? undefined, number: round }) === request.row,
+    return layout.frames.filter(({ variant, kind, round, selectId }) =>
+      variant
+        ? round !== null && roundRowIdOf({ kind: kind ?? undefined, number: round }) === request.row
+        : selectId === request.row,
     );
   }
   const open = variants.filter((frame) => frame.kind === 'section' && frame.targetId === request.section);
@@ -318,7 +320,9 @@ export const roundBoxOf = (
 ): Box => {
   const shown = onDeviceOrAll(frames, device);
   const first = Math.min(...shown.map((frame) => frame.y));
-  const row = Math.max(...layout.rows.filter((entry) => entry.y <= first).map((entry) => entry.y), -Infinity);
+  const above = Math.max(...layout.frames.filter(({ y }) => y < first).map(({ y }) => y), -Infinity);
+  const heads = layout.rows.filter(({ y }) => y <= first && y > above);
+  const row = Math.max(...heads.map(({ y }) => y), -Infinity);
   const spans = shown.map((frame) => screenSpanOf(frame, view));
   const onScreen = (y: number) => view.top + view.ty + y * view.scale;
 

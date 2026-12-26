@@ -589,6 +589,9 @@ export const withRoundsOf = (
   };
 };
 
+/** The select id of the frames that show the page in its drawing `id`. */
+export const drawingFrameOf = (id: string, idBase = 'page') => `${idBase}-drawing-${id}`;
+
 /** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page, or only the component when the round is `alone`) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
@@ -651,7 +654,7 @@ export const pageLayoutOf = ({
       ...option.page,
       component: { ...own, condition, ...(press && { press }), ...(error && !own.error && { error }) },
     };
-    const drawingBase = `${idBase}-drawing-${id}`;
+    const drawingBase = drawingFrameOf(id, idBase);
     const expected = Object.fromEntries(
       (['desktop', 'phone'] as const).map((device) => [
         `${drawingBase}:${device}`,
@@ -671,6 +674,7 @@ export const pageLayoutOf = ({
       pair.map((frame, index) => ({
         ...frame,
         optionId: `drawing-${id}:${frame.optionId}`,
+        selectId: drawingBase,
         label: index ? frame.label : name,
         selectLabel: `${name} · ${frame.label}`,
       })),

@@ -4,7 +4,15 @@ import type { TreeNode } from '@ethlete/components';
 import type { ComponentTreeRow, UsedRow } from './component-tree';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { BoardSelection, explorerOf } from './explorer-tree';
-import { boardGroupsOf, boardValueOf, nodeValueOf, pageNodeValueOf, useLabelOf } from './explorer-tree.ts';
+import {
+  boardGroupsOf,
+  boardValueOf,
+  drawingNodeValueOf,
+  nodeValueOf,
+  pageNodeValueOf,
+  useLabelOf,
+} from './explorer-tree.ts';
+import { drawingFrameOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { OutlineRow } from './page-outline';
 import { openedRowsOf } from './page-outline.ts';
@@ -21,6 +29,7 @@ type ExplorerInput = Readonly<{
   componentRowValue: () => string | null;
   foldedByHand: () => ReadonlyMap<string, boolean>;
   markedSection: () => string | null;
+  selectedId: () => string | null;
   explorer: () => ExplorerGroup[];
   shownPage: () => ExplorerGroup['nodes'][number] | undefined;
   outlineTree: () => readonly (Pick<OutlineRow, 'value' | 'label' | 'children'> & { disabled: boolean })[];
@@ -74,19 +83,49 @@ export const explorerSourcesOf = (input: ExplorerInput) => {
     const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
       value: nodeValueOf(item),
       label: item.name,
-      isLeaf: true,
+      isLeaf: !item.drawings,
       disabled: item.state === 'open',
     }));
+    const drawings = Object.fromEntries(
+      group.nodes.flatMap((item) =>
+        item.drawings
+          ? [
+              [
+                nodeValueOf(item),
+                item.drawings.map(({ id, name }): TreeNode<string> => ({
+                  value: drawingNodeValueOf(item.pageId, id),
+                  label: name,
+                  isLeaf: true,
+                })),
+              ] as const,
+            ]
+          : [],
+      ),
+    );
+    const pageValue = pageNodeValueOf(pageId);
+    const drawn = group.nodes
+      .find((item) => nodeValueOf(item) === pageValue)
+      ?.drawings?.find(({ id }) => drawingFrameOf(id) === input.selectedId());
     const isShown = !shown && !componentRowValue && group.nodes.some((item) => item.step === node);
-    const value = !isShown ? null : node !== 'startseite' ? node : marked ? null : pageNodeValueOf(pageId);
+    const value = !isShown
+      ? null
+      : node !== 'startseite'
+        ? node
+        : marked
+          ? null
+          : drawn
+            ? drawingNodeValueOf(pageId, drawn.id)
+            : pageValue;
 
     return {
       id: group.id,
       name: group.name,
-      source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
+      source: {
+        loadChildren: (parent: TreeNode<string> | null) => (parent ? (drawings[parent.value] ?? []) : nodes),
+      },
       value,
-      expanded: [] as string[],
-      key: JSON.stringify(nodes),
+      expanded: Object.keys(drawings).filter((row) => foldedByHand.get(row)),
+      key: JSON.stringify([nodes, drawings]),
     };
   });
 

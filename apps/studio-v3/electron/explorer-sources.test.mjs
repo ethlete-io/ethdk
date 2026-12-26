@@ -63,6 +63,7 @@ const explorerInput = (state = {}) =>
     componentRowValue: null,
     foldedByHand: new Map(),
     markedSection: null,
+    selectedId: null,
     explorer,
     shownPage: explorer.flatMap(({ nodes }) => nodes).find(({ step }) => step === 'startseite'),
     outlineTree,
@@ -223,4 +224,23 @@ test('a round of a component shows only the component when it was asked for in i
     { id: ids[0], file, alone: undefined, w: 1280, h: 800, section: 'liste', place: places.desktop },
     { id: ids[1], file, alone: undefined, w: 390, h: 844, section: 'liste', place: places.phone },
   ]);
+});
+
+test('a page unfolds into its drawings in their order; the mark stands on the page again once a drawing is gone', () => {
+  const drawn = (names) =>
+    explorer.map((entry) => ({
+      ...entry,
+      nodes: entry.nodes.map((node) =>
+        node.step === 'startseite'
+          ? { ...node, drawings: names.map((name) => ({ id: name.toLowerCase(), name })) }
+          : node,
+      ),
+    }));
+  const pageOf = (names, state) => groupsOf({ explorer: drawn(names), ...state }).pages;
+  const plain = groupsOf({}).pages;
+  const shown = pageOf(['Zu', 'Auf'], { selectedId: 'page-drawing-auf', foldedByHand: new Map([[plain.value, true]]) });
+  assert.ok(shown.rows.some((row) => Array.isArray(row) && row.slice(1).join() === 'Zu,Auf'));
+  assert.deepEqual(shown.expanded, [plain.value]);
+  assert.match(shown.value, /\/auf$/u);
+  assert.equal(pageOf(['Zu'], { selectedId: 'page-drawing-auf' }).value, plain.value);
 });
