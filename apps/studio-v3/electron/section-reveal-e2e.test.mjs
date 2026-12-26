@@ -341,7 +341,7 @@ for (const { name, files, set, round } of CASES.slice(1)) {
         const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
 
         return {
-          page: canvas.fitKey().includes(':team:') ? 'team' : 'start',
+          page: canvas.held.fitKey().includes(':team:') ? 'team' : 'start',
           sections: Object.keys(canvas.sectionTops()['page:desktop'] ?? {}),
           height: canvas.layout().frames.find(({ id }) => id === 'page:desktop')?.h,
           measuredHeight: canvas.measure().heights['page:desktop'],
@@ -363,7 +363,7 @@ for (const { name, files, set, round } of CASES.slice(1)) {
         const canvas = window.ng.getComponent(element);
         const see = () => {
           const pins = canvas.pinsOnScreen().map(({ y }) => Math.round(y));
-          const seen = `${canvas.fitKey().includes(':team:') ? 'team' : 'start'} ${pins.join()}`.trim();
+          const seen = `${canvas.held.fitKey().includes(':team:') ? 'team' : 'start'} ${pins.join()}`.trim();
           if (window.pinsSeen.at(-1) !== seen) window.pinsSeen.push(seen);
         };
         window.pinWatch = new MutationObserver(see);
@@ -380,18 +380,28 @@ for (const { name, files, set, round } of CASES.slice(1)) {
     await page.evaluate(() => {
       const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
       window.measures = [];
-      canvas.heights.subscribe(() => {
-        if (!canvas.fitKey().includes(':team:')) return;
+      canvas.heights.subscribe(({ scope, heights }) => {
+        if (!scope.endsWith(':team')) return;
+        // Invariant: Studio draws the new page unseen while the page before stays on the canvas; `fitKey` names the new
+        // one at once, `held` the one that is shown.
+        const isShown = canvas.held.fitKey().includes(':team:');
         const height = canvas.layout().frames.find(({ id }) => id === 'page:desktop')?.h;
-        window.measures.push({ height, sections: Object.keys(canvas.sectionTops()['page:desktop'] ?? {}) });
+        const sections = Object.keys(canvas.sectionTops()['page:desktop'] ?? {});
+        window.measures.push({ measured: heights['page:desktop'], shown: isShown ? { height, sections } : null });
       });
     });
     await openTeam();
     const team = await waitFor(pageOf('team'), 'the other page is measured');
     const measures = await page.evaluate(() => window.measures);
-    assert.ok(measures.length > 0, 'the switch is recorded');
+    assert.ok(
+      measures.some(({ shown }) => shown),
+      'the switch is recorded',
+    );
     assert.deepEqual(
-      measures.filter(({ height, sections }) => height === start.height || sections.includes(round)),
+      measures.filter(
+        ({ measured, shown }) =>
+          measured === start.measuredHeight || shown?.height === start.height || shown?.sections.includes(round),
+      ),
       [],
       'no height and no section of the page before',
     );
