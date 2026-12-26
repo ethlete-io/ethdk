@@ -117,6 +117,8 @@ const finishJournal = async (folder, journal) => {
     .filter(([path, time]) => !(path in next) && before.get(path) !== time)
     .map(([path]) => path);
   await copyWritten(folder, [...Object.keys(next), ...sources, ...remove, ...(previous ? [previous] : [])]);
+
+  return sources;
 };
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -224,6 +226,7 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
  * `previous` then holds what was deleted and what was overwritten beside it, and nothing older; without it nothing is
  * kept. `line` (`{ id, text }`) is the chat line of the change, which stands with the files; `draws: false` says that no page source changes with them. Every path is relative to the product `folder`; call it under `serialized(folder)`.
  * With `into` the change was computed from `folder`, the shown copy, and is written to the product `into`.
+ * Resolves with the component `sources` beside `next` that Studio wrote anew.
  */
 export async function replaceFiles(folder, { into = folder, previous = null, line = null, draws = true, ...change }) {
   const { next, remove } = await withSetTypes(folder, change);
@@ -241,7 +244,7 @@ export async function replaceFiles(folder, { into = folder, previous = null, lin
   }
   const journal = { next: stored, remove: removed, previous, kept, line, draws };
   await writeJournal(into, journal);
-  await finishJournal(into, journal);
+  return { sources: await finishJournal(into, journal) };
 }
 
 /** The markup of the rounds of the component `id`; with `isOpen` only of those that are not settled. */

@@ -1,7 +1,9 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import fs, { mkdir, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
@@ -52,4 +54,34 @@ for (const one of CASES)
     assert.deepEqual(await studio.settled(), named);
     const { states, current } = await studio.history();
     assert.deepEqual([states.length, current], [known.states.length, known.current]);
+  });
+
+for (const one of CASES)
+  test(`${one.id}: an edit from outside during the names write is a step of its own`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    await studio.settled();
+    await studio.call('state:undo');
+    const outside = join(studio.folder, 'assets/images/fremd.svg');
+    const draw = async () => {
+      await mkdir(dirname(outside), { recursive: true });
+      await writeFile(outside, '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+    };
+    const write = heldNamesWrite(t);
+    await studio.call('option:adopt', { step: 'startseite', round: 1, id: 'seite', text: 'Seite gewählt.' });
+    await write.reached;
+    await draw();
+    write.release();
+    await until(studio.isNamed, 'the names');
+    await studio.settled();
+    assert.ok(existsSync(outside));
+
+    assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
+    await studio.settled();
+    assert.ok(!existsSync(outside), 'the edit is taken back');
+    assert.ok(await studio.isNamed(), 'the names stay');
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    await studio.settled();
+    assert.ok(existsSync(outside));
   });

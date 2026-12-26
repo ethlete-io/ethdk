@@ -474,7 +474,10 @@ export function registerStudioIpc({
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
       keepBefore: () => keepOutside(key, productId),
-      keep: () => keepShown(productId, { isDerived: true, isFollowed: lastKept.get(productId)?.isFollowed }),
+      keep: async (wrote) => {
+        await keepShown(productId, { wrote, isFollowed: lastKept.get(productId)?.isFollowed });
+        await keepOutside(key, productId);
+      },
     };
   };
   const nameParts = (key, productId, picked, more) =>

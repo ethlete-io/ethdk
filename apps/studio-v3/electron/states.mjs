@@ -72,6 +72,7 @@ const ownSourceOf = (source) => {
     .trim();
 };
 
+const isSource = (path) => path.endsWith('.component.ts');
 const hashOf = (content) => createHash('sha256').update(content).digest('hex');
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -204,7 +205,7 @@ const readFolder = async (dir, folder) => {
       if (!content) return;
       const hash = hashOf(content);
       entry = { stamp: taken.stamp, hash };
-      if (path.endsWith('.component.ts')) entry.own = hashOf(ownSourceOf(content.toString('utf8')));
+      if (isSource(path)) entry.own = hashOf(ownSourceOf(content.toString('utf8')));
       if (!stored.has(hash)) contents.set(hash, content);
     }
     entries[path] = entry;
@@ -291,9 +292,46 @@ const storeList = async (dir, folder, { list, contents }) => {
   return hash;
 };
 
-const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false, isDerived = false }) => {
+/** `before` with what Studio `wrote`; of the files `now`, only those that differ from `before` by nothing a person did. */
+const withWritten = (folder, { before, now, extra, wrote }) => {
+  const next = Object.entries(wrote.next).filter(([path]) => isKept(folder, path));
+  const isGone = (path) => wrote.remove.some((gone) => path === gone || path.startsWith(`${gone}/`));
+  const isStudios = (path) =>
+    path in before.files
+      ? isSameFile(before, now, path)
+      : BLANK_HASHES.has(now.own[path]) || extra[path] === now.files[path];
+  const files = { ...before.files };
+  const own = { ...before.own };
+  for (const path of Object.keys(before.files)) {
+    const isLostBlank = !(path in now.files) && BLANK_HASHES.has(own[path]);
+    if (!isGone(path) && !isLostBlank) continue;
+    delete files[path];
+    delete own[path];
+  }
+  for (const path of Object.keys(now.files).filter(isStudios)) {
+    files[path] = now.files[path];
+    if (now.own[path]) own[path] = now.own[path];
+  }
+  for (const [path, content] of next) {
+    const written = { files: { [path]: hashOf(content) }, own: {} };
+    if (isSource(path)) written.own[path] = hashOf(ownSourceOf(content.toString('utf8')));
+    const { files: from, own: ownFrom } = isSameFile(written, now, path) ? now : written;
+    files[path] = from[path];
+    if (ownFrom[path]) own[path] = ownFrom[path];
+  }
+  const sorted = (entries) => Object.fromEntries(Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+  return {
+    list: { files: sorted(files), own: sorted(own) },
+    contents: next.map(([, content]) => [hashOf(content), content]),
+  };
+};
+
+const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false, wrote = null }) => {
   await mkdir(join(dir, CONTENTS), { recursive: true });
-  const [stored, { list, contents, stamps }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
+  const [stored, read] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
+  const { contents, stamps } = read;
+  let { list } = read;
   if (!stored) {
     await rename(join(dir, HISTORY), join(dir, UNREADABLE_HISTORY));
     console.error(`Studio v3: ${join(dir, HISTORY)} cannot be read; it is now ${UNREADABLE_HISTORY}`);
@@ -303,14 +341,18 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
   if (hadAim) await settleAim(dir, history, list);
   const current = history.states.find(({ id }) => id === history.current);
   const before = current && (await listOf(dir, current).catch(() => null));
+  if (before && wrote) {
+    const written = withWritten(folder, { before, now: list, extra: history.extra, wrote });
+    list = written.list;
+    for (const [hash, content] of written.contents) contents.set(hash, content);
+  }
   const isSame = !!before && isSameList(before, list, history.extra);
   const hasOtherBlanks =
     isSame &&
     Object.keys(before.files)
       .concat(Object.keys(list.files))
       .some((path) => !isSameFile(before, list, path) && !(path in history.extra));
-  const joins =
-    !!current && (hasOtherBlanks || isDerived || (current.id === into && history.states.at(-1) === current));
+  const joins = !!current && (hasOtherBlanks || !!wrote || (current.id === into && history.states.at(-1) === current));
   if (isSame && !hasOtherBlanks) {
     const known = current.ids.length;
     const added = ids.filter((id) => !current.ids.includes(id));
@@ -346,7 +388,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
 /**
  * Keeps the files of the product `folder` as a state in `dir` (`statesDirOf`), as the child of the current one, and resolves with its `id`.
  * Equal files make no new state (`isNew` is false); the message or change `ids` then go to the current one. With `into` the files go into
- * that state, unless another one came after it; `isDerived` files, which Studio wrote by itself, always go into the current one, so its `redo` stays. `isOutside` marks an edit that neither the agent nor Studio made.
+ * that state, unless another one came after it; what Studio `wrote` by itself (`next` and `remove`) goes into the current one without any other edit, so its `redo` stays. `isOutside` marks an edit that neither the agent nor Studio made.
  */
 export const keepState = (dir, folder, options = {}) => queued(dir, () => keepNow(dir, folder, options));
 

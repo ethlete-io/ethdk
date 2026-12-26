@@ -309,17 +309,27 @@ export const writeNames = async (
   folder,
   { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false },
 ) => {
-  if (isDropped()) return { state: 'dropped', renamed: {} };
+  const wrote = { next: {}, remove: [] };
+  if (isDropped()) return { state: 'dropped', renamed: {}, wrote };
   await finishReplaceFiles(folder);
-  if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {} };
-  const write = (next, { remove = [], draws = true }) => replaceFiles(folder, { next, remove, draws });
+  if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {}, wrote };
+  const write = async (next, { remove = [], draws = true }) => {
+    const { sources } = await replaceFiles(folder, { next, remove, draws });
+    // Studio completes the component sources right after they are written.
+    const completed = [...sources, ...Object.keys(next).filter((path) => path.endsWith('.component.ts'))];
+    const texts = await Promise.all(
+      completed.map(async (path) => [path, (await readIfPresent(join(folder, path))) ?? next[path]]),
+    );
+    const known = texts.filter(([, text]) => text !== undefined);
+    Object.assign(wrote, { next: { ...next, ...Object.fromEntries(known) }, remove });
+  };
   const product = await productFilesOf(folder);
   if (!isStanding(product.texts, split)) {
     const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
     const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
     if (writes.length) await write(Object.fromEntries(writes), { draws: false });
 
-    return { state: 'labels', renamed: {} };
+    return { state: 'labels', renamed: {}, wrote };
   }
 
   const { free, kept } = freeOf(product, { split, answer, finished });
@@ -342,5 +352,5 @@ export const writeNames = async (
   const remove = [...new Set(gone.map((path) => (left.has(dirname(path)) ? path : dirname(path))))];
   if (writes.length) await write(Object.fromEntries(writes), { remove });
 
-  return { state: kept.size ? 'labels' : 'named', renamed: free.renamed };
+  return { state: kept.size ? 'labels' : 'named', renamed: free.renamed, wrote };
 };

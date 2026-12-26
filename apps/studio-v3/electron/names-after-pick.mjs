@@ -10,7 +10,7 @@ const WAITS = Symbol('waits');
 
 /**
  * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
- * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`; `keepBefore` and `keep` run right before and after the write, in its queue. `picked` is what `adoptOption` returned.
+ * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`; `keepBefore` and `keep` (with the `next` and `remove` it wrote) run right before and after the write, in its queue. `picked` is what `adoptOption` returned.
  * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone.
  * What an answer calls one thing but cannot become one is asked for once more.
  * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
@@ -79,7 +79,7 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
             if (Object.keys(result?.renamed ?? {}).length) onRenamed(productId, result.renamed);
           }
         }
-        if (result?.state !== 'dropped') await keep();
+        if (result?.state !== 'dropped') await keep(result.wrote);
 
         return result;
       };
