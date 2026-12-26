@@ -29,14 +29,13 @@
         } @else {
           <select
             #clientSelect
-            [value]="host.selectedClientName() ?? ''"
             (change)="host.selectClient(clientSelect.value || null)"
             class="et-query-devtools-select"
             aria-label="Client"
           >
-            <option value="">All clients</option>
+            <option [selected]="!host.selectedClientName()" value="">All clients</option>
             @for (name of host.clientNames(); track name) {
-              <option [value]="name">{{ name }}</option>
+              <option [value]="name" [selected]="name === host.selectedClientName()">{{ name }}</option>
             }
           </select>
         }

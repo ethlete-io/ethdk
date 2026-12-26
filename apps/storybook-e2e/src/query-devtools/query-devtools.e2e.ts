@@ -153,3 +153,35 @@ test.describe('query devtools / automation', () => {
     await expect(page.locator(TOGGLE_BUTTON)).toBeVisible();
   });
 });
+
+test.describe('query devtools / queries tab', () => {
+  for (const tab of ['Queries', 'Timeline']) {
+    test(`the client picker of the ${tab} tab still names the picked client after a tab switch and a reload`, async ({
+      page,
+    }) => {
+      const picker = page.locator(PANEL).getByRole('combobox', { name: 'Client' });
+      const openTab = (name: string) =>
+        page
+          .locator(PANEL)
+          .getByRole('tab', { name: new RegExp(`^\\s*${name}`) })
+          .click();
+
+      await openStory(page, DEFAULT_STORY_ID);
+      await page.locator(TOGGLE_BUTTON).click();
+      await openTab(tab);
+      await picker.selectOption('devtools-demo');
+
+      await openTab('Stacks');
+      await openTab(tab);
+      await expect(picker).toHaveValue('devtools-demo');
+
+      await page.reload();
+      await expect(picker).toHaveValue('devtools-demo');
+
+      await picker.selectOption({ label: 'All clients' });
+      await openTab('Stacks');
+      await openTab(tab);
+      await expect(picker).toHaveValue('');
+    });
+  }
+});

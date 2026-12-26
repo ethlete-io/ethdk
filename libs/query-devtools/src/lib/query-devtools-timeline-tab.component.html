@@ -14,13 +14,12 @@
             <span>Client</span>
             <select
               #timelineClientSelect
-              [value]="host.selectedClientName() ?? ''"
               (change)="host.selectClient(timelineClientSelect.value || null)"
               class="et-query-devtools-select"
             >
-              <option value="">All clients</option>
+              <option [selected]="!host.selectedClientName()" value="">All clients</option>
               @for (name of host.clientNames(); track name) {
-                <option [value]="name">{{ name }}</option>
+                <option [value]="name" [selected]="name === host.selectedClientName()">{{ name }}</option>
               }
             </select>
           </label>
