@@ -300,8 +300,8 @@ A page is these files, each named by its id:
   or a `data-section`), also one that stands once. Every place has the same name and tag. The name says in the
   product's words what it is for the person; an existing one you write out keeps the name in its `.json`.
 - A component's look stands on its plain tag where you write it out, else in its `.component.ts`, which each of its rounds
-  copies, on its own decorator line: `host: { class: "…" },`. A tag placing it has only placing classes. Studio
-  writes the imports and other decorator lines.
+  copies: `host: { class: "…" }`. A tag placing it has only placing classes. Studio writes the imports and the rest of
+  the decorator.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
 What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:

@@ -23,6 +23,7 @@ import {
   sectionContractOf,
   sectionElementOf,
   visitElements,
+  withCarriedLookOf,
   withDeclarationsOf,
 } from './section-contract.mjs';
 
@@ -432,6 +433,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     for (const error of contract.errors) errors.add(error);
     if (contract.declarations.length) source = withDeclarationsOf(source, className, contract.declarations);
   }
+  source = withCarriedLookOf(source, className, currentFiles);
   if (source !== first) {
     writeIfUnchanged(join(dir, files.source), first, source);
     scaffold();

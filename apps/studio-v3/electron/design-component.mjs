@@ -11,9 +11,9 @@ import { join, relative, sep } from 'node:path';
 import { onceByContent } from './by-content.mjs';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
+import { hostClassEntryOf, hostClassesOf } from './host-class.mjs';
 import { dataReadsOf, dataSetIdsIn, ownSetsFileOf, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
-import { hostClassTextOf } from './split-host-look.mjs';
 import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
 
 const CORE_NAMES = [
@@ -134,7 +134,7 @@ export function templateImportsOf(html, file = 'page.html', { bausteine = [] } =
 }
 
 const CLASS_DECLARATION =
-  /^[ \t]*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class(?:\s+(?!extends\b|implements\b)([\w$]+))?/gmu;
+  /^[ \t]*(?:(?:@Component\s*\(.*|\}\s*)\)[ \t]*)?(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class(?![\w$]|\s*:)(?:\s+(?!extends\b|implements\b)([\w$]+))?/gmu;
 const COMPONENT_DECORATOR = /@Component\s*\(/u;
 
 const componentClassOf = (source, declarations, className) => {
@@ -284,7 +284,7 @@ export function designSourceOf({
     ...(new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : []),
     ...(isNamed(ROW_TYPE) ? [`type ${ROW_TYPE}`] : []),
   ];
-  const look = isBaustein ? hostClassTextOf(source) : null;
+  const look = isBaustein ? hostClassesOf(source).map(hostClassEntryOf) : [];
   const generated = [...studioImports, ...helpers].filter((name) => !authored.has(localNameOf(name)));
 
   return [
@@ -302,7 +302,7 @@ export function designSourceOf({
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
     // Angular's component id skips styles: equal Bausteine of two products would paint each other's css.
-    ...(isBaustein ? [`  host: { 'data-studio-class': '${className}'${look ? `, ${look}` : ''} },`] : []),
+    ...(isBaustein ? [`  host: { ${[`'data-studio-class': '${className}'`, ...look].join(', ')} },`] : []),
     `  imports: [${[...imports, ...studioImports, ...bausteine.map(({ className: name }) => name)].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,

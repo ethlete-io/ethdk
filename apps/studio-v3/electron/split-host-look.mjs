@@ -1,11 +1,11 @@
 import postcss from 'postcss';
+import { hostClassEntryOf, hostClassesOf } from './host-class.mjs';
 import { classesOf } from './split-tree.mjs';
 import { unescaped } from './tailwind-css.mjs';
 
 const LOOK = 'aussehen';
 const TAG = /<[a-z][\w-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/giu;
 const CLASS = /\sclass=(?:"([^"]*)"|'([^']*)')/u;
-const HOST_CLASS = /^\s*host: \{.*?'?\[?class\]?'?: ("[^"]*"|`[^`]*`)/mu;
 const CHOICE = /^([\w$]+)\(\) === '([^']*)' \? '([^']*)' : /u;
 const PLACING =
   /^(?:margin|scroll-margin|inset|flex-(?:grow|shrink|basis)$|grid-(?:column|row|area)(?:-|$)|(?:align|justify|place)-self$|(?:flex|order|top|right|bottom|left|z-index|float|clear)$)/u;
@@ -60,10 +60,10 @@ export const placingTestOf = ({ css, utilityCssOf = () => null }) => {
 
 /** The host class in the source of a component as `{ input, looks: [{ word, classes }] }`, the first look without a word; null without one. */
 export const hostLookOf = (source) => {
-  const written = HOST_CLASS.exec(source ?? '')?.[1];
-  if (!written) return null;
-  let rest = written.slice(1, -1);
-  if (written.startsWith('"')) return { looks: [{ classes: rest }] };
+  const [written, ...more] = hostClassesOf(source);
+  if (!written || more.length || written.text === null) return null;
+  let rest = written.text;
+  if (!written.isBound) return { looks: [{ classes: rest }] };
   const looks = [];
   let input;
   for (let own; (own = CHOICE.exec(rest)); rest = rest.slice(own[0].length)) {
@@ -73,16 +73,13 @@ export const hostLookOf = (source) => {
 
   return input && /^'[^']*'$/u.test(rest) ? { input, looks: [{ classes: rest.slice(1, -1) }, ...looks] } : null;
 };
-/** The text of the host class in the decorator of a component, as `hostLookOf` reads it. */
-export const hostClassTextOf = (source) => {
-  const written = HOST_CLASS.exec(source ?? '')?.[1];
-
-  return written ? `${written.startsWith('"') ? 'class' : "'[class]'"}: ${written}` : null;
-};
 
 const withLook = (source, { input, looks: [first, ...more] }) => {
   const chain = more.map(({ word, classes }) => `${input}() === '${word}' ? '${classes}' : `).join('');
-  const entry = more.length ? `'[class]': \`${chain}'${first.classes}'\`` : `class: "${first.classes}"`;
+  const entry = hostClassEntryOf({
+    isBound: more.length > 0,
+    text: more.length ? `${chain}'${first.classes}'` : first.classes,
+  });
   const at = source.search(/^export class /mu);
   const line = new RegExp(`^  public readonly ${input} = input<.*\\n`, 'mu');
   const body = more.length ? source.slice(at).replace(line, '') : source.slice(at);

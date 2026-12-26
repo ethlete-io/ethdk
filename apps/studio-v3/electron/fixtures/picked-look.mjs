@@ -93,8 +93,8 @@ export const writeLook = async (product, look) => {
     [`${dir}/changes.json`]: JSON.stringify({ asked: [piece] }),
     ...roundOf(`${dir}/${piece}-round-1`, 'neu', {
       html: template(inputs),
-      css: `:host(.${piece}) { background: rgb(240 240 240); }\n${css}`,
-      source,
+      css,
+      source: `@Component({\n  host: { class: "bg-[rgb(240_240_240)]" },\n})\n${source}`,
     }),
     ...roundOf(`${dir}/${piece}-round-1`, 'farbe', {
       html: files[`${dir}/${piece}.html`],

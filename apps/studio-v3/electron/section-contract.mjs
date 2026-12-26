@@ -12,6 +12,7 @@ import {
 } from '@angular/compiler';
 import { parse } from 'postcss';
 import ts from 'typescript';
+import { bindsOwnClass, hostClassEntryOf, hostClassesOf } from './host-class.mjs';
 import { classOf as classOfFile } from './split-class.mjs';
 
 const TEMPLATE_GLOBALS = new Set(['$event', '$any']);
@@ -289,6 +290,41 @@ export const withDeclarationsOf = (source, className, declarations) => {
   const at = classOf(source, className).members.pos;
 
   return `${source.slice(0, at)}${declarations.map((text) => `\n  ${text}`).join('')}${source.slice(at)}`;
+};
+
+const namesIn = (expression) =>
+  [...expression.replace(/'[^']*'|"[^"]*"/gu, "''").matchAll(/[A-Za-z_$][\w$]*/gu)].map(([name]) => name);
+
+/** The source of a component round as Studio headed it, with the host class of the component in `current` when the round brings none. An input that the class reads comes along; a class that reads another member the round lacks stays out. */
+export const withCarriedLookOf = (source, className, current) => {
+  const look = hostClassesOf(current.source).filter(({ text }) => text !== null);
+  if (!look.length || hostClassesOf(source).length) return source;
+  const declared = classOf(source, className);
+  if (!declared || bindsOwnClass(declared)) return source;
+  const own = membersOf(declared);
+  const members = membersOf(classOf(current.source, current.className));
+  const inputs = new Set([...inputsOf(members).values()].map(({ name }) => name));
+  const canMove = (name) => inputs.has(name) && !outsideNamesOf(members.get(name)).length;
+  const carried = look
+    .map((one) => ({
+      ...one,
+      missing: one.isBound ? namesIn(one.text).filter((name) => members.has(name) && !own.has(name)) : [],
+    }))
+    .filter(({ missing }) => missing.every(canMove));
+  if (!carried.length) return source;
+  const missing = [...new Set(carried.flatMap((one) => one.missing))];
+  const headed = source.replace(
+    `  host: { 'data-studio-class': '${className}' },`,
+    () => `  host: { 'data-studio-class': '${className}', ${carried.map(hostClassEntryOf).join(', ')} },`,
+  );
+
+  return missing.length
+    ? withDeclarationsOf(
+        headed,
+        className,
+        missing.map((name) => members.get(name).node.getText().replace(/;?$/u, ';')),
+      )
+    : headed;
 };
 
 /** The names of the members of the class `current` that take what the template `html` passes in at the place `sectionId`, or `index` of `attribute`. */
