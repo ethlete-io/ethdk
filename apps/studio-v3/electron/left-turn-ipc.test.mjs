@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
@@ -43,7 +44,11 @@ const otherStudioIn = async (t, studio, text) => {
   const own = Number(spawnSync('/bin/sh', start, { encoding: 'utf8' }).stdout);
   const kill = () => isRunning(own) && process.kill(own, 'SIGKILL');
   t.after(kill);
-  await studio.reached();
+  // Only its end is a failure: under load its start alone takes longer than the limit of `until`.
+  while (!existsSync(join(studio.userData, 'reached'))) {
+    assert.ok(isRunning(own), 'the other Studio ended before its turn wrote the round');
+    await delay(25);
+  }
   const { pid } = (await studio.chats()).at(-1);
 
   return {
