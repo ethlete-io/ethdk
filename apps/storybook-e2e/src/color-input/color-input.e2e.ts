@@ -56,7 +56,7 @@ test.describe('color-input / focus', () => {
     await pressKey(page, 'Tab');
 
     await expect(trigger(root)).toBeFocused();
-    await expect(trigger(root)).toHaveAttribute('aria-readonly', 'true');
+    await expect(trigger(root)).toHaveAccessibleDescription(/Read-only/);
   });
 
   test('the contrast story exposes both color fields as tab stops', async ({ page }) => {
@@ -335,7 +335,7 @@ test.describe('color-input / keyboard', () => {
 
     await expect(panel(page)).toHaveCount(0);
     await expect(trigger(root)).toHaveAttribute('aria-expanded', 'false');
-    await expect(trigger(root)).toHaveAttribute('aria-readonly', 'true');
+    await expect(trigger(root)).toHaveAccessibleDescription(/Read-only/);
   });
 
   test('a disabled field is not a tab stop at all', async ({ page }) => {

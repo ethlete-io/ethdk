@@ -6,6 +6,8 @@ export type ColorInputLabels = {
   dialog: string;
   /** Accessible name of the button that opens the picker. */
   pickerTrigger: string;
+  /** Description of that button while the control is read-only. */
+  readonly: string;
   /** Accessible name of the two-dimensional saturation and brightness surface. */
   area: string;
   /** Accessible name of the saturation slider inside that surface. */
@@ -44,6 +46,7 @@ export type ColorInputLabels = {
 export const DEFAULT_COLOR_INPUT_LABELS: ColorInputLabels = {
   dialog: 'Choose a color',
   pickerTrigger: 'Choose a color',
+  readonly: 'Read-only',
   area: 'Saturation and brightness',
   saturation: 'Saturation',
   brightness: 'Brightness',
@@ -66,6 +69,7 @@ export const DEFAULT_COLOR_INPUT_LABELS: ColorInputLabels = {
 export const GERMAN_COLOR_INPUT_LABELS: ColorInputLabels = {
   dialog: 'Farbe auswählen',
   pickerTrigger: 'Farbe auswählen',
+  readonly: 'Schreibgeschützt',
   area: 'Sättigung und Helligkeit',
   saturation: 'Sättigung',
   brightness: 'Helligkeit',
