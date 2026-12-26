@@ -348,6 +348,31 @@ export const outlineRowIn = (rows: readonly OutlineRow[], value: string): Outlin
   return null;
 };
 
+const uncountedOf = (value: string) => value.slice(0, value.lastIndexOf('|'));
+
+const alikeIn = (rows: readonly OutlineRow[], value: string) =>
+  rows.filter((row) => uncountedOf(row.value) === uncountedOf(value)).length;
+
+type DrawnRows = { parent: string; rows: readonly OutlineRow[] };
+
+/** The row of `to`, another drawing of the same thing, for the row `value` of `from`; null when it may be none of its rows, or more than one. */
+export const outlineTwinOf = (value: string, { from, to }: { from: DrawnRows; to: DrawnRows }): OutlineRow | null => {
+  const twinValueOf = (one: string) => `${to.parent}${one.slice(from.parent.length)}`;
+  let siblings = from.rows;
+  let others = to.rows;
+  let twin: OutlineRow | null = null;
+  for (const row of wayToRow(from.rows, (one) => one.value === value)) {
+    const twinValue = twinValueOf(row.value);
+    const isClear = alikeIn(siblings, row.value) === alikeIn(others, twinValue);
+    twin = (isClear && others.find((one) => one.value === twinValue)) || null;
+    if (!twin) return null;
+    siblings = row.children;
+    others = twin.children;
+  }
+
+  return twin;
+};
+
 /** The rows from the outermost one of `rows` down to the one of the component place `place`; empty when none has it. */
 export const outlineWayTo = (rows: readonly OutlineRow[], place: ComponentPlace): OutlineRow[] => {
   for (const row of rows) {

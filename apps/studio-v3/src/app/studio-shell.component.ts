@@ -74,6 +74,7 @@ import {
   outlineNodeValueOf,
   OutlineRow,
   outlineRowIn,
+  outlineTwinOf,
   outlineWayTo,
   outlineRowsOf,
   outlineSelectionWayOf,
@@ -1394,14 +1395,14 @@ export class StudioShellComponent {
     return picked ? outlineSelectionWayOf(this.pickedOutline()?.rows ?? [], picked) : [];
   });
   private elementRow = computed(() => this.elementWay().at(-1) ?? null);
-  /** The row of „Aufbau“ for the marked element; null when only a further drawing holds it. */
+  /** The row of „Aufbau“ for the marked element; null when it may be none of the rows, or more than one. */
   protected elementRowValue = computed(() => {
     const value = this.elementRow()?.value;
     const first = this.elementOutline();
     const picked = this.pickedOutline();
     if (!value || !first || !picked) return null;
 
-    return outlineRowIn(first.rows, `${first.parent}${value.slice(picked.parent.length)}`)?.value ?? null;
+    return first === picked ? value : (outlineTwinOf(value, { from: picked, to: first })?.value ?? null);
   });
   protected markedElement = computed(() => {
     const outline = this.pickedOutline();

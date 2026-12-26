@@ -5,7 +5,9 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import {
   openedRowsOf,
+  componentOutlineNodeValueOf,
   outlineRowsOf,
+  outlineTwinOf,
   sectionOutlineOf,
   outlineWayTo,
   withUndrawnImages,
@@ -285,6 +287,31 @@ test('equal rows have values of their own, many entries start folded', () => {
   assert.equal(new Set(children.map(({ value }) => value)).size, 50);
   assert.deepEqual(openedRowsOf({ value: 'a', children }), []);
   assert.deepEqual(openedRowsOf({ value: 'a', children: children.slice(0, 3) }), ['a']);
+});
+
+test('a row has its twin in another drawing only when the two list equally many like it', () => {
+  const drawn = (file, entries) => {
+    const parent = componentOutlineNodeValueOf(file, 'a');
+
+    return { parent, rows: outlineRowsOf(entries, { parent, names: new Map() }) };
+  };
+  const twinsOf = (entries, others) => {
+    const from = drawn('b.html', entries);
+    const to = drawn('a.html', others);
+    const flat = (rows) => rows.flatMap((row) => [row, ...flat(row.children)]);
+
+    return flat(from.rows).map(({ value }) => flat(to.rows).indexOf(outlineTwinOf(value, { from, to })));
+  };
+  const [one, two] = [{ name: 'Offen' }, { name: 'Frei' }];
+  const box = (...children) => ({ name: 'Liste', children });
+
+  assert.deepEqual(twinsOf([one], [one, one]), [-1]);
+  assert.deepEqual(twinsOf([one, one], [one]), [-1, -1]);
+  assert.deepEqual(twinsOf([one, two], [two, one, one]), [-1, 0]);
+  assert.deepEqual(twinsOf([one, one], [two, one, one]), [1, 2]);
+  assert.deepEqual(twinsOf([one], [one, { name: 'Offen|1' }]), [0]);
+  assert.deepEqual(twinsOf([box(one, two)], [box(one, one, two)]), [0, -1, 3]);
+  assert.deepEqual(twinsOf([box(two)], [box(one), box(two)]), [-1, -1]);
 });
 
 const labelsTo = (entries, place) =>
