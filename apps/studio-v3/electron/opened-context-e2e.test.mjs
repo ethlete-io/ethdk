@@ -19,7 +19,7 @@ const PRODUCTS = {
     inSection: ['h2', 'Aus der Werkstatt'],
     inside: [
       ['p', 'Aus Eiche gebaut'],
-      ['b', 'Ab 90 Euro'],
+      ['b', 'Geölte Arbeitsplattenverlängerung'],
     ],
     files: {
       [`${PAGE}.html`]: `<section studio-element-arbeiten data-section="arbeiten" data-name="Arbeiten"></section>
@@ -32,7 +32,7 @@ const PRODUCTS = {
         css: ':host { display: block; padding: 32px; }',
       }),
       'components/stueck/stueck.json': JSON.stringify({ name: 'Stück', tag: 'article' }),
-      'components/stueck/stueck.html': '<p>Aus Eiche gebaut</p><b>Ab 90 Euro</b>',
+      'components/stueck/stueck.html': '<p>Aus Eiche gebaut</p><b>Geölte Arbeitsplattenverlängerung</b>',
       'components/stueck/stueck.css': ':host { display: block; padding: 24px; font-size: 24px; }',
     },
   },
@@ -111,6 +111,22 @@ for (const [name, product] of Object.entries(PRODUCTS))
         assert.equal(last, `Im Kontext: ${wanted}`, what);
       });
     };
+    const nameIsShown = async (name, what) => {
+      const cut = await page.getByText(/^Im Kontext:/u).evaluate((line, name) => {
+        const text = [...line.childNodes].find((node) => node.data?.includes(name));
+        const from = text.data.lastIndexOf(name);
+        const range = document.createRange();
+        range.setStart(text, from);
+        range.setEnd(text, from + name.length);
+        const { left, right, top, bottom } = line.getBoundingClientRect();
+
+        return [...range.getClientRects()].filter(
+          (part) => part.left < left - 1 || part.right > right + 1 || part.top < top - 1 || part.bottom > bottom + 1,
+        ).length;
+      }, name);
+      assert.equal(cut, 0, `${what}: "${name}" is fully visible`);
+    };
+    const fieldTop = async () => (await page.getByLabel('Nachricht an den Agent').boundingBox()).y;
     const alone = canvas().locator('[data-studio-alone]');
     const clickOn = async (tag) => {
       let box = null;
@@ -175,6 +191,9 @@ for (const [name, product] of Object.entries(PRODUCTS))
     await chip.click();
     await contextIs(`Komponente „${component.name}“ „Weg b“ aus Runde 1 › ${other}`, 'a variant beside the mark');
     await shot(`${name}-variant`);
+    await nameIsShown(other, 'a variant beside the mark');
+    const marked = await fieldTop();
     await escape();
     await contextIs(`Komponente „${component.name}“ „Weg b“ aus Runde 1`, 'Escape takes the mark first');
+    assert.equal(await fieldTop(), marked, 'the field stays where it is when the mark goes');
   });

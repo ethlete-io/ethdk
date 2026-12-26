@@ -481,7 +481,7 @@ const checkedOptionsOf = (
         <span class="text-xs wrap-break-word text-et-tone-danger-text" role="status">{{ refused }}</span>
       }
       @if (context(); as shown) {
-        <span class="truncate text-xs text-et-surface-text-muted">Im Kontext: {{ shown }}</span>
+        <span class="text-xs wrap-break-word text-et-surface-text-muted">Im Kontext: {{ shown }}</span>
       }
       <div class="flex items-end gap-2">
         <et-form-field class="min-w-0 flex-1" size="sm">
