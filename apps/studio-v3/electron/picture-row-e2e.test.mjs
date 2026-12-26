@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
+import { seenMoving, seenResting } from './fixtures/seen-video.mjs';
 import { BOTH, element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -175,12 +177,14 @@ for (const { name, files, picture, video, once, grouped } of PRODUCTS) {
       await shot('video-board');
       await pageRowIn(page, 'Startseite').click();
       for (const device of BOTH) await drawnOn(device, 'video').waitFor({ timeout: 60_000 });
-      await waitFor(
-        () => drawnOn('desktop', 'video').evaluate(({ currentTime, paused }) => !paused && currentTime > 0),
-        'the video in the place of the placeholder runs',
-        20_000,
-      );
+      for (const device of BOTH)
+        await seenResting(drawnOn(device, 'video'), `the video in place of the placeholder, ${device},`);
       await shot('video-page');
+      const studio = { page, canvas: canvas() };
+      const screen = await openPrototype(studio);
+      await seenMoving(screen.locator(`video[data-image="${video.id}"]`), 'the video in the prototype');
+      await shot('video-prototype');
+      await leavePrototype(studio);
       await waitFor(
         async () => (await readdir(join(assets, 'stills')).catch(() => [])).length === 4,
         'the four stills of the video',

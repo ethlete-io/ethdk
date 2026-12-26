@@ -342,8 +342,9 @@ form where your anatomy differs. What repeats is a `@for` or the same tag again.
 
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
 - `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: the picture or
-  video (`kind="video"`) `<id>` of `assets/images.json`, a marked placeholder while it has no file. A video runs silent, in
-  a loop, and stands still under reduced motion; to play it in another way write your own `<video [muted]="true">`.
+  video (`kind="video"`) `<id>` of `assets/images.json`, a marked placeholder while it has no file. In the prototype a
+  video runs silent, in a loop, and stands still under reduced motion; on the canvas every video rests on its first picture.
+  To play it in another way write your own `<video [muted]="true">`.
 
 The rows of the data set `data/<id>.json` are a signal of the page, its id in camelCase:
 `@for (one of <setId>(); track one.<feld>) { … {{ one.<feld> }} … }` with a field unique per row, else `track $index`.

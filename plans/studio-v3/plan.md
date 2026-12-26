@@ -1146,7 +1146,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   other with text, border and tint, and each colour with its states; (3) the agent sets the levels itself and uses them on
   the pages (`etProvideSurface`), named in the prompt. Right after B2023b. Details: test-13-findings.md G2.
 - 24.12. Tom (Q1 to Q3 ok), after the League run looked flat against its model; all three hold for every product and come
-  before his next test: (1) a video is material like a picture: into the chat, and it runs on the page (B2023b);
+  before his next test: (1) a video is material like a picture: into the chat, and it runs on the page (B2023b;
+  since 26.12. only in the prototype, on the canvas it rests, H52);
   (2) the design agent looks at a named example online before it proposes directions, only to look at; foreign pictures
   never enter the design, and it never rebuilds the source 1:1 unless the person asked for that (B2027); (3) the
   direction says in the agent's own words what things are made of, how light falls and what moves, and the pages carry

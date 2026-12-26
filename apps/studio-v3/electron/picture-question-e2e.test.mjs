@@ -9,6 +9,8 @@ import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { fixtureLooks } from './fixtures/looks.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
+import { seenMoving, seenResting } from './fixtures/seen-video.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shotDir = process.env['STUDIO_V3_PICTURE_SHOTS'];
@@ -63,33 +65,13 @@ const clipRows = {
 
 const clipOf = { tischlerei: 'clip.mp4', lagerleitstand: 'clip.webm' };
 
-/** Waits until the drawn pixels of `video` change, so a person sees it move. */
-const seenMoving = async (video, what) => {
-  await video.waitFor({ timeout: 60_000 });
-  const drawn = () => video.screenshot({ timeout: 5_000 }).catch(() => null);
-  let last = await drawn();
-  const hasMoved = async () => {
-    const before = last;
-    last = await drawn();
-
-    return before && last && !last.equals(before);
-  };
-  await waitFor(hasMoved, `${what} moves`, 20_000).catch(async (error) => {
-    const state = await video.evaluate(({ paused, muted, readyState, currentSrc, error: fault }) =>
-      JSON.stringify({ paused, muted, readyState, currentSrc, fault: fault?.message }),
-    );
-    throw new Error(`${error.message}: ${state}`);
-  });
-  assert.equal(await video.evaluate((element) => element.muted && element.loop), true, `${what} is silent and loops`);
-};
-
-/** Waits until the clip moves in every row of the data set and in every place of the component of `frame`. */
-const allSeenMoving = async (frame, what) => {
+/** Holds the clip in every row of the data set and in every place of the component of `frame` against `seen`. */
+const allSeen = async (seen, frame, what) => {
   for (const section of CLIP_SECTIONS) {
     const videos = frame.locator(`[data-section="${section}"] video[data-image="clip"]`);
     await videos.nth(1).waitFor({ timeout: 60_000 });
     assert.equal(await videos.count(), 2, `${what}: both clips of ${section}`);
-    for (const at of [0, 1]) await seenMoving(videos.nth(at), `clip ${at + 1} of ${section} ${what}`);
+    for (const at of [0, 1]) await seen(videos.nth(at), `clip ${at + 1} of ${section} ${what}`);
   }
 };
 
@@ -271,15 +253,25 @@ for (const { id, from, way, name } of fixtures)
       await shot(studio, '5-fertig');
       if (way === 'ohne') return;
 
-      await seenMoving(canvas.locator('video[data-image="clip"]').first(), 'the video in the round');
+      await seenResting(canvas.locator('video[data-image="clip"]').first(), 'the video in the round');
       await shot(studio, '6-runde-spaeter');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1_000);
       for (const device of ['desktop', 'phone']) {
-        await allSeenMoving(canvas.locator(`[data-frame-box="r1:a:${device}"]`), `in the ${device} round`);
+        await allSeen(seenResting, canvas.locator(`[data-frame-box="r1:a:${device}"]`), `in the ${device} round`);
       }
+      const allSeenInPrototype = async (of, state) => {
+        for (const device of ['desktop', 'phone']) {
+          const screen = await openPrototype({ page, canvas }, device);
+          await seenMoving(screen.locator('video[data-image="clip"]').first(), `the video of the ${of}, ${device}`);
+          await allSeen(seenMoving, screen, `in the prototype of the ${of}, ${device}`);
+          if (device === 'desktop') await shot(studio, state);
+        }
+        await leavePrototype({ page, canvas });
+      };
       const box = await canvas.locator('[data-frame-box="r1:a:desktop"]').boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + 20);
+      await allSeenInPrototype('variant', '7-variante-prototyp');
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(
         () => readFile(join(folder, 'components/stueck/stueck.html'), 'utf8'),
@@ -287,11 +279,10 @@ for (const { id, from, way, name } of fixtures)
       );
       for (const device of ['desktop', 'phone']) {
         const video = canvas.locator(`[data-frame-id="page:${device}"] video[data-image="clip"]`).first();
-        await seenMoving(video, `the video on the ${device} page`);
-        await allSeenMoving(canvas.locator(`[data-frame-id="page:${device}"]`), `on the ${device} page`);
+        await seenResting(video, `the video on the ${device} page`);
+        await allSeen(seenResting, canvas.locator(`[data-frame-id="page:${device}"]`), `on the ${device} page`);
       }
-      await shot(studio, '7-seite');
-      await page.waitForTimeout(1_300);
-      await shot(studio, '8-seite-spaeter');
+      await shot(studio, '8-seite');
+      await allSeenInPrototype('page', '9-seite-prototyp');
     },
   );
