@@ -1,4 +1,5 @@
 import { animationFrames, filter, map, merge, Observable, scan, take, withLatestFrom } from 'rxjs';
+import { isClockBusy } from './page-clock';
 
 const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
 const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
@@ -53,6 +54,7 @@ export const canvasTimer$ = (ms: number) =>
   });
 
 const isPageAtRest = (host: HTMLElement, until: number) =>
+  !isClockBusy(host) &&
   ![...dueTimes.values()].some((due) => due <= until) &&
   host.ownerDocument.fonts.status === 'loaded' &&
   // eslint-disable-next-line ethlete/no-dom-query -- the pictures stand in the agent's own markup; no Angular query sees them

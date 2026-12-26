@@ -120,7 +120,11 @@ export const chooseProduct = async (page, name) => {
   await startPageTreeOf(page);
 };
 
-export const openProduct = async (t, files, { args, exactPixels, launcher, sdkBase = true } = {}) => {
+export const openProduct = async (
+  t,
+  files,
+  { args, exactPixels, launcher, beforeProduct, sdkBase = true } = {},
+) => {
   const dir = await studioDirOf(t, 'studio-section-round-');
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
@@ -136,6 +140,7 @@ export const openProduct = async (t, files, { args, exactPixels, launcher, sdkBa
     if (message.type() === 'error') errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(String(error)));
+  await beforeProduct?.(page);
   await chooseProduct(page, /Produkt A/u);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>

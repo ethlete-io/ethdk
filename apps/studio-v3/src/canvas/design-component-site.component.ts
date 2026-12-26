@@ -89,6 +89,7 @@ import { StandingSections } from '../app/standing-sections';
 import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
+import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
@@ -377,6 +378,8 @@ export class DesignComponentSiteComponent {
   private notDrawn$ = new Subject<string | null>();
   /** Whether the page mounted last is painted, with all that had to be pressed in it. */
   private isDrawn = false;
+  private endless = new EndlessMotions();
+  private endClock: (() => void) | null = null;
   private aloneWaits$ = new Subject<boolean>();
   private isAloneWaiting = false;
   private isAloneWaitOver = false;
@@ -767,7 +770,7 @@ export class DesignComponentSiteComponent {
       skipsMotion: this.pressedFile === file,
       measuresOpened: this.measuresOpened(),
       renderer: this.renderer,
-      draw: () => this.appRef.tick(),
+      draw: () => inClockOf(this.host().nativeElement, () => this.appRef.tick()),
     }).pipe(
       tap((pressed) => {
         this.pressed = pressed;
@@ -930,6 +933,8 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
     this.measuredAlone.set(null);
+    this.endClock?.();
+    this.endClock = null;
     if (!this.ref) return;
     const ref = this.ref;
     this.ref = null;
@@ -984,6 +989,25 @@ export class DesignComponentSiteComponent {
 
   private create(type: Type<unknown>, file: string) {
     this.unmount();
+    const host = this.host().nativeElement;
+    // eslint-disable-next-line ethlete/no-dom-query -- the screen of the prototype is drawn above the frames
+    if (host.closest('[data-screen]')) {
+      this.drawPage(type, file);
+      if (this.ref) this.endClock = keepRealTime(this.ref.changeDetectorRef);
+
+      return;
+    }
+    const clock = new PageClock({
+      host,
+      app: this.appRef,
+      endless: this.endless.of(this.frames.moduleUrlOf(file) ?? file),
+      redraw: () => this.remount(),
+    });
+    this.endClock = () => clock.end();
+    inClockOf(host, () => this.drawPage(type, file));
+  }
+
+  private drawPage(type: Type<unknown>, file: string) {
     this.type = type;
     this.guardDestroy(type);
     this.error.set(null);

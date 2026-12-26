@@ -1,3 +1,5 @@
+import { inClockOf } from './page-clock';
+
 /* eslint-disable ethlete/no-dom-query -- the watched elements are the agent's own markup; no Angular query sees them */
 const RESTING_PAGE = '[data-frame-key]:not([data-screen]) [data-frame-scroll]';
 /** Room above and below for a page of any length; the sides stay, so what a row holds beside its edge is still out of sight. */
@@ -31,7 +33,7 @@ export const showPagesAsScrolled = ({ defaultView: win }: Document) => {
       }
       const observer =
         this.pages.get(page) ??
-        new Native((entries) => this.report(entries, this), {
+        new Native((entries) => inClockOf(entries[0]?.target ?? page, () => this.report(entries, this)), {
           ...this.options,
           root: page,
           rootMargin: WHOLE_PAGE,
