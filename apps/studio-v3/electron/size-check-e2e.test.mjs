@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { markSectionIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, chipSettled, CLUB, copyOf, openProduct, roundIds, roundShown, SHOP } from './fixtures/split-canvas.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -86,7 +87,7 @@ const openWithAgent = async (t, { files, id, label }, script) => {
   const input = page.getByLabel('Nachricht an den Agent');
   const wish = async (text) => {
     await waitFor(() => input.isEnabled(), 'the agent is done');
-    await pick(label);
+    await markSectionIn(page, label);
     await input.evaluate((field, value) => {
       field.focus();
       field.value = value;
