@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { componentPlacesOf, componentTreeOf, usedRowsOf } from '../src/app/component-tree.ts';
+import {
+  componentPlacesOf,
+  componentTreeOf,
+  flatComponentRowsOf,
+  sdkPartIdOf,
+  sdkRowOf,
+  usedRowsOf,
+} from '../src/app/component-tree.ts';
 import { startStateOf } from './product-state.mjs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,13 +25,14 @@ const splitOf = async (t, files) => {
   return { product };
 };
 
+const inProduct = (id) => ({ kind: 'product', id });
+const inSdk = (id) => ({ kind: 'sdk', id });
 const pageOf = (id, name, page) => ({ id, name, page });
 const component = (id, more = {}) => ({
   id,
   name: id.toUpperCase(),
   pages: ['start'],
-  isPlaced: true,
-  within: [],
+  chains: [[]],
   ...more,
 });
 const drawnOf = (rows) => rows.map(({ label, note, children }) => [label, note, drawnOf(children)]);
@@ -43,7 +51,7 @@ test('a component on two pages is one row with the count of its pages, one on a 
 });
 
 test('a component inside two others stands under both with a value of its own, as the same component', () => {
-  const inner = component('c', { isPlaced: false, within: ['a', 'b'] });
+  const inner = component('c', { chains: [[inProduct('a')], [inProduct('b')]] });
   const rows = componentTreeOf([pageOf('start', 'Eins', { components: [component('a'), component('b'), inner] })]);
   assert.deepEqual(drawnOf(rows), [
     ['A', undefined, [['C', undefined, []]]],
@@ -70,22 +78,24 @@ test('the state of a page says what its components stand in and which SDK parts 
   });
   const { page } = await startStateOf(product);
   assert.deepEqual(
-    page.components.map(({ id, isPlaced, within }) => [id, isPlaced, within]),
+    page.components.map(({ id, chains }) => [id, chains]),
     [
-      ['karte', true, []],
-      ['punkt', false, ['karte']],
+      ['karte', [[]]],
+      ['punkt', [[inProduct('karte')]]],
     ],
   );
   assert.deepEqual(
-    page.sdkParts.map(({ id, name, places }) => [
+    page.sdkParts.map(({ id, name, places, chains }) => [
       id,
       name,
+      chains,
       places.map(({ section, component }) => [section, component]),
     ]),
     [
       [
         'button',
         'Button',
+        [[inProduct('karte')], []],
         [
           ['liste', 'karte'],
           ['liste', null],
@@ -93,6 +103,113 @@ test('the state of a page says what its components stand in and which SDK parts 
       ],
     ],
   );
+});
+
+const NESTED = [
+  {
+    name: 'craftsman, a form',
+    page: `<section data-section="anfrage"><form>
+      <et-form-field><et-input /></et-form-field>
+      <et-form-field><div studio-component-hinweis></div></et-form-field>
+      <button et-button type="button">Senden</button><div studio-component-termin></div>
+    </form></section>`,
+    components: {
+      hinweis: '<b>Bitte mit Maßen</b>',
+      termin:
+        '<h3>Termin</h3><et-form-field><et-input /></et-form-field><button et-button type="button">Wählen</button>',
+    },
+    rows: [
+      [
+        'TERMIN',
+        [
+          ['Button', []],
+          ['Form field', [['Input', []]]],
+        ],
+      ],
+      ['Button', []],
+      [
+        'Form field',
+        [
+          ['HINWEIS', []],
+          ['Input', []],
+        ],
+      ],
+    ],
+  },
+  {
+    name: 'club, a list that scrolls',
+    page: `<section data-section="spiele"><et-scrollable><article studio-component-spiel></article></et-scrollable></section>
+      <section data-section="oben"><article studio-component-spiel></article></section>`,
+    components: {
+      spiel: '<h3>Heim</h3><p studio-component-ort></p>',
+      ort: '<a et-button href="#">Karte</a>',
+    },
+    rows: [
+      ['SPIEL', [['ORT', [['Button', []]]]]],
+      ['Scrollable', [['SPIEL', [['ORT', [['Button', []]]]]]]],
+    ],
+  },
+];
+const namesOf = (rows) => rows.map(({ label, children }) => [label.toUpperCase(), namesOf(children)]);
+const upper = (rows) => rows.map(([label, children]) => [label.toUpperCase(), upper(children)]);
+
+for (const { name, page: html, components, rows: wanted } of NESTED) {
+  test(`${name}: SDK parts and components stand below the part they are in, each row with its own value`, async (t) => {
+    const { product } = await splitOf(
+      t,
+      Object.fromEntries(Object.entries(components).map(([id, text]) => [`components/${id}/${id}.html`, text])),
+    );
+    const rows = componentTreeOf([pageOf('start', 'Eins', splitPartsIn(product, 'start', html))]);
+    assert.deepEqual(namesOf(rows), upper(wanted));
+    const flat = flatComponentRowsOf(rows);
+    const byValue = new Map(flat.map((row) => [row.value, row]));
+    assert.equal(byValue.size, flat.length);
+    for (const row of flat) for (const value of row.around) assert.ok(byValue.has(value), value);
+    const buttons = flat.filter(({ label }) => label === 'Button');
+    assert.ok(buttons.length > 1);
+    for (const row of buttons) {
+      assert.equal(sdkPartIdOf(row.value), 'button');
+      assert.deepEqual(row.uses, buttons[0].uses);
+    }
+  });
+}
+
+test('a part stands only below what it is in there, also when the part around it holds something else on another page', () => {
+  const page = (more) => ({
+    components: [],
+    sdkParts: more.map(([id, chains]) => ({ id, name: id, places: [], chains })),
+  });
+  const rows = componentTreeOf([
+    pageOf(
+      'start',
+      'Eins',
+      page([
+        ['feld', [[]]],
+        ['text', [[inSdk('feld')]]],
+      ]),
+    ),
+    pageOf(
+      'zwei',
+      'Zwei',
+      page([
+        ['tafel', [[]]],
+        ['feld', [[inSdk('tafel')]]],
+        ['wahl', [[inSdk('tafel'), inSdk('feld')]]],
+      ]),
+    ),
+  ]);
+  assert.deepEqual(namesOf(rows), [
+    ['FELD', [['TEXT', []]]],
+    ['TAFEL', [['FELD', [['WAHL', []]]]]],
+  ]);
+});
+
+test('an open SDK row that is gone leads to the least nested row of its part, a part that is gone to none', () => {
+  const partIn = (chains) => ({ components: [], sdkParts: [{ id: 'text', name: 'Text', places: [], chains }] });
+  const rowsOf = (chains) => flatComponentRowsOf(componentTreeOf([pageOf('start', 'Eins', partIn(chains))]));
+  const rows = rowsOf([[]]);
+  assert.equal(sdkRowOf(rows, 'sdk-teil:text@feld'), rows[0]);
+  assert.equal(sdkRowOf(rows, 'sdk-teil:feld'), null);
 });
 
 const partOf = (pages) => componentTreeOf(pages).find(({ value }) => value === 'sdk-teil:button');

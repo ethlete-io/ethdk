@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ComponentPlace, ComponentPlaceGroup, SdkPartPlace, StartState } from './studio-state';
+import type { ComponentPlace, ComponentPlaceGroup, PartChain, PartRef, SdkPartPlace, StartState } from './studio-state';
 
 type PageEntry = Pick<StartState['pages'][number], 'id' | 'name' | 'page'>;
 
@@ -22,11 +22,18 @@ export type ComponentTreeRow = {
 const COMPONENT_ROW_PREFIX = 'komponente:';
 const SDK_ROW_PREFIX = 'sdk-teil:';
 
-const valueOf = (path: readonly string[]) => `${COMPONENT_ROW_PREFIX}${path.join('/')}`;
+const chainKeyOf = (chain: PartChain) =>
+  chain.map(({ kind, id }) => encodeURIComponent(kind === 'sdk' ? SDK_ROW_PREFIX + id : id)).join('/');
+
+const valueOf = (part: PartRef, chain: PartChain) => {
+  if (part.kind === 'product') return `${COMPONENT_ROW_PREFIX}${chainKeyOf([...chain, part])}`;
+
+  return `${SDK_ROW_PREFIX}${part.id}${chain.length ? `@${chainKeyOf(chain)}` : ''}`;
+};
 
 const byLabel = (a: ComponentTreeRow, b: ComponentTreeRow) => a.label.localeCompare(b.label, 'de');
 
-export const sdkPartIdOf = (value: string) => value.slice(SDK_ROW_PREFIX.length);
+export const sdkPartIdOf = (value: string) => value.slice(SDK_ROW_PREFIX.length).split('@', 1)[0] ?? '';
 
 export const isSdkRowValue = (value: string) => value.startsWith(SDK_ROW_PREFIX);
 
@@ -70,74 +77,79 @@ const usesOf = (places: readonly Place[]): SdkUse[] => {
   return [...uses.values()].sort((a, b) => b.places.length - a.places.length);
 };
 
-/** The components of all pages, nested by what stands in what, then the SDK parts the pages use. */
+type PartEntry = {
+  part: PartRef;
+  row: Pick<ComponentTreeRow, 'label' | 'note' | 'pages' | 'component' | 'places' | 'uses'>;
+  stands: Set<string>;
+};
+
+/** The components and SDK parts of all pages, each below every part it stands in and at the top where it stands in none. */
 export const componentTreeOf = (pages: readonly PageEntry[]): ComponentTreeRow[] => {
-  const placed = pages.flatMap(({ page }) => page?.components ?? []);
-  const byId = new Map(placed.map((one) => [one.id, placed.filter(({ id }) => id === one.id)]));
   const noteOf = (ids: readonly string[]) => {
     if (pages.length < 2) return {};
     const note = ids.length > 1 ? `${ids.length} Seiten` : pages.find(({ id }) => id === ids[0])?.name;
 
     return note ? { note } : {};
   };
-  const rowsIn = (parent: string | null, path: readonly string[]): ComponentTreeRow[] =>
-    [...byId]
-      .filter(([id, uses]) =>
-        parent === null
-          ? uses.some(({ isPlaced }) => isPlaced)
-          : !path.includes(id) && uses.some(({ within }) => within.includes(parent)),
-      )
-      .flatMap(([id, uses]) => {
-        const [first] = uses;
-        if (!first) return [];
-        const inner = [...path, id];
-
-        return [
-          {
-            value: valueOf(inner),
-            label: first.name,
-            ...noteOf(first.pages),
-            pages: first.pages,
-            component: id,
-            around: path.map((_, at) => valueOf(path.slice(0, at + 1))),
-            children: rowsIn(id, inner),
-          },
-        ];
-      })
-      .sort(byLabel);
-
-  const parts = new Map<string, { name: string; places: Place[] }>();
+  const components = new Map<string, PartEntry>();
+  const parts = new Map<string, { name: string; places: Place[]; stands: Set<string> }>();
   for (const { id: pageId, page } of pages) {
-    for (const { id, name, places } of page?.sdkParts ?? []) {
-      const part = parts.get(id) ?? { name, places: [] };
+    for (const { id, name: label, pages: usedOn, chains } of page?.components ?? []) {
+      const entry = components.get(id) ?? {
+        part: { kind: 'product', id },
+        row: { label, ...noteOf(usedOn), pages: usedOn, component: id },
+        stands: new Set(),
+      };
+      for (const chain of chains) entry.stands.add(chainKeyOf(chain));
+      components.set(id, entry);
+    }
+    for (const { id, name, places, chains } of page?.sdkParts ?? []) {
+      const part = parts.get(id) ?? { name, places: [], stands: new Set() };
       for (const place of places) part.places.push({ ...place, pageId });
+      for (const chain of chains) part.stands.add(chainKeyOf(chain));
       parts.set(id, part);
     }
   }
-  const sdkRows = [...parts].map(([id, { name, places }]): ComponentTreeRow => {
+  const sdkParts = [...parts].map(([id, { name, places, stands }]): PartEntry => {
     const usedOn = [...new Set(places.map(({ pageId }) => pageId))];
 
     return {
-      value: `${SDK_ROW_PREFIX}${id}`,
-      label: name,
-      ...noteOf(usedOn),
-      pages: usedOn,
-      places,
-      uses: usesOf(places),
-      around: [],
-      children: [],
+      part: { kind: 'sdk', id },
+      row: { label: name, ...noteOf(usedOn), pages: usedOn, places, uses: usesOf(places) },
+      stands,
     };
   });
+  const rowsOf = (chain: PartChain, around: string[]): ComponentTreeRow[] =>
+    [[...components.values()], sdkParts].flatMap((entries) =>
+      entries
+        .filter(({ stands }) => stands.has(chainKeyOf(chain)))
+        .map(({ part, row }) => {
+          const value = valueOf(part, chain);
 
-  return [...rowsIn(null, []), ...sdkRows.sort(byLabel)];
+          return { value, ...row, around, children: rowsOf([...chain, part], [...around, value]) };
+        })
+        .sort(byLabel),
+    );
+
+  return rowsOf([], []);
 };
 
 export const flatComponentRowsOf = (rows: readonly ComponentTreeRow[]): ComponentTreeRow[] =>
   rows.flatMap((row) => [row, ...flatComponentRowsOf(row.children)]);
 
+const leastNestedFirst = (a: ComponentTreeRow, b: ComponentTreeRow) => a.around.length - b.around.length;
+
 /** The rows of component `id`, the least nested first. */
 export const placesOfComponent = (rows: readonly ComponentTreeRow[], id: string) =>
-  rows.filter(({ component }) => component === id).sort((a, b) => a.around.length - b.around.length);
+  rows.filter(({ component }) => component === id).sort(leastNestedFirst);
+
+/** The row `value` of an SDK part, or its least nested one once the part no longer stands there. */
+export const sdkRowOf = (rows: readonly ComponentTreeRow[], value: string) =>
+  rows.find((row) => row.value === value) ??
+  rows
+    .filter((row) => isSdkRowValue(row.value) && sdkPartIdOf(row.value) === sdkPartIdOf(value))
+    .sort(leastNestedFirst)[0] ??
+  null;
 
 // Each path starts at the page template. Each later template has the same basename as its directory.
 export const packComponentPlaces = (places: readonly ComponentPlace[]): ComponentPlaceGroup[] => {
@@ -184,8 +196,6 @@ export const componentPlacesOf = (pageId: string, groups: readonly ComponentPlac
     return offsets.map((offset) => ({ section, component, path: [...path, { file, offset }], count, only }));
   });
 
-export type OpenComponent = { kind: 'product' | 'sdk'; id: string };
-
 export type UsedRow = {
   pageId: string;
   section: string;
@@ -195,7 +205,7 @@ export type UsedRow = {
   places: ComponentPlace[];
 };
 
-export const usedRowsOf = (pages: readonly PageEntry[], { kind, id }: OpenComponent): UsedRow[] =>
+export const usedRowsOf = (pages: readonly PageEntry[], { kind, id }: PartRef): UsedRow[] =>
   pages.flatMap(({ id: pageId, name, page }) => {
     const places =
       kind === 'product'

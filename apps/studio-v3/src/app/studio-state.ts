@@ -227,6 +227,11 @@ export type SdkPartPlace = ComponentPlace & {
   markup?: string;
 };
 
+export type PartRef = { kind: 'product' | 'sdk'; id: string };
+
+/** The parts one place of a part stands in, the outermost first; empty when it stands on the page itself. */
+export type PartChain = PartRef[];
+
 export type StartPage = {
   name?: string;
   sections: PageSection[];
@@ -267,10 +272,7 @@ export type StartPage = {
     pages: string[];
     elements: string[];
     places?: ComponentPlaceGroup[];
-    /** Whether it stands on the page outside of any other component. */
-    isPlaced: boolean;
-    /** The ids of the components it stands in. */
-    within: string[];
+    chains: PartChain[];
     inputFields?: InputDefinition[];
     inputUses?: InputUse[];
     /** The attribute that places the component alone on each device; null on a device no use of it shows on. */
@@ -278,7 +280,7 @@ export type StartPage = {
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
   }[];
-  sdkParts?: { id: string; name: string; places: SdkPartPlace[] }[];
+  sdkParts?: { id: string; name: string; places: SdkPartPlace[]; chains: PartChain[] }[];
 };
 
 export type PageLook = {

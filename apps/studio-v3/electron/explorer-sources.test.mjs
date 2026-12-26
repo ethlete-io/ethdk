@@ -6,7 +6,7 @@ import { explorerOf } from '../src/app/explorer-tree.ts';
 import { componentFramesOf } from '../src/app/sdk-screen.ts';
 import { canvasOf, layoutAtOf } from '../src/app/shell-canvas.ts';
 
-const part = (id, name, more) => ({ id, name, pages: ['start'], isPlaced: true, within: [], ...more });
+const part = (id, name, more) => ({ id, name, pages: ['start'], chains: [[]], ...more });
 const page = {
   split: true,
   component: { file: '/p/page.component.ts' },
@@ -20,7 +20,7 @@ const page = {
       places: [['liste', [], [0], 2]],
       alone: { desktop: 'k-d', phone: 'k-p' },
     }),
-    part('punkt', 'Punkt', { isPlaced: false, within: ['karte'] }),
+    part('punkt', 'Punkt', { chains: [[{ kind: 'product', id: 'karte' }]] }),
   ],
 };
 const adopted = { id: 'a', round: 1, name: 'Ruhig' };

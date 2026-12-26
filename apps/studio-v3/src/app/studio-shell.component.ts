@@ -171,6 +171,7 @@ import {
   isComponentTreeValue,
   isSdkRowValue,
   sdkPartIdOf,
+  sdkRowOf,
   placesOfComponent,
   usedRowsOf,
   UsedRow,
@@ -1008,7 +1009,7 @@ export class StudioShellComponent {
     if (!chat || !place || !('sdkRow' in place) || !this.changeMode()) return null;
     if (place.key !== chat.key || place.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
 
-    return this.componentRows().find(({ value }) => value === place.sdkRow) ?? null;
+    return sdkRowOf(this.componentRows(), place.sdkRow);
   });
   private usedRows = computed(() => {
     const pages = this.chat()?.pages ?? [];
@@ -2256,6 +2257,7 @@ export class StudioShellComponent {
     }
     const key = this.chat()?.key;
     if (!key || !row.uses?.length) return;
+    this.openComponentRows([...row.around, value]);
     this.pendingReveal.set(null);
     this.mark({
       type: 'placeOpened',

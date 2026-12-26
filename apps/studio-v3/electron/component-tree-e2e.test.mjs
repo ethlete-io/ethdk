@@ -47,7 +47,8 @@ const PRODUCTS = [
         '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div style="height: 2600px"></div><div studio-component-auftrag></div><button et-button type="button" variant="outline">Liste laden</button></section>',
       'pages/preise/content.css': '',
     },
-    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Telefon Startseite', 'Button 2 Seiten'],
+    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Button 2 Seiten', 'Telefon Startseite', 'Button 2 Seiten'],
+    levels: ['1', '2', '2', '1', '1'],
     used: [
       { label: 'Startseite · Annahme', words: 'Kette gerissen' },
       { label: 'Preise · Liste', words: 'Kette gerissen' },
@@ -90,6 +91,7 @@ const PRODUCTS = [
       ...part('components', 'ort', { name: 'Ort', tag: 'p', html: '<b>Gemeindesaal</b>' }),
     },
     rows: ['Probenabend', 'Ort', 'Treffpunkt', 'Button', 'Menu'],
+    levels: ['1', '2', '1', '1', '1'],
     used: [{ label: 'Startseite · Proben', words: 'Dienstag' }],
     phoneOnly: { name: 'Treffpunkt', words: 'Hintereingang' },
     jump: { component: 'abend', name: 'Probenabend' },
@@ -116,6 +118,7 @@ for (const {
   name,
   files,
   rows,
+  levels,
   jump,
   inner,
   used: usedOn,
@@ -140,10 +143,7 @@ for (const {
       const shown = async () => (await entries.allInnerTexts()).map((text) => text.replace(/\s+/gu, ' ').trim());
       await waitFor(async () => (await shown()).length === rows.length, 'the entries', 60_000);
       assert.deepEqual(await shown(), rows);
-      assert.deepEqual(
-        await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)),
-        rows.map((_, at) => (at === 1 ? '2' : '1')),
-      );
+      assert.deepEqual(await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)), levels);
 
       const outline = page.locator('et-tree[aria-label="Aufbau"]');
       const used = outline
@@ -176,7 +176,7 @@ for (const {
       await alone(inner.component).waitFor({ timeout: 30_000 });
       assert.ok((await marked(tree)).includes(inner.name));
 
-      await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
+      await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
       const boxes = canvas().locator('[data-frame-box^="sdk-button-"]');
       const drawn = canvas().locator('[data-frame-box^="sdk-button-"] [data-studio-alone]');
       await waitFor(async () => (await drawn.count()) === uses.length, 'one frame for each use', 60_000);
@@ -300,7 +300,7 @@ for (const {
       await waitFor(() => isInView('phone', phoneOnly.words), 'the phone place comes into view', 10_000);
       await shot('used-phone');
 
-      await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
+      await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
       await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 60_000);
       assert.equal(await outline.count(), 0);
       assert.equal(await page.getByLabel('Gerät', { exact: true }).count(), 0);
@@ -337,7 +337,7 @@ for (const {
         );
         await page.waitForTimeout(500);
         await shot('sdk-menu');
-        await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
+        await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
         await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 30_000);
       }
 
@@ -365,6 +365,135 @@ for (const {
       );
       assert.equal(await inCanvas.evaluate(() => window.wasMissing), false);
       await shot('sdk-edited');
+      assert.deepEqual(errors, []);
+    },
+  );
+}
+
+const DEEP = [
+  {
+    name: 'workshop form',
+    files: {
+      'pages/start/page.html': '<main studio-element-anfrage data-section="anfrage" data-name="Anfrage"></main>',
+      ...part('elements', 'anfrage', {
+        name: 'Anfrage',
+        tag: 'main',
+        page: 'start',
+        html: '<h1>Anfrage</h1><div studio-component-termin></div><et-form-field><et-label>Name</et-label><et-input placeholder="Ihr Name" /></et-form-field>',
+      }),
+      ...part('components', 'termin', {
+        name: 'Termin',
+        tag: 'div',
+        html: '<h2>Wann passt es?</h2><et-form-field><et-label>Ort</et-label><et-input placeholder="Ihr Ort" /></et-form-field>',
+      }),
+    },
+    rows: ['1 Termin', '2 Form field', '3 Input', '1 Form field', '2 Input'],
+    deep: { at: 2, name: 'Input', part: 'forms/input', frames: 2, used: ['Startseite · Anfrage'] },
+    changed: {
+      file: 'components/termin/termin.html',
+      html: '<h2>Wann passt es?</h2>',
+      rows: ['1 Termin', '1 Form field', '2 Input'],
+      marked: 2,
+    },
+  },
+  {
+    name: 'fixture list',
+    files: {
+      'pages/start/page.html': '<main studio-element-spiele data-section="spiele" data-name="Spiele"></main>',
+      ...part('elements', 'spiele', {
+        name: 'Spiele',
+        tag: 'main',
+        page: 'start',
+        html: '<h1>Spiele</h1><et-scrollable><article studio-component-spiel></article></et-scrollable><a et-button href="#">Alle Spiele</a>',
+      }),
+      ...part('components', 'spiel', {
+        name: 'Spiel',
+        tag: 'article',
+        html: '<h2>Heim gegen Gast</h2><a et-button href="#">Anfahrt</a>',
+      }),
+    },
+    rows: ['1 Button', '1 Scrollable', '2 Spiel', '3 Button'],
+    deep: { at: 3, name: 'Button', part: 'button', frames: 1, used: ['Startseite · Spiele'] },
+    component: { at: 2, id: 'spiel', renamed: 'Begegnung' },
+    changed: {
+      file: 'components/spiel/spiel.html',
+      html: '<h2>Heim gegen Gast</h2>',
+      rows: ['1 Button', '1 Scrollable', '2 Spiel'],
+      marked: 0,
+    },
+  },
+];
+
+for (const { name, files, rows, deep, component, changed } of DEEP) {
+  test(
+    `the ${name}: an SDK part stands below the part it is in, three levels deep, and its row opens like any other`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, canvas, errors } = await openProduct(t, files);
+      const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
+      const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
+      const shown = () =>
+        entries.evaluateAll((all) =>
+          all.map((row) => `${row.ariaLevel} ${row.querySelector('.et-tree-node-label').textContent.trim()}`),
+        );
+      const marked = () =>
+        entries.evaluateAll((all) => all.flatMap((row, at) => (row.ariaSelected === 'true' ? [at] : [])));
+      const rowsAre = (wanted) =>
+        waitFor(async () => JSON.stringify(await shown()) === JSON.stringify(wanted), `the rows ${wanted}`, 60_000);
+      await entries.first().waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1000);
+      await shot('list');
+      await rowsAre(rows);
+
+      if (component) {
+        await entries.nth(component.at).locator('.et-tree-node-label').click();
+        await canvas().locator(`[data-frame-box^="component-${component.id}:"]`).first().waitFor({ timeout: 30_000 });
+        assert.deepEqual(await marked(), [component.at]);
+
+        const nameFile = join(product, `components/${component.id}/${component.id}.json`);
+        const written = await readFile(nameFile, 'utf8');
+        await writeFile(nameFile, JSON.stringify({ ...JSON.parse(written), name: component.renamed }));
+        await rowsAre(rows.map((row, at) => (at === component.at ? `${row.split(' ')[0]} ${component.renamed}` : row)));
+        assert.deepEqual(await marked(), [component.at]);
+        await shot('renamed');
+        await writeFile(nameFile, written);
+        await rowsAre(rows);
+      }
+
+      await entries.nth(deep.at).locator('.et-tree-node-label').click();
+      const drawn = canvas().locator(`[data-frame-box^="sdk-${deep.part}-"] [data-studio-alone]`);
+      await waitFor(async () => (await drawn.count()) >= deep.frames, 'the uses of the part', 60_000);
+      await page.getByText(`/ ${deep.name}`, { exact: true }).waitFor();
+      assert.deepEqual(await marked(), [deep.at]);
+      assert.deepEqual(await shown(), rows);
+      const used = page.locator('et-tree[aria-label="Verwendet"] [role="treeitem"]');
+      assert.deepEqual(
+        (await used.allInnerTexts()).map((text) => text.trim()),
+        deep.used,
+      );
+      await page.waitForTimeout(500);
+      await shot('deep');
+
+      const at = await drawn.last().boundingBox();
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Größer');
+      await page.keyboard.press('Enter');
+      const stored = await waitFor(async () => {
+        const [file] = await readdir(join(product, 'comments')).catch(() => []);
+
+        return file && JSON.parse(await readFile(join(product, 'comments', file), 'utf8'));
+      }, 'the comment');
+      assert.equal(stored.sdk.part, deep.part);
+
+      await writeFile(join(product, changed.file), changed.html);
+      await rowsAre(changed.rows);
+      await waitFor(
+        async () => JSON.stringify(await marked()) === JSON.stringify([changed.marked]),
+        'the open part stays marked where it still stands',
+        30_000,
+      );
+      await shot('changed');
       assert.deepEqual(errors, []);
     },
   );

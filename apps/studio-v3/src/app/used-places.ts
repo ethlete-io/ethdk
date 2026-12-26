@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentPlace } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { OpenComponent } from './component-tree';
+import type { PartRef } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SectionSpan } from './canvas-reveal';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -16,7 +16,7 @@ type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan; count: numb
 export type FoundPlace = { key: string; place: DrawnPlace | null };
 
 /** The component whose uses in a section are marked; `key` names the click that asked. */
-export type MarkedUse = OpenComponent & { key: string; name: string };
+export type MarkedUse = PartRef & { key: string; name: string };
 
 /** The words for a marked use after its section: the components `around` it, its name and how often it is marked. */
 export const markedUseLabelOf = (
