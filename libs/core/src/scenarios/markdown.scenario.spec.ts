@@ -535,6 +535,24 @@ describe('markdown scenarios', () => {
     }
   });
 
+  it('keeps bold italic text apart from text that is only bold or only italic', () => {
+    scenario();
+
+    const cases: [html: string, markdown: string][] = [
+      ['<strong><em>aa</em> bb</strong> x <strong><em>cc</em></strong>', '***aa* bb** x ***cc***'],
+      ['<em><strong>aa</strong> bb</em> x <em><strong>cc</strong></em>', '***aa** bb* x ***cc***'],
+      ['<strong><em>aa</em> x <em>cc</em></strong>', '***aa* x *cc***'],
+    ];
+
+    for (const [html, markdown] of cases) expect(htmlToMarkdown(`<p>${html}</p>`)).toBe(markdown);
+
+    expect(markdownToHtml('***aa* bb** x ***cc***')).toMatch(/ bb<\/strong> x <strong><em>cc<\/em><\/strong><\/p>$/);
+    expect(markdownToHtml('***aa** bb* x ***cc***')).toBe(
+      '<p><em><strong>aa</strong> bb</em> x <strong><em>cc</em></strong></p>',
+    );
+    expect(markdownToHtml('***2 * 3 *b* c***')).toBe('<p><strong><em>2 * 3 <em>b</em> c</em></strong></p>');
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 

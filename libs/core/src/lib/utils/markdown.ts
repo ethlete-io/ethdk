@@ -184,6 +184,11 @@ const HARD_BREAK_END_RE = /(?: {2,}|(?<!\\)((?:\\\\)*)\\)$/;
 
 const trimLineEnd = (line: string) => line.replace(HARD_BREAK_END_RE, '$1').trimEnd();
 
+/** The text between `***` and `***` may hold complete `*x*` or `**x**` runs, but not the end of only
+ *  one of the two: `***a* b** c ***d***` is two runs, not one. */
+const BOLD_ITALIC_RE =
+  /\*\*\*(?=[^\s*])((?:[^*\n]|(?<=\s)\*{1,2}(?!\*)|(?<!\*)\*[^\s*](?:[^*\n]*[^\s*])?\*(?!\*)|(?<!\*)\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?!\*))*)(?<=[^\s*])\*\*\*/g;
+
 const processInline = (text: string): string => {
   const inlineCodes: string[] = [];
   const escapes: string[] = [];
@@ -232,7 +237,7 @@ const processInline = (text: string): string => {
 
   // Bold + italic - *** before ** before *. A delimiter flanking whitespace doesn't open/close a
   // run (CommonMark's flanking rule), so literal asterisks as in `2 * 3 * 4` stay text.
-  text = text.replace(/\*\*\*([^\s*](?:.*?[^\s*])??)\*\*\*/g, '<strong><em>$1</em></strong>');
+  text = text.replace(BOLD_ITALIC_RE, '<strong><em>$1</em></strong>');
   text = text.replace(/\*\*([^\s*](?:.*?[^\s*])??)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/__([^\s_](?:.*?[^\s_])??)__/g, '<strong>$1</strong>');
   text = text.replace(/\*([^\s*](?:.*?[^\s*])??)\*/g, '<em>$1</em>');
@@ -858,8 +863,12 @@ export const htmlToMarkdown = (html: string) => {
 
   // Bold + italic (combined before individual). Boundary whitespace is hoisted out of the
   // delimiters (emphasize) - `<strong> x</strong>` must become ` **x**`, not the invalid `** x**`.
-  md = md.replace(/<strong\b[^>]*><em\b[^>]*>([\s\S]*?)<\/em><\/strong>/gi, (_, c: string) => emphasize('***', c));
-  md = md.replace(/<em\b[^>]*><strong\b[^>]*>([\s\S]*?)<\/strong><\/em>/gi, (_, c: string) => emphasize('***', c));
+  md = md.replace(/<strong\b[^>]*><em\b[^>]*>((?:(?!<\/em>)[\s\S])*)<\/em><\/strong>/gi, (_, c: string) =>
+    emphasize('***', c),
+  );
+  md = md.replace(/<em\b[^>]*><strong\b[^>]*>((?:(?!<\/strong>)[\s\S])*)<\/strong><\/em>/gi, (_, c: string) =>
+    emphasize('***', c),
+  );
   md = md.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('**', c));
   md = md.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('*', c));
   md = md.replace(/<(del|s|strike)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('~~', c));
