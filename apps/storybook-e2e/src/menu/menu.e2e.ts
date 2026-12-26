@@ -651,6 +651,32 @@ test.describe('menu / context menu', () => {
     await expect(root.getByText('Last action: Copy')).toBeVisible();
     await expect(row).toBeFocused();
   });
+
+  test('Escape right after a press on an outside input closed the menu leaves the focus in the input', async ({
+    page,
+  }) => {
+    const root = await openStory(page, CONTEXT_STORY_ID);
+    const row = await addButtonToZone(root.locator('.et-sb-menu-context-zone'));
+
+    await row.focus();
+    await pressKey(page, 'Shift+F10');
+    await waitForMenuOpen(page);
+    await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+
+    const focusAfterEscape = await root.evaluate((element) => {
+      const input = element.ownerDocument.createElement('input');
+
+      element.append(input);
+      input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+      return element.ownerDocument.activeElement?.tagName;
+    });
+
+    expect(focusAfterEscape).toBe('INPUT');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
 });
 
 test.describe('menu / opening a dialog', () => {

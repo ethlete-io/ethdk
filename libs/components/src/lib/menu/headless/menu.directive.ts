@@ -881,7 +881,12 @@ export class MenuDirective {
     const keydownSubscription = fromEvent<KeyboardEvent>(menuDocument, 'keydown')
       .pipe(
         tap((event) => {
-          if (event.key !== 'Escape' || event.defaultPrevented || this.isTargetInsideTree(event.target)) {
+          if (
+            !this.open() ||
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            this.isTargetInsideTree(event.target)
+          ) {
             return;
           }
 
