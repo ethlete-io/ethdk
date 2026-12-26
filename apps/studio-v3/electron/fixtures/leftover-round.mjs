@@ -8,7 +8,9 @@ import { beforeFirstPage } from './before-first-page.mjs';
 const source = fileURLToPath(new URL('./b1958-test-5/', import.meta.url));
 
 const LOOKS = JSON.parse(await readFile(new URL('./first-looks.json', import.meta.url), 'utf8'));
-const BRIEF = {
+const CLUB = {
+  id: 'verein',
+  name: 'Verein',
   variants: [
     { id: 'platz', name: 'Auf dem Platz', direction: 'Für Mitglieder, die schnell das nächste Training suchen.', why: 'Das nächste Training zuerst.', foundations: LOOKS[0] },
     {
@@ -20,26 +22,54 @@ const BRIEF = {
       foundations: LOOKS[1],
     },
   ],
+  links: ['Termine', 'Mannschaften', 'Kontakt'],
+  section: 'termine',
+  text: 'Training am Dienstag um 18 Uhr.',
 };
+const WAREHOUSE = {
+  id: 'lager',
+  name: 'Lager',
+  variants: [
+    { id: 'rampe', name: 'An der Rampe', direction: 'Für die Schicht, die Lieferungen annimmt.', why: 'Die nächste Lieferung zuerst.', foundations: LOOKS[1] },
+    {
+      id: 'regal',
+      name: 'Regalplan',
+      recommended: true,
+      direction: 'Für die Leitung, die den Bestand prüft.',
+      why: 'Der Bestand auf einen Blick.',
+      foundations: LOOKS[0],
+    },
+  ],
+  links: ['Bestand', 'Lieferungen', 'Schichten'],
+  section: 'bestand',
+  text: 'In Halle A stehen 412 Paletten.',
+};
+/** Two unlike products; the first variant of each keeps an unknown icon. */
+export const PRODUCTS = [CLUB, WAREHOUSE];
 
-const pageOf = (name, broken) => `<header data-section="kopf" data-shared>
-  <nav data-only="desktop"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
-  <nav data-only="phone"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
+const pageOf = ({ links, section, text }, name, broken) => {
+  const nav = links.map((link) => `<a href="#${section}">${link}</a>`).join('');
+
+  return `<header data-section="kopf" data-shared>
+  <nav data-only="desktop">${nav}</nav>
+  <nav data-only="phone">${nav}</nav>
 </header>
-<main data-section="termine"><h1>${name}${broken ? ' <studio-icon name="wimpel"></studio-icon>' : ''}</h1><p>Training am Dienstag um 18 Uhr.</p></main>
+<main data-section="${section}"><h1>${name}${broken ? ' <studio-icon name="wimpel"></studio-icon>' : ''}</h1><p>${text}</p></main>
 `;
+};
 
 const CSS = `[data-section] { padding: 32px; }
 [data-only='phone'] { display: none; }
 @media (max-width: 600px) { [data-only='phone'] { display: block; } [data-only='desktop'] { display: none; } }
 `;
 
-const agentOf = (dir, gated) => `#!${process.execPath}
+const agentOf = (dir, gated, product) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const pageOf = ${pageOf.toString()};
 const css = ${JSON.stringify(CSS)};
-const brief = ${JSON.stringify(BRIEF)};
+const product = ${JSON.stringify(product)};
+const brief = { variants: product.variants };
 const argv = process.argv.slice(2);
 const worker = argv[argv.indexOf('--tools') + 1] === 'Read,Write,Edit,Glob,Grep';
 let variant = null;
@@ -52,13 +82,13 @@ const reply = (text) => {
 const draw = (round, { id, name, direction, foundations, recommended = false }, meta) => {
   const target = path.join(process.cwd(), 'pages/start/layouts-round-' + round);
   fs.mkdirSync(target, { recursive: true });
-  fs.writeFileSync(path.join(target, id + '.html'), pageOf(name, id === 'platz'));
+  fs.writeFileSync(path.join(target, id + '.html'), pageOf(product, name, id === brief.variants[0].id));
   fs.writeFileSync(path.join(target, id + '.css'), css);
   if (meta) fs.writeFileSync(path.join(target, id + '.json'), JSON.stringify({ name, why: direction, recommended, foundations }));
 };
-const open = (gate) => new Promise((resolve) => {
-  const file = path.join(${JSON.stringify(dir)}, gate);
-  const check = () => (!${gated} || fs.existsSync(file) ? resolve() : setTimeout(check, 50));
+const open = (...gates) => new Promise((resolve) => {
+  const files = gates.map((gate) => path.join(${JSON.stringify(dir)}, gate));
+  const check = () => (!${gated} || files.some((file) => fs.existsSync(file)) ? resolve() : setTimeout(check, 50));
   check();
 });
 let buffer = '';
@@ -73,7 +103,7 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
     if (worker) {
       variant ??= brief.variants.find(({ id }) => text.includes('id \`' + id + '\`'));
       const drawn = variant;
-      open('draw').then(() => {
+      open('draw', 'draw-' + drawn.id).then(() => {
         draw(1, drawn, false);
         reply('Die Seite steht.');
       });
@@ -88,20 +118,20 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-/** A club product right before its first start page round, with a fake agent whose variant `platz` keeps an unknown icon through every repair. */
-export const leftoverRoundCase = async ({ gated = false } = {}) => {
+/** A product right before its first start page round, with a fake agent whose first variant keeps an unknown icon through every repair. `gated`: the agent plans once the gate `brief` is open and draws a variant at the gate `draw` or `draw-<id>`. */
+export const leftoverRoundCase = async ({ gated = false, product = CLUB } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-leftover-'));
   const project = join(dir, 'project');
   const bin = join(dir, 'bin');
-  const folder = join(project, '.ethlete', 'design', 'verein');
+  const folder = join(project, '.ethlete', 'design', product.id);
   await cp(source, project, { recursive: true });
   await rename(join(project, '.ethlete', 'design', 'tomflix'), folder);
   await storeBase(dirname(folder), basename(folder), 'sdk');
-  await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Verein' }));
+  await writeFile(join(folder, 'product.json'), JSON.stringify({ name: product.name }));
   await rm(join(folder, 'data'), { recursive: true, force: true });
   await beforeFirstPage(folder, { isLogoPicked: true });
   await mkdir(bin);
-  await writeFile(join(bin, 'claude'), agentOf(dir, gated), { mode: 0o755 });
+  await writeFile(join(bin, 'claude'), agentOf(dir, gated, product), { mode: 0o755 });
 
   return {
     dir,
