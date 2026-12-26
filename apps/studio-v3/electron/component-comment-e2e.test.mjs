@@ -244,9 +244,15 @@ for (const one of CASES.slice(0, 1)) {
       const renamed = await stored();
       assert.notEqual(renamed.componentId, component.id);
       await waitFor(
-        () => canvas.locator(`[data-frame-box="${drawingFrameOf(renamed.componentId)}"] [data-ready]`).count(),
+        () =>
+          canvas
+            .locator(
+              `[data-frame-id="${drawingFrameOf(component.id)}"][data-ready] [studio-component-${renamed.componentId}]`,
+            )
+            .count(),
         'the renamed drawing stands',
       );
+      await page.waitForTimeout(1_000);
       const { pins, boxes } = await recorded();
       assert.deepEqual(
         { pins, boxes },
