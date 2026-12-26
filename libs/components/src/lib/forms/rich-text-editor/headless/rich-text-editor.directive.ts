@@ -26,6 +26,7 @@ import {
   sanitizeRichTextHtml,
 } from '@ethlete/core';
 import { fromEvent, tap } from 'rxjs';
+import { KBD_PLATFORM } from '../../../kbd';
 import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '../../form-field/headless';
 import { RICH_TEXT_EDITOR_ERROR_CODES } from '../rich-text-editor-errors';
 import { injectRichTextEditorLabels, RichTextEditorLabels } from '../rich-text-editor-labels';
@@ -216,6 +217,7 @@ export class RichTextEditorDirective
   private formField = inject(FORM_FIELD_TOKEN, { optional: true });
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
+  private platform = inject(KBD_PLATFORM);
   private renderer = injectRenderer();
   private toolsConfig = injectRichTextEditorTools();
   private injectedLabels = injectRichTextEditorLabels();
@@ -927,6 +929,12 @@ export class RichTextEditorDirective
       }
     }
 
+    if (this.toggleMarkByShortcut(event)) {
+      event.preventDefault();
+
+      return;
+    }
+
     // moving the caret (or deleting) without typing abandons a pending stored-mark toggle
     if (NAVIGATION_KEYS.has(event.key)) {
       this.clearPendingMarks();
@@ -1003,6 +1011,31 @@ export class RichTextEditorDirective
     }
   }
 
+  // Firefox reports these shortcuts only as a keydown, never as a `format*` beforeinput (seen in Firefox 157).
+  private toggleMarkByShortcut(event: KeyboardEvent) {
+    const isApple = this.platform === 'apple';
+    const hasModifier = isApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+
+    if (!hasModifier || event.altKey || event.shiftKey || !this.canEdit()) return false;
+
+    switch (event.key.toLowerCase()) {
+      case 'b':
+        this.toggleBold();
+
+        return true;
+      case 'i':
+        this.toggleItalic();
+
+        return true;
+      case 'u':
+        this.toggleUnderline();
+
+        return true;
+      default:
+        return false;
+    }
+  }
+
   private interceptPaste(event: ClipboardEvent) {
     // Tools own their payloads first: the image tool takes the clipboard's image files, which the
     // HTML/text branches below cannot represent.
@@ -1063,8 +1096,6 @@ export class RichTextEditorDirective
   }
 
   private interceptBeforeInput(event: InputEvent) {
-    // Keyboard shortcuts (Ctrl/Cmd+B, …) run through the Selection/Range commands instead of the
-    // browser's deprecated execCommand-backed formatting.
     switch (event.inputType) {
       case 'formatBold':
         event.preventDefault();
@@ -1106,9 +1137,22 @@ export class RichTextEditorDirective
 
         this.interceptBlockEdit(event);
         break;
+      case 'insertCompositionText':
+        this.joinBlocksBeforeComposition();
+        break;
       default:
         this.interceptBlockEdit(event);
     }
+  }
+
+  // A composition cannot be cancelled, and Firefox drops everything after the first inline element of
+  // the last selected block (seen in Firefox 157). Other browsers join the blocks themselves.
+  private joinBlocksBeforeComposition() {
+    const isFirefox = !!this.document.defaultView?.CSS?.supports?.('-moz-appearance', 'none');
+
+    if (!isFirefox || !this.canEdit()) return;
+
+    this.editorDom.deleteAcrossBlocks(this.editorDom.getSelection()?.range);
   }
 
   private interceptBlockEdit(event: InputEvent) {

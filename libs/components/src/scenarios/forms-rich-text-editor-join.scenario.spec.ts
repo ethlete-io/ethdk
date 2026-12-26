@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   provideOverlay,
   provideRichTextEditorDefaultTools,
@@ -30,6 +30,8 @@ type Point = [selector: string, offset: number];
 
 describe('forms rich-text-editor block join scenarios', () => {
   const scenario = useScenario({ providers: [provideOverlay()] });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   const open = (body: string, format: RichTextValueFormat = 'markdown') => {
     const s = scenario();
@@ -138,6 +140,26 @@ describe('forms rich-text-editor block join scenarios', () => {
 
     select(['p', 1], ['hr + p', 1]);
     expect(edit('insertCompositionText', { data: 'x', isComposing: true, cancelable: false })).toBe(false);
+  });
+
+  it('joins the blocks itself before a composition replaces a selection across them in Firefox', () => {
+    vi.stubGlobal('CSS', { supports: (property: string) => property === '-moz-appearance' });
+
+    const { page, editable, select, edit, undo } = open('## Three\n\nFour **red** end');
+
+    select(['h2', 2], ['p', 2]);
+    edit('insertCompositionText', { data: '日本', isComposing: true, cancelable: false });
+    expect(editable.innerHTML).toBe('<h2>Thur <strong>red</strong> end</h2>');
+
+    const range = getSelection()?.getRangeAt(0);
+
+    expect(range?.collapsed).toBe(true);
+    range?.insertNode(document.createTextNode('日本'));
+    editable.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }));
+    expect(page.body()).toBe('## Th日本ur **red** end');
+
+    undo();
+    expect(page.body()).toBe('## Three\n\nFour **red** end');
   });
 
   it('changes nothing while the editor is read-only', () => {

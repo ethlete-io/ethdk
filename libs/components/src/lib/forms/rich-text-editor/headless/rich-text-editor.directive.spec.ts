@@ -135,6 +135,23 @@ describe('RichTextEditorDirective', () => {
       expect(driver.value()).toBe('one');
     });
 
+    it.each([
+      ['b', '**one**'],
+      ['i', '*one*'],
+      ['u', '<u>one</u>'],
+    ])('formats the selection on the keydown of Ctrl+%s alone', (key, value) => {
+      driver.type('one');
+      getSelection()?.selectAllChildren(driver.editable());
+
+      expect(driver.press(key, { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+      expect(driver.press(key, { ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
+      expect(driver.press(key, { metaKey: true }).defaultPrevented).toBe(false);
+      expect(driver.value()).toBe('one');
+
+      expect(driver.press(key, { ctrlKey: true }).defaultPrevented).toBe(true);
+      expect(driver.value()).toBe(value);
+    });
+
     it('autoformats a line-start prefix', () => {
       driver.type('- item');
 
