@@ -164,6 +164,13 @@ export class DurationInputDirective
     }
   }
 
+  /** @internal Writes the value of a native form reset and drops any uncommitted field text. */
+  public resetValue(value: number | null) {
+    this.value.set(value);
+    this.inputText.set('');
+    this.parseError.set(false);
+  }
+
   /** Parses typed text and commits the resulting value (or flags a parse error). */
   public commitInput(rawValue: string) {
     if (this.disabled() || this.readonly()) {

@@ -820,7 +820,7 @@ A `<button type="reset">` does not change a signal form: every control keeps sho
 form holds. Call `form().reset(value)` to go back to a value. In a reactive form Angular resets the
 `FormGroup`, and the controls show the result.
 
-A text, password, number, masked or textarea field without a form or `value` binding resets like a native one: to its `value` attribute, or to empty.
+A text, password, number, masked, textarea, phone, OTP, date, time or duration field without a form or `value` binding resets like a native one: to its `value` attribute, or to empty. A range field without one resets to empty.
 
 ### Leave the submit button enabled
 

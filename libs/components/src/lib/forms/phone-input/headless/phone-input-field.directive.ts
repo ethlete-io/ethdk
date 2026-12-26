@@ -57,7 +57,10 @@ export class PhoneInputFieldDirective {
     effect(() => {
       if (nativeFormResets() === 0) return;
 
-      untracked(() => this.syncText());
+      untracked(() => {
+        this.phoneInput?.resetUnboundControl(this.elementRef.nativeElement, (text) => this.phoneInput?.value.set(text));
+        this.syncText();
+      });
     });
 
     if (ngDevMode) {

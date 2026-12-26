@@ -1,4 +1,5 @@
 import { Directive, ElementRef, effect, inject, untracked } from '@angular/core';
+import { nullableNumberAttribute } from '../../../../internals/number-attributes';
 import { signalNativeFormResets } from '../../../../internals/native-form-reset';
 import { registerSingleton } from '../../../form-field/headless';
 import { RuntimeError } from '@ethlete/core';
@@ -57,7 +58,12 @@ export class DurationInputFieldDirective {
     effect(() => {
       if (nativeFormResets() === 0) return;
 
-      untracked(() => this.syncText());
+      untracked(() => {
+        this.durationInput?.resetUnboundControl(this.elementRef.nativeElement, (text) =>
+          this.durationInput?.resetValue(nullableNumberAttribute(text)),
+        );
+        this.syncText();
+      });
     });
 
     if (ngDevMode && !this.durationInput) {

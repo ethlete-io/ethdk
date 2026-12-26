@@ -174,6 +174,8 @@ export class OtpInputDirective
       untracked(() => {
         const element = this.nativeControl();
 
+        this.resetUnboundControl(element, (text) => this.value.set(text));
+
         if (element) element.value = this.text();
       });
     });

@@ -122,7 +122,10 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
     effect(() => {
       if (nativeFormResets() === 0) return;
 
-      untracked(() => this.syncText());
+      untracked(() => {
+        this.resetUnbound();
+        this.syncText();
+      });
     });
 
     // masked typing bypasses handleInput, so mirror the mask-written text into the side's inputText
@@ -259,6 +262,15 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
       event.preventDefault();
       rangeInput.openPicker();
     }
+  }
+
+  private resetUnbound() {
+    const rangeInput = this.rangeInput;
+
+    rangeInput?.resetUnboundControl(this.elementRef.nativeElement, () => {
+      rangeInput.resetSide(this.side());
+      this.value.set('');
+    });
   }
 
   private mirrorText(rangeInput: DateRangePickerInputDirective) {

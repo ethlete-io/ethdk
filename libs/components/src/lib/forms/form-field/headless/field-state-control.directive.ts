@@ -53,4 +53,17 @@ export abstract class FieldStateControlDirective extends AccessibleNameControlDi
 
     return isBound ? null : (this.staticValue ?? element.defaultValue);
   }
+
+  /**
+   * @internal Hands `setValue` the reset text of a control that nothing binds. Call it after a native
+   * reset and before the model is written back, which would restore the old text.
+   */
+  public resetUnboundControl(element: HTMLInputElement | HTMLTextAreaElement | null, setValue: (text: string) => void) {
+    // A reset the application prevented leaves the typed text in the element.
+    if (!element || element.value !== element.defaultValue) return;
+
+    const text = this.unboundResetText(element);
+
+    if (text !== null) setValue(text);
+  }
 }

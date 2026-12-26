@@ -121,16 +121,7 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
     effect(() => {
       if (state.nativeFormResets() === 0) return;
 
-      untracked(() => {
-        const element = state.control();
-
-        // A reset the application prevented leaves the typed text in the element.
-        if (!element || element.value !== element.defaultValue) return;
-
-        const text = this.unboundResetText(element);
-
-        if (text !== null) state.setValue(text);
-      });
+      untracked(() => this.resetUnboundControl(state.control(), state.setValue));
     });
   }
 

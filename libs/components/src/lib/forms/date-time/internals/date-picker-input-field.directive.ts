@@ -83,7 +83,10 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
     effect(() => {
       if (nativeFormResets() === 0) return;
 
-      untracked(() => this.syncText());
+      untracked(() => {
+        this.resetUnbound();
+        this.syncText();
+      });
     });
 
     // masked typing bypasses handleInput, so mirror the mask-written text into `inputText`
@@ -178,6 +181,15 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
       event.preventDefault();
       input.openPicker();
     }
+  }
+
+  private resetUnbound() {
+    const input = this.pickerInput;
+
+    input?.resetUnboundControl(this.elementRef.nativeElement, (text) => {
+      input.resetValue(text || null);
+      this.value.set(input.displayValue());
+    });
   }
 
   private syncText() {

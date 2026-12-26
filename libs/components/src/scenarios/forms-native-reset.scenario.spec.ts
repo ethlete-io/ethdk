@@ -187,6 +187,123 @@ class UnboundResetComponent {
   oneWay = signal('');
 }
 
+@Component({
+  selector: 'et-scenario-native-reset-unbound-formatted',
+  imports: [
+    DATE_INPUT_IMPORTS,
+    DATE_RANGE_INPUT_IMPORTS,
+    DATE_TIME_INPUT_IMPORTS,
+    DATE_TIME_RANGE_INPUT_IMPORTS,
+    DURATION_INPUT_IMPORTS,
+    OTP_INPUT_IMPORTS,
+    PHONE_INPUT_IMPORTS,
+    TIME_INPUT_IMPORTS,
+    TIME_RANGE_INPUT_IMPORTS,
+  ],
+  template: `
+    <form (submit)="$event.preventDefault()">
+      <et-phone-input (valueChange)="emit('phone', $event)" class="phone" aria-label="phone" defaultCountry="de" />
+      <et-phone-input class="office" aria-label="office" value="+49301234567" />
+      <et-otp-input (valueChange)="emit('code', $event)" class="code" aria-label="code" length="4" />
+      <et-otp-input class="pin" aria-label="pin" length="4" value="9876" />
+      <et-date-input
+        (valueChange)="emit('date', $event)"
+        class="date"
+        aria-label="date"
+        displayFormat="dd.MM.yyyy"
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-date-input
+        class="kickoff"
+        aria-label="kickoff"
+        displayFormat="dd.MM.yyyy"
+        value="2026-12-24"
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-date-input
+        (valueChange)="emit('maskedDate', $event)"
+        class="maskedDate"
+        aria-label="maskedDate"
+        displayFormat="dd.MM.yyyy"
+        mask
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-date-input
+        class="maskedKickoff"
+        aria-label="maskedKickoff"
+        displayFormat="dd.MM.yyyy"
+        mask
+        value="2026-12-24"
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-time-input
+        (valueChange)="emit('time', $event)"
+        class="time"
+        aria-label="time"
+        displayFormat="HH:mm"
+        valueFormat="HH:mm"
+      />
+      <et-date-time-input
+        (valueChange)="emit('dateTime', $event)"
+        class="dateTime"
+        aria-label="dateTime"
+        displayFormat="dd.MM.yyyy HH:mm"
+      />
+      <et-duration-input (valueChange)="emit('duration', $event)" class="duration" aria-label="duration" />
+      <et-date-range-input
+        (valueChange)="emit('dates', $event)"
+        class="dates"
+        aria-label="dates"
+        displayFormat="dd.MM.yyyy"
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-time-range-input
+        (valueChange)="emit('times', $event)"
+        class="times"
+        aria-label="times"
+        displayFormat="HH:mm"
+        valueFormat="HH:mm"
+      />
+      <et-date-time-range-input
+        (valueChange)="emit('dateTimes', $event)"
+        class="dateTimes"
+        aria-label="dateTimes"
+        displayFormat="dd.MM.yyyy HH:mm"
+      />
+      <et-phone-input [(value)]="boundPhone" class="boundPhone" aria-label="boundPhone" defaultCountry="de" />
+      <et-otp-input [value]="boundCode()" class="boundCode" aria-label="boundCode" length="4" />
+      <et-duration-input [(value)]="boundDuration" class="boundDuration" aria-label="boundDuration" />
+      <et-date-input
+        [(value)]="boundDate"
+        class="boundDate"
+        aria-label="boundDate"
+        displayFormat="dd.MM.yyyy"
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-time-range-input
+        [(value)]="boundTimes"
+        class="boundTimes"
+        aria-label="boundTimes"
+        displayFormat="HH:mm"
+        valueFormat="HH:mm"
+      />
+      <button type="reset">Reset</button>
+    </form>
+  `,
+})
+class UnboundFormattedResetComponent {
+  emitted: Record<string, unknown> = {};
+  boundPhone = signal('');
+  boundCode = signal('');
+  boundDuration = signal<number | null>(null);
+  boundDate = signal<string | null>(null);
+  boundTimes = signal<DateRangeValue>({ start: null, end: null });
+
+  emit(name: string, value: unknown) {
+    this.emitted[name] = value;
+  }
+}
+
 const nativeOf = (host: HTMLElement, name: string) => {
   const element = host.querySelector(`.${name}`)!;
 
@@ -323,6 +440,128 @@ describe('native form reset scenarios', () => {
     host.querySelector('form')!.reset();
     s.tick();
     expect(nativeOf(host, 'city').value).toBe('Rome');
+    s.flush();
+  });
+
+  it('resets formatted fields nobody binds like native ones, and keeps the text of bound ones', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(UnboundFormattedResetComponent);
+    const app = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const inputsOf = (name: string) => Array.from(host.querySelectorAll<HTMLInputElement>(`.${name} input`));
+    const texts = (names: string[]) =>
+      Object.fromEntries(names.map((name) => [name, inputsOf(name).map((element) => element.value)]));
+    const enter = (name: string, values: string[]) => {
+      inputsOf(name).forEach((element, index) => {
+        element.dispatchEvent(new FocusEvent('focus'));
+        s.tick();
+        typeInto(element, values[index] ?? '');
+        s.tick();
+        element.dispatchEvent(new FocusEvent('blur'));
+        s.tick();
+      });
+    };
+    const unbound = {
+      phone: ['151 234 567'],
+      office: ['151 234 567'],
+      code: ['1234'],
+      pin: ['1234'],
+      date: ['01.02.2026'],
+      kickoff: ['01.02.2026'],
+      maskedDate: ['01.02.2026'],
+      maskedKickoff: ['01.02.2026'],
+      time: ['14:30'],
+      dateTime: ['01.02.2026 14:30'],
+      duration: ['01:30'],
+      dates: ['01.02.2026', '03.02.2026'],
+      times: ['09:00', '17:30'],
+      dateTimes: ['01.02.2026 09:00', '03.02.2026 17:30'],
+    };
+    const bound = {
+      boundPhone: ['151 234 567'],
+      boundCode: ['1234'],
+      boundDuration: ['01:30'],
+      boundDate: ['01.02.2026'],
+      boundTimes: ['09:00', '17:30'],
+    };
+    const unparseable = {
+      date: ['someday'],
+      kickoff: ['someday'],
+      maskedDate: ['01.0'],
+      maskedKickoff: ['01.0'],
+      time: ['later'],
+      dateTime: ['someday'],
+      duration: ['long'],
+      dates: ['someday', '03.02.2026'],
+      times: ['later', 'later'],
+      dateTimes: ['someday', 'someday'],
+    };
+    const typed = { ...unbound, ...bound };
+    const names = Object.keys(typed);
+    const empty = {
+      phone: [''],
+      office: ['301 234 567'],
+      code: [''],
+      pin: ['9876'],
+      date: [''],
+      kickoff: ['24.12.2026'],
+      maskedDate: [''],
+      maskedKickoff: ['24.12.2026'],
+      time: [''],
+      dateTime: [''],
+      duration: [''],
+      dates: ['', ''],
+      times: ['', ''],
+      dateTimes: ['', ''],
+    };
+    const afterReset = { ...empty, ...bound };
+    const noRange = { start: null, end: null };
+
+    s.tick();
+
+    for (const entries of [typed, typed, unparseable]) {
+      for (const [name, values] of Object.entries(entries)) enter(name, values);
+      if (entries === typed) expect(texts(names)).toEqual(typed);
+
+      host.querySelector<HTMLButtonElement>('button[type="reset"]')!.click();
+      s.tick();
+
+      expect(texts(names)).toEqual(afterReset);
+
+      for (const element of Array.from(host.querySelectorAll('form input'))) {
+        element.dispatchEvent(new FocusEvent('focus'));
+        s.tick();
+        element.dispatchEvent(new FocusEvent('blur'));
+        s.tick();
+      }
+
+      expect(texts(names)).toEqual(afterReset);
+      expect(host.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+      expect(app.emitted).toEqual({
+        phone: '',
+        code: '',
+        date: null,
+        maskedDate: null,
+        time: null,
+        dateTime: null,
+        duration: null,
+        dates: noRange,
+        times: noRange,
+        dateTimes: noRange,
+      });
+    }
+
+    expect(app.boundPhone()).toBe('+49151234567');
+    expect(app.boundDuration()).toBe(90_000);
+    expect(app.boundDate()).toBe('2026-02-01');
+    expect(app.boundTimes()).toEqual({ start: '09:00', end: '17:30' });
+
+    enter('date', unbound.date);
+    enter('phone', unbound.phone);
+    host.querySelector('form')!.addEventListener('reset', (event) => event.preventDefault());
+    host.querySelector('form')!.reset();
+    s.tick();
+    expect(texts(['date', 'phone'])).toEqual({ date: unbound.date, phone: unbound.phone });
     s.flush();
   });
 
