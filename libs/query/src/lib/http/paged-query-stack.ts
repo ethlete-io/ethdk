@@ -165,6 +165,7 @@ export type PagedQueryStackResetOptions = {
   /**
    * The page to reset this paged query to.
    * This will clear everything and start from this page.
+   * It holds for this reset only: a later args change or a plain `reset()` starts at the default again.
    * @default 1 // or the value passed in the `initialPage` option when creating the paged query.
    */
   initialPage?: number;
@@ -272,7 +273,7 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
   queries: Signal<TQuery[]>;
 
   /**
-   * Resets the paged query to the initial page.
+   * Resets the paged query to the `initialPage` it was created with, or to the one passed here.
    */
   reset: (resetOptions?: PagedQueryStackResetOptions) => void;
 
@@ -297,9 +298,10 @@ export const createPagedQueryStack = <
   const { responseNormalizer, queryCreator, features } = options;
 
   const currentPageArgs = signal<RequestArgs<TArgs> | null>(null);
-  const initialPage = signal(options.initialPage ?? 1);
-  const loadedMinPage = signal(initialPage());
-  const loadedMaxPage = signal(initialPage());
+  const defaultInitialPage = options.initialPage ?? 1;
+  const loadedMinPage = signal(defaultInitialPage);
+  const loadedMaxPage = signal(defaultInitialPage);
+  let requestedInitialPage: number | null = null;
   const resetTrigger = signal(0);
 
   const pageDirection = signal<PagedQueryStackDirection>('next');
@@ -332,14 +334,17 @@ export const createPagedQueryStack = <
   effect(() => {
     resetTrigger();
 
-    const args = options.args(initialPage(), []);
+    const initialPage = requestedInitialPage ?? defaultInitialPage;
+    const args = options.args(initialPage, []);
+
+    if (args !== null) requestedInitialPage = null;
 
     untracked(() => {
       stack.clear();
       pageDirection.set('next');
       currentPageArgs.set(args);
-      loadedMinPage.set(initialPage());
-      loadedMaxPage.set(initialPage());
+      loadedMinPage.set(initialPage);
+      loadedMaxPage.set(initialPage);
       stack.subtle.runWithArgs(args);
     });
   });
@@ -510,9 +515,7 @@ export const createPagedQueryStack = <
   };
 
   const reset = (resetOptions?: PagedQueryStackResetOptions) => {
-    const page = resetOptions?.initialPage ?? initialPage();
-
-    initialPage.set(page);
+    requestedInitialPage = resetOptions?.initialPage ?? null;
     pageDirection.set('next');
     resetTrigger.update((v) => v + 1);
   };

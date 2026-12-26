@@ -7,7 +7,7 @@ Stacks compose **many queries of the same creator** into one reactive object - f
 `createQueryStack` runs one creator with reactive args that may produce several parallel queries (return an array from `args`) and aggregates their state:
 
 ```ts
-import { createQueryStack, transformArrayResponse } from '@ethlete/query';
+import { createQueryStack, transformArrayResponse } from "@ethlete/query";
 
 const postsStack = createQueryStack({
   queryCreator: getPost,
@@ -35,7 +35,10 @@ The stack exposes aggregate signals (`queries`, `response`, `anyLoading`, `allLo
 `createPagedQueryStack` builds paged/infinite lists on top of a stack. A `responseNormalizer` maps your backend's pagination shape to a normalized one; adapters for common shapes ship with the package: `ethletePaginationAdapter`, `ggLikePaginationAdapter`, `dynLikePaginationAdapter`, `contentfulGqlLikePaginationAdapter` and `fakePaginationAdapter` (testing).
 
 ```ts
-import { createPagedQueryStack, ethletePaginationAdapter } from '@ethlete/query';
+import {
+  createPagedQueryStack,
+  ethletePaginationAdapter,
+} from "@ethlete/query";
 
 const postPages = createPagedQueryStack({
   queryCreator: getPosts,
@@ -62,7 +65,7 @@ The loading gate on those two signals is unconditional; `blockExecutionDuringLoa
 The methods:
 
 - `fetchNextPage()` / `fetchPreviousPage()` - return the new page's query, or `null` when no page was added: there is no page in that direction, or the page's args repeat a loaded page. In dev mode, a call with no page in that direction throws instead. When the page at that end failed, the call retries it and returns its query, so no page is skipped.
-- `reset({ initialPage? })`
+- `reset({ initialPage? })` - clears the list and loads one page again. Without an argument that is the `initialPage` the stack was created with. An `initialPage` passed here holds for this reset only: a later args change (a filter, for example) or a plain `reset()` starts at the created one.
 - `execute({ where?, allowCache? })` - `where: (item) => boolean` selectively re-executes the pages containing matching items (plus their neighbors), e.g. after editing one row.
 
 ## Types
