@@ -117,15 +117,19 @@ for (const [name, { files, names, texts, field, mixed, isSdkToo }] of Object.ent
     if (!isSdkToo) return;
     await pick('Button');
     await waitFor(async () => (await entry.count()) === 1, 'the choice of an SDK component');
-    const sizes = () =>
+    // Ordering: the component opened before stays in the canvas until the next one is drawn, so its size may still be read.
+    const sizeOf = (text) =>
       canvas()
-        .locator('[data-studio-alone]')
-        .evaluateAll((all) =>
-          all.map((one) => one.getBoundingClientRect().height / one.offsetHeight && one.offsetHeight),
-        );
-    const start = await sizes();
+        .locator('body')
+        .evaluate((body, wanted) => {
+          const all = [...body.querySelectorAll('[data-studio-alone]')];
+          const isDrawn = all.every((one) => one.textContent.trim() === wanted && one.getBoundingClientRect().height);
+
+          return isDrawn && all.length ? Math.min(...all.map((one) => one.offsetHeight)) : null;
+        }, text);
+    const start = await waitFor(() => sizeOf(names[0]), 'the SDK component alone');
     await choose('Regal');
-    await waitFor(async () => (await sizes()).every((size, at) => size > start[at]), 'the size of the entry');
+    await waitFor(async () => (await sizeOf(names[0])) > start, 'the size of the entry');
     await isChosen('Regal');
     await shot(`${name}-sdk`);
   });
