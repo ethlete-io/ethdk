@@ -249,15 +249,14 @@ export class SelectSearchDirective {
   }
 
   protected handleKeydown(event: KeyboardEvent) {
+    if (event.isComposing) {
+      return;
+    }
+
     const select = this.select;
 
     // Enter keeps its own path, which commits the active option before any custom value
-    if (
-      select?.allowCustomValues() &&
-      !event.isComposing &&
-      event.key !== 'Enter' &&
-      select.keySeparators().includes(event.key)
-    ) {
+    if (select?.allowCustomValues() && event.key !== 'Enter' && select.keySeparators().includes(event.key)) {
       // an empty field keeps the key's default (Tab still moves focus)
       if (this.query()) {
         event.preventDefault();

@@ -285,6 +285,26 @@ test.describe('select / multi keyboard', () => {
     await expect(page.getByRole('listbox')).toBeVisible();
   });
 
+  test('Enter that confirms an IME composition does not pick an option', async ({ page }) => {
+    const root = await openStory(page, SEARCHABLE_STORY_ID);
+    const client = await page.context().newCDPSession(page);
+
+    await root.getByRole('combobox').click();
+    await expect(page.getByRole('option')).not.toHaveCount(2);
+    await client.send('Input.imeSetComposition', { text: 'b', selectionStart: 1, selectionEnd: 1 });
+    await expect(page.getByRole('option')).toHaveCount(2);
+    await client.send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 229,
+    });
+    await settle(page, 200);
+
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(page.getByRole('option', { selected: true })).toHaveCount(0);
+  });
+
   test('Enter right after fast typing commits exactly the typed text as a custom value', async ({ page }) => {
     const root = await openStory(page, CUSTOM_VALUES_STORY_ID);
     const chips = root.locator('et-chip');
