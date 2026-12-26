@@ -90,6 +90,9 @@ export type StreamPipEntry = {
    * Defaults to `16 / 9` if not provided.
    */
   aspectRatio: number;
+
+  /** The slot whose `streamSlotAutoPip` opened this entry. Not set when `pipActivate()` opened it. */
+  autoPipSlot?: HTMLElement;
 };
 
 export type StreamManager = {
@@ -239,8 +242,16 @@ export type PipManager = {
       aspectRatio?: number;
       pipChromeComponent?: Type<unknown>;
       pipChromeConfig?: StreamPipChromeConfig;
+      /** Marks the entry as opened by the slot's `streamSlotAutoPip`. */
+      isAutoPip?: boolean;
     },
   ): boolean;
+
+  /**
+   * Re-keys the PIP entry of a player that `StreamManager.transferPlayer` moved from `oldId` to `newId`,
+   * so the player keeps floating. No-op when `oldId` was not in PIP.
+   */
+  transferPip(oldId: StreamPlayerId, newId: StreamPlayerId): void;
 
   /**
    * Deactivates PIP for `playerId` and moves the player back to the best

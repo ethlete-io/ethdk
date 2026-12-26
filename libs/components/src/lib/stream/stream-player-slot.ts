@@ -15,7 +15,14 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RegisteredColorThemeName, RuntimeError, injectHostElement, injectRenderer } from '@ethlete/core';
+import {
+  RegisteredColorThemeName,
+  RuntimeError,
+  injectHostElement,
+  injectRenderer,
+  matchesReducedMotion,
+  signalHostElementIntersection,
+} from '@ethlete/core';
 import {
   STREAM_CONSENT_TOKEN,
   STREAM_USER_CONSENT_PROVIDER_TOKEN,
@@ -25,7 +32,7 @@ import {
   STREAM_PLAYER_ERROR_CONTEXT_TOKEN,
   StreamPlayerErrorContext,
 } from './error/headless/stream-player-error.directive';
-import { STREAM_PIP_TOKEN } from './stream-pip.token';
+import { STREAM_PIP_TOKEN, StreamPipRegistration } from './stream-pip.token';
 import { injectStreamConfig } from './stream-config';
 import { STREAM_ERROR_CODES } from './stream-errors';
 import { injectStreamManager } from './stream-manager';
@@ -51,6 +58,8 @@ export type StreamPlayerSlotOptions = {
   streamSlotPipControlsColor?: Signal<RegisteredColorThemeName | undefined>;
   /** Forwarded from the host directive's `streamSlotLoadingComponent` input. */
   streamSlotLoadingComponent: Signal<Type<unknown> | null | undefined>;
+  /** Forwarded from the host directive's `streamSlotAutoPip` input. */
+  streamSlotAutoPip?: Signal<boolean>;
   /**
    * Creates and returns the platform player `ComponentRef`.
    * Receives the environment and element injectors so input bindings have the
@@ -116,6 +125,8 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
   let mountedLoadingComponent: Type<unknown> | null = null;
   let errorComponentRef: ComponentRef<unknown> | null = null;
   let overlayPlayer: StreamPlayer | null = null;
+  let isAutoPipArmed = false;
+  let isMissingAutoPipReported = false;
 
   const isConsentGranted = computed(() => {
     if (consentHandler) return consentHandler.isGranted();
@@ -289,6 +300,12 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
     createdPlayerElement = element;
   };
 
+  const endOwnAutoPip = () => {
+    const entry = untracked(() => streamPip?.manager.pips().find((pip) => pip.autoPipSlot === el));
+
+    if (entry) streamPip?.manager.pipDeactivate(entry.playerId, { skipAnimation: true });
+  };
+
   const leavePip = (playerId: StreamPlayerId) => {
     if (streamPip && streamManager.isPlayerInPip(playerId)) {
       streamPip.manager.pipDeactivate(playerId, { skipAnimation: true });
@@ -299,14 +316,17 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
     hostedPlayerElement = null;
     createdPlayerElement = null;
     currentPlayer.set(null);
+    isAutoPipArmed = false;
 
     if (streamManager.getSlot(el)) streamManager.unregisterSlot(el);
+    endOwnAutoPip();
   };
 
   const rebindPlayer = (fromId: StreamPlayerId, entry: StreamSlotEntry) => {
     const ownsPlayer = createdPlayerElement === hostedPlayerElement;
 
     if (ownsPlayer && streamManager.transferPlayer(fromId, entry.playerId)) {
+      streamPip?.manager.transferPip(fromId, entry.playerId);
       currentPlayerIdSignal.set(entry.playerId);
       syncSlotEntry(entry);
 
@@ -385,6 +405,7 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
 
   const destroy = () => {
     if (streamManager.getSlot(el)) streamManager.unregisterSlot(el);
+    endOwnAutoPip();
 
     consentComponentRef = unmountComponent(consentComponentRef);
     pipPlaceholderComponentRef = unmountComponent(pipPlaceholderComponentRef);
@@ -392,17 +413,29 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
     errorComponentRef = unmountComponent(errorComponentRef);
   };
 
-  const reportMissingPip = () => {
+  const reportMissingPip = (feature = 'pipActivate() / pipDeactivate()') => {
     if (ngDevMode && !streamPip) {
       errorHandler.handleError(
         new RuntimeError(
           STREAM_ERROR_CODES.MISSING_STREAM_PIP_PROVIDER,
-          `[${options.directiveName ?? 'StreamPlayerSlot'}] pipActivate() / pipDeactivate() need picture-in-picture. Add provideStreamPip() to the injector the slot is created in.`,
+          `[${options.directiveName ?? 'StreamPlayerSlot'}] ${feature} needs picture-in-picture. Add provideStreamPip() to the injector the slot is created in.`,
           { element: el },
         ),
       );
     }
   };
+
+  const openPip = (pip: StreamPipRegistration, { onBack, isAutoPip }: { onBack?: () => void; isAutoPip: boolean }) =>
+    pip.manager.pipActivate(el, {
+      onBack,
+      isAutoPip,
+      aspectRatio: options.aspectRatio,
+      pipChromeComponent: pip.options.pipChromeComponent ?? undefined,
+      pipChromeConfig: {
+        ...pip.options.pipChrome,
+        controlsColor: options.streamSlotPipControlsColor?.() ?? pip.options.pipChrome.controlsColor,
+      },
+    });
 
   const pipActivate = (onBack?: () => void) => {
     if (!streamPip) {
@@ -411,15 +444,7 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
       return false;
     }
 
-    return streamPip.manager.pipActivate(el, {
-      onBack,
-      aspectRatio: options.aspectRatio,
-      pipChromeComponent: streamPip.options.pipChromeComponent ?? undefined,
-      pipChromeConfig: {
-        ...streamPip.options.pipChrome,
-        controlsColor: options.streamSlotPipControlsColor?.() ?? streamPip.options.pipChrome.controlsColor,
-      },
-    });
+    return openPip(streamPip, { onBack, isAutoPip: false });
   };
 
   const pipDeactivate = () => {
@@ -433,6 +458,61 @@ export const createStreamPlayerSlot = (options: StreamPlayerSlotOptions): Stream
 
     return !!id && streamPip.manager.pipDeactivate(id);
   };
+
+  const isAutoPipEnabled = computed(() => options.streamSlotAutoPip?.() ?? false);
+  const slotIntersection = signalHostElementIntersection({ enabled: isAutoPipEnabled, skipInitialMeasure: true });
+  const isPlaying = computed(() => currentState().isPlaying);
+
+  const slotVisibility = computed(() => {
+    const entry = slotIntersection()[0];
+
+    if (!entry) return 'unknown';
+    if (entry.isIntersecting) return 'inView';
+
+    // A slot without a box is hidden (an inactive tab, a closed panel), not scrolled away.
+    return entry.boundingClientRect.width > 0 && entry.boundingClientRect.height > 0 ? 'scrolledAway' : 'unknown';
+  });
+
+  const scrollToSlot = () =>
+    el.scrollIntoView({ behavior: matchesReducedMotion(el) ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+
+  effect(() => {
+    if (!isAutoPipEnabled()) {
+      isAutoPipArmed = false;
+
+      return;
+    }
+
+    if (!streamPip) {
+      if (!isMissingAutoPipReported) untracked(() => reportMissingPip('streamSlotAutoPip'));
+      isMissingAutoPipReported = true;
+
+      return;
+    }
+
+    const visibility = slotVisibility();
+    const isHosting = isHostingSlot();
+    const playing = isPlaying();
+    const playerId = currentPlayerIdSignal();
+    const pip = streamPip.manager.pips().find((entry) => entry.playerId === playerId);
+
+    untracked(() => {
+      if (pip) {
+        isAutoPipArmed = false;
+        if (pip.autoPipSlot && isHosting && visibility === 'inView') pipDeactivate();
+
+        return;
+      }
+
+      if (!isHosting || !playing) return;
+
+      if (visibility === 'inView') {
+        isAutoPipArmed = true;
+      } else if (visibility === 'scrolledAway' && isAutoPipArmed) {
+        openPip(streamPip, { onBack: options.streamSlotOnPipBack() ?? scrollToSlot, isAutoPip: true });
+      }
+    });
+  });
 
   const control = (capability: keyof StreamPlayerCapabilities, command: (player: StreamPlayer) => void) => {
     const player = currentPlayer();

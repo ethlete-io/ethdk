@@ -1,5 +1,6 @@
 import { Meta, StoryFn, moduleMetadata } from '@storybook/angular';
 import {
+  YoutubePlayerSlotAutoPipStorybookComponent,
   YoutubePlayerSlotConsentProviderStorybookComponent,
   YoutubePlayerSlotCustomPipChromeStorybookComponent,
   YoutubePlayerSlotConsentStorybookComponent,
@@ -100,5 +101,16 @@ const CustomPipChromeTemplate: StoryFn<YoutubePlayerSlotCustomPipChromeStorybook
 export const CustomPipChrome = {
   render: CustomPipChromeTemplate,
   decorators: [moduleMetadata({ imports: [YoutubePlayerSlotCustomPipChromeStorybookComponent] })],
+  args: { videoId: 'dQw4w9WgXcQ' },
+};
+
+const AutoPipTemplate: StoryFn<YoutubePlayerSlotAutoPipStorybookComponent> = (args) => ({
+  props: args,
+  template: `<et-sb-youtube-player-slot-auto-pip [videoId]="videoId" />`,
+});
+
+export const SlotAutoPictureInPicture = {
+  render: AutoPipTemplate,
+  decorators: [moduleMetadata({ imports: [YoutubePlayerSlotAutoPipStorybookComponent] })],
   args: { videoId: 'dQw4w9WgXcQ' },
 };

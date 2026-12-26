@@ -8,6 +8,7 @@ import {
   openStory,
   pressKey,
   pressKeys,
+  settle,
   tabSequence,
   tabUntilFocused,
   tap,
@@ -28,6 +29,7 @@ const DAILYMOTION_STORY_ID = 'components-media-stream-dailymotion--default';
 const TIKTOK_STORY_ID = 'components-media-stream-tiktok--default';
 const MIXED_STORY_ID = 'components-media-stream-mixed--mixed-aspect-ratios';
 const YOUTUBE_PIP_STORY_ID = 'components-media-stream-youtube--slot-picture-in-picture';
+const YOUTUBE_AUTO_PIP_STORY_ID = 'components-media-stream-youtube--slot-auto-picture-in-picture';
 const KICK_PIP_OVER_SHEET_STORY_ID = 'components-media-stream-kick--slot-picture-in-picture-over-sheet';
 const KICK_TWO_PIP_STORY_ID = 'components-media-stream-kick--slot-two-picture-in-picture-windows';
 const PIP_WINDOW = 'et-pip-window';
@@ -77,6 +79,7 @@ const YOUTUBE_SDK_STUB = `
       this.mute = function () {};
       this.unMute = function () {};
       this.seekTo = function () {};
+      window.__etYoutubeState = function (data) { options.events.onStateChange({ data: data }); };
       setTimeout(function () { options.events.onReady(); }, 0);
     },
   };
@@ -1416,5 +1419,51 @@ test.describe('stream / dialog opened from a pip window', () => {
 
       expect(hitsWindow, `pip window ${index} is hit at its center`).toBe(true);
     }
+  });
+});
+
+test.describe('stream / automatic pip', () => {
+  test('a playing video floats while its slot is scrolled away and comes back on scroll and on "Focus"', async ({
+    page,
+  }, testInfo) => {
+    await stubPlatformSdks(page);
+    const root = await openStory(page, YOUTUBE_AUTO_PIP_STORY_ID);
+    const slot = slotAt(root);
+    const pipWindow = page.locator(PIP_WINDOW);
+    const scrollTo = (top: number) => page.evaluate((y) => window.scrollTo(0, y), top);
+    const setState = (state: number) =>
+      page.evaluate(
+        (s) => (window as Window & { __etYoutubeState?: (n: number) => void }).__etYoutubeState?.(s),
+        state,
+      );
+
+    await expect(slot.locator('et-youtube-player')).toHaveCount(1);
+    await expect(page.locator(LOADING)).toHaveCount(0);
+    await tagFirstPlayer(root);
+    await setState(2);
+    await scrollTo(1200);
+    await expect(slot).not.toBeInViewport();
+    await settle(page, 300);
+    await expect(pipWindow).toHaveCount(0);
+
+    await scrollTo(0);
+    await expect(slot).toBeInViewport();
+    await setState(1);
+    await scrollTo(1200);
+    await expect(taggedPlayer(pipWindow)).toHaveCount(1);
+    await expect(pipWindow.locator('et-pip-player')).toHaveClass(/et-pip-player--ready/);
+    await settle(page, 300);
+    await page.screenshot({ path: testInfo.outputPath('floating.png') });
+
+    await scrollTo(0);
+    await expect(pipWindow).toHaveCount(0);
+    await expect(taggedPlayer(slot)).toHaveCount(1);
+
+    await scrollTo(1200);
+    await revealTitleBar(pipWindow);
+    await pipWindow.getByRole('button', { name: 'Focus' }).click();
+    await expect(pipWindow).toHaveCount(0);
+    await expect(taggedPlayer(slot)).toHaveCount(1);
+    await expect(slot).toBeInViewport({ ratio: 0.9 });
   });
 });

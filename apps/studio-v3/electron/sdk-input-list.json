@@ -10224,6 +10224,11 @@
               "unset": true,
               "doc": "Loading component for this slot."
             },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
+            },
             "surface": { "type": "string", "unset": true }
           }
         }
@@ -10484,6 +10489,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10535,6 +10545,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10589,6 +10604,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10643,6 +10663,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10694,6 +10719,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10754,6 +10784,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10808,6 +10843,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }
@@ -10895,6 +10935,11 @@
               "type": "Type<unknown>",
               "unset": true,
               "doc": "Loading component for this slot."
+            },
+            "streamSlotAutoPip": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is in view again."
             }
           }
         }

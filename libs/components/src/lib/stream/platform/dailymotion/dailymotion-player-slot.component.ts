@@ -23,7 +23,13 @@ import { DailymotionPlayerParamsDirective } from './headless/dailymotion-player-
     },
     {
       directive: StreamPlayerSlotDirective,
-      inputs: ['streamSlotPriority', 'streamSlotOnPipBack', 'streamSlotPipControlsColor', 'streamSlotLoadingComponent'],
+      inputs: [
+        'streamSlotPriority',
+        'streamSlotOnPipBack',
+        'streamSlotPipControlsColor',
+        'streamSlotLoadingComponent',
+        'streamSlotAutoPip',
+      ],
     },
   ],
   host: {

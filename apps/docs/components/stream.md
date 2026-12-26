@@ -203,6 +203,25 @@ provideStreamConfig({ pipSlotPlaceholderComponent: null });
 provideStreamConfig({ pipSlotPlaceholderComponent: MyPipPlaceholderComponent });
 ```
 
+### Automatic picture-in-picture
+
+With `streamSlotAutoPip`, a playing video moves into the PiP window when its slot is scrolled out of view, and
+returns when the slot is in view again:
+
+```html
+<et-youtube-player-slot [videoId]="videoId()" class="aspect-video" streamSlotAutoPip />
+```
+
+- The video must have played while the slot was in view. A paused, ended or loading video, a closed consent gate and
+  a slot that is hidden instead of scrolled away (an inactive tab) open nothing. A video paused in the window stays there.
+- A window closed by hand does not open again until the slot was in view once more.
+- The window ends when its slot is destroyed. One opened with `pipActivate()` stays, as before.
+- The focus button in the window calls `streamSlotOnPipBack`, or scrolls to the slot when that is not set.
+- Kick, SOOP and Dailymotion do not report whether they play, so the input has no effect on their slots.
+- In a browser without `Node.moveBefore()`, moving a player reloads its iframe, as with every PiP hand-over.
+
+Without `provideStreamPip()` the slot reports `ET1612` once in development.
+
 Configure the PiP chrome and window through the PiP provider:
 
 ```ts

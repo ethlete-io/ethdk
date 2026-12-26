@@ -69,6 +69,7 @@ const PIP_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         aspectRatio?: number;
         pipChromeComponent?: StreamPipEntry['pipChromeComponent'];
         pipChromeConfig?: StreamPipEntry['pipChromeConfig'];
+        isAutoPip?: boolean;
       },
     ) => {
       const slot = streamManager.getSlot(element);
@@ -93,10 +94,19 @@ const PIP_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
           pipChromeComponent: options?.pipChromeComponent,
           pipChromeConfig: options?.pipChromeConfig ?? DEFAULT_PIP_CHROME_CONFIG,
           aspectRatio: resolveStreamAspectRatio(options?.aspectRatio),
+          autoPipSlot: options?.isAutoPip ? element : undefined,
         },
       ]);
 
       return true;
+    };
+
+    const transferPip = (oldId: StreamPlayerId, newId: StreamPlayerId) => {
+      if (!isInPip(oldId)) return;
+
+      // The window destroys the cell of the old id, which would take a player that is still inside it along.
+      streamManager.movePlayerToContainer(newId);
+      pips.update((current) => current.map((p) => (p.playerId === oldId ? { ...p, playerId: newId } : p)));
     };
 
     const endPip = (playerId: StreamPlayerId) => {
@@ -221,6 +231,7 @@ const PIP_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
       consumeBackPulse,
       pipActivate,
       pipDeactivate,
+      transferPip,
       getInitialRect,
       parkPlayerElement,
     };

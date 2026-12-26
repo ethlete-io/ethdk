@@ -4,6 +4,7 @@ import { ReactiveNode, SIGNAL } from '@angular/core/primitives/signals';
 import { TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { Component } from '@angular/core';
+import { fakeIntersectionObserver } from '../testing/fake-layout';
 import { PipSlotPlaceholderComponent } from './pip/pip-slot-placeholder.component';
 import { provideStreamConfig } from './stream-config';
 import { provideStreamPip } from './stream-pip.provider';
@@ -11,6 +12,7 @@ import { STREAM_PIP_TOKEN } from './stream-pip.token';
 import {
   FakeStreamConsentComponent,
   FakeStreamSlotChromeComponent,
+  StreamSlotDriverOptions,
   createStreamSlotDriver,
 } from './testing/stream-driver';
 
@@ -334,5 +336,168 @@ describe('streamSlotPipControlsColor', () => {
 
   it('falls back to the provideStreamPip() option without a slot color', async () => {
     expect(await pipControlsColor(undefined, 'neutral')).toBe('neutral');
+  });
+});
+
+describe('streamSlotAutoPip', () => {
+  const mount = async (options: StreamSlotDriverOptions = {}) => {
+    const observer = fakeIntersectionObserver();
+    const driver = createStreamSlotDriver({
+      consentGranted: true,
+      autoPip: true,
+      providers: [provideStreamPip()],
+      ...options,
+    });
+    await driver.settle();
+    await driver.settle();
+
+    const scroll = async (isIntersecting: boolean, index = 0, box = { width: 640, height: 360 }) => {
+      const element = driver.slotElement(index);
+      if (!element) throw new Error(`no slot ${index}`);
+      observer.fire(element, {
+        isIntersecting,
+        intersectionRatio: isIntersecting ? 1 : 0,
+        boundingClientRect: box as DOMRectReadOnly,
+      });
+      await driver.settle();
+    };
+
+    const play = async (isPlaying = true, playerId = 'youtube-old') => {
+      driver.playerFor(playerId)?.setState({ isReady: true, isLoading: false, isPlaying });
+      await driver.settle();
+    };
+
+    const pips = () =>
+      TestBed.inject(STREAM_PIP_TOKEN)
+        .manager.pips()
+        .map((pip) => pip.playerId);
+
+    return { driver, scroll, play, pips };
+  };
+
+  it('floats a playing video that is scrolled away and returns it when the slot is back in view', async () => {
+    const { driver, scroll, play, pips } = await mount();
+    await scroll(true);
+    await play();
+    await scroll(false);
+    expect(pips()).toEqual(['youtube-old']);
+
+    await play(false);
+    expect(pips()).toEqual(['youtube-old']);
+
+    await scroll(true);
+    expect(pips()).toEqual([]);
+    expect(driver.slotElement()?.contains(driver.playerElementFor('youtube-old'))).toBe(true);
+  });
+
+  it('stays in the slot when off, paused, never seen in view, or hidden instead of scrolled', async () => {
+    const off = await mount({ autoPip: false });
+    await off.play();
+    await off.scroll(true);
+    await off.scroll(false);
+    expect(off.pips()).toEqual([]);
+
+    const paused = await mount();
+    await paused.scroll(true);
+    await paused.play();
+    await paused.play(false);
+    await paused.scroll(false);
+    expect(paused.pips()).toEqual([]);
+
+    const unseen = await mount();
+    await unseen.scroll(false);
+    await unseen.play();
+    expect(unseen.pips()).toEqual([]);
+
+    const hidden = await mount();
+    await hidden.scroll(true);
+    await hidden.play();
+    await hidden.scroll(false, 0, { width: 0, height: 0 });
+    expect(hidden.pips()).toEqual([]);
+  });
+
+  it('does not reopen after a close by hand until the slot was in view again', async () => {
+    const { driver, scroll, play, pips } = await mount();
+    await scroll(true);
+    await play();
+    await scroll(false);
+    driver.slot().pipDeactivate();
+    await driver.settle();
+    await play(false);
+    await play();
+    expect(pips()).toEqual([]);
+
+    await scroll(true);
+    await scroll(false);
+    expect(pips()).toEqual(['youtube-old']);
+  });
+
+  it('leaves a window opened by pipActivate() open in view and after the slot is destroyed', async () => {
+    const { driver, scroll, play, pips } = await mount();
+    await scroll(true);
+    await play();
+    driver.slot().pipActivate();
+    await driver.settle();
+    await scroll(false);
+    await scroll(true);
+    expect(pips()).toEqual(['youtube-old']);
+
+    driver.removeSlot(0);
+    await driver.settle();
+    expect(pips()).toEqual(['youtube-old']);
+  });
+
+  it('ends its own window when the slot is destroyed and keeps the other ones', async () => {
+    const { driver, scroll, play, pips } = await mount({ slotCount: 2 });
+    driver.setPlayerId('youtube-new', 1);
+    await driver.settle();
+    driver.slot(1).pipActivate();
+    await scroll(true);
+    await play();
+    await scroll(false);
+    expect(pips()).toEqual(['youtube-new', 'youtube-old']);
+
+    driver.removeSlot(0);
+    await driver.settle();
+    expect(pips()).toEqual(['youtube-new']);
+    expect(driver.playerElementFor('youtube-old')).toBeNull();
+  });
+
+  it('keeps floating when the video changes, and still returns', async () => {
+    const { driver, scroll, play, pips } = await mount();
+    await scroll(true);
+    await play();
+    await scroll(false);
+    driver.setPlayerId('youtube-new');
+    await driver.settle();
+    expect(pips()).toEqual(['youtube-new']);
+    expect(driver.playerElementFor('youtube-new')?.isConnected).toBe(true);
+
+    await scroll(true);
+    expect(pips()).toEqual([]);
+    expect(driver.slotElement()?.contains(driver.playerElementFor('youtube-new'))).toBe(true);
+  });
+
+  it('follows only the slot that holds a shared player', async () => {
+    const { scroll, play, pips } = await mount({ slotCount: 2 });
+    await scroll(true, 0);
+    await scroll(true, 1);
+    await play();
+    await scroll(false, 0);
+    expect(pips()).toEqual([]);
+    await scroll(false, 1);
+    expect(pips()).toEqual(['youtube-old']);
+    await scroll(true, 1);
+    expect(pips()).toEqual([]);
+  });
+
+  it('reports a missing provideStreamPip() once', async () => {
+    const handleError = vi.spyOn(ErrorHandler.prototype, 'handleError').mockImplementation(() => undefined);
+    const { scroll, play } = await mount({ providers: [] });
+    await play();
+    for (const inView of [true, false, true, false]) await scroll(inView);
+
+    expect(handleError.mock.calls.filter(([error]) => String(error).includes('ET1612'))).toHaveLength(1);
+    handleError.mockRestore();
   });
 });

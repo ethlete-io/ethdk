@@ -81,6 +81,12 @@ export class StreamPlayerSlotDirective {
   /** Loading component for this slot. `undefined` uses `StreamConfig.loadingComponent`, `null` shows none. */
   public streamSlotLoadingComponent = input<Type<unknown> | null | undefined>(undefined);
 
+  /**
+   * Moves the playing video into picture-in-picture when the slot is scrolled out of view, and back when it is
+   * in view again. Needs `provideStreamPip()` and a player that reports playback (not Kick, SOOP or Dailymotion).
+   */
+  public streamSlotAutoPip = input(false, { transform: booleanAttribute });
+
   private resolvedSurface = computed(() => {
     const themes = this.surfaceThemes;
     const type = this.surfaceType();
@@ -97,6 +103,7 @@ export class StreamPlayerSlotDirective {
     streamSlotOnPipBack: this.streamSlotOnPipBack,
     streamSlotPipControlsColor: this.streamSlotPipControlsColor,
     streamSlotLoadingComponent: this.streamSlotLoadingComponent,
+    streamSlotAutoPip: this.streamSlotAutoPip,
     createPlayer: (envInjector, elementInjector) =>
       createComponent(this.playerComponent, {
         environmentInjector: envInjector,

@@ -23,7 +23,13 @@ import { TwitchPlayerComponent } from './twitch-player.component';
     },
     {
       directive: StreamPlayerSlotDirective,
-      inputs: ['streamSlotPriority', 'streamSlotOnPipBack', 'streamSlotPipControlsColor', 'streamSlotLoadingComponent'],
+      inputs: [
+        'streamSlotPriority',
+        'streamSlotOnPipBack',
+        'streamSlotPipControlsColor',
+        'streamSlotLoadingComponent',
+        'streamSlotAutoPip',
+      ],
     },
   ],
   host: {

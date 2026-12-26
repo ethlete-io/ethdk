@@ -212,6 +212,8 @@ export type StreamSlotDriverOptions = {
   slotLoadingComponent?: Type<unknown> | null;
   /** The config's `loadingComponent`. @default FakeStreamChromeComponent */
   configLoadingComponent?: Type<unknown> | null;
+  /** The slot's `streamSlotAutoPip` input. @default false */
+  autoPip?: boolean;
   providers?: Provider[];
 };
 
@@ -235,6 +237,8 @@ class StreamSlotTestDirective {
   public readonly pipControlsColor = signal<RegisteredColorThemeName | undefined>(undefined);
   public readonly loadingComponent = signal<Type<unknown> | null | undefined>(this.options.slotLoadingComponent);
 
+  public readonly autoPip = signal(this.options.autoPip ?? false);
+
   public readonly slot = createStreamPlayerSlot({
     playerId: this.playerId,
     aspectRatio: 16 / 9,
@@ -242,6 +246,7 @@ class StreamSlotTestDirective {
     streamSlotOnPipBack: this.onPipBack,
     streamSlotPipControlsColor: this.pipControlsColor,
     streamSlotLoadingComponent: this.loadingComponent,
+    streamSlotAutoPip: this.autoPip,
     createPlayer: (envInjector, elementInjector) =>
       createComponent(FakeStreamPlayerComponent, { environmentInjector: envInjector, elementInjector }),
   });
@@ -309,6 +314,8 @@ export const createStreamSlotDriver = (options: StreamSlotDriverOptions = {}) =>
       directive(index).loadingComponent.set(component),
 
     setPriority: (priority: boolean, index = 0) => directive(index).priority.set(priority),
+
+    setOnPipBack: (onPipBack: (() => void) | undefined, index = 0) => directive(index).onPipBack.set(onPipBack),
 
     setPipControlsColor: (color: RegisteredColorThemeName | undefined, index = 0) =>
       directive(index).pipControlsColor.set(color),
