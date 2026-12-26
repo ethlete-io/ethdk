@@ -1871,13 +1871,24 @@ export class CanvasComponent {
   }
 
   /** Never read from the heights: those of the notes follow this zoom, and the two would chase each other. */
-  private nextScaleOf({ layoutAt, savedView, viewTarget }: LiveView) {
+  private nextScaleOf(live: LiveView) {
+    if (this.isSameView(live)) return this.scale();
+    const { layoutAt, savedView, viewTarget } = live;
+
     return (viewTarget && savedView?.scale) || this.widthScale(layoutAt);
+  }
+
+  /** Whether `live` only draws the shown view anew: the camera then stays where it is. */
+  private isSameView({ fitKey }: LiveView) {
+    return this.shownKey() !== null && fitKey === this.held.fitKey();
   }
 
   private nextViewOf(live: LiveView): { view: CanvasView; reveal: NextReveal | null } {
     const { layoutAt, focusRow, viewTarget, step } = live;
-    const start = this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow });
+    const isSameView = this.isSameView(live);
+    const start = isSameView
+      ? { scale: this.scale(), tx: this.tx(), ty: this.ty() }
+      : (this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }));
     const kept = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
     const measure = this.nextMeasure()?.measure;
     const stand = standScrollsOf(layoutAt(start.scale).frames, {
@@ -1887,7 +1898,7 @@ export class CanvasComponent {
       scrolls: kept,
     });
     const stored = { ...kept, ...stand };
-    const reveal = this.nextRevealOf(live, { start, stored });
+    const reveal = isSameView ? null : this.nextRevealOf(live, { start, stored });
     const { scale, tx, ty } = reveal?.at ?? start;
     const { frames } = layoutAt(scale);
     const scrolls = { ...stored, ...reveal?.scrolls };
@@ -1999,7 +2010,7 @@ export class CanvasComponent {
   private finishSwap(measure: CanvasMeasure) {
     const swap = this.swapping();
     if (!swap) return;
-    this.swapped = { reveal: swap.reveal };
+    this.swapped = this.isSameView(swap.live) ? null : { reveal: swap.reveal };
     this.shown.set(swap.live);
     this.shownKey.set(swap.key);
     this.swapping.set(null);

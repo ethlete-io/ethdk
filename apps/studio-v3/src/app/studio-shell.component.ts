@@ -916,13 +916,13 @@ export class StudioShellComponent {
 
     return opened && `${this.chat()?.key}:${this.chat()?.pageId}:${opened}`;
   });
-  /** What the tried values belong to: of a component with drawings the first one. */
-  private triedOn = computed(() => {
+  private firstDrawingId = computed(() => {
     const id = this.aloneComponent()?.id;
-    const drawn = this.design()?.page?.components?.find((part) => part.id === id)?.drawings?.[0]?.id;
 
-    return this.triedKey() && [this.triedKey(), drawn].join(':');
+    return this.design()?.page?.components?.find((part) => part.id === id)?.drawings?.[0]?.id;
   });
+  /** What the tried values belong to: of a component with drawings the first one. */
+  private triedOn = computed(() => this.triedKey() && [this.triedKey(), this.firstDrawingId()].join(':'));
   /** The values tried out on the component opened alone; another component, another first drawing or leaving it drops them. */
   public triedValues = linkedSignal<string | null, Record<string, InputValue>>({
     source: this.triedOn,
@@ -1561,10 +1561,12 @@ export class StudioShellComponent {
     () =>
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
   );
-  protected viewKey = computed(
-    () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}${this.isMeasuring() ? ':measured' : ''}`,
-  );
+  protected viewKey = computed(() => {
+    const alone = this.aloneComponent();
+    const drawing = alone && [alone.pickedId, alone.id, this.firstDrawingId()].join(':');
+
+    return `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${drawing ?? this.aloneSdkRow()?.value ?? ''}${this.isMeasuring() ? ':measured' : ''}`;
+  });
   /** A board stays until the view that follows it stands on the canvas. */
   protected shownBoard = linkedSignal<
     { board: MarkPicks['board']; isViewReady: boolean; product: string | null },

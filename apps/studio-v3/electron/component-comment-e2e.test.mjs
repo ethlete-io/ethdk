@@ -158,6 +158,44 @@ const studioOf = async (t, one) => {
 
 const TEXT = 'Bitte größer.';
 
+/** Records every animation frame: the pins in Studio, and on the canvas the place and size of each frame that is shown. */
+const recordFrames = async (page, canvas) => {
+  const start = (target, look) =>
+    target.evaluate((source) => {
+      const lookNow = new Function(`return (${source})()`);
+      const seen = [];
+      const tick = () => {
+        const now = JSON.stringify(lookNow());
+        if (seen.at(-1) !== now) seen.push(now);
+        window.__recording = requestAnimationFrame(tick);
+      };
+      window.__seen = seen;
+      tick();
+    }, String(look));
+  const stop = (target) =>
+    target.evaluate(() => {
+      cancelAnimationFrame(window.__recording);
+
+      return window.__seen.map((one) => JSON.parse(one));
+    });
+  await Promise.all([
+    start(page, () => document.querySelectorAll('[data-pin]').length),
+    start(canvas, () =>
+      [...document.querySelectorAll('[data-frame-box]')].map((box) => {
+        const { x, y, width, height } = box.getBoundingClientRect();
+
+        return [x, y, width, height].map(Math.round);
+      }),
+    ),
+  ]);
+
+  return async () => {
+    const [pins, boxes] = await Promise.all([stop(page), stop(canvas)]);
+
+    return { pins, boxes };
+  };
+};
+
 for (const one of CASES.slice(0, 1)) {
   const { id, section, component } = one;
 
@@ -195,11 +233,26 @@ for (const one of CASES.slice(0, 1)) {
       assert.equal((await stored()).componentId, component.id);
       await shot('1-pin-on-component');
 
+      const rest = await box.boundingBox();
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.mouse.wheel(0, 60);
+      await waitFor(async () => (await box.boundingBox()).y !== rest.y, 'the view is moved by hand');
+      const recorded = await recordFrames(page, canvas);
       await studio.answerNames();
       await componentRow(component.next).first().waitFor({ timeout: 30_000 });
       await pin.waitFor();
       const renamed = await stored();
       assert.notEqual(renamed.componentId, component.id);
+      await waitFor(
+        () => canvas.locator(`[data-frame-box="${drawingFrameOf(renamed.componentId)}"] [data-ready]`).count(),
+        'the renamed drawing stands',
+      );
+      const { pins, boxes } = await recorded();
+      assert.deepEqual(
+        { pins, boxes },
+        { pins: [1], boxes: boxes.slice(0, 1) },
+        'the pin and the drawing keep their place and size in every frame of the rename',
+      );
       assert.ok(await read(`components/${renamed.componentId}/${renamed.componentId}.html`));
       await shot('2-pin-after-names');
 
