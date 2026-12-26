@@ -119,12 +119,28 @@ export const stepActionsOf = ({ page, read, folder }) => {
 
   const select = async (row) => {
     const label = squeezed(await row.innerText());
-    await row.click({ timeout: 8000 });
+    const isMarked = await row.evaluate((one) => !!one.closest('[aria-selected="true"]'));
+    // A click on the marked row of a section opens the section alone.
+    if (!isMarked) await row.click({ timeout: 8000 });
     const context = chat.getByText(/^Im Kontext:/u);
     const end = Date.now() + 8000;
     while (!(await context.innerText({ timeout: 8000 })).includes(label)) {
       if (Date.now() > end) throw new NotPossible(`"${label}" is not in the context of the chat`);
       await page.waitForTimeout(200);
+    }
+  };
+
+  const isComponentOpen = async () =>
+    /^Im Kontext: (?:SDK-)?Komponente /u.test((await chat.getByText(/^Im Kontext:/u).allInnerTexts()).join()) ||
+    (await canvas().locator('et-design-component-site[data-frame-id^="drawing-"]').count()) > 0;
+
+  const backToPage = async () => {
+    for (let press = 0; await isComponentOpen(); press++) {
+      if (press === 6) throw new NotPossible('the open component does not close');
+      // Escape in a text field does not reach the canvas.
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(800);
     }
   };
 
@@ -179,6 +195,7 @@ export const stepActionsOf = ({ page, read, folder }) => {
   };
 
   const message = async ({ text, section, state }) => {
+    if (section || state) await backToPage();
     if (section) await select(await sectionRow(section));
     if (state) await select(await stateRow(state));
     const input = chat.locator('textarea').last();

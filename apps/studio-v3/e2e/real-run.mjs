@@ -425,7 +425,9 @@ try {
     console.log(`step ${index}: ${name} ${clock(ms)}`);
   };
 
-  await page.getByRole('button', { name: 'Neues Produkt' }).click();
+  const newProduct = page.getByRole('button', { name: 'Neues Produkt' });
+  await waitFor(() => newProduct.isVisible(), 'Studio is ready');
+  await newProduct.click();
   await page.getByRole('button', { name: 'Anlegen' }).click();
   await waitFor(async () => (await read()).key, 'chat key');
   let ended = 0;
