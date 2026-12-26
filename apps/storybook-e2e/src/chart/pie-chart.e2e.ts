@@ -261,3 +261,22 @@ test.describe('pie chart / accessibility', () => {
     expect(animation).toBe('none');
   });
 });
+
+test.describe('pie-chart / dominant slice', () => {
+  test('a donut keeps its hole when one slice takes almost the whole circle', async ({ page }) => {
+    const root = await openStory(page, 'components-data-display-pie-chart--dominant-slice');
+    const mark = root.getByRole('img', { name: 'Successful', exact: true }).locator('path').first();
+
+    const fillsHole = await mark.evaluate((path) => {
+      const svg = (path as SVGPathElement).ownerSVGElement as SVGSVGElement;
+      const inHole = svg.createSVGPoint();
+
+      inHole.x = svg.clientWidth * 0.6;
+      inHole.y = svg.clientHeight / 2;
+
+      return (path as SVGPathElement).isPointInFill(inHole);
+    });
+
+    expect(fillsHole).toBe(false);
+  });
+});

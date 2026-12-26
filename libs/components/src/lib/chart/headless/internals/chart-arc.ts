@@ -19,6 +19,7 @@ export type ChartArcOptions = {
 
 const TAU = 6.283185307179586;
 const FULL_CIRCLE_EPSILON = 1e-9;
+const APEX_MITER_LIMIT = 2;
 
 const formatCoordinate = (value: number) => {
   const rounded = Math.round(value * 1000) / 1000;
@@ -75,8 +76,16 @@ export const createArcPath = (options: ChartArcOptions) => {
   const outerArc = `M${formatPoint(outerStart)}A${r},${r} 0 ${outerLarge} 1 ${formatPoint(outerEnd)}`;
 
   const apexDistance = effectiveHalfGap > 0 ? effectiveHalfGap / Math.sin(sweep / 2) : 0;
+  const isReflex = sweep > Math.PI;
 
-  if (innerRadius <= apexDistance) {
+  if (isReflex && innerRadius <= effectiveHalfGap && apexDistance > APEX_MITER_LIMIT * effectiveHalfGap) {
+    const endFoot = createArcPoint(center, { radius: effectiveHalfGap, angle: endAngle - Math.PI / 2 });
+    const startFoot = createArcPoint(center, { radius: effectiveHalfGap, angle: startAngle + Math.PI / 2 });
+
+    return `${outerArc}L${formatPoint(endFoot)}L${formatPoint(startFoot)}Z`;
+  }
+
+  if (innerRadius <= (isReflex ? effectiveHalfGap : apexDistance)) {
     const apex = createArcPoint(center, {
       radius: Math.min(apexDistance, outerRadius),
       angle: (startAngle + endAngle) / 2,

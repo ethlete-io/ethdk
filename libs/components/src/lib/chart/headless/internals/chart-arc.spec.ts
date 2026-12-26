@@ -96,6 +96,26 @@ describe('createArcPath', () => {
     expect(apex[1]).toBeCloseTo(102, 2);
   });
 
+  it('keeps the hole of a donut when one slice takes almost the whole circle', () => {
+    const commands = parsePath(
+      createArcPath({ ...base, innerRadius: 60, startAngle: 0, endAngle: TAU * 0.998, gap: 2 }),
+    );
+
+    expect(commands.map((command) => command.type)).toEqual(['M', 'A', 'L', 'A', 'Z']);
+    expect(commands[3]?.args.slice(0, 5)).toEqual([60, 60, 0, 1, 0]);
+  });
+
+  it('cuts no wedge past the centre of a pie when one slice takes almost the whole circle', () => {
+    const commands = parsePath(createArcPath({ ...base, startAngle: 0, endAngle: TAU * 0.99, gap: 2 }));
+    const inner = commands.filter((command) => command.type === 'L');
+
+    expect(inner).toHaveLength(2);
+
+    for (const { args } of inner) {
+      expect(Math.hypot((args[0] ?? 0) - 100, (args[1] ?? 0) - 100)).toBeCloseTo(1, 2);
+    }
+  });
+
   it('narrows the gap of a slice thinner than the gap, keeping 1px of its outer arc', () => {
     const sweep = 1 / 100;
     const commands = parsePath(createArcPath({ ...base, startAngle: 0, endAngle: sweep * 2, gap: 20 }));

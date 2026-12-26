@@ -27,7 +27,7 @@ export default {
     colorToken: '',
   },
   argTypes: {
-    dataset: { control: 'inline-radio', options: ['devices', 'channels', 'single', 'with-zero'] },
+    dataset: { control: 'inline-radio', options: ['devices', 'channels', 'single', 'with-zero', 'dominant'] },
     width: { control: { type: 'range', min: 200, max: 1000, step: 20 } },
     size: { control: { type: 'range', min: 80, max: 400, step: 10 } },
     innerRadius: { control: { type: 'range', min: 0, max: 0.9, step: 0.05 } },
@@ -89,6 +89,11 @@ export const ManySlices: Story = {
 export const SingleSlice: Story = {
   decorators: [withPalette(PALETTE)],
   args: { dataset: 'single' },
+};
+
+export const DominantSlice: Story = {
+  decorators: [withPalette(PALETTE)],
+  args: { dataset: 'dominant', innerRadius: 0.6, showTotal: true },
 };
 
 export const WithZero: Story = {

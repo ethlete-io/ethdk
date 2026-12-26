@@ -2,7 +2,7 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { PieChartDatum } from '../headless/pie-chart.directive';
 import { PieChartComponent } from '../pie-chart.component';
 
-export type PieChartStoryDataset = 'devices' | 'channels' | 'single' | 'with-zero';
+export type PieChartStoryDataset = 'devices' | 'channels' | 'single' | 'with-zero' | 'dominant';
 
 type StoryDataset = {
   label: string;
@@ -35,6 +35,13 @@ const DATASETS: Record<PieChartStoryDataset, StoryDataset> = {
   single: {
     label: 'Tickets sold online',
     data: [{ label: 'Online', value: 1280 }],
+  },
+  dominant: {
+    label: 'Requests by result',
+    data: [
+      { label: 'Successful', value: 9980 },
+      { label: 'Failed', value: 20 },
+    ],
   },
   'with-zero': {
     label: 'Goals by period',
