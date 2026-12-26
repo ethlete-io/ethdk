@@ -220,4 +220,48 @@ describe('migrate-query-opt-in-features', () => {
     expect(second.match(/withEthleteApiErrors\(\)/g)).toHaveLength(1);
     expect(second.match(/withBearerAuthMultiTabSync\(\)/g)).toHaveLength(1);
   });
+
+  it('keeps the open tasks of an earlier run when a second run finds nothing new', async () => {
+    const { client, report: first } = await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const CLIENT = createQueryClient({ name: 'api', baseUrl: 'x' });\n`,
+    );
+    const { report: second } = await run(client);
+
+    expect(first).toContain('QOF-001 - Client kept the full error pipeline');
+    expect(second).toBe(first);
+  });
+
+  it('does not record a repeated manual review again after its line moved', async () => {
+    const { client, report: first } = await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const API = createQueryClient({ name: 'api', baseUrl: 'https://api.example.com/v1/some/long/path' });\nexport const CMS = createQueryClient(cmsConfig);\n`,
+    );
+    const { report: second } = await run(`\n\n${client}`);
+
+    expect(first).toContain('createQueryClient called with a non-literal config');
+    expect(second).toBe(first);
+  });
+
+  it('appends new tasks behind the open ones and keeps notes added by hand', async () => {
+    await run(
+      `import { createQueryClient } from '@ethlete/query';\n\nexport const CLIENT = createQueryClient({ name: 'api', baseUrl: 'x' });\n`,
+    );
+
+    const path = 'query-opt-in-features-migration-tasks.md';
+    tree.write(path, (tree.read(path, 'utf-8') ?? '').replace('- Status: open', '- Status: open, asked the API team'));
+    tree.write(
+      'auth.ts',
+      `import { createBearerAuthProvider } from '@ethlete/query';\n\nexport const AUTH = createBearerAuthProvider({ name: 'auth', queryClientRef: CLIENT, queries: [] });\n`,
+    );
+    await migration(tree, {});
+
+    const report = tree.read(path, 'utf-8') ?? '';
+
+    expect(report).toContain('- Status: open, asked the API team');
+    expect(report.match(/### QOF-\d+ - .+/g)).toEqual([
+      '### QOF-001 - Client kept the full error pipeline',
+      '### QOF-002 - Auth provider kept multi-tab sync',
+    ]);
+    expect(report.match(/- id: QOF-\d+/g)).toEqual(['- id: QOF-001', '- id: QOF-002']);
+    expect(report.trimEnd().endsWith('```')).toBe(true);
+  });
 });

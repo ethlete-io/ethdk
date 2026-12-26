@@ -36,12 +36,52 @@ type AddMigrationTaskInput = {
   dedupeKey?: string;
 };
 
+const renderLocation = ({ filePath, line }: MigrationTaskLocation) => `${filePath}${line ? `:${line}` : ''}`;
+
 const renderTaskLocations = (locations: readonly MigrationTaskLocation[]) => {
   if (locations.length === 0) {
     return '- None recorded';
   }
 
-  return locations.map((location) => `- ${location.filePath}${location.line ? `:${location.line}` : ''}`).join('\n');
+  return locations.map((location) => `- ${renderLocation(location)}`).join('\n');
+};
+
+const TASK_HEADING = /^### QOF-(\d+) - (.+)$/;
+const MACHINE_SUMMARY_HEADING = '## Machine Summary';
+
+const formatTaskId = (index: number) => `QOF-${String(index).padStart(3, '0')}`;
+
+const parseRecordedTasks = (report: string) => {
+  const recorded: { index: number; title: string; locations: string[] }[] = [];
+  const [tasksSection = ''] = report.split(MACHINE_SUMMARY_HEADING);
+
+  for (const line of tasksSection.split(/\r?\n/)) {
+    const [, index, title] = TASK_HEADING.exec(line) ?? [];
+
+    if (index && title) {
+      recorded.push({ index: Number(index), title: title.trim(), locations: [] });
+    } else if (line.startsWith('- ')) {
+      recorded.at(-1)?.locations.push(line.slice(2).trim());
+    }
+  }
+
+  return recorded;
+};
+
+const isInFile = (location: string, filePath: string) =>
+  location === filePath || (location.startsWith(`${filePath}:`) && /^\d+$/.test(location.slice(filePath.length + 1)));
+
+const withoutRecordedLocations = (task: MigrationTask, recordedLocations: readonly string[]) => {
+  if (task.kind !== MIGRATION_TASK_KIND.MANUAL_REVIEW) {
+    return task.locations.filter((location) => !recordedLocations.includes(renderLocation(location)));
+  }
+
+  // A manual review is raised again on every run, and its line may have moved since it was recorded.
+  return task.locations.filter((location, index) => {
+    const nth = task.locations.slice(0, index).filter(({ filePath }) => filePath === location.filePath).length;
+
+    return nth >= recordedLocations.filter((recorded) => isInFile(recorded, location.filePath)).length;
+  });
 };
 
 export class QueryOptInFeaturesMigrationReport {
@@ -57,7 +97,7 @@ export class QueryOptInFeaturesMigrationReport {
     }
 
     this.tasks.push({
-      id: `QOF-${String(this.tasks.length + 1).padStart(3, '0')}`,
+      id: formatTaskId(this.tasks.length + 1),
       kind: input.kind,
       title: input.title,
       summary: input.summary,
@@ -99,9 +139,86 @@ export class QueryOptInFeaturesMigrationReport {
   }
 
   writeToTree(tree: Tree) {
-    tree.write(QUERY_OPT_IN_FEATURES_REPORT_PATH, renderMigrationReportMarkdown(this.tasks));
+    const existing = tree.read(QUERY_OPT_IN_FEATURES_REPORT_PATH, 'utf-8') ?? '';
+    const recorded = parseRecordedTasks(existing);
+
+    if (recorded.length === 0) {
+      tree.write(QUERY_OPT_IN_FEATURES_REPORT_PATH, renderMigrationReportMarkdown(this.tasks));
+      return;
+    }
+
+    const highestIndex = Math.max(...recorded.map(({ index }) => index));
+
+    this.tasks = this.tasks
+      .map((task) => {
+        const recordedLocations = recorded.filter(({ title }) => title === task.title).flatMap((r) => r.locations);
+
+        return { ...task, locations: withoutRecordedLocations(task, recordedLocations) };
+      })
+      .filter((task) => task.locations.length > 0)
+      .map((task, index) => ({ ...task, id: formatTaskId(highestIndex + index + 1) }));
+
+    if (this.tasks.length > 0) {
+      tree.write(QUERY_OPT_IN_FEATURES_REPORT_PATH, appendTasks(existing, this.tasks));
+    }
   }
 }
+
+const renderTasks = (tasks: readonly MigrationTask[]) =>
+  tasks
+    .map((task) =>
+      [
+        `### ${task.id} - ${task.title}`,
+        '',
+        '- Status: open',
+        `- Kind: ${task.kind}`,
+        `- Source: ${task.source}`,
+        `- Summary: ${task.summary}`,
+        `- Suggested action: ${task.action}`,
+        '- Locations:',
+        renderTaskLocations(task.locations),
+        '',
+      ].join('\n'),
+    )
+    .join('');
+
+const renderMachineTasks = (tasks: readonly MigrationTask[]) =>
+  tasks.flatMap((task) => {
+    const nestedLocations = task.locations.flatMap((location) => {
+      const lines = [`      - filePath: ${location.filePath}`];
+
+      if (location.line) {
+        lines.push(`        line: ${location.line}`);
+      }
+
+      return lines;
+    });
+
+    return [
+      `  - id: ${task.id}`,
+      `    status: open`,
+      `    kind: ${task.kind}`,
+      `    source: ${task.source}`,
+      `    title: ${task.title}`,
+      `    summary: ${task.summary}`,
+      `    action: ${task.action}`,
+      `    locations:`,
+      ...(nestedLocations.length > 0 ? nestedLocations : ['      []']),
+    ];
+  });
+
+const appendTasks = (report: string, tasks: readonly MigrationTask[]) => {
+  const summaryStart = report.indexOf(MACHINE_SUMMARY_HEADING);
+  const tasksPart = summaryStart === -1 ? report : report.slice(0, summaryStart);
+  const summaryPart = summaryStart === -1 ? '' : report.slice(summaryStart);
+  const fenceEnd = summaryPart.lastIndexOf('```');
+  const summary =
+    fenceEnd === -1
+      ? summaryPart
+      : `${summaryPart.slice(0, fenceEnd)}${renderMachineTasks(tasks).join('\n')}\n${summaryPart.slice(fenceEnd)}`;
+
+  return `${tasksPart.trimEnd()}\n\n${renderTasks(tasks)}\n${summary}`;
+};
 
 export const renderMigrationReportMarkdown = (tasks: readonly MigrationTask[]) => {
   const header = [
@@ -143,54 +260,15 @@ export const renderMigrationReportMarkdown = (tasks: readonly MigrationTask[]) =
     return `${header}## Tasks\n\nNo open follow-up tasks were recorded during this migration run.\n`;
   }
 
-  const tasksSection = tasks
-    .map((task) =>
-      [
-        `### ${task.id} - ${task.title}`,
-        '',
-        '- Status: open',
-        `- Kind: ${task.kind}`,
-        `- Source: ${task.source}`,
-        `- Summary: ${task.summary}`,
-        `- Suggested action: ${task.action}`,
-        '- Locations:',
-        renderTaskLocations(task.locations),
-        '',
-      ].join('\n'),
-    )
-    .join('');
-
   const machineSection = [
-    '## Machine Summary',
+    MACHINE_SUMMARY_HEADING,
     '',
     '```yaml',
     'tasks:',
-    ...tasks.flatMap((task) => {
-      const nestedLocations = task.locations.flatMap((location) => {
-        const lines = [`      - filePath: ${location.filePath}`];
-
-        if (location.line) {
-          lines.push(`        line: ${location.line}`);
-        }
-
-        return lines;
-      });
-
-      return [
-        `  - id: ${task.id}`,
-        `    status: open`,
-        `    kind: ${task.kind}`,
-        `    source: ${task.source}`,
-        `    title: ${task.title}`,
-        `    summary: ${task.summary}`,
-        `    action: ${task.action}`,
-        `    locations:`,
-        ...(nestedLocations.length > 0 ? nestedLocations : ['      []']),
-      ];
-    }),
+    ...renderMachineTasks(tasks),
     '```',
     '',
   ].join('\n');
 
-  return `${header}## Tasks\n\n${tasksSection}${machineSection}`;
+  return `${header}## Tasks\n\n${renderTasks(tasks)}${machineSection}`;
 };
