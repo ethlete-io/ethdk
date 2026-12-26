@@ -79,7 +79,7 @@ const maskedCodeBlock = (html: string) =>
     .replace(/\n(?=\n)/g, '\n\u{E008}');
 
 const fencedInlineCode = (code: string) => {
-  const longestRun = Math.max(...(code.match(/`+/g) ?? []).map((run) => run.length));
+  const longestRun = (code.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
   const fence = '`'.repeat(longestRun + 1);
 
   return `${fence} ${code} ${fence}`;
@@ -194,22 +194,82 @@ const trimLineEnd = (line: string) => line.replace(HARD_BREAK_END_RE, '$1').trim
 const BOLD_ITALIC_RE =
   /\*\*\*(?=[^\s*])((?:[^*\n]|(?<=\s)\*{1,2}(?!\*)|(?<!\*)\*[^\s*](?:[^*\n]*[^\s*])?\*(?!\*)|(?<!\*)\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?!\*))*)(?<=[^\s*])\*\*\*/g;
 
-/** Single backticks end at the next backtick, so that adjacent codes (`` `a``b` ``) stay two. */
-const INLINE_CODE_OR_ESCAPE_RE = /\\([!-/:-@[-`{-~])|(`{2,})(?!`)([\s\S]*?[^`])\2(?!`)|`([^`]+)`/g;
-const CODE_PADDING_RE = /^ ([\s\S]*\S[\s\S]*) $/;
+const BOLD_ITALIC_WITH_LITERAL_STARS_RE = /(?<!\*)\*\*\*([^\s*][^*\n]*)(\*{1,2})([^*\n]*[^\s*])\*\*\*(?!\*)/g;
+const BOLD_STARTING_ITALIC_RE = /(?<!\*)\*\*\*([^\s*](?:[^*\n]*[^\s*])?)\*(?!\*)([^*\n]*[^\s*])\*\*(?!\*)/g;
+
+const ESCAPE_OR_BACKTICKS_RE = /\\([!-/:-@[-`{-~])|`+/g;
+
+const trimCodePadding = (code: string) =>
+  code.startsWith(' ') && code.endsWith(' ') && code.trim() ? code.slice(1, -1) : code;
+
+/** Replaces inline code and backslash escapes in one pass. Two or more backticks end at the next run of the
+ *  same length, single ones at the next backtick, so that adjacent codes (`` `a``b` ``) stay two. */
+const replaceCodeAndEscapes = (
+  text: string,
+  replaceEscape: (character: string) => string,
+  replaceCode: (code: string) => string,
+) => {
+  const runStarts = new Map<number, number[]>();
+
+  for (const run of [...text.matchAll(/`+/g)].reverse()) {
+    const starts = runStarts.get(run[0].length);
+
+    if (starts) starts.push(run.index);
+    else runStarts.set(run[0].length, [run.index]);
+  }
+
+  const findFenceEnd = (length: number, from: number) => {
+    if (length === 1) return text.indexOf('`', from);
+
+    const starts = runStarts.get(length);
+
+    while (starts && (starts.at(-1) ?? from) < from) starts.pop();
+
+    return starts?.at(-1) ?? -1;
+  };
+
+  const token = new RegExp(ESCAPE_OR_BACKTICKS_RE);
+  let result = '';
+  let position = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = token.exec(text))) {
+    result += text.slice(position, match.index);
+    position = token.lastIndex;
+
+    if (match[1] !== undefined) {
+      result += replaceEscape(match[1]);
+      continue;
+    }
+
+    const run = match[0];
+    let length = run.length;
+    let end = findFenceEnd(length, position);
+
+    while (end < 0 && length > 1) end = findFenceEnd(--length, position);
+
+    if (end < 0) {
+      result += run;
+      continue;
+    }
+
+    const code = text.slice(position, end);
+
+    result += run.slice(length) + replaceCode(length > 1 ? trimCodePadding(code) : code);
+    position = end + length;
+    token.lastIndex = position;
+  }
+
+  return result + text.slice(position);
+};
 
 const processInline = (text: string): string => {
   const inlineCodes: string[] = [];
   const escapes: string[] = [];
-  text = text.replace(
-    INLINE_CODE_OR_ESCAPE_RE,
-    (_, escaped: string | undefined, _fence: string | undefined, fenced: string | undefined, code = '') =>
-      escaped !== undefined
-        ? makePlaceholder('ESC', escapes.push(escapeHtml(escaped)) - 1)
-        : makePlaceholder(
-            'IC',
-            inlineCodes.push(`<code>${escapeHtml(fenced?.replace(CODE_PADDING_RE, '$1') ?? code)}</code>`) - 1,
-          ),
+  text = replaceCodeAndEscapes(
+    text,
+    (character) => makePlaceholder('ESC', escapes.push(escapeHtml(character)) - 1),
+    (code) => makePlaceholder('IC', inlineCodes.push(`<code>${escapeHtml(code)}</code>`) - 1),
   );
 
   const withoutEscapes = (url: string) => url.replace(placeholderRe('ESC'), (_, i) => escapes[+i] ?? ':');
@@ -252,6 +312,12 @@ const processInline = (text: string): string => {
   // Bold + italic - *** before ** before *. A delimiter flanking whitespace doesn't open/close a
   // run (CommonMark's flanking rule), so literal asterisks as in `2 * 3 * 4` stay text.
   text = text.replace(BOLD_ITALIC_RE, '<strong><em>$1</em></strong>');
+  text = text.replace(
+    BOLD_ITALIC_WITH_LITERAL_STARS_RE,
+    (_, before: string, stars: string, after: string) =>
+      `<strong><em>${before}${makePlaceholder('ESC', escapes.push(stars) - 1)}${after}</em></strong>`,
+  );
+  text = text.replace(BOLD_STARTING_ITALIC_RE, '<strong><em>$1</em>$2</strong>');
   text = text.replace(/\*\*([^\s*](?:.*?[^\s*])??)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/__([^\s_](?:.*?[^\s_])??)__/g, '<strong>$1</strong>');
   text = text.replace(/\*([^\s*](?:.*?[^\s*])??)\*/g, '<em>$1</em>');
@@ -387,7 +453,7 @@ const BLOCK_TAG_NAME_RE = /^(?:p|div|blockquote|pre|hr|ul|ol|li|h[1-6]|table|t(?
 const EMPTY_INLINE_TAG_RE = /<(strong|em|del|code|u|a)\b[^>]*><\/\1>/gi;
 const ADJACENT_EMPHASIS_RE = /<\/(strong|em|del)><\1>/g;
 const LEADING_EMPHASIS_SPACE_RE = /((?:<(?:strong|em|del)>)+)((?:\s|&nbsp;)+)/gi;
-const TRAILING_EMPHASIS_SPACE_RE = /(?<!\s)((?:\s|&nbsp;)+)((?:<\/(?:strong|em|del)>)+)/gi;
+const TRAILING_EMPHASIS_SPACE_RE = /(?<!\s|&nbsp;)((?:\s|&nbsp;)+)((?:<\/(?:strong|em|del)>)+)/gi;
 
 /** Reduces inline markup to what Markdown can hold: one tag name per format, no format inside itself or
  *  directly next to itself, no spaces at the inner edge of emphasis, no tag without a Markdown form.
@@ -747,7 +813,7 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
   // Extract fenced code blocks before any other processing
   const codeBlocks: string[] = [];
-  text = text.replace(/```(?<!```[^\n]*```)(\w*)\n([\s\S]*?)```/g, (_, lang: string, code: string) => {
+  text = text.replace(/```(\w*)\n(?<!```[^\n]*```\w*\n)([\s\S]*?)```/g, (_, lang: string, code: string) => {
     const langAttr = lang ? ` class="language-${lang}"` : '';
     const idx = codeBlocks.push(`<pre><code${langAttr}>${escapeHtml(code.trim())}</code></pre>`) - 1;
     return makePlaceholder('CODE', idx);

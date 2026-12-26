@@ -2,4 +2,4 @@
 '@ethlete/core': patch
 ---
 
-`htmlToMarkdown` and `markdownToHtml` keep bold italic text apart from text that is only bold or only italic, instead of spreading both over the text up to the next bold italic part.
+Markdown conversion keeps bold italic text apart from text that is only bold or only italic, and keeps a literal star inside bold italic text in place.

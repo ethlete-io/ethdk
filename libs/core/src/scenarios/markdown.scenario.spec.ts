@@ -546,11 +546,59 @@ describe('markdown scenarios', () => {
 
     for (const [html, markdown] of cases) expect(htmlToMarkdown(`<p>${html}</p>`)).toBe(markdown);
 
-    expect(markdownToHtml('***aa* bb** x ***cc***')).toMatch(/ bb<\/strong> x <strong><em>cc<\/em><\/strong><\/p>$/);
+    expect(markdownToHtml('***aa* bb** x ***cc***')).toBe(
+      '<p><strong><em>aa</em> bb</strong> x <strong><em>cc</em></strong></p>',
+    );
     expect(markdownToHtml('***aa** bb* x ***cc***')).toBe(
       '<p><em><strong>aa</strong> bb</em> x <strong><em>cc</em></strong></p>',
     );
     expect(markdownToHtml('***2 * 3 *b* c***')).toBe('<p><strong><em>2 * 3 <em>b</em> c</em></strong></p>');
+  });
+
+  it('keeps a literal star inside bold italic text', () => {
+    scenario();
+
+    expect(markdownToHtml('***Priority: 5* (estimated)***')).toBe(
+      '<p><strong><em>Priority: 5* (estimated)</em></strong></p>',
+    );
+    expect(markdownToHtml('***5*x*** and *y*')).toBe('<p><strong><em>5*x</em></strong> and <em>y</em></p>');
+  });
+
+  it('reads long runs of backticks in time that grows with the length, not with its square', () => {
+    scenario();
+
+    const growingRuns = (length: number) => {
+      let text = '';
+
+      for (let run = 1; text.length < length; run++) text += `${'`'.repeat(run)}a `;
+
+      return text;
+    };
+
+    const shapes: ((length: number) => string)[] = [
+      (length) => '`'.repeat(length),
+      (length) => `a ${'`'.repeat(length)} a`,
+      (length) => '````a '.repeat(length / 6),
+      growingRuns,
+    ];
+
+    const fastestRun = (markdown: string) => {
+      const durations = Array.from({ length: 5 }, () => {
+        const start = performance.now();
+        markdownToHtml(markdown);
+
+        return performance.now() - start;
+      });
+
+      return Math.min(...durations);
+    };
+
+    for (const shape of shapes) {
+      const short = fastestRun(shape(4_000));
+      const long = fastestRun(shape(64_000));
+
+      expect(long).toBeLessThan(Math.max(short, 0.5) * 80);
+    }
   });
 
   it('writes only inline tags that Markdown can hold', () => {
