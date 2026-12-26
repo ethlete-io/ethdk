@@ -126,3 +126,37 @@ for (const [name, { id, row, width, own, drawings, drawn, change, files }] of Ob
     await shot(`${name}-page`);
   });
 }
+
+for (const [name, { row, own, files }] of Object.entries(PRODUCTS))
+  test(
+    `${name}: a second click before the page is drawn opens the section once it is`,
+    { timeout: 300_000 },
+    async (t) => {
+      let draw;
+      const drawn = new Promise((resolve) => (draw = resolve));
+      t.after(() => draw());
+      let isHeld = false;
+      const { page, canvas, pick, shot } = await openProduct(t, files, {
+        beforeProduct: (window) =>
+          window.route(/pages\/start\/page/u, async (route) => {
+            isHeld = true;
+            await drawn;
+            await route.continue().catch(() => undefined);
+          }),
+      });
+      await waitFor(() => isHeld, 'the page waits for its file');
+      await pick(row);
+      await page.waitForTimeout(500);
+      assert.equal(await canvas().locator('[data-ready]').count(), 0, 'nothing is drawn at the second click');
+      await pick(row);
+      await page.waitForTimeout(500);
+      draw();
+      const alone = canvas().locator('et-design-component-site[data-frame-id^="drawing-"] [data-studio-alone]');
+      await waitFor(
+        async () => (await alone.count()) === 1 && squeezed(await alone.textContent()) === own,
+        'the section opens',
+        30_000,
+      );
+      await shot(`${name}-early-click`);
+    },
+  );

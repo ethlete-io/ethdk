@@ -31,7 +31,7 @@ import {
   TEXTAREA_IMPORTS,
   TextareaComponent,
 } from '@ethlete/components';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
 import {
   debounceTime,
@@ -1075,6 +1075,9 @@ export class CanvasComponent {
       ),
     };
   });
+  private isPageMeasured$ = toObservable(
+    computed(() => !!this.layout().frames.length && this.pinLayout().frames.length === this.layout().frames.length),
+  );
   private pinsOnScreen = computed(() =>
     pinsOnCanvasOf(this.pinLayout(), {
       pins: this.held.pins(),
@@ -1520,22 +1523,12 @@ export class CanvasComponent {
   }
 
   /** Pans to the frames of `device` when their top is out of view; the zoom stays. */
-  /** Whether any part of the page's section `section` is on screen now. */
+  /** Whether `section` is on screen; of a page that is not drawn yet it answers once it is, unless the person chooses something else. */
   public isSectionInView$(section: string) {
-    const bridge = this.bridge();
-
-    return (bridge?.sectionRectsOf$(section, { retryStale: () => bridge === this.bridge() }) ?? of([])).pipe(
+    return this.isPageMeasured$.pipe(
       take(1),
-      map((rects) => {
-        const view = this.viewport().nativeElement.getBoundingClientRect();
-        const offset = this.canvasOffset();
-
-        return rects.some((rect) => {
-          const { left, right, top, bottom } = studioRectOf(rect, offset);
-
-          return left < view.right && right > view.left && top < view.bottom && bottom > view.top;
-        });
-      }),
+      switchMap((isMeasured) => (isMeasured ? this.isOnScreen$(section) : this.isDrawnLater$(section))),
+      takeUntil(this.clickDropped$),
       takeUntilDestroyed(this.destroyRef),
     );
   }
@@ -2495,6 +2488,32 @@ export class CanvasComponent {
     const room = this.viewport().nativeElement.clientWidth - FIT_PADDING * 2;
 
     return zoomToFitWidth(layoutAt, { room, max: 1 });
+  }
+
+  private isDrawnLater$(section: string) {
+    return this.isPageMeasured$.pipe(
+      filter((isMeasured) => isMeasured),
+      take(1),
+      map(() => Object.values(this.sectionTops()).some((tops) => section in tops)),
+    );
+  }
+
+  private isOnScreen$(section: string) {
+    const bridge = this.bridge();
+
+    return (bridge?.sectionRectsOf$(section, { retryStale: () => bridge === this.bridge() }) ?? of([])).pipe(
+      take(1),
+      map((rects) => {
+        const view = this.viewport().nativeElement.getBoundingClientRect();
+        const offset = this.canvasOffset();
+
+        return rects.some((rect) => {
+          const { left, right, top, bottom } = studioRectOf(rect, offset);
+
+          return left < view.right && right > view.left && top < view.bottom && bottom > view.top;
+        });
+      }),
+    );
   }
 
   private viewOnScreen() {

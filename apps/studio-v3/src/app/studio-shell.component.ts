@@ -2092,6 +2092,7 @@ export class StudioShellComponent {
     const canvas = this.canvas();
     const section = this.openableSectionOf(node.value);
     if (!canvas || !section) return this.revealMarkedRow(node.value);
+    canvas.dropClick();
     canvas
       .isSectionInView$(section)
       .pipe(
