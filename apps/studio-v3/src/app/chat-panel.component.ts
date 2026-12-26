@@ -30,6 +30,7 @@ import { injectCanHover } from '@ethlete/core';
 import { linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
+import { RoundElsewhere } from './open-variants';
 import { goesAlong, lineStandsOf, stoppableIdOf } from './chat-reduce';
 import { injectStudioBridge } from './studio-bridge';
 import { Answers, Chat, ChatItem, ChatPicture, GuideStep, pastedFileOf, Question, StudioComment } from './studio-state';
@@ -367,6 +368,20 @@ const checkedOptionsOf = (
             </div>
           }
         }
+        @for (entry of roundsElsewhere(); track entry.pageId + entry.round.kind + entry.round.targetId) {
+          <button
+            (click)="roundOpen.emit(entry)"
+            class="self-start"
+            data-round-elsewhere
+            et-button
+            type="button"
+            size="xs"
+            variant="outline"
+            color="surface"
+          >
+            {{ entry.text }}
+          </button>
+        }
       </div>
     </div>
     <div class="flex flex-col gap-2 border-t border-et-surface-border p-3">
@@ -527,6 +542,7 @@ export class ChatPanelComponent {
   public chat = input.required<Chat>();
   public replies = input<ChatReplies | null>(null);
   public context = input<string | null>(null);
+  public roundsElsewhere = input<RoundElsewhere[]>([]);
   public drafts = input(0);
   public draftsOffCanvas = input<StudioComment[]>([]);
   public send = output<string>();
@@ -534,6 +550,7 @@ export class ChatPanelComponent {
   public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
   public goToState = output<string>();
+  public roundOpen = output<RoundElsewhere>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
   public picturesPick = output<void>();

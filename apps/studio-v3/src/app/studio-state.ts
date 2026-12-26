@@ -411,6 +411,8 @@ export type OpenRound = {
   targetId: string;
   number: number;
   count: number;
+  /** Of a section every page shows. */
+  isShared?: boolean;
 };
 
 export type PageEntry = { id: string; name: string; page: StartPage | null; openRounds?: OpenRound[] };

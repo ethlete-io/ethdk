@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { OutlineRow } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { OpenRound } from './studio-state';
+import type { OpenRound, PageEntry } from './studio-state';
 
 type Row = OutlineRow & { disabled: boolean };
 
@@ -27,6 +27,35 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
   disabled: false,
   children: [],
 });
+
+export type RoundElsewhere = { pageId: string; round: OpenRound; text: string };
+
+const partNameOf = ({ page }: PageEntry, { kind, targetId }: OpenRound) =>
+  (kind === 'component' ? page?.components : kind === 'section' ? page?.sections : undefined)?.find(
+    ({ id }) => id === targetId,
+  )?.name;
+
+/** The open rounds nobody sees on the page `shownId`, each with the page to open for it. */
+export const roundsElsewhereOf = (pages: readonly PageEntry[], shownId: string): RoundElsewhere[] => {
+  const components = new Set(
+    pages
+      .find(({ id }) => id === shownId)
+      ?.openRounds?.flatMap(({ kind, targetId }) => (kind === 'component' ? [targetId] : [])),
+  );
+
+  return pages
+    .filter(({ id }) => id !== shownId)
+    .flatMap((entry) =>
+      (entry.openRounds ?? []).flatMap((round) => {
+        if (round.isShared || (round.kind === 'component' && components.has(round.targetId))) return [];
+        if (round.kind === 'component') components.add(round.targetId);
+        const part = partNameOf(entry, round);
+        const place = part ? `„${part}“ auf „${entry.name}“` : `„${entry.name}“`;
+
+        return [{ pageId: entry.id, round, text: `${place}: ${labelOf(round)}` }];
+      }),
+    );
+};
 
 const withRowIn = <T extends OutlineRow>(
   rows: readonly T[],

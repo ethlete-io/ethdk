@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initialOpenRows, nextOpenRows, openValuesOf } from '../src/app/open-rows.ts';
-import { openRoundIn, variantsValueOf, withVariantRowsOf } from '../src/app/open-variants.ts';
+import { openRoundIn, roundsElsewhereOf, variantsValueOf, withVariantRowsOf } from '../src/app/open-variants.ts';
 import { adoptOption } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -116,5 +116,30 @@ for (const { section, component, rows } of PRODUCTS) {
     const later = nextOpenRows({ ...next }, { source: next, value: byHand });
     assert.ok(!openValuesOf(later, withRow).includes(`section:${section}`));
     assert.equal(openRoundIn(rounds, variantsValueOf(rounds[0])), rounds[0]);
+  });
+}
+
+const pageOf = (id, openRounds, page = {}) => ({ id, name: `Seite ${id}`, page, openRounds });
+
+for (const { section, component } of PRODUCTS) {
+  test(`only a round nobody sees on the shown page is told, a component once (${section})`, () => {
+    const named = { sections: [{ id: section, name: 'Teil' }], components: [{ id: component, name: 'Stück' }] };
+    const pages = [
+      pageOf('start', [roundOf('section', section), { ...roundOf('section', 'kopf'), isShared: true }], named),
+      pageOf('b', [roundOf('section', section), roundOf('component', component, 1)], named),
+      pageOf('c', [roundOf('component', component, 1), roundOf('new', 'new-sections', 1), roundOf('page', 'c', 3)]),
+    ];
+    const told = (shown) => roundsElsewhereOf(pages, shown).map(({ pageId, text }) => [pageId, text]);
+    const ofC = [
+      ['c', '„Seite c“: 1 neuer Abschnitt'],
+      ['c', '„Seite c“: 3 Varianten'],
+    ];
+
+    assert.deepEqual(told('start'), [
+      ['b', '„Teil“ auf „Seite b“: 2 Varianten'],
+      ['b', '„Stück“ auf „Seite b“: 1 Variante'],
+      ...ofC,
+    ]);
+    assert.deepEqual(told('b'), [['start', '„Teil“ auf „Seite start“: 2 Varianten'], ...ofC]);
   });
 }

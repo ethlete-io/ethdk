@@ -166,10 +166,11 @@ const roundOnPageOf = (round, pageId) => ({
 /** The newest round of each target with at least one drawn variant, as the counts „Aufbau“ and „Seiten“ show. */
 const newestRoundsOf = (rounds) => {
   const newest = new Map();
-  for (const { kind, targetId, number, drawn } of rounds) {
+  for (const { kind, targetId, number, drawn, isShared } of rounds) {
     const key = `${kind}:${targetId}`;
     if ((newest.get(key)?.number ?? 0) > number) continue;
-    newest.set(key, { kind, targetId, number, count: drawn.filter(({ drawing }) => !drawing).length });
+    const count = drawn.filter(({ drawing }) => !drawing).length;
+    newest.set(key, { kind, targetId, number, count, ...(isShared ? { isShared } : {}) });
   }
 
   return [...newest.values()].filter(({ count }) => count > 0);
@@ -886,6 +887,7 @@ export async function startStateOf(
           targetId: round.section,
           number: round.number,
           drawn: round.alternatives,
+          isShared: isOnFrame(round),
         })),
     ]);
   const settled = [

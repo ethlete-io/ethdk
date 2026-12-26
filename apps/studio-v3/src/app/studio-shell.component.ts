@@ -89,7 +89,7 @@ import {
 import { MarkedUse, SoughtPlaces, usedIndexOf, usedTargetOf, markedUseLabelOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
 import { looseSetOf, setsOfRows, usedRowsOfSet } from './data-set-way';
-import { isVariantsValue, openRoundIn, withVariantRowsOf } from './open-variants';
+import { isVariantsValue, openRoundIn, RoundElsewhere, roundsElsewhereOf, withVariantRowsOf } from './open-variants';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
   chooseNewProductBase,
@@ -628,6 +628,7 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
           [chat]="current"
           [replies]="replies()"
           [context]="chatContext()"
+          [roundsElsewhere]="roundsElsewhere()"
           [drafts]="drafts().length"
           [draftsOffCanvas]="draftsOffCanvas()"
           (send)="send(current, $event)"
@@ -635,6 +636,7 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
           (reply)="reply(current, $event)"
           (noteSend)="sendNote(current, $event)"
           (answer)="answer(current, $event)"
+          (roundOpen)="openRoundOf($event)"
           (goToState)="bridge.goToState(current, $event)"
           (picturesPick)="bridge.pickPictures(current)"
           (picturesDrop)="bridge.dropPictures(current, $event)"
@@ -1372,6 +1374,11 @@ export class StudioShellComponent {
     const chat = this.chat();
 
     return chat?.pages.find(({ id }) => id === (chat.pageId ?? START_PAGE_ID))?.openRounds ?? [];
+  });
+  protected roundsElsewhere = computed(() => {
+    const chat = this.chat();
+
+    return chat ? roundsElsewhereOf(chat.pages, chat.pageId ?? START_PAGE_ID) : [];
   });
   private partRows = computed(() => {
     const elements = this.elementOutline();
@@ -2401,6 +2408,20 @@ export class StudioShellComponent {
     if (views['daten']?.folded) this.keepSections({ ...views, daten: { ...views['daten'], folded: false } });
   }
 
+  protected openRoundOf({ pageId, round }: Pick<RoundElsewhere, 'pageId' | 'round'>) {
+    if (round.kind === 'section') {
+      this.pickNode(sectionNodeValueOf(pageId, round.targetId));
+
+      return;
+    }
+    if (round.kind === 'component') this.openComponent(pageId, round.targetId);
+    else this.pickNode(pageNodeValueOf(pageId));
+    this.requestReveal(
+      { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }) },
+      pageId,
+    );
+  }
+
   // nodePick decides the step and the step is a source of canvasMark: one signal for both would be a cycle.
   private mark(event: MarkEvent) {
     const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
@@ -2440,16 +2461,7 @@ export class StudioShellComponent {
 
   private pickVariants(value: string) {
     const round = openRoundIn(this.openRounds(), value);
-    if (!round) return;
-    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
-    if (round.kind === 'section') {
-      this.pickNode(sectionNodeValueOf(pageId, round.targetId));
-
-      return;
-    }
-    if (round.kind === 'component') this.openComponent(pageId, round.targetId);
-    else this.pickNode(pageNodeValueOf(pageId));
-    this.requestReveal({ row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }) });
+    if (round) this.openRoundOf({ pageId: this.chat()?.pageId ?? START_PAGE_ID, round });
   }
 
   private openComponent(pageId: string | null, component: string) {
