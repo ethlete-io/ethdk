@@ -63,7 +63,7 @@ const agentOf = async (t, { id, template, texts }) => {
   const files = (text) => ({ [path]: template.replace(wordOf(texts[0]), wordOf(text)) });
   const script = [
     { when: WISH, say: 'Gut.', steps: [{ files: files(texts[1]) }], gate: gateOf('wish') },
-    { when: STOPPED, say: 'Gut.', steps: [{ files: files(texts[2]) }], gate: gateOf('never') },
+    { when: STOPPED, say: 'Gut.', steps: [{ starts: [path], files: files(texts[2]) }], gate: gateOf('never') },
     { when: NOTE, say: 'Gut.', files: {} },
   ];
   await writeFile(join(dir, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${agent}" "$@"\n`);
@@ -160,10 +160,13 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
 
       await say(STOPPED);
       await told(STOPPED);
-      await page.waitForTimeout(1_000);
+      const template = () => readFile(join(app.product, `elements/${id}/${id}.html`), 'utf8');
+      const written = texts[2].split(' ').at(-1);
+      await waitFor(async () => (await template()).includes(written), 'the agent writes before the stop');
       await button('Stoppen').click();
       await button('Senden').waitFor({ timeout: 30_000 });
-      await shows(texts[2], 'what the agent wrote before the stop, as for a component');
+      await shows(texts[1], 'the stop drops what the agent wrote for this message');
+      assert.ok(!(await template()).includes(written), 'the file is as it was before the message');
       await isOpen('after the stop');
       await page.getByLabel('Nachricht an den Agent').fill('');
 
