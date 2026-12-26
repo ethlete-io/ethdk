@@ -765,7 +765,11 @@ export class CanvasComponent {
   public designChange = output();
   /** A click in a component standing alone, with the path of the listed element there. */
   public pickElement = output<{ device: 'desktop' | 'phone'; path: readonly number[] | null }>();
-  public pickSection = output<{ section: string; components: readonly ComponentPlace[] }>();
+  public pickSection = output<{
+    section: string;
+    components: readonly ComponentPlace[];
+    frame: CanvasSelection;
+  }>();
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
   public sectionReplace = output();
@@ -2067,7 +2071,12 @@ export class CanvasComponent {
     }: { section: string | null; components: readonly ComponentPlace[]; changeMode: boolean },
   ) {
     const pick = framePickOf({ changeMode, frame, section });
-    if (pick.kind === 'section') this.pickSection.emit({ section: pick.section, components });
+    if (pick.kind === 'section')
+      this.pickSection.emit({
+        section: pick.section,
+        components,
+        frame: { id: frame.selectId, label: frame.selectLabel },
+      });
     if (pick.kind !== 'frame') return;
 
     this.choose.emit({

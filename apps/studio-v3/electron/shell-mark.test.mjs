@@ -67,6 +67,16 @@ const rows = [
     },
   ],
   [
+    { type: 'sectionPicked', place: { ...page, section: 'kopf' }, selection: { id: 'page-drawing-a', label: 'A' } },
+    {
+      place: { ...page, section: 'kopf' },
+      shownSection: { ...page, section: 'kopf' },
+      selection: { id: 'page-drawing-a', label: 'A' },
+      outlinePick: null,
+      replacing: null,
+    },
+  ],
+  [
     { type: 'placeMarked', place: null },
     { place: null, shownSection: null, selection: null },
   ],
@@ -103,6 +113,15 @@ test('an open component has no marked uses and stays open when the selection is 
     ...open,
     selection: null,
   });
+});
+
+test('Escape leaves the section first and then the condition it is marked in', () => {
+  const selection = { id: 'page-drawing-a', label: 'A' };
+  const inCondition = { ...full, selection };
+  const once = reduced(inCondition, { type: 'escaped', place: null });
+
+  assert.deepEqual(once, { ...inCondition, place: null, replacing: null });
+  assert.deepEqual(reduced(once, { type: 'escaped' }), { ...once, selection: null });
 });
 
 test('a variant of the rounds still shown marks their section again', () => {

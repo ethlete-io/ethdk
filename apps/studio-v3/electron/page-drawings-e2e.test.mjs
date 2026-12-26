@@ -462,6 +462,55 @@ for (const [name, { files, drawn, names, outlined, markup, source, broken }] of 
     },
   );
 
+  test(`${name}: a click on a section in a condition keeps the condition`, { timeout: 300_000 }, async (t) => {
+    const agent = await agentOf(t, () => [{ when: 'Passt das', files: {}, say: 'Gut.' }]);
+    const app = await openProduct(t, files);
+    const { page, canvas, shot } = app;
+    const [, second] = names;
+    const id = Object.keys(drawn)[2];
+    const [, sectionId, section] = /data-section="([^"]+)" data-name="([^"]+)"/u.exec(files[`${PAGE}.html`]);
+    const { row, unfold, marked, are } = pagesOf(app);
+    const context = () =>
+      page
+        .locator('et-chat-panel')
+        .getByText(/^Im Kontext:/u)
+        .innerText();
+    const partMarked = async () =>
+      (
+        await page.locator('et-tree[aria-label="Aufbau"] [aria-selected="true"] .et-tree-node-label').allInnerTexts()
+      ).map(squeezed);
+    const clickIn = async (frame) => {
+      const box = await canvas().locator(`[data-frame-box="${frame}"] [data-section="${sectionId}"]`).boundingBox();
+      await page.mouse.click(box.x + box.width - 6, box.y + 6);
+    };
+    await waitFor(
+      () => canvas().locator(`[data-frame-box="page-drawing-${id}:desktop"] [data-ready]`).count(),
+      'the frames',
+      60_000,
+    );
+    await unfold('Startseite');
+    const wanted = `Startseite „${second}“ › ${section}`;
+    for (const device of BOTH) {
+      await row(second).click();
+      await are(marked, second, 'the condition is marked');
+      await page.waitForTimeout(800);
+      await clickIn(`page-drawing-${id}:${device}`);
+      await are(context, `Im Kontext: ${wanted}`, `the context names both on ${device}`);
+      await are(marked, second, 'the condition stays marked');
+      await are(partMarked, [section], 'the section is marked');
+      await shot(`h76-${name}-${device}`);
+    }
+    await page.locator('et-chat-panel textarea').last().fill('Passt das hier?');
+    await page.getByRole('button', { name: 'Senden', exact: true }).click();
+    await waitFor(async () => (await agent.turns()).includes('Passt das hier?'), 'the agent is told', 60_000);
+    assert.ok((await agent.turns()).includes(wanted), await agent.turns());
+
+    await row('Startseite').click();
+    await page.getByRole('button', { name: 'Prototyp', exact: true }).waitFor();
+    await page.locator('et-tree[aria-label="Aufbau"] .et-tree-node-label').filter({ hasText: section }).first().click();
+    await are(context, `Im Kontext: Startseite › ${section}`, 'a section of the page itself names no condition');
+  });
+
   test(`${name}: a stop, undo and redo take the conditions along`, { timeout: 300_000 }, async (t) => {
     const path = `${PAGE}.drawings.html`;
     const [first] = files[path].split('\n');

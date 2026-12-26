@@ -1,5 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasSelection } from './canvas-layout';
+import { drawingFrameOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { BoardSelection, CanvasMark } from './explorer-tree';
 import { placedAt, roundMarksPage } from './explorer-tree.ts';
@@ -35,7 +36,7 @@ export type MarkEvent =
   | { type: 'outlineRowMarked'; row: OutlinePick }
   | { type: 'componentRowPicked'; value: string }
   | { type: 'usesMarked'; used: MarkedUse | null }
-  | { type: 'sectionPicked'; place: Place }
+  | { type: 'sectionPicked'; place: Place; selection?: CanvasSelection | null }
   | { type: 'placeMarked'; place: Place }
   | { type: 'variantChosen'; selection: CanvasSelection | null; changeMode: boolean }
   | { type: 'selectionCleared' }
@@ -91,7 +92,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
         : state;
     case 'sectionPicked':
       return {
-        canvas: { ...unselected, ...placedAt(event.place) },
+        canvas: { ...canvas, ...placedAt(event.place), selection: event.selection ?? null },
         picks: { ...picks, outlinePick: null, replacing: null },
       };
     case 'placeMarked':
@@ -108,11 +109,16 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
     }
     case 'selectionCleared':
       return { canvas: unselected, picks };
-    case 'escaped':
+    case 'escaped': {
+      const leavesSection = event.place !== undefined && !!canvas.place && 'section' in canvas.place;
+      const isInDrawing = !!canvas.selection?.id.startsWith(drawingFrameOf(''));
+      const selection = leavesSection && isInDrawing ? canvas.selection : null;
+
       return {
-        canvas: event.place === undefined ? unselected : { ...unselected, place: event.place },
+        canvas: { ...canvas, place: event.place === undefined ? canvas.place : event.place, selection },
         picks: { ...picks, replacing: null },
       };
+    }
     case 'replaceStarted':
       return { canvas, picks: { ...picks, replacing: event.replacing } };
     case 'replaceEnded':

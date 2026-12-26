@@ -852,11 +852,7 @@ export class StudioShellComponent {
     source: this.markSource,
     computation: markForRounds,
   });
-  private selectedDrawing = computed(() => {
-    const { selection } = this.canvasMark();
-
-    return this.design()?.page?.drawings?.find(({ id }) => drawingFrameOf(id) === selection?.id) ?? null;
-  });
+  private selectedDrawing = computed(() => this.drawingOf(this.canvasMark().selection));
   protected selection = computed(() => {
     const { selection } = this.canvasMark();
     const isGone = !!selection && selection.id.startsWith(drawingFrameOf('')) && !this.selectedDrawing();
@@ -2273,10 +2269,12 @@ export class StudioShellComponent {
     section,
     components,
     used = null,
+    frame = null,
   }: {
     section: string;
     components: readonly ComponentPlace[];
     used?: MarkedUse | null;
+    frame?: CanvasSelection | null;
   }) {
     const key = this.chat()?.key;
     if (!key) return;
@@ -2291,7 +2289,11 @@ export class StudioShellComponent {
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value }));
     }
 
-    this.mark({ type: 'sectionPicked', place: { key, pageId, section, components: places, used } });
+    this.mark({
+      type: 'sectionPicked',
+      place: { key, pageId, section, components: places, used },
+      selection: frame && this.drawingOf(frame) ? { ...frame, step: this.step() } : null,
+    });
     this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
@@ -2716,6 +2718,10 @@ export class StudioShellComponent {
     return this.board() ? [] : errorsBesideTrial(this.canvas()?.frameErrors() ?? [], this.inputTrial());
   }
 
+  private drawingOf(selection: CanvasSelection | null) {
+    return this.design()?.page?.drawings?.find(({ id }) => drawingFrameOf(id) === selection?.id) ?? null;
+  }
+
   private contextOf(replaceAware: boolean) {
     const step = this.step();
     const stepWords = STEP_WORDS[step];
@@ -2738,11 +2744,12 @@ export class StudioShellComponent {
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
-    if (section) return [words.adopted, section, this.markedLabel()].filter(Boolean).join(' › ');
+    const drawing = step === 'startseite' ? this.selectedDrawing() : null;
+    const shown = drawing ? `${words.adopted} „${drawing.name}“` : words.adopted;
+    if (section) return [shown, section, this.markedLabel()].filter(Boolean).join(' › ');
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;
-    const drawing = this.selectedDrawing();
-    if (step === 'startseite' && drawing) return `${words.adopted} „${drawing.name}“`;
+    if (drawing) return shown;
     const result = this.resultOf(step);
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 

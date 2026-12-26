@@ -111,10 +111,10 @@ export const explorerSourcesOf = (input: ExplorerInput) => {
       ? null
       : node !== 'startseite'
         ? node
-        : marked
-          ? null
-          : drawn
-            ? drawingNodeValueOf(pageId, drawn.id)
+        : drawn
+          ? drawingNodeValueOf(pageId, drawn.id)
+          : marked
+            ? null
             : pageValue;
 
     return {
