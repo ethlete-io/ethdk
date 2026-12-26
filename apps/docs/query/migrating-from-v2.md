@@ -144,7 +144,7 @@ const previewToken = signal<string | null>(null);
 const API = createQueryClient({
   name: 'api',
   baseUrl: 'https://api.example.com',
-  headers: () => {
+  headers: (): Record<string, string> => {
     const token = previewToken();
 
     return token ? { 'X-Preview-Token': token } : {};

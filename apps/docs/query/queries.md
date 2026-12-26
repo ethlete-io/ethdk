@@ -90,7 +90,7 @@ let previewToken: string | null = null;
 const API = createQueryClient({
   name: 'api',
   baseUrl: 'https://api.example.com',
-  headers: () => (previewToken ? { 'X-Preview-Token': previewToken } : {}),
+  headers: (): Record<string, string> => (previewToken ? { 'X-Preview-Token': previewToken } : {}),
 });
 ```
 
