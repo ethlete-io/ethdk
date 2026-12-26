@@ -1,5 +1,30 @@
 # @ethlete/query
 
+## 6.0.0-next.68
+
+### Minor Changes
+
+- A `retryFn` now receives `manual`, so it can refuse the automatic retry of a `POST` or `PATCH` and still keep the manual Retry button.
+
+### Patch Changes
+
+- Legacy `QueryForm`: going back to a URL with both a search and a page keeps that page instead of resetting it.
+- Paged query stack: `fetchNextPage()` and `fetchPreviousPage()` called in an `effect` fetch one page per trigger instead of loading every page.
+- Paged query stack: `isFirstLoad` stays `false` while a list with one loaded page refreshes, so polling or an invalidation no longer brings the skeleton back.
+- Paged query stack: once the next page is out of range (`416`), `canFetchNextPage` turns `false` and `isLastPageLoaded` turns `true`, so a rail of two stacks moves on to the second.
+- Paged query stack: `reset({ initialPage })` holds for that reset only, so a later filter change or plain `reset()` starts at the created `initialPage` again.
+- Paged query stack: `fetchNextPage()` and `fetchPreviousPage()` retry a page that failed instead of skipping it and leaving a gap in the list.
+- Paged query stack: a last page that is out of range (`416`) after deletions leaves `items` and `error` instead of showing deleted rows and an error.
+- A second run of the `prep-for-query-v3` generator no longer renames the v3 `Query`, `QueryClient` and similar names to their `V2` names, once the workspace also imports a v3-only name such as `createQueryClient` or `withArgs`.
+- A second run of the `migrate-query-client-features` generator keeps its open tasks and adds new ones. For a call added above a reported one in the same file, the new task can name the old call.
+- With the query devtools on, a feature option such as `enabled` or `interval` that reads a required input no longer throws `NG0950` in the component's constructor.
+- Query forms: `persistence` now restores a field when the previous page had a param of the same name in its URL.
+- A second run of the `migrate-query-opt-in-features` generator keeps its open tasks and adds new ones. For a call added above a reported one in the same file, the new task can name the old call.
+- Secure queries: keep sending requests with the current access token after a token refresh gave up on a transient failure, instead of failing with the refresh's error.
+- Secure queries: stop leaving signal watchers behind each time a query waits for a login or token refresh.
+- Web sockets: a login no longer opens the connection a second time when a retry of a rejected handshake was still waiting.
+- Web sockets: a room held by the app shell is joined again after a login when another component joined and left the same room while logged out.
+
 ## 6.0.0-next.67
 
 ### Patch Changes

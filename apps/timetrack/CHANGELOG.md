@@ -1,5 +1,11 @@
 # timetrack-app
 
+## 0.2.0-next.32
+
+### Patch Changes
+
+- Update `serde` from the yanked 1.0.229 to 1.0.230.
+
 ## 0.2.0-next.31
 
 ### Patch Changes
