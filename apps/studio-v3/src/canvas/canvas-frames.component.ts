@@ -153,10 +153,15 @@ const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: Can
     return all.map((frame) => sharedWith(before.get(frame.id), frame));
   };
 
+  const before = rest.key === previous.next?.key ? { ...previous, ...previous.next?.product } : previous;
+  const product = next?.product && sharedWith(previous.next?.product ?? previous, next.product);
+
   return {
-    ...sharedWith(previous, rest),
+    ...sharedWith(before, rest),
     frames: sharedFramesOf(rest.key, frames),
-    ...(next && { next: { key: next.key, frames: sharedFramesOf(next.key, next.frames) } }),
+    ...(next && {
+      next: { key: next.key, frames: sharedFramesOf(next.key, next.frames), ...(product && { product }) },
+    }),
   };
 };
 
@@ -260,11 +265,11 @@ const FRAME_BORDER_TOP = 1;
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
                 [aloneUse]="frame.page.aloneUse ?? null"
-                [dataSets]="content().dataSets"
+                [dataSets]="one.product.dataSets"
                 [standing]="content().standing ?? null"
-                [sdkBase]="content().sdkBase"
+                [sdkBase]="one.product.sdkBase"
                 [measuresOpened]="content().measuresOpened ?? false"
-                [imageUrls]="content().designImageUrls"
+                [imageUrls]="one.product.designImageUrls"
                 [icons]="frame.icons"
                 [logo]="frame.logo"
                 [logoInverse]="frame.logoInverse"
@@ -377,12 +382,14 @@ export class CanvasFramesComponent {
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected shownFrames = computed(() => {
-    const { key = '', frames, next } = this.content();
+    const content = this.content();
+    const { key = '', frames, next } = content;
     const partOf = (part: { key: string; frames: readonly CanvasFrame[] }, isNext: boolean) =>
       part.frames.map((frame) => ({
         key: `${part.key}|${frame.id}`,
         frame: isNext ? { ...frame, id: `${NEXT}${frame.id}`, selectId: `${NEXT}${frame.selectId}` } : frame,
         isNext,
+        product: (isNext && next?.product) || content,
       }));
 
     return [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : [])];

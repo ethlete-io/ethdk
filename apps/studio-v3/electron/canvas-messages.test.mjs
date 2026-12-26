@@ -607,6 +607,20 @@ test('a shell command of another kind, query kind or payload shape is dropped', 
   }
 });
 
+test('the next view brings its own product, checked like that of the shown view', () => {
+  const messageWith = (product) => ({
+    kind: 'content',
+    revision: 0,
+    content: { ...CONTENT, sdkBase: false, key: 'one', next: { key: 'two', frames: [FRAME], product } },
+  });
+  const { designImageUrls, dataSets, sdkBase } = CONTENT;
+  const product = { designImageUrls, dataSets, sdkBase };
+  assert.deepEqual(shellMessageOf(messageWith({ ...product, extra: 1 })).content.next.product, product);
+  assert.equal('product' in shellMessageOf(messageWith(undefined)).content.next, false);
+  assert.equal(shellMessageOf(messageWith({ ...product, dataSets: 'd' })), null);
+  assert.equal(shellMessageOf(messageWith(null)), null);
+});
+
 test('the canvas dispatches no malformed command and answers no unknown query kind', async (t) => {
   const { hellos, calls, connect } = canvasOf(t);
   const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));

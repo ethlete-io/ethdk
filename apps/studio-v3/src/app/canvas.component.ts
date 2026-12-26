@@ -1323,17 +1323,33 @@ export class CanvasComponent {
       const key = swap?.key ?? this.shownKey() ?? '';
       const next = this.viewKey() === key ? null : this.nextFrames();
       this.sentKey = key;
+      const { designImageUrls, dataSets, sdkBase } = next ? this.live() : live;
+      const isOtherProduct =
+        designImageUrls !== live.designImageUrls || dataSets !== live.dataSets || sdkBase !== live.sdkBase;
+      const product = isOtherProduct && { designImageUrls, dataSets, sdkBase };
       const prototype = swap ? null : this.prototypeFrame();
       const pageIds = prototype && this.linkedPageIds();
       const standing = this.standing();
-      const parts = [bridge, key, live, standing, this.hungFrames(), next, prototype, pageIds];
+      const parts = [
+        bridge,
+        key,
+        live,
+        standing,
+        this.hungFrames(),
+        next,
+        designImageUrls,
+        dataSets,
+        sdkBase,
+        prototype,
+        pageIds,
+      ];
       if (parts.every((part, index) => part === this.sentContent[index])) return;
       this.sentContent = parts;
       bridge.setContent(
         {
           key,
           view: swap?.view ?? untracked(this.canvasView),
-          ...(next && { next: { key: this.viewKey(), frames: next } }),
+          ...(next && { next: { key: this.viewKey(), frames: next, ...(product && { product }) } }),
           frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
           selectedId: live.selection?.id ?? null,
           markedComponent: live.markedComponent,

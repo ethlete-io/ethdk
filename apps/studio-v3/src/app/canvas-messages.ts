@@ -102,24 +102,28 @@ export type CanvasView = {
 /** A frame with the use it looks for: the answer for an older use does not finish it. */
 export const finishedKeyOf = ({ id, page }: Pick<CanvasFrame, 'id' | 'page'>) => `${id}|${page?.aloneUse?.key ?? ''}`;
 
-export type CanvasContent = {
+/** What the frames of a view take from their product. */
+export type CanvasProduct = {
+  /** A free page's asset paths with their `data:` URLs. */
+  designImageUrls: Readonly<Record<string, string>>;
+  dataSets: readonly ProductDataSet[];
+  /** Whether the product builds on the SDK. */
+  sdkBase: boolean;
+};
+
+export type CanvasContent = CanvasProduct & {
   /** Names the view: frames stay mounted when the content prepared as `next` becomes the shown one. */
   key?: string;
   /** The place of the view, applied together with the frames. */
   view?: CanvasView;
-  /** The frames of the next view, drawn unseen. */
-  next?: { key: string; frames: readonly CanvasFrame[] };
+  /** The frames of the next view, drawn unseen; `product` is there when it differs from that of the shown view. */
+  next?: { key: string; frames: readonly CanvasFrame[]; product?: CanvasProduct };
   frames: readonly CanvasFrame[];
   selectedId: string | null;
   markedComponent: MarkedComponent | null;
   markedElement?: MarkedElement | null;
   soughtPlaces?: SoughtPlaces | null;
   standing?: StandingSections | null;
-  /** A free page's asset paths with their `data:` URLs. */
-  designImageUrls: Readonly<Record<string, string>>;
-  dataSets: readonly ProductDataSet[];
-  /** Whether the product builds on the SDK. */
-  sdkBase: boolean;
   /** The pages a link in the prototype can lead to. */
   pageIds?: readonly string[];
   /** Whether each frame measures what its presses open. */
@@ -729,13 +733,17 @@ const markedElementOf = (value: unknown): MarkedElement | null => {
     : null;
 };
 
+const productOf = (value: Plain | null) => ({
+  designImageUrls: contentRecordOf(value?.['designImageUrls'], stringOf),
+  dataSets: contentListOf(value?.['dataSets'], dataSetOf),
+  sdkBase: value?.['sdkBase'] === true,
+});
+
 const contentOf = (value: unknown): CanvasContent | null => {
   const content = plainOf(value);
   const fields = {
     frames: contentListOf(content?.['frames'], frameOf),
-    designImageUrls: contentRecordOf(content?.['designImageUrls'], stringOf),
-    dataSets: contentListOf(content?.['dataSets'], dataSetOf),
-    sdkBase: content?.['sdkBase'] === true,
+    ...productOf(content),
   };
   const selectedId = nullableOf(content?.['selectedId'], stringOf);
   const markedComponent = nullableOf(content?.['markedComponent'], (value): MarkedComponent | null => {
@@ -752,8 +760,14 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const key = stringOf(content?.['key'] ?? '');
   const view = nullableOf(content?.['view'] ?? null, viewOf);
   const nextPlain = plainOf(content?.['next']);
-  const next = nextPlain && { key: stringOf(nextPlain['key']), frames: contentListOf(nextPlain['frames'], frameOf) };
-  if (key === null || view === undefined || (next && hasNull(next))) return null;
+  const nextProduct = nextPlain?.['product'] === undefined ? null : productOf(plainOf(nextPlain['product']));
+  const next = nextPlain && {
+    key: stringOf(nextPlain['key']),
+    frames: contentListOf(nextPlain['frames'], frameOf),
+    ...(nextProduct && { product: nextProduct }),
+  };
+  if (key === null || view === undefined || (next && hasNull(next)) || (nextProduct && hasNull(nextProduct)))
+    return null;
   if (
     hasNull(fields) ||
     selectedId === undefined ||
