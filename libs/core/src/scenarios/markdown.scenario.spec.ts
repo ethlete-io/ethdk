@@ -571,6 +571,27 @@ describe('markdown scenarios', () => {
     for (const [html, markdown] of cases) expect(htmlToMarkdown(`<p>${html}</p>`)).toBe(markdown);
   });
 
+  it('keeps a backtick inside code', () => {
+    scenario();
+
+    const cases: [html: string, markdown: string][] = [
+      ['<p>x <code>a`b</code> y</p>', 'x `` a`b `` y'],
+      ['<p><code>`b`</code></p>', '`` `b` ``'],
+      ['<p><code> a` </code></p>', '``  a`  ``'],
+      ['<p>`<code>a`b</code>`</p>', '\\``` a`b ``\\`'],
+      ['<ul><li><code>a`b</code></li></ul>', '- `` a`b ``'],
+      ['<p><code>a``b</code></p>\n<pre><code>c\nd</code></pre>', '``` a``b ```\n\n```\nc\nd\n```'],
+    ];
+
+    for (const [html, markdown] of cases) {
+      expect(htmlToMarkdown(html)).toBe(markdown);
+      expect(markdownToHtml(markdown)).toBe(html);
+    }
+
+    expect(htmlToMarkdown('<p><code>a</code><code>`b</code></p>')).toBe('`` a`b ``');
+    expect(markdownToHtml('`a``b`')).toBe('<p><code>a</code><code>b</code></p>');
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 

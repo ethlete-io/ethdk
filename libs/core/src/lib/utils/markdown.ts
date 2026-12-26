@@ -80,6 +80,13 @@ const maskedCodeBlock = (html: string) =>
     .trim()
     .replace(/\n(?=\n)/g, '\n\u{E008}');
 
+const fencedInlineCode = (code: string) => {
+  const longestRun = Math.max(...(code.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longestRun + 1);
+
+  return `${fence} ${code} ${fence}`;
+};
+
 const unmaskCode = (md: string) =>
   md
     .replace(/\u{E005}/gu, '<')
@@ -189,13 +196,22 @@ const trimLineEnd = (line: string) => line.replace(HARD_BREAK_END_RE, '$1').trim
 const BOLD_ITALIC_RE =
   /\*\*\*(?=[^\s*])((?:[^*\n]|(?<=\s)\*{1,2}(?!\*)|(?<!\*)\*[^\s*](?:[^*\n]*[^\s*])?\*(?!\*)|(?<!\*)\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?!\*))*)(?<=[^\s*])\*\*\*/g;
 
+/** Single backticks end at the next backtick, so that adjacent codes (`` `a``b` ``) stay two. */
+const INLINE_CODE_OR_ESCAPE_RE = /\\([!-/:-@[-`{-~])|(`{2,})(?!`)([\s\S]*?[^`])\2(?!`)|`([^`]+)`/g;
+const CODE_PADDING_RE = /^ ([\s\S]*\S[\s\S]*) $/;
+
 const processInline = (text: string): string => {
   const inlineCodes: string[] = [];
   const escapes: string[] = [];
-  text = text.replace(/\\([!-/:-@[-`{-~])|`([^`]+)`/g, (_, escaped: string | undefined, code: string | undefined) =>
-    escaped !== undefined
-      ? makePlaceholder('ESC', escapes.push(escapeHtml(escaped)) - 1)
-      : makePlaceholder('IC', inlineCodes.push(`<code>${escapeHtml(code ?? '')}</code>`) - 1),
+  text = text.replace(
+    INLINE_CODE_OR_ESCAPE_RE,
+    (_, escaped: string | undefined, _fence: string | undefined, fenced: string | undefined, code = '') =>
+      escaped !== undefined
+        ? makePlaceholder('ESC', escapes.push(escapeHtml(escaped)) - 1)
+        : makePlaceholder(
+            'IC',
+            inlineCodes.push(`<code>${escapeHtml(fenced?.replace(CODE_PADDING_RE, '$1') ?? code)}</code>`) - 1,
+          ),
   );
 
   const withoutEscapes = (url: string) => url.replace(placeholderRe('ESC'), (_, i) => escapes[+i] ?? ':');
@@ -733,7 +749,7 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
   // Extract fenced code blocks before any other processing
   const codeBlocks: string[] = [];
-  text = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang: string, code: string) => {
+  text = text.replace(/```(?<!```[^\n]*```)(\w*)\n([\s\S]*?)```/g, (_, lang: string, code: string) => {
     const langAttr = lang ? ` class="language-${lang}"` : '';
     const idx = codeBlocks.push(`<pre><code${langAttr}>${escapeHtml(code.trim())}</code></pre>`) - 1;
     return makePlaceholder('CODE', idx);
@@ -884,10 +900,16 @@ export const htmlToMarkdown = (html: string) => {
   md = normalizeInlineTags(md);
 
   // Before the emphasis passes, or they would put `**` into the code
-  md = md.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, html: string) => {
-    const code = maskedCodeText(html);
+  md = md.replace(/(?:<code\b[^>]*>[\s\S]*?<\/code>)+/gi, (adjacent) => {
+    const code = maskedCodeText(adjacent);
 
-    return code && `\`${code}\``;
+    if (code.includes('`')) return fencedInlineCode(code);
+
+    return adjacent.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, html: string) => {
+      const single = maskedCodeText(html);
+
+      return single && `\`${single}\``;
+    });
   });
 
   // Headings - keep the inner markup so the inline passes below turn any nested
