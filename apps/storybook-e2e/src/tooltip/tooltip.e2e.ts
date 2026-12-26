@@ -198,6 +198,26 @@ test.describe('tooltip / inside a dialog', () => {
 test.describe('tooltip / keyboard', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard-focus triggers the tooltip');
 
+  test('focus that returns while the tooltip fades out shows it again', async ({ page }) => {
+    await openStory(page, STORY_ID);
+    const tooltip = page.getByRole('tooltip');
+
+    await pressKey(page, 'Tab');
+    await expect(tooltip).toBeVisible();
+    await settle(page, 400);
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await settle(page, 600);
+
+    await expect(tooltip).toBeVisible();
+
+    await pressKey(page, 'Escape');
+    await settle(page, 600);
+
+    await expect(tooltip).toHaveCount(0);
+  });
+
   test('Escape hides an open tooltip', async ({ page }) => {
     await openStory(page, STORY_ID);
     const tooltip = page.getByRole('tooltip');

@@ -50,6 +50,7 @@ import { OverlayConfig, OverlayRef, anchoredOverlayStrategy } from '../../overla
 import { mountFloatingPanelStyles } from '../../overlay/floating-panel-styles.component';
 import { mountFloatingTipStyles } from '../../overlay/floating-tip-styles.component';
 import { injectOverlayManager } from '../../overlay/overlay-manager';
+import { getOverlayRefInternals } from '../../overlay/overlay-ref-internal';
 import { TOOLTIP_ERROR_CODES } from '../tooltip-errors';
 import { TooltipComponent } from '../tooltip.component';
 import { createIdFactory } from '../../internals/id-factory';
@@ -113,6 +114,7 @@ export class TooltipDirective {
   /** @internal */
   public overlayRef = signal<OverlayRef<TooltipComponent, unknown> | null>(null);
   private hasHover = signal(false);
+  private showAfterClose = false;
   private hideRequest$ = new Subject<void>();
   private hasFocus = signal(false);
   private descriptionText: string | null = null;
@@ -204,7 +206,15 @@ export class TooltipDirective {
       return;
     }
 
-    if (this.overlayRef() || this.isHostExpanded()) {
+    if (this.isHostExpanded()) {
+      return;
+    }
+
+    const currentRef = this.overlayRef();
+
+    if (currentRef) {
+      this.showAfterClose = !!getOverlayRefInternals(currentRef)?.isClosing();
+
       return;
     }
 
@@ -263,6 +273,11 @@ export class TooltipDirective {
           }
 
           this.syncHostDescription(this.descriptionId);
+
+          if (this.showAfterClose) {
+            this.showAfterClose = false;
+            this.show();
+          }
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -270,6 +285,7 @@ export class TooltipDirective {
   }
 
   public hide() {
+    this.showAfterClose = false;
     this.hideRequest$.next();
     this.overlayRef()?.close();
   }
