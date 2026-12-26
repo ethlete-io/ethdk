@@ -76,13 +76,15 @@ const phoneOf = ({ canvas }, id) =>
       const scale = screen.width / scroller.offsetWidth;
       const rect = box.querySelector(`[data-section="${section}"]`).getBoundingClientRect();
       const bar = box.querySelector('[data-section="leiste"]')?.getBoundingClientRect();
+      // Without `+ 0` a gap just below zero rounds to -0, which deepEqual tells apart from 0.
+      const pixelsOf = (length) => Math.round(length / scale) + 0;
 
       return {
         offset: Math.round(scroller.scrollTop),
-        top: Math.round((rect.top - screen.top) / scale),
-        bottom: Math.round((rect.bottom - screen.top) / scale),
-        room: Math.round(((bar?.top ?? screen.bottom) - screen.top) / scale),
-        barGap: Math.round((screen.bottom - (bar?.bottom ?? screen.bottom)) / scale),
+        top: pixelsOf(rect.top - screen.top),
+        bottom: pixelsOf(rect.bottom - screen.top),
+        room: pixelsOf((bar?.top ?? screen.bottom) - screen.top),
+        barGap: pixelsOf(screen.bottom - (bar?.bottom ?? screen.bottom)),
       };
     }, id);
 
