@@ -17,7 +17,7 @@ import { DateRangePickerInputDirective, DateRangeSide } from './date-range-picke
 /**
  * Shared text field for the range picker inputs' two sides (`input[etDateRangeInputField]`,
  * `input[etDateTimeRangeInputField]`): shows the committed side value in the display format, commits
- * typed text on blur/Enter, keeps unparseable text visible, and opens the picker on Alt+ArrowDown.
+ * typed text once it is complete or on blur/Enter, keeps unparseable text visible, and opens the picker on Alt+ArrowDown.
  *
  * Must be extended by an `@Directive` - subclasses inject their range directive into `rangeInput` and
  * provide `INPUT_MASK_HOST` via `useExisting`.
@@ -76,6 +76,8 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
   /** The native element an attached mask rewrites (`InputMaskHost.nativeControl`). */
   public nativeControl = signal<HTMLInputElement | null>(null);
 
+  private mirroredText: string | null = null;
+
   constructor() {
     this.nativeControl.set(this.elementRef.nativeElement);
 
@@ -96,7 +98,6 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
     // mid-typing rewrites would fight the caret, so a focused element only mirrors a change of the
     // side itself (a picker commit), never a keystroke; an attached mask owns the element text instead
     const mirror = computed(() => (this.rangeInput ? this.mirrorText(this.rangeInput) : ''));
-    let mirrored: string | null = null;
 
     effect(() => {
       const rangeInput = this.rangeInput;
@@ -106,9 +107,9 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
       }
 
       const text = mirror();
-      const changed = text !== mirrored;
+      const changed = text !== this.mirroredText;
 
-      mirrored = text;
+      this.mirroredText = text;
 
       if ((changed || rangeInput.focusedSide() !== this.side()) && this.elementRef.nativeElement.value !== text) {
         this.elementRef.nativeElement.value = text;
@@ -126,7 +127,10 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
       const side = this.side();
 
       if (rangeInput && untracked(() => rangeInput.focusedSide()) === side) {
-        untracked(() => rangeInput.setInputText(side, text));
+        untracked(() => {
+          rangeInput.setInputText(side, text);
+          rangeInput.commitTypedSide(side, text);
+        });
       }
     });
 
@@ -190,7 +194,18 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
       return;
     }
 
-    this.rangeInput?.setInputText(this.side(), this.elementRef.nativeElement.value);
+    const rangeInput = this.rangeInput;
+
+    if (!rangeInput) {
+      return;
+    }
+
+    const text = this.elementRef.nativeElement.value;
+
+    rangeInput.setInputText(this.side(), text);
+    rangeInput.commitTypedSide(this.side(), text);
+    // a typed commit is already on screen, so the mirror effect must not rewrite the element under the caret
+    this.mirroredText = this.mirrorText(rangeInput);
   }
 
   protected handleFocus() {

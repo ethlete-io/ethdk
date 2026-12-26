@@ -104,6 +104,18 @@ describe('DateRangeInputDirective', () => {
     await driver.close();
   });
 
+  it('commits a complete side while typing and leaves the typed text as it is until blur', () => {
+    driver.field('.start').dispatchEvent(new FocusEvent('focus'));
+    driver.type('7/8/2026', '.start');
+
+    expect(driver.host.value()).toEqual({ start: '2026-07-08', end: null });
+    expect(driver.field('.start').value).toBe('7/8/2026');
+
+    driver.typeAndBlur('7/8/2026', '.start');
+
+    expect(driver.field('.start').value).toBe('07/08/2026');
+  });
+
   it('commits each side independently on blur', () => {
     driver.typeAndBlur('07/08/2026', '.start');
 
@@ -599,11 +611,11 @@ describe('DateRangeInputDirective with the opt-in typing mask', () => {
 
   it('does not commit the Enter that ends an IME composition', async () => {
     await focus(startField);
-    await type(startField, '08072026');
+    await type(startField, '0807');
     startField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
     await fixture.whenStable();
 
-    expect(host.value().start).toBeNull();
+    expect(rangeInput.startParseError()).toBe(false);
   });
 
   it('falls back to native, unmasked typing while the pattern is refused', async () => {

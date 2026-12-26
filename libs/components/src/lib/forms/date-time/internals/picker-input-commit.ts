@@ -42,3 +42,31 @@ export const resolvePickerCommit = (raw: string, options: PickerCommitOptions): 
 
   return { parsed, text: parsed === null ? raw : '' };
 };
+
+export type TypedCommitOptions = Pick<PickerCommitOptions, 'displayValue' | 'interactive' | 'parse'> & {
+  /** Renders a parsed date the way the field shows it. */
+  format: (parsed: Date) => string | null;
+};
+
+const withoutZeroPadding = (text: string) => text.replace(/\b0(?=\d\D)/g, '');
+
+/**
+ * Decides what one keystroke commits: the parsed date once `raw` reads as the field renders it, else
+ * `null`. Only a number with text after it may drop its zero padding (`7/4/2026`): the last one can
+ * still grow, so `12:3` does not commit as `12:03`.
+ */
+export const resolveTypedCommit = (raw: string, options: TypedCommitOptions): Date | null => {
+  const text = raw.trim();
+
+  if (!options.interactive || !text || text === options.displayValue) {
+    return null;
+  }
+
+  const parsed = options.parse(text);
+
+  if (parsed === null) {
+    return null;
+  }
+
+  return withoutZeroPadding(options.format(parsed) ?? '') === withoutZeroPadding(text) ? parsed : null;
+};

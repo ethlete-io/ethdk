@@ -231,6 +231,15 @@ export class DateTimeInputDirective extends DatePickerInputDirective implements 
   }
 
   /** @internal */
+  public override formatCommitText(parsed: Date) {
+    return formatInZone(parsed, {
+      format: this.effectiveDisplayFormat(),
+      locale: this.effectiveLocale(),
+      timeZone: this.effectiveTimeZone(),
+    });
+  }
+
+  /** @internal */
   public writeCommitted(parsed: Date) {
     this.commitInstant(parsed);
   }

@@ -87,7 +87,10 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
       const input = this.pickerInput;
 
       if (input && untracked(input.focused)) {
-        untracked(() => input.inputText.set(text));
+        untracked(() => {
+          input.inputText.set(text);
+          input.commitTyped(text);
+        });
       }
     });
   }
@@ -122,7 +125,10 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
       return;
     }
 
-    this.pickerInput?.inputText.set(this.elementRef.nativeElement.value);
+    const text = this.elementRef.nativeElement.value;
+
+    this.pickerInput?.inputText.set(text);
+    this.pickerInput?.commitTyped(text);
   }
 
   protected handleFocus() {

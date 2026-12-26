@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
 import { FormFieldControl } from '../../form-field/headless';
-import { resolvePickerCommit } from './picker-input-commit';
+import { formatDateValue } from './date-value';
+import { resolvePickerCommit, resolveTypedCommit } from './picker-input-commit';
 import { DatePickerInputFieldBase, PickerInputBaseDirective } from './picker-input-base.directive';
 
 export type { DatePickerInputFieldBase } from './picker-input-base.directive';
@@ -107,6 +108,28 @@ export abstract class DatePickerInputDirective
     // a value change drops the pending text, so the text is written after it
     this.inputText.set(outcome.text);
     this.parseError.set(outcome.text.length > 0);
+  }
+
+  /** @internal Writes the value while typing once the text is complete. Incomplete text waits for the commit. */
+  public commitTyped(raw: string) {
+    const parsed = resolveTypedCommit(raw, {
+      displayValue: this.displayValue(),
+      interactive: this.interactive(),
+      parse: (text) => this.parseCommitText(text),
+      format: (date) => this.formatCommitText(date),
+    });
+
+    if (parsed === null) {
+      return;
+    }
+
+    this.beforeCommit();
+    this.writeCommitted(parsed);
+  }
+
+  /** @internal Renders a parsed commit the way the field shows it. */
+  public formatCommitText(parsed: Date) {
+    return formatDateValue(parsed, { format: this.effectiveDisplayFormat(), locale: this.effectiveLocale() });
   }
 
   /** @internal Runs once a commit is known to apply. */

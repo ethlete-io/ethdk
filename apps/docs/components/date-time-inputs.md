@@ -44,7 +44,8 @@ scalar - see below) shares one design:
   picker. <kbd>Escape</kbd> closes it and returns focus to the field; tabbing out of
   it closes it and leaves focus where it went, on single and range inputs alike.
 - **A commit is an edit, and only an edit.** Typed text commits on blur and on
-  <kbd>Enter</kbd>. Focusing a field and leaving it again without typing commits
+  <kbd>Enter</kbd>, and while typing as soon as it reads as the field would render it
+  (leading zeros are optional). The text itself is not rewritten before blur. Half-typed text never commits or shows an error before blur. Focusing a field and leaving it again without typing commits
   nothing, so a `displayFormat` that carries fewer units than `valueFormat` (the
   date input's date-only default against a time-bearing wire format, say) can
   never silently drop the rest of the value. Erasing text that didn't parse
@@ -207,7 +208,7 @@ The value is a `string | null`. On `et-date-input` (forwarded from the headless
 ⁴ `null` derives the format from `precision`: the locale's short date (`'P'`) at day precision, that same pattern without its day at month precision, `'yyyy'` at year precision.
 ⁵ `null` falls through to [`TIME_PICKER_LABELS`](/components/localization) (`'Start time'` / `'End time'`). These name the [time picker's two ring handles](/components/time-picker#range-picker), not the control's two fields - that is what `startAriaLabel`/`endAriaLabel` do.
 
-Typed text is parsed **strictly** against `displayFormat` on blur/Enter. Picking
+Typed text is parsed **strictly** against `displayFormat`, once the text is complete or on blur/Enter. Picking
 a day writes `format(date, valueFormat)` and closes the picker (a named
 `role="dialog"`). `startView` and `dateClass` reach the calendar inside it - see
 [view drilling](/components/calendar#view-drilling); a month or year picked while

@@ -1,4 +1,4 @@
-import { resolvePickerCommit } from './picker-input-commit';
+import { resolveTypedCommit, resolvePickerCommit } from './picker-input-commit';
 
 const INSTANT = new Date(2026, 7, 22, 14, 30);
 
@@ -44,5 +44,31 @@ describe('resolvePickerCommit', () => {
 
   it('drops the raw text when the parse succeeds', () => {
     expect(resolvePickerCommit('22.08.2026', options())).toEqual({ parsed: INSTANT, text: '' });
+  });
+});
+
+describe('resolveTypedCommit', () => {
+  const noon = new Date(2026, 6, 16, 12, 0);
+  const options = { displayValue: '', interactive: true, parse: () => noon, format: () => '12:00' };
+
+  it('commits text that reads as the field renders it', () => {
+    expect(resolveTypedCommit('12:00', options)).toBe(noon);
+  });
+
+  it('accepts a number without its zero padding once text follows it', () => {
+    const date = { ...options, format: () => '07/04/2026' };
+
+    expect(resolveTypedCommit('7/4/2026', date)).toBe(noon);
+    expect(resolveTypedCommit('12:3', { ...options, format: () => '12:03' })).toBeNull();
+  });
+
+  it('leaves text that only parses leniently to the blur', () => {
+    expect(resolveTypedCommit('12', options)).toBeNull();
+  });
+
+  it('commits nothing while the text is unchanged, unparseable or the control is not interactive', () => {
+    expect(resolveTypedCommit('12:00', { ...options, displayValue: '12:00' })).toBeNull();
+    expect(resolveTypedCommit('12:00', { ...options, parse: () => null })).toBeNull();
+    expect(resolveTypedCommit('12:00', { ...options, interactive: false })).toBeNull();
   });
 });

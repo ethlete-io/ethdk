@@ -17,7 +17,7 @@ import { FORM_FIELD, FormValueControl } from '@angular/forms/signals';
 import { FormFieldControl } from '../../form-field/headless';
 import { parseDateValue } from './date-value';
 import { DatePickerInputFieldBase, PickerInputBaseDirective } from './picker-input-base.directive';
-import { resolvePickerCommit } from './picker-input-commit';
+import { resolvePickerCommit, resolveTypedCommit } from './picker-input-commit';
 import { formatInZone, zonedProxy, zonedWallClock } from './time-zone';
 
 /** The two wire strings a range control holds; a side is `null` while empty/unparseable. */
@@ -194,13 +194,7 @@ export abstract class DateRangePickerInputDirective
       return '';
     }
 
-    return (
-      formatInZone(date, {
-        format: this.effectiveDisplayFormat(),
-        locale: this.effectiveLocale(),
-        timeZone: this.effectiveTimeZone(),
-      }) ?? ''
-    );
+    return this.formatSideText(date) ?? '';
   }
 
   /** The committed `Date` of one side, or `null` while that side is empty (or the value is masked). */
@@ -291,6 +285,23 @@ export abstract class DateRangePickerInputDirective
     // a value change drops the pending text, so the text is written after it
     state.inputText.set(outcome.text);
     state.parseError.set(outcome.text.length > 0);
+  }
+
+  /** @internal Writes one side while typing once its text is complete. Incomplete text waits for the commit. */
+  public commitTypedSide(side: DateRangeSide, raw: string) {
+    const parsed = resolveTypedCommit(raw, {
+      displayValue: this.displayValue(side),
+      interactive: this.interactive(),
+      parse: (text) => this.parseSideCommit(text),
+      format: (date) => this.formatSideText(date),
+    });
+
+    if (parsed === null) {
+      return;
+    }
+
+    this.beforeCommitSide(side);
+    this.commitSideValue(side, this.formatSide(parsed));
   }
 
   /** @internal Runs once a side's commit is known to apply. */
@@ -404,6 +415,14 @@ export abstract class DateRangePickerInputDirective
       parseError: linkedSignal({ source, computation: () => false }),
       field: signal(null),
     };
+  }
+
+  private formatSideText(instant: Date) {
+    return formatInZone(instant, {
+      format: this.effectiveDisplayFormat(),
+      locale: this.effectiveLocale(),
+      timeZone: this.effectiveTimeZone(),
+    });
   }
 
   private parseSide(value: string | null) {

@@ -670,3 +670,19 @@ test.describe('date-inputs / time zone', () => {
     await expect(dialog.getByRole('slider', { name: 'Time' })).toHaveAttribute('aria-valuenow', '840');
   });
 });
+
+test.describe('date-inputs / commit while typing', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: hardware keyboard');
+
+  test('half-typed text shows no error before blur', async ({ page }) => {
+    const root = await openStory(page, DATE_INPUT_ID);
+    const field = root.locator('et-form-field input').first();
+
+    await field.click();
+    await page.keyboard.type('7/4/20');
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+
+    await pressKey(page, 'Tab');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+  });
+});
