@@ -356,16 +356,32 @@ const processLines = (lines: string[]) =>
 
 const trimBreaks = (text: string) => text.replace(/^[\s\u{E004}]+|[\s\u{E004}]+$/gu, '');
 
-const INLINE_TAG_NAME_RE = /^(?:strong|b|em|i|del|s|strike|code|u|a|span)$/;
+const INLINE_TAG_FORMATS: Record<string, string> = {
+  strong: 'strong',
+  b: 'strong',
+  em: 'em',
+  i: 'em',
+  del: 'del',
+  s: 'del',
+  strike: 'del',
+  code: 'code',
+  u: 'u',
+  a: 'a',
+};
 const SINGLE_LINE_TAG_NAME_RE = /^(?:h[1-6]|li|t[hd])$/;
 const BLOCK_TAG_NAME_RE = /^(?:p|div|blockquote|pre|hr|ul|ol|li|h[1-6]|table|t(?:head|body|foot|r|h|d))$/;
-const EMPTY_INLINE_TAG_RE = /<(strong|b|em|i|del|s|strike|code|u|a|span)\b[^>]*><\/\1>/gi;
+const EMPTY_INLINE_TAG_RE = /<(strong|em|del|code|u|a)\b[^>]*><\/\1>/gi;
+const ADJACENT_EMPHASIS_RE = /<\/(strong|em|del)><\1>/g;
+const LEADING_EMPHASIS_SPACE_RE = /((?:<(?:strong|em|del)>)+)((?:\s|&nbsp;)+)/gi;
+const TRAILING_EMPHASIS_SPACE_RE = /(?<!\s)((?:\s|&nbsp;)+)((?:<\/(?:strong|em|del)>)+)/gi;
 
-/** Closes the inline tags around each `<br>` and opens them again after it, because Markdown emphasis,
+/** Reduces inline markup to what Markdown can hold: one tag name per format, no format inside itself or
+ *  directly next to itself, no spaces at the inner edge of emphasis, no tag without a Markdown form.
+ *  Closes the inline tags around each `<br>` and opens them again after it, because Markdown emphasis,
  *  code and links end with their line. In a heading, list item or table cell, which has one line in
  *  Markdown, the `<br>` becomes a space. */
-const splitInlineTagsAtBreaks = (html: string) => {
-  let open: { name: string; tag: string }[] = [];
+const normalizeInlineTags = (html: string) => {
+  let open: { name: string; tag: string; nested: boolean }[] = [];
   let singleLineDepth = 0;
 
   let split = html
@@ -375,27 +391,48 @@ const splitInlineTagsAtBreaks = (html: string) => {
       if (name === 'br') {
         if (singleLineDepth > 0) return HARD_BREAK;
 
-        const closeTags = open.map((element) => `</${element.name}>`).reverse();
+        const reopened = open.filter((element) => !element.nested);
+        const closeTags = reopened.map((element) => `</${element.name}>`).reverse();
 
-        return `${closeTags.join('')}<br>${open.map((element) => element.tag).join('')}`;
+        return `${closeTags.join('')}<br>${reopened.map((element) => element.tag).join('')}`;
       }
 
       if (SINGLE_LINE_TAG_NAME_RE.test(name)) singleLineDepth = Math.max(0, singleLineDepth + (closing ? -1 : 1));
 
-      if (BLOCK_TAG_NAME_RE.test(name)) open = [];
-      else if (INLINE_TAG_NAME_RE.test(name)) {
-        if (!closing) open.push({ name, tag });
-        else if (open.at(-1)?.name === name) open.pop();
-        else open = [];
+      if (BLOCK_TAG_NAME_RE.test(name)) {
+        open = [];
+
+        return tag;
       }
 
-      return tag;
+      const format = INLINE_TAG_FORMATS[name];
+
+      if (!format) return name === 'img' ? tag : '';
+
+      if (!closing) {
+        const nested = open.some((element) => element.name === format);
+        const openTag = format === 'a' ? tag : `<${format}>`;
+
+        open.push({ name: format, tag: openTag, nested });
+
+        return nested ? '' : openTag;
+      }
+
+      const closed = open.at(-1)?.name === format ? open.pop() : undefined;
+
+      if (!closed) open = [];
+
+      return closed?.nested ? '' : `</${format}>`;
     })
     .replace(/(?:[ \t\n]*\u{E004})+[ \t\n]*/gu, ' ');
 
   for (let previous = ''; previous !== split;) {
     previous = split;
-    split = split.replace(EMPTY_INLINE_TAG_RE, '');
+    split = split
+      .replace(LEADING_EMPHASIS_SPACE_RE, '$2$1')
+      .replace(TRAILING_EMPHASIS_SPACE_RE, '$2$1')
+      .replace(EMPTY_INLINE_TAG_RE, '')
+      .replace(ADJACENT_EMPHASIS_RE, '');
   }
 
   return split;
@@ -844,7 +881,7 @@ export const htmlToMarkdown = (html: string) => {
     (_, code: string) => `\n\`\`\`\n${maskedCodeBlock(code)}\n\`\`\`\n`,
   );
 
-  md = splitInlineTagsAtBreaks(md);
+  md = normalizeInlineTags(md);
 
   // Before the emphasis passes, or they would put `**` into the code
   md = md.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, html: string) => {

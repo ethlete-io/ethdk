@@ -553,6 +553,24 @@ describe('markdown scenarios', () => {
     expect(markdownToHtml('***2 * 3 *b* c***')).toBe('<p><strong><em>2 * 3 <em>b</em> c</em></strong></p>');
   });
 
+  it('writes only inline tags that Markdown can hold', () => {
+    scenario();
+
+    const link = '<a href="https://a.dev" target="_blank" rel="noopener noreferrer">';
+    const cases: [html: string, markdown: string][] = [
+      ['<u><span style="color: red">x</span> <font>y</font></u>', '<u>x y</u>'],
+      ['<a href="https://a.dev" target="_blank"><span>x</span></a>', `${link}x</a>`],
+      ['<strong>a <b>b</b> c</strong>', '**a b c**'],
+      ['<em>a</em><i>b</i>', '*ab*'],
+      ['<u>a <u>b</u> c</u>', '<u>a b c</u>'],
+      ['<em><del> x </del><br></em>y', '*~~x~~*  \ny'],
+      ['a<em><strong> x </strong></em>b', 'a ***x*** b'],
+      ['a<em> <del> </del></em>b', 'a  b'],
+    ];
+
+    for (const [html, markdown] of cases) expect(htmlToMarkdown(`<p>${html}</p>`)).toBe(markdown);
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 
