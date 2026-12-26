@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { pressVariant, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, CLUB, element, openProduct, SHOP } from './fixtures/split-canvas.mjs';
@@ -193,10 +193,8 @@ for (const [name, files] of Object.entries(PRODUCTS))
         });
         await pick('Los');
         const tested = { page, canvas: canvas() };
-        for (const device of BOTH) {
-          const alone = canvas().locator(`[data-frame-box="component-los:${device}"] .oeffner`);
-          await waitFor(() => alone.isVisible(), `the component alone on ${device}`, 60_000);
-        }
+        const alone = canvas().locator(`[data-frame-box="${drawingFrameOf('los')}"] .oeffner`);
+        await waitFor(() => alone.isVisible(), 'the component alone', 60_000);
         await page.waitForTimeout(1500);
         for (const device of BOTH) {
           const box = await openPrototype(tested, device);

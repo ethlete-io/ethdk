@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { namedSplitOf } from './fixtures/named-split.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { splitOf } from './split-start-page.mjs';
@@ -132,7 +132,9 @@ for (const { name, parts: called } of PRODUCTS) {
       .locator(`.et-tree-node-label [title="${componentOf(third)}"]`)
       .first()
       .click();
-    await canvas().locator(`[data-frame-id="component-${parts[third]}:phone"]`).waitFor({ timeout: 30_000 });
+    await canvas()
+      .locator(`[data-frame-id="${drawingFrameOf(parts[third])}"]`)
+      .waitFor({ timeout: 30_000 });
     await shot('alone');
     await page.keyboard.press('Escape');
     await opens([first], 'the page keeps the row a hand opened while a component stood alone');
