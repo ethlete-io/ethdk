@@ -156,6 +156,12 @@ export class NumberInputDirective extends TextFieldControlDirective implements F
 
     const nativeFormResets = signalNativeFormResets(this.nativeControl);
 
+    this.resetUnboundValue({
+      control: this.nativeControl,
+      nativeFormResets,
+      setValue: (text) => this.value.set(nullableNumberAttribute(text)),
+    });
+
     effect(() => {
       const element = this.nativeControl();
 

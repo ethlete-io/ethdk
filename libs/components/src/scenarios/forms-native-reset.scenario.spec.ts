@@ -12,6 +12,7 @@ import {
   DURATION_INPUT_IMPORTS,
   FORM_IMPORTS,
   INPUT_IMPORTS,
+  InputDirective,
   MASKED_INPUT_IMPORTS,
   NUMBER_INPUT_IMPORTS,
   NumberInputDirective,
@@ -20,6 +21,7 @@ import {
   PHONE_INPUT_IMPORTS,
   SELECT_IMPORTS,
   TEXTAREA_IMPORTS,
+  TextareaDirective,
   TIME_INPUT_IMPORTS,
   TIME_RANGE_INPUT_IMPORTS,
 } from '../index';
@@ -150,6 +152,41 @@ class FormattedResetComponent {
   match = form(this.model);
 }
 
+@Component({
+  selector: 'et-scenario-native-reset-unbound',
+  imports: [
+    INPUT_IMPORTS,
+    InputDirective,
+    MASKED_INPUT_IMPORTS,
+    NUMBER_INPUT_IMPORTS,
+    NumberInputDirective,
+    PASSWORD_INPUT_IMPORTS,
+    TEXTAREA_IMPORTS,
+    TextareaDirective,
+  ],
+  template: `
+    <form (submit)="$event.preventDefault()">
+      <input class="city" etInput name="city" />
+      <input class="country" etInput name="country" value="Berlin" />
+      <input class="birthday" etInput etInputMask="00.00.0000" name="birthday" />
+      <input class="goals" etNumberInput name="goals" type="number" />
+      <textarea class="bio" etTextarea name="bio"></textarea>
+      <et-input class="name" name="name" />
+      <et-input class="team" name="team" value="Ethlete" />
+      <et-password-input class="secret" name="secret" />
+      <et-number-input class="assists" name="assists" />
+      <et-textarea class="notes" autosize="false" name="notes" />
+      <et-input [(value)]="twoWay" class="twoWay" />
+      <et-input [value]="oneWay()" class="oneWay" />
+      <button type="reset">Reset</button>
+    </form>
+  `,
+})
+class UnboundResetComponent {
+  twoWay = signal('');
+  oneWay = signal('');
+}
+
 const nativeOf = (host: HTMLElement, name: string) => {
   const element = host.querySelector(`.${name}`)!;
 
@@ -218,6 +255,74 @@ describe('native form reset scenarios', () => {
 
     expect(fixture.componentInstance.player.getRawValue()).toEqual({ name: 'Kane', bio: 'Striker', goals: 12 });
     expect(textsOf(host, ['name', 'bio', 'goals'])).toEqual({ name: 'Kane', bio: 'Striker', goals: '12' });
+    s.flush();
+  });
+
+  it('resets fields nobody binds like native ones, and keeps the text of bound ones', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(UnboundResetComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    const typed = {
+      city: 'Paris',
+      country: 'Paris',
+      birthday: '01.02.2000',
+      goals: '4',
+      bio: 'Striker',
+      name: 'Kane',
+      team: 'Kane',
+      secret: 'hunter2',
+      assists: '5',
+      notes: 'Captain',
+      twoWay: 'cup',
+      oneWay: 'league',
+    };
+    const names = Object.keys(typed);
+
+    s.tick();
+
+    for (let round = 0; round < 2; round++) {
+      for (const [name, text] of Object.entries(typed)) typeInto(nativeOf(host, name), text);
+      s.tick();
+      expect(textsOf(host, names)).toEqual(typed);
+
+      host.querySelector<HTMLButtonElement>('button[type="reset"]')!.click();
+      s.tick();
+
+      const afterReset = {
+        city: '',
+        country: 'Berlin',
+        birthday: '',
+        goals: '',
+        bio: '',
+        name: '',
+        team: 'Ethlete',
+        secret: '',
+        assists: '',
+        notes: '',
+        twoWay: 'cup',
+        oneWay: 'league',
+      };
+
+      expect(textsOf(host, names)).toEqual(afterReset);
+
+      for (const name of names) {
+        nativeOf(host, name).dispatchEvent(new FocusEvent('focus'));
+        s.tick();
+        nativeOf(host, name).dispatchEvent(new FocusEvent('blur'));
+        s.tick();
+      }
+
+      expect(textsOf(host, names)).toEqual(afterReset);
+    }
+
+    expect(fixture.componentInstance.twoWay()).toBe('cup');
+
+    typeInto(nativeOf(host, 'city'), 'Rome');
+    s.tick();
+    host.querySelector('form')!.addEventListener('reset', (event) => event.preventDefault());
+    host.querySelector('form')!.reset();
+    s.tick();
+    expect(nativeOf(host, 'city').value).toBe('Rome');
     s.flush();
   });
 

@@ -2,4 +2,4 @@
 '@ethlete/components': patch
 ---
 
-Text, password, number, masked, phone, OTP, date, time and duration inputs, the range inputs, textarea and searchable select: a `<button type="reset">` no longer leaves the field looking empty while the form still holds its value.
+Form text fields: a `<button type="reset">` no longer empties a bound field while the form still holds its value; an unbound text, password, number, masked or textarea field resets like a native one.

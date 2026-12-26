@@ -1,4 +1,14 @@
-import { booleanAttribute, computed, Directive, effect, input, linkedSignal, signal } from '@angular/core';
+import {
+  booleanAttribute,
+  computed,
+  Directive,
+  effect,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+  WritableSignal,
+} from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
 import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { TextShellControlDirective } from './text-shell-control.directive';
@@ -83,9 +93,11 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
    */
   protected mirrorValueOntoNativeControl(
     control: () => HTMLInputElement | HTMLTextAreaElement | null,
-    state: { value: () => string; model: () => unknown; skip?: () => boolean },
+    state: { value: () => string; model: WritableSignal<string>; skip?: () => boolean },
   ) {
     const nativeFormResets = signalNativeFormResets(control);
+
+    this.resetUnboundValue({ control, nativeFormResets, setValue: (text) => state.model.set(text) });
 
     effect(() => {
       const element = control();
@@ -97,6 +109,28 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
       if (element && !state.skip?.() && element.value !== value) {
         this.nativeHostRenderer.setProperty(element, 'value', value);
       }
+    });
+  }
+
+  /** @internal Must run before the effect that writes the model back, which would restore the old text. */
+  protected resetUnboundValue(state: {
+    control: () => HTMLInputElement | HTMLTextAreaElement | null;
+    nativeFormResets: () => number;
+    setValue: (text: string) => void;
+  }) {
+    effect(() => {
+      if (state.nativeFormResets() === 0) return;
+
+      untracked(() => {
+        const element = state.control();
+
+        // A reset the application prevented leaves the typed text in the element.
+        if (!element || element.value !== element.defaultValue) return;
+
+        const text = this.unboundResetText(element);
+
+        if (text !== null) state.setValue(text);
+      });
     });
   }
 
