@@ -23,9 +23,11 @@ export const hasFreeSlot = (machine, prefix = process.env.HEAVY_LOCK_PREFIX ?? '
     (_, i) => slotFile(machine, i + 1, prefix),
   ).some((file) => spawnSync('flock', ['-n', '-E', '200', file, 'true'], { stdio: 'ignore' }).status !== 200);
 
+export const tankHasFreeSlot = (prefix) => hasFreeSlot('tank', prefix);
+
 /** Whether tank has no free slot or a one-minute load above HEAVY_MAX_LOAD (default: its core count). */
 export const tankIsLoaded = (env = process.env, prefix = env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy') =>
-  loadavg()[0] > Number(env.HEAVY_MAX_LOAD || cpus().length) || !hasFreeSlot('tank', prefix);
+  loadavg()[0] > Number(env.HEAVY_MAX_LOAD || cpus().length) || !tankHasFreeSlot(prefix);
 
 const WRITES_FILES = /^(--fix|--write|-u|--update|--update-snapshots)(=|$)/;
 const PICTURE = /visual|screenshot|golden|baseline/i;
