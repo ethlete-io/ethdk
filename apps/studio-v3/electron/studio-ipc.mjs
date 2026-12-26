@@ -42,6 +42,7 @@ import {
 } from './adopt.mjs';
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
+import { noteTurn, takeLeftTurn, turnEnded } from './left-turn.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
   aheadOfShown,
@@ -54,6 +55,7 @@ import {
   shownProjectOf,
   pathsAheadOf,
   takenOf,
+  takenOfProduct,
 } from './shown-copy.mjs';
 import { drawingStatesOf } from './drawing-states.mjs';
 import { turnAfterOf } from './turn-check.mjs';
@@ -62,7 +64,7 @@ import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { metPagesOf } from './met-pages.mjs';
 import { pageAfterStep } from './step-page.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { takenBackOf, writesSince } from './turn-writes.mjs';
+import { takenBackOf, turnWritesOf, writesSince } from './turn-writes.mjs';
 import {
   historyOf,
   isKept,
@@ -160,6 +162,7 @@ export function registerStudioIpc({
     return { path: current, name: basename(current), products, view };
   };
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
+  const turnPathOf = (productId) => `${statesDirOf(app.getPath('userData'), run.project, productId)}.turn.json`;
   const shownProject = () => shownProjectOf(app.getPath('userData'), run.project);
   const shownPaths = () => shownPathsOf(run.project, shownProject());
   setShownCopyOf((folder) =>
@@ -242,11 +245,15 @@ export function registerStudioIpc({
       if (!isRepair) session.findingsBack = session.productId ? watch.notedFindings(session.productId) : null;
       looks.turnStarted(session);
       starts.turnStarted(session);
+      if (!isRepair) session.turnBegan = Date.now();
+      if (session.productId)
+        noteTurn(turnPathOf(session.productId), { began: session.turnBegan, resumeKey: session.resumeKey });
     },
     onPersonWrote: (session) => looks.personWrote(session),
     onTakenOver: (stopped, session) => looks.takenOver(stopped, session),
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
+      if (session.productId) turnEnded(turnPathOf(session.productId));
       picksInTurn.turnEnded(session.key);
       looks.turnEnded(session);
       const drawn = starts.drawnIn(session, ended);
@@ -273,6 +280,7 @@ export function registerStudioIpc({
     },
     onBrokenOff: (session, options) => dropHalf(session, options),
     onTurnDropped: (session, ended) => {
+      if (session.productId) turnEnded(turnPathOf(session.productId));
       picksInTurn.turnEnded(session.key);
       looks.turnEnded(session);
 
@@ -763,6 +771,27 @@ export function registerStudioIpc({
       isCurrent(at) && !isWorkedOn(productId) ? finishStep(dir, folder) : undefined,
     ).catch((error) => console.error(`Studio v3: a step of ${productId} is not finished: ${error.message}`));
   };
+  /** Clears what a turn left half done when its Studio ended in it. Resolves with what the chat says of it, or null without such a turn. */
+  const clearLeftTurn = (key, productId, { isOpening }) => {
+    if (isWorkedOn(productId)) return null;
+    const left = takeLeftTurn(turnPathOf(productId), { isOpening });
+    if (!left) return null;
+    const { began, resumeKey } = left;
+    const root = designRootOf(run.project);
+    // The events of that turn are gone: like a command without a result, it may have written all that changed since.
+    const writesOfTurn = turnWritesOf({ cwd: join(root, productId), now: () => began });
+    writesOfTurn.event({ type: 'tool', id: 'left', name: 'Bash' });
+
+    return chat.brokenOff({
+      key,
+      productId,
+      root,
+      resumeKey,
+      writesOfTurn,
+      generation: run.generation,
+      isLeft: true,
+    });
+  };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
   const takeLeft = async (session, productId, turnEnd, check) => {
     const folder = productFolderOf(productId);
@@ -933,22 +962,30 @@ export function registerStudioIpc({
     if (!writes) return Promise.resolve(false);
     const folder = productFolderOf(productId);
     // A file that only changed during a command may be of a drawer or another chat that works beside it.
-    const isAlone = !session.busyHeld && sessionsOn(productId).every((one) => one === session);
+    const isAlone = session.isLeft || (!session.busyHeld && sessionsOn(productId).every((one) => one === session));
     const isOwn = (path) =>
       isWork(path) && (isAlone ? isWrittenBy(writes, folder, path) : writes.names(join(folder, path)));
 
     return watch.tracked(() =>
       serialized(folder, async () => {
         if (!isCurrent(session.generation)) return false;
-        const isHalf = (path) => {
+        const isHalfIn = (root, path) => {
           const variant = variantOfPath(path);
 
-          return !!variant && !isWholeVariant(folder, variant);
+          return !!variant && !isWholeVariant(root, variant);
         };
-        const { known } = await takeBack(folder, productId, { writes, isOwn: (path) => isOwn(path) && isHalf(path) });
+        // A second window on the project may have brought the files of a left turn into the shown copy meanwhile.
+        const shown = join(designRootOf(shownProject()), productId);
+        const drawn = session.isLeft ? { isNew: (path) => isHalfIn(shown, path), holds: () => false } : null;
+        const { known } = await takeBack(folder, productId, {
+          writes,
+          drawn,
+          isOwn: (path) => isOwn(path) && isHalfIn(folder, path),
+        });
         await forget(known);
+        const brought = drawn ? Object.keys(await takenOfProduct(folder)).filter(variantOfPath) : [];
 
-        return [...(await aheadOfShown(folder)).keys()].some(isOwn);
+        return [...(await aheadOfShown(folder)).keys(), ...brought].some(isOwn);
       }),
     );
   };
@@ -1104,10 +1141,13 @@ export function registerStudioIpc({
     },
     'product:watch': async (_event, { key, productId }) => {
       const at = run.generation;
-      if (watchedRuns.get(productFolderOf(productId)) !== at) await finishLeftStep(productId);
+      const isUnseen = watchedRuns.get(productFolderOf(productId)) !== at;
+      if (isUnseen) await finishLeftStep(productId);
+      const brokenOff = isUnseen && isCurrent(at) ? await clearLeftTurn(key, productId, { isOpening: true }) : null;
       const isFirst = await offerLeftDirect(productId);
       await watchProduct(key, productId);
       if (!isCurrent(at)) return;
+      if (brokenOff) emit({ key, type: 'error', text: brokenOff });
       void tellStands(productId);
       if (isFirst)
         void watch.tracked(() =>
@@ -1493,7 +1533,14 @@ export function registerStudioIpc({
   /** Gives the message of a handler its place in the chat and its project as it comes in, or those held for it, so a later message never overtakes it. */
   const inOrder = (handler) => async (event, request) => {
     const place = takeHeldPlace(request.key, request.messageId) ?? chat.placeOf(request.key);
+    const { key, productId } = request;
     try {
+      // Another window on the project may have ended since this one opened. Outside of the product queue: the clearing takes it.
+      const clearing = productId ? clearLeftTurn(key, productId, { isOpening: false }) : null;
+      // Without an `await` when nothing is left: a call right after this one would overtake it.
+      const brokenOff = clearing && (await clearing);
+      if (brokenOff && isCurrent(place.at)) emit({ key, type: 'error', text: brokenOff });
+
       return await handler(event, request, place);
     } finally {
       place.leave();

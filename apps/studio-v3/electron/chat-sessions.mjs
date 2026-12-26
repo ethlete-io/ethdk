@@ -1352,6 +1352,7 @@ export const chatSessionsOf = ({
   return {
     send,
     stopMessage,
+    brokenOff,
     takeWaiting,
     forgetMessage,
     placeOf,

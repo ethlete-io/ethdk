@@ -40,6 +40,7 @@ const OWN_WRITES = {
   'electron/chat-sessions.mjs': 'mkdir 1',
   'electron/codex-json.mjs': 'appendFile 1',
   'electron/images.mjs': 'rm 1, writeFile 1',
+  'electron/left-turn.mjs': 'mkdirSync 1, rmSync 1, writeFileSync 1',
   'electron/product-watch.mjs': 'mkdir 1',
   'electron/round-render.mjs': 'mkdir 1, writeFile 1',
   'electron/run-recorder.mjs': 'appendFileSync 1, cpSync 0, mkdirSync 3, renameSync 1, writeFileSync 2',

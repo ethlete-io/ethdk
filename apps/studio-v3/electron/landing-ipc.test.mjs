@@ -231,6 +231,7 @@ test('a turn cut off by a change of project lands once the project is open again
   const studio = await studioWith(t, PRODUCTS[0]);
   await studio.begin();
   await studio.write(studio.page, WHOLE);
+  await studio.write(studio.page.replace('.html', '.json'), JSON.stringify({ name: 'Landet' }));
   assert.equal(await studio.shown(), null);
   await studio.restart();
   await until(async () => (await studio.shown()) === WHOLE, 'the work of the cut-off turn');
