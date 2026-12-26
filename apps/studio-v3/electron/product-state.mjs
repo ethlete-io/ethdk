@@ -306,16 +306,6 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
   };
 };
 
-const pressOf = (text) => {
-  try {
-    const press = JSON.parse(text)?.press;
-
-    return Array.isArray(press) ? press.filter((id) => typeof id === 'string' && id.trim()) : [];
-  } catch {
-    return [];
-  }
-};
-
 const labelIn = (text) => {
   try {
     const name = JSON.parse(text)?.name;
@@ -439,11 +429,6 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     Object.keys(sets).length
       ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
       : component;
-  const withPress = async (component, roundDir, id) => {
-    const press = pressOf(await readText(join(folder, roundDir, `${id}.json`)));
-
-    return press.length ? { ...component, press } : component;
-  };
   const clashLinesOf = (clashing, roundDir, id) =>
     clashing.map(
       (set) =>
@@ -455,6 +440,19 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
     return { ...component, error: component.error ?? refusals.join('\n'), refusals };
   };
+  /** The frame of a variant or alternative shows it in the first of the drawings it brings along. */
+  const withDrawing = async (component, { roundDir, id, parts }) => {
+    const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
+    const file = roundDrawingsFileOf(roundDir, id);
+    const { drawings, errors: unread } = pageDrawingsIn(folder, file, { parts });
+    const refusals = [...unread, ...drawings.flatMap(({ error }) => error ?? [])];
+    const drawn = drawings.length ? { ...component, condition: drawings[0].condition } : component;
+
+    return withClashes(
+      drawn,
+      refusals.map((reason) => `${file} ist ungültig: ${reason}`),
+    );
+  };
   const withAlternativeSetsOf = async (round, roundDir) => {
     const alternatives = await Promise.all(
       round.alternatives.map(async (alternative) => {
@@ -463,10 +461,9 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
         return {
           ...alternative,
-          component: await withPress(
+          component: await withDrawing(
             withOwnSets(Object.keys(sets).length ? { ...component, setsReader: className } : component, sets),
-            roundDir,
-            alternative.id,
+            { roundDir, id: alternative.id, parts: [round.section, alternative.section?.id] },
           ),
         };
       }),
@@ -495,11 +492,10 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         content,
         html: page.html,
         css: page.css,
-        component: await withPress(
-          withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
+        component: await withDrawing(withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets), {
           roundDir,
           id,
-        ),
+        }),
       };
     } catch (error) {
       return { content, error: error.message };
@@ -580,7 +576,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         text,
         html,
         css,
-        component: await withPress(withOwnSets(component, await ownSetsOf(roundDir, id)), roundDir, id),
+        component: await withDrawing(withOwnSets(component, await ownSetsOf(roundDir, id)), { roundDir, id }),
       });
     }
 

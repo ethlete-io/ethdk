@@ -539,7 +539,17 @@ const pressMissingOf = (box: HTMLElement, device: FrameDevice): RenderedFinding[
   const missing = box.querySelector<HTMLElement>('[data-press-missing]')?.dataset['pressMissing'];
 
   return missing
-    ? [{ device, kind: 'press-missing', sectionId: null, element: '"press"', selector: '', text: missing, numbers: {} }]
+    ? [
+        {
+          device,
+          kind: 'press-missing',
+          sectionId: null,
+          element: 'data-press',
+          selector: '',
+          text: missing,
+          numbers: {},
+        },
+      ]
     : [];
 };
 

@@ -31,7 +31,7 @@ const PRODUCTS = {
           parts: [{ attribute: 'studio-element-anfrage', members: { zeilen: [{ holz: 'Eiche', dm: -4 }] } }],
         },
       },
-      { id: 'masse-offen', name: 'Maße offen', condition: { members: {}, parts: [] }, press: ['masse', 'tiefe'] },
+      { id: 'masse-offen', name: 'Maße offen', condition: { members: {}, parts: [], press: ['masse', 'tiefe'] } },
     ],
   },
   lagerleitstand: {

@@ -236,7 +236,12 @@ export type PartChain = PartRef[];
 type FrameMembers = Readonly<Record<string, unknown>>;
 
 /** The values a frame gives the members of its page, and those of each part by the attribute that places it. */
-export type FrameCondition = { members: FrameMembers; parts: readonly { attribute: string; members: FrameMembers }[] };
+export type FrameCondition = {
+  members: FrameMembers;
+  parts: readonly { attribute: string; members: FrameMembers }[];
+  /** The ids of the elements the frame presses in this order once the page is drawn. */
+  press?: string[];
+};
 
 export type StartPage = {
   name?: string;
@@ -254,13 +259,11 @@ export type StartPage = {
     dataSets?: Omit<ProductDataSet, 'uses'>[];
     /** The class that reads `dataSets`; without it the page itself. */
     setsReader?: string;
-    /** The ids of the elements the frame presses in this order once the page is drawn, to show what is closed at first. */
-    press?: string[];
     /** The members the frame gives the page and its parts before it shows. */
     condition?: FrameCondition;
   };
   /** The page drawn in further conditions, in the order of its drawings file. */
-  drawings?: { id: string; name: string; condition: FrameCondition; press?: string[]; error?: string }[];
+  drawings?: { id: string; name: string; condition: FrameCondition; error?: string }[];
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
   /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */

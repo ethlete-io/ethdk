@@ -39,7 +39,7 @@ const KIND_TEXT = {
   'end-covered': ({ numbers }) =>
     `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,
   'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
-  'press-missing': () => 'in der `.json` nennt eine `id`, die beim Drücken nicht zu sehen war',
+  'press-missing': () => 'in der `.drawings.html` nennt `data-press` eine `id`, die beim Drücken nicht zu sehen war',
   'section-error': () => 'die gerenderten Abschnitte sind ungültig',
   'only-mismatch': ({ device, numbers }) =>
     numbers.shown

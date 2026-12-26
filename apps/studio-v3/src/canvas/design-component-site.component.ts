@@ -360,7 +360,7 @@ export class DesignComponentSiteComponent {
     return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
   });
   private frameCss = computed(() => frameCssOf(this.frameKey(), this.themes()));
-  private press = computed(() => this.page()?.component?.press ?? [], {
+  private press = computed(() => this.page()?.component?.condition?.press ?? [], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   private condition = computed(() => this.page()?.component?.condition ?? null, {

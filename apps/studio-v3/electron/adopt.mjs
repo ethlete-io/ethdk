@@ -84,7 +84,7 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
-const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts)$/u;
+const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts|drawings\.html)$/u;
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 
@@ -101,7 +101,9 @@ const adoptedJsonOf = async (folder, state, step) => {
 
 /** Writes the files of the change the person made; its line in the chat stands with them or not at all. */
 const writeChange = async (folder, change, { into, next, remove, draws = true }) => {
-  await replaceFiles(folder, { into, next, remove, line: lineOf(change), draws });
+  const { withoutLostDrawingsOf } = await import('./page-drawings.mjs');
+  const left = draws ? withoutLostDrawingsOf(folder, { next, remove }) : { next, remove };
+  await replaceFiles(folder, { into, ...left, line: lineOf(change), draws });
 };
 
 const lineOf = (change) => (change ? { id: change.id, text: change.text, forAgent: change.forAgent } : null);
@@ -245,7 +247,8 @@ async function adoptSectionAlternative(
     }),
   });
   const { pickedSectionOf } = await import('./split-edit.mjs');
-  const { entries, settled } = await pickedSectionOf(folder, {
+  const { pickedDrawingsOf } = await import('./page-drawings.mjs');
+  const { entries: drawnEntries, settled } = await pickedSectionOf(folder, {
     pageId: ownerId,
     section,
     roundDir,
@@ -254,6 +257,7 @@ async function adoptSectionAlternative(
     component,
     unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
   });
+  const entries = [...drawnEntries, ...pickedDrawingsOf(folder, { pageId, roundDir, id })];
   const recordPath = join(folder, files.dir, `${section}.split.json`);
   const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
   const changed = entries.filter((_, index) => !isWritten[index]);
@@ -420,6 +424,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
     furtherSplitOf(folder, pageId, { html, css, source }, { removed, newSets }),
   );
   if (dry) return { refused };
+  const { pickedDrawingsOf } = await import('./page-drawings.mjs');
   const page = {
     free: true,
     split: true,
@@ -433,6 +438,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
       join(folder, path),
       text,
     ]),
+    ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split }),
     ...copies,
   ];
   await (stands
@@ -524,6 +530,7 @@ async function adoptLayoutVariant(
     return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
   });
   if (dry) return { refused: split.plain.refused };
+  const { pickedDrawingsOf } = await import('./page-drawings.mjs');
   const look = variant.look ? await lookFilesOf(folder, state, variant.look) : { next: {}, remove: [] };
   const gone = stands ? [...removed, ...Object.values(ownFilesOf(pageId))] : [];
   const isGone = (path) => gone.some((own) => path === own || path.startsWith(`${own}/`));
@@ -535,6 +542,7 @@ async function adoptLayoutVariant(
     ...Object.entries(split.files)
       .map(([path, text]) => [join(folder, path), text])
       .reverse(),
+    ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split.files }),
     ...copies,
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];

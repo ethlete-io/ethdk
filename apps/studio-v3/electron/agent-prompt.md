@@ -431,7 +431,8 @@ the files of each of them too, so a pick loses nothing. Reply only when
 the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`.
-When what a variant or alternative changes is closed at first, its `.json` also holds `"press": ["<id>", …]`: the `id`s of the elements that open it, in the order to press them.
+When what a variant or alternative changes does not show at first, `<id>.drawings.html` beside its files holds the
+drawings of the page that show it, written as below: Studio draws it in the first one and adds all to the page after the pick.
 
 Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
 when the person asks to see one, and keep them in step with what you change.

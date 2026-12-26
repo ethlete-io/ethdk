@@ -60,9 +60,9 @@ const blankIcons = () =>
   Object.fromEntries(ICON_NAMES.map((name) => [name, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>']));
 
 const LAYOUT_FILE =
-  /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/(?:data\/)?([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
+  /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/(?:data\/)?([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts|drawings\.html)$/u;
 const SECTION_FILE =
-  /^(pages|components)\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
+  /^(pages|components)\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts|drawings\.html)$/u;
 
 /** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */
 export const placeholderOf = ({ id, name, why = '', drawing }) => ({

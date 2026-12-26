@@ -116,16 +116,15 @@ for (const { name, files, element, component } of CASES)
 
     await mkdir(join(product, ROUND), { recursive: true });
     for (const ending of ENDINGS) await write(`${ROUND}/seite.${ending}`, start[`pages/start/page.${ending}`]);
-    const jsonOf = (press) => JSON.stringify({ name: 'Variante', why: 'Weil.', press });
-    await write(`${ROUND}/seite.json`, jsonOf([]));
+    await write(`${ROUND}/seite.json`, JSON.stringify({ name: 'Variante', why: 'Weil.' }));
     const variantId = 'r1:seite:phone';
     await scrollDown(variantId);
     await edit(variantId, ROUND, 'seite');
     for (const isOpen of [true, false])
       await redraw(isOpen ? 'opened' : 'closed', {
         id: variantId,
-        path: `${ROUND}/seite.json`,
-        text: jsonOf(isOpen ? ['oeffner'] : []),
+        path: `${ROUND}/seite.drawings.html`,
+        text: isOpen ? '<page data-drawing="Offen" data-press="oeffner"></page>' : '',
         drawn: (node, wanted) => node.innerText.includes('Wirklich senden?') === wanted,
         arg: isOpen,
       });

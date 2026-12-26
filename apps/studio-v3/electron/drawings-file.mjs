@@ -3,9 +3,8 @@ import { basename } from 'node:path';
 import { parseTemplate } from '@angular/compiler';
 import { pageIdOf } from './page.mjs';
 
-/** The drawings a `.drawings.html` holds as `drawn`, in their order: each top tag with a `data-drawing` as its `node`, with its `name` and `html`. `errors` are those of the file; one that Angular cannot parse holds none. */
-export const drawingsIn = (path) => {
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+/** The drawings the `text` of a `.drawings.html` at `path` holds as `drawn`, in their order: each top tag with a `data-drawing` as its `node`, with its `name` and `html`. `errors` are those of the file; one that Angular cannot parse holds none. */
+export const drawingsOfText = (text, path) => {
   const { nodes, errors } = parseTemplate(text, basename(path));
   const drawn = nodes.flatMap((node) => {
     const name = node.attributes?.find((attribute) => attribute.name === 'data-drawing')?.value.trim();
@@ -15,6 +14,9 @@ export const drawingsIn = (path) => {
 
   return { drawn, errors: errors ?? [] };
 };
+
+/** `drawingsOfText` of the file `path`; one that is not there holds none. */
+export const drawingsIn = (path) => drawingsOfText(existsSync(path) ? readFileSync(path, 'utf8') : '', path);
 
 /** An id for each drawing by its name, so one that comes or goes leaves those of the others as they are. */
 export const drawingIdsOf = (names) => {

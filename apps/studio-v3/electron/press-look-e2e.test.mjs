@@ -71,8 +71,10 @@ for (const { one, section, opener, over = false } of PRODUCTS)
           when: WISH,
           say: 'Drei Wege gezeichnet.',
           files: {
-            ...alternativeOf(round, 'a', { html: `${html}${opener}`, css, source, more: { press: ['oeffner'] } }),
-            ...alternativeOf(round, 'b', { html, css, source, more: { press: ['fort'] } }),
+            ...alternativeOf(round, 'a', { html: `${html}${opener}`, css, source }),
+            [`${round}/a.drawings.html`]: '<page data-drawing="Offen" data-press="oeffner"></page>',
+            ...alternativeOf(round, 'b', { html, css, source }),
+            [`${round}/b.drawings.html`]: '<page data-drawing="Offen" data-press="fort"></page>',
             ...alternativeOf(round, 'c', { html, css, source }),
           },
         },
@@ -101,12 +103,11 @@ for (const { one, section, opener, over = false } of PRODUCTS)
         assert.ok(seen[0].count > 3000, `${device} shows the opened content: ${seen[0].count}`);
         assert.equal(seen[0].height, SCREEN[device], `${device} is one screen high`);
       }
-      assert.doesNotMatch(partOf('a'), /"press"/u);
-      assert.match(partOf('b'), /Desktop, .*"press".*nicht zu sehen.*„fort“/u);
-      assert.match(partOf('b'), /Mobil, .*"press".*nicht zu sehen.*„fort“/u);
-      assert.match(partOf('b'), /b\.json/u);
-      assert.match(partOf('c'), /sieht damit aus wie vorher.*`"press"`/u);
-      assert.match(partOf('c'), /c\.json/u);
+      assert.doesNotMatch(partOf('a'), /data-press/u);
+      assert.match(partOf('b'), /Desktop, .*data-press.*nicht zu sehen.*„fort“/u);
+      assert.match(partOf('b'), /Mobil, .*data-press.*nicht zu sehen.*„fort“/u);
+      assert.match(partOf('b'), /b\.drawings\.html/u);
+      assert.match(partOf('c'), /sieht damit aus wie vorher.*`c\.drawings\.html`/u);
       assert.equal((await looks()).length, 1);
     },
   );

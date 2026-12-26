@@ -10,8 +10,12 @@ import { BOTH, CLUB, openProduct, roundIds, roundShown, SHOP, writeRound } from 
 const css =
   ':host { display: block; padding: 24px; min-height: 300px; } .inhalt { background: rgb(255, 230, 120); color: rgb(20, 20, 20); animation: auf 900ms linear; } @keyframes auf { from { opacity: 0; } }';
 const alternative = (html, source) => ({
-  press: ['oeffner'],
-  files: { html, css, ...(source ? { 'component.ts': source } : {}) },
+  files: {
+    'drawings.html': '<page data-drawing="Offen" data-press="oeffner"></page>',
+    html,
+    css,
+    ...(source ? { 'component.ts': source } : {}),
+  },
 });
 const roundOf = (word, sourceOf) => ({
   dialog: alternative(
@@ -121,8 +125,10 @@ for (const { name, files, id, row, round } of PRODUCTS)
     assert.deepEqual(await canvas().evaluate(() => globalThis.faint), [], 'nothing opens a second time after an edit');
     await chatKeepsFocus('the chat keeps the focus after the edits');
 
-    const json = join(folder, 'eigen.json');
-    await writeFile(json, JSON.stringify({ ...JSON.parse(await readFile(json, 'utf8')), press: ['fort', 'oeffner'] }));
+    await writeFile(
+      join(folder, 'eigen.drawings.html'),
+      '<page data-drawing="Offen" data-press="fort oeffner"></page>',
+    );
     const missing = () =>
       canvas()
         .locator('[data-press-missing]')

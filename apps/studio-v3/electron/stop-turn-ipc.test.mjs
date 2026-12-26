@@ -9,6 +9,8 @@ import { productWritesSettled } from './queue.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
 
 const OLD = 'assets/images/alt.svg';
+const DRAWINGS = 'pages/start/page.drawings.html';
+const DRAWN = '<page data-drawing="Offen"></page>\n';
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
 const FAKE = (cli, dir, folder) => `#!${process.execPath}
 const fs = require('node:fs');
@@ -43,9 +45,11 @@ const act = (text) => {
     if (cli === 'claude') {
       claudeWrites('w1', 'assets/images/alt.svg', 'half');
       claudeWrites('w2', 'elements/neues/element.html', 'half');
+      claudeWrites('w3', 'pages/start/page.drawings.html', 'half');
     } else {
       codexItem({ id: 'c1', type: 'command_execution', command: 'x' }, () => write('elements/neues/element.html', 'half'));
       codexItem({ id: 'c2', type: 'file_change', changes: [{ path: existing, kind: 'update' }] }, () => write('assets/images/alt.svg', 'half'));
+      codexItem({ id: 'c3', type: 'command_execution', command: 'y' }, () => write('pages/start/page.drawings.html', 'half'));
     }
     setTimeout(() => fs.writeFileSync(path.join(dir, 'built'), ''), 400);
     return;
@@ -73,6 +77,7 @@ const begun = async (t, one, cli) => {
     prepare: async (folder) => {
       await mkdir(join(folder, 'assets/images'), { recursive: true });
       await writeFile(join(folder, OLD), PICTURE);
+      await writeFile(join(folder, DRAWINGS), DRAWN);
     },
   });
   await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, studio.userData, studio.folder), { mode: 0o755 });
@@ -127,6 +132,7 @@ for (const one of CASES)
       assert.deepEqual(result.commentIds, [sent.id]);
       assert.equal(await read(OLD), PICTURE, 'no work and no late write of the agent');
       assert.ok(!existsSync(join(studio.folder, 'elements/neues')));
+      assert.equal(await read(DRAWINGS), DRAWN);
       assert.equal(await read('start/adopted.json').catch(() => null), picked);
       assert.ok(existsSync(join(studio.folder, 'assets/images/fremd.svg')), 'the edit from outside');
       for (const { id } of [sent, own]) assert.equal(JSON.parse(await read(`comments/${id}.json`)).sentAt, null);

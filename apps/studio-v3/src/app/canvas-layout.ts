@@ -646,13 +646,13 @@ export const pageLayoutOf = ({
       component,
     }),
   );
-  for (const { id, name, condition, press, error } of drawings) {
+  for (const { id, name, condition, error } of drawings) {
     const { component: own } = option.page;
     if (!own) continue;
     y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit) + CHIP_H * unit;
     const drawn: StartPage = {
       ...option.page,
-      component: { ...own, condition, ...(press && { press }), ...(error && !own.error && { error }) },
+      component: { ...own, condition, ...(error && !own.error && { error }) },
     };
     const drawingBase = drawingFrameOf(id, idBase);
     const expected = Object.fromEntries(

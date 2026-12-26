@@ -39,8 +39,8 @@ const PLACE_JUDGEMENT =
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
-const LOOKS_LIKE_THE_PAGE =
-  'Die Seite sieht damit aus wie vorher: ist die Änderung zuerst geschlossen, nenne in der `.json` unter `"press"` die `id`s, die sie öffnen';
+const looksLikeThePageOf = (id) =>
+  `Die Seite sieht damit aus wie vorher: ist die Änderung zuerst nicht zu sehen, zeichne die Seite in \`${id}.drawings.html\` so, dass man sie sieht`;
 
 const onlyLineOf = (only) =>
   only
@@ -68,11 +68,11 @@ export const mayRefuse = (variant) => {
   return true;
 };
 
-const contentKeyOf = ({ files, sets, look = null, press = null }, state) => {
+const contentKeyOf = ({ files, sets, look = null, condition = null }, state) => {
   const icons = look ? look.foundations.icons : state.icons;
   const svgs = Object.entries(state.iconSvgs?.[icons?.svgKey] ?? {});
 
-  return JSON.stringify([files, sets, look, press, svgs.filter(([name]) => files.html.includes(name))]);
+  return JSON.stringify([files, sets, look, condition, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
 export const nextLookOf = async (variant, { content, state, open = [], render, onFailed }) => {
@@ -207,8 +207,7 @@ const drawnIn = (dir) => {
   const add = (id, name, content) => drawn.set(id, `${drawn.get(id) ?? ''}${JSON.stringify([name, content])}`);
   for (const name of [...files, ...sets].sort()) add(basename(name).split('.')[0], name, textIn(join(dir, name)));
   for (const id of [...drawn.keys()]) {
-    const { foundations, press } = variantIn(join(dir, `${id}.json`));
-    if (press) add(id, 'press', press);
+    const { foundations } = variantIn(join(dir, `${id}.json`));
     if (!foundations) continue;
     add(id, 'foundations', foundations);
     for (const name of namesIn(join(dir, 'icons', id)).sort()) add(id, name, textIn(join(dir, 'icons', id, name)));
@@ -437,7 +436,7 @@ export function chatLooksOf({
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
       look: ownLook,
-      press: page.component?.press ?? null,
+      condition: page.component?.condition ?? null,
     };
   };
 
@@ -553,15 +552,10 @@ export function chatLooksOf({
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
       const lines = renderedFindingLinesOf(findings);
-      if (!shots.length && unchanged.length && !component.press) lines.push(LOOKS_LIKE_THE_PAGE);
+      if (!shots.length && unchanged.length && !component.condition) lines.push(looksLikeThePageOf(id));
       if (!shots.length && !lines.length) continue;
-      const namesPress = !shots.length || findings.some(({ kind }) => kind === 'press-missing');
       const files = namesIn(look.dir)
-        .filter(
-          (file) =>
-            file.startsWith(`${id}.`) &&
-            (namesPress ? /\.(?:html|css|component\.ts|json)$/u : /\.(?:html|css|component\.ts)$/u).test(file),
-        )
+        .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
         .map((file) => `\`${relative(look.folder, join(look.dir, file))}\``)
         .join(', ');
       steps.push({

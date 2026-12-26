@@ -181,7 +181,7 @@ export const drawingsLayoutOf = ({
 }): CanvasLayout | null => {
   const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }, index) => {
     const idBase = `drawing-${component.id}-${id}`;
-    const { error: _pageError, press: _press, ...own } = page.component;
+    const { error: _pageError, condition: _condition, ...own } = page.component;
     const { trial: _trial, ...from } = page;
     const drawn: StartPage = {
       ...from,

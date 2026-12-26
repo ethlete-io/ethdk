@@ -433,12 +433,12 @@ for (const one of CASES) {
 }
 
 for (const [what, change] of [
-  ['look', { foundations: OWN_LOOK }],
-  ['press', { press: ['mehr'] }],
+  ['look', { json: { foundations: OWN_LOOK } }],
+  ['drawing', { drawings: '<page data-drawing="Offen" data-press="mehr"></page>' }],
 ]) {
   test(`${tischlerei.id}: a changed ${what} of one variant of the open round is looked at again`, async (t) => {
     const gate = await gateFileOf(t);
-    const meta = 'pages/start/layouts-round-1/zweite.json';
+    const base = 'pages/start/layouts-round-1/zweite';
     const studio = await studioWith(t, tischlerei, {
       number: 1,
       prepare: withThird,
@@ -448,7 +448,10 @@ for (const [what, change] of [
           when: REWRITE,
           gate,
           say: 'Fertig.',
-          files: { [meta]: JSON.stringify({ name: 'Zweite', why: 'Passt.', recommended: false, ...change }) },
+          files: {
+            [`${base}.json`]: JSON.stringify({ name: 'Zweite', why: 'Passt.', recommended: false, ...change.json }),
+            ...(change.drawings && { [`${base}.drawings.html`]: change.drawings }),
+          },
         },
       ],
     });

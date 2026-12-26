@@ -337,7 +337,13 @@ export const unusedAfterOf = async (folder, { next, remove = [] }) => {
   const reachedIn = async (all, textOf, written = {}) => {
     const markups = [];
     for (const path of all) {
-      if (!path.endsWith('.html') || path.split('/').includes(PREVIOUS) || isGeneratedPage(folder, path)) continue;
+      if (
+        !path.endsWith('.html') ||
+        path.endsWith('.drawings.html') ||
+        path.split('/').includes(PREVIOUS) ||
+        isGeneratedPage(folder, path)
+      )
+        continue;
       if (!(await isSettledRound(path, textOf))) markups.push((await textOf(path)) ?? '');
     }
 
@@ -377,10 +383,10 @@ export async function replacePage(folder, pageId, entries, removed, { into = fol
     ...(await settledChangesOf(folder, pageId)),
   };
   const remove = [page, ...Object.values(ownFilesOf(pageId)), changes, ...removed];
+  const { withoutLostDrawingsOf } = await import('./page-drawings.mjs');
   await replaceFiles(folder, {
     into,
-    next,
-    remove,
+    ...withoutLostDrawingsOf(folder, { next, remove }),
     previous: join(dir, PREVIOUS),
     line,
   });
