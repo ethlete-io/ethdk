@@ -292,12 +292,27 @@ export const productWatchOf = ({
 
     return [after(seen), id, after(0)].find((one) => existsSync(join(folder, 'components', one))) ?? id;
   };
-  /** How many namings the product has had, and `[key, key now]` of each part the ones after the first `seen` renamed. */
+  /** How many namings the product has had, `[key, key now]` of each part the ones after the first `seen` renamed, and `[place now, name, name now]` of each input and state word of a component they renamed. */
   const renamedSince = (productId, seen) => {
     const folder = productFolderOf(productId);
     const all = renames.get(folder) ?? [];
     const nowOf = new Map();
+    let inside = [];
     for (const ids of all.slice(seen)) {
+      const knownInside = new Set(inside.map(({ now }) => now.join('.')));
+      for (const key of Object.keys(ids)) {
+        const [, ...names] = /^(components\/[^.]+)\.([^.]+)(?:\.(.+))?$/su.exec(key) ?? [];
+        const now = names.filter((name) => name !== undefined);
+        if (now.length && !knownInside.has(key)) inside.push({ from: now.at(-1), now });
+      }
+      inside = inside.map(({ from, now: [part, input, ...word] }) => ({
+        from,
+        now: [
+          ids[part] ? `components/${ids[part]}` : part,
+          ids[`${part}.${input}`] ?? input,
+          ...word.map((one) => ids[`${part}.${input}.${one}`] ?? one),
+        ],
+      }));
       const moved = Object.entries(ids).filter(([key]) => /^(?:components|elements)\/[^.]+$/u.test(key));
       const nextOf = new Map(moved.map(([key, id]) => [key, `${key.split('/')[0]}/${id}`]));
       const known = new Set(nowOf.values());
@@ -308,6 +323,9 @@ export const productWatchOf = ({
     return {
       count: all.length,
       parts: [...nowOf].filter(([key, now]) => key !== now && existsSync(join(folder, now))),
+      inside: inside
+        .filter(({ from, now }) => from !== now.at(-1) && existsSync(join(folder, now[0])))
+        .map(({ from, now }) => [now.slice(0, -1).join('.'), from, now.at(-1)]),
     };
   };
   const sizeFindings = new Map();

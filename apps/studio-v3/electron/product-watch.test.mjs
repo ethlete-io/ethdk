@@ -120,7 +120,7 @@ test('the parts renamed since a naming come once each, with the name they have n
     emit: () => undefined,
     productFolderOf: () => folder,
   });
-  assert.deepEqual(watch.renamedSince('p', 0), { count: 0, parts: [] });
+  assert.deepEqual(watch.renamedSince('p', 0), { count: 0, parts: [], inside: [] });
 
   watch.renamed('p', { 'components/a': 'b', 'components/x': 'y', 'components/y': 'x', 'components/a.text2': 'titel' });
   watch.renamed('p', { 'components/b': 'c', 'components/gone': 'left', 'components/e': 'd' });
@@ -132,12 +132,48 @@ test('the parts renamed since a naming come once each, with the name they have n
     ['components/y', 'components/x'],
     ['components/e', 'components/d'],
   ];
-  assert.deepEqual(watch.renamedSince('p', 0), { count: 3, parts: chained });
+  assert.deepEqual(watch.renamedSince('p', 0), {
+    count: 3,
+    parts: chained,
+    inside: [['components/c', 'text2', 'titel']],
+  });
   assert.deepEqual(watch.renamedSince('p', 1).parts, [
     ['components/b', 'components/c'],
     ['components/e', 'components/d'],
   ]);
   assert.deepEqual(watch.renamedSince('p', 3).parts, []);
+  assert.deepEqual(watch.renamedSince('p', 1).inside, []);
+});
+
+test('the inputs and state words renamed since a naming come once each, at the place and with the name they have now', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-renamed-inside-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  for (const id of ['c', 'e']) await mkdir(join(folder, 'components', id), { recursive: true });
+  const watch = productWatchOf({
+    run: { project: folder, generation: 1 },
+    emit: () => undefined,
+    productFolderOf: () => folder,
+  });
+  watch.renamed('p', {
+    'components/a': 'b',
+    'components/a.text': 'text2',
+    'components/a.text2': 'text',
+    'components/a.art': 'ton',
+    'components/a.art.eins v. zwei': 'leise',
+    'components/e.wert': 'zahl',
+    'components/gone.text': 'titel',
+  });
+  watch.renamed('p', { 'components/b': 'c', 'components/b.ton.leise': 'ruhig', 'components/e.zahl': 'wert' });
+  assert.deepEqual(watch.renamedSince('p', 0).inside, [
+    ['components/c', 'text', 'text2'],
+    ['components/c', 'text2', 'text'],
+    ['components/c', 'art', 'ton'],
+    ['components/c.ton', 'eins v. zwei', 'ruhig'],
+  ]);
+  assert.deepEqual(watch.renamedSince('p', 1).inside, [
+    ['components/c.ton', 'leise', 'ruhig'],
+    ['components/e', 'zahl', 'wert'],
+  ]);
 });
 
 test('every later start event carries the namings, one that failed is taken back in its place', async (t) => {

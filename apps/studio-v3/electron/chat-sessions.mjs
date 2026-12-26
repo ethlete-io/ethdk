@@ -62,7 +62,7 @@ export const chatSessionsOf = ({
   afterTurn,
   busyHeldFor = () => false,
   idNow = (_productId, { id }) => id,
-  renamedSince = () => ({ count: 0, parts: [] }),
+  renamedSince = () => ({ count: 0, parts: [], inside: [] }),
   stateSince = () => ({ now: null, difference: null }),
   recorder = null,
   onAgentEvent = () => undefined,
@@ -698,15 +698,18 @@ export const chatSessionsOf = ({
   };
 
   const toldKeyOf = ({ root, productId, resumeKey }) => `${join(root, productId)}|${resumeKey}`;
-  /** Puts the parts Studio renamed before `message`, once for each stored agent session: a fresh one reads the names of now. */
+  /** Puts what Studio renamed before `message`, once for each stored agent session: a fresh one reads the names of now. */
   const withNamesNowOf = (session, message) => {
     if (!session.productId) return message;
     const told = toldKeyOf(session);
-    const { count, parts } = renamedSince(session.productId, toldNamings.get(told) ?? 0);
+    const { count, parts, inside } = renamedSince(session.productId, toldNamings.get(told) ?? 0);
     toldNamings.set(told, count);
-    if (!parts.length) return message;
+    const lines = [
+      ...parts.map(([key, now]) => `- ${key}/ → ${now}/`),
+      ...inside.map(([place, name, now]) => `- ${place}: ${name} → ${now}`),
+    ];
 
-    return `Studio hat Ordner umbenannt, data-section bleibt:\n${parts.map(([key, now]) => `- ${key}/ → ${now}/`).join('\n')}\n\n${message}`;
+    return lines.length ? `Studio hat umbenannt, data-section bleibt:\n${lines.join('\n')}\n\n${message}` : message;
   };
 
   const knows = (session, state) => {

@@ -184,7 +184,7 @@ for (const one of CASES) {
     const named = await told();
     t.diagnostic(named);
     assert.ok(named.startsWith(otherNote('fremd')));
-    assert.ok(named.indexOf('Studio hat Ordner umbenannt') > named.indexOf(NOTE));
+    assert.ok(named.indexOf('Studio hat umbenannt') > named.indexOf(NOTE));
     assert.equal(named.split(`components/${one.component}/`).length, 2);
   });
 
@@ -201,7 +201,7 @@ for (const one of CASES) {
     await studio.draw('fremd');
 
     const message = await told();
-    const starts = [NOTE, 'Studio hat Ordner umbenannt', 'Jetzt gilt foundations/colors/themes.ts', 'Nachricht '];
+    const starts = [NOTE, 'Studio hat umbenannt', 'Jetzt gilt foundations/colors/themes.ts', 'Nachricht '];
     const places = starts.map((start) => message.indexOf(start));
     assert.equal(places[0], 0);
     assert.deepEqual(
