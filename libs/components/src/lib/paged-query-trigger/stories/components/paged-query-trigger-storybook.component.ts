@@ -1,7 +1,7 @@
 import { Component, input, ViewEncapsulation } from '@angular/core';
 import { createGetQuery, createPagedQueryStack, createQueryClient, ethletePaginationAdapter } from '@ethlete/query';
 import { Paginated } from '@ethlete/types';
-import { ScrollableItemSize } from '../../../scrollable/headless';
+import { ScrollableItemSize, ScrollableSnapDirective } from '../../../scrollable/headless';
 import { ScrollableComponent } from '../../../scrollable/scrollable.component';
 import { PagedQueryTriggerDirective } from '../../paged-query-trigger.directive';
 import { MOCK_PAGED_QUERY_BASE_URL, MockMatch } from './paged-query-mock';
@@ -21,7 +21,7 @@ const getMatches = createGetQuery(client)<MatchesArgs>('/matches');
     <div class="flex flex-col gap-10 p-8 font-sans">
       <section class="flex flex-col gap-3">
         <h2 class="text-h6">Match rail</h2>
-        <et-scrollable [itemSize]="itemSize()" data-testid="rail">
+        <et-scrollable [itemSize]="itemSize()" [etScrollableSnap]="snap()" data-testid="rail">
           @for (match of rail.items(); track match.id) {
             <div [style.inline-size.px]="railItemSize()" class="et-sb-paged-card" data-testid="rail-item">
               <span class="text-subline opacity-60">#{{ match.id }}</span>
@@ -44,7 +44,13 @@ const getMatches = createGetQuery(client)<MatchesArgs>('/matches');
 
       <section class="flex flex-col gap-3">
         <h2 class="text-h6">Vertical list</h2>
-        <et-scrollable [style.max-inline-size.px]="420" [itemSize]="itemSize()" direction="vertical" data-testid="list">
+        <et-scrollable
+          [style.max-inline-size.px]="420"
+          [itemSize]="itemSize()"
+          [etScrollableSnap]="snap()"
+          direction="vertical"
+          data-testid="list"
+        >
           @for (match of list.items(); track match.id) {
             <div class="et-sb-paged-card" data-testid="list-item">
               <span class="text-subline opacity-60">#{{ match.id }}</span>
@@ -67,7 +73,7 @@ const getMatches = createGetQuery(client)<MatchesArgs>('/matches');
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [ScrollableComponent, PagedQueryTriggerDirective],
+  imports: [ScrollableComponent, ScrollableSnapDirective, PagedQueryTriggerDirective],
   styles: `
     .et-sb-paged-card {
       display: flex;
@@ -100,6 +106,7 @@ export class PagedQueryTriggerStorybookComponent {
   public delay = input(600);
   public itemSize = input<ScrollableItemSize>('auto');
   public railItemSize = input<number | null>(180);
+  public snap = input(false);
   public railPageSize = input(6);
   public listPageSize = input(5);
 

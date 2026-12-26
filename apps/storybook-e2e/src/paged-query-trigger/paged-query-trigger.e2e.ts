@@ -209,3 +209,133 @@ test.describe('paged query trigger / scrolling', () => {
     await expectScrollingLoadsEverything(root, 'list', 'vertical');
   });
 });
+
+type EndMeasure = { pastLastItem: number; triggerFromEnd: number };
+
+function measureEnd(root: Locator, name: 'rail' | 'list'): Promise<EndMeasure> {
+  return root.evaluate((el, name) => {
+    const track = el.querySelector(`[data-testid="${name}"] .et-scrollable-container`);
+    const lastItem = [...el.querySelectorAll(`[data-testid="${name}-item"]`)].at(-1);
+    const trigger = el.querySelector(`[data-testid="${name}-trigger"]`);
+
+    if (!track || !lastItem || !trigger) throw new Error('the track has no items yet');
+
+    const isRtl = getComputedStyle(track).direction === 'rtl';
+    const endOf = (target: Element) => {
+      const { left, right, bottom } = target.getBoundingClientRect();
+
+      return name === 'list' ? bottom : isRtl ? -left : right;
+    };
+    const remainingScroll =
+      name === 'list'
+        ? track.scrollHeight - track.clientHeight - track.scrollTop
+        : track.scrollWidth - track.clientWidth - Math.abs(track.scrollLeft);
+
+    return {
+      pastLastItem: endOf(track) + remainingScroll - endOf(lastItem),
+      triggerFromEnd: endOf(trigger) - endOf(lastItem),
+    };
+  }, name);
+}
+
+async function expectEndsOnLastItem(root: Locator, name: 'rail' | 'list'): Promise<void> {
+  await expect(async () => {
+    const { pastLastItem, triggerFromEnd } = await measureEnd(root, name);
+
+    expect(Math.abs(pastLastItem), 'scroll range past the last item').toBeLessThanOrEqual(1);
+    expect(Math.abs(triggerFromEnd), 'trigger to the end of the last item').toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 3_000 });
+}
+
+function jumpToEnd(root: Locator, name: 'rail' | 'list'): Promise<void> {
+  return root
+    .getByTestId(name)
+    .locator(TRACK)
+    .evaluate((el, name) => {
+      if (name === 'list') el.scrollTop = el.scrollHeight;
+      else el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -el.scrollWidth : el.scrollWidth;
+    }, name);
+}
+
+async function loadEverything(root: Locator, name: 'rail' | 'list'): Promise<void> {
+  await expect(async () => {
+    await jumpToEnd(root, name);
+    await expect(root.getByTestId(`${name}-trigger`)).toHaveAttribute('data-exhausted', '', { timeout: 300 });
+  }).toPass({ timeout: 10_000 });
+}
+
+test.describe('paged query trigger / resting at the end', () => {
+  const STORIES = {
+    auto: STORY_ID,
+    same: 'components-data-display-paged-query-trigger--same-size-items',
+    full: 'components-data-display-paged-query-trigger--full-size-items',
+  };
+
+  for (const itemSize of ['auto', 'same', 'full'] as const) {
+    for (const dir of ['ltr', 'rtl'] as const) {
+      for (const name of ['rail', 'list'] as const) {
+        test(`the ${name} ends on its last item (${itemSize}, ${dir})`, async ({ page }) => {
+          await page.addInitScript((dir) => {
+            document.addEventListener('DOMContentLoaded', () => (document.documentElement.dir = dir));
+          }, dir);
+          const root = await openStory(page, STORIES[itemSize], { args: { delay: 100, rootMargin: '0px' } });
+          const trigger = root.getByTestId(`${name}-trigger`);
+
+          await expect(root.getByTestId(`${name}-item`).first()).toBeAttached();
+          await expectSettledCount(trigger, root.getByTestId(`${name}-item`));
+          await expect(trigger).not.toHaveAttribute('data-exhausted');
+          await expectEndsOnLastItem(root, name);
+
+          await loadEverything(root, name);
+          await expectEndsOnLastItem(root, name);
+          await jumpToEnd(root, name);
+          await expect(root.getByTestId(name)).toHaveClass(/et-scrollable--is-at-end/);
+        });
+      }
+    }
+  }
+
+  test('a snapping rail comes to rest on the last item', async ({ page }) => {
+    const root = await openStory(page, STORIES.full, { args: { delay: 100, rootMargin: '0px', snap: true } });
+    const track = root.getByTestId('rail').locator(TRACK);
+
+    await expect(root.getByTestId('rail-item')).toHaveCount(2);
+    await loadEverything(root, 'rail');
+    await track.evaluate((el) => el.scrollBy({ left: el.scrollWidth, behavior: 'smooth' }));
+    await settle(page, 1_000);
+
+    await expect(root.getByTestId('rail-item').last()).toBeInViewport({ ratio: 0.99 });
+  });
+
+  test('each page waits for a scroll to the last item', async ({ page }) => {
+    const root = await openStory(page, STORIES.full, { args: { delay: 100 } });
+    const items = root.getByTestId('rail-item');
+
+    for (const count of [2, 4, 6]) {
+      await expect(items).toHaveCount(count);
+      expect(await expectSettledCount(root.getByTestId('rail-trigger'), items)).toBe(count);
+      await jumpToEnd(root, 'rail');
+    }
+  });
+
+  test('visible content behind the trigger keeps its own track', async ({ page }) => {
+    const root = await openStory(page, STORIES.full, { args: { delay: 100, rootMargin: '0px' } });
+    const track = root.getByTestId('rail').locator(TRACK);
+
+    await expect(root.getByTestId('rail-item')).toHaveCount(2);
+    await track.evaluate((el) => {
+      const content = el.ownerDocument.createElement('div');
+      content.textContent = 'All matches';
+      content.setAttribute('etScrollableIgnoreChild', '');
+      el.insertBefore(content, el.lastElementChild);
+    });
+
+    await expect(async () => {
+      expect(Math.abs((await measureEnd(root, 'rail')).triggerFromEnd)).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 3_000 });
+
+    const trackSize = await track.evaluate((el) => el.clientWidth);
+
+    expect((await measureEnd(root, 'rail')).pastLastItem).toBeGreaterThanOrEqual(trackSize);
+  });
+});

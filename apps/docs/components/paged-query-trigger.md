@@ -65,6 +65,10 @@ makes `rootMargin` work in a horizontal rail: with the viewport as root, the mar
 the track still clips the trigger, so it would only fetch once the rail end is actually visible. The trigger
 also marks itself `etScrollableIgnoreChild`, so it is no item for the scrollable's buttons, dots or snap.
 
+As a direct child of the `et-scrollable` the trigger takes no space at any `itemSize`: it lies on the edge of
+the item before it, and the track still ends on the last item. Put visible content, such as an "all loaded"
+card, in an element of its own.
+
 ## Switching stacks
 
 The stack is a signal input, so one rail can page through two lists in turn:

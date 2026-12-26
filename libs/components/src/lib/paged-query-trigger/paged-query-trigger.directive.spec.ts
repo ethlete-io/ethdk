@@ -222,6 +222,13 @@ describe('PagedQueryTriggerDirective', () => {
     expect(activeObserver()?.options).toEqual({ root: null, rootMargin: '400px' });
   });
 
+  it('sets no track on itself outside a scrollable', () => {
+    host.stack.set(createFakeStack({ totalPages: 3 }));
+    render();
+
+    expect(trigger.hasAttribute('style')).toBe(false);
+  });
+
   it('does not fetch while a page loads', () => {
     const stack = createFakeStack({ totalPages: 5 });
     host.stack.set(stack);

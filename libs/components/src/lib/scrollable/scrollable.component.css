@@ -212,6 +212,94 @@
       }
     }
 
+    /* A trigger only marks an edge: it lies on the edge of the item beside it and adds nothing to the scroll range. */
+    &[direction='horizontal'],
+    &:not([direction]) {
+      & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+        min-inline-size: 1px;
+        max-inline-size: 1px;
+      }
+    }
+
+    &[direction='vertical'] {
+      & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+        min-block-size: 1px;
+        max-block-size: 1px;
+      }
+    }
+
+    &[item-size='auto'] {
+      &[direction='horizontal'],
+      &:not([direction]) {
+        & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+          margin-inline: calc(-1px - var(--item-gap, 0px)) 0;
+        }
+
+        &
+          > .et-scrollable-wrapper
+          > .et-scrollable-container
+          > .et-scroll-observer-first-element
+          + .et-paged-query-trigger {
+          margin-inline: 0 calc(-1px - var(--item-gap, 0px));
+        }
+      }
+
+      &[direction='vertical'] {
+        & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+          margin-block: calc(-1px - var(--item-gap, 0px)) 0;
+        }
+
+        &
+          > .et-scrollable-wrapper
+          > .et-scrollable-container
+          > .et-scroll-observer-first-element
+          + .et-paged-query-trigger {
+          margin-block: 0 calc(-1px - var(--item-gap, 0px));
+        }
+      }
+    }
+
+    &:not([item-size='auto']) {
+      & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+        position: absolute;
+      }
+
+      &[direction='horizontal'],
+      &:not([direction]) {
+        & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+          grid-column: var(--_et-scrollable-trigger-track, auto) / span 1;
+          inset-inline: auto 0;
+          inset-block-start: 0;
+        }
+
+        &
+          > .et-scrollable-wrapper
+          > .et-scrollable-container
+          > .et-scroll-observer-first-element
+          + .et-paged-query-trigger {
+          grid-column: 1 / span 1;
+          inset-inline: 0 auto;
+        }
+      }
+
+      &[direction='vertical'] {
+        & > .et-scrollable-wrapper > .et-scrollable-container > .et-paged-query-trigger {
+          grid-row: var(--_et-scrollable-trigger-track, auto) / span 1;
+          inset-block: auto 0;
+          inset-inline-start: 0;
+        }
+
+        &
+          > .et-scrollable-wrapper
+          > .et-scrollable-container
+          > .et-scroll-observer-first-element
+          + .et-paged-query-trigger {
+          grid-row: 1 / span 1;
+          inset-block: 0 auto;
+        }
+      }
+    }
+
     &.et-scrollable--can-animate.et-scrollable--darken-non-intersecting-items {
       & .et-scrollable-item {
         transition: opacity 300ms var(--ease-5);

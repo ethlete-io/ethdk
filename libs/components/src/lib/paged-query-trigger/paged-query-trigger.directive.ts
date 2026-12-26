@@ -1,7 +1,8 @@
 import { booleanAttribute, computed, Directive, effect, ElementRef, inject, input, untracked } from '@angular/core';
-import { injectHostElement, signalElementIntersection } from '@ethlete/core';
+import { injectHostElement, injectRenderer, signalElementIntersection } from '@ethlete/core';
 import { AnyPagedQueryStack, PagedQueryStackDirection } from '@ethlete/query';
 import { SCROLLABLE_SCROLL_CONTAINER } from '../scrollable/headless/scrollable-scroll-container';
+import { keepOnTrackBefore } from '../scrollable/headless/scrollable-trigger-track';
 
 /**
  * Fetches the next (or previous) page of a paged query stack when the host element scrolls into view.
@@ -20,6 +21,7 @@ import { SCROLLABLE_SCROLL_CONTAINER } from '../scrollable/headless/scrollable-s
 })
 export class PagedQueryTriggerDirective {
   private hostElement = injectHostElement();
+  private renderer = injectRenderer();
   private scrollContainer = inject(SCROLLABLE_SCROLL_CONTAINER, { optional: true });
 
   public stack = input.required<AnyPagedQueryStack | null>({ alias: 'etPagedQueryTrigger' });
@@ -67,6 +69,14 @@ export class PagedQueryTriggerDirective {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const container = this.scrollContainer?.()?.nativeElement;
+
+      if (!container || this.hostElement.parentElement !== container) return;
+
+      onCleanup(keepOnTrackBefore({ trigger: this.hostElement, container, renderer: this.renderer }));
+    });
+
     effect(() => {
       const inView = this.intersection().at(-1)?.isIntersecting ?? false;
 
