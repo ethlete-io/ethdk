@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { afterNextRender, Component, DOCUMENT, ElementRef, inject, ViewEncapsulation } from '@angular/core';
 import { provideOverlay } from '@ethlete/components';
 import {
@@ -7,6 +8,7 @@ import {
   setInputSignal,
 } from '@ethlete/core';
 import { applicationConfig, componentWrapperDecorator, moduleMetadata, type Preview } from '@storybook/angular';
+import cdkStyles from '../src/styles/cdk.css?inline';
 import { SURFACE_THEMES } from '../src/surface-themes';
 import { THEMES } from '../src/themes';
 
@@ -150,7 +152,17 @@ class StorybookRootComponent {
   }
 }
 
+const mountCdkStyles = () => {
+  const style = document.createElement('style');
+  style.textContent = cdkStyles;
+  document.head.prepend(style);
+
+  return () => style.remove();
+};
+
 const preview: Preview = {
+  beforeEach: ({ title }) => (title.startsWith('CDK/') ? mountCdkStyles() : undefined),
+
   parameters: {
     options: {
       // @ts-expect-error cant use types here

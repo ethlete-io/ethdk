@@ -1,5 +1,5 @@
 import { afterEach, beforeEach } from 'vitest';
-import '../src/styles/vitest.css';
+import '../src/styles/storybook.css';
 
 // Angular's ErrorHandler catches render errors and only logs them, so without this a story that
 // throws in its template still passes.

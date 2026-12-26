@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, dropCdkRules, openStory } from '../support';
+import { boxOf, openStory } from '../support';
 
 const STORY_ID = 'core-signals-cursor-drag-scroll--default';
 
@@ -8,7 +8,6 @@ test.describe('core cursor drag scroll', () => {
 
   test('a drag that ends on the card it started on opens nothing, a click does', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
-    await dropCdkRules(page, 'et-cursor-drag-scroll--scrolling');
 
     const track = root.getByTestId('track');
     const card = root.getByRole('button', { name: 'Card 2' });

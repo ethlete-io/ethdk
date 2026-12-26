@@ -27,7 +27,7 @@
         "configDir": "apps/storybook/.storybook",
         "compodoc": false,
         "experimentalZoneless": true,
-        "styles": ["libs/cdk/src/lib/styles/index.css", "apps/storybook/src/styles/storybook.css"],
+        "styles": ["apps/storybook/src/styles/storybook.css"],
         "open": false
       },
       "configurations": {
@@ -47,7 +47,7 @@
         "configDir": "apps/storybook/.storybook",
         "compodoc": false,
         "experimentalZoneless": true,
-        "styles": ["libs/cdk/src/lib/styles/index.css", "apps/storybook/src/styles/storybook.css"]
+        "styles": ["apps/storybook/src/styles/storybook.css"]
       },
       "configurations": {
         "ci": {

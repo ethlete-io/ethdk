@@ -1,4 +1,3 @@
-export * from './cdk-rules';
 export * from './story';
 export * from './focus';
 export * from './geometry';
