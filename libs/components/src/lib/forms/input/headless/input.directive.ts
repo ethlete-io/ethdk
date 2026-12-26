@@ -1,4 +1,4 @@
-import { computed, Directive, ElementRef, inject, input, linkedSignal, model, signal } from '@angular/core';
+import { computed, Directive, ElementRef, inject, input, linkedSignal, model, signal, untracked } from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
 import { FORM_FIELD_CONTROL_TYPES, TextFieldControlDirective } from '../../form-field/headless';
 import { INPUT_MASK_HOST } from '../../masked-input/headless/input-mask-host';
@@ -43,7 +43,7 @@ export class InputDirective extends TextFieldControlDirective implements FormVal
    * When another directive drives value-sync itself (input masking rewrites the raw/display
    * split in its own `(input)` handler), it suppresses ours so the two can't clobber each other.
    */
-  private nativeSyncSuppressed = false;
+  private nativeSyncSuppressed = signal(false);
 
   // A bound field may hold `null` for "empty" (a nullable string field, e.g. the query form's
   // search field), so neither of these may assume a string is there.
@@ -95,18 +95,21 @@ export class InputDirective extends TextFieldControlDirective implements FormVal
     this.mirrorValueOntoNativeControl(this.nativeControl, {
       value: this.displayValue,
       model: this.value,
-      skip: () => this.nativeSyncSuppressed || this.composing(),
+      skip: () => untracked(this.nativeSyncSuppressed) || this.composing(),
     });
+
+    // A mask's literals count towards the native `maxlength` but not towards the raw value's limit.
+    this.mirrorMaxLengthOntoNativeControl(this.nativeControl, { skip: this.nativeSyncSuppressed });
   }
 
   /** Suppresses the built-in native `(input)` sync - see `nativeSyncSuppressed`. */
   public suppressNativeSync() {
-    this.nativeSyncSuppressed = true;
+    this.nativeSyncSuppressed.set(true);
   }
 
   /** Restores the built-in native `(input)` sync - the mask calls this when set to `null`. */
   public resumeNativeSync() {
-    this.nativeSyncSuppressed = false;
+    this.nativeSyncSuppressed.set(false);
   }
 
   protected handleCompositionChange(event: Event, composing: boolean) {
@@ -118,7 +121,7 @@ export class InputDirective extends TextFieldControlDirective implements FormVal
   }
 
   protected handleNativeInput(event: Event) {
-    if (this.nativeSyncSuppressed || event.target !== this.nativeControl()) {
+    if (this.nativeSyncSuppressed() || event.target !== this.nativeControl()) {
       return;
     }
 

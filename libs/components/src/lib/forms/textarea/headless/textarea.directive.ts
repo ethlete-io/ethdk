@@ -109,6 +109,7 @@ export class TextareaDirective extends TextFieldControlDirective implements Form
     }
 
     this.mirrorValueOntoNativeControl(this.nativeControl, { value: this.displayValue, model: this.value });
+    this.mirrorMaxLengthOntoNativeControl(this.nativeControl);
 
     effect(() => {
       const textarea = this.nativeControl();

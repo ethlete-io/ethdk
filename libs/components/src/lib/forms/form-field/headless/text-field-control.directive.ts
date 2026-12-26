@@ -1,4 +1,4 @@
-import { booleanAttribute, Directive, effect, input, linkedSignal, signal } from '@angular/core';
+import { booleanAttribute, computed, Directive, effect, input, linkedSignal, signal } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
 import { TextShellControlDirective } from './text-shell-control.directive';
 
@@ -19,6 +19,7 @@ export const TEXT_FIELD_CONTROL_INPUTS = [
   'required',
   'name',
   'maxLength',
+  'enforceMaxLength',
   'pending',
   'aria-label',
   'aria-labelledby',
@@ -40,16 +41,23 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
    * The bound field's `maxLength()` limit, bound automatically by signal forms because this input
    * exists - so `<et-counter />` needs no `[max]` for a schema-validated field.
    *
-   * Deliberately **not** forwarded to the native `maxlength` attribute. Set `maxlength` yourself on
-   * the control if you want the browser to clamp instead.
+   * Not forwarded to the native `maxlength` attribute unless `enforceMaxLength` is set.
    */
   public maxLength = input<number | undefined>(undefined);
+
+  /**
+   * Stops typing and pasting at `maxLength` through the native `maxlength` attribute. Applies to the
+   * text input, password input and textarea; the number, color and phone inputs ignore it.
+   */
+  public enforceMaxLength = input(false, { transform: booleanAttribute });
 
   /**
    * True while an async validator is in flight for the bound field - bound automatically by signal
    * forms because this input exists.
    */
   public pending = input(false, { transform: booleanAttribute });
+
+  private nativeMaxLength = computed(() => (this.enforceMaxLength() ? (this.maxLength() ?? null) : null));
 
   /** @internal The element `focus()` targets - the native control by default. */
   public focusTarget = signal<HTMLElement | null>(null);
@@ -85,6 +93,24 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
       if (element && !state.skip?.() && element.value !== value) {
         this.nativeHostRenderer.setProperty(element, 'value', value);
       }
+    });
+  }
+
+  /** @internal Leaves a `maxlength` the consumer set on the native element alone while there is no limit to enforce. */
+  protected mirrorMaxLengthOntoNativeControl(
+    control: () => HTMLInputElement | HTMLTextAreaElement | null,
+    state?: { skip?: () => boolean },
+  ) {
+    effect((onCleanup) => {
+      const element = control();
+      const limit = this.nativeMaxLength();
+
+      if (!element || limit === null || state?.skip?.()) return;
+
+      const consumerLimit = element.getAttribute('maxlength');
+
+      this.nativeHostRenderer.setAttribute(element, 'maxlength', `${limit}`);
+      onCleanup(() => this.nativeHostRenderer.setAttribute(element, 'maxlength', consumerLimit));
     });
   }
 

@@ -4,6 +4,7 @@ import { expectFieldFocusVisible, expectTouchMode, focusedDescriptor, openStory,
 const DEFAULT_ID = 'components-forms-counter--default';
 const WITH_HINT_ID = 'components-forms-counter--with-hint';
 const OVER_LIMIT_ID = 'components-forms-counter--over-limit';
+const ENFORCED_ID = 'components-forms-enforce-max-length--default';
 
 const BIO_MAX = 180;
 const TAGLINE_MAX = 40;
@@ -27,6 +28,12 @@ function counter(root: Locator, label: RegExp): Locator {
 
 async function fillBio(root: Locator, length: number): Promise<void> {
   await field(root, /^Bio$/).locator('textarea').fill('x'.repeat(length));
+}
+
+async function pastePlainText(page: Page, text: string): Promise<void> {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+  await pressKey(page, 'ControlOrMeta+v');
 }
 
 async function tabFocusTags(page: Page, times: number): Promise<string[]> {
@@ -228,6 +235,46 @@ test.describe('counter / keyboard', () => {
 
     await tagline.fill('x'.repeat(TAGLINE_MAX + 3));
     await expect(announcement(root, /^Tagline$/)).toHaveText(`3 characters over the limit of ${TAGLINE_MAX}`);
+  });
+});
+
+test.describe('counter / enforced limit', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: typing and clipboard shortcuts');
+
+  for (const label of [/^Answer$/, /^Password$/, /^Reason$/]) {
+    test(`typing and pasting stop at the schema limit in ${label.source}`, async ({ page }) => {
+      const root = await openStory(page, ENFORCED_ID);
+      const control = field(root, label).locator('input, textarea');
+
+      await control.click();
+      await page.keyboard.type('abcdefghijkl');
+
+      await expect(control).toHaveValue('abcdefghij');
+      await expect(count(root, label)).toHaveText('10 / 10');
+
+      await control.fill('abcd');
+      await pastePlainText(page, '0123456789');
+
+      await expect(control).toHaveValue('abcd012345');
+      await expect(count(root, label)).toHaveText('10 / 10');
+
+      await pressKey(page, 'Tab');
+      await expect(field(root, label).locator('.et-form-field-errors')).toHaveCount(0);
+    });
+  }
+
+  test('without enforceMaxLength typing and pasting pass the limit and the error shows', async ({ page }) => {
+    const root = await openStory(page, ENFORCED_ID, { args: { enforceMaxLength: false } });
+    const answer = field(root, /^Answer$/);
+    const control = answer.locator('input');
+
+    await control.click();
+    await page.keyboard.type('abcdefghijkl');
+    await pastePlainText(page, '0123');
+    await expect(control).toHaveValue('abcdefghijkl0123');
+
+    await pressKey(page, 'Tab');
+    await expect(answer.locator('.et-form-field-errors')).toContainText('At most 10 characters');
   });
 });
 

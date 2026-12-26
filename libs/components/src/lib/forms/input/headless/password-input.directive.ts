@@ -77,6 +77,7 @@ export class PasswordInputDirective extends TextFieldControlDirective implements
     }
 
     this.mirrorValueOntoNativeControl(this.nativeControl, { value: this.displayValue, model: this.value });
+    this.mirrorMaxLengthOntoNativeControl(this.nativeControl);
   }
 
   /** @internal Keeps the model in sync while typing into a standalone native host. */
