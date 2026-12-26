@@ -43,6 +43,40 @@ const CASES = [
   },
 ];
 
+/** Notes in the document of the canvas which frames it paints, and where, in every painted frame until the next call. */
+const watchPainted = () => {
+  const painted = [];
+  window.paintedSeen = painted;
+  const read = () => {
+    const boxes = [...document.querySelectorAll('[data-frame-box]')];
+    const place = {
+      frames: boxes.map(({ dataset }) => dataset.frameKey).join(),
+      at: [
+        boxes[0]?.parentElement.style.transform,
+        ...boxes.map((box) => Math.round(box.querySelector('[data-frame-scroll]').scrollTop)),
+      ].join(' '),
+    };
+    const last = painted.at(-1);
+    if (last?.frames !== place.frames || last.at !== place.at)
+      painted.push({ ms: Math.round(performance.now()), ...place });
+  };
+  const beforePaint = new ResizeObserver(read);
+  const watchFrame = () => {
+    beforePaint.disconnect();
+    if (window.paintedSeen !== painted) return;
+    beforePaint.observe(document.body);
+    requestAnimationFrame(watchFrame);
+  };
+  read();
+  watchFrame();
+};
+
+const sinceSwapOf = (places, isSame) => {
+  const swap = places.findIndex((place) => !isSame(place, places[0]));
+
+  return places.slice(Math.max(0, swap)).map(({ ms, ...place }, _, [first]) => ({ ms: ms - first.ms, ...place }));
+};
+
 /** The place of the canvas in every painted frame that shows another view or another place, from `act` to rest. */
 const placesOf = async (page, act) => {
   await page.evaluate(() => {
@@ -79,6 +113,8 @@ const placesOf = async (page, act) => {
     read();
     watchFrame();
   });
+  const drawing = page.frames().find((frame) => frame.url().includes('canvas.html'));
+  await drawing.evaluate(watchPainted);
   await act();
   let count = 0;
   for (let rest = 0; rest < REST_MS; rest += 250) {
@@ -88,11 +124,12 @@ const placesOf = async (page, act) => {
     count = now;
   }
   const places = await page.evaluate(() => window.placesSeen);
-  const swap = places.findIndex(({ view, frames }) => view !== places[0].view || frames !== places[0].frames);
+  const painted = await drawing.evaluate(() => window.paintedSeen);
 
   return {
     views: places.map(({ view }) => view).filter((view, index, all) => view !== all[index - 1]),
-    places: places.slice(Math.max(0, swap)).map(({ ms, ...place }, _, [first]) => ({ ms: ms - first.ms, ...place })),
+    places: sinceSwapOf(places, (one, other) => one.view === other.view && one.frames === other.frames),
+    painted: sinceSwapOf(painted, (one, other) => one.frames === other.frames),
   };
 };
 
@@ -177,12 +214,13 @@ for (const { files, ...one } of CASES) {
       },
     ];
     const moved = [];
+    const jumped = [];
     const covered = [];
     const detours = [];
     for (const { way, from, act, shows } of ways) {
       await from?.();
       if (from) await page.waitForTimeout(REST_MS);
-      const { views, places } = await placesOf(page, async () => {
+      const { views, places, painted } = await placesOf(page, async () => {
         await act();
         if (!out) return;
         await page.waitForFunction(() => new Set(window.placesSeen.map(({ view }) => view)).size > 1);
@@ -190,7 +228,9 @@ for (const { files, ...one } of CASES) {
       });
       t.diagnostic(`${name}, ${way}: ${places.map(({ ms, at }) => `${ms} ms [${at}]`).join(', ')}`);
       t.diagnostic(`${name}, ${way}, views: ${views.map((view) => view.split(':').slice(1).join(':')).join(' > ')}`);
+      t.diagnostic(`${name}, ${way}, painted: ${painted.map(({ ms, at }) => `${ms} ms [${at}]`).join(', ')}`);
       if (new Set(places.map(({ at }) => at)).size > 1) moved.push(way);
+      if (new Set(painted.map(({ at }) => at)).size > 1) jumped.push(way);
       if (views.length > 2) detours.push(way);
       if (shows) {
         const { by } = await coveredOf(shows.box);
@@ -203,6 +243,7 @@ for (const { files, ...one } of CASES) {
     }
     assert.deepEqual(detours, [], 'no way shows another view before the one asked for');
     assert.deepEqual(moved, [], 'no way moves the canvas after its view appeared');
+    assert.deepEqual(jumped, [], 'no way paints the frames of its view at another place first');
     assert.deepEqual(covered, [], 'nothing covers the chosen section');
     assert.deepEqual(app.errors, []);
   });

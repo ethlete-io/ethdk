@@ -224,10 +224,32 @@ type PressedOn = { frameId: string | null; at: { x: number; y: number } | null }
 
 type SectionPlan = Extract<RevealPlan, { kind: 'section' }>;
 type PlacePlan = Extract<RevealPlan, { kind: 'place' }>;
+type ShownPlan = Exclude<RevealPlan, { kind: 'none' }>;
 type CanvasPlace = Pick<CanvasView, 'scale' | 'tx' | 'ty'>;
 
-/** Where a view that is still unseen shows the section `request` asks for. */
-type NextReveal = { request: RevealRequest; at: CanvasPlace; scrolls: Readonly<Record<string, number>> };
+type RevealMove = Pick<SectionReveal, 'onlyIfHidden' | 'nearest' | 'readable'>;
+
+const PLACE_MOVE: RevealMove = { onlyIfHidden: true, nearest: true };
+
+const sectionMoveOf = (request: RevealRequest, { round }: SectionPlan): RevealMove => {
+  const asked = 'section' in request ? request : null;
+
+  return round.length ? { onlyIfHidden: true, nearest: !asked?.roundOnly } : (asked ?? {});
+};
+
+const headedFramesOf = (request: RevealRequest, plan: ShownPlan) => {
+  if (plan.kind === 'round') return plan.frames;
+
+  return 'section' in request && request.roundOnly ? [] : plan.round;
+};
+
+/** Where a view that is still unseen shows what `request` asks for; its section follows once it is drawn where `plan` is not settled. */
+type NextReveal = {
+  request: RevealRequest;
+  plan: ShownPlan;
+  at: CanvasPlace;
+  scrolls: Readonly<Record<string, number>>;
+};
 
 /** The inputs that name and place what stands on the canvas. */
 type LiveView = {
@@ -1828,7 +1850,15 @@ export class CanvasComponent {
   private nextViewOf(live: LiveView): { view: CanvasView; reveal: NextReveal | null } {
     const { layoutAt, focusRow, viewTarget, step } = live;
     const start = this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow });
-    const stored = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
+    const kept = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
+    const measure = this.nextMeasure()?.measure;
+    const stand = standScrollsOf(layoutAt(start.scale).frames, {
+      heights: measure?.heights ?? {},
+      sectionTops: measure?.sectionTops ?? {},
+      reach: measure?.reach ?? {},
+      scrolls: kept,
+    });
+    const stored = { ...kept, ...stand };
     const reveal = this.nextRevealOf(live, { start, stored });
     const { scale, tx, ty } = reveal?.at ?? start;
     const { frames } = layoutAt(scale);
@@ -1858,54 +1888,75 @@ export class CanvasComponent {
     const needsWidth = reveal.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt) > start.scale;
     const place = needsWidth ? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }) : start;
     const layout = layoutAt(place.scale);
-    const { sectionTops, sectionBottoms = {} } = measure;
+    const { sectionTops, sectionBottoms = {}, pinned } = measure;
+    const reach = measure.reach ?? {};
     const plan = revealPlanOf(layout, {
       request: reveal,
       heights: measure.heights ?? {},
       sectionTops,
-      reach: measure.reach ?? {},
+      reach,
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
-    if (plan?.kind !== 'section' || plan.round.length) return null;
-    const offsetOf = (frame: CanvasFrame) => Math.min(stored[frame.id] ?? 0, scrollMaxOf(frame));
-    const scrolls = sectionScrollsOf(layout.frames, {
-      ...reveal,
-      reach: measure.reach ?? {},
-      pinned: measure.pinned,
-      offsetOf,
-    });
+    if (!plan || plan.kind === 'none') return null;
+    const storedOf = (frame: CanvasFrame) => Math.min(stored[frame.id] ?? 0, scrollMaxOf(frame));
     const { clientWidth, clientHeight } = this.viewport().nativeElement;
     const toolsHeight = this.everyBottomTools().at(1)?.nativeElement.clientHeight ?? 0;
+    const pannedTo = (
+      from: CanvasPlace,
+      { boxes, ...how }: RevealMove & { boxes: readonly CanvasRect[] },
+    ): CanvasPlace => {
+      const shift = revealShiftOf({
+        viewport: { left: 0, right: clientWidth, top: 0, bottom: clientHeight },
+        toolsHeight,
+        boxes,
+        padding: FIT_PADDING,
+        onlyIfHidden: how.onlyIfHidden,
+        nearest: how.nearest,
+        isJump: how.readable,
+      });
+
+      return { scale: from.scale, tx: from.tx + (shift?.dx ?? 0), ty: from.ty + (shift?.dy ?? 0) };
+    };
+    const { device } = reveal;
+    const headed = headedFramesOf(reveal, plan);
+    const head = headed.length
+      ? pannedTo(place, {
+          boxes: [roundBoxOf(layout, { frames: headed, view: { left: 0, top: 0, ...place }, device })],
+          onlyIfHidden: reveal.roundOnly,
+        })
+      : place;
+    const view = { left: 0, top: 0, ...head };
+    if (plan.kind === 'round') return { request: reveal, plan, at: head, scrolls: {} };
+
+    if (plan.kind === 'place') {
+      const scrolls = placeScrollsOf(plan.frames, { offsetOf: storedOf, reach, round: plan.round });
+      const offsetOf = (frame: CanvasFrame) => scrolls[frame.id] ?? storedOf(frame);
+      const boxes = placeBoxesOf(plan.frames, { view, device, offsetOf, reach });
+
+      return { request: reveal, plan, at: pannedTo(head, { boxes, ...PLACE_MOVE }), scrolls };
+    }
+
+    const { section } = plan;
+    const span = plan.round.length ? undefined : reveal.span;
+    const scrolls = sectionScrollsOf(layout.frames, { section, span, device, reach, pinned, offsetOf: storedOf });
     const boxes = sectionBoxesOf(plan, {
-      view: { left: 0, top: 0, ...place },
+      view,
       sectionTops,
       sectionBottoms,
-      offsetOf: (frame) =>
-        measure.pinned[frame.id]?.includes(plan.section) ? 0 : (scrolls[frame.id] ?? offsetOf(frame)),
+      offsetOf: (frame) => (pinned[frame.id]?.includes(section) ? 0 : (scrolls[frame.id] ?? storedOf(frame))),
     });
     if (!boxes.length) return null;
-    const shift = revealShiftOf({
-      viewport: { left: 0, right: clientWidth, top: 0, bottom: clientHeight },
-      toolsHeight,
-      boxes: deviceBoxesOf(boxes, { frames: plan.frames, device: reveal.device }).map((box) =>
-        jumpBoxOf(box, { span: reveal.span, room: clientHeight - toolsHeight }),
-      ),
-      padding: FIT_PADDING,
-      onlyIfHidden: reveal.onlyIfHidden,
-      nearest: reveal.nearest,
-      isJump: reveal.readable,
-    });
+    const shown = deviceBoxesOf(boxes, { frames: plan.frames, device }).map((box) =>
+      jumpBoxOf(box, { span, room: clientHeight - toolsHeight }),
+    );
 
-    return {
-      request: reveal,
-      at: { scale: place.scale, tx: place.tx + (shift?.dx ?? 0), ty: place.ty + (shift?.dy ?? 0) },
-      scrolls,
-    };
+    return { request: reveal, plan, at: pannedTo(head, { boxes: shown, ...sectionMoveOf(reveal, plan) }), scrolls };
   }
 
-  private takeRevealed({ request, at, scrolls }: NextReveal) {
-    this.settledReveal = request;
-    this.placeAwaited = null;
+  private takeRevealed({ request, plan, at, scrolls }: NextReveal) {
+    this.headedReveal = request;
+    if (plan.kind !== 'round' || plan.settled) this.settledReveal = request;
+    this.placeAwaited = plan.kind === 'section' && plan.round.length ? request : null;
     this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets: scrolls }));
     if (this.scale() === at.scale && this.tx() === at.tx && this.ty() === at.ty) return;
     this.stepViews = null;
@@ -2288,17 +2339,11 @@ export class CanvasComponent {
 
         return;
       }
-      const round = plan.kind === 'round' ? plan.frames : plan.round;
-      const roundOnly = 'section' in request && !!request.roundOnly;
-      if (
-        round.length &&
-        this.settledReveal !== request &&
-        this.headedReveal !== request &&
-        (plan.kind === 'round' || !roundOnly)
-      ) {
+      const round = headedFramesOf(request, plan);
+      if (round.length && this.settledReveal !== request && this.headedReveal !== request) {
         this.headedReveal = request;
         this.panToBoxes([roundBoxOf(layout, { frames: round, view: this.viewOnScreen(), device: request.device })], {
-          onlyIfHidden: roundOnly,
+          onlyIfHidden: 'section' in request && request.roundOnly,
         });
       }
       if (plan.kind === 'place') this.revealPlace(request, plan);
@@ -2332,10 +2377,10 @@ export class CanvasComponent {
     const offsetOf = (frame: CanvasFrame) => this.scrollOf(frame);
     const offsets = placeScrollsOf(frames, { offsetOf, reach, round });
     this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets }));
-    this.panToBoxes(placeBoxesOf(frames, { view: this.viewOnScreen(), device: request.device, offsetOf, reach }), {
-      onlyIfHidden: true,
-      nearest: true,
-    });
+    this.panToBoxes(
+      placeBoxesOf(frames, { view: this.viewOnScreen(), device: request.device, offsetOf, reach }),
+      PLACE_MOVE,
+    );
   }
 
   private revealSection(request: RevealRequest, plan: SectionPlan) {
@@ -2365,14 +2410,11 @@ export class CanvasComponent {
     this.placeAwaited = isRound ? request : null;
     this.panToBoxes(
       shown.map((rect) => jumpBoxOf(studioRectOf(rect, offset), { span: isRound ? undefined : asked?.span, room })),
-      isRound ? { onlyIfHidden: true, nearest: !asked?.roundOnly } : (asked ?? {}),
+      sectionMoveOf(request, plan),
     );
   }
 
-  private panToBoxes(
-    boxes: readonly CanvasRect[],
-    { onlyIfHidden, nearest, readable }: Pick<SectionReveal, 'onlyIfHidden' | 'nearest' | 'readable'>,
-  ) {
+  private panToBoxes(boxes: readonly CanvasRect[], { onlyIfHidden, nearest, readable }: RevealMove) {
     const { left, right, top, bottom } = this.viewport().nativeElement.getBoundingClientRect();
     const shift = revealShiftOf({
       viewport: { left, right, top, bottom },
