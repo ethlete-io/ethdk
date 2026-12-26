@@ -11,6 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { registerSingleton } from '../../form-field/headless';
 import { RuntimeError, createComponentId } from '@ethlete/core';
 import { SELECT_ERROR_CODES } from '../select-errors';
@@ -109,7 +110,11 @@ export class SelectSearchDirective {
       element.placeholder = placeholder;
     });
 
+    const nativeFormResets = signalNativeFormResets(() => this.elementRef.nativeElement);
+
     effect(() => {
+      nativeFormResets();
+
       const element = this.elementRef.nativeElement;
       const query = this.query();
       const select = this.select;

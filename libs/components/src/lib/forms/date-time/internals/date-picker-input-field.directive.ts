@@ -1,4 +1,5 @@
 import { Directive, ElementRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { InputMaskHost } from '../../masked-input/headless/input-mask-host';
 import { DatePickerInputDirective } from './date-picker-input.directive';
 
@@ -75,6 +76,14 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
       if (!input.focused() && this.elementRef.nativeElement.value !== text) {
         this.elementRef.nativeElement.value = text;
       }
+    });
+
+    const nativeFormResets = signalNativeFormResets(this.nativeControl);
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => this.syncText());
     });
 
     // masked typing bypasses handleInput, so mirror the mask-written text into `inputText`
@@ -169,6 +178,14 @@ export abstract class DatePickerInputFieldDirective implements InputMaskHost {
       event.preventDefault();
       input.openPicker();
     }
+  }
+
+  private syncText() {
+    const input = this.pickerInput;
+
+    if (!input || this.maskAttached()) return;
+
+    this.elementRef.nativeElement.value = input.parseError() ? input.inputText() : input.displayValue();
   }
 
   private commitText() {

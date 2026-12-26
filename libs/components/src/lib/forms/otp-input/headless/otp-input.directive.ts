@@ -18,6 +18,7 @@ import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { injectRenderer } from '@ethlete/core';
 import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '../../form-field/headless';
 import { FieldStateControlDirective } from '../../form-field/headless/field-state-control.directive';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { controlTouches } from '../../../internals/touch-output';
 
 export type OtpInputCharset = 'numeric' | 'alphanumeric' | RegExp;
@@ -162,6 +163,18 @@ export class OtpInputDirective
 
           if (written) this.complete.emit(sanitized);
         }
+      });
+    });
+
+    const nativeFormResets = signalNativeFormResets(this.nativeControl);
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => {
+        const element = this.nativeControl();
+
+        if (element) element.value = this.text();
       });
     });
 

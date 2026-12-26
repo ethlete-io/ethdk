@@ -1,4 +1,5 @@
-import { Directive, ElementRef, effect, inject } from '@angular/core';
+import { Directive, ElementRef, effect, inject, untracked } from '@angular/core';
+import { signalNativeFormResets } from '../../../../internals/native-form-reset';
 import { registerSingleton } from '../../../form-field/headless';
 import { RuntimeError } from '@ethlete/core';
 import { DURATION_INPUT_ERROR_CODES } from '../duration-input-errors';
@@ -51,6 +52,14 @@ export class DurationInputFieldDirective {
       }
     });
 
+    const nativeFormResets = signalNativeFormResets(() => this.elementRef.nativeElement);
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => this.syncText());
+    });
+
     if (ngDevMode && !this.durationInput) {
       throw new RuntimeError(
         DURATION_INPUT_ERROR_CODES.FIELD_OUTSIDE_DURATION_INPUT,
@@ -98,5 +107,15 @@ export class DurationInputFieldDirective {
     if (!durationInput.parseError()) {
       this.elementRef.nativeElement.value = durationInput.displayValue();
     }
+  }
+
+  private syncText() {
+    const durationInput = this.durationInput;
+
+    if (!durationInput) return;
+
+    this.elementRef.nativeElement.value = durationInput.parseError()
+      ? durationInput.inputText()
+      : durationInput.displayValue();
   }
 }

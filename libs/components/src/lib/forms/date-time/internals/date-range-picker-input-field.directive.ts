@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RuntimeError } from '@ethlete/core';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { InputMaskHost } from '../../masked-input/headless/input-mask-host';
 import { DateRangePickerInputDirective, DateRangeSide } from './date-range-picker-input.directive';
 
@@ -114,6 +115,14 @@ export abstract class DateRangePickerInputFieldDirective implements InputMaskHos
       if ((changed || rangeInput.focusedSide() !== this.side()) && this.elementRef.nativeElement.value !== text) {
         this.elementRef.nativeElement.value = text;
       }
+    });
+
+    const nativeFormResets = signalNativeFormResets(this.nativeControl);
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => this.syncText());
     });
 
     // masked typing bypasses handleInput, so mirror the mask-written text into the side's inputText

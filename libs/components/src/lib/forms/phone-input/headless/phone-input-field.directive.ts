@@ -1,4 +1,5 @@
-import { Directive, ElementRef, afterNextRender, effect, inject } from '@angular/core';
+import { Directive, ElementRef, afterNextRender, effect, inject, untracked } from '@angular/core';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { registerSingleton } from '../../form-field/headless';
 import { RuntimeError } from '@ethlete/core';
 import { PHONE_INPUT_ERROR_CODES } from '../phone-input-errors';
@@ -51,6 +52,14 @@ export class PhoneInputFieldDirective {
       }
     });
 
+    const nativeFormResets = signalNativeFormResets(() => this.elementRef.nativeElement);
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => this.syncText());
+    });
+
     if (ngDevMode) {
       afterNextRender(() => {
         if (!this.phoneInput) {
@@ -95,5 +104,15 @@ export class PhoneInputFieldDirective {
     this.elementRef.nativeElement.value = phoneInput.formattedNational();
     phoneInput.focused.set(false);
     phoneInput.touched.set(true);
+  }
+
+  private syncText() {
+    const phoneInput = this.phoneInput;
+
+    if (!phoneInput) return;
+
+    this.elementRef.nativeElement.value = phoneInput.focused()
+      ? phoneInput.nationalNumber()
+      : phoneInput.formattedNational();
   }
 }

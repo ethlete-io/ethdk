@@ -815,9 +815,9 @@ The `Components/Forms/Submission` story in Storybook demonstrates the whole flow
 
 ### Native reset buttons
 
-A `<button type="reset">` does not change a signal form: the text, password, number, textarea and
-masked inputs keep showing the value the form holds. Call `form().reset(value)` to go back to a
-value. In a reactive form Angular resets the `FormGroup`, and those inputs show the result.
+A `<button type="reset">` does not change a signal form: every control keeps showing the value the
+form holds. Call `form().reset(value)` to go back to a value. In a reactive form Angular resets the
+`FormGroup`, and the controls show the result.
 
 ### Leave the submit button enabled
 

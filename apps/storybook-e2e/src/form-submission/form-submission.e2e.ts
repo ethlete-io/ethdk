@@ -2,6 +2,8 @@ import { Locator, Page, expect, test } from '@playwright/test';
 import { openStory, settle } from '../support';
 
 const STORY_ID = 'components-forms-submission--default';
+const CONTROL_STATES_STORY_ID = 'components-forms-control-states--all-states';
+const SEARCHABLE_SELECT_STORY_ID = 'components-forms-select--searchable';
 const SHORT_VIEWPORT_HEIGHT = 360;
 const SAMPLED_FRAMES = 90;
 
@@ -141,4 +143,33 @@ test.describe('form submission / native reset', () => {
     await expect(bio).toHaveValue('Founded 1998');
     await expect(root.getByRole('textbox', { name: 'Company' })).toHaveValue('Ethlete');
   });
+
+  for (const [name, storyId, args] of [
+    ['every form control', CONTROL_STATES_STORY_ID, undefined],
+    ['a searchable select', SEARCHABLE_SELECT_STORY_ID, { value: 'banana' }],
+  ] as const) {
+    test(`${name} keeps its text on a native reset`, async ({ page }) => {
+      const root = await openStory(page, storyId, { args });
+      const texts = () =>
+        root
+          .locator('input, textarea')
+          .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value));
+
+      await expect.poll(async () => (await texts()).filter(Boolean).length).toBeGreaterThan(0);
+      await settle(page, 300);
+
+      const shown = await texts();
+
+      await root.evaluate((element) => {
+        const form = document.createElement('form');
+
+        form.append(...element.childNodes);
+        element.append(form);
+        form.reset();
+      });
+      await settle(page, 300);
+
+      expect(await texts()).toEqual(shown);
+    });
+  }
 });

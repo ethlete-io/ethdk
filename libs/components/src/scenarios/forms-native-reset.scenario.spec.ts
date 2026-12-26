@@ -4,13 +4,24 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { form, FormField } from '@angular/forms/signals';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
 import {
+  DATE_INPUT_IMPORTS,
+  DATE_RANGE_INPUT_IMPORTS,
+  DATE_TIME_INPUT_IMPORTS,
+  DATE_TIME_RANGE_INPUT_IMPORTS,
+  DateRangeValue,
+  DURATION_INPUT_IMPORTS,
   FORM_IMPORTS,
   INPUT_IMPORTS,
   MASKED_INPUT_IMPORTS,
   NUMBER_INPUT_IMPORTS,
   NumberInputDirective,
+  OTP_INPUT_IMPORTS,
   PASSWORD_INPUT_IMPORTS,
+  PHONE_INPUT_IMPORTS,
+  SELECT_IMPORTS,
   TEXTAREA_IMPORTS,
+  TIME_INPUT_IMPORTS,
+  TIME_RANGE_INPUT_IMPORTS,
 } from '../index';
 import { TEST_COLOR_THEMES } from '../lib/testing/color-themes';
 import '../test-helpers';
@@ -77,6 +88,66 @@ class ReactiveResetComponent {
     bio: new FormControl('Striker', { nonNullable: true }),
     goals: new FormControl(12, { nonNullable: true }),
   });
+}
+
+@Component({
+  selector: 'et-scenario-native-reset-formatted',
+  imports: [
+    DATE_INPUT_IMPORTS,
+    DATE_RANGE_INPUT_IMPORTS,
+    DATE_TIME_INPUT_IMPORTS,
+    DATE_TIME_RANGE_INPUT_IMPORTS,
+    DURATION_INPUT_IMPORTS,
+    FORM_IMPORTS,
+    OTP_INPUT_IMPORTS,
+    PHONE_INPUT_IMPORTS,
+    SELECT_IMPORTS,
+    TIME_INPUT_IMPORTS,
+    TIME_RANGE_INPUT_IMPORTS,
+    FormField,
+  ],
+  template: `
+    <form [etForm]="match">
+      <et-phone-input [formField]="match.phone" class="phone" aria-label="phone" />
+      <et-otp-input [formField]="match.code" class="code" aria-label="code" length="4" />
+      <et-date-input [formField]="match.date" class="date" aria-label="date" valueFormat="yyyy-MM-dd" />
+      <et-date-input
+        [formField]="match.maskedDate"
+        class="maskedDate"
+        aria-label="maskedDate"
+        displayFormat="MM/dd/yyyy"
+        mask
+        valueFormat="yyyy-MM-dd"
+      />
+      <et-time-input [formField]="match.time" class="time" aria-label="time" valueFormat="HH:mm" />
+      <et-date-time-input [formField]="match.dateTime" class="dateTime" aria-label="dateTime" />
+      <et-duration-input [formField]="match.duration" class="duration" aria-label="duration" durationFormat="mm:ss" />
+      <et-date-range-input [formField]="match.dates" class="dates" aria-label="dates" valueFormat="yyyy-MM-dd" />
+      <et-time-range-input [formField]="match.times" class="times" aria-label="times" valueFormat="HH:mm" />
+      <et-date-time-range-input [formField]="match.dateTimes" class="dateTimes" aria-label="dateTimes" />
+      <et-select [formField]="match.team" class="team" aria-label="team">
+        <input etSelectSearch />
+        <et-select-option value="eng">England</et-select-option>
+      </et-select>
+      <button type="reset">Reset</button>
+    </form>
+  `,
+})
+class FormattedResetComponent {
+  model = signal({
+    phone: '+49 151 23456789',
+    code: '1234',
+    date: '2026-12-24' as string | null,
+    maskedDate: '2026-12-24' as string | null,
+    time: '14:30' as string | null,
+    dateTime: '2026-07-16T14:30:00Z' as string | null,
+    duration: 90_000 as number | null,
+    dates: { start: '2026-12-24', end: '2026-12-31' } as DateRangeValue | null,
+    times: { start: '09:00', end: '17:30' } as DateRangeValue | null,
+    dateTimes: { start: '2026-07-16T09:00:00Z', end: '2026-07-16T17:30:00Z' } as DateRangeValue | null,
+    team: 'eng' as string | null,
+  });
+  match = form(this.model);
 }
 
 const nativeOf = (host: HTMLElement, name: string) => {
@@ -186,6 +257,43 @@ describe('native form reset scenarios', () => {
     s.tick();
 
     expect(removed.value).toBe('');
+    s.flush();
+  });
+
+  it('shows the values of formatted fields again, and a later blur keeps them', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(FormattedResetComponent);
+    const app = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const inputs = () => Array.from(host.querySelectorAll<HTMLInputElement>('form input'));
+    const texts = () => inputs().map((element) => element.value);
+
+    s.tick();
+
+    const model = app.model();
+    const shown = texts();
+
+    expect(shown).toHaveLength(14);
+    expect(shown).not.toContain('');
+
+    host.querySelector<HTMLButtonElement>('button[type="reset"]')!.click();
+    s.tick();
+
+    expect(texts()).toEqual(shown);
+    expect(app.match().touched()).toBe(false);
+    expect(app.match().dirty()).toBe(false);
+
+    for (const element of inputs()) {
+      element.dispatchEvent(new FocusEvent('focus'));
+      s.tick();
+      host.querySelector('form')!.reset();
+      s.tick();
+      element.dispatchEvent(new FocusEvent('blur'));
+      s.tick();
+    }
+
+    expect(texts()).toEqual(shown);
+    expect(app.model()).toEqual(model);
     s.flush();
   });
 });
