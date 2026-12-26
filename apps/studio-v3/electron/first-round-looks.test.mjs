@@ -62,7 +62,6 @@ const briefOf = (looks) =>
 
 const roundOf = async (t, name) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-first-looks-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const design = join(dir, '.ethlete/design');
   const folder = join(design, name);
   await mkdir(design, { recursive: true });
@@ -86,6 +85,7 @@ const roundOf = async (t, name) => {
   assert.equal((await adoptOption(folder, { step: 'logo', round: 1, id: 'a' })).refusal, undefined);
   const sent = [];
   const released = [];
+  const statuses = [];
   const workers = [];
   const session = { root: design, productId: name, step: 'startseite', generation: 1 };
   const fanOut = layoutFanOutOf({
@@ -94,7 +94,7 @@ const roundOf = async (t, name) => {
     agentSettingsPath: join(dir, 'agent.json'),
     watch: { refresh: async () => undefined, tracked: (read) => read(), releaseRoundFindings: () => undefined },
     chat: {
-      setStatus: () => undefined,
+      setStatus: (_, status) => statuses.push(status),
       record: () => undefined,
       releaseBusy: () => released.push(true),
       send: async (...args) => void sent.push(args),
@@ -106,7 +106,10 @@ const roundOf = async (t, name) => {
       return worker;
     },
   });
-  t.after(() => fanOut.stop());
+  t.after(async () => {
+    fanOut.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
   const first = await fanOut.firstRoundOf(folder, 'startseite');
 
   return {
@@ -114,6 +117,7 @@ const roundOf = async (t, name) => {
     first,
     sent,
     released,
+    statuses,
     workers,
     answer: (result, more) => fanOut.start('chat', session, { ...first.fanOut, ...more, result }),
   };
@@ -175,6 +179,7 @@ for (const name of Object.keys(PRODUCTS)) {
     await writeFile(file('json'), JSON.stringify({ name: 'Entwurf b', why: 'Passt.', foundations: changed }));
     round.workers[1].onEvent({ type: 'turn-end' });
     await until(async () => (await readFile(file('json'), 'utf8')).includes('"place"'), 'the file of Studio');
+    await until(() => /1 von 2 fertig/u.test(round.statuses.at(-1)?.()?.text), 'the last write of the worker');
     assert.equal(JSON.parse(await readFile(file('json'), 'utf8')).foundations.colors.accent, '#ffcc00');
     assert.deepEqual((await startStateOf(round.folder)).errors, []);
   });
