@@ -21,6 +21,7 @@ const TEAM: NormalizedMatchParticipant = {
     <et-match-participant
       [participant]="participant()"
       [compact]="compact()"
+      [hideNames]="hideNames()"
       [showSeed]="showSeed()"
       [loading]="loading()"
       [side]="side()"
@@ -33,6 +34,7 @@ const TEAM: NormalizedMatchParticipant = {
 class HostComponent {
   public participant = signal<NormalizedMatchParticipant | null>(TEAM);
   public compact = signal(false);
+  public hideNames = signal(false);
   public showSeed = signal(false);
   public loading = signal(false);
   public side = signal<'home' | 'away' | null>(null);
@@ -247,6 +249,43 @@ describe('MatchParticipantComponent', () => {
       fixture.detectChanges();
 
       expect(mark(fixture)).toBeUndefined();
+    });
+  });
+
+  describe('with hidden names', () => {
+    const createHidden = (participant: NormalizedMatchParticipant | null) => {
+      const fixture = create();
+
+      fixture.componentInstance.participant.set(participant);
+      fixture.componentInstance.hideNames.set(true);
+      fixture.detectChanges();
+
+      return host(fixture).querySelector<HTMLElement>('et-match-participant');
+    };
+
+    it('draws the emblem alone and says the name once', () => {
+      const element = createHidden(TEAM);
+
+      expect(element?.querySelector('.et-match-participant-names')).toBeNull();
+      expect(element?.querySelector('img')?.getAttribute('alt')).toBe('');
+      expect(element?.querySelector('.et-visually-hidden')?.textContent).toBe('FC Berlin');
+    });
+
+    it('still says the name without an emblem, and TBD for an empty slot', () => {
+      expect(createHidden({ ...TEAM, emblem: null })?.textContent?.trim()).toBe('FC Berlin');
+      expect(createHidden(null)?.textContent?.trim()).toBe('TBD');
+    });
+
+    it('draws no name bone while loading', () => {
+      const fixture = create();
+
+      fixture.componentInstance.participant.set(null);
+      fixture.componentInstance.loading.set(true);
+      fixture.componentInstance.hideNames.set(true);
+      fixture.detectChanges();
+
+      expect(host(fixture).querySelectorAll('et-skeleton-item')).toHaveLength(1);
+      expect(host(fixture).textContent?.trim()).toBe('');
     });
   });
 

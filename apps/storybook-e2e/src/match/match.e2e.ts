@@ -19,6 +19,7 @@ const SCHEDULED_STORY_ID = 'components-sports-match--scheduled';
 const OUTCOME_STORY_ID = 'components-sports-match--outcome';
 const POINTS_STORY_ID = 'components-sports-match--points';
 const TBD_STORY_ID = 'components-sports-match--tbd';
+const PARTICIPANT_STORY_ID = 'components-sports-match-participant--default';
 const STATES_STORY_ID = 'components-sports-match--states';
 
 const FINISHED_CARD_NAME = 'Quarter-final 2: FC Berlin vs Neon Esports, 2 : 1, 05/02/2026 8:30 PM, Finished';
@@ -155,6 +156,24 @@ test.describe('match / aria', () => {
     await expect(card(root).locator('.et-match-participant-names').first()).toBeHidden();
     await expect(side(root, 'home').locator('img')).toHaveAttribute('alt', 'FC Berlin emblem');
     await expect(card(root)).toHaveAccessibleName(/FC Berlin vs Neon Esports/);
+  });
+
+  test('a participant with hidden names takes the space of its emblem and keeps its name for assistive tech', async ({
+    page,
+  }) => {
+    const root = await openStory(page, PARTICIPANT_STORY_ID);
+    const participants = root.locator('[data-case="alone"] .et-match-participant');
+
+    await expect(participants.first()).toHaveText('FC Berlin');
+    expect((await boxOf(participants.first())).width).toBe(28);
+  });
+
+  test('the emblem background token replaces the tint', async ({ page }) => {
+    const root = await openStory(page, PARTICIPANT_STORY_ID);
+    const emblems = root.locator('[data-case="background"] .et-match-participant-emblem');
+
+    await expect(emblems.nth(0)).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(emblems.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
 
   test('an undecided slot is drawn and announced as TBD', async ({ page }) => {

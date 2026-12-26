@@ -326,11 +326,34 @@ other way.
 | `participant`    | `NormalizedMatchParticipant \| null` | `null`  | `null` renders the `tbd` label against an empty emblem frame.                                    |
 | `side`           | `'home' \| 'away' \| null`           | `null`  | Which side this is; an empty slot then uses `tbdHome` / `tbdAway`.                               |
 | `compact`        | `boolean`                            | `false` | Prefer the short `code` over the full name, and drop the subtitle.                               |
+| `hideNames`      | `boolean`                            | `false` | Draw the emblem without the name, country and subtitle; see [below](#the-emblem-alone).          |
 | `showSeed`       | `boolean`                            | `false` | Show the seeding position beside the name.                                                       |
 | `loading`        | `boolean`                            | `false` | Draw [skeleton](/components/skeleton) bones instead of an empty slot.                            |
 | `interactive`    | `boolean \| null`                    | `null`  | `null` infers it from the host tag (`<a>` / `<button>`).                                         |
 | `labels`         | `Partial<MatchLabels> \| null`       | `null`  | Per-instance string overrides.                                                                   |
 | `emblemFallback` | `'initial' \| 'shield' \| null`      | `null`  | `'initial'` or `'shield'`; see [below](#the-shield-fallback). `null` takes the app-wide default. |
+
+### The emblem alone
+
+`hideNames` draws the emblem without the name block, for a place that shows the name elsewhere or has no space
+for it. The name stays in the DOM as visually hidden text, so a screen reader reads it with or without an
+image. If the name also stands next to the emblem as text, put `aria-hidden="true"` on the participant so it is
+read once.
+
+```html
+<et-match-participant [participant]="team()" class="team-emblem" aria-hidden="true" hideNames />
+<h4>{{ team().name }}</h4>
+```
+
+```css
+.team-emblem {
+  --et-match-participant-emblem-size: 64px;
+  --et-match-participant-emblem-background: transparent;
+}
+```
+
+`--et-match-participant-emblem-background` takes any `background` value and works with the name drawn, too. The
+[shield fallback](#the-shield-fallback) draws its own shape and does not read it.
 
 ### An edit slot
 
@@ -593,6 +616,7 @@ The participant primitive has its own tokens, which apply wherever it is used st
 | ------------------------------------------------ | ------------------- | ---------------------------------------------------- |
 | `--et-match-participant-emblem-size`             | `28px`              | The emblem frame                                     |
 | `--et-match-participant-emblem-radius`           | `50%`               | The emblem frame's corner radius                     |
+| `--et-match-participant-emblem-background`       | 10 % surface tint   | The emblem frame's background                        |
 | `--et-match-participant-emblem-border-width`     | `0px`               | The emblem frame's border                            |
 | `--et-match-participant-emblem-border-color`     | surface border      | The emblem frame's border color                      |
 | `--et-match-participant-tbd-emblem-border-width` | emblem border width | The empty frame of a participant still to be decided |

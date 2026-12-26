@@ -44,6 +44,10 @@ import { NormalizedMatchParticipant } from './match.types';
  * </et-match-participant>
  *
  * @example
+ * <!-- the emblem alone, where the name is drawn elsewhere -->
+ * <et-match-participant [participant]="team()" hideNames />
+ *
+ * @example
  * <!-- a player card that navigates -->
  * <a [participant]="player()" [routerLink]="['/players', player().id]" et-match-participant showSeed></a>
  */
@@ -85,7 +89,11 @@ import { NormalizedMatchParticipant } from './match.types';
       </span>
     </ng-template>
 
-    @if (loading() && !participant()) {
+    @if (hideNames()) {
+      @if (!loading() || participant()) {
+        <span class="et-visually-hidden et-match-participant-hidden-name">{{ displayName() }}</span>
+      }
+    } @else if (loading() && !participant()) {
       <et-skeleton-item class="et-match-participant-name-bone" shape="text" />
     } @else {
       <span class="et-match-participant-names">
@@ -130,6 +138,7 @@ import { NormalizedMatchParticipant } from './match.types';
   host: {
     class: 'et-match-participant',
     '[attr.data-compact]': 'compact() ? "" : null',
+    '[attr.data-hide-names]': 'hideNames() ? "" : null',
     '[attr.data-tbd]': 'participant() ? null : ""',
     '[attr.data-interactive]': 'isInteractive() ? "" : null',
     // One name for the whole control, or the link reads its emblem's alt text and then the same name again.
@@ -146,6 +155,12 @@ export class MatchParticipantComponent {
 
   /** Prefer the short `code` over the full name, for a narrow column. @default false */
   public compact = input(false, { transform: booleanAttribute });
+
+  /**
+   * Draw the emblem without the name, country and subtitle. The name stays available to assistive tech.
+   * @default false
+   */
+  public hideNames = input(false, { transform: booleanAttribute });
 
   /** Show the seeding position beside the name, when the participant has one. @default false */
   public showSeed = input(false, { transform: booleanAttribute });
@@ -210,7 +225,7 @@ export class MatchParticipantComponent {
     }),
   );
 
-  protected emblemAlt = computed(() => this.resolvedLabels().emblemAlt(this.displayName()));
+  protected emblemAlt = computed(() => (this.hideNames() ? '' : this.resolvedLabels().emblemAlt(this.displayName())));
 
   /** Only ever drawn for a participant: a TBD slot has no name to take a letter from. */
   protected emblemMark = computed(() => (Array.from(this.displayName().trim())[0] ?? '').toUpperCase());

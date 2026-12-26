@@ -45,6 +45,10 @@
     text-decoration: none;
   }
 
+  .et-match-participant:where([data-hide-names]) {
+    position: relative;
+  }
+
   /* On an `<a>` or a `<button>`: the name is what the pointer is aiming at, so that is what reacts. */
   .et-match-participant:where([data-interactive]) {
     cursor: pointer;
@@ -74,7 +78,10 @@
     border: var(--et-match-participant-emblem-border-width) solid
       var(--et-match-participant-emblem-border-color, var(--et-surface-border, currentColor));
     border-radius: var(--et-match-participant-emblem-radius);
-    background: color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text, gray)) 10%, transparent);
+    background: var(
+      --et-match-participant-emblem-background,
+      color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text, gray)) 10%, transparent)
+    );
   }
 
   .et-match-participant:where([data-tbd]) .et-match-participant-emblem {
