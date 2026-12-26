@@ -581,6 +581,7 @@ export type Chat = {
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   undoId: string | null;
   steps: Steps;
+  stands: Record<string, Stand>;
   stepping: boolean;
   /** Whether undo or redo brought the last change of `sectionRounds`, not the agent. */
   isRoundStep: boolean;
@@ -592,6 +593,7 @@ export type StudioEvent =
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
+  | { key: string; type: 'stands'; stands: Record<string, Stand> }
   | { key: string; type: 'delivered'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
@@ -624,6 +626,8 @@ export type AgentSettingsView = {
 };
 
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
+
+export type Stand = { state: string | null; undone: boolean };
 
 export type Steps = { undo: boolean; redo: boolean };
 
@@ -669,6 +673,7 @@ export type StudioApi = {
   dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
   undoState: (request: { key: string; productId: string }) => Promise<Steps>;
   redoState: (request: { key: string; productId: string }) => Promise<Steps>;
+  goToState: (request: { key: string; productId: string; state: string }) => Promise<Steps>;
   undoChange: (request: { key: string; productId: string; id: string }) => Promise<void>;
   addComment: (request: {
     key: string;

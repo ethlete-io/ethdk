@@ -27,6 +27,7 @@ if (isShellEntry)
     dropSection: (request) => ipcRenderer.invoke('section:drop', request),
     undoState: (request) => ipcRenderer.invoke('state:undo', request),
     redoState: (request) => ipcRenderer.invoke('state:redo', request),
+    goToState: (request) => ipcRenderer.invoke('state:go', request),
     undoChange: (request) => ipcRenderer.invoke('change:undo', request),
     addComment: (request) => ipcRenderer.invoke('comment:add', request),
     updateComment: (request) => ipcRenderer.invoke('comment:update', request),

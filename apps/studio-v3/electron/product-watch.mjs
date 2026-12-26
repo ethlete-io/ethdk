@@ -394,6 +394,7 @@ export const productWatchOf = ({
     Promise.all(
       [...(watchers.get(productFolderOf(productId))?.shown.keys() ?? [])].map((key) => refresh(key, productId)),
     );
+  const keysOn = (productId) => [...(watchers.get(productFolderOf(productId))?.shown.keys() ?? [])];
   const releaseRoundFindings = (productId, keys) => {
     const folder = productFolderOf(productId);
     if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
@@ -548,6 +549,7 @@ export const productWatchOf = ({
     checkSplits,
     releaseRoundFindings,
     workEnded,
+    keysOn,
     renamed,
     idNow,
     renamedSince,

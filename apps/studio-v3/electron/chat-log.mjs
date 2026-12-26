@@ -118,7 +118,7 @@ export const withoutOpenQuestions = (items) => items.filter((item) => !(item.kin
 
 export const settledQuestionsPathOf = (productFolder) => join(productFolder, 'start', 'questions.settled');
 
-export function withAnswers(items, answers, pictures = []) {
+export function withAnswers(items, answers, pictures = [], id = null) {
   const index = items.findLastIndex(
     (item) =>
       item.kind === 'questions' && !item.answered && item.set.questions.some(({ id }) => Object.hasOwn(answers, id)),
@@ -127,7 +127,9 @@ export function withAnswers(items, answers, pictures = []) {
   return index === -1
     ? items
     : items.map((item, at) =>
-        at === index ? { ...item, answered: answers, ...(pictures.length ? { pictures } : {}) } : item,
+        at === index
+          ? { ...item, ...(id ? { id } : {}), answered: answers, ...(pictures.length ? { pictures } : {}) }
+          : item,
       );
 }
 

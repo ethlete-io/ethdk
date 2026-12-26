@@ -191,17 +191,20 @@ class StudioBridge {
     // The chat of a template is as old as its last render: a second click before the next one would step again.
     const chat = this.chats()[key];
     const productId = chat?.productId;
-    if (!productId || chat.busy || chat.stepping || !chat.steps[direction]) return;
+    if (!productId || !chat.steps[direction]) return;
 
-    this.local$.next({ key, type: 'stepping', stepping: true });
-    this.call(chat, (api) =>
-      this.arranged(key, {
-        change: { kind: direction },
-        request: () => (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId })),
-      })
-        .then(() => undefined)
-        .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
-    );
+    this.takeStep(chat, {
+      change: { kind: direction },
+      step: (api) => (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId })),
+    });
+  }
+
+  public goToState({ key }: Chat, state: string) {
+    const chat = this.chats()[key];
+    const productId = chat?.productId;
+    if (!productId) return;
+
+    this.takeStep(chat, { change: { kind: 'go' }, step: (api) => api.goToState({ key, productId, state }) });
   }
 
   /** Takes back the newest change of the page, `id`. */
@@ -420,6 +423,18 @@ class StudioBridge {
 
     this.local$.next({ key: chat.key, type: 'next-page-answered', itemId, answers });
     this.call(chat, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
+  }
+
+  private takeStep(chat: Chat, { change, step }: { change: SectionChange; step: (api: StudioApi) => Promise<Steps> }) {
+    const { key } = chat;
+    if (chat.busy || chat.stepping) return;
+
+    this.local$.next({ key, type: 'stepping', stepping: true });
+    this.call(chat, (api) =>
+      this.arranged(key, { change, request: () => step(api) })
+        .then(() => undefined)
+        .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
+    );
   }
 
   private isArriving(key: string) {

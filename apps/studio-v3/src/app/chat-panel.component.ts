@@ -15,7 +15,7 @@ import {
 } from '@ethlete/components';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
-import { goesAlong } from './chat-reduce';
+import { goesAlong, lineStandsOf } from './chat-reduce';
 import { injectStudioBridge } from './studio-bridge';
 import {
   Answers,
@@ -97,6 +97,24 @@ const linesOf = (questions: Question[], answers: Answers) =>
         </ul>
       }
     </ng-template>
+    <ng-template #wayBack let-state>
+      <div class="flex min-h-7">
+        @if (state) {
+          <button
+            [disabled]="chat().busy || chat().stepping"
+            (click)="goToState.emit(state)"
+            class="opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100 [@media(hover:none)]:opacity-100"
+            et-button
+            type="button"
+            variant="transparent"
+            color="surface"
+            size="xs"
+          >
+            Zurück zu diesem Stand
+          </button>
+        }
+      </div>
+    </ng-template>
     @if (isDropTarget()) {
       <div class="pointer-events-none absolute inset-0 z-10 flex bg-et-surface-background p-2" data-drop-target>
         <span
@@ -111,35 +129,45 @@ const linesOf = (questions: Question[], answers: Answers) =>
     >
       <div class="flex flex-col gap-3 p-4">
         @for (item of chat().items; track item.id) {
+          @let stand = stands().get(item.id);
           @switch (item.kind) {
             @case ('user') {
-              <div
-                class="ml-8 flex flex-col gap-1 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm text-et-tone-brand-on-fill"
-              >
-                @if (item.about) {
-                  <span class="text-xs opacity-70">{{ item.about }}</span>
-                }
-                @if (item.text) {
-                  <span class="whitespace-pre-wrap">{{ item.text }}</span>
-                }
-                <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
-                @for (comment of item.comments ?? []; track comment.id) {
-                  <span class="text-xs whitespace-pre-wrap">
-                    {{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
-                    {{ comment.text }}
-                  </span>
-                }
-                @if (item.held) {
-                  <span class="text-xs opacity-70">Geht raus, sobald die Dateien da sind</span>
-                }
-                @if (item.waits) {
-                  <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
-                }
+              <div class="group/line ml-8 flex flex-col items-end gap-1 self-end">
+                <div
+                  [class]="
+                    stand?.undone
+                      ? 'outline -outline-offset-1 outline-et-surface-border text-et-surface-text-muted **:opacity-100'
+                      : 'bg-et-tone-brand-fill text-et-tone-brand-on-fill'
+                  "
+                  [attr.data-undone]="stand?.undone || null"
+                  class="flex flex-col gap-1 rounded-lg px-3 py-2 text-sm"
+                >
+                  @if (item.about) {
+                    <span class="text-xs opacity-70">{{ item.about }}</span>
+                  }
+                  @if (item.text) {
+                    <span class="whitespace-pre-wrap">{{ item.text }}</span>
+                  }
+                  <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
+                  @for (comment of item.comments ?? []; track comment.id) {
+                    <span class="text-xs whitespace-pre-wrap">
+                      {{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
+                      {{ comment.text }}
+                    </span>
+                  }
+                  @if (item.held) {
+                    <span class="text-xs opacity-70">Geht raus, sobald die Dateien da sind</span>
+                  }
+                  @if (item.waits) {
+                    <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
+                  }
+                </div>
+                <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
               </div>
             }
             @case ('event') {
               <div
-                class="flex flex-wrap items-center justify-center gap-x-1 self-center px-4 text-center text-xs text-et-surface-text-muted"
+                class="group/line flex flex-wrap items-center justify-center gap-x-1 self-center px-4 text-center text-xs text-et-surface-text-muted"
               >
                 {{ item.text }}
                 @if (item.changeId && item.changeId === chat().undoId) {
@@ -153,11 +181,17 @@ const linesOf = (questions: Question[], answers: Answers) =>
                   >
                     Rückgängig
                   </button>
+                } @else if (item.changeId) {
+                  <div class="flex basis-full justify-center">
+                    <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
+                  </div>
                 }
               </div>
             }
             @case ('agent') {
-              <div class="mr-4 text-sm whitespace-pre-wrap">{{ item.text }}</div>
+              <div [class.text-et-surface-text-muted]="stand?.undone" class="mr-4 text-sm whitespace-pre-wrap">
+                {{ item.text }}
+              </div>
             }
             @case ('thinking') {
               <span class="text-xs text-et-surface-text-muted">{{ item.text }}</span>
@@ -169,11 +203,15 @@ const linesOf = (questions: Question[], answers: Answers) =>
             }
             @case ('questions') {
               @if (item.answered) {
-                <div class="flex flex-col gap-1 text-sm">
+                <div
+                  [class.text-et-surface-text-muted]="stand?.undone"
+                  class="group/line flex flex-col items-start gap-1 text-sm"
+                >
                   @for (line of answerLines(item); track $index) {
                     <span>{{ line }}</span>
                   }
                   <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
+                  <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
                 </div>
               } @else if (item.set.picturesFor) {
                 <div class="flex flex-col gap-2 rounded-lg border border-et-surface-border p-3">
@@ -474,6 +512,7 @@ export class ChatPanelComponent {
   public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
   public undo = output<string>();
+  public goToState = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
   public picturesPick = output<void>();
@@ -482,6 +521,7 @@ export class ChatPanelComponent {
 
   private field = viewChild('draftField', { read: TextareaDirective });
 
+  protected stands = computed(() => lineStandsOf(this.chat()));
   protected draft = signal('');
   protected isDropTarget = signal(false);
   private picks = signal<Record<string, Answers>>({});

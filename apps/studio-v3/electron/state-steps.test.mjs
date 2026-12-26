@@ -551,7 +551,74 @@ for (const one of CASES) {
     );
   });
 
-  test(`${one.id}: while an agent works, both steps are refused and change nothing`, async (t) => {
+  test(`${one.id}: after new work the state of a message on the way left comes back whole, also after a restart`, async (t) => {
+    const studio = await begun(t, one);
+    const standOf = (id) => studio.events.findLast(({ type }) => type === 'stands')?.stands[id];
+    const work = async (id, change) => {
+      await studio.close('chat');
+      const asked = (await studio.chats()).length;
+      studio.events.length = 0;
+      await studio.call('chat:send', { text: `Bitte ${id}.`, step: 'startseite', messageId: id });
+      await until(async () => (await studio.chats()).length > asked, 'the turn');
+      await change();
+      await studio.open('chat');
+      await studio.idle();
+      await until(() => standOf(id), 'the state of the message');
+
+      return studio.settled();
+    };
+    const page = join(studio.folder, 'pages/start/layouts-round-1/seite.html');
+    const typography = join(studio.folder, TEXT_FILE);
+    const rewrite = async (path, from, to) =>
+      fs.writeFile(
+        path,
+        (await fs.readFile(path, 'utf8')).replace(from, () => to),
+      );
+
+    const first = await work('erste', () => rewrite(page, '</h', ' eins</h'));
+    await studio.pickType();
+    const second = await work('zweite', async () => {
+      await rewrite(typography, /\s*$/u, '\n\n');
+      await rewrite(page, ' eins</h', ' zwei</h');
+      await fs.writeFile(join(studio.folder, 'assets/fonts/eigene.woff2'), Buffer.from([0, 1, 0xff, 0xfe, 0x80]));
+    });
+    const [{ state: toFirst }, second0] = ['erste', 'zweite'].map(standOf);
+    assert.ok(toFirst);
+    assert.deepEqual(second0, { state: null, undone: false });
+
+    await studio.call('state:go', { state: toFirst });
+    assert.deepEqual(await studio.settled(), first);
+    const { state: toSecond } = standOf('zweite');
+    assert.deepEqual(standOf('zweite'), { state: toSecond, undone: true });
+    assert.deepEqual(standOf('erste'), { state: null, undone: false });
+
+    const third = await work('dritte', () => rewrite(page, ' eins</h', ' drei</h'));
+    assert.deepEqual(standOf('zweite'), { state: toSecond, undone: true });
+    assert.deepEqual(standOf('erste'), { state: toFirst, undone: false });
+
+    for (const restarts of [false, true]) {
+      if (restarts) await studio.restart();
+      studio.events.length = 0;
+      await studio.call('state:go', { state: toSecond });
+      assert.deepEqual(await studio.settled(), second);
+      assert.deepEqual(await studio.shown(), second);
+      assert.deepEqual(standOf('zweite'), { state: null, undone: false });
+      const { state: toThird, undone } = standOf('dritte');
+      assert.ok(toThird && undone);
+      if (restarts) await studio.restart();
+      await studio.call('state:go', { state: toThird });
+      assert.deepEqual(await studio.settled(), third);
+    }
+
+    await studio.call('state:go', { state: toSecond });
+    await work('frage', () => undefined);
+    const told = async () => (await studio.chats()).at(-1).text.includes('Studio hat den Stand gewechselt.');
+    assert.ok(await told(), 'the next message tells the way back');
+    await work('danach', () => undefined);
+    assert.ok(!(await told()), 'and only that one');
+  });
+
+  test(`${one.id}: while an agent works, every step is refused and changes nothing`, async (t) => {
     const studio = await begun(t, one);
     await studio.pickType();
     await studio.pickType('b');
@@ -562,13 +629,16 @@ for (const one of CASES) {
     await until(async () => (await studio.chats()).length > asked, 'the turn');
     const [files, history] = [await studio.settled(), await studio.history()];
     assert.ok(history.undo && history.redo);
-    for (const channel of ['state:undo', 'state:redo'])
-      await assert.rejects(studio.call(channel), /geht wieder, sobald der Agent fertig ist\./u);
+    for (const channel of ['state:undo', 'state:redo', 'state:go'])
+      await assert.rejects(
+        studio.call(channel, { state: history.redo }),
+        /geht wieder, sobald der Agent fertig ist\./u,
+      );
     assert.deepEqual(await studio.settled(), files);
     assert.deepEqual(await studio.history(), history);
   });
 
-  test(`${one.id}: while only a check works, both steps are refused and change nothing`, async (t) => {
+  test(`${one.id}: while only a check works, every step is refused and changes nothing`, async (t) => {
     const studio = await begun(t, one);
     await studio.pickType();
     await studio.pickType('b');
@@ -579,8 +649,11 @@ for (const one of CASES) {
     await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
     await check.begun;
     assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === 'Gut.'));
-    for (const channel of ['state:undo', 'state:redo'])
-      await assert.rejects(studio.call(channel), /geht wieder, sobald der Agent fertig ist\./u);
+    for (const channel of ['state:undo', 'state:redo', 'state:go'])
+      await assert.rejects(
+        studio.call(channel, { state: history.redo }),
+        /geht wieder, sobald der Agent fertig ist\./u,
+      );
     assert.deepEqual(await studio.settled(), files);
     assert.deepEqual(await studio.history(), history);
     check.release();

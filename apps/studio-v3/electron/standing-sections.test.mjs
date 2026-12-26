@@ -39,6 +39,7 @@ test('undo and redo know a move and a left out section', () => {
 test('Studio foretells no undo of what it did not do, no move of a fixed section and none past the end', () => {
   const moved = end(begin(null, down('a')), pageOf('top', 'b', 'a', 'c'));
   assert.equal(begin(moved, { kind: 'undo' }, pageOf('top', 'b', 'a', 'c'), 2), null);
+  assert.equal(begin(moved, { kind: 'go' }, pageOf('top', 'b', 'a', 'c')), null);
   assert.equal(begin(null, down('top')), null);
   assert.equal(begin(null, down('c')), null);
 });

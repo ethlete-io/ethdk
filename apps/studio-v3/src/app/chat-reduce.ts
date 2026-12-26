@@ -17,6 +17,7 @@ import type {
   ProjectInfo,
   QuestionSet,
   SectionRound,
+  Stand,
   StudioComment,
   StudioEvent,
 } from './studio-state';
@@ -52,11 +53,9 @@ type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<strin
 
 export const INITIAL: State = { project: null, loaded: false, chats: {} };
 
-let localId = 0;
-
 let begun = 0;
 
-export const nextId = () => `local-${++localId}`;
+export const nextId = () => crypto.randomUUID();
 
 const upsert = (items: ChatItem[], item: ChatItem) => {
   const index = items.findIndex((candidate) => candidate.id === item.id);
@@ -112,6 +111,26 @@ const withTakenPictures = (
 export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
   !!chat.productId || !!picture.pasted;
 
+const NO_STAND: Stand = { state: null, undone: false };
+
+/** What each line of the chat offers, by its id; what follows on a message is undone with it. */
+export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) => {
+  const isOwn = (item: ChatItem) => item.kind === 'user' || (item.kind === 'questions' && !!item.answered);
+  const ofMessages = new Set(items.filter(isOwn).map(({ id }) => stands[id]?.state));
+  let undone = false;
+
+  return new Map(
+    items.map((item): [string, Stand] => {
+      if (item.kind === 'questions' && !item.answered) return [item.id, NO_STAND];
+      const known = stands[(item.kind === 'event' && item.changeId) || item.id];
+      if (known || isOwn(item)) undone = known?.undone ?? false;
+      const state = known?.state ?? null;
+
+      return [item.id, { undone, state: item.kind === 'event' && ofMessages.has(state) ? null : state }];
+    }),
+  );
+};
+
 const withBeginning = (chat: Chat): Chat => ({ ...chat, begun: ++begun });
 
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
@@ -140,6 +159,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return action.busy
         ? withWork(chat)
         : { ...chat, busy: false, status: null, round: null, items: withoutActivityLines(chat.items) };
+    case 'stands':
+      return { ...chat, stands: action.stands };
     case 'stepping':
       return { ...chat, stepping: action.stepping };
     case 'adopting':
@@ -344,6 +365,7 @@ export const reduce = (state: State, action: Action): State => {
       adoptedUpTo: {},
       undoId: null,
       steps: { undo: false, redo: false },
+      stands: {},
       stepping: false,
       isRoundStep: false,
     };

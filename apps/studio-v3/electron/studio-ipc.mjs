@@ -54,7 +54,7 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { historyOf, keepState, statesDirOf, stepsOf, stateSince } from './states.mjs';
+import { historyOf, keepState, standsOf, statesDirOf, stepsOf, stateSince } from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -280,8 +280,20 @@ export function registerStudioIpc({
   /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside. */
   const landings = new Map();
   const addAtLanding = (productId, id) => idsAtLanding.set(productId, [...(idsAtLanding.get(productId) ?? []), id]);
+  /** Tells the chats on `productId` which state each of their messages leads back to. */
+  const tellStands = (productId) => {
+    const { generation, project } = run;
+
+    return watch.tracked(async () => {
+      const stands = await standsOf(statesDirOf(app.getPath('userData'), project, productId)).catch((error) => {
+        console.error(`Studio v3: the states of ${productId} cannot be read: ${error.message}`);
+      });
+      if (!stands || !isCurrent(generation)) return;
+      for (const key of watch.keysOn(productId)) emit({ key, type: 'stands', stands });
+    });
+  };
   /** Keeps what the person sees of `productId` as a state. Call it under `serialized`: a write beside it would be kept by half. A failure is only logged. */
-  const keepShown = async (productId, { ids = [], isFollowed = false, ...options } = {}) => {
+  const keepShown = async (productId, { ids = [], isFollowed = false, isEnded = false, ...options } = {}) => {
     if (!run.project) return;
     const { generation } = run;
     const folder = productFolderOf(productId);
@@ -289,33 +301,60 @@ export function registerStudioIpc({
     const keep = async (source) => {
       if (!existsSync(source)) return;
       const { id } = await keepState(dir, source, { ...options, ids });
-      if (isCurrent(generation)) lastKept.set(productId, { id, isFollowed });
+      if (!isCurrent(generation)) return;
+      lastKept.set(productId, { id, isFollowed });
+      void tellStands(productId);
     };
     try {
-      if (isWorkedOn(productId)) await inCopyQueue(folder, () => keep(join(designRootOf(shownProject()), productId)));
+      if (!isEnded && isWorkedOn(productId))
+        await inCopyQueue(folder, () => keep(join(designRootOf(shownProject()), productId)));
       else await keep(folder);
     } catch (error) {
       console.error(`Studio v3: the state of ${productId} is not kept: ${error.message}`);
     }
   };
+  /** Per product the ended work that no state holds yet: the chat it came from and the ids of its messages. */
+  const unkept = new Map();
+  const beginLanding = (key, productId) => {
+    // A message sent before the product had a name waits under the key of its chat.
+    const places = [...new Set([key, productId])];
+    const ids = places.flatMap((place) => idsAtLanding.get(place) ?? []);
+    for (const place of places) idsAtLanding.delete(place);
+    unkept.set(productId, { key, ids: [...(unkept.get(productId)?.ids ?? []), ...ids] });
+  };
+  /** Keeps the ended work of `productId` as the state of its messages, unless that is done. */
+  const keepLanding = async (productId, { isEnded = false } = {}) => {
+    const landing = unkept.get(productId);
+    if (!landing) return;
+    unkept.delete(productId);
+    const { id, isFollowed } = lastKept.get(productId) ?? {};
+    const page = shownPageIdFor(landing.key, productId);
+    await keepShown(productId, { page, ids: landing.ids, into: isFollowed ? id : null, isFollowed, isEnded });
+  };
+  /** Keeps the work of a turn that is only still checked before the next message adds to it. A direct change not taken over yet is no part of the page: that work lands with the next. */
+  const keepChecked = async (key, productId) => {
+    const sessions = sessionsOn(productId);
+    const isOnlyChecked = sessions.every(({ openTurns, busyHeld }) => !openTurns.open && !busyHeld);
+    if (!isOnlyChecked || !isWorkedOn(productId) || openDirectPathsOf(productFolderOf(productId)).length) return;
+    beginLanding(key, productId);
+    await keepLanding(productId, { isEnded: true });
+  };
   /** Keeps what was edited outside Studio as a state of its own; a turn that follows up on the state before never joins it. */
   const keepOutside = async (key, productId) => {
+    // The person may write before the ended work is kept: kept as an edit from outside, its messages would lead nowhere.
+    await keepLanding(productId);
     const { id, isFollowed } = lastKept.get(productId) ?? {};
     await keepShown(productId, { page: shownPageIdFor(key, productId), isOutside: true, isFollowed });
     const kept = lastKept.get(productId);
     if (kept && kept.id !== id) kept.isFollowed = false;
   };
-  const keepLanded = (key, productId) => {
+  const keepLanded = (productId) => {
     const at = run.generation;
-    const ids = idsAtLanding.get(productId) ?? [];
-    idsAtLanding.delete(productId);
 
     return watch.tracked(() =>
       serialized(productFolderOf(productId), async () => {
         if (!isCurrent(at)) return;
-        const { id, isFollowed } = lastKept.get(productId) ?? {};
-        const page = shownPageIdFor(key, productId);
-        await keepShown(productId, { page, ids, into: isFollowed ? id : null, isFollowed });
+        await keepLanding(productId);
         if (isCurrent(at))
           await chat
             .workLanded(productId)
@@ -329,6 +368,7 @@ export function registerStudioIpc({
     run.generation++;
     linesAtLanding.clear();
     idsAtLanding.clear();
+    unkept.clear();
     landings.clear();
     lastKept.clear();
     leaveHeldPlaces();
@@ -442,6 +482,7 @@ export function registerStudioIpc({
       });
     });
   const land = async (key, productId, before = Promise.resolve()) => {
+    beginLanding(key, productId);
     const { generation } = run;
     const landing = Symbol(productId);
     const landed = () => landings.get(productId) === landing && landings.delete(productId);
@@ -456,7 +497,7 @@ export function registerStudioIpc({
     if (!isCurrent(generation)) return;
     tellLanded(productId);
     // Not awaited, but queued before the chat is free: the next message writes only after it.
-    void keepLanded(key, productId).finally(landed);
+    void keepLanded(productId).finally(landed);
   };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
@@ -634,14 +675,14 @@ export function registerStudioIpc({
   };
   const stepOfState =
     (direction, what) =>
-    async (_event, { key, productId }) => {
+    async (_event, { key, productId, state = null }) => {
       const folder = productFolderOf(productId);
       const dir = statesDirOf(app.getPath('userData'), run.project, productId);
       await refuseDuringTurn(productId, what);
       await finishStep(dir, folder);
       await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
       const before = await historyOf(dir);
-      const id = before[direction];
+      const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
         names.stop(folder);
@@ -656,6 +697,7 @@ export function registerStudioIpc({
 
       return async () => {
         if (id) await emitStart(key, productId);
+        await tellStands(productId);
 
         return { undo: !!undo, redo: !!redo };
       };
@@ -664,6 +706,7 @@ export function registerStudioIpc({
   const handlers = {
     'state:undo': stepOfState('undo', 'Rückgängig'),
     'state:redo': stepOfState('redo', 'Wiederholen'),
+    'state:go': stepOfState('state', 'Zurück zu diesem Stand'),
     'project:get': () => {
       // A window that loads anew has forgotten the messages it held places for, so nothing would ever let these go.
       leaveHeldPlaces();
@@ -723,6 +766,7 @@ export function registerStudioIpc({
       const isFirst = await offerLeftDirect(productId);
       await watchProduct(key, productId);
       if (!isCurrent(at)) return;
+      void tellStands(productId);
       if (isFirst)
         void watch.tracked(() =>
           serialized(productFolderOf(productId), () =>
@@ -1017,8 +1061,16 @@ export function registerStudioIpc({
       let kept = null;
       const keep = async (comments) => {
         const forAgent = { lead, context, openRound, section: contextSection, component };
-        kept = await chat.keepMessage(key, productId, text, { folder, at, comments, about, pictures, forAgent });
-        if (folder && kept?.id) addAtLanding(productId, kept.id);
+        kept = await chat.keepMessage(key, productId, text, {
+          ...(messageId ? { id: messageId } : {}),
+          folder,
+          at,
+          comments,
+          about,
+          pictures,
+          forAgent,
+        });
+        if (kept?.id) addAtLanding(productId ?? key, kept.id);
       };
       if (folder && commentIds.length) {
         const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
@@ -1111,6 +1163,8 @@ export function registerStudioIpc({
         }
       }
 
+      if (messageId) addAtLanding(id ?? key, messageId);
+
       return async () => {
         await shown();
         if (!isCurrent(at)) return;
@@ -1120,7 +1174,17 @@ export function registerStudioIpc({
         const lead = pictureAnswer
           ? `Beginne jetzt mit der Seite „${page}“. ${skip ? 'Nutze für fehlende Bilder neutrale Platzhalter mit Beschriftung im passenden Seitenverhältnis. ' : ''}Frag für diesen Entwurf nicht erneut nach Bildern. Antwort:`
           : null;
-        await send(key, id, text, { answers, step, pictures, pasted, lead, ...firstRound, place, at });
+        await send(key, id, text, {
+          answers,
+          answerId: messageId,
+          step,
+          pictures,
+          pasted,
+          lead,
+          ...firstRound,
+          place,
+          at,
+        });
       };
     },
   };
@@ -1149,8 +1213,10 @@ export function registerStudioIpc({
 
     return handler(event, request, place);
   };
-  const asMessage = (handler) => (event, request, place) => {
-    const kept = lastKept.get(request.productId ?? chat.liveSession(request.key)?.productId);
+  const asMessage = (handler) => async (event, request, place) => {
+    const productId = request.productId ?? chat.liveSession(request.key)?.productId;
+    if (productId) await keepChecked(request.key, productId);
+    const kept = lastKept.get(productId);
     if (kept) kept.isFollowed = false;
 
     return handler(event, request, place);
@@ -1160,7 +1226,7 @@ export function registerStudioIpc({
   const inQueueOf = (channels, wrap) =>
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
   const writesNoState = ['comment:add', 'comment:update', 'comment:delete'];
-  const looksItself = ['state:undo', 'state:redo'];
+  const looksItself = ['state:undo', 'state:redo', 'state:go'];
   const writesState = ['section:move', 'section:drop', 'chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
   const writesInOrder = ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'];
   const queued = {
@@ -1183,6 +1249,7 @@ export function registerStudioIpc({
   const changesProduct = new Set([
     'state:undo',
     'state:redo',
+    'state:go',
     'option:adopt',
     'change:undo',
     'section:move',

@@ -299,6 +299,8 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
     !!current && (hasOtherBlanks || isDerived || (current.id === into && history.states.at(-1) === current));
   if (isSame && !hasOtherBlanks) {
     const known = current.ids.length;
+    const added = ids.filter((id) => !current.ids.includes(id));
+    if (added.length) current.unchanged = [...(current.unchanged ?? []), ...added];
     current.ids = [...new Set([...current.ids, ...ids])];
     if (hadAim || current.ids.length > known) await writeHistory(dir, history);
   } else {
@@ -394,6 +396,24 @@ export const stepsOf = (dir, { folder = null, shown = null } = {}) =>
     }
 
     return { undo: true, redo: false };
+  });
+
+/** Per message or change id of the chat: the `state` that came out of it, null for the current one and for a line that changed no file, and whether it is `undone`. */
+export const standsOf = (dir) =>
+  queued(dir, async () => {
+    const { states = [], current = null } = (await readHistory(dir)) ?? {};
+    const byId = new Map(states.map((state) => [state.id, state]));
+    const standing = new Set();
+    for (let state = byId.get(current); state; state = byId.get(state.parent)) standing.add(state.id);
+
+    return Object.fromEntries(
+      states.flatMap(({ id, ids, unchanged = [] }) =>
+        ids.map((line) => [
+          line,
+          { state: id === current || unchanged.includes(line) ? null : id, undone: !standing.has(id) },
+        ]),
+      ),
+    );
   });
 
 const parentsOf = (paths) => {

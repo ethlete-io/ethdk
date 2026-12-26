@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { writeSectionPick } from './fixtures/section-pick.mjs';
 import { productWritesSettled } from './queue.mjs';
-import { historyOf, statesDirOf } from './states.mjs';
+import { historyOf, standsOf, statesDirOf } from './states.mjs';
 
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n';
 const pictureOf = (name) => `assets/images/${name}.svg`;
@@ -267,6 +268,51 @@ for (const one of CASES) {
     );
     const files = await studio.filesOf(states[1]);
     assert.deepEqual([files.includes(pictureOf('fremd')), files.includes(pictureOf('eigen'))], [true, false]);
+  });
+
+  test(`${one.id}: a message sent while the turn before is still checked leaves that turn a state of its own`, async (t) => {
+    const studio = await begun(t, one);
+    const chatGate = join(studio.userData, 'chat');
+    const sendAs = (messageId) =>
+      studio.call('chat:send', { text: `Bitte ${messageId}.`, step: 'startseite', messageId });
+    await sendAs('erstens');
+    await until(async () => (await studio.chats()).length === 1, 'the first turn');
+    await studio.draw('eins');
+    studio.events.length = 0;
+    const { events } = studio;
+    const second = Promise.withResolvers();
+    events.push = (...added) => {
+      const length = Array.prototype.push.apply(events, added);
+      if (added.some(({ type }) => type === 'project')) {
+        delete events.push;
+        rmSync(chatGate);
+        assert.equal(studio.chatIdle(), false, 'the first turn is still checked');
+        second.resolve(sendAs('zweitens'));
+      }
+
+      return length;
+    };
+    await studio.open('chat');
+    await second.promise;
+    await until(async () => (await studio.chats()).length === 2, 'the second turn');
+    await studio.draw('zwei');
+    events.length = 0;
+    await studio.open('chat');
+    await studio.idle();
+    const [, first, last, ...more] = await studio.states();
+    assert.ok(last, 'each message has a state');
+    assert.deepEqual(more, []);
+    const { erstens, zweitens } = await standsOf(studio.dir);
+    assert.deepEqual(
+      [erstens, zweitens],
+      [
+        { state: first.id, undone: false },
+        { state: null, undone: false },
+      ],
+    );
+    const [before, after] = await Promise.all([first, last].map(studio.filesOf));
+    assert.deepEqual([before.includes(pictureOf('eins')), before.includes(pictureOf('zwei'))], [true, false]);
+    assert.ok(after.includes(pictureOf('zwei')));
   });
 
   test(`${one.id}: a pick in a turn is a state without what the agent has written so far`, async (t) => {

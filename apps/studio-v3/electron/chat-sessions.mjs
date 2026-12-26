@@ -200,9 +200,8 @@ export const chatSessionsOf = ({
     key,
     productId,
     text,
-    { folder, at, comments = [], about = null, pictures = [], forAgent = null },
+    { id = randomUUID(), folder, at, comments = [], about = null, pictures = [], forAgent = null },
   ) => {
-    const id = randomUUID();
     if (isCurrent(at)) keptIds.add(id);
     const kept = {
       id,
@@ -543,6 +542,7 @@ export const chatSessionsOf = ({
     text,
     {
       answers = null,
+      answerId = null,
       silent = false,
       quiet = false,
       event = false,
@@ -583,7 +583,7 @@ export const chatSessionsOf = ({
           onPersonWrote(session);
         }
         const recorded = answers
-          ? (items) => withAnswers(items, answers, pictures)
+          ? (items) => withAnswers(items, answers, pictures, answerId)
           : event
             ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
             : (kept?.withMessage ?? ((items) => items));

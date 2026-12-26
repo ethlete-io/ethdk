@@ -9,7 +9,7 @@ import { useTextWriter } from './atomic-write.mjs';
 import { designSourceOf } from './design-component.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { syncShown } from './shown-copy.mjs';
-import { aimAt, changeTo, enterState, historyOf, keepState, statesDirOf, stepsOf } from './states.mjs';
+import { aimAt, changeTo, enterState, historyOf, keepState, statesDirOf, standsOf, stepsOf } from './states.mjs';
 
 const PRODUCTS = ['tischlerei', 'lagerleitstand'];
 const FONT = Buffer.from([0, 1, 0, 0, 0xff, 0xfe, 0x80, 0x0d, 0x0a, 0]);
@@ -150,6 +150,33 @@ test('new work after an undo empties redo, and the old branch stays reachable', 
   history = await historyOf(dir);
   assert.deepEqual([history.undo, history.redo], [b, null]);
   assert.deepEqual(ownOf(await bytes()), ownOf(old));
+});
+
+test('each message has the state that came out of it, and what is undone follows from the states', async (t) => {
+  const { dir, folder, write, goTo } = await productOf(t);
+  const stands = () => standsOf(dir);
+  assert.deepEqual(await stands(), {});
+  const kept = {};
+  for (const id of ['erste', 'zweite']) {
+    await write(PAGE, `<h1>${id}</h1>`);
+    kept[id] = (await keepState(dir, folder, { ids: [id] })).id;
+  }
+  await keepState(dir, folder, { ids: ['frage'] });
+  assert.deepEqual(await stands(), {
+    erste: { state: kept.erste, undone: false },
+    zweite: { state: null, undone: false },
+    frage: { state: null, undone: false },
+  });
+
+  await goTo(kept.erste);
+  await write(PAGE, '<h1>dritte</h1>');
+  await keepState(dir, folder, { ids: ['dritte'] });
+  assert.deepEqual(await stands(), {
+    erste: { state: kept.erste, undone: false },
+    zweite: { state: kept.zweite, undone: true },
+    frage: { state: null, undone: true },
+    dritte: { state: null, undone: false },
+  });
 });
 
 test('a later write goes into the state it belongs to, unless another one came between', async (t) => {

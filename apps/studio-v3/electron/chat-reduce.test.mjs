@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
+import { INITIAL, lineStandsOf, reduce } from '../src/app/chat-reduce.ts';
 
 const KEY = 'p';
 const PROJECT = { type: 'project', project: { path: '/a', name: 'a', products: [], view: {} } };
@@ -14,7 +14,8 @@ const sent = (more) => ({ type: 'sent', kind: 'user', id: 'm', text: 'los', ...m
 const chatAfter = (...actions) =>
   [PROJECT, OPEN, ...actions].reduce((state, action) => reduce(state, { key: KEY, ...action }), INITIAL).chats[KEY];
 
-const withoutLocalIds = (items) => items.map(({ id, ...item }) => (id.startsWith('local-') ? item : { id, ...item }));
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
+const withoutLocalIds = (items) => items.map(({ id, ...item }) => (UUID.test(id) ? item : { id, ...item }));
 
 const STEPS = ['logo', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
 const start = (step) => ({ type: 'start', step, rounds: [] });
@@ -170,4 +171,35 @@ test('a message, an answer and a pick begin work, an opened history and a furthe
   assert.equal(beginsWith(sent(), old), true);
   assert.equal(beginsWith({ type: 'answered', answers: ANSWERS }, asked), true);
   assert.equal(beginsWith(busy(true), sent(), busy(false)), false);
+});
+
+test('what follows on an undone message is undone with it, and a pick inside a message offers no second way', () => {
+  const items = [
+    { kind: 'user', id: 'eins', text: 'eins' },
+    { kind: 'user', id: 'zwei', text: 'zwei' },
+    { kind: 'agent', id: 'antwort', text: 'Fertig.' },
+    { kind: 'event', id: 'zeile', text: 'Geändert.', changeId: 'c1' },
+    { kind: 'event', id: 'wahl', text: 'Gewählt.', changeId: 'c2' },
+    { kind: 'user', id: 'drei', text: 'drei' },
+    { kind: 'questions', id: 'offen', set: SET, answered: null },
+  ];
+  const stands = {
+    eins: { state: 's1', undone: false },
+    zwei: { state: 's2', undone: true },
+    c1: { state: 's2', undone: true },
+    c2: { state: 's3', undone: true },
+  };
+  const lines = [...lineStandsOf({ items, stands })];
+  assert.deepEqual(
+    lines.map(([id, { state, undone }]) => [id, state, undone]),
+    [
+      ['eins', 's1', false],
+      ['zwei', 's2', true],
+      ['antwort', null, true],
+      ['zeile', null, true],
+      ['wahl', 's3', true],
+      ['drei', null, false],
+      ['offen', null, false],
+    ],
+  );
 });
