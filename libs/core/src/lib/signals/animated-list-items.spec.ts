@@ -251,6 +251,27 @@ describe('injectAnimatedListItems', () => {
     }
   });
 
+  it('inserts all copies of removed items before it measures one', async () => {
+    setup();
+
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    const copiesAtMeasure: number[] = [];
+
+    rect.mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('aria-hidden') === 'true') copiesAtMeasure.push(copies().length);
+
+      return new DOMRect();
+    });
+
+    try {
+      await update(['a']);
+    } finally {
+      rect.mockRestore();
+    }
+
+    expect(copiesAtMeasure).toEqual([2, 2]);
+  });
+
   it('only fades with reduced motion', async () => {
     setup({ reducedMotion: true });
     await update(['b', 'a', 'd']);

@@ -151,7 +151,7 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
     return next;
   };
 
-  const fadeOutCopy = (host: HTMLElement, item: HTMLElement, box: ItemBox) => {
+  const createFadeOutCopy = (item: HTMLElement, box: ItemBox) => {
     const copy = item.cloneNode(true) as HTMLElement;
 
     // read before the copy leaves the item's ancestors, whose selectors may style the item
@@ -183,21 +183,31 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
     });
 
     copies.add(copy);
-    host.append(copy);
+
+    return copy;
+  };
+
+  // Styles, inserts, positions and writes run in one pass each: a read after a write lays out the list again per item.
+  const fadeOutItems = (host: HTMLElement, removed: [HTMLElement, ItemBox][]) => {
+    const fading = removed.map(([item, box]) => ({ copy: createFadeOutCopy(item, box), box }));
+
+    host.append(...fading.map(({ copy }) => copy));
 
     const hostRect = host.getBoundingClientRect();
     const scale = scaleOf(host, hostRect);
-    const containingBlock = layoutBoxOf(copy, hostRect, scale);
+    const placed = fading.map(({ copy, box }) => ({ copy, box, origin: layoutBoxOf(copy, hostRect, scale) }));
 
-    copy.style.top = `${box.top - containingBlock.top}px`;
-    copy.style.left = `${box.left - containingBlock.left}px`;
+    for (const { copy, box, origin } of placed) {
+      copy.style.top = `${box.top - origin.top}px`;
+      copy.style.left = `${box.left - origin.left}px`;
 
-    const fade = copy.animate([{ opacity: 0 }], { duration: leaveDuration, easing: 'ease-out' });
-    const remove = () => copy.remove();
+      const fade = copy.animate([{ opacity: 0 }], { duration: leaveDuration, easing: 'ease-out' });
+      const remove = () => copy.remove();
 
-    track(fade);
+      track(fade);
 
-    fade.finished.then(remove).catch(remove);
+      fade.finished.then(remove).catch(remove);
+    }
   };
 
   const paintedBoxes = () => {
@@ -238,14 +248,10 @@ export const injectAnimatedListItems = (config: AnimatedListItemsConfig) => {
       if (Math.abs(x) >= 1 || Math.abs(y) >= 1) shifts.push({ item, x, y });
     }
 
-    let removesItems = false;
+    const removed = [...previous].filter(([item]) => !next.has(item));
+    const removesItems = removed.length > 0;
 
-    for (const [item, box] of previous) {
-      if (next.has(item)) continue;
-
-      removesItems = true;
-      fadeOutCopy(host, item, box);
-    }
+    if (removesItems) fadeOutItems(host, removed);
 
     const movesItems = shifts.length > 0 && !prefersReducedMotion() && shifts.length <= maxMoves;
     // A new item waits until moving items have passed its spot and removed ones have faded, or their text overlaps.
