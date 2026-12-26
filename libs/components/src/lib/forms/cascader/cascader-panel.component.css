@@ -251,6 +251,8 @@
 
       &[data-disabled] {
         cursor: default;
+        /* a press on a disabled button fires no mousedown but still moves focus, which closes the panel */
+        pointer-events: none;
         opacity: 0.4;
       }
     }

@@ -253,7 +253,7 @@ yarn nx g @ethlete/components:migrate-cascader-tree-internals
 ## Accessibility
 
 - The trigger is a `role="combobox"` with `aria-haspopup="tree"`, `aria-expanded`, and `aria-controls` pointing at the open tree panel; the panel is a `role="tree"` of `role="group"` columns and `role="treeitem"` nodes carrying `aria-level`, `aria-selected`, and `aria-expanded` on branches. In single mode only the committed node is `aria-selected`; its ancestors mark the chain with `data-selected` alone.
-- The panel takes focus on open. Roving tabindex keeps exactly one node tabbable and skips disabled nodes, and drilling in the mobile sheet moves focus into the new level; its hidden root-level Back control is disabled and skipped by keyboard navigation. A **Retry** moves focus to the first node of the level it loaded, or back to the search input for a failed search.
+- The panel takes focus on open. Roving tabindex keeps exactly one node tabbable and skips disabled nodes, and drilling in the mobile sheet moves focus into the new level; its hidden root-level Back control is disabled and skipped by keyboard navigation. A **Retry** moves focus to the first node of the level it loaded, or back to the search input for a failed search. A press on a disabled node, a state row or the space around the nodes leaves the panel open and the focus where it is.
 - A cascader named by something other than a projected `et-label` - a shared caption over a filter row - takes `aria-label` / `aria-labelledby` on the control itself; both reach the trigger, and either satisfies the field's [`ET2201`](/components/error-codes) labelling guard.
 
 | Key             | Action                                                                                      |

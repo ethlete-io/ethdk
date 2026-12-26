@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewEncapsulation, inject, viewChild } from '@angular/core';
 import { AutoSurfaceDirective, ProvideColorDirective, injectAnimatedListItems } from '@ethlete/core';
 import { ScrollbarComponent } from '../../scrollbar';
-import { hitsInteractiveElement, injectOverlaySurfaceContext } from '../form-field/headless';
+import { injectOverlaySurfaceContext, keepFocusOnPanelPress } from '../form-field/headless';
 import { SelectDirective, SelectListboxDirective, SelectViewportDirective } from './headless';
 import { SELECT_SPRING } from './select-spring';
 
@@ -69,11 +69,10 @@ export class SelectPanelComponent {
   }
 
   protected keepTriggerFocus(event: MouseEvent) {
-    const element = event.composedPath().find((target) => target instanceof HTMLElement);
     const body = this.panelBody()?.nativeElement;
 
-    if (body && element && !hitsInteractiveElement(element, body)) {
-      event.preventDefault();
+    if (body) {
+      keepFocusOnPanelPress(event, body);
     }
   }
 

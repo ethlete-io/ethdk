@@ -44,7 +44,7 @@ export const TREE: Record<string, CascaderNode<string>[]> = {
   'cl-league': [{ value: 'cl-md1', label: 'Matchday 1', isLeaf: true }],
   'cl-ko': [
     { value: 'cl-qf', label: 'Quarter-finals', isLeaf: true },
-    { value: 'cl-final', label: 'Final', isLeaf: true },
+    { value: 'cl-final', label: 'Final', isLeaf: true, disabled: true },
   ],
 };
 
