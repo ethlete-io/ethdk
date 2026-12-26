@@ -26,6 +26,11 @@ export type SignalElementIntersectionOptions = Omit<IntersectionObserverInit, 'r
   rootMargin?: MaybeSignal<string>;
   threshold?: MaybeSignal<number | number[]>;
   enabled?: Signal<boolean>;
+  /**
+   * With no root margin, the first value is measured right after render. Set this to `true` to wait for the browser's
+   * first entry instead, for example when an observer still moves the element after render.
+   */
+  skipInitialMeasure?: boolean;
 };
 
 export type IntersectionObserverEntryWithDetails = IntersectionObserverEntry & {
@@ -72,7 +77,7 @@ const isZeroMargin = (margin: string | undefined) => !margin || /^(0(px|%)?\s*)+
 const snapFullRatio = (ratio: number) => (ratio >= 0.995 ? 1 : ratio);
 
 export const signalElementIntersection = (el: SignalElementBindingType, options?: SignalElementIntersectionOptions) => {
-  const { root: rootBinding, enabled, rootMargin, threshold, ...observerOptions } = options ?? {};
+  const { root: rootBinding, enabled, rootMargin, threshold, skipInitialMeasure, ...observerOptions } = options ?? {};
   const destroyRef = inject(DestroyRef);
   const elements = buildElementSignal(el);
   const root = firstElementSignal(rootBinding ? buildElementSignal(rootBinding) : createEmptyElementSignal());
@@ -178,7 +183,7 @@ export const signalElementIntersection = (el: SignalElementBindingType, options?
       observer.observe(el);
 
       // isElementVisible ignores rootMargin, so with one set the observer's own first entry is the only correct one.
-      if (!isZeroMargin(observedRootMargin)) continue;
+      if (skipInitialMeasure || !isZeroMargin(observedRootMargin)) continue;
 
       const initialElementVisibility = isElementVisible({
         container: rootEl,

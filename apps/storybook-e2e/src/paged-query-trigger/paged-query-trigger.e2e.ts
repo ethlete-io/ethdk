@@ -98,18 +98,22 @@ test.describe('paged query trigger / first frame', () => {
     { storyId: 'components-data-display-paged-query-trigger--full-size-items', names: ['rail', 'list'] },
     { storyId: 'components-data-display-paged-query-trigger--same-size-items', names: ['rail'] },
   ] as const) {
-    test(`paints the trigger after the items and loads one page before a scroll (${storyId})`, async ({ page }) => {
-      await recordFirstFrames(page);
-      const root = await openStory(page, storyId, { args: { delay: 100 } });
+    for (const rootMargin of ['0px', '200px']) {
+      test(`paints the trigger after the items and loads one page before a scroll (${storyId}, ${rootMargin})`, async ({
+        page,
+      }) => {
+        await recordFirstFrames(page);
+        const root = await openStory(page, storyId, { args: { delay: 100, rootMargin } });
 
-      for (const name of names) {
-        await expect(root.getByTestId(`${name}-item`).first()).toBeVisible();
-        await expectSettledCount(root.getByTestId(`${name}-trigger`), root.getByTestId(`${name}-item`));
+        for (const name of names) {
+          await expect(root.getByTestId(`${name}-item`).first()).toBeVisible();
+          await expectSettledCount(root.getByTestId(`${name}-trigger`), root.getByTestId(`${name}-item`));
 
-        expect((await readFirstFrames(page))[name]).toEqual(['#1', '#2', 'trigger']);
-        await expect(root.getByTestId(`${name}-item`)).toHaveCount(2);
-      }
-    });
+          expect((await readFirstFrames(page))[name]).toEqual(['#1', '#2', 'trigger']);
+          await expect(root.getByTestId(`${name}-item`)).toHaveCount(2);
+        }
+      });
+    }
   }
 
   test('reaches both edges of a track of full size items', async ({ page }) => {
@@ -307,16 +311,18 @@ test.describe('paged query trigger / resting at the end', () => {
     await expect(root.getByTestId('rail-item').last()).toBeInViewport({ ratio: 0.99 });
   });
 
-  test('each page waits for a scroll to the last item', async ({ page }) => {
-    const root = await openStory(page, STORIES.full, { args: { delay: 100 } });
-    const items = root.getByTestId('rail-item');
+  for (const rootMargin of ['0px', '200px']) {
+    test(`each page waits for a scroll to the last item (${rootMargin})`, async ({ page }) => {
+      const root = await openStory(page, STORIES.full, { args: { delay: 100, rootMargin } });
+      const items = root.getByTestId('rail-item');
 
-    for (const count of [2, 4, 6]) {
-      await expect(items).toHaveCount(count);
-      expect(await expectSettledCount(root.getByTestId('rail-trigger'), items)).toBe(count);
-      await jumpToEnd(root, 'rail');
-    }
-  });
+      for (const count of [2, 4, 6]) {
+        await expect(items).toHaveCount(count);
+        expect(await expectSettledCount(root.getByTestId('rail-trigger'), items)).toBe(count);
+        await jumpToEnd(root, 'rail');
+      }
+    });
+  }
 
   test('visible content behind the trigger keeps its own track', async ({ page }) => {
     const root = await openStory(page, STORIES.full, { args: { delay: 100, rootMargin: '0px' } });

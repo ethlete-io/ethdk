@@ -68,6 +68,8 @@ export class PagedQueryTriggerDirective {
     root: computed(() => this.resolvedRoot() ?? null),
     rootMargin: this.rootMargin,
     enabled: computed(() => this.canFetch() && this.resolvedRoot() !== undefined),
+    // Measured right after render, the trigger still lies on its old track and fetches a page nobody scrolled to.
+    skipInitialMeasure: true,
   });
 
   constructor() {

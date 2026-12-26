@@ -96,6 +96,16 @@ class RailComponent {
   inView = computed(() => this.intersection()[0]?.isIntersecting ?? null);
 }
 
+@Component({
+  selector: 'et-scenario-lazy-rail',
+  template: '<div #sentinel class="rail-sentinel"></div>',
+})
+class LazyRailComponent {
+  sentinel = viewChild.required<ElementRef<HTMLElement>>('sentinel');
+  intersection = signalElementIntersection(this.sentinel, { skipInitialMeasure: true });
+  inView = computed(() => this.intersection()[0]?.isIntersecting ?? null);
+}
+
 const layOutRailItemsAt100px = (host: HTMLElement) => {
   const sentinel = host.querySelector('.rail-sentinel') as HTMLElement;
 
@@ -458,6 +468,29 @@ describe('element signal scenarios', () => {
     s.flush();
 
     expect(rail.inView()).toBe(false);
+
+    fixture.destroy();
+  });
+
+  it('waits for the first entry of the browser when the initial measure is skipped', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(LazyRailComponent);
+    const rail = fixture.componentInstance;
+
+    s.flush();
+
+    const sentinel = rail.sentinel().nativeElement;
+
+    expect(s.observedElements()).toEqual([sentinel]);
+    expect(rail.inView()).toBeNull();
+
+    s.intersect(sentinel, false);
+
+    expect(rail.inView()).toBe(false);
+
+    s.intersect(sentinel, true);
+
+    expect(rail.inView()).toBe(true);
 
     fixture.destroy();
   });

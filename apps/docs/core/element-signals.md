@@ -89,7 +89,7 @@ A removed item fades out as an inert, `aria-hidden` copy appended to the host an
 
 ## Intersection
 
-`signalElementIntersection(el, options?)` / `signalHostElementIntersection(options?)` → `Signal<IntersectionObserverEntryWithDetails[]>`. Options are `IntersectionObserverInit` plus `root` (any element binding) and `enabled` (a `Signal<boolean>`, default enabled); `rootMargin` and `threshold` also take a signal, and a change re-creates the observer. Each entry is the native `IntersectionObserverEntry` enriched with `isAbove` / `isBelow` / `isLeft` / `isRight` / `isVisible`. An initial entry is measured right after render, so you don't wait for the first observer callback - unless a non-zero `rootMargin` is set, where the observer's own first entry is the only correct one.
+`signalElementIntersection(el, options?)` / `signalHostElementIntersection(options?)` → `Signal<IntersectionObserverEntryWithDetails[]>`. Options are `IntersectionObserverInit` plus `root` (any element binding) and `enabled` (a `Signal<boolean>`, default enabled); `rootMargin` and `threshold` also take a signal, and a change re-creates the observer. Each entry is the native `IntersectionObserverEntry` enriched with `isAbove` / `isBelow` / `isLeft` / `isRight` / `isVisible`. An initial entry is measured right after render, so you don't wait for the first observer callback - unless a non-zero `rootMargin` is set, where the observer's own first entry is the only correct one. Set `skipInitialMeasure: true` to always wait for that first entry, e.g. when a `ResizeObserver` or `MutationObserver` still moves the element after render.
 
 ## Mutations
 

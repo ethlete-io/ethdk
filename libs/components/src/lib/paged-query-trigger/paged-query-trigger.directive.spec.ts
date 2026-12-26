@@ -214,6 +214,23 @@ describe('PagedQueryTriggerDirective', () => {
     expect(stack.fetchedPrevious()).toBe(0);
   });
 
+  it.each(['0px', '200px'])('does not fetch for a place it leaves before the browser reports it (%s)', (rootMargin) => {
+    const stack = createFakeStack({ totalPages: 3 });
+    host.stack.set(stack);
+    host.rootMargin.set(rootMargin);
+    inView.add(trigger);
+    fixture.detectChanges();
+    inView.delete(trigger);
+    deliverInitialEntries();
+    fixture.detectChanges();
+
+    expect(stack.fetchedNext()).toBe(0);
+
+    scrollIntoView(trigger, true, fixture);
+
+    expect(stack.fetchedNext()).toBe(1);
+  });
+
   it('observes with the given root margin and the viewport outside a scrollable', () => {
     host.stack.set(createFakeStack({ totalPages: 3 }));
     host.rootMargin.set('400px');
