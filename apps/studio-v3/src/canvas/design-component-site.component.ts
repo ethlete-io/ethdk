@@ -100,6 +100,9 @@ import { InputValue } from '../app/component-inputs';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 
+/** Only for a change that never reaches the window: its page is then drawn as the window has it. */
+const STANDING_WAIT = 3000;
+
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
 const componentOf = (module: Record<string, unknown>) => {
@@ -645,6 +648,7 @@ export class DesignComponentSiteComponent {
           (this.ref ? of(undefined) : this.frames.redrawn$()).pipe(
             switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
+            switchMap((type) => (this.isNext() ? this.standing$(file).pipe(map(() => type)) : of(type))),
             switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
             catchError((error: unknown) => {
               this.unmount();
@@ -803,6 +807,10 @@ export class DesignComponentSiteComponent {
     const path = this.alone() ? this.markedElement() : null;
 
     return path && aloneElementAt(this.host().nativeElement, path);
+  }
+
+  private standing$(file: string) {
+    return merge(this.frames.standing$(file), canvasTimer$(STANDING_WAIT)).pipe(take(1));
   }
 
   private remount() {

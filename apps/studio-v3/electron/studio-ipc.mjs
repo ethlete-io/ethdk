@@ -20,7 +20,7 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { isRoundOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { isRoundOf, START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -57,6 +57,7 @@ import {
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
+import { pageAfterStep } from './step-page.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
 import { takenBackOf } from './turn-writes.mjs';
 import {
@@ -65,6 +66,7 @@ import {
   keepDropped,
   keepState,
   keptStatesOf,
+  pathsBetween,
   standsIn,
   statesDirOf,
   stepsOf,
@@ -770,13 +772,13 @@ export function registerStudioIpc({
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
+        const changed = await pathsBetween(dir, before.current, id);
         names.stop(folder);
         await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
         lastKept.set(productId, { id, isFollowed: false });
         const { page } = stateOf(direction === 'undo' ? before.current : id);
-        const pageId = page ?? shownPageIdFor(key, productId);
-        const isThere = pageId && existsSync(join(folder, pageFilesOf(pageId).dir));
-        watch.showPage(key, productId, isThere ? pageId : START_PAGE_ID);
+        const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
+        watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
       }
       const { undo, redo } = await historyOf(dir);
 

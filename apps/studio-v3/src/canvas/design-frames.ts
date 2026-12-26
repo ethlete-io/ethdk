@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
-import { filter, fromEvent, merge, Observable, startWith, take, tap } from 'rxjs';
+import { animationFrames, filter, fromEvent, map, merge, Observable, startWith, switchMap, take, tap } from 'rxjs';
 import { decodedUrlsOf, folderOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
@@ -20,6 +20,17 @@ const INTERACTION_MS = 3000;
 /** The stack and message of a thrown value, as the canvas reads design files from it. */
 export const errorTextOf = (error: unknown) =>
   decodedUrlsOf(error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
+
+type StandingVersions = { file: string; versions: Record<string, number | null> };
+
+/** Whether this window has each class in the version its files have; an update notes its version before Angular takes it in, so ask from a later task. */
+const drawsStanding = ({ versions }: StandingVersions) => {
+  const { studioDrawnVersions = {} } = globalThis as { studioDrawnVersions?: Record<string, number> };
+
+  return Object.entries(versions).every(
+    ([file, version]) => version !== null && (studioDrawnVersions[file] ?? 0) >= version,
+  );
+};
 
 /** The version of the files in `folder` that its component draws now; each compiled component notes its own. */
 const drawnVersionOf = (folder: string) => {
@@ -116,6 +127,26 @@ class DesignFrames {
 
   public settle(frameId: string) {
     if (this.unsettledFrames.delete(frameId)) this.tellUnsettled();
+  }
+
+  /** Emits once the imported class of `file` and those it places have the files as they stand now. A source that must compile again never gets there: its frames mount anew. */
+  public standing$(file: string) {
+    const answer$ = new Observable<StandingVersions>((subscriber) => {
+      const listen = (standing: StandingVersions) => {
+        if (standing.file === file) subscriber.next(standing);
+      };
+      import.meta.hot?.on('studio:design-standing', listen);
+      import.meta.hot?.send('studio:design-standing', { file });
+
+      return () => import.meta.hot?.off('studio:design-standing', listen);
+    });
+
+    return answer$.pipe(
+      take(1),
+      switchMap((standing) => animationFrames().pipe(filter(() => drawsStanding(standing)))),
+      take(1),
+      map(() => undefined),
+    );
   }
 
   public redrawn$() {

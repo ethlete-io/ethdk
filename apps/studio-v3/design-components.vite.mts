@@ -730,6 +730,36 @@ const listenForFailedFrames = (environment: DevEnvironment) =>
     if (isBehind(frame)) remountFailedFrames(environment, file);
   });
 
+/** The version the class `source` draws once it has every change of its files; `null` while the source itself waits to be compiled again. */
+const standingVersionOf = (source: string) => {
+  const compiled = compiledSources.get(source);
+  if (compiled !== undefined && compiled !== sourceTextOf(source)) return null;
+  // Only looked at, never noted as seen: the next compile must still read a changed file again.
+  const versions = filesIn(dirname(source)).flatMap((file) =>
+    file !== source && sourceOf(file) === source ? [seenNow(file).version] : [],
+  );
+
+  return Math.max(0, ...versions);
+};
+
+/** Answers which version each class behind a page draws once it has the files as they stand now: their events come later. */
+const listenForStandingVersions = (environment: DevEnvironment) =>
+  environment.hot.on('studio:design-standing', ({ file }: { file: string }, client) => {
+    if (!isDesignModule(file)) return;
+    const waiting = [...(environment.moduleGraph.getModulesByFile(file) ?? [])];
+    const seen = new Set(waiting);
+    for (const module of waiting) {
+      for (const imported of module.importedModules) {
+        if (seen.has(imported) || !imported.file || !isDesignModule(imported.file)) continue;
+        seen.add(imported);
+        waiting.push(imported);
+      }
+    }
+    const sources = new Set(waiting.flatMap((module) => module.file ?? []));
+    const versions = Object.fromEntries([...sources].map((source) => [source, standingVersionOf(source)]));
+    client.send('studio:design-standing', { file, versions });
+  });
+
 /** Answers why a design source could not be imported: the browser itself only says that the fetch failed. */
 const serveDesignFailures = (server: ViteDevServer) =>
   server.middlewares.use((request, response, next) => {
@@ -801,6 +831,7 @@ export function designComponents(): Plugin {
       serveDesignFailures(server);
       serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
+      listenForStandingVersions(server.environments.client);
       // Ordering: in a design folder watched before this, a file made right after its new subfolder never reaches the page.
       if (server.watcher)
         closeWatchGaps(server.watcher, (folder) => designRoots.some((root) => isInsideRoot(folder, root)));

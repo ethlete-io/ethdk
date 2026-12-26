@@ -558,6 +558,17 @@ const differenceOf = (dir, history, id) => {
   };
 };
 
+/** The paths of the files that differ between the states `from` and `to`. */
+export const pathsBetween = (dir, from, to) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    const [a, b] = await Promise.all(
+      [from, to].map(async (id) => withoutBlanks(await listOf(dir, stateIn(history, id)))),
+    );
+
+    return Object.keys({ ...a.files, ...b.files }).filter((path) => !isSameFile(a, b, path));
+  });
+
 /** Reads synchronously on purpose: a wait between this and the delivery of the message would let a step slip in untold. */
 export const stateSince = (dir, known) => {
   let history;

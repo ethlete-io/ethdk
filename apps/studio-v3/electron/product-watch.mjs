@@ -257,6 +257,8 @@ export const productWatchOf = ({
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
+    // The person or a step went to another page since the read began: this state would lead back to the page left.
+    if (shownPages.get(shownKey)?.id !== shownBefore?.id) return emitStart(key, productId);
     shownPages.set(shownKey, {
       id: state.pageId,
       name: state.page?.name ?? null,
