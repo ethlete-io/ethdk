@@ -20,6 +20,7 @@ import {
   anchoredOverlayPosition,
   enableAnchoredOverlayPositionExtras,
   injectHostElement,
+  isHTMLOrSVGElement,
   isOnHigherOverlayLayer,
   nextFrame,
   randomId,
@@ -156,6 +157,7 @@ export class MenuDirective {
 
   private openSource: MenuOpenSource = 'api';
   private requestedFocus: boolean | 'first' | 'last' | null = null;
+  private focusedBeforeOpenAt: HTMLElement | SVGElement | null = null;
   private hoverIntent = createMenuHoverIntent();
   private typeahead = createMenuTypeahead();
   private rootListenersCleanup: (() => void) | null = null;
@@ -282,6 +284,7 @@ export class MenuDirective {
       return;
     }
 
+    this.rememberFocusedElement();
     this.anchorPoint.set(point);
 
     const overlayRef = this.overlayRef();
@@ -537,10 +540,16 @@ export class MenuDirective {
 
   /** @internal */
   public focusTrigger() {
-    const element =
-      this.registeredTrigger()?.elementRef.nativeElement ?? this.registeredContextTrigger()?.elementRef.nativeElement;
+    const candidates = [
+      this.focusedBeforeOpenAt,
+      this.registeredTrigger()?.elementRef.nativeElement ?? this.registeredContextTrigger()?.elementRef.nativeElement,
+    ];
 
-    element?.focus({ preventScroll: true });
+    for (const candidate of candidates) {
+      candidate?.focus({ preventScroll: true });
+
+      if (candidate?.contains(candidate.ownerDocument.activeElement)) return;
+    }
   }
 
   /** @internal True while a pointerdown target belongs to any open pane of this menu's tree. */
@@ -583,6 +592,16 @@ export class MenuDirective {
     } else {
       this.registeredPanel()?.focus();
     }
+  }
+
+  private rememberFocusedElement() {
+    const { activeElement, body } = this.hostElement.ownerDocument;
+
+    if (!isHTMLOrSVGElement(activeElement) || activeElement === body || this.isTargetInsideTree(activeElement)) {
+      return;
+    }
+
+    this.focusedBeforeOpenAt = activeElement;
   }
 
   private holdFocusVisibleHighlights() {
@@ -799,6 +818,7 @@ export class MenuDirective {
           }
 
           this.anchorPoint.set(null);
+          this.focusedBeforeOpenAt = null;
           this.openSource = 'api';
           this.requestedFocus = null;
         }),

@@ -59,6 +59,18 @@ async function outlineStyleOf(item: Locator): Promise<string> {
   return item.evaluate((element) => getComputedStyle(element).outlineStyle);
 }
 
+async function addButtonToZone(zone: Locator): Promise<Locator> {
+  await zone.evaluate((element) => {
+    const button = element.ownerDocument.createElement('button');
+
+    button.type = 'button';
+    button.textContent = 'Row';
+    element.append(button);
+  });
+
+  return zone.getByRole('button', { name: 'Row' });
+}
+
 async function waitForMenuOpen(page: Page): Promise<void> {
   await expect(page.locator('.et-overlay--menu.et-animation-enter-done').first()).toBeVisible();
 }
@@ -603,6 +615,41 @@ test.describe('menu / context menu', () => {
 
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(root.getByText('Last action: Paste')).toBeVisible();
+  });
+
+  for (const key of ['ContextMenu', 'Shift+F10']) {
+    test(`Escape after ${key} on a control inside the zone returns focus to that control`, async ({ page }) => {
+      const root = await openStory(page, CONTEXT_STORY_ID);
+      const row = await addButtonToZone(root.locator('.et-sb-menu-context-zone'));
+
+      await row.focus();
+      await pressKey(page, key);
+      await waitForMenuOpen(page);
+      await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+      await pressKey(page, 'Escape');
+
+      await expect(row).toBeFocused();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+    });
+  }
+
+  test('after a right click on a control inside the zone, Escape and an item return focus to it', async ({ page }) => {
+    const root = await openStory(page, CONTEXT_STORY_ID);
+    const row = await addButtonToZone(root.locator('.et-sb-menu-context-zone'));
+
+    await row.click({ button: 'right' });
+    await waitForMenuOpen(page);
+    await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+    await pressKey(page, 'Escape');
+    await expect(row).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    await row.click({ button: 'right' });
+    await waitForMenuOpen(page);
+    await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+    await pressKey(page, 'Enter');
+    await expect(root.getByText('Last action: Copy')).toBeVisible();
+    await expect(row).toBeFocused();
   });
 });
 

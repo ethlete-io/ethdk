@@ -230,6 +230,8 @@ Three presses do not close it on `pointerdown`: one inside any open pane, one on
 
 An outside close does **not** move focus. It stays wherever the press put it (the clicked button, an input, or the body), unlike closing through item activation, <kbd>Esc</kbd> or <kbd>Tab</kbd>, which focus the trigger.
 
+A menu opened at a point (a context menu, or `openAt()`) returns focus to the element that had it before the menu opened, for example the row on which <kbd>Shift</kbd>+<kbd>F10</kbd> was pressed. If nothing had focus, or that element can no longer take it, the trigger or the context-menu zone gets focus, provided it is focusable.
+
 ### Focus after a dialog opened from an item
 
 Activating an item closes the menu (unless `closeOnActivate="false"`) and focuses the trigger. When the item's `(click)` or `(activate)` handler opens a dialog or any other overlay from the overlay manager, focus lands back on the **menu trigger** once that overlay closes - not on the item (which is gone with the panel) and not on the body.
