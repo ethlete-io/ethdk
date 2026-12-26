@@ -1,18 +1,8 @@
-import { createServer as createProbe } from 'node:net';
+import { freePort } from './free-port.mjs';
 import { createStudioServer } from './vite-server.mjs';
 
 let server;
 let stopping = false;
-
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = createProbe();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
 
 async function start() {
   const requested = process.env.STUDIO_V3_PORT;
