@@ -1,10 +1,11 @@
-import { Component, ElementRef } from '@angular/core';
+import { Component, ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import '../../test-helpers';
 import { expectNothingRunsAfterDestroy } from '../testing/destroyed-mid-gesture';
 import { fakeElementScroll, fakeIntersectionObserver, fakeLayout } from '../testing/fake-layout';
 import { ScrollableDirective } from './headless/scrollable.directive';
+import { ScrollableIntersectionChange } from './headless/scrollable.types';
 import { ScrollableNavigationComponent } from './headless/scrollable-navigation.component';
 import { createScrollableDriver } from './testing/scrollable-driver';
 import { ScrollableComponent } from './scrollable.component';
@@ -137,6 +138,50 @@ describe('ScrollableComponent masks and child intersections', () => {
     const { observedItems } = create({ scrollWidth: 400, clientWidth: 200 });
 
     expect(observedItems()).toEqual([]);
+  });
+});
+
+describe('ScrollableComponent (intersectionChange) without a feature that observes the children', () => {
+  @Component({
+    template: `
+      @if (shown()) {
+        <et-scrollable (intersectionChange)="changes.push($event)">
+          <div class="slide">one</div>
+          <div class="slide">two</div>
+        </et-scrollable>
+      }
+    `,
+    imports: [SCROLLABLE_IMPORTS],
+  })
+  class TestHostComponent {
+    shown = signal(false);
+    changes: ScrollableIntersectionChange[][] = [];
+  }
+
+  it('emits the visible children to a template listener', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const intersections = fakeIntersectionObserver();
+    const fixture = TestBed.createComponent(TestHostComponent);
+
+    fixture.detectChanges();
+    fixture.componentInstance.shown.set(true);
+    fixture.detectChanges();
+    TestBed.tick();
+
+    const slides = [...fixture.nativeElement.querySelectorAll('.slide')] as HTMLElement[];
+
+    expect(intersections.targets().filter((el) => el.matches('.slide'))).toEqual(slides);
+
+    slides.forEach((slide, index) =>
+      intersections.fire(slide, { isIntersecting: index === 0, intersectionRatio: index === 0 ? 1 : 0 }),
+    );
+    TestBed.tick();
+    vi.advanceTimersByTime(60);
+
+    expect(fixture.componentInstance.changes.at(-1)?.map((change) => change.isIntersecting)).toEqual([true, false]);
   });
 });
 

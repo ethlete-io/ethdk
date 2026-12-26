@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   input,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { outputFromObservable, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -20,7 +21,7 @@ import {
   signalClasses,
   signalElementMutations,
 } from '@ethlete/core';
-import { debounceTime, map, tap } from 'rxjs';
+import { Observable, debounceTime, defer, map, tap } from 'rxjs';
 import { ScrollableIgnoreChildDirective } from './headless/scrollable-ignore-child.directive';
 import { ScrollableMasksComponent } from './headless/scrollable-masks.component';
 import { ScrollableDirective } from './headless/scrollable.directive';
@@ -41,6 +42,13 @@ const FOCUSABILITY_ATTRIBUTES = [
   'href',
   'contenteditable',
 ];
+
+const startOnListen = <T>(source: Observable<T>, start: () => void) =>
+  defer(() => {
+    untracked(start);
+
+    return source;
+  });
 
 /**
  * A horizontal or vertical scroll area with edge masks, previous and next buttons and a loading
@@ -90,8 +98,13 @@ export class ScrollableComponent {
    */
   public scrollableClass = input<string | null>(null);
 
+  /**
+   * Emits how much of each child is visible, debounced. The children are observed from the first listener on.
+   */
   public intersectionChange = outputFromObservable<ScrollableIntersectionChange[]>(
-    toObservable(this.scrollableDir.childIntersections).pipe(
+    startOnListen(toObservable(this.scrollableDir.childIntersections), () =>
+      this.scrollableDir.activateChildIntersections(),
+    ).pipe(
       debounceTime(50),
       map((entries) =>
         entries.map((i, index) => ({
