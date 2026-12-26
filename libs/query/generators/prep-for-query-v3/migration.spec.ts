@@ -1121,4 +1121,40 @@ export const matchQuery = withArgs(() => null);
       expect(consoleWarnSpy.mock.calls.flat().join('\n')).not.toContain('withArgs callbacks return null');
     });
   });
+
+  describe('Second run', () => {
+    const snapshot = (paths: string[]) => paths.map((path) => tree.read(path, 'utf-8'));
+
+    it('leaves the v3 names of the first run alone, also in a file that imports nothing else', async () => {
+      const files = {
+        'libs/chat/uploader.ts': `import { ExperimentalQuery as E } from '@ethlete/query';\n\nexport const upload = (query: E.Query<UploadArgs>) => query;\n`,
+        'libs/chat/queries.ts': `import { ExperimentalQuery as E, QueryClient } from '@ethlete/query';\n\nexport const legacy = new QueryClient({ baseRoute: 'x' });\nexport const getChat = E.createGetQuery(client);\nexport type ChatQuery = E.Query<ChatArgs>;\n`,
+        'libs/chat/namespace.ts': `import * as q from '@ethlete/query';\n\nexport type ChatQuery = q.ExperimentalQuery.Query<ChatArgs>;\n`,
+      };
+
+      Object.entries(files).forEach(([path, content]) => tree.write(path, content));
+
+      await migration(tree, { skipFormat: true });
+      const first = snapshot(Object.keys(files));
+
+      await migration(tree, { skipFormat: true });
+
+      expect(first[0]).toContain(`import { Query } from '@ethlete/query';`);
+      expect(first[1]).toContain('new V2QueryClient(');
+      expect(first[2]).toContain('q.Query<ChatArgs>');
+      expect(snapshot(Object.keys(files))).toEqual(first);
+    });
+
+    it('still renames v2 names in a file that reaches v3 through ExperimentalQuery', async () => {
+      tree.write('libs/chat/done.ts', `import { withArgs } from '@ethlete/query';\n\nexport const args = withArgs;\n`);
+      tree.write(
+        'libs/chat/merged-later.ts',
+        `import { ExperimentalQuery as E, Query } from '@ethlete/query';\n\nexport type Both = Query | E.Query<Args>;\n`,
+      );
+
+      await migration(tree, { skipFormat: true });
+
+      expect(tree.read('libs/chat/merged-later.ts', 'utf-8')).toContain('Both = V2Query | Query<Args>');
+    });
+  });
 });

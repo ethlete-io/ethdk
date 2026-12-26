@@ -56,7 +56,48 @@ const FUNCTION_RENAMES = new Map<string, string>([
   ['shouldRetryRequest', 'v2ShouldRetryRequest'],
 ]);
 
+const V3_ONLY_NAMES = new Set<string>([
+  ...TYPE_RENAMES.values(),
+  ...FUNCTION_RENAMES.values(),
+  'createBearerAuthProvider',
+  'createBearerAuthProviderConfig',
+  'createDeleteQuery',
+  'createGetQuery',
+  'createGqlMutationViaGet',
+  'createGqlMutationViaPost',
+  'createGqlQuery',
+  'createGqlQueryViaGet',
+  'createGqlQueryViaPost',
+  'createLegacyQueryCreator',
+  'createPagedQueryStack',
+  'createPatchQuery',
+  'createPostQuery',
+  'createPutQuery',
+  'createQueryClient',
+  'createQueryClientConfig',
+  'createQueryStack',
+  'createSecureDeleteQuery',
+  'createSecureGetQuery',
+  'createSecurePatchQuery',
+  'createSecurePostQuery',
+  'createSecurePutQuery',
+  'createWebSocketClient',
+  'createWebSocketClientConfig',
+  'withArgs',
+]);
+
+function workspaceImportsV3Names(tree: Tree): boolean {
+  let found = false;
+
+  visitQueryFiles(tree, [...V3_ONLY_NAMES], (filePath, content) => {
+    found ||= [...collectQueryNames(createSourceFile(content, filePath))].some((name) => V3_ONLY_NAMES.has(name));
+  });
+
+  return found;
+}
+
 function renameConflictingSymbols(tree: Tree): void {
+  const alreadyOnV3 = workspaceImportsV3Names(tree);
   const updatedFiles: string[] = [];
   const symbolUsageCounts = new Map<string, number>();
 
@@ -73,6 +114,8 @@ function renameConflictingSymbols(tree: Tree): void {
 
     // Check if file imports from @ethlete/query
     if (!content.includes('@ethlete/query')) return;
+
+    if (alreadyOnV3 && !collectQueryNames(createSourceFile(content, filePath)).has('ExperimentalQuery')) return;
 
     const newContent = renameSymbolsInFile(content, filePath, symbolUsageCounts);
 
@@ -940,6 +983,10 @@ function collectDeclarationFiles(tree: Tree, dir: string): string[] {
 }
 
 function findRenamedSymbolsInDeclaration(sourceFile: ts.SourceFile): Set<string> {
+  return new Set([...collectQueryNames(sourceFile)].filter(isRenamedSymbol));
+}
+
+function collectQueryNames(sourceFile: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   const namespaceAliases = collectQueryNamespaceAliases(sourceFile);
   const isQueryModule = (node: ts.Node | undefined) =>
@@ -980,7 +1027,7 @@ function findRenamedSymbolsInDeclaration(sourceFile: ts.SourceFile): Set<string>
 
   visit(sourceFile);
 
-  return new Set([...names].filter(isRenamedSymbol));
+  return names;
 }
 
 function getLeftmostIdentifier(name: ts.EntityName): ts.Identifier {
