@@ -115,7 +115,7 @@ if (cli === 'claude') {
 const filesOf = async (folder) => {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const paths = entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
-  const own = paths.filter((path) => !/\/start\/(?:chat|agent-sessions)\.json$/u.test(path)).sort();
+  const own = paths.filter((path) => !/\/start\/(?:chat|agent-sessions)\.json(?:\.[\w.-]+\.tmp)?$/u.test(path)).sort();
 
   return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
 };
