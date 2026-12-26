@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { element } from './fixtures/split-canvas.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
+import { startStateOf } from './product-state.mjs';
+import { syncShown } from './shown-copy.mjs';
+import { changeTo, historyOf, keepState } from './states.mjs';
+
+const FILE = 'pages/start/page.drawings.html';
+const PRODUCTS = {
+  tischlerei: {
+    files: {
+      'pages/start/page.html':
+        '<section studio-element-anfrage data-section="anfrage" data-name="Anfrage"></section><button id="masse" type="button">Maße</button>',
+      'pages/start/page.component.ts': 'export class Seite { protected gesendet = signal(false); }',
+      ...element('anfrage', { name: 'Anfrage', tag: 'section', html: 'Holz', css: '' }),
+    },
+    drawings: `<page data-drawing="Gesendet" [gesendet]="true"><section studio-element-anfrage [zeilen]="[{ holz: 'Eiche', dm: -4 }]"></section></page>
+<page data-drawing="Maße offen" data-press="masse  tiefe"></page>`,
+    read: [
+      {
+        id: 'gesendet',
+        name: 'Gesendet',
+        condition: {
+          members: { gesendet: true },
+          parts: [{ attribute: 'studio-element-anfrage', members: { zeilen: [{ holz: 'Eiche', dm: -4 }] } }],
+        },
+      },
+      { id: 'masse-offen', name: 'Maße offen', condition: { members: {}, parts: [] }, press: ['masse', 'tiefe'] },
+    ],
+  },
+  lagerleitstand: {
+    files: {
+      'pages/start/page.html':
+        '<main><p studio-component-karte data-section="halle" data-name="Halle" name="Nord"></p></main>',
+      'pages/start/page.component.ts': "export class Seite { protected halle = signal('Nord'); }",
+    },
+    drawings: `<page data-drawing="Halle Süd" [halle]="'Süd'"></page>
+<page data-drawing="Offen" [halle]="andere"><p studio-element-kran [last]="3"></p></page>`,
+    read: [
+      { id: 'halle-sued', name: 'Halle Süd', condition: { members: { halle: 'Süd' }, parts: [] } },
+      {
+        id: 'offen',
+        name: 'Offen',
+        condition: { members: {}, parts: [{ attribute: 'studio-element-kran', members: { last: 3 } }] },
+        error: '[halle]="andere" hat keinen festen Wert.\nDen Teil studio-element-kran gibt es nicht.',
+      },
+    ],
+  },
+};
+
+for (const [name, { files, drawings, read }] of Object.entries(PRODUCTS)) {
+  const productOf = async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-page-drawings-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const project = join(root, 'project');
+    const folder = join(project, '.ethlete/design', name);
+    await mkdir(dirname(folder), { recursive: true });
+    await writeSplitPage(folder, files);
+    await writeFile(join(folder, 'product.json'), JSON.stringify({ name }));
+    const drawn = async () => (await startStateOf(folder)).page.drawings;
+
+    return { root, folder, drawn, write: (text) => writeFile(join(folder, FILE), text) };
+  };
+
+  test(`${name}: the page has the drawings of its file, by name, in order, with their values`, async (t) => {
+    const { drawn, write } = await productOf(t);
+    assert.equal(await drawn(), undefined);
+    await write(drawings);
+    assert.deepEqual(await drawn(), read);
+  });
+
+  test(`${name}: undo and the shown copy carry the drawings of the page`, async (t) => {
+    const { root, folder, write } = await productOf(t);
+    const [states, shown] = [join(root, 'states'), join(root, 'shown', name)];
+    const textIn = (dir) => readFile(join(dir, FILE), 'utf8').catch(() => null);
+    await write(drawings);
+    await keepState(states, folder);
+    await syncShown(folder, shown);
+    assert.equal(await textIn(shown), drawings);
+    await write('<page data-drawing="Anders"></page>');
+    await keepState(states, folder);
+    const { next } = await changeTo(states, folder, (await historyOf(states)).undo);
+    assert.equal(next[FILE], drawings);
+  });
+}

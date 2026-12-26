@@ -10,7 +10,6 @@ import {
   tmplAstVisitAll,
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
-import { pageIdOf } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
@@ -19,6 +18,7 @@ import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf
 import { designRefusalsOf } from './design-refusals.mjs';
 import { isPageId, ownFilesOf, pageFilesOf } from './page.mjs';
 import { drawingPlaceOf, holdDrawingPlace } from './drawing-places.mjs';
+import { drawingIdsOf, drawingsIn } from './drawings-file.mjs';
 import { AROUND_CSS, elementAt, ownDrawingOf } from './own-drawing.mjs';
 import { rowInputsIn } from './row-inputs.mjs';
 import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
@@ -111,22 +111,6 @@ const checkedWithPage = (folder, bausteine, { markups }) => {
   return checked;
 };
 
-/** The folder of each drawing by its name, so one that comes or goes leaves the files of the others as they are. */
-const drawingIdsOf = (names) => {
-  const taken = new Set();
-
-  return names.map((name) => {
-    // `pageIdOf` drops a letter outside of Latin: its code keeps two such names apart.
-    const latin = name.replace(/[\u0250-\u{10ffff}]/gu, (char) => `-${char.codePointAt(0).toString(16)}-`);
-    const base = pageIdOf(latin).slice(0, 80).replace(/-$/u, '') || 'drawing';
-    let id = base;
-    for (let count = 2; taken.has(id); count++) id = `${base}-${count}`;
-    taken.add(id);
-
-    return id;
-  });
-};
-
 /** The templates that lead to a place of `baustein`, the page first; null when no element there places the next one. */
 const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
   if (!isPageId(page) || path[0]?.file !== pageFilesOf(page).html) return null;
@@ -198,16 +182,9 @@ const writeTexts = (folder, texts) => {
 
 /** The drawings of a component in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
 const drawingsOf = (baustein, { root, bausteine }) => {
-  const file = `${baustein.id}.drawings.html`;
-  const text = textOf(join(baustein.dir, file));
   const dir = join(baustein.dir, 'drawings');
-  const { nodes, errors } = parseTemplate(text ?? '', file);
-  const drawn = nodes.flatMap((node) => {
-    const name = node.attributes?.find((attribute) => attribute.name === 'data-drawing')?.value.trim();
-
-    return name ? [{ name, html: node.sourceSpan.toString() }] : [];
-  });
-  const held = drawn.length || errors?.length ? undefined : drawingPlaceOf(root, baustein.id);
+  const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
+  const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, baustein.id);
   const own = held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
@@ -254,7 +231,7 @@ const drawingsOf = (baustein, { root, bausteine }) => {
       files,
       ...(body && { body: body(folder), isCheckedWithPage: true }),
     });
-    const failed = errors?.length ? errors.map(String).join('\n') : (ownError ?? failedLevel ?? error);
+    const failed = errors.length ? errors.map(String).join('\n') : (ownError ?? failedLevel ?? error);
 
     return {
       id,

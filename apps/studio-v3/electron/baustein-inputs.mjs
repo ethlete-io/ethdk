@@ -17,6 +17,7 @@ import {
   TmplAstElement,
   TmplAstForLoopBlock,
   TmplAstIfBlock,
+  Unary,
 } from '@angular/compiler';
 import ts from 'typescript';
 import { classOf } from './split-class.mjs';
@@ -71,6 +72,11 @@ export const placedInputScopeOf = ({ attributes, inputs }, aliases, scope) => {
 export const valueOf = (ast, scope = new Map()) => {
   if (ast instanceof ASTWithSource) return valueOf(ast.ast, scope);
   if (ast instanceof LiteralPrimitive) return { value: ast.value };
+  if (ast instanceof Unary) {
+    const of = valueOf(ast.expr, scope);
+
+    return of && { value: ast.operator === '-' ? -of.value : +of.value };
+  }
   if (ast instanceof Conditional) {
     const test = valueOf(ast.condition, scope);
 

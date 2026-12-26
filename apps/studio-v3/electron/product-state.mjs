@@ -638,6 +638,14 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         quietErrors.push(line);
       }
     }
+    if (page.component) {
+      const { pageDrawingsFileOf, pageDrawingsOf } = await import('./page-drawings.mjs');
+      const { drawings, errors: refusals } = pageDrawingsOf(folder, id);
+      if (drawings.length) page.drawings = drawings;
+      const lines = refusals.map((reason) => `${pageDrawingsFileOf(id)} ist ungültig: ${reason}`);
+      errors.push(...lines);
+      quietErrors.push(...lines);
+    }
     if (page.free) {
       const { splitPartsIn } = await import('./bausteine.mjs');
       const { components, sdkParts } = splitPartsIn(folder, id, page.free.html, {
