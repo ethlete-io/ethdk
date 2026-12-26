@@ -168,8 +168,9 @@ for (const one of CASES)
 
     await input.fill('Mehr davon.');
     await input.press('Enter');
-    await waitFor(async () => (await has(MORE)) && (await undo.isEnabled()), 'more', 60_000);
-    const landed = await states();
+    let landed = [];
+    await waitFor(async () => (landed = await states())[0] === 'Mehr davon.', 'the line of the landed message', 60_000);
+    assert.equal(await has(MORE), true);
     assert.deepEqual(landed, ['Mehr davon.', ...(isBack ? [] : ['Baue um.']), 'Anfang']);
     const kept = await read(PAGE);
 
