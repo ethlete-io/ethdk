@@ -135,7 +135,14 @@ export class SliderTrackDirective {
   private pickStackedThumb(press: SliderPress, value: number) {
     const slider = this.slider;
 
-    if (!slider || press.stackedValue === null || value === press.pressValue) {
+    if (!slider || press.stackedValue === null) {
+      return;
+    }
+
+    const lower = Math.min(press.pressValue, press.stackedValue);
+    const upper = Math.max(press.pressValue, press.stackedValue);
+
+    if (value >= lower && value <= upper) {
       return;
     }
 

@@ -66,6 +66,10 @@ const createSliderDriverCore = <T, D>(fixture: ComponentFixture<T>, directiveTyp
       trackEl().dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true, button: 0 }));
       tick();
     },
+    pointerOnThumb: (index: number, clientX: number) => {
+      thumbEl(index).dispatchEvent(new MouseEvent('pointerdown', { clientX, bubbles: true, button: 0 }));
+      tick();
+    },
     pointerOnMark: (index: number, clientX = 0) => {
       markEls()[index]!.dispatchEvent(new MouseEvent('pointerdown', { clientX, bubbles: true, button: 0 }));
       tick();

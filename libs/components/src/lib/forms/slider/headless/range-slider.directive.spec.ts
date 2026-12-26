@@ -160,6 +160,37 @@ describe('RangeSliderDirective', () => {
     expect(driver.hasAttr('data-dragging')).toBe(false);
   });
 
+  describe('with both thumbs at one value', () => {
+    beforeEach(() => {
+      driver.host.value.set([50, 50]);
+      driver.tick();
+    });
+
+    const press = (x: number) => driver.pointerOnThumb(0, x);
+
+    it.each([
+      { pressed: 46, moved: 47, expected: ['47', '50'] },
+      { pressed: 54, moved: 53, expected: ['50', '53'] },
+    ])('follows a move from $pressed to $moved, back towards the shared value', ({ pressed, moved, expected }) => {
+      press(pressed);
+      driver.pointer('pointermove', moved);
+      driver.tick();
+
+      expect(driver.thumbAttrs('aria-valuenow')).toEqual(expected);
+    });
+
+    it.each([
+      { pressed: 46, path: [47, 50, 53, 80], expected: ['50', '80'] },
+      { pressed: 54, path: [53, 50, 47, 20], expected: ['20', '50'] },
+    ])('hands over to the other thumb once a slow drag from $pressed passes the shared value', (scenario) => {
+      press(scenario.pressed);
+      scenario.path.forEach((x) => driver.pointer('pointermove', x));
+      driver.tick();
+
+      expect(driver.thumbAttrs('aria-valuenow')).toEqual(scenario.expected);
+    });
+  });
+
   it('emits nothing while disabled', () => {
     driver.host.disabled.set(true);
     driver.tick();

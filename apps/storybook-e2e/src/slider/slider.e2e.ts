@@ -1,5 +1,5 @@
-import { Locator, expect, test } from '@playwright/test';
-import { boxOf, expectFocusVisible, openStory, pressKey, touchDrag } from '../support';
+import { Locator, Page, expect, test } from '@playwright/test';
+import { TouchPoint, boxOf, expectFocusVisible, openStory, pressKey, touchDrag } from '../support';
 
 const STORY_ID = 'components-forms-slider--default';
 const NO_LABEL_STORY_ID = 'components-forms-slider--no-label';
@@ -354,6 +354,48 @@ test.describe('range slider / stacked thumbs', () => {
       await expect(start).toHaveAttribute('aria-valuenow', '5');
       await expect(end).toHaveAttribute('aria-valuenow', '20');
       await expect(start).toBeFocused();
+    });
+  }
+});
+
+const dragFrom = async (page: Page, options: { from: TouchPoint; to: TouchPoint; isMobile: boolean }) => {
+  const { from, to, isMobile } = options;
+
+  if (isMobile) {
+    await touchDrag(page, from, to);
+
+    return;
+  }
+
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+};
+
+test.describe('range slider / stacked thumbs, short drag', () => {
+  for (const { direction, inlineSign } of [
+    { direction: 'ltr', inlineSign: 1 },
+    { direction: 'rtl', inlineSign: -1 },
+  ]) {
+    test(`a drag back towards the shared value moves the pressed thumb (${direction})`, async ({ page, isMobile }) => {
+      const root = await openStory(page, RANGE_STORY_ID, { args: { direction, minValue: 0, maxValue: 40 } });
+      const start = root.getByRole('slider', { name: 'Minimum' });
+      const end = root.getByRole('slider', { name: 'Maximum' });
+
+      await end.press('Home');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
+
+      const track = await boxOf(root.locator('.et-range-slider-interaction'));
+      const pointAt = (inlineOffset: number) => ({
+        x: track.x + track.width / 2 + inlineOffset * inlineSign,
+        y: track.y + track.height / 2,
+      });
+
+      await dragFrom(page, { from: pointAt(-8), to: pointAt(-4), isMobile });
+
+      await expect(start).toHaveAttribute('aria-valuenow', '19');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
     });
   }
 });
