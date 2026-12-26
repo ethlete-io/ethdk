@@ -57,7 +57,7 @@ const sectionMeeting = (wishes) => ({
 for (const [name, { wishes, left, other }] of Object.entries(PRODUCTS)) {
   test(`${name}: the pick of a section takes the page nobody picked with it, and undo brings both back`, async (t) => {
     const { folder, pick, has } = await productOf(t, name, {
-      ...furtherOf(left, { a: [wishes[0]], b: [] }),
+      ...furtherOf(left, { a: [wishes[0]], b: [wishes[0]] }),
       ...furtherOf(other, { a: wishes, b: [wishes[0]] }),
       ...sectionMeeting([wishes[0]]),
     });
@@ -82,12 +82,13 @@ for (const [name, { wishes, left, other }] of Object.entries(PRODUCTS)) {
     assert.equal(has(other), true);
   });
 
-  test(`${name}: a page stays when its round names no wish, was asked for a met one, is picked or is being drawn`, async (t) => {
+  test(`${name}: a page stays when one of its variants names no wish, was asked for a met one, is picked or is being drawn`, async (t) => {
     const { pick, has } = await productOf(
       t,
       name,
       {
         ...furtherOf('ohne', { a: null, b: [] }),
+        ...furtherOf('halb', { a: [wishes[0]], b: [] }),
         ...furtherOf('gefragt', { a: [wishes[1]] }),
         ...furtherOf('unbekannt', { a: [wishes[0], 'Nie gewünscht'] }),
         ...furtherOf('gewaehlt', { a: [wishes[0]] }),
@@ -99,7 +100,7 @@ for (const [name, { wishes, left, other }] of Object.entries(PRODUCTS)) {
       [wishes[1]],
     );
     await pick('a', { section: 'inhalt', drawnPages: ['in-arbeit'] });
-    for (const pageId of ['ohne', 'gefragt', 'unbekannt', 'gewaehlt', 'in-arbeit'])
+    for (const pageId of ['ohne', 'halb', 'gefragt', 'unbekannt', 'gewaehlt', 'in-arbeit'])
       assert.equal(has(pageId), true, pageId);
   });
 }

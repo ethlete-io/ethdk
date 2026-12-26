@@ -47,7 +47,7 @@ setInterval(() => undefined, 1000);
 `;
 
 for (const one of CASES)
-  test(`${one.id}: a change of a shared data set goes back to the agent with every open variant and component it breaks`, async (t) => {
+  test(`${one.id}: a change of a shared data set goes back to the agent with every open variant, component and further page it breaks`, async (t) => {
     const { set, field, other } = PRODUCTS[one.id];
     const member = set.replace(/-(.)/gu, (_, letter) => letter.toUpperCase());
     const studio = await studioWith(t, one);
@@ -70,6 +70,17 @@ for (const one of CASES)
         `  protected readonly ${member} = injectStudioRows('${set}');\n  protected readonly erste = computed(() => this.${member}().map((zeile) => zeile.${field}).join());\n`,
       ),
     };
+    const further = 'pages/kontakt';
+    Object.assign(files, {
+      [join(folder, `${further}/page.json`)]: JSON.stringify({ free: true, split: true, name: 'Kontakt' }),
+      [join(folder, `${further}/content.html`)]:
+        `<section data-section="kontakt" data-name="Kontakt"><h1>{{ zuerst() }}</h1>@for (one of gefiltert(); track $index) {<p>{{ one.${field} }}</p>}</section>`,
+      [join(folder, `${further}/content.css`)]: 'h1 { margin: 0; }',
+      [join(folder, `${further}/content.component.ts`)]: classOf(
+        'kontakt',
+        `  protected readonly eintraege = injectStudioRows('${set}');\n  protected readonly gefiltert = computed(() => this.eintraege().filter((zeile) => zeile.${other} !== ''));\n  protected readonly zuerst = computed(() => this.eintraege().map((zeile) => zeile.${field}).join());\n`,
+      ),
+    });
     for (const id of ['schleife', 'klasse']) {
       files[join(folder, `${round}/${id}.css`)] = 'p { margin: 0; }';
       files[join(folder, `${round}/${id}.json`)] = JSON.stringify({
@@ -110,11 +121,18 @@ for (const one of CASES)
     const repairs = (await chats()).filter((text) => text.includes(REPAIR));
     assert.equal(repairs.length, 1, 'one repair turn');
     const lines = JSON.parse(repairs[0]).split('\n');
-    for (const file of [`${round}/schleife.html`, `${round}/klasse.html`, 'components/aushang/aushang.component.ts'])
+    for (const file of [
+      `${round}/schleife.html`,
+      `${round}/klasse.html`,
+      'components/aushang/aushang.component.ts',
+      `${further}/content.html`,
+      `${further}/content.component.ts`,
+    ])
       assert.ok(
         lines.some((line) => [file, `"${field}"`, `data/${set}.json`].every((part) => line.includes(part))),
         `${file}: ${repairs[0]}`,
       );
+    assert.ok(!repairs[0].includes(`${further}/page.`), repairs[0]);
     assert.deepEqual(
       events.filter(({ type }) => type === 'error'),
       [],

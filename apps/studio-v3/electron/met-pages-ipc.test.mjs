@@ -40,7 +40,7 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-const roundOf = (pageId, wishes) => {
+const roundOf = (pageId, wishes, secondWishes = wishes) => {
   const at = `pages/${pageId}/layouts-round-1`;
 
   return Object.fromEntries(
@@ -56,7 +56,7 @@ const roundOf = (pageId, wishes) => {
           name: id,
           why: 'Weil.',
           recommended: id === 'eins',
-          meets: wishes,
+          meets: id === 'zwei' ? secondWishes : wishes,
           page: { name: pageId },
         }),
       ],
@@ -129,6 +129,24 @@ for (const one of CASES) {
     assert.equal(shown().pageId, 'fund');
     assert.ok(existsSync(join(folder, 'pages/fund/layouts-round-1/zwei.html')));
     assert.equal(await readFile(join(folder, 'start/brief.json'), 'utf8'), briefOf([]));
+  });
+
+  test(`${one.id}: a page stays while one of its variants names no wish or cannot be read`, async (t) => {
+    const studio = await studioOf(t, one, {
+      files: {
+        'start/brief.json': briefOf([]),
+        ...roundOf('fund', [found]),
+        ...roundOf('offen', [found], []),
+        ...roundOf('kaputt', [found]),
+        'pages/kaputt/layouts-round-1/zwei.json': '{ "name": ',
+      },
+      changes: { 'start/brief.json': briefOf([found]) },
+    });
+    await until(() => studio.shown().pages.length === 4, 'the pages nobody picked');
+    await studio.ask();
+    await until(() => !existsSync(join(studio.folder, 'pages/fund')), 'the met page is gone');
+    for (const id of ['offen', 'kaputt'])
+      assert.ok(existsSync(join(studio.folder, `pages/${id}/layouts-round-1/zwei.html`)), id);
   });
 
   test(`${one.id}: a page round drawn in the turn that meets its wish stays`, async (t) => {

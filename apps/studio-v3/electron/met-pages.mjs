@@ -28,8 +28,8 @@ const metIn = (brief) => {
 };
 
 /**
- * The folders of the pages in `folder` nobody picked whose variants name only wishes that are met in the brief `after`, at least
- * one of them not yet in `before`. A page for which `stays({ pageId, rounds })` holds, `rounds` being the folders of its rounds, is left out.
+ * The folders of the pages in `folder` nobody picked where every variant names at least one wish and only wishes that are met in
+ * the brief `after`, at least one of them not yet in `before`. A page for which `stays({ pageId, rounds })` holds, `rounds` being the folders of its rounds, is left out.
  */
 export const metPagesOf = (folder, { before, after, stays = () => false }) => {
   const met = metIn(after);
@@ -44,12 +44,14 @@ export const metPagesOf = (folder, { before, after, stays = () => false }) => {
     const rounds = namesIn(join(folder, dir))
       .filter((name) => layoutRoundNumberOf(name) !== null)
       .map((name) => `${dir}/${name}`);
-    const wishes = rounds.flatMap((round) =>
+    const variants = rounds.flatMap((round) =>
       namesIn(join(folder, round))
         .filter(roundFileIdOf)
-        .flatMap((name) => meetsIn(join(folder, round, name))),
+        .map((name) => meetsIn(join(folder, round, name))),
     );
-    const isMet = wishes.some(isNew) && wishes.every((wish) => met.has(wish));
+    const isMet =
+      variants.flat().some(isNew) &&
+      variants.every((wishes) => wishes.length > 0 && wishes.every((wish) => met.has(wish)));
 
     return isMet && !stays({ pageId, rounds }) ? [dir] : [];
   });

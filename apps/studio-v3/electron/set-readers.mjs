@@ -4,6 +4,7 @@ import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf } from './data-loops.mjs';
 import { DATA_DIR, lackingFieldsOf } from './data-sets.mjs';
 import { rowReadsOf } from './member-types.mjs';
+import { isPageId, ownFilesOf } from './page.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
@@ -49,17 +50,22 @@ const foldersIn = (path) =>
         .map(({ name }) => name)
     : [];
 
-const standingFilesOf = (folder) =>
-  ['pages', 'elements', 'components'].flatMap((kind) =>
+const standingFilesOf = (folder) => [
+  ...foldersIn(join(folder, 'pages'))
+    .filter(isPageId)
+    .map(ownFilesOf)
+    .map(({ html, source }) => ({ htmlFile: html, classFile: source })),
+  ...['elements', 'components'].flatMap((kind) =>
     foldersIn(join(folder, kind)).flatMap((id) => {
       const dir = `${kind}/${id}`;
-      const classFile = `${dir}/${kind === 'pages' ? 'page' : id}.component.ts`;
+      const classFile = `${dir}/${id}.component.ts`;
 
       return readdirSync(join(folder, dir))
         .filter((name) => name.endsWith('.html') && !name.endsWith('.drawings.html'))
         .map((name) => ({ htmlFile: `${dir}/${name}`, classFile }));
     }),
-  );
+  ),
+];
 
 /** The errors a change of the data sets for which `changed(id)` holds leaves in the standing pages, sections and components of the product `folder`, as `{ file, line }`. */
 export const brokenReadersOf = (folder, sets, changed) => {
