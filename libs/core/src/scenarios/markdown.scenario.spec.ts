@@ -240,6 +240,73 @@ describe('markdown scenarios', () => {
     );
   });
 
+  it('keeps the text of a list item that goes on in the next line', () => {
+    scenario();
+
+    const wrapped: [markdown: string, html: string][] = [
+      ['- a\n  continued', '<ul><li>a continued</li></ul>'],
+      ['- a\ncontinued\n- b', '<ul><li>a continued</li><li>b</li></ul>'],
+      ['1. a **b\n   c** d\n2. e', '<ol><li>a <strong>b c</strong> d</li><li>e</li></ol>'],
+      ['- a\n  - b\n    more\n- c', '<ul><li>a<ul><li>b more</li></ul></li><li>c</li></ul>'],
+      ['- born in\n  1986.', '<ul><li>born in 1986.</li></ul>'],
+      ['- a\n```\ncode\n```\n- b', '<ul><li>a <pre><code>code</code></pre></li><li>b</li></ul>'],
+      ['- a\n---\n- b', '<ul><li>a</li></ul>\n<hr>\n<ul><li>b</li></ul>'],
+    ];
+
+    for (const [markdown, html] of wrapped) {
+      expect(markdownToHtml(markdown)).toBe(html);
+      expect(roundTrip(html)).toBe(html);
+    }
+  });
+
+  it('keeps the rest of a list after a step back to an indent it has not seen', () => {
+    scenario();
+
+    expect(markdownToHtml('- a\n    - b\n  - c\n- d')).toBe(
+      '<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>',
+    );
+    expect(markdownToHtml('1. a\n   - b\n       - c\n     - d\n2. e')).toBe(
+      '<ol><li>a<ul><li>b<ul><li>c</li><li>d</li></ul></li></ul></li><li>e</li></ol>',
+    );
+  });
+
+  it('indents a nested list by the width of its parent marker', () => {
+    scenario();
+
+    const stored: [html: string, markdown: string][] = [
+      ['<ol><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ol>', '1. a\n   - b\n     - c\n2. d'],
+      [
+        '<ol start="9"><li>a<ol><li>b</li></ol></li><li>c<ul><li>d</li></ul></li></ol>',
+        '9. a\n   1. b\n10. c\n    - d',
+      ],
+      ['<ul><li>a<ol><li>b</li></ol></li></ul>', '- a\n  1. b'],
+    ];
+
+    for (const [html, markdown] of stored) {
+      expect(htmlToMarkdown(html)).toBe(markdown);
+      expect(markdownToHtml(markdown)).toBe(html);
+    }
+  });
+
+  it('reads lists stored with two spaces per level as before', () => {
+    scenario();
+
+    const stored: [markdown: string, html: string][] = [
+      [
+        '1. a\n  - b\n    1. c\n    2. d\n  - e\n2. f',
+        '<ol><li>a<ul><li>b<ol><li>c</li><li>d</li></ol></li><li>e</li></ul></li><li>f</li></ol>',
+      ],
+      [
+        '10. a\n  1. b\n    - c\n11. d',
+        '<ol start="10"><li>a<ol><li>b<ul><li>c</li></ul></li></ol></li><li>d</li></ol>',
+      ],
+      ['- a\n- \n- b\n-', '<ul><li>a</li><li></li><li>b</li></ul>'],
+      ['1. a\n2.', '<ol><li>a</li></ol>'],
+    ];
+
+    for (const [markdown, html] of stored) expect(markdownToHtml(markdown)).toBe(html);
+  });
+
   it('stores an empty heading or list item as nothing, never as a literal marker', () => {
     scenario();
 

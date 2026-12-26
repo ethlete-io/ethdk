@@ -374,18 +374,19 @@ const buildBlockquoteHtml = (lines: string[]): string => {
   return `<blockquote>${html || '<br>'}</blockquote>`;
 };
 
-/** Serializes a list's inner HTML to Markdown, indenting nested lists two spaces per level. */
-const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, depth: number): string => {
-  const indent = '  '.repeat(depth);
+/** Serializes a list's inner HTML to Markdown, indenting nested lists by the width of the parent marker. */
+const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, indent: string): string => {
   let n = startNumber;
 
   return findListItems(inner)
     .flatMap((itemInner) => {
+      const marker = ordered ? `${n}. ` : '- ';
+      const nestedIndent = indent + ' '.repeat(marker.length);
       let content = itemInner;
       let nestedMarkdown = '';
 
       for (let nested = findList(content); nested; nested = findList(content)) {
-        const nestedItems = listToMarkdown(nested.inner, nested.ordered, nested.startNumber, depth + 1);
+        const nestedItems = listToMarkdown(nested.inner, nested.ordered, nested.startNumber, nestedIndent);
 
         if (nestedItems) nestedMarkdown += `\n${nestedItems}`;
         content = content.slice(0, nested.start) + content.slice(nested.end);
@@ -393,7 +394,7 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, de
 
       if (!nestedMarkdown && isBlankHtml(content)) return [];
 
-      const marker = ordered ? `${n++}. ` : '- ';
+      n++;
 
       // list items are single-line in this serializer, so a <br> degrades to a space
       return [`${indent}${marker}${stripTags(content.replace(/<br\s*\/?>/gi, ' ')).trim()}${nestedMarkdown}`];
@@ -401,39 +402,69 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, de
     .join('\n');
 };
 
-type ParsedListLine = { indent: number; ordered: boolean; number: number; text: string };
+type ParsedListItem = { level: number; ordered: boolean; number: number; text: string };
 
-/** Parses list lines into (indent-level, ordered, text) - two leading spaces per nesting level. */
-const parseListLines = (lines: string[]): ParsedListLine[] =>
-  lines
-    .map((line): ParsedListLine | null => {
-      const match = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(line);
+const LIST_ITEM_RE = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
+const RULE_IN_LIST_RE = /^((?:---|\*\*\*|___)[ \t]*)$/m;
 
-      return match
-        ? {
-            indent: Math.floor((match[1] ?? '').length / 2),
-            ordered: /\d/.test(match[2] ?? ''),
-            number: Number.parseInt(match[2] ?? '', 10),
-            text: match[3] ?? '',
-          }
-        : null;
-    })
-    .filter((line): line is ParsedListLine => line !== null);
+const isEmptyListMarker = (line: string, items: ParsedListItem[]) => {
+  const marker = /^([-*+]|(\d+)\.)$/.exec(line);
 
-/** Builds nested `<ul>`/`<ol>` HTML from parsed list lines starting at `start`, for one indent level. */
-const buildListHtml = (lines: ParsedListLine[], start: number, baseIndent: number): { html: string; next: number } => {
-  const ordered = lines[start]?.ordered ?? false;
+  if (!marker) return false;
+
+  const number = Number(marker[2] ?? 1);
+
+  return number === 1 || items.some((item) => item.number === number - 1);
+};
+
+/** Nesting starts at two spaces under every marker, also under `1. `: older versions stored nested lists
+ *  that way, so requiring the marker's width would flatten them. */
+const parseListItems = (lines: string[]): ParsedListItem[] => {
+  const items: ParsedListItem[] = [];
+  const indents: number[] = [];
+
+  for (const line of lines) {
+    const match = LIST_ITEM_RE.exec(line);
+
+    if (!match) {
+      const item = items.at(-1);
+      const text = line.trim();
+
+      if (item && text && !isEmptyListMarker(text, items)) item.text = `${item.text.trimEnd()} ${text}`.trimStart();
+      continue;
+    }
+
+    const indent = (match[1] ?? '').length;
+
+    while (indents.length > 1 && indent < (indents.at(-1) ?? 0)) indents.pop();
+
+    if (indents.length === 0 || indent >= (indents.at(-1) ?? 0) + 2) indents.push(indent);
+
+    items.push({
+      level: indents.length - 1,
+      ordered: /\d/.test(match[2] ?? ''),
+      number: Number.parseInt(match[2] ?? '', 10),
+      text: match[3] ?? '',
+    });
+  }
+
+  return items;
+};
+
+/** Builds nested `<ul>`/`<ol>` HTML from parsed list items starting at `start`, for one level. */
+const buildListHtml = (list: ParsedListItem[], start: number, level: number): { html: string; next: number } => {
+  const ordered = list[start]?.ordered ?? false;
   let items = '';
   let i = start;
 
-  for (let line = lines[i]; line?.indent === baseIndent; line = lines[i]) {
+  for (let line = list[i]; line?.level === level; line = list[i]) {
     let item = processInline(line.text);
     i++;
 
-    const nested = lines[i];
+    const nested = list[i];
 
-    if (nested && nested.indent > baseIndent) {
-      const built = buildListHtml(lines, i, nested.indent);
+    if (nested && nested.level > level) {
+      const built = buildListHtml(list, i, nested.level);
       item += built.html;
       i = built.next;
     }
@@ -443,7 +474,7 @@ const buildListHtml = (lines: ParsedListLine[], start: number, baseIndent: numbe
 
   const tag = ordered ? 'ol' : 'ul';
 
-  const startNumber = ordered ? (lines[start]?.number ?? 1) : 1;
+  const startNumber = ordered ? (list[start]?.number ?? 1) : 1;
   const startAttr = startNumber === 1 ? '' : ` start="${startNumber}"`;
 
   return { html: `<${tag}${startAttr}>${items}</${tag}>`, next: i };
@@ -528,6 +559,9 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
   const html = text
     .split(/\n\n+/)
+    .flatMap((block) =>
+      LIST_ITEM_RE.test(block.trim().split('\n', 1)[0] ?? '') ? block.split(RULE_IN_LIST_RE) : block,
+    )
     .map((block) => {
       const trimmed = block.trim();
       if (!trimmed) return '';
@@ -588,12 +622,9 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
       // List (unordered/ordered, with indentation-based nesting)
       if (/^([-*+]|\d+\.)\s/.test(trimmed)) {
-        const lines = parseListLines(trimmed.split('\n'));
-        const [firstLine] = lines;
+        const items = parseListItems(trimmed.split('\n'));
 
-        if (firstLine) {
-          return buildListHtml(lines, 0, firstLine.indent).html;
-        }
+        if (items.length > 0) return buildListHtml(items, 0, 0).html;
       }
 
       // Paragraph - single newlines within a block become <br>
@@ -720,7 +751,7 @@ export const htmlToMarkdown = (html: string) => {
 
   // Lists - replace each top-level list with its recursively-serialized Markdown (handles nesting).
   for (let list = findList(md); list; list = findList(md)) {
-    md = `${md.slice(0, list.start)}\n${listToMarkdown(list.inner, list.ordered, list.startNumber, 0)}\n${md.slice(list.end)}`;
+    md = `${md.slice(0, list.start)}\n${listToMarkdown(list.inner, list.ordered, list.startNumber, '')}\n${md.slice(list.end)}`;
   }
 
   // Tables
