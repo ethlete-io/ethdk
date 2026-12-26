@@ -112,3 +112,147 @@ for (const { name, id, row, text, color, files } of PRODUCTS) {
     },
   );
 }
+
+const NARROW =
+  '.schmal { display: none; } @media (max-width: 600px) { .schmal { display: block; } .breit { display: none; } }';
+
+const PASSED = [
+  {
+    name: 'concert hall',
+    parts: [
+      { id: 'auslastung', row: 'Auslastung', device: 'desktop' },
+      { id: 'programm', row: 'Programm', device: 'phone' },
+    ],
+    files: {
+      'pages/start/page.html':
+        '<section studio-element-saal data-section="saal" data-name="Saal" [belegt]="belegt"></section>',
+      'pages/start/page.css': 'body { font-family: Georgia, serif; background: rgb(250, 246, 238); }',
+      'pages/start/page.component.ts': 'export class Seite { protected readonly belegt = 65; }',
+      ...part('elements', 'saal', {
+        name: 'Saal',
+        page: 'start',
+        tag: 'section',
+        html: `<div class="breit"><figure studio-component-auslastung [style.--belegt]="belegt()" [style.margin-left.px]="70"></figure></div>
+<div class="schmal"><ul studio-component-programm [style]="{ '--spalten': reihen.length, '--luft': '14px', marginTop: '30px' }"></ul></div>`,
+        css: `:host { display: block; padding: 32px; } ${NARROW}`,
+        source:
+          'export class Saal { public belegt = input.required<number>(); protected readonly reihen = [1, 2, 3]; }',
+      }),
+      ...part('components', 'auslastung', {
+        name: 'Auslastung',
+        tag: 'figure',
+        html: '<div class="stand"><b>besetzt</b></div><i>frei</i>',
+        css: ':host { display: block; position: relative; height: 180px; margin: 0; background: rgb(225, 215, 195); --teil: calc(var(--belegt) * 1%); } .stand { position: absolute; inset: 0 auto 0 0; width: var(--teil); background: rgb(120, 30, 50); color: white; } i { position: absolute; bottom: 0; left: var(--teil); }',
+        source: 'export class Auslastung {}',
+      }),
+      ...part('components', 'programm', {
+        name: 'Programm',
+        tag: 'ul',
+        html: '<li>Quartett</li><li>Lesung</li><li>Chor</li>',
+        css: ':host { display: grid; grid-template-columns: repeat(var(--spalten), 1fr); gap: var(--luft); margin: 0; padding: 0; list-style: none; } li { padding: 12px 4px; background: rgb(225, 215, 195); }',
+        source: 'export class Programm {}',
+      }),
+    },
+  },
+  {
+    name: 'warehouse',
+    parts: [
+      { id: 'gang', row: 'Gang', device: 'desktop' },
+      { id: 'tour', row: 'Tour', device: 'phone' },
+    ],
+    files: {
+      'pages/start/page.html': '<main studio-element-plan data-section="plan" data-name="Plan"></main>',
+      'pages/start/page.css': 'body { font-family: Arial, sans-serif; background: rgb(240, 243, 246); }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...part('elements', 'plan', {
+        name: 'Plan',
+        page: 'start',
+        tag: 'main',
+        html: `<div class="breit"><section class="eng" [style]="gang()" studio-component-gang></section></div>
+<div class="schmal">@for (tour of touren; track tour.ziel) {<p style="--strecke: {{ tour.strecke }}%; margin: 24px 0" studio-component-tour [ziel]="tour.ziel"></p>}</div>`,
+        css: `:host { display: block; padding: 24px; } .eng { --regal: 90px; --abstand: 26px; margin-top: 40px; } ${NARROW}`,
+        source:
+          "export class Plan { protected readonly gang = () => ({ '--höhe': '110px', paddingTop: '20px', marginLeft: '50px' }); protected readonly touren = [{ ziel: 'Kiel', strecke: 58 }]; }",
+      }),
+      ...part('components', 'gang', {
+        name: 'Gang',
+        tag: 'section',
+        html: '<b>A1</b><b>A2</b><b>A3</b>',
+        css: ':host { --höhe: 20px; display: flex; gap: var(--abstand); padding: 20px; background: rgb(205, 215, 225); } b { width: var(--regal); height: var(--höhe); background: rgb(30, 60, 90); color: white; }',
+        source: 'export class Gang {}',
+      }),
+      ...part('components', 'tour', {
+        name: 'Tour',
+        tag: 'p',
+        html: '<b>{{ ziel() }}</b><i>unterwegs</i>',
+        css: ':host { display: block; position: relative; height: 70px; background: rgb(205, 215, 225); } b { display: block; width: var(--strecke); background: rgb(30, 60, 90); color: white; } i { position: absolute; left: var(--strecke); bottom: 0; }',
+        source: 'export class Tour { public ziel = input.required<string>(); }',
+      }),
+    },
+  },
+];
+
+/** The size of the use of `id` in the frame at `index`, and the box of each element and text in it. */
+const layoutOf = (canvas, { id, index }) =>
+  canvas()
+    .locator('[data-frame-box]')
+    .evaluateAll(
+      (frames, { id, index }) => {
+        const use = [...(frames[index]?.querySelectorAll(`[studio-component-${id}]`) ?? [])].find(
+          (one) => one.getClientRects().length && getComputedStyle(one).visibility === 'visible',
+        );
+        if (!use) return null;
+        const outer = use.getBoundingClientRect();
+        const scale = outer.width / use.offsetWidth;
+        const boxOf = (one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+
+          return [one.getBoundingClientRect(), range.getBoundingClientRect()].flatMap((box) =>
+            [box.left - outer.left, box.top - outer.top, box.width, box.height].map((px) => Math.round(px / scale)),
+          );
+        };
+
+        return {
+          frame: frames[index].dataset.frameBox,
+          boxes: [use, ...use.querySelectorAll('*')].map((one) => [one.localName, ...boxOf(one)].join(' ')),
+        };
+      },
+      { id, index },
+    );
+
+for (const { name, parts, files } of PASSED)
+  test(
+    `${name}: a component alone has the boxes and texts of its use, which passes it custom properties`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot } = await openProduct(t, files);
+      const onPage = {};
+      for (const { id, device } of parts)
+        await waitFor(
+          async () => (onPage[id] = await layoutOf(canvas, { id, index: device === 'phone' ? 1 : 0 })),
+          `${id} on the page`,
+        );
+      await shot(`passed-${name.replace(' ', '-')}-page`);
+      const alone = {};
+      const wanted = {};
+      for (const { id, row, device } of parts) {
+        await pick(row);
+        const expected = { frame: `drawing-${id}-${id}:${device}`, boxes: onPage[id].boxes };
+        let last = null;
+        await waitFor(
+          async () => {
+            last = await layoutOf(canvas, { id, index: 0 });
+
+            return JSON.stringify(last) === JSON.stringify(expected);
+          },
+          `${id} alone`,
+          20_000,
+        ).catch(() => undefined);
+        await shot(`passed-${name.replace(' ', '-')}-${id}`);
+        alone[id] = last;
+        wanted[id] = expected;
+      }
+      assert.deepEqual(alone, wanted);
+    },
+  );

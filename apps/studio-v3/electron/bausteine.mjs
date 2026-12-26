@@ -146,6 +146,8 @@ const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
     placeOf: (depth) => `studio-${levelIdOf(depth + 1)}`,
     width: place.width,
     css: textOf(join(baustein.dir, `${id}.css`)) ?? '',
+    placeCss: levels.map(({ styleFile }) => textOf(styleFile) ?? '').join('\n'),
+    placeSource: levels.map(({ sourceFile }) => textOf(sourceFile) ?? '').join('\n'),
   });
   const [first, ...others] = own.templates;
   const rows = [...rowInputsIn(parseTemplate(own.templates.at(-1), `${id}.html`).nodes).entries()];

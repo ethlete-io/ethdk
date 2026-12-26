@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { drawComponentsIn, placeDrawingIn, splitPartsIn } from './bausteine.mjs';
-import { hostNamesOf } from './own-drawing.mjs';
+import { hostNamesOf, variableNamesOf } from './own-drawing.mjs';
 
 const PRODUCTS = {
   tischlerei: {
@@ -267,5 +267,66 @@ test('the names a component asks of its own tag come from every form of its host
   assert.deepEqual(
     [...hostNamesOf('.a :host(.b:not(.c)).d .e, :host #f { top: 0.5px } :host(#g):hover, :host([ data-h="i"]) j {}')],
     ['.b', '.c', '.d', '#g', '[data-h'],
+  );
+});
+
+const USES = {
+  'a price list': {
+    '[style.--anteil]="menge" [style.margin.px]="9"': '[style.--anteil]="menge"',
+    '[style.--rand.px]="menge"': '[style.--rand.px]="menge"',
+    "[style]=\"{ '--anteil': menge + 1, margin: '9px' }\"": '[style.--anteil]="menge + 1"',
+    '[ngStyle]="{ \'--anteil\': menge, top: 0 }"': '[style.--anteil]="menge"',
+    '[style]="stil()"': `[style.--höhe]="$any(stil())?.['--höhe']" [style.--rand]="$any(stil())?.['--rand']"`,
+    "[ngStyle]='menge ? stil() : null'": `[style.--höhe]='$any(menge ? stil() : null)?.["--höhe"]'`,
+    '[style]="stil()" [style.--rand]="menge"': `[style.--höhe]="$any(stil())?.['--höhe']" [style.--rand]="menge" studio-component-zeile`,
+  },
+  'a tour plan': {
+    'style="margin: 9px; --bild: url(a;b); --stand: {{ menge }}%; top: 0"':
+      'margin: 0; --bild: url(a;b); --stand: {{ menge }}%"',
+    'style=\'--wort: "a;b"; left: 0\'': 'margin: 0; --wort: "a;b"\'',
+    'class="mt-4 [--stand:4px] max-md:[--stand:2px]"': 'class="[--stand:4px] max-md:[--stand:2px]"',
+    'class="mt-4 weit"': 'class="weit"',
+  },
+};
+
+for (const [name, uses] of Object.entries(USES))
+  test(`${name}: the use keeps each value it passes as a custom property, and nothing that places it`, async (t) => {
+    for (const [written, kept] of Object.entries(uses)) {
+      const root = await mkdtemp(join(tmpdir(), 'studio-own-drawing-'));
+      t.after(() => rm(root, { recursive: true, force: true }));
+      const folder = join(root, 'produkt');
+      const html = `<section><p ${written} studio-component-zeile></p></section>`;
+      for (const [path, text] of Object.entries({
+        'pages/start/page.html': html,
+        'pages/start/page.css':
+          '.mt-4 { margin: 4px } @media (width > 1px) { section { .weit { color: red; --stand: 5px } } }',
+        'pages/start/page.component.ts':
+          "export class Seite { menge = 4; stil = () => ({ '--höhe': '4px', '--rand': this.menge, margin: '9px' }); }",
+        'components/zeile/zeile.html': '<b>Zeile</b>',
+        'components/zeile/zeile.component.ts': 'export class Zeile {}',
+      })) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), text);
+      }
+      const { components } = splitPartsIn(folder, 'start', html);
+      const path = [{ file: 'pages/start/page.html', offset: html.indexOf('<p') }];
+      placeDrawingIn([folder], 'zeile', { page: 'start', device: 'desktop', width: 200, path });
+      drawComponentsIn(folder, components);
+      const drawn = await readFile(join(folder, 'components/zeile/drawings/zeile/zeile.html'), 'utf8');
+      const use = /<p [\s\S]*?<\/p>/u.exec(drawn)[0];
+      assert.ok(use.includes(kept), `${written} -> ${use}`);
+      assert.doesNotMatch(use, /9px|mt-4|top|left/u, written);
+      assert.equal(use.match(/\sstyle=/gu).length, 1, written);
+    }
+  });
+
+test('the names whose rules set a custom property, also in nested rules', () => {
+  assert.deepEqual(
+    [
+      ...variableNamesOf(
+        '/* .z { --a: 1 } */ .a { color: red } .b, #c { --a: ";}"; } @media x { [data-d] { &.e { --b: 1 } } }',
+      ),
+    ],
+    ['.b', '#c', '[data-d', '.e'],
   );
 });

@@ -1,6 +1,7 @@
 import {
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
+  LiteralMap,
   parseTemplate,
   PropertyRead,
   TmplAstElement,
@@ -144,37 +145,109 @@ export const hostNamesOf = (css) =>
       .map((name) => name.replace(/[\s\\]/gu, '')),
   );
 
-/** What stays of an attribute that places the element: only what its component asks for by `hostNames`, null for nothing. */
+/** The classes, ids and attributes whose rules in `css` set a custom property: the use passes that value by them. */
+export const variableNamesOf = (css) => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//gu, '');
+  const names = new Set();
+  const open = [];
+  let start = 0;
+  for (const { 0: sign, index } of plain.matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[{};]/gu)) {
+    if (sign.length > 1) continue;
+    const text = plain.slice(start, index).trim();
+    if (sign === '{') open.push(text);
+    else if (/^--[^\s:]+\s*:/u.test(text))
+      for (const name of open.join(' ').match(HOST_NAME) ?? []) names.add(name.replace(/[\s\\]/gu, ''));
+    if (sign === '}') open.pop();
+    start = index + 1;
+  }
+
+  return names;
+};
+
+/** The custom properties `source` names in quotes, as the keys of an object for `[style]`. */
+export const quotedVariablesOf = (source) => [
+  ...new Set([...source.matchAll(/(['"`])(--[^\s'"`:;$]+)\1/gu)].map(([, , name]) => name)),
+];
+
+const isVariable = (text) => /^\s*--/u.test(text);
+/** One declaration of a `style` as it is written, with what may hold a `;` of its own. */
+const DECLARATION = /(?:&#?\w+;|\{\{.*?\}\}|\((?:[^()]|\([^()]*\))*\)|"[^"]*"|'[^']*'|[^;])+/gsu;
+/** A class that sets a custom property, as `md:[--room:4px]`. */
+const VARIABLE_CLASS = /(?:^|:)!?\[--/u;
+
+/** The custom properties a `style`, `[style]` or `ngStyle` of the use sets: the declarations of its own `style`, and the bindings of an object. An object from the code gives those of `variables` it has. */
+const variablesOf = ({ name, value, valueSpan, sourceSpan }, { markup, variables }) => {
+  const text = sourceSpan.toString();
+  const quote = text.endsWith("'") ? "'" : '"';
+  if (name === 'style' && !text.startsWith('['))
+    return { quote, declarations: (valueSpan?.toString().match(DECLARATION) ?? []).filter(isVariable), bindings: [] };
+  const map = value?.ast;
+  const textAt = ({ start, end }) => markup.slice(start, end);
+  const inner = quote === '"' ? "'" : '"';
+  const bindings =
+    map instanceof LiteralMap && map.keys.every(({ key }) => key)
+      ? map.keys.flatMap(({ key }, index) => {
+          const own = textAt(map.values[index].sourceSpan);
+
+          return isVariable(key) ? [`[style.${key}]=${quote}${own}${quote}`] : [];
+        })
+      : map
+        ? variables.map(
+            (one) => `[style.${one}]=${quote}$any(${textAt(map.sourceSpan)})?.[${inner}${one}${inner}]${quote}`,
+          )
+        : [];
+
+  return { quote, declarations: [], bindings };
+};
+
+/** What stays of an attribute that places the element: the values it passes as custom properties, and what its component asks for by `hostNames`; null for nothing. */
 const askedOf = ({ name, value, sourceSpan }, hostNames) => {
   const text = sourceSpan.toString();
   if (/^\[class\./u.test(text)) return hostNames.has(`.${name}`) ? text : null;
-  if (/^\[style\./u.test(text) || name === 'style' || name === 'ngStyle') return null;
+  if (/^\[style\./u.test(text)) return isVariable(name) ? text : null;
   if (name === 'id') return typeof value !== 'string' || hostNames.has(`#${value}`) ? text : null;
   if (name.startsWith('data-')) return hostNames.has(`[${name}`) ? text : null;
   if (typeof value !== 'string')
-    return [...hostNames].some((one) => one.startsWith('.') && text.includes(one.slice(1))) ? text : null;
-  const classes = value.split(/\s+/u).filter((one) => hostNames.has(`.${one}`));
+    return text.includes('[--') || [...hostNames].some((one) => one.startsWith('.') && text.includes(one.slice(1)))
+      ? text
+      : null;
+  const classes = value.split(/\s+/u).filter((one) => hostNames.has(`.${one}`) || VARIABLE_CLASS.test(one));
 
   return classes.length ? `class="${classes.join(' ')}"` : null;
 };
 
 /** The element's tag without what places it but `width` px wide, and all it holds. */
-const useOf = (markup, element, { width, hostNames }) => {
+const useOf = (markup, element, { width, hostNames, variables }) => {
+  const unbound = variables.filter(
+    (one) => !element.inputs.some(({ sourceSpan }) => /^\[style\.([^\].]+)/u.exec(sourceSpan.toString())?.[1] === one),
+  );
   const cuts = [...element.attributes, ...element.inputs]
     .filter(({ name, sourceSpan }) => PLACING.test(name) || /^\[(?:class|style)\./u.test(sourceSpan.toString()))
     .sort((a, b) => b.sourceSpan.start.offset - a.sourceSpan.start.offset);
   let text = markup.slice(element.startSourceSpan.start.offset, element.startSourceSpan.end.offset);
+  let own = { quote: '"', declarations: [] };
   for (const cut of cuts) {
-    const { sourceSpan } = cut;
+    const { name, sourceSpan } = cut;
     const at = sourceSpan.start.offset - element.startSourceSpan.start.offset;
-    const asked = askedOf(cut, hostNames);
+    const isWholeStyle = /^(?:style|ngStyle)$/u.test(name) && !/^\[style\./u.test(sourceSpan.toString());
+    const passed = isWholeStyle ? variablesOf(cut, { markup, variables: unbound }) : null;
+    if (passed?.declarations.length) own = passed;
+    const asked = passed ? passed.bindings.join(' ') : askedOf(cut, hostNames);
     text = `${text.slice(0, at).trimEnd()}${asked ? ` ${asked}` : ''}${text.slice(at + sourceSpan.end.offset - sourceSpan.start.offset)}`;
   }
   const inside = markup.slice(element.startSourceSpan.end.offset, element.sourceSpan.end.offset);
 
-  const style = `box-sizing: border-box; flex: none; width: ${width}px; min-width: 0; max-width: none; margin: 0`;
+  const style = [
+    `box-sizing: border-box; flex: none; width: ${width}px; min-width: 0; max-width: none; margin: 0`,
+    ...own.declarations.map((one) => one.trim()),
+  ].join('; ');
 
-  return text.replace(/\s*(\/?>)$/u, ` data-drawing style="${style}"$1`) + inside;
+  return (
+    text.replace(
+      /\s*(\/?>)$/u,
+      () => ` data-drawing style=${own.quote}${style}${own.quote}${text.match(/\/?>$/u)[0]}`,
+    ) + inside
+  );
 };
 
 /** What styles find `element` by, or set on it, without what reads a name of `gone`. */
@@ -236,10 +309,11 @@ const childrenOf = (node) =>
  * The templates that draw one use of a component on its own, from the page to the use. `levels` lead there: each the
  * `markup` and `nodes` of a template and the `offset` of the element in it that places the next one. The loops,
  * conditions and each `@let` the use needs stay as written, the elements around it only with their look (`AROUND_CSS`). `placeOf` names the attribute that
- * places the level after a depth, `width` is that of the use in px, `css` the styles of the component. `lost` holds the names the use reads from what went; `null` without the use.
+ * places the level after a depth, `width` is that of the use in px, `css` the styles of the component, `placeCss` those around the use, `placeSource` the code there. `lost` holds the names the use reads from what went; `null` without the use.
  */
-export const ownDrawingOf = (levels, { placeOf, width, css }) => {
-  const hostNames = hostNamesOf(css);
+export const ownDrawingOf = (levels, { placeOf, width, css, placeCss, placeSource }) => {
+  const hostNames = new Set([...hostNamesOf(css), ...variableNamesOf(placeCss)]);
+  const variables = quotedVariablesOf(placeSource);
   const templates = [];
   const lost = new Set();
 
@@ -282,7 +356,7 @@ export const ownDrawingOf = (levels, { placeOf, width, css }) => {
     const inputs = element.inputs.filter(({ name }) => !PLACING.test(name));
     const tag = PLAIN_TAG.test(element.name) ? element.name : 'div';
     const place = isUse
-      ? useOf(markup, element, { width, hostNames })
+      ? useOf(markup, element, { width, hostNames, variables })
       : `<${tag} ${[
           placeOf(depth),
           AROUND,
