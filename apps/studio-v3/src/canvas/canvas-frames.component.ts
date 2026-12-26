@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
+  afterRenderEffect,
   ApplicationRef,
   Component,
   computed,
@@ -26,11 +27,12 @@ import {
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { AloneInputs, shellOriginOf } from '../app/canvas-messages';
+import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager, KBD_PLATFORM } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
-import { animationFrameScheduler, auditTime, concatMap, filter, fromEvent, merge, of, Subject, tap } from 'rxjs';
+import { animationFrameScheduler, auditTime, concatMap, filter, fromEvent, map, merge, of, Subject, tap } from 'rxjs';
 import {
   CanvasFrame,
   aloneWidthKeyOf,
@@ -61,6 +63,7 @@ import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { pageAnswersEscape$ } from './screen-escape';
+import { createScreenVisits, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
@@ -310,6 +313,7 @@ export class CanvasFramesComponent {
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
+  private visits = createScreenVisits();
   protected frameTops = signal<Readonly<Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -479,6 +483,32 @@ export class CanvasFramesComponent {
         )
         .subscribe();
 
+      merge(
+        // Captured before the canvas holds the button back, and prevented: Chromium would step through Studio's own history.
+        fromEvent<MouseEvent>(win, 'mouseup', { capture: true }).pipe(
+          map((event) => ({ event: event as Event, by: visitStepOfButton(event) })),
+        ),
+        fromEvent<KeyboardEvent>(win, 'keydown').pipe(
+          map((event) => ({ event: event as Event, by: visitStepOfKeys(event, platform) })),
+        ),
+      )
+        .pipe(
+          tap(({ event, by }) => {
+            if (!by || !this.screenId()) return;
+            event.preventDefault();
+            this.input?.({ type: 'visit-step', by });
+          }),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
+      fromEvent<MouseEvent>(win, 'click')
+        .pipe(
+          tap((event) => this.followLink(event)),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
       merge(...HELD_TYPES.map((type) => fromEvent<MouseEvent>(win, type, { capture: true, passive: false })))
         .pipe(
           filter((event) => event.isTrusted && !this.belongsToFrame(event)),
@@ -520,6 +550,14 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        const frame = this.content().frames.find(({ screen }) => screen);
+        const site = this.shownSites().find(({ element }) => element.dataset['frameId'] === frame?.id);
+        const scroller = site && this.frameScrolls().find((ref) => ref.nativeElement.contains(site.element));
+        if (frame?.visit && scroller) this.visits.show(frame.visit, scroller.nativeElement);
+      },
+    });
     effect(() => {
       if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
     });
@@ -591,6 +629,7 @@ export class CanvasFramesComponent {
   protected frameScrolled(frameId: string, event: Event) {
     if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
 
+    if (frameId === this.screenId()) this.visits.scrolled(event.target.scrollTop);
     this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
   }
 
@@ -599,6 +638,18 @@ export class CanvasFramesComponent {
     if (!marked || typeof page?.alone !== 'string' || page.component?.file !== marked.file) return null;
 
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.alone) === marked.component ? marked.path : null;
+  }
+
+  private followLink(event: MouseEvent) {
+    const frame = this.content().frames.find(({ screen }) => screen);
+    const box = this.operatedBox();
+    if (!frame || !box || event.defaultPrevented || !(event.target instanceof Element)) return;
+    const link = screenLinkOf(event.target, {
+      box,
+      pageIds: this.content().pageIds ?? [],
+      openPageId: shownPageIdOf(frame.page?.component),
+    });
+    if (link) this.input?.({ type: 'link', ...link });
   }
 
   private setControlHeld(isHeld: boolean) {

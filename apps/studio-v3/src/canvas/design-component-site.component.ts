@@ -13,6 +13,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   signal,
   viewChildren,
   Type,
@@ -101,6 +102,7 @@ const componentOf = (module: Record<string, unknown>) => {
 
 const GUARDED = new WeakSet<object>();
 
+type OwnSetsSource = { file: string; text: string; reader: string | null };
 type OnDestroy = DestroyRef['onDestroy'];
 
 type ComponentDef = {
@@ -307,6 +309,11 @@ export class DesignComponentSiteComponent {
   private sentRows = computed(() => rowsTextOf(this.dataSets()));
   private sentOwnRows = computed(() => rowsTextOf(this.page()?.component?.dataSets ?? []));
   private ownSetsReader = computed(() => this.page()?.component?.setsReader ?? null);
+  private ownSetsSource = computed(() => ({
+    file: this.file(),
+    text: this.sentOwnRows(),
+    reader: this.ownSetsReader(),
+  }));
   /** The trial as Studio sent it: each message of Studio brings an equal one along, also the one after an error. */
   private sentTrial = computed(() => JSON.stringify(this.trial()));
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
@@ -888,7 +895,12 @@ export class DesignComponentSiteComponent {
     this.hasRuntimeError = false;
     const hasThemes = this.sdkBase();
     const rows = computed(() => rowsOfText(this.sentRows()));
-    const ownSets = computed(() => ({ rows: rowsOfText(this.sentOwnRows()), reader: this.ownSetsReader() }));
+    // The page stays drawn while the next one loads: without its own rows its template would throw in that time.
+    const ownSource = linkedSignal<OwnSetsSource, OwnSetsSource>({
+      source: this.ownSetsSource,
+      computation: (sent, previous) => (previous && sent.file !== file ? previous.value : sent),
+    });
+    const ownSets = computed(() => ({ rows: rowsOfText(ownSource().text), reader: ownSource().reader }));
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),

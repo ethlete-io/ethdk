@@ -109,6 +109,8 @@ export type CanvasFrame = {
   fit: boolean;
   /** The frame is a screen of `w` by `h` its page scrolls in; it covers every other frame. */
   screen?: true;
+  /** The step of the prototype this screen shows, and the place on its page it leads to. */
+  visit?: { id: number; fragment: string | null };
 };
 
 export type FrameDevice = 'desktop' | 'phone';

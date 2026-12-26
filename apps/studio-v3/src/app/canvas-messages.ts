@@ -54,6 +54,8 @@ export type CanvasInput =
   | CanvasPointerInput
   | { type: 'escape' }
   | { type: 'step'; direction: 'undo' | 'redo' }
+  | { type: 'link'; pageId: string | null; fragment: string | null }
+  | { type: 'visit-step'; by: -1 | 1 }
   | { type: 'frame-scroll'; frameId: string; top: number };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it. */
@@ -100,6 +102,8 @@ export type CanvasContent = {
   dataSets: readonly ProductDataSet[];
   /** Whether the product builds on the SDK. */
   sdkBase: boolean;
+  /** The pages a link in the prototype can lead to. */
+  pageIds?: readonly string[];
   /** Whether each frame measures what its presses open. */
   measuresOpened?: boolean;
 };
@@ -258,6 +262,17 @@ const inputOf = (value: unknown): CanvasInput | null => {
     const direction = input['direction'];
 
     return direction === 'undo' || direction === 'redo' ? { type: 'step', direction } : null;
+  }
+  if (input['type'] === 'link') {
+    const pageId = nullableOf(input['pageId'], textOf);
+    const fragment = nullableOf(input['fragment'], textOf);
+
+    return pageId === undefined || fragment === undefined ? null : { type: 'link', pageId, fragment };
+  }
+  if (input['type'] === 'visit-step') {
+    const by = input['by'];
+
+    return by === -1 || by === 1 ? { type: 'visit-step', by } : null;
   }
   if (input['type'] === 'frame-scroll') {
     const frameId = textOf(input['frameId']);
@@ -582,6 +597,14 @@ const dataSetOf = (value: unknown): ProductDataSet | null => {
   return hasNull(fields) ? null : (fields as ProductDataSet);
 };
 
+const visitOf = (value: unknown): CanvasFrame['visit'] => {
+  const visit = plainOf(value);
+  const id = integerOf(visit?.['id']);
+  const fragment = nullableOf(visit?.['fragment'], textOf);
+
+  return id === null || fragment === undefined ? undefined : { id, fragment };
+};
+
 const frameOf = (value: unknown): CanvasFrame | null => {
   const frame = plainOf(value);
   if (!frame) return null;
@@ -624,6 +647,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     fit: flag('fit'),
     ...(frame['pageW'] === undefined ? {} : { pageW: number('pageW') }),
     ...(frame['screen'] === true && { screen: true as const }),
+    ...(frame['visit'] === undefined ? {} : { visit: visitOf(frame['visit']) }),
   };
 
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);
@@ -679,12 +703,14 @@ const contentOf = (value: unknown): CanvasContent | null => {
   });
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
   const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);
+  const pageIds = nullableOf(content?.['pageIds'] ?? null, (ids) => listOf(ids, textOf));
   if (
     hasNull(fields) ||
     selectedId === undefined ||
     markedComponent === undefined ||
     markedElement === undefined ||
-    soughtPlaces === undefined
+    soughtPlaces === undefined ||
+    pageIds === undefined
   )
     return null;
 
@@ -694,6 +720,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     markedComponent,
     ...(markedElement && { markedElement }),
     ...(soughtPlaces && { soughtPlaces }),
+    ...(pageIds && { pageIds }),
   };
 };
 

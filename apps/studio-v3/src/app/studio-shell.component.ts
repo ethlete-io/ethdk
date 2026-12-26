@@ -153,6 +153,7 @@ import {
 } from './explorer-tree';
 import { heldCommentIdsOf } from './chat-reduce';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
+import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
 import {
   AgentSettings,
@@ -542,6 +543,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [designImageUrls]="current.designImageUrls"
             [dataSets]="current.dataSets"
             [sdkBase]="current.base === 'sdk'"
+            [pages]="current.pages"
             [busy]="current.busy"
             [begun]="current.begun"
             [changing]="chat()?.changing ?? []"
@@ -2076,6 +2078,13 @@ export class StudioShellComponent {
   }
 
   public handleKey(event: KeyboardEvent) {
+    const visitStep = this.canvas()?.prototype() ? visitStepOfKeys(event, this.platform) : null;
+    if (visitStep) {
+      event.preventDefault();
+      this.canvas()?.stepVisit(visitStep);
+
+      return;
+    }
     const direction = stepOfKeys(event, this.platform);
     if (direction) {
       event.preventDefault();

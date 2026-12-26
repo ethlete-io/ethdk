@@ -26,3 +26,7 @@ export const markCurrentPage = (root: ParentNode, { pageId, renderer }: { pageId
 
 /** The page a file of a product belongs to: `start` for `…/pages/start/page.component.ts`, else null. */
 export const pageIdOfPath = (file: string) => /.*\/pages\/([a-z0-9-]+)\//u.exec(file)?.[1] ?? null;
+
+/** The page a frame shows: `pageId` when its file lies in the folder of another page. */
+export const shownPageIdOf = (component: { file: string; pageId?: string } | null | undefined) =>
+  component?.pageId ?? pageIdOfPath(component?.file ?? '') ?? 'start';

@@ -63,7 +63,8 @@ import {
   CanvasMeasure,
 } from './canvas-bridge';
 import { injectStudioBridge } from './studio-bridge';
-import { GuideStep, ProductDataSet, ViewZoom } from './studio-state';
+import { shownPageIdOf } from './current-page';
+import { GuideStep, PageEntry, ProductDataSet, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -196,6 +197,8 @@ const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 const SCROLLBAR_GAP = 4;
 const SCREEN_PADDING = 24;
+type Visit = { id: number; pageId: string | null; fragment: string | null };
+
 const DEFAULT_SCREEN: ScreenSize = { w: 1280, h: 800 };
 const FRAME_BORDERS = 2;
 
@@ -665,6 +668,7 @@ export class CanvasComponent {
   public designImageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public sdkBase = input(false);
+  public pages = input<readonly PageEntry[]>([]);
   public markedComponent = input<MarkedComponent | null>(null);
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
@@ -783,8 +787,12 @@ export class CanvasComponent {
   /** The place of the screen when its drag began: a scale that changed under the pointer would run away from it. */
   protected resizing = signal<{ scale: number; centerX: number; centerY: number; dx: number; dy: number } | null>(null);
   private prototypeRun = signal(0);
+  /** The steps through the prototype; a step without a page shows what it was opened with. */
+  private visits = signal<{ at: number; list: readonly Visit[] }>({ at: 0, list: [] });
+  private visit = computed(() => this.visits().list[this.visits().at] ?? null);
+  private visitCount = 0;
   private heldWidth: number | null = null;
-  private prototypeFrame = linkedSignal<CanvasFrame | null, CanvasFrame | null>({
+  private openedFrame = linkedSignal<CanvasFrame | null, CanvasFrame | null>({
     source: this.openedSource,
     computation: (source, previous) => {
       if (!this.prototype()) return null;
@@ -792,6 +800,14 @@ export class CanvasComponent {
 
       return source ? prototypeFrameOf(source, { id, ...this.screen() }) : (previous?.value ?? null);
     },
+  });
+  private prototypeFrame = computed<CanvasFrame | null>(() => {
+    const frame = this.openedFrame();
+    const visit = this.visit();
+    if (!frame || !visit) return frame;
+    const page = visit.pageId === null ? null : this.pages().find(({ id }) => id === visit.pageId)?.page;
+
+    return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment } };
   });
   protected screenPlace = computed(() => {
     const view = this.viewportSize().client;
@@ -1175,6 +1191,7 @@ export class CanvasComponent {
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
           sdkBase: this.sdkBase(),
+          ...(prototype && { pageIds: this.pages().flatMap(({ id, page }) => (page?.component ? [id] : [])) }),
         },
         this.scrollScope(),
       );
@@ -1262,10 +1279,16 @@ export class CanvasComponent {
       this.cancelComment();
       this.heldWidth = this.viewportSize().client?.width ?? null;
       this.prototypeRun.update((run) => run + 1);
+      this.visits.set({ at: 0, list: [{ id: ++this.visitCount, pageId: null, fragment: null }] });
     }
     this.resizing.set(null);
     this.prototype.update((shown) => !shown);
     if (this.prototype()) this.focusPage();
+  }
+
+  /** Goes back or forward through the pages opened in the prototype. */
+  public stepVisit(by: -1 | 1) {
+    this.visits.update(({ at, list }) => ({ list, at: Math.max(0, Math.min(list.length - 1, at + by)) }));
   }
 
   public endOperate() {
@@ -1484,6 +1507,13 @@ export class CanvasComponent {
     );
   }
 
+  private follow({ pageId, fragment }: { pageId: string | null; fragment: string | null }) {
+    const openedPageId = shownPageIdOf(this.openedFrame()?.page?.component);
+    const target = pageId === null ? (this.visit()?.pageId ?? null) : pageId === openedPageId ? null : pageId;
+    const visit = { id: ++this.visitCount, pageId: target, fragment };
+    this.visits.update(({ at, list }) => ({ at: at + 1, list: [...list.slice(0, at + 1), visit] }));
+  }
+
   private pan(event: PointerEvent) {
     if (!event.buttons) {
       this.endPress();
@@ -1625,6 +1655,16 @@ export class CanvasComponent {
     const viewport = this.viewport().nativeElement;
     if (input.type === 'escape') {
       if (!this.endOperate()) viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      return;
+    }
+    if (input.type === 'link') {
+      this.follow(input);
+
+      return;
+    }
+    if (input.type === 'visit-step') {
+      this.stepVisit(input.by);
 
       return;
     }

@@ -564,6 +564,26 @@ test('a shell command is rebuilt from its checked fields, nested content include
   assert.deepEqual(extra.content.frames, [FRAME]);
 });
 
+test('the steps of the prototype cross the bridge with checked fields only', () => {
+  const inputOf = (input) => canvasMessageOf({ kind: 'input', revision: 0, input })?.input ?? null;
+  const contentOf = (content) =>
+    shellMessageOf({ kind: 'content', revision: 0, content: { ...CONTENT, ...content } })?.content ?? null;
+  const link = { type: 'link', pageId: null, fragment: 'unten' };
+  const frame = { ...FRAME, screen: true, visit: { id: 2, fragment: null } };
+
+  assert.deepEqual(inputOf({ ...link, extra: 1 }), link);
+  assert.deepEqual(inputOf({ type: 'visit-step', by: -1 }), { type: 'visit-step', by: -1 });
+  assert.deepEqual(contentOf({ pageIds: ['start'], frames: [frame] }), {
+    ...CONTENT,
+    pageIds: ['start'],
+    frames: [frame],
+  });
+  for (const bad of [{ ...link, pageId: 1 }, { type: 'link' }, { type: 'visit-step', by: 2 }])
+    assert.equal(inputOf(bad), null, JSON.stringify(bad));
+  assert.equal(contentOf({ pageIds: [1] }), null);
+  assert.equal(contentOf({ frames: [{ ...frame, visit: { id: 'x', fragment: null } }] }), null);
+});
+
 test('a shell command of another kind, query kind or payload shape is dropped', () => {
   for (const bad of [
     { kind: 'eval', code: '1' },
