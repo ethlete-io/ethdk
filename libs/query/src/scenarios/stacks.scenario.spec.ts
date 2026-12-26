@@ -2134,6 +2134,29 @@ describe('paged stack edge cases', () => {
     c.destroy();
   });
 
+  it('reports the last page as loaded once the next page is out of range, until a refresh finds it', async () => {
+    const s = scenario();
+    const { c, pages, server } = stackWithVanishedNextPage(s);
+
+    expect(pages.maxPagination()?.totalPages).toBe(5);
+    expect(pages.isLastPageLoaded()).toBe(true);
+
+    pages.fetchNextPage();
+    s.tick();
+    expect(pages.loading()).toBe(true);
+    expect(pages.isLastPageLoaded()).toBe(true);
+    s.tick(20);
+    expectOutOfRange(s);
+    expect(pages.isLastPageLoaded()).toBe(true);
+
+    server.ids = [1, 2, 3, 4, 5, 6, 7];
+    pages.execute();
+    await s.settle(20);
+    expect(pages.isLastPageLoaded()).toBe(false);
+
+    c.destroy();
+  });
+
   it.each<{ name: string; refresh: (s: Scenario, pages: AnyPagedQueryStack) => void; expectedIds: number[] }>([
     { name: 'execute()', refresh: (_, pages) => pages.execute(), expectedIds: [1, 2, 3, 4, 5, 6] },
     {

@@ -77,7 +77,8 @@ The stack is a signal input, so one rail can page through two lists in turn:
 <div [etPagedQueryTrigger]="upcoming.isLastPageLoaded() ? completed : upcoming"></div>
 ```
 
-Switch on `isLastPageLoaded()`, not `canFetchNextPage()` - the latter is also `false` while a page loads. When
+Switch on `isLastPageLoaded()`, not `canFetchNextPage()` - the latter is also `false` while a page loads.
+`isLastPageLoaded()` also turns `true` when the server answers the next page with an out-of-range error (`416`). When
 the bound stack changes while the trigger is in view, it fetches from the new one at once.
 
 ## Polling

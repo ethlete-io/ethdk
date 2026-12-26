@@ -216,6 +216,7 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
 
   /**
    * Whether the last page of the paged query is loaded or not.
+   * Also true once the server reports the page after the loaded ones as out of range.
    */
   isLastPageLoaded: Signal<boolean>;
 
@@ -418,7 +419,7 @@ export const createPagedQueryStack = <
   const isLastPageLoaded = computed(() => {
     const max = maxPagination();
 
-    return max ? loadedMaxPage() >= max.totalPages : false;
+    return max ? vanishedPageCount() > 0 || loadedMaxPage() >= max.totalPages : false;
   });
 
   const isFailedPage = (query: Query<TArgs>) => query.error() !== null && query.response() === null && !query.loading();
