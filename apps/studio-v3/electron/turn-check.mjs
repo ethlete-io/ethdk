@@ -8,6 +8,8 @@ import { designRootOf, readJson, readText, startStateOf } from './product-state.
 import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { lookErrorForAgentOf } from './page-look.mjs';
+import { DATA_DIR } from './data-sets.mjs';
+import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -266,10 +268,19 @@ export const turnAfterOf = ({
     const shown = shownPage(key, session.productId);
     const state = await startStateOf(folder, { pageId: shown?.id ?? null });
     // The page another chat still draws is unfinished; the end of that chat's turn checks it.
-    const leftOut = [...(shown?.known ?? []), ...pagesDrawnBesides(session.productId, key)];
+    const drawnBesides = pagesDrawnBesides(session.productId, key);
+    const leftOut = [...(shown?.known ?? []), ...drawnBesides];
     const newPages = shown?.known ? state.pages.filter(({ id }) => !leftOut.includes(id)).map(({ id }) => id) : [];
+    const { writesOfTurn } = session;
+    const isWritten = (path) =>
+      !!writesOfTurn && (writesOfTurn.names(join(folder, path)) || writesOfTurn.mayHaveChanged(join(folder, path)));
+    const isSetChanged = (id) => isWritten(`${DATA_DIR}/${id}.json`);
+    const areSetsChanged = isWritten(DATA_DIR) || state.dataSets.some(({ id }) => isSetChanged(id));
+    const readerPages = areSetsChanged
+      ? state.pages.filter(({ id, openRounds }) => openRounds.length && !drawnBesides.includes(id)).map(({ id }) => id)
+      : [];
     const hidden = await Promise.all(
-      [...new Set([...state.directPages, ...newPages])]
+      [...new Set([...state.directPages, ...newPages, ...readerPages])]
         .filter((pageId) => pageId !== state.pageId)
         .map((pageId) => startStateOf(folder, { pageId })),
     );
@@ -278,23 +289,39 @@ export const turnAfterOf = ({
       productId: session.productId,
       folder,
     }).catch(() => []);
-    await checkSizes(session.productId, [state, ...hidden]);
-    const isUncut = await checkSplits(session.productId, [state, ...hidden]);
+    const own = [
+      state,
+      ...hidden.filter(({ pageId }) => state.directPages.includes(pageId) || newPages.includes(pageId)),
+    ];
+    await checkSizes(session.productId, own);
+    const isUncut = await checkSplits(session.productId, own);
     const unnamed = session.openTurns.open ? [] : await namedStates({ ...state, productId: session.productId });
     if (!active() || isEnded()) return;
+    const broken = areSetsChanged ? brokenReadersOf(folder, state.dataSets, isSetChanged) : [];
+    // Studio's own error names the page; the one of a broken reader names the file that reads the field.
+    const isNamedBetter = (error) => broken.some(({ line }) => error.endsWith(`: ${line}`));
+    const roundFindings = [
+      ...openRoundFindingsOf(session.productId, state, { readsClasses: areSetsChanged }),
+      ...hidden.flatMap((one) => {
+        const open = openRoundFindingsOf(session.productId, one, { readsClasses: areSetsChanged });
+        const isOwn = newPages.includes(one.pageId);
+        const ofSets = areSetsChanged ? findingsOfSets(open, isSetChanged) : [];
+
+        return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding));
+      }),
+    ];
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
       questionErrors,
-      refusals: [...state.errors.filter(agentOwnsFileOf), ...unnamed],
+      refusals: [
+        ...state.errors.filter((error) => agentOwnsFileOf(error) && !isNamedBetter(error)),
+        ...broken.map(({ file, line }) => `${file}: ${line}`),
+        ...unnamed,
+      ],
       quietRefusals: [...state.quietErrors, ...unnamed],
       findings,
-      roundFindings: [
-        ...openRoundFindingsOf(session.productId, state),
-        ...hidden.flatMap((one) =>
-          openRoundFindingsOf(session.productId, one).filter(({ direct }) => direct || newPages.includes(one.pageId)),
-        ),
-      ],
+      roundFindings: [...new Map(roundFindings.map((finding) => [finding.key, finding])).values()],
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
     if (released.length) {

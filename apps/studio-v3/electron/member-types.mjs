@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { onceByContent } from './by-content.mjs';
 import { classOf } from './split-class.mjs';
 
 const pathOf = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -37,10 +38,10 @@ const MAX_LENGTH = 600;
 
 const libraryFiles = new Map();
 
-const programOf = (source) => {
+const programOf = (source, studioText = STUDIO_TEXT) => {
   const texts = new Map([
     [PAGE, source],
-    [STUDIO, STUDIO_TEXT],
+    [STUDIO, studioText],
     [GLOBALS, GLOBALS_TEXT],
   ]);
   const host = ts.createCompilerHost(OPTIONS, true);
@@ -169,3 +170,64 @@ export function memberTypesOf(source) {
 
   return types;
 }
+
+const rowTextOf = ({ id, fields }) =>
+  `${JSON.stringify(id)}: { ${Object.keys(fields)
+    .map((field) => `readonly ${field}: string;`)
+    .join(' ')} readonly __set?: ${JSON.stringify(id)} };`;
+
+const studioTextOf = (sets) =>
+  STUDIO_TEXT.replace(
+    /^export interface StudioRow<.*$/mu,
+    () => `interface StudioSets { ${sets.map(rowTextOf).join(' ')} }
+export type StudioRow<Id extends string> = Id extends keyof StudioSets
+  ? StudioSets[Id]
+  : { readonly [field: string]: string };`,
+  );
+
+/**
+ * What the class in `source` does with the rows of the data sets `sets`: `lacking`, each field `{ set, field }` it reads that a row
+ * does not have, and `members`, by name each member whose call gives such rows, as `{ set, fields }` with the fields a row has there.
+ */
+export const rowReadsOf = onceByContent((source, sets) => {
+  const program = programOf(source, studioTextOf(sets));
+  const checker = program.getTypeChecker();
+  const page = program.getSourceFile(PAGE);
+  const lacking = new Map();
+  const members = {};
+  const setOf = (type) => {
+    const brand = checker.getPropertyOfType(type, '__set');
+    const id = brand && checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(brand, page));
+
+    return id?.isStringLiteral() ? id.value : null;
+  };
+  const noteRead = (at, field) => {
+    const type = checker.getNonNullableType(checker.getTypeAtLocation(at));
+    const set = setOf(type);
+    if (!set || field in Object.prototype || checker.getPropertyOfType(type, field)) return;
+    lacking.set(`${set}.${field}`, { set, field });
+  };
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node)) noteRead(node.expression, node.name.text);
+    else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+      noteRead(node.expression, node.argumentExpression.text);
+    } else if (ts.isObjectBindingPattern(node)) {
+      for (const { propertyName, name, dotDotDotToken } of node.elements) {
+        const field = propertyName ?? name;
+        if (!dotDotDotToken && ts.isIdentifier(field)) noteRead(node, field.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(page);
+  for (const { name } of classOf(page)?.members ?? []) {
+    if (!name || !ts.isIdentifier(name)) continue;
+    const [call] = checker.getTypeAtLocation(name).getCallSignatures();
+    const rows = call && checker.getNonNullableType(call.getReturnType());
+    const row = rows && checker.getIndexTypeOfType(rows, ts.IndexKind.Number);
+    const set = row && setOf(row);
+    if (set) members[name.text] = { set, fields: checker.getPropertiesOfType(row).map((field) => field.name) };
+  }
+
+  return { lacking: [...lacking.values()], members };
+});

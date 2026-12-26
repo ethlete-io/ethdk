@@ -113,8 +113,8 @@ export const markFindingsOf = ({ pageId, round, variant, refused }) => {
 
 const hasSharedMark = (page) => new JSDOM(page.free.html).window.document.querySelector('[data-shared]') !== null;
 
-/** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
-export const roundFindingsOf = ({ state }) => {
+/** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. `lackingIn` adds what else a variant `{ file, html, sets }` reads that its data sets lack. */
+export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const drawnFree = [];
   const refused = [];
@@ -208,8 +208,10 @@ export const roundFindingsOf = ({ state }) => {
   }
   const lacking = drawnFree.flatMap(({ tag, file, variant, direct, page = variant.page }) => {
     const own = (variant.component ?? variant.page?.component)?.dataSets ?? [];
+    const sets = [...new Map([...(state.dataSets ?? []), ...own].map((set) => [set.id, set])).values()];
+    const { html } = page.free;
 
-    return lackingFieldsOf(page.free.html, [...(state.dataSets ?? []), ...own]).map((line) => ({
+    return [...new Set([...lackingFieldsOf(html, sets), ...lackingIn({ file, html, sets })])].map((line) => ({
       ...(direct ? { direct } : {}),
       rule: 'data-field',
       reason: 'fehlt an einer Stelle der Inhalt',

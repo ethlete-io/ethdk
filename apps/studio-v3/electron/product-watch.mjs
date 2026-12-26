@@ -16,6 +16,7 @@ import { splitCheckOf } from './adopt.mjs';
 import { markFindingsOf, roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { shownColourRoundsOf } from './sdk-rules.mjs';
+import { lackingInVariantOf } from './set-readers.mjs';
 import { writeSetTypes } from './set-types.mjs';
 
 const isDirectory = (path) => {
@@ -397,15 +398,16 @@ export const productWatchOf = ({
 
     return refused;
   };
-  /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. */
-  const openRoundFindingsOf = (productId, state) => {
+  /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. `readsClasses` also checks what the classes read from the data sets. */
+  const openRoundFindingsOf = (productId, state, { readsClasses = false } = {}) => {
     const folder = productFolderOf(productId);
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
+    const lackingIn = readsClasses ? (variant) => lackingInVariantOf(folder, variant) : undefined;
     const held = [...heldSizeFindingsOf(state), ...heldSplitFindingsOf(folder, state)];
 
-    return [...roundFindingsOf({ state }), ...held].filter(
+    return [...roundFindingsOf({ state, lackingIn }), ...held].filter(
       ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
     );
   };
