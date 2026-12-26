@@ -3,6 +3,7 @@ import { boxOf, expectFocusVisible, openStory, pressKey, touchDrag } from '../su
 
 const STORY_ID = 'components-forms-slider--default';
 const NO_LABEL_STORY_ID = 'components-forms-slider--no-label';
+const RANGE_STORY_ID = 'components-forms-range-slider--default';
 const THUMB = '.et-slider-thumb[role="slider"]';
 
 test.describe('slider / focus', () => {
@@ -311,4 +312,48 @@ test.describe('slider / touch pan', () => {
     await expect.poll(() => valueOf(thumb)).toBeGreaterThanOrEqual(85);
     await expect(thumb).not.toHaveAttribute('data-dragging');
   });
+});
+
+test.describe('range slider / stacked thumbs', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: mouse drag');
+
+  for (const pressed of [
+    { side: 'left', offset: -6 },
+    { side: 'right', offset: 6 },
+  ]) {
+    test(`two thumbs at one value spread in both drag directions, pressed on the ${pressed.side} side`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, RANGE_STORY_ID);
+      const start = root.getByRole('slider', { name: 'Minimum' });
+      const end = root.getByRole('slider', { name: 'Maximum' });
+      const track = await boxOf(root.locator('.et-range-slider-interaction'));
+      const pressX = track.x + track.width * 0.2 + pressed.offset;
+      const y = track.y + track.height / 2;
+
+      await end.press('Home');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
+
+      await page.mouse.move(pressX, y);
+      await page.mouse.down();
+      await page.mouse.move(track.x + track.width * 0.8, y, { steps: 10 });
+      await page.mouse.up();
+
+      await expect(end).toHaveAttribute('aria-valuenow', '80');
+      await expect(start).toHaveAttribute('aria-valuenow', '20');
+      await expect(end).toBeFocused();
+
+      await end.press('Home');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
+
+      await page.mouse.move(pressX, y);
+      await page.mouse.down();
+      await page.mouse.move(track.x + track.width * 0.05, y, { steps: 10 });
+      await page.mouse.up();
+
+      await expect(start).toHaveAttribute('aria-valuenow', '5');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
+      await expect(start).toBeFocused();
+    });
+  }
 });

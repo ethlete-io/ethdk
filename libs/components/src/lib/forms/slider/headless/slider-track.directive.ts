@@ -6,6 +6,12 @@ import { SLIDER_ERROR_CODES } from '../slider-errors';
 import { nearestThumbIndex, valueFromPointerPosition } from './internals/slider-engine';
 import { SLIDER_MARK_VALUE_ATTRIBUTE, SLIDER_TOKEN } from './slider.tokens';
 
+type SliderPress = {
+  index: number;
+  pressValue: number;
+  stackedValue: number | null;
+};
+
 /** The exact stop a tick element under the pointer carries, or `null` for a plain track position. */
 const markValueUnderPointer = (event: PointerEvent) => {
   const target = event.target;
@@ -20,6 +26,10 @@ const markValueUnderPointer = (event: PointerEvent) => {
 
   return Number.isFinite(value) ? value : null;
 };
+
+const isPressOnThumb = (event: PointerEvent) =>
+  // eslint-disable-next-line ethlete/no-dom-query -- pointer hit-testing: the pressed node may be any descendant of the thumb
+  event.target instanceof Element && !!event.target.closest('[role="slider"]');
 
 /**
  * The pointer surface of a slider: its rect maps pointer positions along the slider's
@@ -64,7 +74,10 @@ export class SliderTrackDirective {
 
     // a tap that starts on a tick commits that tick exactly, not the value under the pointer
     const pressValue = markValueUnderPointer(event) ?? this.valueFromPosition(event.clientX, event.clientY);
+    const [start, end] = slider.thumbValues();
+    const stackedValue = !slider.mixed() && end !== undefined && start === end ? start : null;
     const index = nearestThumbIndex(pressValue, slider.thumbValues());
+    const press: SliderPress = { index, pressValue, stackedValue: isPressOnThumb(event) ? stackedValue : null };
 
     slider.draggingThumbIndex.set(index);
     slider.commitThumbValue(index, pressValue);
@@ -77,13 +90,13 @@ export class SliderTrackDirective {
     // no threshold below which the press is still just a click
     dragGestureFrom(event, this.elementRef.nativeElement, { commitThreshold: 0 })
       .pipe(
-        tap((gesture) => this.applyGesture(gesture, { index, pressValue })),
+        tap((gesture) => this.applyGesture(gesture, press)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }
 
-  private applyGesture(gesture: DragGestureEvent, press: { index: number; pressValue: number }) {
+  private applyGesture(gesture: DragGestureEvent, press: SliderPress) {
     const slider = this.slider;
 
     if (!slider) {
@@ -93,10 +106,14 @@ export class SliderTrackDirective {
     switch (gesture.type) {
       case 'start':
         return;
-      case 'move':
-        slider.commitThumbValue(press.index, this.valueFromPosition(gesture.data.clientX, gesture.data.clientY));
+      case 'move': {
+        const value = this.valueFromPosition(gesture.data.clientX, gesture.data.clientY);
+
+        this.pickStackedThumb(press, value);
+        slider.commitThumbValue(press.index, value);
 
         return;
+      }
       case 'end':
         slider.commitThumbValue(press.index, this.valueFromPosition(gesture.data.clientX, gesture.data.clientY));
         slider.draggingThumbIndex.set(null);
@@ -113,6 +130,25 @@ export class SliderTrackDirective {
 
         return;
     }
+  }
+
+  private pickStackedThumb(press: SliderPress, value: number) {
+    const slider = this.slider;
+
+    if (!slider || press.stackedValue === null || value === press.pressValue) {
+      return;
+    }
+
+    const index = value > press.pressValue ? 1 : 0;
+
+    if (index !== press.index) {
+      slider.commitThumbValue(press.index, press.stackedValue);
+      slider.draggingThumbIndex.set(index);
+      slider.thumbs()[index]?.focus({ origin: 'pointer' });
+      press.index = index;
+    }
+
+    press.stackedValue = null;
   }
 
   private valueFromPosition(clientX: number, clientY: number) {
