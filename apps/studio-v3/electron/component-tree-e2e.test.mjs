@@ -356,6 +356,13 @@ for (const {
         };
         look();
       }, uses.length);
+      // The canvas draws the page anew before Studio tells it the new places.
+      await page.evaluate(() => {
+        const send = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (...message) {
+          setTimeout(() => send.apply(this, message), 1000);
+        };
+      });
       const template = join(product, 'elements', section.id, `${section.id}.html`);
       const before = await readFile(template, 'utf8');
       await writeFile(template, `<p>Neu</p>${before.replace(edited, `${edited} neu`)}`);

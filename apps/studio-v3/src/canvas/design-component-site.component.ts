@@ -827,7 +827,13 @@ export class DesignComponentSiteComponent {
       !isPlacedIn(alone, { file: this.file(), type: this.type })
     )
       return;
-    if (this.waitsForAlone(alone, this.type)) return;
+    const isWaiting = this.waitsForAlone(alone, this.type);
+    if (isWaiting && this.shownAlone) {
+      this.stopAloneWatch?.();
+      this.notDrawn$.next(null);
+
+      return;
+    }
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
@@ -853,7 +859,7 @@ export class DesignComponentSiteComponent {
     const measure = () => {
       if (target && this.measuredAlone() && this.isScreenUsed()) return;
       this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
-      this.notDrawn$.next(!use || isTriedAway || this.measuredAlone() ? null : use.key);
+      this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
     measure();
@@ -883,9 +889,9 @@ export class DesignComponentSiteComponent {
     this.shownEntries.set(isOwn ? this.componentTrial.entries() : null);
   }
 
-  /** Whether the page and the places of `alone` come from different states of the design: what the frame shows stays until they agree, for a limited time. */
+  /** Whether the page and the places of `alone` come from different states of the design: until they agree, for a limited time, what the frame shows stays, and it does not answer that the page draws nothing. */
   private waitsForAlone(alone: AloneTarget, type: Type<unknown>) {
-    const isWaiting = !!this.shownAlone && typeof alone !== 'string' && !isInStep(alone, type);
+    const isWaiting = typeof alone !== 'string' && !isInStep(alone, type);
     if (isWaiting !== this.isAloneWaiting) {
       this.isAloneWaiting = isWaiting;
       this.isAloneWaitOver = false;
