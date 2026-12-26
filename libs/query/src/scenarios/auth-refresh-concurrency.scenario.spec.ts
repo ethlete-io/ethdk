@@ -488,6 +488,98 @@ describe('auth refresh with several requests in flight', () => {
     });
   });
 
+  describe.each(['http', 'gql'] as const)('a %s query when a login fails with a 503', (transport) => {
+    const LOGIN_ANSWER_MS = 100;
+
+    const setup = () => {
+      const s = scenario();
+      const auth = s.auth();
+      const path = transport === 'http' ? '/secure/item' : '/';
+      const method = transport === 'http' ? 'GET' : 'POST';
+
+      s.api.protect(path);
+      s.api.on(method, path, () => ({ body: transport === 'http' ? { id: 'a' } : { data: { id: 'a' } } }));
+
+      const getItem =
+        transport === 'http'
+          ? createSecureGetQuery(s.clientRef, auth.ref)<Item>('/secure/item')
+          : createSecureGqlQueryViaPost(
+              s.clientRef,
+              auth.ref,
+            )<Item>(gql`
+              query Item {
+                id
+              }
+            `);
+      const c = s.consumer();
+
+      const startFailingLogin = async () => {
+        s.api.once('POST', '/auth/login', () => ({ status: 503, delay: LOGIN_ANSWER_MS }));
+        c.run(() => auth.queries.login.execute({ body: {} }));
+        await s.settle(LOGIN_ANSWER_MS / 2);
+      };
+
+      const sentTokens = () =>
+        s.api.requests.filter((r) => r.path === path).map((r) => r.headers.get('Authorization')?.slice(7));
+
+      return { s, auth, c, startFailingLogin, sentTokens, runItem: () => c.run(() => getItem()) };
+    };
+
+    it('runs with the valid token it still holds', async () => {
+      const { s, auth, c, startFailingLogin, sentTokens, runItem } = setup();
+      c.run(() => auth.queries.login.execute({ body: {} }));
+      await s.settle();
+      const heldToken = auth.accessToken();
+
+      await startFailingLogin();
+      const duringLogin = runItem();
+      await s.settle(10);
+      expect(sentTokens()).toEqual([]);
+
+      await s.settle(LOGIN_ANSWER_MS);
+      await s.settle(1);
+      expect(auth.queries.login.snapshot()?.error()?.code).toBe(503);
+      expect(auth.accessToken()).toBe(heldToken);
+      expect(duringLogin.error()).toBeNull();
+      expect(duringLogin.response()).toEqual({ id: 'a' });
+      expect(sentTokens()).toEqual([heldToken]);
+
+      c.run(() => duringLogin.execute());
+      await s.settle(1);
+      expect(duringLogin.error()).toBeNull();
+      expect(duringLogin.response()).toEqual({ id: 'a' });
+      expect(sentTokens()).toEqual([heldToken, heldToken]);
+
+      s.expectError(isStatus(503));
+      c.destroy();
+    });
+
+    it('ends in the error of the login when no token is held', async () => {
+      const { s, auth, c, startFailingLogin, sentTokens, runItem } = setup();
+
+      await startFailingLogin();
+      const duringLogin = runItem();
+      await s.settle(10);
+      expect(duringLogin.loading()).not.toBeNull();
+
+      await s.settle(LOGIN_ANSWER_MS);
+      await s.settle(1);
+      const afterLogin = runItem();
+      await s.settle(1);
+
+      expect(auth.accessToken()).toBeNull();
+      for (const query of [duringLogin, afterLogin]) {
+        expect(query.error()?.code).toBe(503);
+        expect(query.loading()).toBeNull();
+        expect(query.response()).toBeNull();
+      }
+      expect(sentTokens()).toEqual([]);
+
+      s.expectError(isStatus(503));
+      c.destroy();
+    });
+  });
+
   it('does not pile up watchers on the auth provider with every wait for a refresh', async () => {
     const s = scenario();
     const auth = s.auth();
