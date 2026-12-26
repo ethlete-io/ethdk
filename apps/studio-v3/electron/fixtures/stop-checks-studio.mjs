@@ -67,7 +67,7 @@ const end = (text) => {
   }
 };
 const act = (text) => {
-  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
+  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text, pid: process.pid }) + '\\n');
   if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
   if (${REPAIR}.test(text)) {
     write('${OLD}', 'repaired');
@@ -122,7 +122,9 @@ setInterval(() => undefined, 1000);
 export const filesOf = async (folder) => {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const paths = entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
-  const own = paths.filter((path) => !/\/(?:comments\/|start\/(?:chat|agent-sessions)\.json(?:\.[\w.-]+\.tmp)?$)/u.test(path)).sort();
+  const own = paths
+    .filter((path) => !/\/(?:comments\/|start\/(?:chat|agent-sessions)\.json(?:\.[\w.-]+\.tmp)?$)/u.test(path))
+    .sort();
 
   return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
 };

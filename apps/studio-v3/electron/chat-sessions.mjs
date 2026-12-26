@@ -50,6 +50,7 @@ import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
 const CHECK_LIMIT_MS = 180_000;
+const NOT_ON_PAGE = new Set(['start/questions.json', 'start/chat.json', 'start/agent-sessions.json']);
 
 const roundsOf = ({ unanswered, waiting }) => [...unanswered, ...waiting].map(({ round }) => round).filter(Boolean);
 
@@ -88,6 +89,8 @@ export const chatSessionsOf = ({
   const reopening = new Set();
   /** By chat, the end of a stop that still takes files back: no message may reach an agent before it. */
   const stops = new Map();
+  /** By chat, the ids of the answers the person has not seen yet: they stand in the log and show with the page they speak of. */
+  const heldAnswers = new Map();
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -157,7 +160,36 @@ export const chatSessionsOf = ({
 
     return questions;
   };
+  const showAnswers = (session, wanted = [...(heldAnswers.get(session.key) ?? [])]) => {
+    const { key, items } = session;
+    const held = heldAnswers.get(key);
+    if (!held) return;
+    for (const [at, { id, text }] of items.entries()) {
+      if (!wanted.includes(id) || !held.delete(id)) continue;
+      const before = items.slice(at + 1).map((item) => item.changeId ?? item.id);
+      emit({ key, type: 'text', id, text, ...(before.length ? { before } : {}) });
+    }
+    if (!held.size) heldAnswers.delete(key);
+  };
+  const changesPage = async ({ productId, writesOfTurn: writes, busyHeld }) => {
+    if (!productId || !writes) return false;
+    const folder = productFolderOf(productId);
+    const ahead = [...(await aheadOfShown(folder)).keys()].filter((path) => !NOT_ON_PAGE.has(path));
+
+    // While a round is drawn beside it, a file that only changed during a command may be the round's.
+    return ahead.map((path) => join(folder, path)).some(busyHeld ? writes.names : isWrittenIn(writes));
+  };
+  /** Shows the answer `id` at once unless its turn changed the page. */
+  const showUnlessPage = async (session, id) => {
+    const isPage = await changesPage(session).catch((error) => {
+      console.error(`Studio v3: whether the turn of ${session.key} changed the page is unknown: ${error.message}`);
+
+      return true;
+    });
+    if (!isPage && !session.isStopping && isCurrent(session.generation)) showAnswers(session, [id]);
+  };
   const publishIdle = (session) => {
+    showAnswers(session);
     let questions = [];
     if (session.pendingQuestions.size) {
       try {
@@ -503,6 +535,9 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
+          const { answerId } = session;
+          session.answerId = null;
+          if (answerId) void showUnlessPage(session, answerId);
           const roundsShown = onTurnEnd(session, answered?.round ? [answered.round] : []);
           if (!session.busyHeld) {
             session.clock.end();
@@ -525,7 +560,9 @@ export const chatSessionsOf = ({
         if (event.type === 'text' && !session.openTurns.quiet) {
           session.said.add(event.id);
           record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
-          emit({ key, ...event });
+          if (!heldAnswers.has(key)) heldAnswers.set(key, new Set());
+          heldAnswers.get(key).add(event.id);
+          session.answerId = event.id;
         }
       },
     });
@@ -1178,6 +1215,7 @@ export const chatSessionsOf = ({
     knownStates.clear();
     unlanded.clear();
     reopening.clear();
+    heldAnswers.clear();
     draftSessionIds.clear();
     chosenBase.clear();
   };
@@ -1284,6 +1322,7 @@ export const chatSessionsOf = ({
     forgetMessage,
     placeOf,
     keepMessage,
+    showAnswers: (session) => showAnswers(session),
     holdLine,
     letLineGo,
     record,

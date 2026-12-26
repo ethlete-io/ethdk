@@ -41,6 +41,16 @@ const TABLE = [
     ],
     { items: [{ kind: 'agent', id: 't', text: 'Hallo' }] },
   ],
+  [
+    'an answer shown late stands before the message that came after it',
+    [sent(), { type: 'text', id: 't', text: 'Fertig.', before: ['x', 'm'] }],
+    {
+      items: [
+        { kind: 'agent', id: 't', text: 'Fertig.' },
+        { kind: 'user', id: 'm', text: 'los' },
+      ],
+    },
+  ],
   ['a sent message starts the work', [sent()], { busy: true, items: [{ kind: 'user', id: 'm', text: 'los' }] }],
   [
     'a held message waits for its files',

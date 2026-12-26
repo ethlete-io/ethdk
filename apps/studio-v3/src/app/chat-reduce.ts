@@ -64,6 +64,14 @@ const upsert = (items: ChatItem[], item: ChatItem) => {
   return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
 };
 
+/** Puts an answer that was held until its page was there before the first of the lines `before`, which came after it. */
+const withAnswer = (items: ChatItem[], { before = [], ...answer }: ChatItem & { before?: readonly string[] }) => {
+  const follows = (item: ChatItem) => before.includes((item.kind === 'event' && item.changeId) || item.id);
+  const at = items.some(({ id }) => id === answer.id) ? -1 : items.findIndex(follows);
+
+  return at === -1 ? upsert(items, answer) : [...items.slice(0, at), answer, ...items.slice(at)];
+};
+
 const sameSet = (a: QuestionSet, b: QuestionSet) => JSON.stringify(a) === JSON.stringify(b);
 
 const withoutNextPages = (items: ChatItem[]) =>
@@ -178,7 +186,10 @@ export const openRoundsKeyOf = (rounds: readonly Pick<SectionRound, 'section' | 
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
     case 'text':
-      return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
+      return {
+        ...chat,
+        items: withAnswer(chat.items, { kind: 'agent', id: action.id, text: action.text, before: action.before }),
+      };
     case 'history':
       return chat.historyRead
         ? chat

@@ -309,6 +309,8 @@ for (const one of CASES) {
 }
 
 const chatOf = async (studio) => JSON.parse(await studio.read('start/chat.json')).map(({ text }) => text);
+const isAnswered = (studio, said) => async () => (await chatOf(studio)).includes(said);
+const saidOf = (studio, said) => studio.events.filter(({ type, text }) => type === 'text' && text === said).length;
 const hasSaid = (studio, said) => () => studio.events.some(({ type, text }) => type === 'text' && text === said);
 for (const one of CASES) {
   test(`${one.id}: a stop beside an answered message ends the round and keeps the message with its answer`, async (t) => {
@@ -316,14 +318,18 @@ for (const one of CASES) {
     await studio.send({ messageId: 'eins' });
     await studio.twoRun();
     await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
-    await until(hasSaid(studio, 'Gut.'), 'the answer');
+    await until(isAnswered(studio, 'Gut.'), 'the answer');
     assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
+    await delay(500);
+    assert.equal('assets/notiz.txt' in (await studio.copied()), false, 'the work landed before the round');
+    assert.equal(saidOf(studio, 'Gut.'), 0, 'the answer shows before its work');
     const stopped = await studio.call('chat:stop', { messageId: 'eins' });
     assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
     assert.equal(existsSync(join(studio.folder, ROUND)), false);
     const note = { [join(studio.folder, 'assets', 'notiz.txt')]: 'Notiz' };
     assert.deepEqual(await filesOf(studio.folder), { ...studio.before, ...note });
     assert.ok('assets/notiz.txt' in (await studio.copied()), 'the work of the answered message did not land');
+    assert.equal(saidOf(studio, 'Gut.'), 1, 'the answer shows once, with its work');
     const chat = await chatOf(studio);
     assert.ok(chat.includes(NOTE) && chat.includes('Gut.') && !chat.includes(MESSAGE), chat.join('|'));
     assert.equal(studio.isBusy('tomflix'), false);
@@ -363,7 +369,7 @@ for (const one of CASES) {
     await studio.send({ messageId: 'eins' });
     await studio.twoRun();
     await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
-    await until(hasSaid(studio, 'Gut.'), 'the answer');
+    await until(isAnswered(studio, 'Gut.'), 'the answer');
     await studio.open('hold');
     const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
     await until(async () => (await note()) === 'Notiz zwei', 'the half work');

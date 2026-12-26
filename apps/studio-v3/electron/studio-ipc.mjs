@@ -529,6 +529,7 @@ export function registerStudioIpc({
   const linesAtLanding = new Map();
   const tellLanded = (productId) => {
     if (isWorkedOn(productId)) return;
+    for (const session of sessionsOn(productId)) chat.showAnswers(session);
     const lines = linesAtLanding.get(productId) ?? [];
     linesAtLanding.delete(productId);
     for (const tell of lines) tell();

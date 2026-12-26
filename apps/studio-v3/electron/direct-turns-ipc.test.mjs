@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -29,7 +29,8 @@ const pageWith = (section) => ({
 
 const fakeClaude = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
-const { css, leak, phoneOnly, diesOnRepair, drawings } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
+const path = require('node:path');
+const { css, leak, phoneOnly, diesOnRepair, drawings, files } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     const isRepair = JSON.stringify(JSON.parse(line).message.content).includes('ändert aber auch');
@@ -40,10 +41,12 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
     const write = (file, content) => {
       const id = 'tool-' + file;
       if (drawings) say({ type: 'assistant', message: { id: 'msg-' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: file } }] } });
+      fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, content);
       if (drawings) say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
     };
     if (isWish && drawings) write(drawings, '<div data-drawing="Leer"></div>');
+    if (isWish) for (const [file, text] of Object.entries(files)) write(file, text);
     if (isRepair || isWish) write(css, isRepair ? phoneOnly : leak);
     say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
     say({ type: 'result', is_error: false, duration_ms: 1, result: 'Fertig.' });
@@ -62,7 +65,15 @@ const until = async (check, what) => {
 
 const studioWith = async (
   t,
-  { section, renderBitmaps, diesOnRepair = false, isLeaking = true, isDrawing = false, checkLimitMs },
+  {
+    section,
+    renderBitmaps,
+    diesOnRepair = false,
+    isLeaking = true,
+    isDrawing = false,
+    isRoundOfAgent = false,
+    checkLimitMs,
+  },
 ) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-direct-turns-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-direct-turns-project-');
@@ -73,6 +84,8 @@ const studioWith = async (
   const round = join(folder, `pages/start/${section}-round-1`);
   const element = join(folder, `elements/${section}/${section}`);
   const css = await readFile(`${element}.css`, 'utf8');
+  const reason = JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true, only: 'phone' });
+  const html = await readFile(`${element}.html`, 'utf8');
   await writeFile(
     join(dir, 'answers.json'),
     JSON.stringify({
@@ -81,16 +94,14 @@ const studioWith = async (
       phoneOnly: css + PHONE_ONLY,
       diesOnRepair,
       drawings: isDrawing ? `${element}.drawings.html` : null,
+      files: isRoundOfAgent ? { [join(round, 'a.html')]: html, [join(round, 'a.json')]: reason } : {},
     }),
   );
   const drawRound = async () => {
     await mkdir(round, { recursive: true });
-    await cp(`${element}.html`, join(round, 'a.html'));
+    await writeFile(join(round, 'a.html'), html);
     await writeFile(join(round, 'a.css'), css);
-    await writeFile(
-      join(round, 'a.json'),
-      JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true, only: 'phone' }),
-    );
+    await writeFile(join(round, 'a.json'), reason);
   };
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'claude'), fakeClaude(dir), { mode: 0o755 });
@@ -248,6 +259,47 @@ for (const section of ['angebot', 'stoerungen']) {
     assert.equal(await pageCss(), before);
     assert.equal(existsSync(round), false);
   });
+
+  for (const diesOnRepair of [false, true])
+    test(`${section}: the answer to a direct change given up shows once, before the line about it${diesOnRepair ? ', also when the agent dies' : ''}`, async (t) => {
+      const saidAtLook = [];
+      const said = () => events.filter(({ type }) => type === 'text').map(({ text }) => text);
+      const { call, events, round, pageCss, pageHtml } = await studioWith(t, {
+        section,
+        renderBitmaps: async ({ layoutRounds }, cssPath) => {
+          const isChange = layoutRounds[0].variants[0].id.startsWith(`${section}-`);
+          const isWider = isChange && existsSync(cssPath) && /9[12]px/u.test(readFileSync(cssPath, 'utf8'));
+          if (isWider) saidAtLook.push(said().length);
+
+          return { shots: [{ width: 1, height: 1, sections: [], bitmap: Buffer.alloc(4, isWider ? 9 : 200) }] };
+        },
+        diesOnRepair,
+        isDrawing: true,
+        isRoundOfAgent: true,
+      });
+      const before = { css: await pageCss(), html: await pageHtml() };
+      await call('section:move', { section, delta: 1, text: 'Verschoben', pageId: 'start' });
+      const moved = await pageHtml();
+      const stepsOf = () => events.findLast(({ type, steps }) => type === 'start' && steps)?.steps;
+      await until(() => stepsOf()?.undo, 'the move can be undone');
+      events.length = 0;
+      await call('chat:send', { text: 'Mehr Platz am Handy' });
+      await until(() => events.findLast(({ type }) => type === 'busy')?.busy === false, 'the chat is free');
+      await delay(500);
+
+      assert.ok(saidAtLook.length);
+      assert.ok(!saidAtLook.some(Boolean), 'nothing is said while Studio looks');
+      assert.equal(said().length, 2, said().join(' | '));
+      assert.equal(said()[0], 'Fertig.');
+      assert.match(said()[1], /hat nicht geklappt/u);
+      assert.equal(events.filter(({ type }) => type === 'noted').length, 0);
+      assert.equal(existsSync(round), false);
+      assert.deepEqual({ css: await pageCss(), html: await pageHtml() }, { css: before.css, html: moved });
+      assert.deepEqual(stepsOf(), { undo: true, redo: false });
+
+      await call('state:undo');
+      assert.equal(await pageHtml(), before.html, 'one step back is the move, not the refused change');
+    });
 
   for (const isLater of [false, true])
     test(`${section}: the drawings of a direct change given up go with it${isLater ? ', also when a later message was sent' : ''}`, async (t) => {

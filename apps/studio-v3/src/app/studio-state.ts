@@ -646,7 +646,7 @@ export type MissingState = { component: string | null; words: string };
 export type StudioEvent =
   | StatesAsked
   | { type: 'project'; project: ProjectInfo | null }
-  | { key: string; type: 'text'; id: string; text: string }
+  | { key: string; type: 'text'; id: string; text: string; before?: string[] }
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
