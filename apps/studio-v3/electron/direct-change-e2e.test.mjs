@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { markSectionIn } from './fixtures/explorer-rows.mjs';
 import { CLUB, copyOf, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
@@ -115,7 +116,12 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       const isStillSelected = async () => {
         assert.equal(await page.getByText(`Im Kontext: Startseite › ${label}`, { exact: true }).count(), 1);
       };
-      const pageText = async () => (await framesOf()).find((frame) => frame.id === 'page:desktop')?.text ?? '';
+      const pageText = async () => {
+        const frame = (await framesOf()).find(({ id }) => id === 'page:desktop');
+        assert.ok(frame, 'the page is on the canvas');
+
+        return frame.text;
+      };
       const goneText = textOf(gone);
       await pick(label);
       await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page paints');
@@ -160,7 +166,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       assert.deepEqual(JSON.parse(asked).settledAt ?? {}, JSON.parse(askedBefore).settledAt ?? {});
       await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is done');
 
-      await pick(label);
+      await markSectionIn(page, label);
       await send('Nimm den Text weg');
       await waitFor(async () => !(await pageText()).includes(goneText), 'the text is gone from the page', 60_000);
       assert.equal(textOf(await read()), textOf(html.replace(gone, '')));
@@ -172,7 +178,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       assert.deepEqual(afterRemoval, original);
       await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is done again');
 
-      await pick(label);
+      await markSectionIn(page, label);
       await send('Mach es kaputt');
       const failed = page.getByText('Die Änderung „Text gekürzt“ hat nicht geklappt. Die Seite bleibt, wie sie war.');
       await failed.waitFor({ timeout: 60_000 });

@@ -9,6 +9,12 @@ export const pageRowIn = (page, name) => page.locator(`et-tree[aria-label="Seite
 export const sectionRowsIn = (page, name) =>
   page.locator(`et-tree[aria-label="Aufbau"] ${holds(name)}[aria-level="1"] ${LABEL}`);
 
+/** Marks the section called `name` on its page: a click on the row that is marked already would open the section alone. */
+export const markSectionIn = async (page, name) => {
+  const row = page.locator(`et-tree[aria-label="Aufbau"] ${holds(name)}[aria-level="1"]`).first();
+  if ((await row.getAttribute('aria-selected')) !== 'true') await row.locator(LABEL).first().click();
+};
+
 /** The rows of the components called `name` in „Komponenten“. */
 export const componentRowsIn = (page, name) => page.locator(`et-tree[aria-label="Komponenten"] ${holds(name)} ${LABEL}`);
 

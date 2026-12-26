@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
-import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, markSectionIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
@@ -184,7 +184,7 @@ const studioOf = async (t, one) => {
     const down = page.getByRole('button', { name: /nach unten/iu });
     const up = page.getByRole('button', { name: /nach oben/iu });
     const label = labelOf(`elements/${section}/${section}.json`);
-    await sectionRowsIn(page, label).first().click();
+    await markSectionIn(page, label);
     await ((await down.isEnabled()) ? down : up).click();
     // The chat the fixture brings along ends with a move of another section.
     await waitFor(
@@ -193,9 +193,7 @@ const studioOf = async (t, one) => {
     );
   };
 
-  await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
-    .first()
-    .click();
+  await markSectionIn(page, labelOf(`elements/${section}/${section}.json`));
   await page
     .locator(`[data-chip^="section:${section}:"]`)
     .first()
@@ -238,9 +236,7 @@ for (const one of PICKS) {
         .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
         .evaluateAll((all) => all.map((each) => each.dataset.chip).find((id) => id.includes('fresh')));
       const seen = await looks();
-      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
-        .first()
-        .click();
+      await markSectionIn(page, labelOf(`elements/${section}/${section}.json`));
       await take(chip);
       await waitFor(() => undo.isEnabled(), 'the pick can be undone');
       await namesWritten(2, 'the section pick');
@@ -271,9 +267,7 @@ for (const one of PICKS) {
       await undoOnce();
       assert.deepEqual(await stand(), before);
       assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
-      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
-        .first()
-        .click();
+      await markSectionIn(page, labelOf(`elements/${section}/${section}.json`));
       await page.locator(`[data-chip="${chip}"]`).waitFor();
       await app.shot(`undo-${name}-3-round-open`);
       assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');

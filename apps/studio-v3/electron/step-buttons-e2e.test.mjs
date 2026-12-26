@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
-import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { markSectionIn, pageRowIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
@@ -125,7 +125,7 @@ const shotOf = (page, one) => async (name) => {
 const labelOf = (files, { section }) => JSON.parse(files[`elements/${section}/${section}.json`]).name;
 
 const moveSection = async (page, label) => {
-  await sectionRowsIn(page, label).first().click();
+  await markSectionIn(page, label);
   const down = page.getByRole('button', { name: /nach unten/iu });
   await ((await down.isEnabled()) ? down : page.getByRole('button', { name: /nach oben/iu })).click();
 };
@@ -245,7 +245,7 @@ for (const one of PICKS) {
       await namesWritten(1);
       await areOn(false, false);
       const before = await read();
-      await sectionRowsIn(page, labelOf(files, one)).first().click();
+      await markSectionIn(page, labelOf(files, one));
       await take(`section:${section}:r1:fresh:desktop`);
       await namesWritten(2);
       await areOn(true, false);
