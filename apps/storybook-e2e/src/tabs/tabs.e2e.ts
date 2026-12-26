@@ -344,6 +344,33 @@ async function putWideContentInPanel(group: Locator): Promise<void> {
   });
 }
 
+async function squeezeBesideWideHeader(group: Locator): Promise<void> {
+  await group.evaluate((el) => {
+    const label = el.querySelector<HTMLElement>('.et-tab-group__trigger-content');
+
+    if (!label) throw new Error('the tab group has no trigger');
+
+    label.style.inlineSize = '300px';
+    (el as HTMLElement).style.inlineSize = '200px';
+  });
+}
+
+test.describe('tabs / narrow vertical group', () => {
+  test('leaves the panel room beside a header wider than the group', async ({ page }) => {
+    const root = await openStory(page, VERTICAL_STORY_ID);
+    const group = root.locator(GROUP_SELECTOR);
+
+    await squeezeBesideWideHeader(group);
+
+    const groupBox = await boxOf(group);
+    const panelBox = await boxOf(group.locator('.et-tab-group__panel:not([hidden])'));
+
+    expect(panelBox.width).toBeGreaterThanOrEqual(90);
+    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(groupBox.x + groupBox.width + 1);
+    expect((await boxOf(group.locator('.et-tab-group__header-shell'))).width).toBeGreaterThan(90);
+  });
+});
+
 test.describe('tabs / wide panel content', () => {
   for (const { orientation, storyId } of [
     { orientation: 'horizontal', storyId: DEFAULT_STORY_ID },

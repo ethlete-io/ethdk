@@ -51,9 +51,9 @@
     &[data-orientation='vertical'] {
       flex-direction: row;
 
-      > .et-tab-group__header-shell {
-        flex-shrink: 0;
-        max-inline-size: 100%;
+      > .et-tab-group__body {
+        flex-shrink: 9999;
+        min-inline-size: 96px;
       }
     }
 
