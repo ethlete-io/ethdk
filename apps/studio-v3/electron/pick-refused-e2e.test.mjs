@@ -14,13 +14,14 @@ const flawed = (html) => html.replace(/data-section="[^"]+"[^>]*>/u, (tag) => `$
 const PICKED = /„[^„“]+“ übernommen\.$/u;
 
 const chatOf = async (studio) => {
-  const lines = await studio.page
-    .locator('et-chat-panel')
-    .evaluate((panel) =>
-      [...panel.querySelectorAll('div.self-center, div.mr-4')].map((line) =>
-        line.textContent.replace(/\s*Rückgängig\s*$/u, '').trim(),
-      ),
-    );
+  const lines = await studio.page.locator('et-chat-panel').evaluate((panel) =>
+    [...panel.querySelectorAll('div.self-center, div.mr-4')].map((line) => {
+      const text = line.cloneNode(true);
+      for (const button of text.querySelectorAll('button')) button.remove();
+
+      return text.textContent.trim();
+    }),
+  );
 
   return lines.filter((line) => PICKED.test(line) || line.startsWith('Studio ') || line.startsWith('Die Variante'));
 };
