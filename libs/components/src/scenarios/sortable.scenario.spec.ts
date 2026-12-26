@@ -1,6 +1,19 @@
-import { Component, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, inject, signal, ViewEncapsulation } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { moveItem, SORTABLE_ERROR_CODES, SORTABLE_IMPORTS, SortableSortChangeEvent } from '../index';
+import {
+  injectSortableLabels,
+  moveItem,
+  provideSortableLabels,
+  SORTABLE_ERROR_CODES,
+  SORTABLE_IMPORTS,
+  SORTABLE_ITEM_TOKEN,
+  SORTABLE_LABELS,
+  SORTABLE_LIST_TOKEN,
+  SortableHandleDirective,
+  SortableItemDirective,
+  SortableListDirective,
+  SortableSortChangeEvent,
+} from '../index';
 import { fakeLayout } from '../lib/testing/fake-layout';
 import '../test-helpers';
 import { Scenario, useScenario } from './harness';
@@ -84,6 +97,80 @@ class TrackListComponent {
   }
 }
 
+@Component({
+  selector: 'et-scenario-sort-help',
+  template: `{{ labels().keys }}`,
+})
+class SortHelpComponent {
+  labels = injectSortableLabels();
+}
+
+@Component({
+  selector: 'et-scenario-stop-status',
+  template: `{{ text() }}`,
+})
+class StopStatusComponent {
+  private list = inject(SORTABLE_LIST_TOKEN);
+  private item = inject(SORTABLE_ITEM_TOKEN);
+
+  text = computed(() => {
+    if (this.item.isDragging()) return `Moving ${this.item.sortableLabel()}`;
+
+    return this.list.isDragging() ? 'Waiting' : 'Ready';
+  });
+}
+
+@Component({
+  selector: 'et-scenario-route',
+  encapsulation: ViewEncapsulation.None,
+  imports: [
+    SortableListDirective,
+    SortableItemDirective,
+    SortableHandleDirective,
+    SortHelpComponent,
+    StopStatusComponent,
+  ],
+  template: `
+    <et-scenario-sort-help />
+    <ol (sortChange)="sort($event)" etSortableList>
+      @for (stop of stops(); track stop) {
+        <li [id]="stop" [sortableLabel]="stop" etSortableItem>
+          <button [id]="stop + '-handle'" type="button" etSortableHandle><span aria-hidden="true">≡</span></button>
+          <et-scenario-stop-status />
+        </li>
+      }
+    </ol>
+  `,
+  providers: [
+    provideSortableLabels({
+      handle: (name) => `Reorder stop ${name}`,
+      keys: 'Space picks a stop up, the arrow keys move it.',
+      lifted: ({ name, position, count }) => `${name} picked up, stop ${position} of ${count}`,
+      moved: ({ name, position }) => `${name} is now stop ${position}`,
+    }),
+  ],
+})
+class RouteComponent {
+  stops = signal(['Berlin', 'Hamburg', 'Bremen']);
+
+  sort(event: SortableSortChangeEvent) {
+    this.stops.update((stops) => moveItem(stops, event));
+  }
+}
+
+@Component({
+  selector: 'et-scenario-ranking',
+  encapsulation: ViewEncapsulation.None,
+  imports: [SORTABLE_IMPORTS],
+  template: `
+    <ul etSortableList>
+      <li id="ranked" sortableLabel="Ada" etSortableItem></li>
+    </ul>
+  `,
+  providers: [{ provide: SORTABLE_LABELS, useValue: () => ({ itemRole: 'ranked player' }) }],
+})
+class RankingComponent {}
+
 const elementOf = (id: string) => {
   const element = document.getElementById(id);
 
@@ -125,6 +212,8 @@ const drop = (s: Scenario, clientY: number) => {
   pointer('pointerup', document, clientY);
   s.tick(500);
 };
+
+const announcement = () => [...document.querySelectorAll('[aria-live]')].pop()?.textContent;
 
 const takeError = (s: Scenario, code: number) => {
   s.tick(1);
@@ -242,9 +331,7 @@ describe('sortable scenarios', () => {
     app.teams.update((teams) => teams.slice(1));
     s.tick(500);
     expect(dragging()).toBe('false');
-    expect([...document.querySelectorAll('[aria-live]')].pop()?.textContent).toBe(
-      'Sorting canceled, Item is no longer in the list',
-    );
+    expect(announcement()).toBe('Sorting canceled, Item is no longer in the list');
 
     elementOf('team-b').focus();
     press(s, 'team-b', 'Enter', 'End', 'Enter');
@@ -289,6 +376,53 @@ describe('sortable scenarios', () => {
     s.tick(500);
     expect(rows()).toEqual(['intro', 'alpha', 'bravo', 'charlie']);
     expect(document.activeElement?.id).toBe('alpha-handle');
+  });
+
+  it('sorts by keyboard with the words of the app, for the screen reader and in its own parts', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(RouteComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    const rows = () =>
+      [...host.querySelectorAll('li')].map(
+        (row) => `${row.id}: ${row.querySelector('et-scenario-stop-status')?.textContent}`,
+      );
+
+    document.body.append(host);
+    stackRows();
+    s.tick();
+
+    const handle = elementOf('Berlin-handle');
+    const keys = 'Space picks a stop up, the arrow keys move it.';
+
+    expect(host.querySelector('et-scenario-sort-help')?.textContent).toBe(keys);
+    expect(handle.getAttribute('aria-description')).toBe(keys);
+    expect(handle.getAttribute('aria-label')).toBe('Reorder stop Berlin');
+    expect(rows()).toEqual(['Berlin: Ready', 'Hamburg: Ready', 'Bremen: Ready']);
+
+    handle.focus();
+    press(s, 'Berlin-handle', ' ');
+    expect(announcement()).toBe('Berlin picked up, stop 1 of 3');
+    expect(rows()).toEqual(['Berlin: Moving Berlin', 'Hamburg: Waiting', 'Bremen: Waiting']);
+
+    press(s, 'Berlin-handle', 'ArrowDown');
+    expect(announcement()).toBe('Berlin is now stop 2');
+
+    press(s, 'Berlin-handle', ' ');
+    s.tick(500);
+    expect(announcement()).toBe('Berlin dropped at position 2 of 3');
+    expect(rows()).toEqual(['Hamburg: Ready', 'Berlin: Ready', 'Bremen: Ready']);
+    expect(document.activeElement?.id).toBe('Berlin-handle');
+  });
+
+  it('names a row by the role the app provides through the token', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(RankingComponent);
+
+    document.body.append(fixture.nativeElement as HTMLElement);
+    s.tick();
+
+    expect(elementOf('ranked').getAttribute('aria-roledescription')).toBe('ranked player');
+    expect(elementOf('ranked').getAttribute('aria-description')).toContain('Press Space or Enter to lift');
   });
 
   it('reports an item outside a list and a handle outside an item', () => {
