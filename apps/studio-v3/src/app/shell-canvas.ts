@@ -11,7 +11,7 @@ import { sdkPartIdOf } from './component-tree.ts';
 import { componentRoundsOf, NEW_SECTIONS, newSectionRoundsOf, pageNameOf, sectionRoundsOf } from './explorer-tree.ts';
 import { foundationCanvasOf } from './foundation-canvas.ts';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
-import { sdkLayoutOf } from './sdk-layout.ts';
+import { drawingsLayoutOf, sdkLayoutOf } from './sdk-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentFrames, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
@@ -235,6 +235,22 @@ export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout)
   const aloneFrames = input.aloneFrames();
   if (current && page?.split && alone && aloneFrames) {
     const trials = input.pageTrial();
+    const from = aloneFrames.desktop ?? aloneFrames.phone;
+    const drawings = from?.page.components?.find(({ id }) => id === alone.id)?.drawings;
+    if (from?.page.component && drawings) {
+      const drawn = {
+        component: { id: alone.id, name: alone.name, attribute: from.alone },
+        drawings,
+        page: { ...from.page, component: from.page.component },
+        values: (trials.desktop ?? trials.phone)?.values ?? {},
+        current,
+        heights: input.heights(),
+        room: input.sdkRoom(),
+        labelWidthOf: input.labelWidthOf,
+      };
+      const base = drawingsLayoutOf({ ...drawn, zoom: 1 });
+      if (base) return (zoom: number) => drawingsLayoutOf({ ...drawn, zoom }) ?? base;
+    }
     const shown = (['desktop', 'phone'] as const).flatMap((device) => {
       const frame = aloneFrames[device];
 

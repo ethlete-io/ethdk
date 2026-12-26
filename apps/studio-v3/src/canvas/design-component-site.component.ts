@@ -14,13 +14,13 @@ import {
   Injector,
   input,
   linkedSignal,
+  NgZone,
   signal,
   viewChildren,
   Type,
   untracked,
   viewChild,
   ViewEncapsulation,
-  ɵINTERNAL_APPLICATION_ERROR_HANDLER as INTERNAL_APPLICATION_ERROR_HANDLER,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
@@ -76,6 +76,7 @@ import { STUDIO_DATA, STUDIO_FRAME, STUDIO_OWN_SETS, StudioData } from './design
 import { Pressed, pressInFrame$ } from './frame-press';
 import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
+import { provideFrameErrors } from './frame-errors';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { injectGroundChanges } from './logo-ground';
 import { MarkedComponent } from '../app/canvas-messages';
@@ -260,6 +261,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
 export class DesignComponentSiteComponent {
   private appRef = inject(ApplicationRef);
   private environment = inject(EnvironmentInjector);
+  private zone = inject(NgZone);
 
   private injector = inject(Injector);
   private frames = injectDesignFrames();
@@ -804,7 +806,9 @@ export class DesignComponentSiteComponent {
   /** Emits once `next` may replace the page: at once, or when it lacks the Baustein shown now, with its new attribute; a page that places it no more takes this frame away instead. */
   private renamedAlone$(next: { file: string; type: Type<unknown> }) {
     const shown = this.shownAlone;
-    if (typeof shown !== 'string' || shown !== this.alone() || isPlacedIn(shown, next)) return of(null);
+    if (typeof shown !== 'string' || this.page()?.drawingOf || shown !== this.alone() || isPlacedIn(shown, next)) {
+      return of(null);
+    }
 
     return this.alone$.pipe(
       filter((alone) => alone !== shown),
@@ -831,7 +835,11 @@ export class DesignComponentSiteComponent {
     const use = this.aloneUse();
     const entry = this.trial()?.entry;
     if (typeof alone === 'string') {
-      this.shownInputs.set(this.componentTrial.show(target, { values, row: this.trial()?.use?.row, entry }));
+      const drawingOf = this.page()?.drawingOf;
+      // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
+      const inDrawing = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
+      const tried = drawingOf ? (inDrawing ?? null) : target;
+      this.shownInputs.set(this.componentTrial.show(tried, { values, row: this.trial()?.use?.row, entry }));
       this.shownEntries.set(this.componentTrial.entries());
     }
     this.shownAlone = target ? alone : null;
@@ -987,7 +995,7 @@ export class DesignComponentSiteComponent {
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
         this.overlays.provide(() => this.ref),
-        { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
+        ...provideFrameErrors(this.zone, (error) => this.fail(error, false)),
         { provide: STUDIO_DATA, useValue: rows },
         { provide: STUDIO_OWN_SETS, useValue: ownSets },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },

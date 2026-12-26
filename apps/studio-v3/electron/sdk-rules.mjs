@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { paletteRoundOf } from './colors.mjs';
 import { directionRoundOf } from './directions.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { THEMES_FILE, themesIn } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 
@@ -438,7 +439,7 @@ const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets|pages[\\/]start[\\/]p
 export async function sdkCheckOf({ root, productId, folder }) {
   if ((await baseOf(root, productId)) !== 'sdk') return [];
   const names = (await readdir(folder, { recursive: true }).catch(() => [])).filter(
-    (name) => STYLE_FILE.test(name) && !SKIPPED_FOLDERS.test(name),
+    (name) => STYLE_FILE.test(name) && !SKIPPED_FOLDERS.test(name) && !isGeneratedDrawing(name),
   );
   const css = await Promise.all(
     names.map(async (file) => ({ file, css: await readFile(join(folder, file), 'utf8').catch(() => '') })),

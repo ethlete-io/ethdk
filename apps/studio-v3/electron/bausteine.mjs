@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
   BindingType,
@@ -10,7 +10,8 @@ import {
   tmplAstVisitAll,
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
-import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
+import { pageIdOf } from './page.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
@@ -71,8 +72,9 @@ export const bausteineIn = (folder, product) =>
       .map((id) => bausteinOf(folder, product, { dir, kind, id, ...storedOf(join(folder, dir, id, `${id}.json`)) })),
   );
 
-/** True for an html file (`path` in the product `folder`) Studio writes from others, which places nothing itself: the page of a `content.html`, and the page around a round's alternative. */
+/** True for an html file (`path` in the product `folder`) Studio writes from others, which places nothing itself: the page of a `content.html`, the page around a round's alternative, and a drawing of a component. */
 export const isGeneratedPage = (folder, path) =>
+  (path.endsWith('.html') && isGeneratedDrawing(path)) ||
   /^pages\/[^/]+\/[^/]+-round-\d+\/[^/]+\.page\.html$/u.test(path) ||
   (/^pages\/[^/]+\/page\.html$/u.test(path) && existsSync(join(folder, dirname(path), 'content.html')));
 
@@ -105,6 +107,53 @@ const checkedWithPage = (folder, bausteine, { markups }) => {
   }
 
   return checked;
+};
+
+/** The folder of each drawing by its name, so one that comes or goes leaves the files of the others as they are. */
+const drawingIdsOf = (names) => {
+  const taken = new Set();
+
+  return names.map((name) => {
+    // `pageIdOf` drops a letter outside of Latin: its code keeps two such names apart.
+    const latin = name.replace(/[\u0250-\u{10ffff}]/gu, (char) => `-${char.codePointAt(0).toString(16)}-`);
+    const base = pageIdOf(latin).slice(0, 80).replace(/-$/u, '') || 'drawing';
+    let id = base;
+    for (let count = 2; taken.has(id); count++) id = `${base}-${count}`;
+    taken.add(id);
+
+    return id;
+  });
+};
+
+/** The drawings of a component in the order of its `<id>.drawings.html`, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
+const drawingsOf = (baustein, { root, bausteine }) => {
+  const file = `${baustein.id}.drawings.html`;
+  const text = textOf(join(baustein.dir, file));
+  const dir = join(baustein.dir, 'drawings');
+  const { nodes, errors } = parseTemplate(text ?? '', file);
+  const drawn = nodes.flatMap((node) => {
+    const name = node.attributes?.find((attribute) => attribute.name === 'data-drawing')?.value.trim();
+
+    return name ? [{ name, html: node.sourceSpan.toString() }] : [];
+  });
+  const written = existsSync(dir) ? readdirSync(dir) : [];
+  const ids = drawingIdsOf(drawn.map(({ name }) => name));
+  const old = written.filter((name) => !ids.includes(name));
+  for (const name of old) rmSync(join(dir, name), { recursive: true });
+  if (old.length && old.length === written.length) rmdirSync(dir);
+
+  return drawn.map(({ name, html }, index) => {
+    const id = ids[index];
+    const own = join(dir, id);
+    const template = `${id}.html`;
+    mkdirSync(own, { recursive: true });
+    if (textOf(join(own, template)) !== html) writeFileSync(join(own, template), html);
+    const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: false };
+    const { error } = scaffoldDesignComponent(own, [...baustein.names, 'drawing', id], { root, bausteine, files });
+    const failed = errors?.length ? errors.map(String).join('\n') : error;
+
+    return { id, name, file: join(own, files.source), ...(failed && { error: failed }) };
+  });
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
@@ -382,6 +431,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     .map((baustein) => {
       const placed = places.get(baustein);
       const fields = inputFields.get(baustein);
+      const drawings = drawingsOf(baustein, { root: folder, bausteine });
       const shown = DEVICES.filter((device) => placed.some(({ only }) => !DEVICES.includes(only) || only === device));
 
       return {
@@ -406,6 +456,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
         ),
         ...(shown.length === 1 ? { only: shown[0] } : {}),
+        ...(drawings.length && { drawings }),
       };
     });
 

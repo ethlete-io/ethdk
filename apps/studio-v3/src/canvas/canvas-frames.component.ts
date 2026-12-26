@@ -965,7 +965,7 @@ export class CanvasFramesComponent {
       const values = site.shownInputs();
       const shown = site.alone();
       const isSdkUse = typeof shown !== 'string';
-      const alone = isSdkUse ? site.aloneUse()?.key : shown;
+      const alone = isSdkUse ? site.aloneUse()?.key : (site.page()?.drawingOf ?? shown);
       // The answer of an SDK use goes out before the swap too: without its values the shell would show those of the first frame alone.
       if (site.frameId().startsWith(NEXT) && !isSdkUse) continue;
       if (variants.has(site.frameId()) || !values || !alone) continue;

@@ -152,7 +152,7 @@ const STUDIO_HELPERS = new Set([
 const localNameOf = (name) => name.split(/\s+/u).at(-1);
 
 const BAUSTEIN_IMPORT =
-  /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:[^'"]*\/)?([a-z0-9-]+)\/\1\.component['"]/u;
+  /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:(?:[^'"]*\/)?([a-z0-9-]+)\/\1|(?:\.\.\/)*[a-z0-9-]+)\.component['"]/u;
 
 const studioNamesOf = (statement) =>
   (/^import\s+\{([^}]*)\}\s+from\s+['"]studio:design['"]/u.exec(statement)?.[1] ?? '')

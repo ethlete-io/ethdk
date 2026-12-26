@@ -258,6 +258,8 @@ export type StartPage = {
   alone?: string | SdkPartPlace['path'][];
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
   /** `own` counts the paths that lead to the element itself, before those of its openers. */
+  /** The attribute of the component the page is a drawing of. */
+  drawingOf?: string;
   aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs };
   /** The place whose component stands alone, and the values tried out on it by input. */
   trial?: {
@@ -281,6 +283,8 @@ export type StartPage = {
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
+    /** The drawings of the component in their order, each with its folder as `id` and a design component of its own. */
+    drawings?: { id: string; name: string; file: string; error?: string }[];
   }[];
   sdkParts?: {
     id: string;

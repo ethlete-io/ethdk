@@ -40,6 +40,36 @@ const rowsOf = (widths: readonly number[], room: number | null) => {
   return rows;
 };
 
+type Cell = { frame: CanvasFrame; width: number };
+
+const placedLayoutOf = (
+  base: CanvasLayout,
+  { cells, room, labelGap }: { cells: readonly Cell[]; room: number | null; labelGap: number },
+): CanvasLayout => {
+  const rows = rowsOf(
+    cells.map(({ width }) => width),
+    room,
+  ).map((row) => row.flatMap((index) => cells[index] ?? []));
+  let y = cells[0]?.frame.y ?? 0;
+  const placed = rows.flatMap((row) => {
+    const top = y;
+    const height = Math.max(...row.map(({ frame }) => frame.h));
+    const xs = xsOf(row.map(({ width }) => width));
+    y += height + gapOf(height) + labelGap;
+
+    return row.map(({ frame, width }, index): CanvasFrame => ({ ...frame, x: xs[index] ?? 0, y: top, labelW: width }));
+  });
+
+  return {
+    ...base,
+    frames: placed,
+    bounds: {
+      width: Math.max(...placed.map(({ x, labelW, w }) => x + (labelW ?? w))),
+      height: Math.max(...placed.map((frame) => frame.y + frame.h)),
+    },
+  };
+};
+
 /** The values tried out on every use, by input, and the row they come from in the use named by `key`. */
 export type SdkTried = { values: NonNullable<StartPage['trial']>['values']; entry?: { key: string; at: number } };
 
@@ -119,26 +149,66 @@ export const sdkLayoutOf = ({
       width: Math.max(frame.w, note ? Math.ceil(labelWidthOf(note)) : 0),
     })),
   );
-  const rows = rowsOf(
-    cells.map(({ width }) => width),
-    room,
-  ).map((row) => row.flatMap((index) => cells[index] ?? []));
-  let y = cells[0]?.frame.y ?? 0;
-  const placed = rows.flatMap((row) => {
-    const top = y;
-    const height = Math.max(...row.map(({ frame }) => frame.h));
-    const xs = xsOf(row.map(({ width }) => width));
-    y += height + gapOf(height) + labelGap;
 
-    return row.map(({ frame, width }, index): CanvasFrame => ({ ...frame, x: xs[index] ?? 0, y: top, labelW: width }));
+  return placedLayoutOf(first.layout, { cells, room, labelGap });
+};
+
+/** The drawings of a component beside each other in their order, each under its name. */
+export const drawingsLayoutOf = ({
+  component,
+  drawings,
+  page,
+  values,
+  current,
+  heights,
+  zoom,
+  room,
+  labelWidthOf,
+}: {
+  component: { id: string; name: string; attribute: string };
+  drawings: NonNullable<NonNullable<StartPage['components']>[number]['drawings']>;
+  page: StartPage & { component: NonNullable<StartPage['component']> };
+  values: SdkTried['values'];
+  current: CanvasOption;
+  heights: Readonly<Record<string, number>>;
+  zoom: number;
+  room: number | null;
+  labelWidthOf: (label: string) => number;
+}): CanvasLayout | null => {
+  const layouts = drawings.map(({ id, name, file, error }) => {
+    const idBase = `drawing-${component.id}-${id}`;
+    const { error: _pageError, press: _press, ...own } = page.component;
+    const drawn: StartPage = {
+      ...page,
+      component: { ...own, file, ...(error && { error }) },
+      alone: 'data-drawing',
+      drawingOf: component.attribute,
+      trial: { use: null, values },
+    };
+
+    return {
+      name,
+      idBase,
+      layout: pageLayoutOf({
+        option: { ...current, id: idBase, name, page: drawn },
+        devicePages: { desktop: drawn },
+        heights,
+        zoom,
+        label: component.name,
+        idBase,
+        fit: true,
+        component: { id: component.id, name: component.name },
+      }),
+    };
   });
+  const [first] = layouts;
+  if (!first) return null;
+  const cells = layouts.flatMap(({ name, idBase, layout }) =>
+    layout.frames.map((frame) => ({
+      frame: { ...frame, optionId: idBase, label: name, selectLabel: `${name} · ${component.name}` },
+      width: Math.max(frame.w, Math.ceil(labelWidthOf(name))),
+    })),
+  );
 
-  return {
-    ...first.layout,
-    frames: placed,
-    bounds: {
-      width: Math.max(...placed.map(({ x, labelW, w }) => x + (labelW ?? w))),
-      height: Math.max(...placed.map((frame) => frame.y + frame.h)),
-    },
-  };
+  return placedLayoutOf(first.layout, { cells, room, labelGap: CHIP_H * labelUnitOf(zoom) });
 };

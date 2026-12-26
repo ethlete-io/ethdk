@@ -8,6 +8,7 @@ import { isGeneratedPage } from './bausteine.mjs';
 import { FILES_DIR } from './chat-files.mjs';
 import { readComments } from './comments.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
 import { queueOf } from './queue.mjs';
 import { SDK_PACKAGES } from './sdk-hosts.mjs';
@@ -43,11 +44,16 @@ const PAGE_FILE = /^(pages\/[^/]+\/page)\.(?:html|css|component\.ts)$/u;
 const isGenerated = (folder, path) => {
   const page = PAGE_FILE.exec(path)?.[1];
 
-  return FRAMED_ROUND.test(path) || (!!page && isGeneratedPage(folder, `${page}.html`));
+  return FRAMED_ROUND.test(path) || isGeneratedDrawing(path) || (!!page && isGeneratedPage(folder, `${page}.html`));
 };
 /** The start of the paths a generated file is written from: without one of them it goes. */
-const originOf = (path) =>
-  PAGE_FILE.test(path) ? `${dirname(path)}/content.` : `${dirname(path)}/${basename(path).split('.')[0]}.`;
+const originOf = (path) => {
+  if (PAGE_FILE.test(path)) return `${dirname(path)}/content.`;
+  if (!isGeneratedDrawing(path)) return `${dirname(path)}/${basename(path).split('.')[0]}.`;
+  const component = dirname(dirname(dirname(path)));
+
+  return `${component}/${basename(component)}.drawings.`;
+};
 
 const GENERATED_IMPORT = new RegExp(
   `^import\\s+(?:type\\s+)?\\{[^}]*\\}\\s+from\\s+['"](?:@angular/core|${SDK_PACKAGES.join('|')}|studio:design|\\.[^']*/([a-z0-9-]+)/\\1\\.component)['"];?\\n?`,

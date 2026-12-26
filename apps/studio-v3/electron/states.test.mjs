@@ -293,6 +293,8 @@ test('the chat, the comments and what Studio generates make no state', async (t)
     `${PAGE}.1.1.tmp`,
     'pages/start/kopf-round-1/a.page.html',
     'pages/start/kopf-round-1/a.page.component.ts',
+    'components/karte/drawings/eins/eins.html',
+    'components/karte/drawings/eins/eins.component.ts',
   ])
     await write(path, 'x');
   const source = await readFile(join(folder, SOURCE), 'utf8');
@@ -317,6 +319,26 @@ test('a file Studio generates after the state was kept goes with its page', asyn
   assert.deepEqual(await keepState(dir, folder), { id, isNew: false });
   await goTo(first.id);
   assert.deepEqual(await readdir(join(folder, 'pages/zweite')), ['layouts-round-1']);
+});
+
+test('the drawings of a component come and go with the file they are written from', async (t) => {
+  const { dir, folder, write, goTo } = await productOf(t);
+  await write('components/karte/karte.html', '<p>karte</p>');
+  const first = await keepState(dir, folder);
+  await write('components/karte/karte.drawings.html', '<p data-drawing="Eins">eins</p>');
+  const second = await keepState(dir, folder);
+  await write('components/karte/drawings/eins/eins.html', '<p data-drawing="Eins">eins</p>');
+  await write('components/karte/drawings/eins/eins.component.ts', 'export class Eins {}');
+  assert.deepEqual(await keepState(dir, folder), { id: second.id, isNew: false });
+  await write('components/karte/karte.drawings.html', '<p data-drawing="Zwei">zwei</p>');
+  const third = await keepState(dir, folder);
+  await goTo(second.id);
+  assert.match(await readFile(join(folder, 'components/karte/karte.drawings.html'), 'utf8'), /Eins/u);
+  assert.equal((await readdir(join(folder, 'components/karte'))).includes('drawings'), true);
+  await goTo(first.id);
+  assert.deepEqual(await readdir(join(folder, 'components/karte')), ['karte.html']);
+  await goTo(third.id);
+  assert.match(await readFile(join(folder, 'components/karte/karte.drawings.html'), 'utf8'), /Zwei/u);
 });
 
 test('a folder a state does not know goes whole, and a file that has to stay makes no state', async (t) => {
