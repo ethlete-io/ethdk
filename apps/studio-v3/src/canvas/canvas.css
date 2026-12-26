@@ -286,6 +286,10 @@ div:where([data-free-body]) {
     ) !important;
   }
 
+  [data-studio-left-out] {
+    display: none !important;
+  }
+
   /* Anything here on an element around the modal would hold it in that element instead of the frame. */
   [data-studio-around] {
     transform: none !important;

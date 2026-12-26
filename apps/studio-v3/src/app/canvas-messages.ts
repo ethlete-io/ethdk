@@ -1,6 +1,8 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { StandingSections } from './standing-sections';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ProductDataSet } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
@@ -112,6 +114,7 @@ export type CanvasContent = {
   markedComponent: MarkedComponent | null;
   markedElement?: MarkedElement | null;
   soughtPlaces?: SoughtPlaces | null;
+  standing?: StandingSections | null;
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
@@ -705,6 +708,15 @@ const soughtPlacesOf = (value: unknown): SoughtPlaces | null => {
     : null;
 };
 
+const standingOf = (value: unknown): StandingSections | null => {
+  const standing = plainOf(value);
+  const file = textOf(standing?.['file']);
+  const order = listOf(standing?.['order'], textOf);
+  const left = listOf(standing?.['left'], textOf);
+
+  return file !== null && order && left ? { file, order, left, held: standing?.['held'] === true } : null;
+};
+
 const markedElementOf = (value: unknown): MarkedElement | null => {
   const marked = plainOf(value);
   const file = textOf(marked?.['file']);
@@ -735,6 +747,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
   });
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
   const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);
+  const standing = nullableOf(content?.['standing'] ?? null, standingOf);
   const pageIds = nullableOf(content?.['pageIds'] ?? null, (ids) => listOf(ids, textOf));
   const key = stringOf(content?.['key'] ?? '');
   const view = nullableOf(content?.['view'] ?? null, viewOf);
@@ -747,6 +760,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     markedComponent === undefined ||
     markedElement === undefined ||
     soughtPlaces === undefined ||
+    standing === undefined ||
     pageIds === undefined
   )
     return null;
@@ -760,6 +774,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     ...(next && { next: next as NonNullable<CanvasContent['next']> }),
     ...(markedElement && { markedElement }),
     ...(soughtPlaces && { soughtPlaces }),
+    ...(standing && { standing }),
     ...(pageIds && { pageIds }),
   };
 };

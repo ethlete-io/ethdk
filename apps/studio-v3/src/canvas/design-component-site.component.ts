@@ -85,6 +85,8 @@ import { soughtElementsOf } from './sought-places-dom';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { hasFrameModal } from './frame-modals';
 import { createFrameOverlays } from './frame-overlays';
+import { StandingSections } from '../app/standing-sections';
+import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -288,6 +290,8 @@ export class DesignComponentSiteComponent {
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
   public trial = input<NonNullable<StartPage['trial']> | null>(null);
+  /** The sections as a direct change leaves them, before the files that hold it are drawn. */
+  public standing = input<StandingSections | null>(null);
   public dataSets = input<readonly ProductDataSet[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public icons = input<SiteIcons | null>(null);
@@ -339,6 +343,8 @@ export class DesignComponentSiteComponent {
   private pressed: Pressed | null = null;
   private pressedFile: string | null = null;
   protected pressMissing = signal<string | null>(null);
+  private sentStanding = computed(() => JSON.stringify(this.standing()));
+  private isArranged = false;
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;
   /** The file of the component mounted now; it trails `file` while the next one loads. */
@@ -524,6 +530,10 @@ export class DesignComponentSiteComponent {
       });
     });
     effect(() => {
+      this.sentStanding();
+      untracked(() => this.arrange());
+    });
+    effect(() => {
       this.press();
       untracked(() => {
         if (this.ref) this.remount();
@@ -551,6 +561,7 @@ export class DesignComponentSiteComponent {
     // set them again only after a frame was painted.
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
     const rebuilds = new MutationObserver(() => {
+      if (this.standing()?.held) this.arrange();
       this.showAlone();
       if (!this.pressed?.isRebuilt()) return;
       this.pressed.finishMotion();
@@ -705,6 +716,14 @@ export class DesignComponentSiteComponent {
 
   public aloneElementPathAt(point: { x: number; y: number }) {
     return this.alone() ? aloneElementPathAt(this.host().nativeElement, point) : null;
+  }
+
+  private arrange() {
+    const standing = this.standing();
+    if (!standing || standing.file !== this.mountedFile || this.alone()) return;
+    if (!standing.held && !this.isArranged) return;
+    this.isArranged = standing.held;
+    arrangeSections(this.sectionDom.sectionElementsOf(), { standing, renderer: this.renderer });
   }
 
   private markedUseElements() {

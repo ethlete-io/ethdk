@@ -1,3 +1,4 @@
+import { StandingSections } from './standing-sections';
 import { SoughtPlaces } from './used-places';
 import {
   Component,
@@ -696,6 +697,7 @@ export class CanvasComponent {
   public markedComponent = input<MarkedComponent | null>(null);
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
+  public standing = input<StandingSections | null>(null);
   public busy = input(false);
   public adoptRefusal = input<string | null>(null);
   public begun = input(0);
@@ -1304,7 +1306,8 @@ export class CanvasComponent {
       this.sentKey = key;
       const prototype = swap ? null : this.prototypeFrame();
       const pageIds = prototype && this.linkedPageIds();
-      const parts = [bridge, key, live, this.hungFrames(), next, prototype, pageIds];
+      const standing = this.standing();
+      const parts = [bridge, key, live, standing, this.hungFrames(), next, prototype, pageIds];
       if (parts.every((part, index) => part === this.sentContent[index])) return;
       this.sentContent = parts;
       bridge.setContent(
@@ -1317,6 +1320,7 @@ export class CanvasComponent {
           markedComponent: live.markedComponent,
           markedElement: live.markedElement,
           soughtPlaces: live.soughtPlaces,
+          standing,
           designImageUrls: live.designImageUrls,
           dataSets: live.dataSets,
           sdkBase: live.sdkBase,

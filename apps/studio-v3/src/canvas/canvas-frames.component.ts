@@ -261,6 +261,7 @@ const FRAME_BORDER_TOP = 1;
                 [trial]="frame.page.trial ?? null"
                 [aloneUse]="frame.page.aloneUse ?? null"
                 [dataSets]="content().dataSets"
+                [standing]="content().standing ?? null"
                 [sdkBase]="content().sdkBase"
                 [measuresOpened]="content().measuresOpened ?? false"
                 [imageUrls]="content().designImageUrls"

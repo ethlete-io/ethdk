@@ -1,4 +1,4 @@
-import { DOCUMENT, inject } from '@angular/core';
+import { DOCUMENT, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import {
@@ -46,6 +46,7 @@ import {
   ViewChange,
   ViewState,
 } from './studio-state';
+import { begunSteps, endedSteps, SectionChange, SectionSteps, StandingSections } from './standing-sections';
 import { zoomKeyOf } from './view-key';
 
 const errorOf = (key: string, error: unknown): Action => ({
@@ -64,6 +65,7 @@ class StudioBridge {
   private local$ = new Subject<Action>();
   private arrived$ = new Subject<string>();
   private view: ViewState | null = null;
+  private sectionSteps = signal<Readonly<Record<string, SectionSteps | null>>>({});
 
   public readonly available = this.api !== null;
   public readonly canvasUrl = this.api?.canvasUrl ?? 'canvas.html';
@@ -92,6 +94,11 @@ class StudioBridge {
 
   public chats() {
     return this.state().chats;
+  }
+
+  /** The sections of the open page of chat `key` as the last direct change leaves them. */
+  public standing(key: string): StandingSections | null {
+    return this.sectionSteps()[key] ?? null;
   }
 
   public openProject() {
@@ -159,14 +166,25 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.call(chat, (api) => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+    const { section, delta } = request;
+    this.call(chat, (api) =>
+      this.arranged(chat.key, {
+        change: { kind: 'move', section, delta },
+        request: () => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }),
+      }),
+    );
   }
 
   public dropSection(chat: Chat, request: { section: string; text: string }) {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.call(chat, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+    this.call(chat, (api) =>
+      this.arranged(chat.key, {
+        change: { kind: 'drop', section: request.section },
+        request: () => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }),
+      }),
+    );
   }
 
   public step({ key }: Chat, direction: keyof Steps) {
@@ -177,7 +195,10 @@ class StudioBridge {
 
     this.local$.next({ key, type: 'stepping', stepping: true });
     this.call(chat, (api) =>
-      (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId }))
+      this.arranged(key, {
+        change: { kind: direction },
+        request: () => (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId })),
+      })
         .then(() => undefined)
         .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
     );
@@ -189,7 +210,12 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'busy', busy: true });
-    this.call(chat, (api) => api.undoChange({ key: chat.key, productId, id }));
+    this.call(chat, (api) =>
+      this.arranged(chat.key, {
+        change: { kind: 'takeBack' },
+        request: () => api.undoChange({ key: chat.key, productId, id }),
+      }),
+    );
   }
 
   public showPage(chat: Chat, pageId: string) {
@@ -457,6 +483,42 @@ class StudioBridge {
           return EMPTY;
         }),
       ),
+    );
+  }
+
+  /** Shows what `change` leaves of the page's sections at once, and the page as read again once `request` has ended. */
+  private arranged<T>(key: string, { change, request }: { change: SectionChange; request: () => Promise<T> }) {
+    const chat = this.chats()[key];
+    const steps = this.sectionSteps()[key] ?? null;
+    const begun = chat?.page && begunSteps(steps, { page: chat.page, change, mark: chat.items.length });
+    const stepsWith = (next: SectionSteps | null) => this.sectionSteps.update((all) => ({ ...all, [key]: next }));
+    if (!begun) {
+      stepsWith(steps?.open ? { ...steps, past: [], future: [] } : null);
+
+      return request();
+    }
+    stepsWith(begun);
+    const ended = (isWritten: boolean) => {
+      const now = this.chats()[key];
+      stepsWith(
+        endedSteps(this.sectionSteps()[key] ?? null, {
+          page: now?.page ?? null,
+          mark: now?.items.length ?? 0,
+          isWritten,
+        }),
+      );
+    };
+
+    return request().then(
+      (result) => {
+        ended(true);
+
+        return result;
+      },
+      (error: unknown) => {
+        ended(false);
+        throw error;
+      },
     );
   }
 

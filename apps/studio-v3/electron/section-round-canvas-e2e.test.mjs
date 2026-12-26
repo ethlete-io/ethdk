@@ -620,11 +620,12 @@ for (const [name, files, { id, there, back, others }] of [
     const moved = order.with(at, order[to]).with(to, id);
     await app.page.getByRole('button', { name: there }).click({ timeout: 30_000 });
     await waitFor(async () => (await orderOf()).join() === moved.join(), 'the section stands in its new place');
+    await waitFor(async () => (await pageHtml()) !== html, 'the move is written');
     same(before, { ...before, ...(await pixelsOf(others)) }, 'the other sections stay');
     await shoot('after');
     await app.page.getByRole('button', { name: back }).click({ timeout: 30_000 });
     await waitFor(async () => (await orderOf()).join() === order.join(), 'the section is back');
-    assert.equal(await pageHtml(), html);
+    await waitFor(async () => (await pageHtml()) === html, 'the page is written as before');
     same(before, await pixelsOf(all), 'every section is as before');
   });
 }

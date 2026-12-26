@@ -556,6 +556,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [markedComponent]="markedComponent()"
             [markedElement]="markedElement()"
             [soughtPlaces]="soughtPlaces()"
+            [standing]="bridge.standing(current.key)"
             [sectionTools]="sectionTools()"
             [adoptRefusal]="adoptRefusal()"
             (viewChange)="rememberZoom($event)"

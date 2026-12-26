@@ -153,11 +153,8 @@ for (const one of PICKS) {
     await mkdir(join(product, 'assets/images'), { recursive: true });
     await writeFile(join(product, FOREIGN), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
 
-    await waitFor(async () => {
-      if (!(await redo.isEnabled()) && (await undo.isEnabled())) await undo.click();
-
-      return !(await isThere());
-    }, 'the edit from outside is taken back');
+    await undo.click();
+    await waitFor(async () => !(await isThere()), 'the edit from outside is taken back');
     await areOn(true, true);
     await shot('both-on');
     await undo.click();
