@@ -572,8 +572,9 @@ export function registerStudioIpc({
     const firstRound = await fanOut.firstRoundOf(folder, null);
     if (!isIdle()) return;
     opened(key, productId, firstRound);
-    emit({ key, type: 'noted', text: OWN_LOGO_LINE });
-    await send(key, productId, OWN_LOGO_LINE, { event: true, settles: true, at, ...firstRound });
+    const changeId = randomUUID();
+    emit({ key, type: 'noted', text: OWN_LOGO_LINE, changeId });
+    await send(key, productId, OWN_LOGO_LINE, { event: true, changeId, settles: true, at, ...firstRound });
   };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
@@ -827,7 +828,8 @@ export function registerStudioIpc({
       });
       const hasWork = restore.length + remove.length > 0;
       const known = hasWork ? await keepDropped(dir, folder) : null;
-      if (hasWork) await writeProduct(folder, { next, remove });
+      // Earlier work that is put back has not landed: the shown copy must not take it here.
+      if (hasWork) await landsLater(folder, () => writeProduct(folder, { next, remove }));
       if (drawn && remove.length) await copyWritten(folder, remove);
       await draftsAgain(
         folder,

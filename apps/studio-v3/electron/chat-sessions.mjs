@@ -84,6 +84,8 @@ export const chatSessionsOf = ({
   const toldNamings = new Map();
   const knownStates = new Map();
   const unlanded = new Set();
+  /** Stopped sessions over unlanded work, until the session that checks it again is open. */
+  const reopening = new Set();
   /** By chat, the end of a stop that still takes files back: no message may reach an agent before it. */
   const stops = new Map();
 
@@ -791,13 +793,14 @@ export const chatSessionsOf = ({
       const isPlain = !!session.productId && (!quiet || isPick) && ids.length > 0;
       const isBeside = session.busyHeld && !!roundWorkOf(session).message?.isRound;
       const { message: earlier, said, writesOfTurn } = session;
+      const under = earlier && unlanded.has(session) ? { message: earlier, said, writesOfTurn } : null;
       if (!isBeside) session.roundWork = null;
       else if (!session.roundWork) session.roundWork = { message: earlier, said, writesOfTurn, beside: [] };
       session.said = new Set();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
       session.roundWork?.beside.push(session.writesOfTurn);
       session.message = isPlain
-        ? { messageIds: ids, round, isPick, isRound: !!fanOut, isOverUnlanded, asked: askedOf(session) }
+        ? { messageIds: ids, round, isPick, isRound: !!fanOut, isOverUnlanded, under, asked: askedOf(session) }
         : null;
       if (isPlain) noteStart(session);
     }
@@ -819,15 +822,18 @@ export const chatSessionsOf = ({
       ...(session.roundWork ? { isBeside: true } : {}),
     });
   };
+  const isWrittenIn = (writes) => (file) => writes.names(file) || writes.mayHaveChanged(file);
   /** Notes how the files stand before the agent gets the message, which `deliver` holds back until then. */
   const noteStart = (session) => {
-    const { writesOfTurn, roundWork } = session;
+    const { writesOfTurn, roundWork, message } = session;
     const folder = productFolderOf(session.productId);
     const starting = aheadOfShown(folder)
       .then((ahead) => {
         const files = [...ahead].map(([path, start]) => [join(folder, path), start]);
         // What the round wrote goes with it, also where a message beside it wrote after it.
         writesOfTurn.startedOn(new Map(files.filter(([file]) => !roundWork?.writesOfTurn.names(file))));
+        const earlier = message?.under?.writesOfTurn;
+        if (earlier) message.under.files = files.map(([file]) => file).filter(isWrittenIn(earlier));
       })
       .catch((error) => {
         console.error(`Studio v3: the files before the turn of ${session.key} are not noted: ${error.message}`);
@@ -1049,6 +1055,8 @@ export const chatSessionsOf = ({
       const gone = new Set([...givenBack, ...work.said, ...(again.length ? session.said : [])]);
       session.waiting = [...again, ...session.waiting.filter(isOwnTurn)];
       const rounds = roundsOf({ unanswered: [turn], waiting: [] });
+      const { under } = turn;
+      const overwritten = (under?.files ?? []).filter(isWrittenIn(session.writesOfTurn));
       try {
         await drop(session, messages, {
           drawn,
@@ -1064,12 +1072,16 @@ export const chatSessionsOf = ({
             return storeKnownState(join(session.root, session.productId), session.resumeKey, known);
           },
         });
+        // Put back by Studio, these files would no longer count as the earlier message's own.
+        for (const file of overwritten) under.writesOfTurn.wrote(file);
       } finally {
         await drawn?.leave();
         if (isCurrent(session.generation)) {
           session.busyHeld = false;
           unlanded.delete(session);
-          session.turnChecks.delete(stopping);
+          // Were the product free before the earlier work is checked again, its shown copy would take that work.
+          if (turn.isOverUnlanded) reopening.add(session);
+          else session.turnChecks.delete(stopping);
           session.unanswered = [];
           session.openTurns = quietTurnsOf();
           sessions.delete(key);
@@ -1087,6 +1099,7 @@ export const chatSessionsOf = ({
       return { isStopped: true, isRefused: false, messages };
     } finally {
       if (isRound) roundStops.set(key, roundStopsOf(key) + 1);
+      reopening.delete(session);
       stops.delete(key);
       stopped.resolve();
       place.leave();
@@ -1132,8 +1145,11 @@ export const chatSessionsOf = ({
           if (stopped.message?.isOverUnlanded) {
             unlanded.add(session);
             onTakenOver(stopped, session);
-            Object.assign(session, stopped.message.asked);
+            const { under, asked } = stopped.message;
+            Object.assign(session, asked, under);
+            if (under) tellDelivered(session, under.message.messageIds);
           }
+          reopening.delete(stopped);
           begin(session);
         },
       );
@@ -1158,6 +1174,7 @@ export const chatSessionsOf = ({
     queuedMessages.clear();
     knownStates.clear();
     unlanded.clear();
+    reopening.clear();
     draftSessionIds.clear();
     chosenBase.clear();
   };
@@ -1241,7 +1258,7 @@ export const chatSessionsOf = ({
 
     return !!session && (session.busyHeld || [...session.unanswered, ...session.waiting].some(({ fanOut }) => fanOut));
   };
-  const sessionList = () => [...sessions.values()];
+  const sessionList = () => [...sessions.values(), ...reopening];
   const sessionEntries = () => [...sessions];
   const adoptDraftIds = async (key, folder) => {
     const draftIds = draftSessionIds.get(key);

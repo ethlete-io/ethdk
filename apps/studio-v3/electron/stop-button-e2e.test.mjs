@@ -474,6 +474,8 @@ const stoppedOver = async (t, one, { files, more }) => {
     { when: more, steps: [{ starts: [LAST], files: { [LAST]: 'halb' } }, { gate: third }] },
   ]);
   const has = (path) => read(path).then(Boolean, () => false);
+  const questions = () => read(QUESTIONS).catch(() => null);
+  const questionsBefore = await questions();
   const shot = async (name) => {
     if (!shotDir) return;
     await mkdir(shotDir, { recursive: true });
@@ -491,8 +493,27 @@ const stoppedOver = async (t, one, { files, more }) => {
   await waitFor(async () => (await input.inputValue()) === 'Danach.', 'the text back', 30_000);
   await input.fill('');
 
-  return { ...studio, chat, input, has, shot };
+  return { ...studio, chat, input, has, questions, questionsBefore, shot };
 };
+
+for (const one of CASES)
+  test(`${one.id}: after a stop the message before it can be stopped too`, { timeout: 600_000 }, async (t) => {
+    const { button, chat, input, has, questions, questionsBefore, shot } = await stoppedOver(t, one, {
+      files: { [NEW]: 'neu', [QUESTIONS]: '{ kaputt' },
+      more: 'Antworte nicht darauf',
+    });
+    await waitFor(() => has(LAST), 'the repair of the first message', 60_000);
+    const stop = button('Stoppen');
+    await stop.waitFor({ timeout: 10_000 });
+    assert.equal(await stop.isEnabled(), true);
+    await shot('stop-earlier');
+    await stop.click();
+    await waitFor(async () => (await input.inputValue()) === 'Baue um.', 'the text of the first message', 30_000);
+    await button('Senden').waitFor({ timeout: 30_000 });
+    assert.deepEqual([await has(NEW), await has(LAST), await questions()], [false, false, questionsBefore]);
+    assert.equal(await chat.getByText('Umgebaut.', { exact: true }).count(), 0);
+    await shot('stop-earlier-stopped');
+  });
 
 for (const one of CASES)
   test(

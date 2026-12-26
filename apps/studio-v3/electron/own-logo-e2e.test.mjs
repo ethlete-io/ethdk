@@ -11,6 +11,7 @@ import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 
+const HALF = 'elements/halbes/element.html';
 const FAKE_AGENT = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -129,7 +130,11 @@ for (const [id, type, buffer, given] of [
     await writeFile(join(dir, `marke.${type}`), buffer);
     const taking = (file) => ({ 'start/own-logo.json': JSON.stringify({ file }) });
     await useAgent(t, dir, [
-      { when: 'Eigenes Logo übernommen', say: 'Ich plane die Startseite.', files: {} },
+      {
+        when: 'Eigenes Logo übernommen',
+        steps: [{ starts: [HALF], files: { [HALF]: 'halb' } }, { gate: join(dir, 'gate') }],
+        say: 'Ich plane die Startseite.',
+      },
       { when: 'Kunden', say: 'Alles klar.', files: { 'start/questions.json': questionsOf('logo') } },
       { when: 'nicht als Logo nehmen', say: 'Die Datei ist kaputt. Hast du eine andere?', files: {} },
       { when: 'kaputt.png', say: 'Ich schaue sie mir an.', files: taking('assets/images/kaputt.png') },
@@ -191,6 +196,18 @@ for (const [id, type, buffer, given] of [
     await answer('Kunden');
     await chat.getByText('Eigenes Logo übernommen.').first().waitFor();
     await waitFor(async () => (await readFile(join(dir, 'turns.log'), 'utf8')).includes('Eigenes Logo übernommen.'));
+    await waitFor(() => exists(join(folder, HALF)));
+    const stop = chat.getByRole('button', { name: 'Stoppen', exact: true });
+    await stop.waitFor({ timeout: 10_000 });
+    assert.equal(await stop.isEnabled(), true);
+    await shot('4-first-page-runs');
+    await stop.click();
+    await chat.getByRole('button', { name: 'Senden', exact: true }).waitFor({ timeout: 30_000 });
+    assert.equal(await exists(join(folder, HALF)), false);
+    assert.equal(await exists(join(folder, 'foundations/logo/logo.json')), true);
+    assert.equal(await chat.getByText('Eigenes Logo übernommen.').count(), 1);
+    assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+    await shot('5-first-page-stopped');
     assert.deepEqual(
       (await readdir(join(folder, 'start'))).filter((name) => name.startsWith('logo-round')),
       [],

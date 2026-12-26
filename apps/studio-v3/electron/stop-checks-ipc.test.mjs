@@ -475,3 +475,34 @@ for (const one of CASES)
       assert.equal(askedIn(studio).length, 1, 'the card after the checks');
       assert.match(await studio.read('start/chat.json'), /Welcher Ton passt/u);
     });
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    test(`${one.id}, ${cli}: after a stop the message before it can be stopped while its checks run again`, async (t) => {
+      const studio = await begun(t, one, cli);
+      const before = await filesOf(studio.folder);
+      const sent = studio.call('chat:send', { text: 'Baue.', step: 'startseite', messageId: 'eins' });
+      await until(() => studio.looks.begun > 0, 'the checks of the first message');
+      await sent;
+      await studio.call('chat:send', { text: 'Nachtrag läuft.', step: 'startseite', messageId: 'zwei' });
+      await studio.reached();
+      let showing = null;
+      const { events } = studio;
+      events.push = (event) => {
+        if (event.type === 'taken-back') showing ??= studio.call('page:show', { pageId: 'start' });
+
+        return Array.prototype.push.call(events, event);
+      };
+      assert.equal((await studio.call('chat:stop', { messageId: 'zwei' })).isStopped, true);
+      await showing;
+      const mark = studio.events.findLast(({ type }) => type === 'delivered');
+      assert.deepEqual(mark.ids, ['eins'], 'the window hears what still runs');
+      const shown = join(designRootOf(shownProjectOf(studio.userData, studio.project)), 'tomflix');
+      assert.equal(await readFile(join(shown, OLD), 'utf8'), PICTURE, 'the person sees no unlanded work');
+      assert.equal(existsSync(join(shown, 'elements/neues')), false);
+      const result = await studio.call('chat:stop', { messageId: 'eins' });
+      assert.deepEqual([result.isStopped, result.text, result.ids], [true, 'Baue.', ['eins']]);
+      studio.looks.end.resolve();
+      await studio.idle();
+      assert.deepEqual(await filesOf(studio.folder), before);
+    });
