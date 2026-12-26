@@ -229,6 +229,6 @@
   }
 
   .et-query-devtools-diff tr[data-kind='changed'] .et-query-devtools-diff-after {
-    color: var(--_et-qdt-accent);
+    color: var(--_et-qdt-accent-text);
   }
 }

@@ -18,7 +18,7 @@
   }
 
   .et-query-devtools-ws-message:where([data-direction='out']) .et-query-devtools-ws-direction {
-    color: var(--_et-qdt-accent);
+    color: var(--_et-qdt-accent-text);
   }
 
   .et-query-devtools-emit {

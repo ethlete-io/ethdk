@@ -184,4 +184,16 @@ test.describe('query devtools / queries tab', () => {
       await expect(picker).toHaveValue('');
     });
   }
+
+  test('accent text uses the tone made for text, not the fill', async ({ page }) => {
+    await openStory(page, DEFAULT_STORY_ID);
+    await page.locator('html').evaluate((html) => {
+      const style = document.createElement('style');
+      style.textContent = '.et-query-devtools-host { --et-tone-fill: rgb(1 2 3); --et-tone-text: rgb(4 5 6); }';
+      html.append(style);
+    });
+    await page.locator(TOGGLE_BUTTON).click();
+
+    await expect(page.locator('.et-query-devtools-route-param').first()).toHaveCSS('color', 'rgb(4, 5, 6)');
+  });
 });

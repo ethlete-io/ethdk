@@ -128,7 +128,7 @@
 
   .et-query-devtools-row-pin--active,
   .et-query-devtools-row-pin--active:hover {
-    color: var(--_et-qdt-accent);
+    color: var(--_et-qdt-accent-text);
   }
 
   .et-query-devtools-row--active {

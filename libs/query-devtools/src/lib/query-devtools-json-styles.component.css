@@ -49,7 +49,7 @@
   }
 
   .et-query-devtools-json-key {
-    color: var(--_et-qdt-accent);
+    color: var(--_et-qdt-accent-text);
   }
 
   .et-query-devtools-json-colon {
