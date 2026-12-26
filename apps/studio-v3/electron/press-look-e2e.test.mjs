@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,22 +13,26 @@ const LOOK = 'So sieht deine Variante gerendert aus';
 const UNSEEN = 'Das fiel beim Zeichnen auf';
 const WISH = 'Zeig mir hier mehr.';
 const SCREEN = { desktop: 800, phone: 844 };
+const NAMED = 'neuer-name';
 const [lager, tischlerei] = CASES;
 const inhalt = '<p class="inhalt" style="margin: 0; padding: 24px; background: rgb(255, 0, 200)">Alles Weitere</p>';
 const PRODUCTS = [
   {
     one: lager,
     section: 'kennzahlen',
+    component: 'kennzahl',
     opener: `<div etOverlay mode="modal" role="dialog"><button id="oeffner" et-button type="button" etOverlayTrigger>Los</button><ng-template etOverlaySurface>${inhalt}</ng-template></div>`,
   },
   {
     one: tischlerei,
     section: 'fragen',
+    component: 'frage',
     opener: `<button id="oeffner" type="button" (click)="mehr.hidden = false">Los</button><div #mehr hidden>${inhalt}</div>`,
   },
   {
     one: tischlerei,
     section: 'fragen',
+    component: 'frage',
     over: true,
     opener: `<button id="oeffner" type="button" (click)="mehr.hidden = false">Los</button><div #mehr hidden><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 0.4)"></div><div style="position: fixed; inset: 40% 10% auto">${inhalt}</div></div>`,
   },
@@ -43,7 +47,7 @@ const openedIn = async (path) => {
   return { count, height };
 };
 
-for (const { one, section, opener, over = false } of PRODUCTS)
+for (const { one, section, component, opener, over = false } of PRODUCTS)
   test(
     `${one.id}${over ? ', over the page' : ''}: the agent sees what its variant opens, and which press was not found`,
     { timeout: 600_000 },
@@ -51,9 +55,11 @@ for (const { one, section, opener, over = false } of PRODUCTS)
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-press-look-'));
       const log = join(dir, 'turns.log');
       process.env.FAKE_AGENT_TURN_LOG = log;
+      process.env.FAKE_AGENT_NAMES = JSON.stringify({ names: { [`components/${component}`]: 'Neuer Name' }, same: [] });
       const studio = await studioOf(t, one).finally(() =>
         t.after(async () => {
           delete process.env.FAKE_AGENT_TURN_LOG;
+          delete process.env.FAKE_AGENT_NAMES;
           await rm(dir, { recursive: true, force: true });
         }),
       );
@@ -61,6 +67,17 @@ for (const { one, section, opener, over = false } of PRODUCTS)
       await studio.take('r1:seite');
       await studio.shows('page:phone', '');
       const own = (ending) => studio.read(`elements/${section}/${section}.${ending}`).catch(() => undefined);
+      const isReplacing = () =>
+        access(join(studio.product, 'start/replacing.json')).then(
+          () => true,
+          () => false,
+        );
+      // The names after the pick land in this section too; what the agent writes from it before that names a component that is gone.
+      await waitFor(
+        async () => (await own('html'))?.includes(`studio-component-${NAMED}`) && !(await isReplacing()),
+        'the names after the pick',
+        60_000,
+      );
       const [html, css, source] = [await own('html'), (await own('css')) ?? '', await own('component.ts')];
       assert.ok(html, 'the section stands as its own files');
       const round = `pages/start/${section}-round-1`;
