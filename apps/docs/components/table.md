@@ -706,7 +706,8 @@ Turn any of the last four off per table with
 
 **Hide column** also clears the column's filter and its sort entry: both controls lived in the
 header that goes away, and rows filtered or ordered by a column nobody can see have no visible
-cause. Other columns' sort entries stay.
+cause. Other columns' sort entries stay. Keyboard focus moves to the next column's menu button, and
+pinning or unpinning keeps it on the moved column's own.
 
 **Autosize** fits a column to its widest _rendered_ content and keeps that as a width
 override, so it round-trips through [`state()`](#table-state) like a manual resize.

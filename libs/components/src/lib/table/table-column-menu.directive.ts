@@ -1,4 +1,4 @@
-import { computed, Directive, inject, Injector, input } from '@angular/core';
+import { afterNextRender, computed, Directive, inject, Injector, input } from '@angular/core';
 import {
   injectTableFeatureHost,
   TableColumnMeta,
@@ -42,6 +42,7 @@ export type TableColumnMenuConfig = TableFeatureConfig & {
 })
 export class TableColumnMenuDirective {
   public table = injectTableFeatureHost('etTableColumnMenu');
+  private injector = inject(Injector);
 
   /** See {@link TableColumnMenuConfig}. */
   public config = input({} as TableColumnMenuConfig, {
@@ -49,12 +50,14 @@ export class TableColumnMenuDirective {
     transform: tableFeatureConfig<TableColumnMenuConfig>,
   });
 
+  private triggers = new Map<string, HTMLElement>();
+
   constructor() {
     // After the filter trigger (order 0) and before the resize grip (order 10), so the header reads
     // label → filter → menu with the grip still pinned to the very edge.
     this.table.registerHeaderAdornment({
       component: TableColumnMenuTriggerComponent,
-      injector: inject(Injector),
+      injector: this.injector,
       order: 5,
       enabled: computed(() => this.config().enabled ?? true),
     });
@@ -107,6 +110,11 @@ export class TableColumnMenuDirective {
   }
 
   public hide(column: TableColumnMeta) {
+    const columns = this.table.visibleColumnsMeta();
+    const index = columns.findIndex((candidate) => candidate.key === column.key);
+    const neighbours = [...columns.slice(index + 1), ...columns.slice(0, index).reverse()];
+
+    this.restoreLostFocus(neighbours.find((candidate) => !candidate.disabled)?.key);
     this.table.setSort(column.key, null);
     if (this.table.filterValuesFor(column.key).length) this.table.setFilterValues(column.key, []);
     this.table.setColumnVisible(column.key, false);
@@ -121,6 +129,31 @@ export class TableColumnMenuDirective {
   }
 
   public pin(column: TableColumnMeta, side: TableColumnPin | null) {
+    this.restoreLostFocus(column.key);
     this.table.pinColumn(column.key, side);
+  }
+
+  /** @internal */
+  public registerTrigger(key: string, element: HTMLElement) {
+    this.triggers.set(key, element);
+
+    return () => {
+      if (this.triggers.get(key) === element) this.triggers.delete(key);
+    };
+  }
+
+  private restoreLostFocus(key: string | undefined) {
+    if (key === undefined) return;
+
+    afterNextRender(
+      {
+        read: () => {
+          const { activeElement, body } = this.table.element.ownerDocument;
+
+          if (!activeElement || activeElement === body) this.triggers.get(key)?.focus({ preventScroll: true });
+        },
+      },
+      { injector: this.injector },
+    );
   }
 }

@@ -1,4 +1,4 @@
-import { Component, inject, input, ViewEncapsulation } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, viewChild, ViewEncapsulation } from '@angular/core';
 import { IconButtonComponent } from '../button/icon-button.component';
 import { ARROW_UP_ICON } from '../icon/headless/arrow-up-icon';
 import { EYE_SLASH_ICON } from '../icon/headless/eye-icons';
@@ -56,6 +56,16 @@ export class TableColumnMenuTriggerComponent {
   /** The column this menu acts on. Set by the table (see {@link TableHeaderAdornment}). */
   public column = input.required<TableColumnMeta>();
 
+  private triggerButton = viewChild.required<unknown, ElementRef<HTMLElement>>(MenuTriggerDirective, {
+    read: ElementRef,
+  });
+
   /** The host table's wording - every string here comes from there, never from this component. */
   protected labels = this.menu.table.resolvedLabels;
+
+  constructor() {
+    effect((onCleanup) => {
+      onCleanup(this.menu.registerTrigger(this.column().key, this.triggerButton().nativeElement));
+    });
+  }
 }

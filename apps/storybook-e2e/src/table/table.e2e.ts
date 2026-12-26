@@ -500,6 +500,30 @@ test.describe('table / keyboard', () => {
     await expect(headerCell(root, 'email')).not.toHaveClass(/et-table-sticky-start/);
   });
 
+  test('pinning a column from its menu keeps the focus on that menu button', async ({ page }) => {
+    const root = await openStory(page, PIN_COLUMNS_STORY_ID);
+
+    await tabUntilFocused(page, columnMenuTrigger(root, 'Email'), 20);
+    await pressKey(page, 'Enter');
+    await arrowDownUntilFocused(page, page.getByRole('menuitem', { name: 'Pin to start' }));
+    await pressKey(page, 'Enter');
+
+    await expect(headerCell(root, 'email')).toHaveClass(/et-table-sticky-start/);
+    await expect(columnMenuTrigger(root, 'Email')).toBeFocused();
+  });
+
+  test('hiding a column from its menu moves the focus to the next column menu button', async ({ page }) => {
+    const root = await openStory(page, PIN_COLUMNS_STORY_ID);
+
+    await tabUntilFocused(page, columnMenuTrigger(root, 'Email'), 20);
+    await pressKey(page, 'Enter');
+    await arrowDownUntilFocused(page, page.getByRole('menuitem', { name: 'Hide column' }));
+    await pressKey(page, 'Enter');
+
+    await expect(headerCell(root, 'email')).toHaveCount(0);
+    await expect(columnMenuTrigger(root, 'Role')).toBeFocused();
+  });
+
   test('the expander button toggles aria-expanded', async ({ page }) => {
     const root = await openStory(page, EXPANDABLE_STORY_ID);
     const expanderButton = root.locator('.et-table-row').first().locator('.et-table-expander');
