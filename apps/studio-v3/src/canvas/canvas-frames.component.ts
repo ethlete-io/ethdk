@@ -50,6 +50,7 @@ import { LogoViewComponent } from '../app/logo-view.component';
 import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
+import { frameEdgeCutOf } from './frame-edge';
 import { keepModalsInFrames } from './frame-modals';
 import { createInspector, InspectMark } from './inspect-dom';
 import { InspectMarkComponent } from './inspect-mark.component';
@@ -120,6 +121,8 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
 
   return read ? [[frameId, { ...read, file: site.mountedFile }]] : [];
 };
+
+const FRAME_BORDER_TOP = 1;
 
 @Component({
   selector: 'et-canvas-frames',
@@ -312,6 +315,8 @@ export class CanvasFramesComponent {
   });
   private rootCursor: string | null = null;
   private scale = 1;
+  private offsetY = 0;
+  private edgeCuts = new WeakMap<HTMLElement, string | null>();
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private inputsShown: ((inputs: AloneInputs) => void) | null = null;
   private sentInputs = new Map<string, string>();
@@ -609,6 +614,8 @@ export class CanvasFramesComponent {
     this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
     if (this.frameTops() !== previousTops) this.appRef.tick();
     this.scrollOffsets = scrolls;
+    this.offsetY = ty;
+    this.endFramesOnWholePixels();
     const scrolled = this.applyScrolls();
     if (rescaled || scrolled) this.measured?.(this.measureOf({ includeReach: scrolled }));
   }
@@ -616,8 +623,28 @@ export class CanvasFramesComponent {
   private setContent(content: CanvasContent) {
     this.content.set(content);
     this.appRef.tick();
+    this.endFramesOnWholePixels();
     this.applyScrolls();
     this.measured?.(this.measureOf({ includeHeights: true }));
+  }
+
+  private endFramesOnWholePixels() {
+    const tops = this.frameTops();
+    const frames = new Map(this.content().frames.map((frame) => [frame.id, frame]));
+    for (const { nativeElement } of this.frameScrolls()) {
+      const frame = frames.get(nativeElement.dataset['frameScroll'] ?? '');
+      if (!frame) continue;
+      const cut = frameEdgeCutOf({
+        bottom: (tops[frame.id] ?? frame.y) + FRAME_BORDER_TOP + frame.h,
+        offset: this.offsetY,
+        scale: this.scale,
+        pixelRatio: devicePixelRatio,
+      });
+      const clipPath = cut ? `inset(-1px -1px ${cut}px)` : null;
+      if ((this.edgeCuts.get(nativeElement) ?? null) === clipPath) continue;
+      this.edgeCuts.set(nativeElement, clipPath);
+      this.renderer.setStyle(nativeElement, { clipPath });
+    }
   }
 
   private applyScrolls() {
