@@ -3,12 +3,12 @@ import { DestroyRef, effect, inject, inputBinding, Signal, untracked, WritableSi
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { getFocusableElements, isOnHigherOverlayLayer, resolveOverlayLayer } from '@ethlete/core';
 import { delay, filter, fromEvent, Subscription, take, tap } from 'rxjs';
+import { keepFocusOnPanelPress } from '../../../internals/panel-press-focus';
 import { isTargetInsideOverlayTree } from '../../../overlay/get-closest-overlay';
 import { OverlayConfig } from '../../../overlay/overlay-config';
 import { injectOverlayManager } from '../../../overlay/overlay-manager';
 import { OverlayRef } from '../../../overlay/overlay-ref';
 import { OverlayTemplateHostComponent } from '../../../overlay/overlay-template-host.component';
-import { keepFocusOnPanelPress } from './interactive-element';
 
 export type AnchoredPanelSurfaceLike = { templateRef: unknown };
 

@@ -2,6 +2,7 @@ import { Component, inject, signal, ViewEncapsulation } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ColorTheme, provideColorThemesWithTailwind4, ThemeSwatch } from '@ethlete/core';
 import {
+  CAROUSEL_AUTOPLAY_HOLD_TOKEN,
   CAROUSEL_AUTOPLAY_TOKEN,
   CAROUSEL_ERROR_CODES,
   CAROUSEL_IMPORTS,
@@ -11,6 +12,7 @@ import {
   CAROUSEL_TRANSITION_DRIVERS,
   CAROUSEL_TRANSITIONS,
   CarouselAutoplayDirective,
+  CarouselAutoplayHoldDirective,
   CarouselComponent,
   CarouselDirective,
   CarouselItemDirective,
@@ -197,6 +199,38 @@ class NewsCarouselComponent {
   news = ['Kick-off', 'Half-time report with a long paragraph', 'Final whistle'];
   playOnInit = true;
   longerOnText = (item: string) => (item.length > 20 ? 8000 : null);
+}
+
+@Component({
+  selector: 'et-scenario-autoplay-status',
+  template: `{{ hold.autoplay()?.isPlaying() ? 'Playing' : 'Paused' }}`,
+})
+class AutoplayStatusComponent {
+  hold = inject(CAROUSEL_AUTOPLAY_HOLD_TOKEN);
+}
+
+@Component({
+  styles: [UNSTYLED_BLOCKS],
+  encapsulation: ViewEncapsulation.None,
+  selector: 'et-scenario-outside-controls-carousel',
+  imports: [CarouselComponent, CarouselSlideDirective, CarouselAutoplayHoldDirective, AutoplayStatusComponent],
+  template: `
+    <et-carousel #autoplay="etCarouselAutoplay" [autoplayTime]="3000" autoplay>
+      <ng-template [etCarouselSlide]="news" let-item>
+        <p>{{ item }}</p>
+      </ng-template>
+    </et-carousel>
+    @if (hasControls()) {
+      <div [etCarouselAutoplayHold]="autoplay" class="outside-controls">
+        <button type="button">All news</button>
+        <et-scenario-autoplay-status />
+      </div>
+    }
+  `,
+})
+class OutsideControlsCarouselComponent {
+  news = ['Kick-off', 'Half-time', 'Final whistle'];
+  hasControls = signal(true);
 }
 
 @Component({
@@ -623,6 +657,66 @@ describe('carousel scenarios', () => {
     query<HTMLButtonElement>('[etCarouselNext]').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     step(s);
     expect(toggle.getAttribute('aria-label')).toBe(DEFAULT_CAROUSEL_LABELS.play);
+  });
+
+  it('pauses autoplay for hover and focus on controls outside the carousel, and resumes once they are gone', async () => {
+    const s = scenario();
+    const { scroll, measure } = layOut(s);
+    const fixture = TestBed.createComponent(OutsideControlsCarouselComponent);
+
+    await measure();
+    await measure();
+
+    const region = query('et-carousel');
+    const controls = query('.outside-controls');
+    const button = query<HTMLButtonElement>('button', controls);
+    const status = query('et-scenario-autoplay-status');
+    const realStart = all('.et-carousel-item[data-clone]').length / 2;
+
+    const expectPaused = () => {
+      step(s);
+
+      const calls = scroll.calls().length;
+
+      step(s, 10000);
+      expect(region.hasAttribute('data-autoplaying')).toBe(false);
+      expect(scroll.calls()).toHaveLength(calls);
+    };
+
+    const expectPlaying = () => {
+      step(s);
+
+      const calls = scroll.calls().length;
+
+      expect(region.hasAttribute('data-autoplaying')).toBe(true);
+      step(s, 3000);
+      expect(scroll.calls().length).toBeGreaterThan(calls);
+    };
+
+    showOnly(s, all('.et-carousel-item')[realStart] as HTMLElement);
+    expect(text(status)).toBe('Playing');
+    expectPlaying();
+
+    controls.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    expectPaused();
+    expect(text(status)).toBe('Paused');
+
+    controls.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    expectPlaying();
+    expect(text(status)).toBe('Playing');
+
+    button.focus();
+    expectPaused();
+
+    button.blur();
+    expectPlaying();
+
+    controls.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    button.focus();
+    expectPaused();
+
+    fixture.componentInstance.hasControls.set(false);
+    expectPlaying();
   });
 
   it('builds its own carousel over a scrollable, with its own controls, per-slide times and an end stop', async () => {
