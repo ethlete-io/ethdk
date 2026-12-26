@@ -2,6 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { inspecting } from './fixtures/inspecting.mjs';
 import { openPrototype } from './fixtures/prototype.mjs';
 import { CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
 
@@ -23,108 +24,6 @@ const CASES = [
     inside: { selector: '[studio-component-spiel] b', name: 'Gegen Süd' },
   },
 ];
-
-const inspecting = (app) => {
-  const { page, canvas } = app;
-  const mark = () =>
-    canvas().evaluate(() => {
-      const box = document.querySelector('[data-inspect-mark]')?.getBoundingClientRect().toJSON();
-      const label = document.querySelector('[data-inspect-label]');
-
-      return box && label
-        ? { box, text: label.innerText, label: label.getBoundingClientRect().toJSON(), width: innerWidth }
-        : null;
-    });
-  const placed = (frameId, { scale, x = 420, y = 60 }) =>
-    page.evaluate(
-      ({ frameId, scale, x, y }) => {
-        const view = window.ng.getComponent(document.querySelector('et-canvas'));
-        const frame = view.layout().frames.find(({ id }) => id === frameId);
-        view.zoomBy(scale / view.scale());
-        view.scale.set(scale);
-        view.scrollStore.set({});
-        view.tx.set(x - frame.x * scale);
-        view.ty.set(y - frame.y * scale);
-      },
-      { frameId, scale, x, y },
-    );
-  const inFrame = (frameId, selector) => canvas().locator(`[data-frame-box="${frameId}"] ${selector}`).last();
-  const move = async ({ x, y }) => {
-    await page.mouse.move(x - 3, y);
-    await page.mouse.move(x, y);
-  };
-  const inCanvas = (locator) =>
-    locator.evaluate((element) => {
-      const { left, top, right, bottom } = element.getBoundingClientRect();
-
-      return { left, top, right, bottom, windowWidth: innerWidth, windowHeight: innerHeight };
-    });
-  const pointIn = async (locator, { across = 0.5, down = 0.5 } = {}) => {
-    const spotOf = async () => {
-      const { left, top, right, bottom, ...view } = await inCanvas(locator);
-
-      return { x: left + (right - left) * across, y: top + (bottom - top) * down, ...view };
-    };
-    let spot = await spotOf();
-    const isInView = spot.x > 40 && spot.x < spot.windowWidth - 40 && spot.y > 40 && spot.y < spot.windowHeight - 120;
-    if (!isInView) {
-      await page.evaluate(
-        ({ x, y }) => {
-          const view = window.ng.getComponent(document.querySelector('et-canvas'));
-          view.tx.set(view.tx() + 400 - x);
-          view.ty.set(view.ty() + 300 - y);
-        },
-        { x: spot.x, y: spot.y },
-      );
-      await waitFor(async () => {
-        spot = await spotOf();
-
-        return Math.abs(spot.x - 400) < 2 && Math.abs(spot.y - 300) < 2;
-      }, 'the canvas shows the spot');
-    }
-    const frame = await page.locator('et-canvas iframe').boundingBox();
-
-    return { x: frame.x + spot.x, y: frame.y + spot.y };
-  };
-  const shows = async (locator, name) => {
-    let last;
-    await waitFor(
-      async () => {
-        const [seen, at] = [await mark(), await inCanvas(locator)];
-        const box = {
-          left: Math.max(0, at.left),
-          top: Math.max(0, at.top),
-          right: Math.min(at.windowWidth, at.right),
-          bottom: Math.min(at.windowHeight, at.bottom),
-        };
-        last = { seen, box, name };
-
-        return (
-          !!seen &&
-          seen.text.startsWith(`${name} · `) &&
-          ['left', 'top', 'right', 'bottom'].every((key) => Math.abs(seen.box[key] - box[key]) < 1.5)
-        );
-      },
-      `the outline around ${name}`,
-      10_000,
-    ).catch(() => assert.fail(JSON.stringify(last)));
-    const size = await locator.evaluate((element) => [element.offsetWidth, element.offsetHeight]);
-    const drawn = last.seen.text.split(' · ').at(-1).split(' × ').map(Number);
-    assert.ok(
-      size.every((side, index) => Math.abs(side - drawn[index]) <= 1),
-      `${last.seen.text} names the size on the page, ${size}`,
-    );
-
-    return last.seen;
-  };
-  const isGone = (why) => waitFor(async () => (await mark()) === null, `no outline ${why}`, 5_000);
-  const staysAway = async (why) => {
-    await page.waitForTimeout(400);
-    assert.equal(await mark(), null, `no outline ${why}`);
-  };
-
-  return { mark, placed, inFrame, move, pointIn, shows, isGone, staysAway };
-};
 
 for (const { name, files, section, element, component, inside } of CASES) {
   test(`${name}: Ctrl and the pointer outline the innermost element`, { timeout: 300_000 }, async (t) => {

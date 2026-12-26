@@ -14,6 +14,7 @@ import {
   namedElementsOf,
   outlineRowIn,
   outlineRowsOf,
+  outlineWayToElement,
   outlineSelectionWayOf,
   outlineWayTo,
   sectionDecorativeImagesOf,
@@ -399,5 +400,49 @@ test('canvas bootstrap gives the SDK the language declared by the product docume
   assert.match(
     main,
     /providers:\s*\[[\s\S]*?\.\.\.provideLocale\([\s\S]*?inject\(DOCUMENT\)[\s\S]*?documentElement\.lang/u,
+  );
+});
+
+test('a component unfolds in place for an element inside it, and only that one does', () => {
+  const useOf = (id, at) => ({
+    name: '',
+    component: id,
+    at,
+    children: [
+      { name: `Titel ${id}`, at: `${at}/1` },
+      { name: `Text ${id}`, at: `${at}/2` },
+    ],
+  });
+  const names = new Map([
+    ['a', 'A'],
+    ['b', 'B'],
+  ]);
+  const entries = [useOf('a', 'x'), useOf('b', 'y')];
+  const rowsOf = (unfolded) => outlineRowsOf(entries, { parent: 'start/a', names, unfolded });
+  const labelsOf = (rows) => rows.map(({ label, children }) => [label, children.map((row) => row.label)]);
+  const folded = [
+    ['A', []],
+    ['B', []],
+  ];
+
+  assert.deepEqual(labelsOf(rowsOf(undefined)), folded);
+  assert.deepEqual(labelsOf(rowsOf('x')), folded);
+  assert.deepEqual(labelsOf(rowsOf('y/2')), [
+    ['A', []],
+    ['B', ['Titel b', 'Text b']],
+  ]);
+  assert.deepEqual(
+    outlineWayToElement(rowsOf('y/2'), 'y/2').map(({ label }) => label),
+    ['B', 'Text b'],
+  );
+  assert.deepEqual(
+    outlineWayToElement(
+      tree([
+        { name: 'Eins', at: 'z' },
+        { name: 'Zwei', at: 'z' },
+      ]),
+      'z',
+    ),
+    [],
   );
 });

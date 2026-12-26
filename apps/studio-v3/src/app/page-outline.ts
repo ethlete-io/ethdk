@@ -19,6 +19,8 @@ export type OutlineEntry = {
   /** The id of the product's image it shows. */
   image?: string;
   path?: number[];
+  /** Where the page draws it: the same in every drawing of the page. */
+  at?: string;
   /** The select id of the frames that show it, when only a condition of the page does. */
   drawing?: string;
   /** Where the templates draw the component places it stands for, when only a condition does. */
@@ -50,6 +52,8 @@ export type OutlineRow = {
   places?: number[];
   image?: string;
   path?: number[];
+  /** Where the page draws its element. */
+  at?: string;
   /** How many uses of `component` the row holds. */
   count?: number;
   /** The data set of the repeat the row stands for. */
@@ -210,17 +214,25 @@ const withRepeats = (entries: readonly OutlineEntry[], names: ComponentNames) =>
 const openedIn = (entries: readonly OutlineEntry[]): OutlineEntry[] =>
   entries.flatMap((entry) => (entry.drawing ? [entry] : openedIn(entry.children ?? [])));
 
-/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`. */
+const holdsElement = (entries: readonly OutlineEntry[], at: string): boolean =>
+  entries.some((entry) => entry.at === at || holdsElement(entry.children ?? [], at));
+
+/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`, or unless it holds the element at `unfolded`. */
 export const outlineRowsOf = (
   entries: readonly OutlineEntry[],
-  { parent, names, inside = false }: { parent: string; names: ComponentNames; inside?: boolean },
+  {
+    parent,
+    names,
+    inside = false,
+    unfolded,
+  }: { parent: string; names: ComponentNames; inside?: boolean; unfolded?: string },
 ): OutlineRow[] => {
-  const insideOf = (use: OutlineEntry, value: string) =>
-    outlineRowsOf(inside ? (use.children ?? []) : use.drawing ? [] : openedIn(use.children ?? []), {
-      parent: value,
-      names,
-      inside,
-    });
+  const insideOf = (use: OutlineEntry, value: string) => {
+    const held = use.children ?? [];
+    const isOpen = inside || (unfolded !== undefined && holdsElement(held, unfolded));
+
+    return outlineRowsOf(isOpen ? held : use.drawing ? [] : openedIn(held), { parent: value, names, inside, unfolded });
+  };
   const root = parent.startsWith(OUTLINE_VALUE_PREFIX) ? parent : `${OUTLINE_VALUE_PREFIX}${parent}`;
   const rowValue = (above: string, id: string) =>
     `${above}>${root.startsWith(COMPONENT_OUTLINE_PREFIX) ? id.replaceAll('%', '%25').replaceAll('>', '%3E') : id}`;
@@ -238,6 +250,7 @@ export const outlineRowsOf = (
         component: entry.component,
         ...(entry.places && { places: entry.places }),
         ...(entry.path && { path: entry.path }),
+        ...(entry.at && { at: entry.at }),
         ...(uses.length && { count: uses.length }),
         ...(set && { set }),
         ...(entry.drawing && { drawing: entry.drawing }),
@@ -249,6 +262,7 @@ export const outlineRowsOf = (
               component: use.component,
               ...(use.places && { places: use.places }),
               ...(use.path && { path: use.path }),
+              ...(use.at && { at: use.at }),
               ...(use.drawing && { drawing: use.drawing }),
               ...(use.opened && { opened: use.opened }),
               children: insideOf(use, rowValue(value, id)),
@@ -269,7 +283,7 @@ export const outlineRowsOf = (
       !only.image &&
       label.includes(only.name);
 
-    const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names, inside });
+    const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names, inside, unfolded });
     const isPictures = entry.group === 'pictures';
     const set = isPictures ? sharedSetOf(entry.children ?? []) : looseSetOf(children.filter(({ drawing }) => !drawing));
 
@@ -278,6 +292,7 @@ export const outlineRowsOf = (
       label,
       ...(entry.image ? { image: entry.image } : {}),
       ...(entry.path && { path: entry.path }),
+      ...(entry.at && { at: entry.at }),
       ...(set && { set }),
       ...(!isPictures && entry.set && { entryOf: entry.set }),
       ...(entry.drawing && { drawing: entry.drawing }),
@@ -327,12 +342,15 @@ const wayToRow = (rows: readonly OutlineRow[], isIt: (row: OutlineRow) => boolea
   return [];
 };
 
-/** The rows down to the selected one: the row with `value`, or else the one that shows `image` or the repeat of the data set `set`. */
+/** The rows down to the selected one: the row with `value`, or else that of the first element of `inspected` with a row of its own, or the one that shows `image` or the repeat of the data set `set`. */
 export const outlineSelectionWayOf = (
   rows: readonly OutlineRow[],
-  { value, image, set }: { value: string; image?: string; set?: string },
+  { value, image, set, inspected }: { value: string; image?: string; set?: string; inspected?: readonly string[] },
 ) => {
   const way = wayToRow(rows, (row) => row.value === value);
+  if (!way.length && inspected) {
+    return inspected.map((at) => outlineWayToElement(rows, at)).find(({ length }) => length) ?? [];
+  }
   if (way.length || (!image && !set)) return way;
 
   return wayToRow(rows, (row) => (set ? row.set === set : row.image === image));
@@ -346,6 +364,14 @@ export const outlineRowIn = (rows: readonly OutlineRow[], value: string): Outlin
   }
 
   return null;
+};
+
+/** The rows down to the one of the element at `at`; empty when none has it, or more than one. */
+export const outlineWayToElement = (rows: readonly OutlineRow[], at: string): OutlineRow[] => {
+  const countOf = (all: readonly OutlineRow[]): number =>
+    all.reduce((sum, row) => sum + (row.at === at ? 1 : 0) + countOf(row.children), 0);
+
+  return countOf(rows) === 1 ? wayToRow(rows, (row) => row.at === at) : [];
 };
 
 const uncountedOf = (value: string) => value.slice(0, value.lastIndexOf('|'));

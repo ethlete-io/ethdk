@@ -954,56 +954,6 @@ export class StudioShellComponent {
   });
   /** The device whose drawing the page tree lists. */
   private outlineDevice = signal<FrameOutline['device']>('desktop');
-  /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
-  private outlineRows = computed(() => {
-    const outlines = this.outlines();
-    const device = this.outlineDevice();
-    const images = this.design()?.images ?? [];
-
-    return new Map(
-      (this.design()?.pages ?? []).flatMap(({ id: pageId, page }) => {
-        const names = new Map((page?.components ?? []).map((component) => [component.id, component.name]));
-
-        const file = page?.component?.file;
-        const isDrawn = file !== undefined && !!outlines[file];
-        const drawings = new Set(page?.drawings?.map(({ id }) => drawingFrameOf(id)));
-        const sections = (page?.sections ?? []).map(({ id }) => ({
-          id,
-          entries: withDrawingsOf(sectionOutlineOf(outlines, { file, id, device }), drawings),
-          drawn: [
-            ...sectionOutlineOf(outlines, { file, id, device: 'desktop' }),
-            ...sectionOutlineOf(outlines, { file, id, device: 'phone' }),
-          ],
-          decorativeImages: sectionDecorativeImagesOf(outlines, { file, id }),
-        }));
-        const imagesAt = (isAt: (sectionId: string) => boolean) =>
-          isDrawn ? images.filter(({ uses }) => uses.some((use) => use.pageId === pageId && isAt(use.sectionId))) : [];
-        const besideSections = withUndrawnImages(
-          withDrawingsOf(sectionOutlineOf(outlines, { file, id: '', device }), drawings),
-          {
-            images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
-            drawn: sections.flatMap(({ drawn }) => drawn),
-            decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
-          },
-        );
-        const pageRow = outlineNodeValueOf(pageId);
-
-        return [
-          ...sections.map(({ id, entries, drawn, decorativeImages }): [string, OutlineRow[]] => {
-            const parent = sectionNodeValueOf(pageId, id);
-            const shown = withUndrawnImages(entries, {
-              images: imagesAt((sectionId) => sectionId === id),
-              drawn,
-              decorativeImages,
-            });
-
-            return [parent, outlineRowsOf(shown, { parent, names })];
-          }),
-          [pageRow, outlineRowsOf(besideSections, { parent: pageRow, names })] satisfies [string, OutlineRow[]],
-        ];
-      }),
-    );
-  });
   private elementPick = signal<{ value: string; image?: string; drawing?: DrawingFile } | null>(null);
   /** The click on „Verwendet“ whose place is not in view yet. */
   private soughtKey = signal<string | null>(null);
@@ -1050,6 +1000,72 @@ export class StudioShellComponent {
       this.changeMode() && picked?.section === '' && picked.pageId === (this.design()?.pageId ?? START_PAGE_ID);
 
     return isBeside ? '' : this.markedSection();
+  });
+  /** The inspected element while its section carries the mark: the component around it unfolds. */
+  private inspectedPick = computed(
+    () => {
+      const picked = this.outlinePick();
+      const at = picked?.inspected?.[0];
+      const section = this.markedIn();
+
+      return picked && at && section !== null && picked.section === rowsValueOf(this.design()?.pageId, section)
+        ? { section: picked.section, at }
+        : null;
+    },
+    { equal: (a, b) => a?.section === b?.section && a?.at === b?.at },
+  );
+  /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
+  private outlineRows = computed(() => {
+    const outlines = this.outlines();
+    const inspected = this.inspectedPick();
+    const device = this.outlineDevice();
+    const images = this.design()?.images ?? [];
+
+    return new Map(
+      (this.design()?.pages ?? []).flatMap(({ id: pageId, page }) => {
+        const names = new Map((page?.components ?? []).map((component) => [component.id, component.name]));
+
+        const file = page?.component?.file;
+        const isDrawn = file !== undefined && !!outlines[file];
+        const drawings = new Set(page?.drawings?.map(({ id }) => drawingFrameOf(id)));
+        const sections = (page?.sections ?? []).map(({ id }) => ({
+          id,
+          entries: withDrawingsOf(sectionOutlineOf(outlines, { file, id, device }), drawings),
+          drawn: [
+            ...sectionOutlineOf(outlines, { file, id, device: 'desktop' }),
+            ...sectionOutlineOf(outlines, { file, id, device: 'phone' }),
+          ],
+          decorativeImages: sectionDecorativeImagesOf(outlines, { file, id }),
+        }));
+        const imagesAt = (isAt: (sectionId: string) => boolean) =>
+          isDrawn ? images.filter(({ uses }) => uses.some((use) => use.pageId === pageId && isAt(use.sectionId))) : [];
+        const besideSections = withUndrawnImages(
+          withDrawingsOf(sectionOutlineOf(outlines, { file, id: '', device }), drawings),
+          {
+            images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
+            drawn: sections.flatMap(({ drawn }) => drawn),
+            decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
+          },
+        );
+        const pageRow = outlineNodeValueOf(pageId);
+
+        return [
+          ...sections.map(({ id, entries, drawn, decorativeImages }): [string, OutlineRow[]] => {
+            const parent = sectionNodeValueOf(pageId, id);
+            const shown = withUndrawnImages(entries, {
+              images: imagesAt((sectionId) => sectionId === id),
+              drawn,
+              decorativeImages,
+            });
+
+            const unfolded = inspected?.section === parent ? inspected.at : undefined;
+
+            return [parent, outlineRowsOf(shown, { parent, names, unfolded })];
+          }),
+          [pageRow, outlineRowsOf(besideSections, { parent: pageRow, names })] satisfies [string, OutlineRow[]],
+        ];
+      }),
+    );
   });
   private markedPlaces = computed(() => {
     const section = this.markedIn();
@@ -2371,11 +2387,13 @@ export class StudioShellComponent {
     components,
     used = null,
     frame = null,
+    inspected,
   }: {
     section: string;
     components: readonly ComponentPlace[];
     used?: MarkedUse | null;
     frame?: CanvasSelection | null;
+    inspected?: readonly string[];
   }) {
     const key = this.chat()?.key;
     if (!key) return;
@@ -2383,9 +2401,10 @@ export class StudioShellComponent {
     const rows = this.outlineRows().get(rowsValueOf(pageId, section)) ?? [];
     const listed = components.filter((place) => outlineWayTo(rows, place).length);
     if (!section && !listed.length) return;
-    const places = !section || section === this.markedSection() ? listed : [];
+    const isListed = !section || section === this.markedSection();
+    const places = inspected ? components : isListed ? listed : [];
     const [marked] = places.slice(-1);
-    if (marked) {
+    if (marked && !inspected) {
       const value = outlineWayTo(rows, marked).at(-1)?.value ?? null;
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value }));
     }
@@ -2395,6 +2414,10 @@ export class StudioShellComponent {
       place: { key, pageId, section, components: places, used },
       selection: frame && this.drawingOf(frame) ? { ...frame, step: this.step() } : null,
     });
+    if (inspected) {
+      this.mark({ type: 'outlineRowMarked', row: { section: rowsValueOf(pageId, section), value: '', inspected } });
+      this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value: this.outlineValue() }));
+    }
     if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
@@ -2755,7 +2778,7 @@ export class StudioShellComponent {
       else this.pickNode(image && !row.drawing ? boardValueOf({ view: 'bilder', id: image.id }) : section);
       this.mark({
         type: 'outlineRowMarked',
-        row: { section, value, ...(row.image && { image: row.image }) },
+        row: { section, value, ...(row.image ? { image: row.image } : row.at && { inspected: [row.at] }) },
         selection: this.drawingSelectionOf(row.drawing),
       });
       if (row.drawing) this.requestReveal({ row: row.drawing }, pageId);

@@ -11,7 +11,14 @@ import type { MarkedUse } from './used-places';
 
 type Place = CanvasMark['place'];
 type NodePick = { key: string; current: GuideStep; step: GuideStep };
-type OutlinePick = { section: string; value: string; image?: string; set?: string };
+type OutlinePick = {
+  section: string;
+  value: string;
+  image?: string;
+  set?: string;
+  /** Where the page draws the marked element and what it stands in, the innermost first. */
+  inspected?: readonly string[];
+};
 type Replacing = { key: string; section: string };
 
 export type MarkPicks = {
@@ -129,7 +136,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
 
       return {
         canvas: { ...canvas, place: event.place === undefined ? canvas.place : event.place, selection },
-        picks: { ...picks, replacing: null },
+        picks: { ...picks, replacing: null, outlinePick: picks.outlinePick?.inspected ? null : picks.outlinePick },
       };
     }
     case 'replaceStarted':

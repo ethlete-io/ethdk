@@ -65,6 +65,8 @@ export type CanvasPointerInput = {
   shiftKey: boolean;
   deltaX: number;
   deltaY: number;
+  /** Whether the key that inspects is held. */
+  inspects?: boolean;
 };
 
 export type CanvasInput =
@@ -106,13 +108,15 @@ export type CanvasPointInfo = {
   sectionTop: number | null;
   /** The path of the listed element there, on a frame that shows a component alone. */
   element?: readonly number[];
+  /** Where the page draws the innermost named element there and what it stands in, the innermost first; only when asked to inspect. */
+  inspected?: readonly string[];
 };
 
 /** The words of each frame of `CanvasContent.checked` that name a browser state nothing in it can have. */
 export type CheckedStates = { key: string; missing: Record<string, string> };
 
 export type CanvasQuery =
-  | { kind: 'point'; frameId: string; point: CanvasPoint }
+  | { kind: 'point'; frameId: string; point: CanvasPoint; inspects?: boolean }
   | { kind: 'section-rects'; sectionId: string }
   | { kind: 'work-rects'; sectionIds: readonly string[] };
 
@@ -303,7 +307,11 @@ const pointerInputOf = (input: Plain): CanvasPointerInput | null => {
     return null;
   }
 
-  return { type: type as CanvasPointerInput['type'], ...(fields as Omit<CanvasPointerInput, 'type'>) };
+  return {
+    type: type as CanvasPointerInput['type'],
+    ...(fields as Omit<CanvasPointerInput, 'type'>),
+    ...(input['inspects'] === true && { inspects: true }),
+  };
 };
 
 const inputOf = (value: unknown): CanvasInput | null => {
@@ -450,6 +458,7 @@ const outlineEntryAt =
     const loop = textOf(entry['loop']);
     const set = textOf(entry['set']);
     const drawing = textOf(entry['drawing']);
+    const at = textOf(entry['at']);
     const opened = listOf(entry['opened'], textOf);
     if (component === null || places === null || path === null || children === null || image === null) return null;
 
@@ -465,6 +474,7 @@ const outlineEntryAt =
       ...(set !== null && { set }),
       ...(drawing !== null && { drawing }),
       ...(opened && { opened }),
+      ...(at !== null && { at }),
       ...(children && { children }),
     };
   };
@@ -690,7 +700,9 @@ const queryOf = (value: unknown): CanvasQuery | null => {
     const frameId = stringOf(query['frameId']);
     const point = pointOf(query['point']);
 
-    return frameId !== null && point ? { kind: 'point', frameId, point } : null;
+    return frameId !== null && point
+      ? { kind: 'point', frameId, point, ...(query['inspects'] === true && { inspects: true }) }
+      : null;
   }
   if (query?.['kind'] === 'section-rects') {
     const sectionId = stringOf(query['sectionId']);
@@ -943,13 +955,15 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const components = listOf(info['components'], componentPlaceOf);
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
+  const inspected = info['inspected'] === undefined ? undefined : listOf(info['inspected'], textOf);
   if (
     sectionId === undefined ||
     sectionName === undefined ||
     sdkPart === null ||
     components === null ||
     sectionTop === undefined ||
-    element === null
+    element === null ||
+    inspected === null
   ) {
     return null;
   }
@@ -961,6 +975,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     components,
     sectionTop,
     ...(element && { element }),
+    ...(inspected && { inspected }),
   };
 };
 

@@ -7,7 +7,8 @@ import { inspectOutlineOf, isDrawn, outlineElementAt } from './page-outline-dom'
 
 type Point = { x: number; y: number };
 type PageSite = { site: DesignComponentSiteComponent; element: HTMLElement };
-type Named = { element: Element; name: string };
+type Named = { element: Element; name: string; path: readonly number[] };
+type Hit = Named & { rect: ReturnType<typeof shownRectOf> };
 export type InspectMark = { name: string; size: string; left: number; top: number; width: number; height: number };
 
 const listedIn = (
@@ -18,11 +19,11 @@ const listedIn = (
     name,
   }: { entries: Parameters<typeof namedElementsOf>[0]; names: ReadonlyMap<string, string>; name: string },
 ): Named[] => [
-  ...(name ? [{ element: root, name }] : []),
+  ...(name ? [{ element: root, name, path: [] }] : []),
   ...namedElementsOf(entries, names).flatMap(({ path, name }) => {
     const element = outlineElementAt(root, path);
 
-    return element ? [{ element, name }] : [];
+    return element ? [{ element, name, path }] : [];
   }),
 ];
 
@@ -50,24 +51,31 @@ export const createInspector = () => {
     return list;
   };
 
+  const hitAt = (pageSite: PageSite, point: Point): Hit | null => {
+    const held = listOf(pageSite, point).filter(
+      ({ element }) => element.isConnected && rectHolds(element.getBoundingClientRect(), point) && isDrawn(element),
+    );
+    const hits = held.map((named, index) => ({
+      ...named,
+      partId: `${index}`,
+      rect: shownRectOf(named.element as HTMLElement),
+    }));
+    const hit = innermostPartOf(hits, point);
+
+    return hit === null ? null : (hits[Number(hit)] ?? null);
+  };
+
   return {
     drop: () => (lists = new WeakMap()),
+    hitAt,
     markAt: (pageSite: PageSite, point: Point): InspectMark | null => {
-      const held = listOf(pageSite, point).filter(
-        ({ element }) => element.isConnected && rectHolds(element.getBoundingClientRect(), point) && isDrawn(element),
-      );
-      const hits = held.map(({ element }, index) => ({
-        partId: `${index}`,
-        rect: shownRectOf(element as HTMLElement),
-      }));
-      const hit = innermostPartOf(hits, point);
-      const found = hit === null ? undefined : held[Number(hit)];
-      const rect = hit === null ? undefined : hits[Number(hit)]?.rect;
-      const size = found && pageSite.site.sectionDom.localRectOf(found.element);
-      if (!found || !rect || !size) return null;
+      const hit = hitAt(pageSite, point);
+      const size = hit && pageSite.site.sectionDom.localRectOf(hit.element);
+      if (!size) return null;
+      const { name, rect } = hit;
 
       return {
-        name: found.name,
+        name,
         size: `${Math.round(size.width)} × ${Math.round(size.height)}`,
         left: rect.left,
         top: rect.top,

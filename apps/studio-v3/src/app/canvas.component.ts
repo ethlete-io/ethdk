@@ -70,6 +70,7 @@ import { FrameOutline } from './page-outline';
 import { AloneInputs, finishedKeyOf } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
+  isInspecting,
   CanvasInput,
   CanvasView,
   CanvasPoint,
@@ -236,7 +237,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
 
 type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
 
-type PressedOn = { frameId: string | null; at: { x: number; y: number } | null };
+type PressedOn = { frameId: string | null; at: { x: number; y: number } | null; inspects?: boolean };
 
 type SectionPlan = Extract<RevealPlan, { kind: 'section' }>;
 type PlacePlan = Extract<RevealPlan, { kind: 'place' }>;
@@ -800,6 +801,8 @@ export class CanvasComponent {
     section: string;
     components: readonly ComponentPlace[];
     frame: CanvasSelection;
+    /** Where the page draws the inspected element and what it stands in, the innermost first. */
+    inspected?: readonly string[];
   }>();
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
@@ -936,6 +939,8 @@ export class CanvasComponent {
   private press$ = new Subject<void>();
   private pressed = false;
   private pressedOn: PressedOn | null = null;
+  /** The events built for a press in the canvas document, which carry no key of their own. */
+  private inspectingEvents = new WeakSet<Event>();
   private viewMoved = false;
   /** Whether a round landed in the open view, whose zoom then stays until the person changes it. */
   private isZoomKept = false;
@@ -1771,7 +1776,7 @@ export class CanvasComponent {
     if (!event.detail) this.chooseFrame(frame);
   }
 
-  protected chooseFrame(frame: CanvasFrame, event?: ClientPoint) {
+  protected chooseFrame(frame: CanvasFrame, event?: ClientPoint & { inspects?: boolean }) {
     if (this.tool() === 'comment' || frame.inWork || this.isPreparing()) return;
     if (frame.device) this.frameDevice.emit(frame.device);
 
@@ -1787,17 +1792,23 @@ export class CanvasComponent {
     const isShown = () => this.held.changeMode() === changeMode && this.isShownAsMade(made);
     const retryStale = () => isShown() && !!this.hitNow(event, made);
     bridge
-      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), retryStale })
+      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, retryStale })
       .pipe(
         filter(isShown),
-        tap(({ sectionId, components, element }) => {
+        tap(({ sectionId, components, element, inspected }) => {
           if (frame.page?.alone)
             this.pickElement.emit({
               device: frame.device ?? 'desktop',
               file: frame.page.component?.file ?? null,
               path: element ?? null,
             });
-          else this.pickFrame(frame, { section: sectionId ?? (components.length ? '' : null), components, changeMode });
+          else
+            this.pickFrame(frame, {
+              section: sectionId ?? (components.length ? '' : null),
+              components,
+              changeMode,
+              inspected,
+            });
         }),
         takeUntil(this.clickDropped$),
         takeUntilDestroyed(this.destroyRef),
@@ -1917,7 +1928,11 @@ export class CanvasComponent {
     if (canvas.some((element) => element === event.target)) {
       const hit = this.canvasHitOf(event);
 
-      return { frameId: hit?.frame.id ?? null, at: hit && { x: hit.x, y: hit.y } };
+      return {
+        frameId: hit?.frame.id ?? null,
+        at: hit && { x: hit.x, y: hit.y },
+        inspects: isInspecting(event) || this.inspectingEvents.has(event),
+      };
     }
     const label = this.canvasLabels().find(({ nativeElement }) => nativeElement.contains(event.target as Node));
     const frameId = label?.nativeElement.dataset['chip'];
@@ -1935,7 +1950,8 @@ export class CanvasComponent {
       return;
     }
     const frame = this.layout().frames.find(({ id }) => id === on.frameId);
-    if (frame) this.chooseFrame(frame, on.at ? this.clientPointOf(frame, on.at) : undefined);
+    if (frame)
+      this.chooseFrame(frame, on.at ? { ...this.clientPointOf(frame, on.at), inspects: on.inspects } : undefined);
   }
 
   private clientPointOf(frame: CanvasFrame, at: { x: number; y: number }): ClientPoint {
@@ -2185,7 +2201,13 @@ export class CanvasComponent {
       section,
       components,
       changeMode,
-    }: { section: string | null; components: readonly ComponentPlace[]; changeMode: boolean },
+      inspected,
+    }: {
+      section: string | null;
+      components: readonly ComponentPlace[];
+      changeMode: boolean;
+      inspected?: readonly string[];
+    },
   ) {
     const pick = framePickOf({ changeMode, frame, section });
     if (pick.kind === 'section')
@@ -2193,6 +2215,7 @@ export class CanvasComponent {
         section: pick.section,
         components,
         frame: { id: frame.selectId, label: frame.selectLabel },
+        ...(inspected && { inspected }),
       });
     if (pick.kind !== 'frame') return;
 
@@ -2247,7 +2270,7 @@ export class CanvasComponent {
       ctrlKey: input.ctrlKey,
       shiftKey: input.shiftKey,
     };
-    viewport.dispatchEvent(
+    const event =
       input.type === 'wheel'
         ? new WheelEvent('wheel', { ...init, deltaX: input.deltaX, deltaY: input.deltaY })
         : new PointerEvent(input.type, {
@@ -2255,8 +2278,9 @@ export class CanvasComponent {
             pointerId: input.pointerId,
             pointerType: 'mouse',
             isPrimary: true,
-          }),
-    );
+          });
+    if (input.inspects) this.inspectingEvents.add(event);
+    viewport.dispatchEvent(event);
   }
 
   private scrollOf(frame: CanvasFrame) {

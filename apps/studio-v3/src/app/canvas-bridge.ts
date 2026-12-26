@@ -79,7 +79,7 @@ export type CanvasBridge = {
   onOutline(callback: (outline: FrameOutline) => void): () => void;
   /** Calls `callback` with the values a component shown alone gets from its page, each time they changed. */
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
-  pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
+  pointInfoAt(frameId: string, point: CanvasPoint & { inspects?: boolean }): CanvasPointInfo;
   sectionRectsOf(sectionId: string): SectionRect[];
   workRectsOf(sectionIds: readonly string[]): WorkRect[];
   /** The frames whose design code is loading or running and has not painted yet. */
@@ -102,7 +102,10 @@ export type CanvasRemote = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
-  pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
+  pointInfoAt$(
+    frameId: string,
+    point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
+  ): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<SectionRect[]>;
   workRectsOf$(sectionIds: readonly string[], options?: { retryStale?: () => boolean }): Observable<WorkRect[]>;
 };
@@ -167,8 +170,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
       send({ kind: 'content', revision, content });
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
-    pointInfoAt$: (frameId, { retryStale, ...point }) =>
-      ask$({ kind: 'point', frameId, point }, { decode: pointInfoOf, retryStale }),
+    pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
+      ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
     sectionRectsOf$: (sectionId, { retryStale } = {}) =>
       ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf, retryStale }),
     workRectsOf$: (sectionIds, { retryStale } = {}) =>
@@ -416,7 +419,9 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
 
     const { query } = data;
     const answerOf = () => {
-      if (query.kind === 'point') return bridge.pointInfoAt(query.frameId, query.point);
+      if (query.kind === 'point') {
+        return bridge.pointInfoAt(query.frameId, { ...query.point, inspects: query.inspects });
+      }
 
       return query.kind === 'work-rects'
         ? bridge.workRectsOf(query.sectionIds)

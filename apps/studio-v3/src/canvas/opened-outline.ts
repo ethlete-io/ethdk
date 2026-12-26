@@ -7,8 +7,7 @@ import { openerIdOf } from './frame-press';
 import { freeSectionIdOf } from './free-page-frame';
 import { componentPlacesIn, inspectOutlineOf, inspectThingOf, isDrawn, outlineElementAt } from './page-outline-dom';
 
-type Placed = Omit<OutlineEntry, 'children'> & { at?: string; children?: Placed[] };
-type Thing = { drawing: string; section?: string; near: string[]; way: string; entries: Placed[] };
+type Thing = { drawing: string; section?: string; near: string[]; way: string; entries: OutlineEntry[] };
 type Condition = { drawing: string; press: readonly string[]; element: HTMLElement | null };
 
 /** What the condition frames showed when they were last on the canvas. */
@@ -34,6 +33,28 @@ const drawnPlacesIn = (root: Element) => {
   return new Map([...places].filter(([element, place]) => outermostOf(place) !== canvas && isDrawn(element)));
 };
 
+/** Names `element` by its place in the templates, or else by the way to it from the nearest element that has one. */
+const elementKeyOf = (element: Element, places: Map<Element, TemplatePlace>): string | undefined => {
+  const own = places.get(element);
+  const parent = element.parentElement;
+  if (own || !parent) return own?.place;
+  const above = elementKeyOf(parent, places);
+
+  return above && `${above}>${[...parent.children].indexOf(element)}`;
+};
+
+/** The keys by which the outline of the page in `root` names `element` and what it stands in, the innermost first. */
+export const pageElementKeysOf = (root: Element, element: Element) => {
+  const places = drawnPlacesIn(root);
+  const keys: string[] = [];
+  for (let one: Element | null = element; one && one !== root; one = one.parentElement) {
+    const key = elementKeyOf(one, places);
+    if (key) keys.push(key);
+  }
+
+  return keys;
+};
+
 const placedEntries = (
   entries: readonly OutlineEntry[],
   {
@@ -42,7 +63,7 @@ const placedEntries = (
     drawing,
     isBeside = false,
   }: { root: Element; places: Map<Element, TemplatePlace>; drawing?: string; isBeside?: boolean },
-): Placed[] => {
+): OutlineEntry[] => {
   const components = drawing || isBeside ? componentPlacesIn(root) : [];
   const openedOf = ({ component, places: uses }: OutlineEntry) =>
     components.flatMap(({ element, id, at }) =>
@@ -53,7 +74,7 @@ const placedEntries = (
     const { path, children, places: uses, set, ...entry } = one;
     const opened = openedOf(one);
     const element = path && outlineElementAt(root, path);
-    const at = element && places.get(element)?.place;
+    const at = element && elementKeyOf(element, places);
 
     return {
       ...entry,
@@ -66,13 +87,7 @@ const placedEntries = (
   });
 };
 
-const plainEntries = (entries: readonly Placed[]): OutlineEntry[] =>
-  entries.map(({ at: _at, children, ...entry }) => ({
-    ...entry,
-    ...(children && { children: plainEntries(children) }),
-  }));
-
-const entryAt = (entries: readonly Placed[], at: string): Placed | null => {
+const entryAt = (entries: readonly OutlineEntry[], at: string): OutlineEntry | null => {
   for (const entry of entries) {
     const found = entryAt(entry.children ?? [], at) ?? (entry.at === at ? entry : null);
     if (found) return found;
@@ -159,7 +174,7 @@ const besideEntriesIn = (root: Element, places: Map<Element, TemplatePlace>) => 
   );
 };
 
-const openedPlacesIn = (entries: readonly Placed[]): string[] =>
+const openedPlacesIn = (entries: readonly OutlineEntry[]): string[] =>
   entries.flatMap(({ opened, children }) => [...(opened ?? []), ...openedPlacesIn(children ?? [])]);
 
 /** The component places of a page under `point`, the outermost first; those outside every section or that only a condition shows carry `opened`. The section is empty for a component outside every section. */
@@ -256,7 +271,7 @@ export const openedOutlineOf = (
   );
 
   return {
-    sections: Object.fromEntries([...listed].map(([id, entries]) => [id, plainEntries(entries)])),
+    sections: Object.fromEntries([...listed].map(([id, entries]) => [id, entries])),
     ...(Object.keys(sectionDrawings).length && { sectionDrawings }),
   };
 };

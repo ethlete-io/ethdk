@@ -77,7 +77,7 @@ import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
-import { openedOutlineOf, openedPlacesAt, PageMemory } from './opened-outline';
+import { openedOutlineOf, openedPlacesAt, pageElementKeysOf, PageMemory } from './opened-outline';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
@@ -570,9 +570,10 @@ export class CanvasFramesComponent {
         if (this.inputsShown === callback) this.inputsShown = null;
       };
     },
-    pointInfoAt: (frameId, point) => {
+    pointInfoAt: (frameId, { inspects, ...point }) => {
       const pageSite = this.pageSiteOf(frameId);
-      const element = pageSite?.aloneElementPathAt(point);
+      const inspected = inspects ? this.inspectedIn(frameId, point) : null;
+      const element = inspected?.path ?? pageSite?.aloneElementPathAt(point);
       const sections = pageSite?.sectionDom ?? null;
       const inSection = sections?.componentPlacesAt(point) ?? [];
       const opened = this.openedAt(frameId, { point, inSection });
@@ -587,6 +588,7 @@ export class CanvasFramesComponent {
         components: opened?.components ?? inSection,
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
         ...(element && { element }),
+        ...(inspected?.keys && { inspected: inspected.keys }),
       };
     },
     sectionRectsOf: (sectionId) =>
@@ -891,6 +893,14 @@ export class CanvasFramesComponent {
     return pageSite ? this.inspector.markAt(pageSite, pointer) : null;
   }
 
+  private inspectedIn(frameId: string, point: { x: number; y: number }) {
+    const shown = this.pageSites().find(({ site }) => site.frameId() === frameId);
+    const hit = shown && this.inspector.hitAt(shown, point);
+    if (!hit) return null;
+
+    return shown.site.alone() ? { path: hit.path } : { keys: pageElementKeysOf(shown.element, hit.element) };
+  }
+
   private setView({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
     const previousTops = this.frameTops();
@@ -1035,6 +1045,7 @@ export class CanvasFramesComponent {
       shiftKey: event.shiftKey,
       deltaX: wheel?.deltaX ?? 0,
       deltaY: wheel?.deltaY ?? 0,
+      ...(isInspecting(event) && { inspects: true }),
     });
   }
 
