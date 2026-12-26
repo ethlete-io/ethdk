@@ -41,7 +41,6 @@ import {
   take,
   tap,
   throwError,
-  timer,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
@@ -89,6 +88,7 @@ import { StandingSections } from '../app/standing-sections';
 import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
+import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
@@ -135,7 +135,7 @@ const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
 };
 
 const ALONE_WAIT = 3000;
-const NOT_DRAWN_WAIT = 500;
+const NOT_DRAWN_LIMIT = 500;
 
 /** Whether the page of `type` was compiled from the templates `alone` counts its places in. */
 const isInStep = (alone: Exclude<AloneTarget, string>, type: Type<unknown>) => {
@@ -373,6 +373,8 @@ export class DesignComponentSiteComponent {
   /** What the frame found of the use it shows alone; null until it knows. */
   public aloneDrawn = signal<SdkDrawn | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private notDrawn$ = new Subject<string | null>();
+  /** Whether the page mounted last is painted, with all that had to be pressed in it. */
+  private isDrawn = false;
   private aloneWaits$ = new Subject<boolean>();
   private isAloneWaiting = false;
   private isAloneWaitOver = false;
@@ -596,6 +598,7 @@ export class DesignComponentSiteComponent {
       .pipe(
         tap(() => {
           this.mountedAt = Date.now();
+          this.isDrawn = false;
           if (this.error() !== null) this.ready.set(false);
           this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
         }),
@@ -616,6 +619,7 @@ export class DesignComponentSiteComponent {
           ),
         ),
         tap(() => {
+          this.isDrawn = true;
           this.ready.set(true);
           this.frames.settle(this.frameKey());
         }),
@@ -642,7 +646,7 @@ export class DesignComponentSiteComponent {
     this.notDrawn$
       .pipe(
         distinctUntilChanged(),
-        switchMap((key) => (key === null ? EMPTY : timer(NOT_DRAWN_WAIT).pipe(map(() => key)))),
+        switchMap((key) => (key === null ? EMPTY : this.pageRest$().pipe(map(() => key)))),
         tap((key) => {
           this.aloneMissing.set(true);
           this.aloneDrawn.set({ key, settings: null });
@@ -652,7 +656,7 @@ export class DesignComponentSiteComponent {
       .subscribe();
     this.aloneWaits$
       .pipe(
-        switchMap((isWaiting) => (isWaiting ? timer(ALONE_WAIT) : EMPTY)),
+        switchMap((isWaiting) => (isWaiting ? canvasTimer$(ALONE_WAIT) : EMPTY)),
         tap(() => {
           this.isAloneWaitOver = true;
           this.showAlone();
@@ -881,6 +885,14 @@ export class DesignComponentSiteComponent {
     }
 
     return isWaiting && !this.isAloneWaitOver;
+  }
+
+  private pageRest$() {
+    return pageRest$(() => this.host().nativeElement, {
+      limitMs: NOT_DRAWN_LIMIT,
+      isDrawn: () => this.isDrawn,
+      isStable$: this.appRef.isStable,
+    });
   }
 
   private folders() {

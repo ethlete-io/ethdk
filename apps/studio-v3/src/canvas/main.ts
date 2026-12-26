@@ -11,9 +11,11 @@ import { THEMES } from '../themes';
 import { CanvasFramesComponent } from './canvas-frames.component';
 import { provideCanvasErrorHandler } from './design-frames';
 import { provideDesignRenderers } from './design-renderers';
+import { watchPageTimers } from './page-rest';
 import './canvas.css';
 import './design-tailwind.css';
 
+watchPageTimers();
 bootstrapApplication(CanvasFramesComponent, {
   providers: [
     provideZonelessChangeDetection(),

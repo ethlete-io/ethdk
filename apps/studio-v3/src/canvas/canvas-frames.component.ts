@@ -32,7 +32,19 @@ import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager, KBD_PLATFORM } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
-import { animationFrameScheduler, auditTime, concatMap, filter, fromEvent, map, merge, of, Subject, tap } from 'rxjs';
+import {
+  animationFrameScheduler,
+  audit,
+  auditTime,
+  concatMap,
+  filter,
+  fromEvent,
+  map,
+  merge,
+  of,
+  Subject,
+  tap,
+} from 'rxjs';
 import {
   CanvasFrame,
   aloneWidthKeyOf,
@@ -63,6 +75,7 @@ import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
+import { canvasTimer$ } from './page-rest';
 import { pageAnswersEscape$ } from './screen-escape';
 import { createScreenVisits, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
 import { sectionReachIn } from './section-reach-dom';
@@ -673,7 +686,7 @@ export class CanvasFramesComponent {
     });
     this.outlineChanges$
       .pipe(
-        auditTime(OUTLINE_PAUSE_MS),
+        audit(() => canvasTimer$(OUTLINE_PAUSE_MS)),
         tap(() => {
           this.sendOutlines();
           this.inspector.drop();

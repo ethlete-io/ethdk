@@ -213,6 +213,62 @@ test('the prototype does not open while a view is prepared', { timeout: 120_000 
   await screen.waitFor();
 });
 
+/** The frames of the component's view once they stayed the same for 3 s. */
+const framesAtRest = async (canvas) => {
+  await canvas.locator('[data-frame-box^="sdk-button"]').first().waitFor({ state: 'attached' });
+  const read = () =>
+    canvas.evaluate(() => [...document.querySelectorAll('[data-frame-box]')].map(({ dataset }) => dataset.frameBox));
+  let last = await read();
+  const end = Date.now() + 25_000;
+  for (let since = Date.now(); Date.now() - since < 3000; await pause(50)) {
+    const now = await read();
+    if (now.join() === last.join()) continue;
+    [last, since] = [now, Date.now()];
+    assert.ok(since < end, `the canvas never rests: ${now}`);
+  }
+
+  return last;
+};
+const lateScript = `import { signal } from '@angular/core';
+export class Seite {
+  public isOpen = signal(false);
+  public constructor() {
+    setTimeout(() => this.isOpen.set(true), 300);
+  }
+}`;
+
+for (const [name, late, script] of [
+  ['shop, a timer of the page', `@if (isOpen()) {${button('Merken', 'outline')}}`, lateScript],
+  ['notes, a deferred block', `@defer (on timer(300ms)) {<p>Mehr ${button('Alle', 'tonal')}</p>}`, null],
+]) {
+  test(`${name}: a use that appears late is found`, { timeout: 120_000 }, async (t) => {
+    const files = pageWith(`<h1>Start</h1>${button('Neu', 'filled')}${late}`, 'white');
+    if (script) files['pages/start/page.component.ts'] = script;
+    const { page, pick } = await openProduct(t, files);
+    await pause(4000);
+    await pick('Button');
+    const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
+    assert.deepEqual(await framesAtRest(canvas), ['sdk-button-0-0:desktop', 'sdk-button-1-0:desktop']);
+    if (process.env.STUDIO_SHOT_DIR) {
+      await page.screenshot({ path: `${process.env.STUDIO_SHOT_DIR}/${script ? 'timer' : 'defer'}.png` });
+    }
+  });
+}
+
+test('a picture that never finishes loading does not hold the view', { timeout: 120_000 }, async (t) => {
+  const files = pageWith(
+    `<img src="/never.png" alt="" />${button('Neu', 'filled')}@if (isOpen) {${button('Alle', 'tonal')}}`,
+    'white',
+  );
+  files['pages/start/page.component.ts'] = 'export class Seite { public isOpen = false; }';
+  const { page, pick } = await openProduct(t, files);
+  await pause(4000);
+  const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
+  await canvas.evaluate(() => Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => false }));
+  await pick('Button');
+  assert.deepEqual(await framesAtRest(canvas), ['sdk-button-0-0:desktop']);
+});
+
 test('a drawing that fails still takes the place in one step', { timeout: 120_000 }, async (t) => {
   const files = pageWith(button('Kaufen', 'filled'), 'white');
   files['pages/start/page.component.ts'] = `export class Seite {
