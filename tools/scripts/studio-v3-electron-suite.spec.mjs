@@ -1,17 +1,31 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import {
   FILE_DEADLINE,
   electronConcurrency,
   parsePart,
   partOfSuite,
   splitSuite,
+  staleTestFolders,
   suiteCommands,
 } from './studio-v3-electron-suite.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const sources = {
   'a.test.mjs': "import { startXvfb } from './xvfb-display.mjs';",
@@ -169,4 +183,103 @@ test('waits', async () => {
     for (const pid of running()) process.kill(pid, 'SIGKILL');
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const suiteUrl = pathToFileURL(join(import.meta.dirname, 'studio-v3-electron-suite.mjs')).href;
+const makesFolder = `import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+const dir = mkdtempSync(join(tmpdir(), 'studio-v3-left-'));
+`;
+const waits = `test('waits', async () => {
+  const child = spawn('sleep', ['62'], { stdio: 'ignore', detached: true, cwd: dir });
+  writeFileSync(join(import.meta.dirname, 'started'), process.pid + ',' + child.pid);
+  await new Promise((resolve) => setTimeout(resolve, 60_000));
+});
+`;
+const startRun = (body, env = {}) => {
+  const dir = tempDir('suite-tmp-');
+  const root = join(dir, 'tmp');
+  const file = join(dir, 'leaves.test.mjs');
+  mkdirSync(root);
+  writeFileSync(file, makesFolder + body);
+  const script = `import { runCommands, suiteCommands } from ${JSON.stringify(suiteUrl)};
+process.exit(await runCommands(suiteCommands({ unit: [${JSON.stringify(file)}], electron: [] })));`;
+  const child = spawn('node', ['--input-type=module', '-e', script], {
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined, TMPDIR: root, ...env },
+    stdio: 'ignore',
+  });
+  return {
+    child,
+    started: join(dir, 'started'),
+    left: () => readdirSync(root).filter((name) => /^(studio|heavy)-/u.test(name)),
+  };
+};
+const assertStopped = (started) => {
+  const { stdout } = spawnSync('ps', ['-o', 'stat=', '-p', readFileSync(started, 'utf8')], { encoding: 'utf8' });
+  assert.deepEqual(
+    stdout.split('\n').filter((stat) => stat && !stat.includes('Z')),
+    [],
+  );
+};
+
+for (const [name, body, code, env] of [
+  ['green', "test('fine', () => undefined);\n", 0],
+  ['red', "test('red', () => { throw new Error('red'); });\n", 1],
+  ['killed', "test('killed', () => process.kill(process.pid, 'SIGKILL'));\n", 1],
+  ['at the deadline', waits, 1, { TEST_FILE_DEADLINE_MS: '1500' }],
+]) {
+  test(`a run that ends ${name} leaves no temp folder`, { timeout: 30_000 }, async () => {
+    const run = startRun(body, env);
+    const [status] = await once(run.child, 'exit');
+    assert.equal(status, code);
+    assert.deepEqual(run.left(), []);
+  });
+}
+
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+]) {
+  test(`a run stopped by ${signal} leaves no temp folder and no process`, { timeout: 30_000 }, async () => {
+    const run = startRun(waits);
+    const exit = once(run.child, 'exit');
+    while (!existsSync(run.started) || !readFileSync(run.started, 'utf8')) await sleep(50);
+    run.child.kill(signal);
+    const [status] = await exit;
+    assert.equal(status, code);
+    assert.deepEqual(run.left(), []);
+    assertStopped(run.started);
+  });
+}
+
+test('only unused studio-v3 folders of the user go, and only after 24 hours', () => {
+  const root = tempDir('suite-stale-');
+  const make = (name) => {
+    mkdirSync(join(root, name));
+    return join(root, name);
+  };
+  const stale = make('studio-v3-codex-aaaaaa');
+  const open = make('studio-v3-open-bbbbbb');
+  const named = make('studio-v3-named-cccccc');
+  make('studio-names-dddddd');
+  make('other');
+  writeFileSync(join(root, 'studio-v3-file'), '');
+  symlinkSync(join(root, 'other'), join(root, 'studio-v3-link'));
+  const hour = 60 * 60 * 1000;
+  const found = (hours, options = {}) =>
+    staleTestFolders({
+      root,
+      now: Date.now() + hours * hour,
+      openPaths: [join(open, 'profile')],
+      processes: [{ pid: 1, text: `electron\0--user-data-dir=${named}/profile\0` }],
+      ...options,
+    });
+
+  assert.deepEqual(found(25), [stale]);
+  assert.deepEqual(found(23), []);
+  assert.deepEqual(found(25, { uid: -1 }), []);
+  assert.deepEqual(found(25, { openPaths: null }), []);
 });

@@ -126,7 +126,14 @@ export const openPathsOf = (proc = '/proc', lsof = 'lsof') => {
 const usedBy = (path, openPaths) =>
   openPaths === null || openPaths.some((open) => open === path || open.startsWith(`${path}/`));
 
-export const sweepTargets = ({ tmpRoot, claudeTmp, now, maxAgeMs = MAX_AGE_MS, openPaths }) => {
+export const sweepTargets = ({
+  tmpRoot,
+  claudeTmp,
+  now,
+  maxAgeMs = MAX_AGE_MS,
+  openPaths,
+  isSwept = isSweptTmpName,
+}) => {
   const cutoff = now - maxAgeMs;
   const stale = (path) => !touchedSince(path, cutoff) && !usedBy(path, openPaths);
   const list = (dir) => {
@@ -137,7 +144,7 @@ export const sweepTargets = ({ tmpRoot, claudeTmp, now, maxAgeMs = MAX_AGE_MS, o
     }
   };
   const fromTmp = list(tmpRoot)
-    .filter(isSweptTmpName)
+    .filter(isSwept)
     .map((name) => join(tmpRoot, name))
     .filter(stale);
   const prune = (dir) =>

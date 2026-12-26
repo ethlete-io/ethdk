@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { availableParallelism } from 'node:os';
-import { readdirSync, readFileSync } from 'node:fs';
+import { availableParallelism, constants, tmpdir, userInfo } from 'node:os';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openPathsOf, runTmpDir, sweepTargets } from './tmp-sweep.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const suiteDir = join(root, 'apps/studio-v3/electron');
@@ -72,24 +74,110 @@ export const suiteCommands = (split, concurrency = electronConcurrency()) =>
       : undefined,
   ].filter(Boolean);
 
-const run = ([bin, ...args]) =>
-  new Promise((resolve) => {
-    const child = spawn(bin, args, { stdio: 'inherit' });
-    child.on('error', () => resolve(1));
-    child.on('exit', (code) => resolve(code ?? 1));
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+const STOP_GRACE_MS = 5000;
+const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const processesOf = (proc = '/proc') => {
+  const read = (pid, name) => {
+    try {
+      return readFileSync(join(proc, pid, name), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  if (!existsSync(proc)) return [];
+  const pids = readdirSync(proc).filter((name) => /^\d+$/u.test(name));
+  return pids.map((pid) => ({ pid: Number(pid), text: `${read(pid, 'cmdline')}\0${read(pid, 'environ')}` }));
+};
+
+/** The folders of test files started without this runner: named `studio-v3-*`, owned by the user, untouched for 24 hours and unused. */
+export const staleTestFolders = ({
+  root,
+  now = Date.now(),
+  openPaths = openPathsOf(),
+  processes = processesOf(),
+  uid = userInfo().uid,
+}) =>
+  sweepTargets({
+    tmpRoot: root,
+    now,
+    maxAgeMs: STALE_AFTER_MS,
+    openPaths,
+    isSwept: (name) => name.startsWith('studio-v3-'),
+  }).filter((path) => {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    return stat?.isDirectory() && stat.uid === uid && !processes.some(({ text }) => text.includes(path));
   });
+
+const removeFolder = (path) => {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (error) {
+    console.error(`studio-v3-electron-suite: ${path} stays: ${error.message}`);
+  }
+};
+
+const removeStaleTestFolders = () => {
+  // A run under heavy.mjs has its own TMPDIR, while files started directly leave their folders in /tmp.
+  const roots = new Set(['/tmp', tmpdir()].map((root) => realpathSync(root)));
+  for (const root of roots) staleTestFolders({ root }).forEach(removeFolder);
+};
+
+const killProcessesWithTmp = async (dir) => {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const left = processesOf().filter(({ text }) => text.includes(`\0TMPDIR=${dir}\0`));
+    if (!left.length) return;
+    for (const { pid } of left) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+    }
+    await sleep(100);
+  }
+};
+
+/** Runs the commands one after the other in one temp folder of their own, which goes with every process still using it when they end. */
+export const runCommands = async (commands, root = tmpdir()) => {
+  let child;
+  let stoppedBy;
+  const stop = (signal) => {
+    if (stoppedBy) return;
+    stoppedBy = signal;
+    child?.kill(signal);
+    setTimeout(() => child?.kill('SIGKILL'), STOP_GRACE_MS).unref();
+  };
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
+  const dir = runTmpDir(root);
+  const run = ([bin, ...args]) =>
+    new Promise((resolve) => {
+      child = spawn(bin, args, { stdio: 'inherit', env: { ...process.env, TMPDIR: dir } });
+      child.on('error', () => resolve(1));
+      child.on('exit', (code) => resolve(code ?? 1));
+    });
+  let failed = 0;
+  try {
+    for (const command of commands) {
+      if (stoppedBy) break;
+      const code = await run(command);
+      failed ||= code;
+    }
+  } finally {
+    await killProcessesWithTmp(dir);
+    removeFolder(dir);
+  }
+  return stoppedBy ? 128 + constants.signals[stoppedBy] : failed;
+};
 
 const main = async () => {
   const part = parsePart(process.argv.slice(2));
   const files = readdirSync(suiteDir)
     .filter((name) => name.endsWith('.test.mjs'))
     .map((name) => join(suiteDir, name));
-  let failed = 0;
-  for (const command of suiteCommands(partOfSuite(splitSuite(files), part))) {
-    const code = await run(command);
-    failed ||= code;
-  }
-  process.exit(failed);
+  removeStaleTestFolders();
+  process.exit(await runCommands(suiteCommands(partOfSuite(splitSuite(files), part))));
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
