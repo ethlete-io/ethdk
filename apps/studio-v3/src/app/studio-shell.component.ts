@@ -1370,11 +1370,12 @@ export class StudioShellComponent {
       !isComponentOutlined(this.outlines(), outline)
     );
   });
-  protected elementRow = computed(() => {
+  private elementWay = computed(() => {
     const picked = this.elementPick();
 
-    return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
+    return picked ? outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked) : [];
   });
+  protected elementRow = computed(() => this.elementWay().at(-1) ?? null);
   protected markedElement = computed(() => {
     const outline = this.elementOutline();
     const path = markedPathOf(this.elementRow());
@@ -2820,6 +2821,13 @@ export class StudioShellComponent {
   }
 
   private contextOf(replaceAware: boolean) {
+    const context = this.shownContextOf(replaceAware);
+    const inside = this.step() === 'startseite' ? this.elementWay().map(({ label }) => label) : [];
+
+    return context && [context, ...inside].filter(Boolean).join(' › ');
+  }
+
+  private shownContextOf(replaceAware: boolean) {
     const step = this.step();
     const stepWords = STEP_WORDS[step];
     const variant = this.selection()?.variant;
