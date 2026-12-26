@@ -513,6 +513,8 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, in
 type ParsedListItem = { level: number; ordered: boolean; number: number; text: string };
 
 const LIST_ITEM_RE = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
+const BLANK_LINES_RE = /\n(?:[ \t]*\n)+/;
+const RAW_HTML_BLOCK_RE = /^<(p|h[1-6]|div)\b([^>]*)>([\s\S]*)<\/\1>$/i;
 const RULE_IN_LIST_RE = /^((?:---|\*\*\*|___)[ \t]*)$/m;
 
 const SETEXT_UNDERLINE_RE = /^ {0,3}(?:={3,}|-{3,})[ \t]*$/;
@@ -562,7 +564,6 @@ const isEmptyListMarker = (line: string, items: ParsedListItem[]) => {
 const parseListItems = (lines: string[]): ParsedListItem[] => {
   const items: ParsedListItem[] = [];
   const indents: number[] = [];
-  let previous = '';
 
   for (const line of lines) {
     const match = LIST_ITEM_RE.exec(line);
@@ -572,17 +573,11 @@ const parseListItems = (lines: string[]): ParsedListItem[] => {
       const text = line.trim();
 
       if (item && text && !isEmptyListMarker(text, items)) {
-        const before = trimLineEnd(item.text);
-        const separator = before && HARD_BREAK_END_RE.test(previous) ? HARD_BREAK : ' ';
-
-        item.text = `${before}${separator}${text}`.trimStart();
-        previous = line;
+        item.text = `${trimLineEnd(item.text)} ${text}`.trimStart();
       }
 
       continue;
     }
-
-    previous = line;
 
     const indent = (match[1] ?? '').length;
 
@@ -608,7 +603,7 @@ const buildListHtml = (list: ParsedListItem[], start: number, level: number): { 
   let i = start;
 
   for (let line = list[i]; line?.level === level; line = list[i]) {
-    let item = processInline(line.text).replaceAll(HARD_BREAK, '<br>');
+    let item = processInline(line.text);
     i++;
 
     const nested = list[i];
@@ -709,9 +704,13 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
   const html = text
     .split(/\n\n+/)
-    .flatMap((block) =>
-      LIST_ITEM_RE.test(block.trim().split('\n', 1)[0] ?? '') ? block.split(RULE_IN_LIST_RE) : block,
-    )
+    .flatMap((block) => {
+      const trimmed = block.trim();
+
+      if (LIST_ITEM_RE.test(trimmed.split('\n', 1)[0] ?? '')) return block.split(RULE_IN_LIST_RE);
+
+      return RAW_HTML_BLOCK_RE.test(trimmed) ? block : block.split(BLANK_LINES_RE);
+    })
     .flatMap(isolateSetextHeadings)
     .map((block) => {
       const trimmed = block.trim();
@@ -723,7 +722,7 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
       // Rebuild it instead of passing it through verbatim: only the alignment survives on the tag
       // (no other attributes, e.g. event handlers) and the inner markup is reduced to the editor's
       // own inline vocabulary.
-      const aligned = /^<(p|h[1-6]|div)\b([^>]*)>([\s\S]*)<\/\1>$/i.exec(trimmed);
+      const aligned = RAW_HTML_BLOCK_RE.exec(trimmed);
       const align = aligned ? alignOf(aligned[2] ?? '') : null;
 
       if (aligned && align) {

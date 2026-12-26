@@ -370,13 +370,41 @@ describe('markdown scenarios', () => {
       ['a\\\\\nb', '<p>a\\<br>b</p>'],
       ['a\\', '<p>a\\</p>'],
       ['> a\\\n> b', '<blockquote>a<br>b</blockquote>'],
-      ['- a  \n  b\\\n  c\n- d', '<ul><li>a<br>b<br>c</li><li>d</li></ul>'],
+      ['- a  \n  b\\\n  c\n- d', '<ul><li>a b c</li><li>d</li></ul>'],
+      ['1. a  \n   b', '<ol><li>a b</li></ol>'],
       ['- a\n  b', '<ul><li>a b</li></ul>'],
       ['a\\\nb\n===', '<h1>a b</h1>'],
       ['```\na\\\nb\n```', '<pre><code>a\\\nb</code></pre>'],
     ];
 
-    for (const [markdown, html] of stored) expect(markdownToHtml(markdown)).toBe(html);
+    for (const [markdown, html] of stored) {
+      expect(markdownToHtml(markdown)).toBe(html);
+      expect(roundTrip(html)).toBe(html);
+    }
+  });
+
+  it('reads a line of only spaces as a blank line', () => {
+    scenario();
+
+    const stored: [markdown: string, html: string][] = [
+      ['a\n \nb', '<p>a</p>\n<p>b</p>'],
+      ['a  \n\t\n  \nb', '<p>a</p>\n<p>b</p>'],
+      ['> a\n \nb', '<blockquote>a</blockquote>\n<p>b</p>'],
+      ['> a\n> \n> b', '<blockquote>a<br><br>b</blockquote>'],
+      ['a\n \n- b', '<p>a</p>\n<ul><li>b</li></ul>'],
+      ['1. b\n \n2. c', '<ol><li>b</li><li>c</li></ol>'],
+      ['```\na\n \nb\n```', '<pre><code>a\n \nb</code></pre>'],
+      ['<p class="et-rte-align-center">a\n \nb</p>', '<p class="et-rte-align-center">a\n \nb</p>'],
+      [
+        '| a |\n| --- |\n| b |\n \nc',
+        '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>\n<p>c</p>',
+      ],
+    ];
+
+    for (const [markdown, html] of stored) {
+      expect(markdownToHtml(markdown)).toBe(html);
+      expect(roundTrip(html)).toBe(html);
+    }
   });
 
   it('strikes text right after a marked-up or linked URL', () => {
