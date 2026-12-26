@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { openStory, pressKey, tabUntilFocused, tap } from '../support';
+import { boxOf, openStory, pressKey, tabUntilFocused, tap } from '../support';
 
 const DEFAULT_STORY_ID = 'components-date-time-calendar--default';
 const RANGE_STORY_ID = 'components-date-time-calendar--range';
@@ -355,5 +355,18 @@ test.describe('calendar / transitions', () => {
       'aria-label',
       new RegExp(`${monthLabelAfter(initialLabel, 2).split(' ')[0]} 1st`),
     );
+  });
+});
+
+test.describe('calendar / RTL', () => {
+  test('in RTL the Previous and Next chevrons point away from each other, like the buttons sit', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'));
+    const previous = root.locator('.et-calendar-nav-button--previous');
+    const next = root.locator('.et-calendar-nav-button--next');
+
+    expect((await boxOf(previous)).x).toBeGreaterThan((await boxOf(next)).x);
+    await expect(previous.locator('.et-icon')).toHaveCSS('rotate', '90deg');
+    await expect(next.locator('.et-icon')).toHaveCSS('rotate', '-90deg');
   });
 });

@@ -383,6 +383,17 @@ test.describe('scheduler / grid keyboard', () => {
     expect((await boxOf(left)).x).toBeLessThan(x);
   });
 
+  test('in RTL the Previous and Next chevrons point away from each other, like the buttons sit', async ({ page }) => {
+    const root = await openStory(page, WEEK_ID);
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'));
+    const previous = root.locator('.et-scheduler-nav-button--previous');
+    const next = root.locator('.et-scheduler-nav-button--next');
+
+    expect((await boxOf(previous)).x).toBeGreaterThan((await boxOf(next)).x);
+    await expect(previous.locator('.et-icon')).toHaveCSS('rotate', '90deg');
+    await expect(next.locator('.et-icon')).toHaveCSS('rotate', '-90deg');
+  });
+
   test('Space on a time slot opens the create surface', async ({ page }) => {
     await openStory(page, WEEK_ID);
     await tabIntoGrid(page);

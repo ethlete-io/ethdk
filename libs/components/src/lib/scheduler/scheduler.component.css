@@ -63,6 +63,14 @@
     rotate: 90deg;
   }
 
+  .et-scheduler-nav-button--previous .et-icon:dir(rtl) {
+    rotate: 90deg;
+  }
+
+  .et-scheduler-nav-button--next .et-icon:dir(rtl) {
+    rotate: -90deg;
+  }
+
   .et-scheduler-header-label {
     flex: 1 1 auto;
     min-inline-size: 0;
