@@ -277,6 +277,14 @@ const settleAim = async (dir, history, list) => {
   delete history.aim;
 };
 
+const storeList = async (dir, folder, { list, contents }) => {
+  const text = JSON.stringify({ ...list, marks: await marksOf(folder) });
+  const hash = hashOf(text);
+  await writeAllAtomic([...contents, [hash, text]].map(([name, content]) => [contentPathOf(dir, name), content]));
+
+  return hash;
+};
+
 const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false, isDerived = false }) => {
   await mkdir(join(dir, CONTENTS), { recursive: true });
   const [stored, { list, contents, stamps }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
@@ -304,9 +312,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
     current.ids = [...new Set([...current.ids, ...ids])];
     if (hadAim || current.ids.length > known) await writeHistory(dir, history);
   } else {
-    const text = JSON.stringify({ ...list, marks: await marksOf(folder) });
-    const hash = hashOf(text);
-    await writeAllAtomic([...contents, [hash, text]].map(([name, content]) => [contentPathOf(dir, name), content]));
+    const hash = await storeList(dir, folder, { list, contents });
     if (joins) Object.assign(current, { list: hash, ids: [...new Set([...current.ids, ...ids])] });
     else {
       const state = {
@@ -338,6 +344,25 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
  */
 export const keepState = (dir, folder, options = {}) => queued(dir, () => keepNow(dir, folder, options));
 
+/**
+ * Keeps the files of `folder` beside the current state, which stays the current one: no step and no line of the chat leads to them.
+ * Resolves with what `stateSince` takes as the state an agent knows, or null when the files are those of the current state.
+ */
+export const keepDropped = (dir, folder) =>
+  queued(dir, async () => {
+    const [history, { list, contents }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
+    const current = history?.states.find(({ id }) => id === history.current);
+    if (!current || isSameList(await listOf(dir, current), list, history.extra)) return null;
+    const hash = await storeList(dir, folder, { list, contents });
+    const { id: parent, page } = current;
+    const steps = history.steps ?? 0;
+    const state = { id: randomUUID(), parent, at: Date.now(), steps, page, ids: [], isOutside: false, list: hash };
+    history.states.push({ ...state, isDropped: true });
+    await writeHistory(dir, history);
+
+    return { id: state.id, steps };
+  });
+
 /** The history in `dir`: every state (`{ id, parent, at, page, ids, isOutside }`, oldest first), the `current` one and the targets `undo` and `redo`, each an id or null. `error` says that it cannot be read. */
 export const historyOf = (dir) =>
   queued(dir, async () => {
@@ -345,7 +370,9 @@ export const historyOf = (dir) =>
     const { current, redo, states } = history ?? emptyHistory();
 
     return {
-      states: states.map(({ id, parent, at, page, ids, isOutside }) => ({ id, parent, at, page, ids, isOutside })),
+      states: states
+        .filter(({ isDropped }) => !isDropped)
+        .map(({ id, parent, at, page, ids, isOutside }) => ({ id, parent, at, page, ids, isOutside })),
       current,
       undo: states.find(({ id }) => id === current)?.parent ?? null,
       redo: redo[current] ?? null,
@@ -353,7 +380,8 @@ export const historyOf = (dir) =>
     };
   });
 
-const isKept = (folder, path) => ![path, ...parentsOf([path])].some(isLeftOut) && !isGenerated(folder, path);
+/** Whether the file `path` of the product `folder` belongs to a state. */
+export const isKept = (folder, path) => ![path, ...parentsOf([path])].some(isLeftOut) && !isGenerated(folder, path);
 
 const shownListOf = async (shown) => {
   const taken = Object.entries(await takenOf(shown)).filter(([path]) => isKept(shown, path));

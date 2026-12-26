@@ -1,5 +1,6 @@
+import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
@@ -12,7 +13,7 @@ import {
   refusedLineOf,
   storePictures,
 } from './chat-pictures.mjs';
-import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
+import { addComment, deleteDraft, draftsAgain, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
@@ -48,12 +49,15 @@ import {
   shownCopiesSettled,
   shownPathsOf,
   shownProjectOf,
+  pathsAheadOf,
+  takenOf,
 } from './shown-copy.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { historyOf, keepState, standsOf, statesDirOf, stepsOf, stateSince } from './states.mjs';
+import { takenBackOf } from './turn-writes.mjs';
+import { historyOf, isKept, keepDropped, keepState, standsOf, statesDirOf, stepsOf, stateSince } from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -226,6 +230,12 @@ export function registerStudioIpc({
         const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
         emit({ key: session.key, type: 'error', text });
       });
+    },
+    onTurnDropped: (session, ended) => {
+      picksInTurn.turnEnded(session.key);
+      looks.turnEnded(session);
+
+      return starts.turnEnded(session, ended);
     },
     onWorkEnded: (session) => workEnded(session),
     onCheckTimedOut: (session) => checkTimedOut(session),
@@ -699,7 +709,73 @@ export function registerStudioIpc({
       };
     };
 
+  /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay. */
+  const dropTurn = (session, messages, { forget }) => {
+    const { productId, writesOfTurn: writes } = session;
+    const folder = productFolderOf(productId);
+    const shown = join(designRootOf(shownProject()), productId);
+    const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+    const isOwn = (path) => {
+      if (/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path)) return false;
+      const file = join(folder, path);
+
+      return writes.names(file) || (isKept(folder, path) && writes.mayHaveChanged(file));
+    };
+
+    return serialized(folder, async () => {
+      if (!isCurrent(session.generation)) return;
+      const { restore, remove, next } = await inCopyQueue(folder, async () => {
+        const [ahead, taken] = await Promise.all([pathsAheadOf(folder, shown), takenOf(shown)]);
+        const back = takenBackOf({ own: ahead.filter(isOwn), ahead, taken });
+        const contents = await Promise.all(back.restore.map((path) => readFile(join(shown, path))));
+
+        return {
+          ...back,
+          next: Object.fromEntries(
+            back.restore.map((path, index) => [
+              path,
+              isUtf8(contents[index]) ? contents[index].toString('utf8') : contents[index],
+            ]),
+          ),
+        };
+      });
+      const hasWork = restore.length + remove.length > 0;
+      const known = hasWork ? await keepDropped(dir, folder) : null;
+      if (hasWork) await writeProduct(folder, { next, remove });
+      await draftsAgain(
+        folder,
+        messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
+      );
+      const ids = new Set(messages.map(({ id }) => id));
+      idsAtLanding.set(
+        productId,
+        (idsAtLanding.get(productId) ?? []).filter((id) => !ids.has(id)),
+      );
+      await forget(known);
+    });
+  };
+
   const handlers = {
+    'chat:stop': async (_event, { key, productId, messageId = null }) => {
+      const isBesideOther = sessionsOn(productId).some(
+        (session) => session.key !== key && (session.openTurns.open || session.busyHeld || session.turnChecks.size),
+      );
+      if (isBesideOther) return { isStopped: false, isRefused: true };
+      const { messages = [], ...result } = await chat.stopMessage(key, { messageId, drop: dropTurn });
+      if (!result.isStopped) return result;
+      await emitStart(key, productId);
+
+      return {
+        ...result,
+        ids: messages.map(({ id }) => id),
+        text: messages
+          .map(({ text }) => text)
+          .filter(Boolean)
+          .join('\n\n'),
+        pictures: messages.flatMap(({ pictures = [] }) => pictures),
+        commentIds: messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
+      };
+    },
     'state:undo': stepOfState('undo', 'Rückgängig'),
     'state:redo': stepOfState('redo', 'Wiederholen'),
     'state:go': stepOfState('state', 'Zurück zu diesem Stand'),
@@ -1212,6 +1288,7 @@ export function registerStudioIpc({
     'section:drop',
     'image:swap',
     'data:rows',
+    'chat:stop',
     'chat:send',
     'chat:answer',
   ]);

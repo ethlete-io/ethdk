@@ -1,3 +1,4 @@
+import { turnWritesOf } from './turn-writes.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -70,6 +71,7 @@ export const chatSessionsOf = ({
   onTurnStart = () => undefined,
   onPersonWrote = () => undefined,
   addDirsOf = async () => [],
+  onTurnDropped = () => undefined,
   onWorkEnded = () => undefined,
   onCheckTimedOut = () => undefined,
   checkLimitMs = CHECK_LIMIT_MS,
@@ -341,6 +343,8 @@ export const chatSessionsOf = ({
       pendingQuestions: previous?.pendingQuestions ?? new Map(),
       items,
       check: checkTrackerOf(),
+      said: new Set(),
+      writesOfTurn: null,
       userTurns: 0,
       openTurns: quietTurnsOf(),
       turnChecks: new Set(),
@@ -363,6 +367,7 @@ export const chatSessionsOf = ({
       },
       onFinished: (text) => {
         const id = randomUUID();
+        session.said.add(id);
         record(session, (items) => [...items, { kind: 'thinking', id, text }], { now: false });
         emit({ key, type: 'thinking-finished', id, text });
       },
@@ -405,6 +410,7 @@ export const chatSessionsOf = ({
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
         session.thinking.handle(event);
+        session.writesOfTurn?.event(event);
         onAgentEvent(session, event);
         if (event.type === 'tokens') session.clock.tokens(event.total);
         if (event.type === 'exit') {
@@ -504,6 +510,7 @@ export const chatSessionsOf = ({
           return;
         }
         if (event.type === 'text' && !session.openTurns.quiet) {
+          session.said.add(event.id);
           record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
           emit({ key, ...event });
         }
@@ -658,8 +665,11 @@ export const chatSessionsOf = ({
       session.status = null;
     }
     onTurnStart(session);
+    session.said.clear();
+    session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
+    const isOverUnlanded = [...unlanded].some(({ productId }) => productId === session.productId);
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, messageIds, quiet, before, round, images, fanOut });
+    session.unanswered.push({ message, messageIds, quiet, before, round, images, fanOut, isOverUnlanded });
     deliver(session, message, { silent, quiet, event }, images);
     if (!messageIds.length) return;
     recordInBackground(session, (items) => withDelivered(items, messageIds));
@@ -791,6 +801,90 @@ export const chatSessionsOf = ({
     }
   };
 
+  const isPersons = (session, { messageIds }) =>
+    messageIds.some((id) => session.items.some((item) => item.id === id && item.kind === 'user'));
+  const isPlainTurn = (session) => {
+    const [turn, ...more] = session.unanswered;
+
+    return (
+      !!turn &&
+      !more.length &&
+      !!session.productId &&
+      !session.exited &&
+      !session.busyHeld &&
+      !session.turnChecks.size &&
+      !turn.quiet &&
+      !turn.fanOut &&
+      !turn.isOverUnlanded &&
+      turn.messageIds.length > 0 &&
+      turn.messageIds.every((id) => session.items.some((item) => item.id === id && item.kind === 'user')) &&
+      !session.waiting.some((waiting) => isPersons(session, waiting))
+    );
+  };
+  /**
+   * Ends the running message of the chat `key` and takes it out of the chat. `drop(session, messages)` takes back what the agent wrote,
+   * once its process has ended; it resolves with the state the agent still believes in, or null. `messageId` names the message meant.
+   * Resolves with `isStopped`, and with `isRefused` when the chat is in a phase that cannot be stopped.
+   */
+  const stopMessage = async (key, { messageId = null, drop }) => {
+    const session = sessions.get(key);
+    const isComing = sendQueues.has(key);
+    const turn = session?.unanswered[0];
+    const isMeant = !messageId || turn?.messageIds.includes(messageId);
+    if (!isComing && (!session?.busy || (turn && !isMeant))) return { isStopped: false, isRefused: false };
+    if (isComing || !isMeant || !isPlainTurn(session)) return { isStopped: false, isRefused: true };
+    const place = placeOf(key);
+    try {
+      session.thinking.clear();
+      session.clock.end();
+      session.writesOfTurn.ending();
+      if (!(await session.agent.stop())) console.error(`Studio v3: the stopped agent of ${key} may still run`);
+      await session.idSaved;
+      if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
+      const messages = session.items.filter(({ id }) => turn.messageIds.includes(id));
+      const gone = new Set([...turn.messageIds, ...session.said]);
+      const rounds = roundsOf({ unanswered: [turn], waiting: [] });
+      try {
+        await drop(session, messages, {
+          forget: (known) => {
+            session.pendingQuestions.clear();
+            record(session, (items) => items.filter(({ id }) => !gone.has(id)));
+            for (const id of turn.messageIds) keptIds.delete(id);
+            if (!known) return undefined;
+            knownStates.set(toldKeyOf(session), known);
+
+            return storeKnownState(join(session.root, session.productId), session.resumeKey, known);
+          },
+        });
+      } finally {
+        if (isCurrent(session.generation)) {
+          unlanded.delete(session);
+          session.unanswered = [];
+          session.openTurns = quietTurnsOf();
+          sessions.delete(key);
+          await onTurnDropped(session, rounds);
+          emit({ key, type: 'taken-back', ids: [...gone] });
+          if (session.waiting.length) await sendWaitingOf(session);
+          else publishIdle(session);
+        }
+      }
+
+      return { isStopped: true, isRefused: false, messages };
+    } finally {
+      place.leave();
+    }
+  };
+  const sendWaitingOf = (stopped) =>
+    withSession(stopped.key, stopped.productId, stopped.step, { at: stopped.generation }, (session) => {
+      session.busy = true;
+      const [first, ...more] = stopped.waiting;
+      dispatch(session, first);
+      session.waiting.push(...more);
+    }).catch((error) => {
+      reportSaveFailure(stopped, error);
+      if (isCurrent(stopped.generation)) publishIdle(stopped);
+    });
+
   const stopAgents = () => {
     for (const session of sessions.values()) {
       session.thinking.clear();
@@ -886,6 +980,7 @@ export const chatSessionsOf = ({
 
   return {
     send,
+    stopMessage,
     placeOf,
     keepMessage,
     holdLine,

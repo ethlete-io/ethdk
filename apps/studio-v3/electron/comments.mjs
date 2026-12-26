@@ -186,6 +186,14 @@ export const commentsMarkedAs = async (folder, marks = {}) =>
     }),
   );
 
+/** Makes the sent comments `ids` drafts again; one that is gone is left out. */
+export const draftsAgain = async (folder, ids) => {
+  const { comments } = await readComments(folder);
+  const sent = comments.filter(({ id, sentAt }) => ids.includes(id) && sentAt !== null);
+  const drafts = sent.map((comment) => ({ ...comment, sentAt: null, afterRound: null, afterPageRound: undefined }));
+  if (drafts.length) await writeComments(folder, drafts);
+};
+
 const placeOf = (comment) =>
   comment.round === null
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`

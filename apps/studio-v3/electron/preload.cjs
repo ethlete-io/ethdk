@@ -13,6 +13,7 @@ if (isShellEntry)
     openInEditor: () => ipcRenderer.invoke('project:open-in-editor'),
     startChat: (request) => ipcRenderer.invoke('chat:start', request),
     send: (request) => ipcRenderer.invoke('chat:send', request),
+    stop: (request) => ipcRenderer.invoke('chat:stop', request),
     holdPlace: (request) => ipcRenderer.invoke('chat:hold-place', request),
     letPlaceGo: (request) => ipcRenderer.invoke('chat:let-place-go', request),
     answer: (request) => ipcRenderer.invoke('chat:answer', request),

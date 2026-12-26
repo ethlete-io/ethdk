@@ -1,0 +1,173 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { productWritesSettled } from './queue.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
+
+const OLD = 'assets/images/alt.svg';
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
+const FAKE = (cli, dir, folder) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const { dir, folder, cli } = ${JSON.stringify({ dir, folder, cli })};
+const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+const write = (name, text) => {
+  fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+  fs.writeFileSync(path.join(folder, name), text);
+};
+const existing = path.join(folder, 'assets/images/alt.svg');
+let isBuilding = false;
+process.on('SIGTERM', () => setTimeout(() => {
+  if (isBuilding) write('assets/images/alt.svg', 'late');
+  process.exit(0);
+}, 300));
+const claudeWrites = (id, name, text) => {
+  line({ type: 'assistant', message: { id: 'm' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: path.join(folder, name), content: text } }] } });
+  write(name, text);
+  line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+};
+const codexItem = (item, act) => {
+  line({ type: 'item.started', item });
+  act();
+  line({ type: 'item.completed', item: { ...item, status: 'completed', exit_code: 0 } });
+};
+const act = (text) => {
+  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
+  if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
+  isBuilding = text.includes('Baue');
+  if (isBuilding) {
+    if (cli === 'claude') {
+      claudeWrites('w1', 'assets/images/alt.svg', 'half');
+      claudeWrites('w2', 'elements/neues/element.html', 'half');
+    } else {
+      codexItem({ id: 'c1', type: 'command_execution', command: 'x' }, () => write('elements/neues/element.html', 'half'));
+      codexItem({ id: 'c2', type: 'file_change', changes: [{ path: existing, kind: 'update' }] }, () => write('assets/images/alt.svg', 'half'));
+    }
+    setTimeout(() => fs.writeFileSync(path.join(dir, 'built'), ''), 400);
+    return;
+  }
+  if (cli === 'claude') {
+    line({ type: 'assistant', message: { id: 'a' + Date.now(), content: [{ type: 'text', text: 'Gut.' }] } });
+    line({ type: 'result', is_error: false, duration_ms: 1, result: 'Gut.' });
+  } else {
+    line({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: 'Gut.' } });
+    line({ type: 'turn.completed' });
+    process.exit(0);
+  }
+};
+let input = '';
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  if (cli === 'codex') return (input += chunk);
+  for (const one of chunk.split('\\n').filter(Boolean)) act(JSON.stringify(JSON.parse(one).message.content));
+}).on('end', () => cli === 'codex' && act(input));
+setInterval(() => undefined, 1000);
+`;
+
+const begun = async (t, one, cli) => {
+  const studio = await studioWith(t, {
+    ...one,
+    prepare: async (folder) => {
+      await mkdir(join(folder, 'assets/images'), { recursive: true });
+      await writeFile(join(folder, OLD), PICTURE);
+    },
+  });
+  await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, studio.userData, studio.folder), { mode: 0o755 });
+  await writeFile(join(studio.userData, 'studio-v3-agent.json'), JSON.stringify({ cli }));
+  const dir = statesDirOf(studio.userData, studio.project, 'tomflix');
+  await until(async () => (await historyOf(dir)).states.length === 1, 'the first state');
+  await studio.untilShown('start', 1);
+  const idle = async () => {
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
+    await productWritesSettled();
+  };
+  const send = (text, more) => studio.call('chat:send', { text, step: 'startseite', ...more });
+  await send('Hallo.');
+  await idle();
+
+  return {
+    ...studio,
+    dir,
+    idle,
+    send,
+    built: () => until(() => existsSync(join(studio.userData, 'built')), 'the work'),
+  };
+};
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex']) {
+    test(`${one.id}, ${cli}: a stop drops only what the agent wrote, and the next message says so`, async (t) => {
+      const studio = await begun(t, one, cli);
+      const read = (path) => readFile(join(studio.folder, path), 'utf8');
+      const add = async (text) => {
+        await studio.call('comment:add', {
+          comment: { step: 'startseite', round: null, option: 'start', optionName: 'Startseite', x: 0.5, y: 0.5, text },
+        });
+        const names = await readdir(join(studio.folder, 'comments'));
+        const comments = await Promise.all(names.map(async (name) => JSON.parse(await read(`comments/${name}`))));
+
+        return comments.find((comment) => comment.text === text);
+      };
+      const sent = await add('Größer.');
+      studio.events.length = 0;
+      await studio.send('Baue um.', { commentIds: [sent.id] });
+      await studio.built();
+      const own = await add('Später.');
+      await studio.pick(1);
+      const picked = await read('start/adopted.json').catch(() => null);
+      assert.ok(picked, 'the pick');
+      await writeFile(join(studio.folder, 'assets/images/fremd.svg'), PICTURE);
+
+      const result = await studio.call('chat:stop');
+      assert.equal(result.isStopped, true, JSON.stringify(result));
+      assert.equal(result.text, 'Baue um.');
+      assert.deepEqual(result.commentIds, [sent.id]);
+      assert.equal(await read(OLD), PICTURE, 'no work and no late write of the agent');
+      assert.ok(!existsSync(join(studio.folder, 'elements/neues')));
+      assert.equal(await read('start/adopted.json').catch(() => null), picked);
+      assert.ok(existsSync(join(studio.folder, 'assets/images/fremd.svg')), 'the edit from outside');
+      for (const { id } of [sent, own]) assert.equal(JSON.parse(await read(`comments/${id}.json`)).sentAt, null);
+      assert.ok(!(await read('start/chat.json')).includes('Baue um.'));
+      assert.ok(
+        !studio.events.some(({ type }) => type === 'error'),
+        JSON.stringify(studio.events.filter(({ type }) => type === 'error')),
+      );
+      await studio.idle();
+
+      await studio.send('Und jetzt?');
+      await until(
+        async () => (await studio.chats()).some(({ text }) => text.includes('Und jetzt?')),
+        'the next message',
+      );
+      await studio.idle();
+      const told = (await studio.chats()).map(({ text }) => text).join('\n');
+      assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
+      assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
+      assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
+    });
+  }
+
+test('a stop in a phase it cannot end refuses and leaves the turn alone', async (t) => {
+  const studio = await begun(t, CASES[0], 'claude');
+  await studio.send('Baue um.', { messageId: 'eins' });
+  await studio.built();
+  const waiting = studio.send('Danach.', { messageId: 'zwei' });
+  assert.deepEqual(await studio.call('chat:stop', { messageId: 'eins' }), { isStopped: false, isRefused: true });
+  assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), 'half');
+  assert.ok((await readFile(join(studio.folder, 'start/chat.json'), 'utf8')).includes('Baue um.'));
+  await studio.stop();
+  await waiting.catch(() => undefined);
+});
+
+test('a file edited from outside after the last write of the agent stays', async (t) => {
+  const studio = await begun(t, CASES[1], 'claude');
+  await studio.send('Baue um.');
+  await studio.built();
+  await writeFile(join(studio.folder, 'elements/neues/element.html'), 'fremd');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  assert.equal(await readFile(join(studio.folder, 'elements/neues/element.html'), 'utf8'), 'fremd');
+  assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), PICTURE);
+});
