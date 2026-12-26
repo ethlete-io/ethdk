@@ -53,6 +53,7 @@ import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { frameEdgeCutOf } from './frame-edge';
+import { watchBeyondScreen } from './frame-beyond-screen';
 import { keepModalsInFrames } from './frame-modals';
 import { createInspector, InspectMark } from './inspect-dom';
 import { InspectMarkComponent } from './inspect-mark.component';
@@ -532,6 +533,7 @@ export class CanvasFramesComponent {
     afterNextRender(() => {
       if (!win) return;
       publishRoundRender(win, this.bridge);
+      this.destroyRef.onDestroy(watchBeyondScreen(this.renderer, this.layer().nativeElement));
       serveCanvasBridge$({ win, bridge: this.bridge, shellOrigin: shellOriginOf(document) })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe();

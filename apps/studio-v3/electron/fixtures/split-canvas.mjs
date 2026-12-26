@@ -8,6 +8,15 @@ import { writeSplitPage } from './split-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
+/** The browser may lay a hairline anew when a layer beside it comes or goes: that moves a color value by up to 9 of 255. */
+const HAIRLINE = 9;
+
+export const isSamePicture = (one, other) => {
+  const [a, b] = [PNG.sync.read(one).data, PNG.sync.read(other).data];
+
+  return a.length === b.length && a.every((value, index) => Math.abs(value - b[index]) <= HAIRLINE);
+};
+
 const baustein = (dir, id, { html, css, source, ...meta }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify(meta),
   [`${dir}/${id}/${id}.html`]: html,

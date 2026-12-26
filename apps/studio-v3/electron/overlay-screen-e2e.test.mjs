@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
+import { BOTH, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const openers = (place) => `<div class="oeffner ${place}">
@@ -215,7 +215,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
               frame: place.frame,
               faults: faultsOf(place),
               isHeld: moved.view.top !== place.view.top && moved.content.top === place.content.top,
-              isNeighbourKept: open.equals(await neighbourOf(box, neighbour)),
+              isNeighbourKept: isSamePicture(open, await neighbourOf(box, neighbour)),
             };
             wanted[key] = { frame: `page:${device}`, faults: [], isHeld: true, isNeighbourKept: true };
           }

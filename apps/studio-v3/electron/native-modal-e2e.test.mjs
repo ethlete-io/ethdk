@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
+import { BOTH, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
 import { quietBrowser } from './headless-electron.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -244,7 +244,10 @@ for (const product of PRODUCTS)
         assert.equal(await isOnTop(dialog), true, 'the dialog lies over its backdrop');
         const backdrop = await placeOf(box.locator('studio-backdrop'));
         assert.ok(backdrop.bottom - backdrop.top >= backdrop.frameHeight - 1, 'the backdrop covers the whole frame');
-        assert.ok(before.equals(await neighbourOf(box, neighbour)), `${device} ${part}: the neighbour is unchanged`);
+        assert.ok(
+          isSamePicture(before, await neighbourOf(box, neighbour)),
+          `${device} ${part}: the neighbour is unchanged`,
+        );
 
         await panBy(0, -40);
         assert.equal((await placeOf(dialog)).held, place.held, 'an open dialog holds the screen');

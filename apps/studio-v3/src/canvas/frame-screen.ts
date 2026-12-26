@@ -1,6 +1,6 @@
 import { AngularRenderer } from '@ethlete/core';
 
-const OPEN_IN_THE_FRAME = '.et-overlay-runtime-root, [data-studio-modal]';
+export const OPEN_IN_THE_FRAME = '.et-overlay-runtime-root, [data-studio-modal]';
 
 /**
  * Puts the screen of a canvas frame, as high as its device, at the part of the frame in view.

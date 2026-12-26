@@ -86,6 +86,22 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   anchor-name: --studio-screen;
 }
 
+/* Under a backdrop only the frame's screen stays; the rest of the page lets the canvas through. The mask is on the
+   content: on the frame box it would fade the outline of a selected frame too. */
+[data-studio-held] {
+  background-color: transparent;
+  border-color: color-mix(in srgb, var(--color-et-surface-border) 12%, transparent);
+}
+
+[data-studio-held] > [data-frame-scroll] {
+  --studio-screen-end: calc(var(--studio-screen-top, 0px) + 100 * var(--studio-vh));
+  mask: linear-gradient(
+    rgb(0 0 0 / 12%) var(--studio-screen-top, 0px),
+    #000 var(--studio-screen-top, 0px) var(--studio-screen-end),
+    rgb(0 0 0 / 12%) var(--studio-screen-end)
+  );
+}
+
 /* The SDK sets the place of its overlay root inline. */
 [data-frame-box] .et-overlay-runtime-root {
   position: fixed !important;
@@ -241,6 +257,33 @@ div:where([data-free-body]) {
     max-height: none !important;
     margin: 0 !important;
     background: rgb(0 0 0 / 10%);
+  }
+
+  /* Outside the screen the page is faded already: a backdrop there would darken it a second time. A mask instead of a
+     smaller backdrop, so a press beside the screen still reaches it. */
+  [data-studio-held] studio-backdrop {
+    mask: linear-gradient(
+      transparent var(--studio-screen-top, 0px),
+      #000 var(--studio-screen-top, 0px) var(--studio-screen-end),
+      transparent var(--studio-screen-end)
+    ) !important;
+  }
+
+  /* The backdrop of the SDK reaches this far beyond the screen, so its content box is the screen. */
+  [data-studio-held] .et-overlay-runtime-backdrop {
+    box-sizing: border-box !important;
+    padding: 100000px 0 !important;
+    mask: linear-gradient(#000 0 0) content-box !important;
+  }
+
+  [data-studio-fixed-top] {
+    top: calc(var(--studio-fixed-top) + var(--studio-screen-top, 0px)) !important;
+  }
+
+  [data-studio-fixed-bottom] {
+    bottom: calc(
+      var(--studio-fixed-bottom) + max(0px, 100% - var(--studio-screen-top, 0px) - 100 * var(--studio-vh))
+    ) !important;
   }
 
   /* Anything here on an element around the modal would hold it in that element instead of the frame. */
