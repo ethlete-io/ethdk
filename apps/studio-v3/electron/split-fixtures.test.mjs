@@ -13,6 +13,7 @@ import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { splitFilesOf } from './split-page.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { dataSetIdsIn } from './data-loops.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_SPLIT_SHOTS'];
@@ -140,8 +141,8 @@ const projectOf = async (dir, id) => {
   return join(dir, 'project');
 };
 
-const stateOf = (host) =>
-  host.evaluate((element) => {
+const stateOf = (canvas, selector) =>
+  readInFrame(canvas, selector, (element) => {
     const { activeElement } = element.getRootNode();
     const controls = [...element.querySelectorAll('input, select, textarea, button, details, a')].map((control) =>
       [
@@ -187,7 +188,8 @@ async function* walkOf(page, product, device, steps, height) {
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const { selector } = designClassOf(freePageNamesOf(product, 'start'));
-  const frame = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready] ${selector}`);
+  const drawn = `[data-frame-id="page:${device}"][data-ready] ${selector}`;
+  const frame = () => canvas().locator(drawn);
   await waitFor(() => frame().count(), `${product} ${device} painted`, 60_000);
   assert.equal(await canvas().locator('[data-design-error], [data-section-error]').count(), 0, `${product} error`);
   const box = canvas().locator(`[data-frame-box="page:${device}"]`);
@@ -229,7 +231,7 @@ async function* walkOf(page, product, device, steps, height) {
   const seen = async (name) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     assert.notEqual(await box.getAttribute('data-operating'), null, `${product} ${device} ${name}: still operating`);
-    const state = await stateOf(frame());
+    const state = await stateOf(canvas(), drawn);
     // Chromium drops the hover at some point while it takes a picture, so the pointer leaves the page before it.
     await page.mouse.move(5, full + 90);
     await new Promise((resolve) => setTimeout(resolve, 400));

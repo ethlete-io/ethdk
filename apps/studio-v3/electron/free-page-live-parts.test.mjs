@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -120,9 +121,11 @@ test(
       padding: '24px',
       background: 'rgb(16, 19, 26)',
     });
-    const phonePadding = await canvas()
-      .locator('et-design-component-site[data-frame-id="page:phone"] .kopf')
-      .evaluate((element) => getComputedStyle(element).paddingTop);
+    const phonePadding = await readInFrame(
+      canvas(),
+      'et-design-component-site[data-frame-id="page:phone"] .kopf',
+      (element) => getComputedStyle(element).paddingTop,
+    );
     assert.equal(phonePadding, '8px', 'a width media query of the page answers to the phone frame');
     if (shot) await canvas().locator('[data-frame-box="page:desktop"]').screenshot({ path: shot });
   },

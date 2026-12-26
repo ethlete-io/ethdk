@@ -11,6 +11,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_V3_SWITCH_SHOTS'];
@@ -99,8 +100,9 @@ test('product switch: each product paints its own Baustein css', { timeout: 400_
   await page.setViewportSize({ width: 2400, height: 1400 });
   const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
   const painted = async (device) => {
-    const mark = canvas().locator(`[data-frame-id="page:${device}"][data-ready] .marke`);
-    return mark.first().evaluate(
+    return readFirstInFrame(
+      canvas(),
+      `[data-frame-id="page:${device}"][data-ready] .marke`,
       (node) => {
         const style = getComputedStyle(node);
         return `${node.textContent} ${style.color} ${style.fontSize} ${getComputedStyle(node.closest('header')).paddingTop}`;

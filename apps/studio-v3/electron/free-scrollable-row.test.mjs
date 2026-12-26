@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { splitStartPage } from './fixtures/split-case.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const r2Case = fileURLToPath(new URL('./fixtures/cases/r2-tomflix', import.meta.url));
 const rowKind = process.env['STUDIO_V3_CARD_ROW_KIND'] ?? 'scrollable';
@@ -124,7 +125,7 @@ test(
 
     for (const device of ['desktop', 'phone']) {
       for (const id of ROWS) {
-        const row = await sectionOf(root, device, id).evaluate(visibleRowOf);
+        const row = await readInFrame(root, `[data-frame-box="page:${device}"] [data-section="${id}"]`, visibleRowOf);
         assert.equal(row.tag, rowKind === 'scrollable' ? 'et-scrollable' : 'et-carousel', `${device} ${id}`);
         assert.ok(
           Math.abs(row.firstX - row.headingX) < 1.5,

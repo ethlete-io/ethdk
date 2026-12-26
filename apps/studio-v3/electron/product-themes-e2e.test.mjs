@@ -11,6 +11,7 @@ import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const ID = 'tischlerei';
 const SOURCE = fileURLToPath(new URL(`./fixtures/split-pages/${ID}`, import.meta.url));
@@ -96,10 +97,12 @@ const studioOf = async (t, hasBase) => {
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const frame = () => canvas().locator('[data-frame-box="page:desktop"]').first();
   const styleOf = (selector, names) =>
-    frame()
-      .locator(selector)
-      .first()
-      .evaluate((element, wanted) => wanted.map((name) => getComputedStyle(element).getPropertyValue(name)), names);
+    readFirstInFrame(
+      canvas(),
+      `[data-frame-box="page:desktop"] ${selector}`,
+      (element, wanted) => wanted.map((name) => getComputedStyle(element).getPropertyValue(name)),
+      names,
+    );
 
   return {
     page,

@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const source = caseDir('STUDIO_V3_SDK_HOSTS_CASE');
 const shot = process.env['STUDIO_V3_SDK_HOSTS_SHOT'];
@@ -200,7 +201,14 @@ test(
       assert.ok((await slides.count()) > 1, `${device}: slides`);
       const next = host.locator('.pfeile button.pfeil[etCarouselNext]');
       assert.ok(await next.getAttribute('aria-label'), `${device}: arrow label`);
-      assert.equal(await next.evaluate((element) => getComputedStyle(element).borderRadius), '22px');
+      assert.equal(
+        await readInFrame(
+          root,
+          `[data-frame-box="page:${device}"] [data-section="hero"] .buehne .pfeile button.pfeil[etCarouselNext]`,
+          (element) => getComputedStyle(element).borderRadius,
+        ),
+        '22px',
+      );
       assert.equal(await host.locator('.pfeile button.pfeil[etCarouselPrevious]').count(), 1, device);
     }
     assert.deepEqual(

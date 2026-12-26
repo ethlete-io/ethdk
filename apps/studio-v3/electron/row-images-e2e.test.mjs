@@ -12,6 +12,7 @@ import { chromium } from 'playwright';
 import { adoptOption } from './adopt.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const splitPage = fileURLToPath(new URL('./fixtures/row-images-split', import.meta.url));
@@ -213,16 +214,20 @@ test('a loop with a row image renders each row with its own picture', { timeout:
 
   const art = sectionOf('desktop', 'hero').locator('img[data-image^="titelart-"]').first();
   await waitFor(async () => (await art.getAttribute('data-image-state')) === 'real', 'real title art');
-  const artShown = await art.evaluate((img) => {
-    const box = img.getBoundingClientRect();
-    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const artShown = await readFirstInFrame(
+    root,
+    '[data-frame-box="page:desktop"] [data-section="hero"] img[data-image^="titelart-"]',
+    (img) => {
+      const box = img.getBoundingClientRect();
+      const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
 
-    return {
-      fit: getComputedStyle(img).objectFit,
-      drawn: [img.naturalWidth * scale, img.naturalHeight * scale],
-      box: [box.width, box.height],
-    };
-  });
+      return {
+        fit: getComputedStyle(img).objectFit,
+        drawn: [img.naturalWidth * scale, img.naturalHeight * scale],
+        box: [box.width, box.height],
+      };
+    },
+  );
   assert.equal(artShown.fit, 'contain', 'title art is never cropped');
   assert.ok(
     artShown.drawn[0] <= artShown.box[0] + 0.5 && artShown.drawn[1] <= artShown.box[1] + 0.5,

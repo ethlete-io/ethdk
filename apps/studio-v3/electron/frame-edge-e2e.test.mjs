@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -83,7 +84,8 @@ for (const product of PRODUCTS)
       for (const device of ['desktop', 'phone']) {
         const box = canvas().locator(`[data-frame-box="page:${device}"]`);
         await endAt(box, { zoom: 1, offset: 0 });
-        if (product.opens) await box.locator('.leiste').evaluate((element) => element.showModal());
+        if (product.opens)
+          await readInFrame(canvas(), `[data-frame-box="page:${device}"] .leiste`, (element) => element.showModal());
         for (const place of PLACES) {
           await endAt(box, place);
           const { bottom } = await box

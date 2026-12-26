@@ -12,6 +12,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { dragIntoView } from './fixtures/drag-into-view.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const shot = process.env['STUDIO_V3_DESIGN_COMPONENT_SHOT'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -134,7 +135,7 @@ test(
     assert.match(scaffolded, /selector: 'studio-design-produkt-a-start-layouts-round-1-variante-a'/u);
 
     const styleOf = (frameId, selector) =>
-      root.locator(`${host(frameId)} ${selector}`).evaluate((element) => {
+      readInFrame(root, `${host(frameId)} ${selector}`, (element) => {
         const style = getComputedStyle(element);
 
         return { color: style.color, decoration: style.textDecorationLine, height: element.offsetHeight };
@@ -147,7 +148,7 @@ test(
     assert.equal(phoneText.decoration, 'underline', 'a min-height media rule is judged against the phone screen');
     assert.equal((await styleOf('r1:variante-a:desktop', '.hoehe')).height, 400, '50vh is half the desktop screen');
     assert.equal((await styleOf('r1:variante-a:phone', '.hoehe')).height, 422, '50vh is half the phone screen');
-    const widthOf = (frameId) => root.locator(`${host(frameId)} .breite`).evaluate((element) => element.offsetWidth);
+    const widthOf = (frameId) => readInFrame(root, `${host(frameId)} .breite`, (element) => element.offsetWidth);
     assert.equal(await widthOf('r1:variante-a:desktop'), 640, 'an inline 50vw is half the desktop screen');
     assert.equal(await widthOf('r1:variante-a:phone'), 195, 'an inline 50vw is half the phone screen');
     const painted = await root
@@ -158,7 +159,7 @@ test(
           .map((element) => element.matches('[data-design-host] > *') && hosts.some((h) => h.contains(element))),
       );
     assert.ok(painted.length >= 2 && painted.every(Boolean), 'a body rule paints the component host only');
-    const hostHeight = (frameId) => root.locator(`${host(frameId)} > *`).evaluate((element) => element.offsetHeight);
+    const hostHeight = (frameId) => readInFrame(root, `${host(frameId)} > *`, (element) => element.offsetHeight);
     assert.ok((await hostHeight('r1:variante-a:phone')) >= 844, 'the host fills the phone screen');
     const failed = await waitFor(
       () => root.locator('[data-design-error="r1:variante-fehler:desktop"]').textContent(),
@@ -169,7 +170,7 @@ test(
 
     const count = (frameId) => text(frameId, '.zaehler');
     const bump = (frameId) =>
-      root.locator(`${host(frameId)} > *`).evaluate((element) => {
+      readInFrame(root, `${host(frameId)} > *`, (element) => {
         const component = window.ng.getComponent(element);
         component.count.update((value) => value + 1);
       });
@@ -397,7 +398,7 @@ test(
         `in the mode a (click) binding re-renders the @if block (${id})`,
         10_000,
       );
-      const own = await root.locator(`${host(id)} p.hidden`).evaluate((element) => {
+      const own = await readInFrame(root, `${host(id)} p.hidden`, (element) => {
         element.click();
         const flex = element.parentElement.querySelector('span.flex');
         const css = [...document.styleSheets]
@@ -503,12 +504,12 @@ test(
     }
 
     const tailwindStyle = (frameId, selector, properties) =>
-      root
-        .locator(`${host(frameId)} ${selector}`)
-        .evaluate(
-          (element, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(element)[name]])),
-          properties,
-        );
+      readInFrame(
+        root,
+        `${host(frameId)} ${selector}`,
+        (element, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(element)[name]])),
+        properties,
+      );
     const tailwindFrames = ['desktop', 'phone'].map((device) => `r1:variante-b:${device}`);
     await waitFor(async () => {
       const counts = await Promise.all(tailwindFrames.map((id) => root.locator(`${host(id)} .tw-wurzel`).count()));

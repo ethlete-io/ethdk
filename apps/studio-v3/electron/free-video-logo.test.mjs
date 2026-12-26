@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const splitPage = fileURLToPath(new URL('./fixtures/video-logo-split', import.meta.url));
@@ -86,11 +87,15 @@ test(
       await page.waitForTimeout(500);
       const box = await video.boundingBox();
       assert.ok(box.height > 0, `${device}: the video placeholder has a height (${box.height})`);
-      const drawn = await video.evaluate((element) => {
-        const { backgroundImage, borderTopLeftRadius } = getComputedStyle(element);
+      const drawn = await readFirstInFrame(
+        root,
+        `[data-frame-box="page:${device}"] [data-section="stream"] [data-media="video"]`,
+        (element) => {
+          const { backgroundImage, borderTopLeftRadius } = getComputedStyle(element);
 
-        return { tag: element.localName, backgroundImage, radius: parseFloat(borderTopLeftRadius) };
-      });
+          return { tag: element.localName, backgroundImage, radius: parseFloat(borderTopLeftRadius) };
+        },
+      );
       assert.equal(drawn.tag, 'studio-media', `${device}: the page's css on the tag still matches`);
       assert.match(drawn.backgroundImage, /^url\("data:image\/svg/u, `${device}: the placeholder is drawn`);
       assert.ok(drawn.radius > 0, `${device}: the page's radius on studio-media takes effect (${drawn.radius})`);
@@ -102,7 +107,11 @@ test(
       }
       const logo = sectionOf(device, 'footer').locator('.brand > :first-child').first();
       await logo.waitFor({ timeout: 30_000 });
-      const logoBox = await logo.evaluate((element) => ({ height: element.offsetHeight, width: element.offsetWidth }));
+      const logoBox = await readFirstInFrame(
+        root,
+        `[data-frame-box="page:${device}"] [data-section="footer"] .brand > :first-child`,
+        (element) => ({ height: element.offsetHeight, width: element.offsetWidth }),
+      );
       const rem = await logo.evaluate((element) =>
         parseFloat(getComputedStyle(element.ownerDocument.documentElement).fontSize),
       );

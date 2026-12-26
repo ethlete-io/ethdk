@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { componentRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -75,16 +76,16 @@ const LOOK = [
 ];
 
 /** The computed look of every element inside `section`, in document order. */
-const lookOf = (section) =>
-  section
-    .locator('*')
-    .evaluateAll(
-      (all, names) =>
-        all.map(
-          (element) => `${element.tagName} ${names.map((name) => getComputedStyle(element).getPropertyValue(name))}`,
-        ),
-      LOOK,
-    );
+const lookOf = (canvas, section) =>
+  readInFrame(
+    canvas,
+    section,
+    (element, names) =>
+      [...element.querySelectorAll('*')].map(
+        (element) => `${element.tagName} ${names.map((name) => getComputedStyle(element).getPropertyValue(name))}`,
+      ),
+    LOOK,
+  );
 
 const assertDrawn = async (frameOf, step) => {
   for (const device of ['desktop', 'phone']) {
@@ -293,13 +294,19 @@ for (const one of CASES.slice(1)) {
       const mounted = { desktop: null, phone: null };
       for (const device of ['desktop', 'phone'])
         mounted[device] = await frame(`page:${device}`).locator('[data-design-host] > *').first().elementHandle();
-      const lookBefore = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
+      const lookBefore = await lookOf(
+        canvas,
+        `[data-frame-id="page:desktop"][data-ready] [data-section="${section.id}"]`,
+      );
       await page.locator(`[data-chip="section:${section.id}:r1:b:desktop"] [role="button"]`).click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await read(`${file}.html`)).includes('Neue Zeile'), 'the pick is written');
       await waitFor(() => frame('page:desktop').getByText('Neue Zeile').isVisible(), 'the page shows the pick');
       await shot('9-section-picked');
-      const lookAfter = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
+      const lookAfter = await lookOf(
+        canvas,
+        `[data-frame-id="page:desktop"][data-ready] [data-section="${section.id}"]`,
+      );
       assert.deepEqual(lookAfter.slice(0, -1), lookBefore, 'the section keeps its look, the new line comes last');
 
       assert.equal(await classFile(), classBefore, 'the pick leaves the unchanged class file alone');

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -40,20 +41,17 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
     const variant = `[data-frame-box] [data-ready] studio-design-${name}-start-layouts-round-2-a`;
     const host = canvas.locator(variant).first();
     await host.waitFor({ state: 'attached', timeout: 90_000 });
-    // Ordering: Studio still splits the parts of a project it just opened and draws the frame anew for each. A frame
-    // found in one call and read in the next can be gone in between, and a removed one has no height.
     const seen = () =>
-      canvas.locator('body').evaluate(
-        (body, { variant, ids }) => {
-          const element = body.querySelector(variant);
-
-          return ids.map((id) => {
-            const part = element?.querySelector(`[studio-element-${id}]`);
+      readFirstInFrame(
+        canvas,
+        variant,
+        (element, all) =>
+          all.map((id) => {
+            const part = element.querySelector(`[studio-element-${id}]`);
 
             return [id, !!part?.textContent.trim() && part.offsetHeight > 10];
-          });
-        },
-        { variant, ids },
+          }),
+        ids,
       );
     const whole = ids.map((id) => [id, true]);
     await waitFor(async () => JSON.stringify(await seen()) === JSON.stringify(whole)).catch(() => null);

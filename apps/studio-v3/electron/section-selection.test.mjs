@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const shots = process.env['STUDIO_V3_SELECTION_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -127,12 +128,16 @@ test(
     const sets = section('serien').locator('[data-set]');
     const badge = desktop.locator('[data-set-badge]');
     const outline = desktop.locator('[data-set-outline]');
-    const outlineOf = (locator) =>
-      locator.first().evaluate((element) => {
-        const style = getComputedStyle(element);
+    const outlineOf = (selector) =>
+      readFirstInFrame(
+        page.frameLocator('iframe').first(),
+        `[data-frame-box="page:desktop"] ${selector}`,
+        (element) => {
+          const style = getComputedStyle(element);
 
-        return { style: style.outlineStyle, width: style.outlineWidth };
-      });
+          return { style: style.outlineStyle, width: style.outlineWidth };
+        },
+      );
     const crop = async () => {
       const box = await section('serien').boundingBox();
 
@@ -143,7 +148,7 @@ test(
 
     const before = await card.boundingBox();
     const sectionBefore = await section('serien').boundingBox();
-    const outlineBefore = await outlineOf(sets);
+    const outlineBefore = await outlineOf('[data-section="serien"] [data-set]');
     assert.equal(await badge.count(), 0, 'no data hint before the selection');
     assert.equal(await outline.count(), 0, 'no data outline before the selection');
     assert.equal(
@@ -164,7 +169,7 @@ test(
     const sectionAfter = await section('serien').boundingBox();
     assert.equal(await badge.count(), 1, 'the selected section shows the data hint');
     assert.equal(await badge.textContent(), 'Serverdaten · Serien');
-    assert.equal((await outlineOf(outline)).style, 'dashed', 'the repeat block has a dashed outline');
+    assert.equal((await outlineOf('[data-set-outline]')).style, 'dashed', 'the repeat block has a dashed outline');
     assert.ok((await sets.count()) > 1, 'the list has several rows');
     assert.equal(await outline.count(), 1, 'one outline for the whole list');
     const scroller = await section('serien').locator('.liste').boundingBox();

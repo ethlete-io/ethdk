@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
+import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
 
 const source = caseDir('STUDIO_V3_CAROUSEL_EDGE_CASE');
 const shot = process.env['STUDIO_V3_CAROUSEL_EDGE_SHOT'];
@@ -121,10 +122,11 @@ test(
       const firstItems = await Promise.all(
         (await section.locator('.edge-item').filter({ hasText: ITEMS[0][1] }).all()).map((item) => item.boundingBox()),
       );
-      const scrolls = await section
-        .locator('.et-scrollable-container')
-        .first()
-        .evaluate((element) => element.scrollWidth > element.clientWidth);
+      const scrolls = await readFirstInFrame(
+        root,
+        `[data-frame-box="page:${device}"] [data-section="edge-news"] .et-scrollable-container`,
+        (element) => element.scrollWidth > element.clientWidth,
+      );
       const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1.5, `${device}: ${what} (${a} vs ${b})`);
 
       near(row.x, frame.x, 'row starts at the frame edge');

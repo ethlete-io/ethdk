@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -38,6 +39,7 @@ const sites = {};
 let startFolder = '';
 let stop = async () => undefined;
 
+let canvas;
 before(async () => {
   const project = await mkdtemp(join(tmpdir(), 'studio-v3-free-isolation-'));
   await cp(fixture, project, { recursive: true });
@@ -85,7 +87,7 @@ before(async () => {
     .first()
     .click();
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-  const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+  canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
   for (const device of ['desktop', 'phone']) {
     sites[device] = () => canvas().locator(`et-design-component-site[data-frame-id="page:${device}"][data-ready]`);
     await waitFor(async () => (await sites[device]().count()) === 1, `the ${device} free page on the canvas`);
@@ -147,9 +149,11 @@ test("a page's universal reset styles the page's own elements, never the SDK par
 test('a media query mixing width with orientation answers to the frame, not the Studio window', async () => {
   const heights = {};
   for (const device of ['desktop', 'phone']) {
-    heights[device] = await sites[device]()
-      .locator('.probe')
-      .evaluate((element) => getComputedStyle(element).height);
+    heights[device] = await readInFrame(
+      canvas(),
+      `et-design-component-site[data-frame-id="page:${device}"][data-ready] .probe`,
+      (element) => getComputedStyle(element).height,
+    );
   }
   assert.deepEqual(heights, { desktop: '0px', phone: '7px' });
 });
