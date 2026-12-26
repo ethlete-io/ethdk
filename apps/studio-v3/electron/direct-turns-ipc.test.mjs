@@ -29,15 +29,22 @@ const pageWith = (section) => ({
 
 const fakeClaude = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
-const { css, leak, phoneOnly, diesOnRepair } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
+const { css, leak, phoneOnly, diesOnRepair, drawings } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     const isRepair = JSON.stringify(JSON.parse(line).message.content).includes('ändert aber auch');
     if (isRepair && diesOnRepair) { setTimeout(() => process.exit(1), 700); continue; }
     const isWish = line.includes('Mehr Platz am Handy');
-    if (line.includes('Noch etwas')) continue;
-    if (isRepair || isWish) fs.writeFileSync(css, isRepair ? phoneOnly : leak);
+    if (line.includes('Noch etwas') && !drawings) continue;
     const say = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+    const write = (file, content) => {
+      const id = 'tool-' + file;
+      if (drawings) say({ type: 'assistant', message: { id: 'msg-' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: file } }] } });
+      fs.writeFileSync(file, content);
+      if (drawings) say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+    };
+    if (isWish && drawings) write(drawings, '<div data-drawing="Leer"></div>');
+    if (isRepair || isWish) write(css, isRepair ? phoneOnly : leak);
     say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
     say({ type: 'result', is_error: false, duration_ms: 1, result: 'Fertig.' });
   }
@@ -53,7 +60,10 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isLeaking = true, checkLimitMs }) => {
+const studioWith = async (
+  t,
+  { section, renderBitmaps, diesOnRepair = false, isLeaking = true, isDrawing = false, checkLimitMs },
+) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-direct-turns-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-direct-turns-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -70,6 +80,7 @@ const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isL
       leak: css + (isLeaking ? LEAK : PHONE_ONLY),
       phoneOnly: css + PHONE_ONLY,
       diesOnRepair,
+      drawings: isDrawing ? `${element}.drawings.html` : null,
     }),
   );
   const drawRound = async () => {
@@ -122,6 +133,7 @@ const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isL
     round,
     exitAgent: () => writeFile(join(dir, 'exit'), ''),
     pageHtml: () => readFile(join(folder, 'pages/start/page.html'), 'utf8'),
+    drawings: () => readFile(`${element}.drawings.html`, 'utf8').catch(() => null),
     pageCss: () => readFile(`${element}.css`, 'utf8'),
   };
 };
@@ -236,6 +248,41 @@ for (const section of ['angebot', 'stoerungen']) {
     assert.equal(await pageCss(), before);
     assert.equal(existsSync(round), false);
   });
+
+  for (const isLater of [false, true])
+    test(`${section}: the drawings of a direct change given up go with it${isLater ? ', also when a later message was sent' : ''}`, async (t) => {
+      const { renderBitmaps } = heldRecheckOf(section);
+      const first = Promise.withResolvers();
+      let isChecked = false;
+      t.after(first.resolve);
+      const { call, drawRound, events, round, drawings } = await studioWith(t, {
+        section,
+        renderBitmaps: async (state, cssPath) => {
+          if (isLater && existsSync(cssPath) && readFileSync(cssPath, 'utf8').includes('91px')) {
+            isChecked = true;
+            await first.promise;
+          }
+
+          return renderBitmaps(state, cssPath);
+        },
+        diesOnRepair: true,
+        isDrawing: true,
+      });
+      await drawRound();
+      await call('chat:send', { text: 'Mehr Platz am Handy' });
+      await until(drawings, 'the agent draws');
+      if (isLater) {
+        await until(() => isChecked, 'the change is checked');
+        await call('chat:send', { text: 'Noch etwas' });
+        await delay(500);
+        first.resolve();
+      }
+      const isGivenUp = ({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt');
+      await until(() => events.some(isGivenUp), 'the change is given up');
+      await delay(500);
+      assert.equal(existsSync(round), false);
+      assert.equal(await drawings(), null);
+    });
 
   test(`${section}: an undo while the last answer is still checked is refused, so its change cannot land over it`, async (t) => {
     const { held, renderBitmaps } = heldRecheckOf(section);

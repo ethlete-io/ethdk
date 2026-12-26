@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, relative } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
@@ -60,7 +60,7 @@ import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { pageAfterStep } from './step-page.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { takenBackOf } from './turn-writes.mjs';
+import { takenBackOf, writesSince } from './turn-writes.mjs';
 import {
   historyOf,
   isKept,
@@ -221,7 +221,7 @@ export function registerStudioIpc({
           if (logoFault) return await askForLogo(session, logoFault);
           await repairs.turnEnded(key, check);
           isTaking = true;
-          if (session.productId) await takeDirect(key, session.productId, turnEnd, check);
+          if (session.productId) await takeDirect(session, session.productId, turnEnd, check);
         } finally {
           if (!isTaking && !session.isStopping && isCurrent(session.generation)) {
             if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
@@ -606,7 +606,7 @@ export function registerStudioIpc({
         : land(session.key, productId);
     }
     // As a check of its own: an undo between the last check and this would be overwritten.
-    void chat.checking(session, (check) => watch.tracked(() => takeLeft(session.key, productId, turnEnds, check)));
+    void chat.checking(session, (check) => watch.tracked(() => takeLeft(session, productId, turnEnds, check)));
   };
   const checkTimedOut = (session) => {
     const { key, productId } = session;
@@ -630,18 +630,21 @@ export function registerStudioIpc({
     });
   };
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. A turn that ended after `turnEnd` may have drawn them anew, so they are left to the end of its own checks. */
-  const takeDirect = async (key, productId, turnEnd, check) => {
+  const takeDirect = async (session, productId, turnEnd, check) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
     await serialized(folder, () =>
-      landsLater(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd, check })),
+      landsLater(folder, () => takeDirectIn(folder, { session, productId, at, turnEnd, check })),
     );
   };
-  const takeDirectIn = async (folder, { key, productId, at, turnEnd, check }) => {
+  const takeDirectIn = async (folder, { session, productId, at, turnEnd, check }) => {
+    const { key } = session;
     if (!isCurrent(at) || check.ended) return;
     leftToLaterTurn.delete(folder);
     const tellAtLanding = (tell) => linesAtLanding.set(productId, [...(linesAtLanding.get(productId) ?? []), tell]);
     const { directPages } = await startStateOf(folder);
+    const refused = new Map();
+    const changed = new Set();
     for (const pageId of directPages) {
       const state = await startStateOf(folder, { pageId });
       const open = watch.openRoundFindingsOf(productId, state);
@@ -655,26 +658,42 @@ export function registerStudioIpc({
         }
         const { name, unreadable } = round.alternatives[0];
         const dir = roundPathOf(folder, { pageId, round });
+        const part = `${round.component ? 'components' : 'elements'}/${round.section}`;
         const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
         if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable) {
           check.isTaking = true;
           await offerDirect(folder, dir);
+          changed.add(part);
           continue;
         }
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId);
         check.isTaking = true;
+        const drawn = dir ? readdirSync(join(folder, dir)).map((name) => join(folder, dir, name)) : [];
+        const writes = writesSince(session, drawn);
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
+          changed.add(part);
           addAtLanding(productId, change.id);
           nameParts(key, productId, taken.picked);
           tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
-        } else
+        } else {
+          if (writes && !refused.has(part)) refused.set(part, writes);
           tellAtLanding(() =>
             say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`),
           );
+        }
       }
+    }
+    for (const [part, writes] of refused) {
+      // Another change of the same part stands, and what the agent wrote into the part may belong to it.
+      if (changed.has(part)) continue;
+      const { next, remove } = await takenBackIn(folder, productId, {
+        writes,
+        isOwn: (path) => dirname(path) === part && isWrittenBy(writes, folder, path),
+      });
+      if (Object.keys(next).length + remove.length) await writeProduct(folder, { next, remove });
     }
   };
   const watchedRuns = new Map();
@@ -697,14 +716,14 @@ export function registerStudioIpc({
     ).catch((error) => console.error(`Studio v3: a step of ${productId} is not finished: ${error.message}`));
   };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
-  const takeLeft = async (key, productId, turnEnd, check) => {
+  const takeLeft = async (session, productId, turnEnd, check) => {
     const folder = productFolderOf(productId);
     if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) return;
     leftToLaterTurn.delete(folder);
-    if (uncheckedFolders.has(folder)) return takeDirect(key, productId, turnEnd, check);
+    if (uncheckedFolders.has(folder)) return takeDirect(session, productId, turnEnd, check);
     const { directPages } = await startStateOf(folder);
     await watch.checkSizes(productId, await Promise.all(directPages.map((pageId) => startStateOf(folder, { pageId }))));
-    if (!check.ended) await takeDirect(key, productId, turnEnd, check);
+    if (!check.ended) await takeDirect(session, productId, turnEnd, check);
   };
 
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
@@ -800,50 +819,57 @@ export function registerStudioIpc({
       };
     };
 
+  const isWrittenBy = (writes, folder, path) => {
+    const file = join(folder, path);
+
+    return writes.names(file) || (isKept(folder, path) && writes.mayHaveChanged(file));
+  };
+  /** What takes the files `isOwn` names back to how they stood before the work of `writes`: `next` holds the content of those that stay. */
+  const takenBackIn = (folder, productId, { writes, isOwn, drawn = null }) =>
+    inCopyQueue(folder, async () => {
+      const shown = join(designRootOf(shownProject()), productId);
+      const [differing, copied] = await Promise.all([pathsAheadOf(folder, shown), takenOf(shown)]);
+      // The shown copy has taken each finished drawing of a round already: it no longer is the state before the message.
+      const brought = drawn ? Object.keys(copied).filter((path) => drawn.isNew(path) && isOwn(path)) : [];
+      const taken = Object.fromEntries(Object.entries(copied).filter(([path]) => !brought.includes(path)));
+      const starts = new Map();
+      for (const file of writes.started()) {
+        const path = relative(folder, file);
+        const start = drawn?.holds(file) ? null : writes.startOf(file);
+        // What the copy took since then is newer than the start of the turn: a pick made beside it.
+        if (!start || start.taken !== copied[path] || !isOwn(path)) continue;
+        starts.set(path, start.content);
+        if (start.content) taken[path] = start.taken;
+        else delete taken[path];
+      }
+      const ahead = [...new Set([...differing, ...brought, ...starts.keys()])];
+      const back = takenBackOf({ own: ahead.filter(isOwn), ahead, taken });
+      const contents = await Promise.all(back.restore.map((path) => starts.get(path) ?? readFile(join(shown, path))));
+
+      return {
+        ...back,
+        next: Object.fromEntries(
+          back.restore.map((path, index) => [
+            path,
+            isUtf8(contents[index]) ? contents[index].toString('utf8') : contents[index],
+          ]),
+        ),
+      };
+    });
   /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay, as does the work before it that has not landed. */
   const dropTurn = (session, messages, { forget, drawn }) => {
     const { productId, writesOfTurn: writes } = session;
     const folder = productFolderOf(productId);
-    const shown = join(designRootOf(shownProject()), productId);
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
     const isOwn = (path) => {
       if (/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path)) return false;
-      const file = join(folder, path);
 
-      return writes.names(file) || !!drawn?.names(file) || (isKept(folder, path) && writes.mayHaveChanged(file));
+      return isWrittenBy(writes, folder, path) || !!drawn?.names(join(folder, path));
     };
 
     return serialized(folder, async () => {
       if (!isCurrent(session.generation)) return;
-      const { restore, remove, next } = await inCopyQueue(folder, async () => {
-        const [differing, copied] = await Promise.all([pathsAheadOf(folder, shown), takenOf(shown)]);
-        // The shown copy has taken each finished drawing of a round already: it no longer is the state before the message.
-        const brought = drawn ? Object.keys(copied).filter((path) => drawn.isNew(path) && isOwn(path)) : [];
-        const taken = Object.fromEntries(Object.entries(copied).filter(([path]) => !brought.includes(path)));
-        const starts = new Map();
-        for (const file of writes.started()) {
-          const path = relative(folder, file);
-          const start = drawn?.holds(file) ? null : writes.startOf(file);
-          // What the copy took since then is newer than the start of the turn: a pick made beside it.
-          if (!start || start.taken !== copied[path] || !isOwn(path)) continue;
-          starts.set(path, start.content);
-          if (start.content) taken[path] = start.taken;
-          else delete taken[path];
-        }
-        const ahead = [...new Set([...differing, ...brought, ...starts.keys()])];
-        const back = takenBackOf({ own: ahead.filter(isOwn), ahead, taken });
-        const contents = await Promise.all(back.restore.map((path) => starts.get(path) ?? readFile(join(shown, path))));
-
-        return {
-          ...back,
-          next: Object.fromEntries(
-            back.restore.map((path, index) => [
-              path,
-              isUtf8(contents[index]) ? contents[index].toString('utf8') : contents[index],
-            ]),
-          ),
-        };
-      });
+      const { restore, remove, next } = await takenBackIn(folder, productId, { writes, isOwn, drawn });
       const hasWork = restore.length + remove.length > 0;
       const known = hasWork ? await keepDropped(dir, folder) : null;
       // Earlier work that is put back has not landed: the shown copy must not take it here.

@@ -111,6 +111,17 @@ export const anyWritesOf = (turns) => ({
   started: () => [...new Set(turns.flatMap((writes) => writes.started()))],
 });
 
+/** Says what `session` wrote from the message on that wrote one of `files`, with the files as they stood before that message; null when none of its messages with open work did. */
+export const writesSince = (session, files) => {
+  const turns = [];
+  for (let work = session; work; work = work.message?.under) if (work.writesOfTurn) turns.unshift(work.writesOfTurn);
+  const first = turns.findIndex((writes) => files.some((file) => writes.names(file) || writes.mayHaveChanged(file)));
+  if (first < 0) return null;
+  const { startOf, started } = turns[first];
+
+  return { ...anyWritesOf(turns.slice(first)), startOf, started };
+};
+
 /** What takes `own`, files of a product, back to its shown copy: those in `taken` are read again, the others go, with each folder that then holds nothing. `ahead` are all files that differ. */
 export const takenBackOf = ({ own, ahead, taken }) => {
   const isOwn = new Set(own);

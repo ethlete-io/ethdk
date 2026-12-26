@@ -13,6 +13,7 @@ import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 const [lager, tischlerei] = CASES;
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const PICKED = 'Startseite „';
+const UNREADABLE = '<p>{{ offen( }}</p>';
 
 /** `caseInput` holds the loaded case unless a drawing says otherwise. */
 const PRODUCTS = [
@@ -61,11 +62,13 @@ const lookOf = (box) =>
   );
 
 for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of PRODUCTS)
-  for (const isStopped of [false, true])
+  for (const end of ['lands', 'stop', 'refused'])
     test(
-      `${one.id}: ${isStopped ? 'a stop between the drawings and the change leaves the page and the part as after the pick' : 'after the pick the cases of the data stand side by side in the opened part, the page stays'}`,
+      `${one.id}: ${{ lands: 'after the pick the cases of the data stand side by side in the opened part, the page stays', stop: 'a stop between the drawings and the change leaves the page and the part as after the pick', refused: 'a change Studio refuses leaves no drawings in the part, one a repair turn heals keeps them' }[end]}`,
       { timeout: 420_000 },
       async (t) => {
+        const isStopped = end === 'stop';
+        const isRefused = end === 'refused';
         process.env.FAKE_AGENT_NAMES = JSON.stringify({ names, same: [] });
         t.after(() => delete process.env.FAKE_AGENT_NAMES);
         const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-cases-'));
@@ -84,7 +87,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         const shot = async (name) => {
           if (!shotDir) return;
           await mkdir(shotDir, { recursive: true });
-          await page.screenshot({ path: join(shotDir, `${one.id}${isStopped ? '-stop' : ''}-${name}.png`) });
+          await page.screenshot({ path: join(shotDir, `${one.id}${end === 'lands' ? '' : `-${end}`}-${name}.png`) });
         };
         const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
         const casesNow = () =>
@@ -143,7 +146,14 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         };
         const LATER = 'Noch ein Fall.';
         const later = { [`${part}/${id}.drawings.html`]: drawings.replaceAll('data-drawing="', '$&Neu ') };
+        const refusedTurn = { ...drawnFirst, ...change, [`${round}/a.html`]: UNREADABLE };
+        const givesUp = { when: 'Antworte nicht darauf.', say: 'Das bleibt so.' };
+        const refusals = [
+          givesUp,
+          { when: PICKED, say: 'Übernommen.', steps: [{ gate, starts: Object.keys(refusedTurn), files: refusedTurn }] },
+        ];
         await studio.script([
+          ...(isRefused ? refusals : []),
           {
             when: PICKED,
             say: 'Übernommen.',
@@ -186,6 +196,101 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
             assert.equal(await page.getByText(name, { exact: true }).count(), 0, `no case ${name}`);
           assert.equal(await canvas().locator('[data-design-error]').count(), 0, 'no frame shows an error');
           await shot('2-opened');
+
+          return;
+        }
+        const refusedLines = () => page.getByText('hat nicht geklappt').count();
+        const isRefusedOnce = (times) =>
+          waitFor(
+            async () => (await refusedLines()) === times && !(await button('Stoppen').isVisible()),
+            `refusal ${times} is told`,
+            90_000,
+          ).catch(async (error) => {
+            await shot('error');
+            throw error;
+          });
+        if (isRefused) {
+          await isRefusedOnce(1);
+          await page.waitForTimeout(4_000);
+          await open();
+          await page.waitForTimeout(4_000);
+          await shot('2-opened');
+          assert.deepEqual(await leftOfTurn(), [], 'the drawings and the refused change are gone');
+          for (const name of Object.keys(drawn))
+            assert.equal(await page.getByText(name, { exact: true }).count(), 0, `no case ${name}`);
+          assert.equal(await canvas().locator('[data-design-error]').count(), 0, 'no frame shows an error');
+
+          // The names after the pick have given the part and what stands in it their folders by now.
+          const partNow = async () => {
+            if (part.startsWith('elements/')) return part;
+            for (const name of await readdir(join(product, 'components')))
+              if (JSON.parse((await fileOf(`components/${name}/${name}.json`)) || '{}').name === row)
+                return `components/${name}`;
+
+            return part;
+          };
+          const now = await partNow();
+          const idNow = now.split('/')[1];
+          const today = (ending) => fileOf(`${now}/${idNow}.${ending}`);
+          const source = async () => (await today('component.ts')) + (await today('drawings.html'));
+          const drawingsNow = drawings.replaceAll(`studio-component-${id}`, `studio-component-${idNow}`);
+          const roundNow = (number) => round.replace(part, now).replace(/[^/]+$/u, `${idNow}-round-${number}`);
+          const changeNow = alternativeOf(roundNow(2), 'a', {
+            html: html(await today('html')),
+            css: await today('css'),
+            source: (await today('component.ts')).replace(/export class \w+ \{/u, `$& ${caseInput}`),
+            more: { recommended: undefined, meets: [], direct: true },
+          });
+          const brokenTurn = (number, cases) => {
+            const files = {
+              [`${now}/${idNow}.drawings.html`]: cases,
+              ...Object.fromEntries(
+                Object.entries(changeNow).map(([path, text]) => [path.replace(roundNow(2), roundNow(number)), text]),
+              ),
+              [`${roundNow(number)}/a.html`]: UNREADABLE,
+            };
+
+            return { starts: Object.keys(files), files };
+          };
+          const HEALED = 'Zeig die Fälle.';
+          const REFUSED = 'Zeig sie anders.';
+          await studio.script([
+            {
+              when: ['Antworte nicht darauf.', roundNow(2)],
+              say: 'Korrigiert.',
+              steps: [{ starts: Object.keys(changeNow), files: changeNow }],
+            },
+            givesUp,
+            { when: HEALED, say: 'Fertig.', steps: [brokenTurn(2, drawingsNow)] },
+            {
+              when: REFUSED,
+              say: 'Fertig.',
+              steps: [brokenTurn(3, drawingsNow.replaceAll('data-drawing="', '$&Neu '))],
+            },
+          ]);
+          await studio.say(HEALED);
+          await waitFor(
+            async () => (await source()).includes(`${caseInput.split(' ')[0]} = input(`),
+            'the change is healed',
+            60_000,
+          );
+          await waitFor(async () => !(await button('Stoppen').isVisible()), 'the healed turn is over', 60_000);
+          await shows(Object.values(drawn), 'the cases of the healed change stand');
+          await shot('3-healed');
+          const landed = await source();
+
+          await studio.say(REFUSED);
+          await isRefusedOnce(2);
+          await page.waitForTimeout(4_000);
+          assert.equal(await source(), landed, 'the drawings from before the refused change stay');
+          await shows(Object.values(drawn), 'the cases from before still stand');
+          await shot('4-refused-again');
+          const { redo, undoOnce } = stepButtonsOf(page);
+          await undoOnce();
+          assert.equal((await source()).includes('data-drawing'), false, 'one undo takes the healed change');
+          await redo.click();
+          await shows(Object.values(drawn), 'redo brings the cases back');
+          assert.equal(await source(), landed, 'redo brings the healed change back');
 
           return;
         }
