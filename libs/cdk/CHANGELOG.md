@@ -1,5 +1,12 @@
 # @ethlete/cdk
 
+## 5.0.0-next.76
+
+### Patch Changes
+
+- The `migrate-from-cdk` generator now knows the `et-line-chart-point-halo` and `et-overlay-runtime-root` classes of `@ethlete/components`.
+- `et-scrollable`: Tab reaches an overflowing track without focusable children in Safari too, with a focus ring. What a dialog focuses on open is unchanged.
+
 ## 5.0.0-next.75
 
 ### Patch Changes
