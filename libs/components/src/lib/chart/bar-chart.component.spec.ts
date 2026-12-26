@@ -374,6 +374,26 @@ describe('BarChartComponent horizontal', () => {
   });
 });
 
+describe('BarChartComponent small values', () => {
+  it('gives every tick its own text, and the bars the same precision', () => {
+    const { fixture, chart } = setup();
+
+    fixture.componentInstance.data.set([{ label: 'Jan', value: 0.0012 }]);
+    fixture.detectChanges();
+
+    expect(chart.ticks().map((tick) => tick.text)).toEqual([
+      '0',
+      '0.0002',
+      '0.0004',
+      '0.0006',
+      '0.0008',
+      '0.001',
+      '0.0012',
+    ]);
+    expect(chart.bars()[0]?.valueText).toBe('0.0012');
+  });
+});
+
 describe('BarChartComponent grouped', () => {
   it('lays the series side by side within each category, with a 2px gap between them', () => {
     const { chart } = setupSeries();

@@ -18,6 +18,7 @@ export type BarChartStoryDataset =
   | 'daily-visits'
   | 'yearly-visits'
   | 'revenue'
+  | 'error-rate'
   | 'empty';
 
 type StoryDataset = {
@@ -50,6 +51,16 @@ const DATASETS: Record<BarChartStoryDataset, StoryDataset> = {
       { label: 'Hamburg', value: 438900 },
       { label: 'Munich', value: 371250 },
       { label: 'Cologne', value: 96800 },
+    ],
+  },
+  'error-rate': {
+    label: 'Failed share of requests',
+    data: [
+      { label: 'Mon', value: 0.0012 },
+      { label: 'Tue', value: 0.0009 },
+      { label: 'Wed', value: 0.0021 },
+      { label: 'Thu', value: 0.0004 },
+      { label: 'Fri', value: 0.0016 },
     ],
   },
   empty: {

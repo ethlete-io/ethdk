@@ -23,7 +23,7 @@ import { injectReportError } from '../../internals/report-error';
 import { LINE_CHART_ERROR_CODES } from '../line-chart-errors';
 import { injectChartLabels } from './chart-labels';
 import { CHART_PLOT_HOST, ChartPlotDirective, ChartPlotHost } from './chart-plot.directive';
-import { ChartValueFormatter, resolveChartValueFormatter } from './internals/chart-format';
+import { ChartValueFormatter, resolveChartAxisValueFormatter } from './internals/chart-format';
 import {
   bandEnds,
   bandExtent,
@@ -237,8 +237,6 @@ export class LineChartDirective implements ChartPlotHost {
   /** The table view's value column header in a single-series chart. @default 'Value' */
   public valueHeader = input<string>();
 
-  public formatValue = computed(() => resolveChartValueFormatter(this.valueFormatter(), this.locale.currentLocale()));
-
   /**
    * The element the chart is laid out in. Set by `etChartPlot`.
    *
@@ -280,12 +278,12 @@ export class LineChartDirective implements ChartPlotHost {
   });
 
   private requestedTabStop = signal(0);
-  private skipShowDelay = signal(false);
 
+  private skipShowDelay = signal(false);
   /** @internal */
   public skipsShowDelay = this.skipShowDelay.asReadonly();
-  private sliceHandles = new Set<LineChartSliceHandle>();
 
+  private sliceHandles = new Set<LineChartSliceHandle>();
   private isValidTimeZone = computed(() => {
     const timeZone = this.timeZone();
 
@@ -340,6 +338,13 @@ export class LineChartDirective implements ChartPlotHost {
     this.fitsDataWithoutZero()
       ? createFittedValueTicks(bandEnds(this.bands()), this.tickCount())
       : createValueTicks(bandExtent(this.bands()), this.tickCount()),
+  );
+
+  public formatValue = computed(() =>
+    resolveChartAxisValueFormatter(this.valueFormatter(), {
+      locale: this.locale.currentLocale(),
+      tickStep: this.valueTicks().step,
+    }),
   );
 
   private valueScale = computed(() => createLinearScale(this.valueTicks().domain, [this.height(), 0]));

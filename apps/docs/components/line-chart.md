@@ -44,7 +44,7 @@ visitors: LineChartDatum[] = [
 | `valueHeader`    | `string`                                                       | `'Value'`    | The table view's value column header in a single-series chart.                                                                                                             |
 | `colorToken`     | registered color theme name \| `null`                          | `null`       | The color theme a single-series chart is drawn in, and the fallback for a series without a color.                                                                          |
 
-Values are formatted with `Intl.NumberFormat` in the locale from `injectLocale()` (`@ethlete/core`) unless you pass a `valueFormatter`.
+Values are formatted with `Intl.NumberFormat` in the locale from `injectLocale()` (`@ethlete/core`) unless you pass a `valueFormatter`. They get up to three decimals, and more when the steps of the value axis need them.
 
 ## Category and time axes
 

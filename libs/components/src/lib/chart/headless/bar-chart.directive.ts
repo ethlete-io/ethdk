@@ -11,7 +11,7 @@ import {
 import { injectChartLabels } from './chart-labels';
 import { CHART_PLOT_HOST, ChartPlotDirective, ChartPlotHost } from './chart-plot.directive';
 import { assertChartPlot } from './internals/chart-plot-check';
-import { ChartValueFormatter, resolveChartValueFormatter } from './internals/chart-format';
+import { ChartValueFormatter, resolveChartAxisValueFormatter } from './internals/chart-format';
 import { createBandScale, createBarPath, createLinearScale, createValueTicks } from './internals/chart-scale';
 import {
   createCategoryLabelStride,
@@ -190,8 +190,6 @@ export class BarChartDirective implements ChartPlotHost {
   /** The table view's value column header in a single-series chart. @default 'Value' */
   public valueHeader = input<string>();
 
-  public formatValue = computed(() => resolveChartValueFormatter(this.valueFormatter(), this.locale.currentLocale()));
-
   /**
    * The element the bars are laid out in. Set by `etChartPlot`.
    *
@@ -255,6 +253,13 @@ export class BarChartDirective implements ChartPlotHost {
 
     return createValueTicks(values, this.tickCount());
   });
+
+  public formatValue = computed(() =>
+    resolveChartAxisValueFormatter(this.valueFormatter(), {
+      locale: this.locale.currentLocale(),
+      tickStep: this.valueTicks().step,
+    }),
+  );
 
   private valueLength = computed(() => (this.isHorizontal() ? this.plotWidth() : this.height()));
 

@@ -40,7 +40,7 @@ signUps: BarChartDatum[] = [
 | `valueHeader`          | `string`                                                     | `'Value'`    | The table view's value column header in a single-series chart.                                            |
 | `colorToken`           | registered color theme name \| `null`                        | `null`       | The color theme a single-series chart is drawn in, and the fallback for a series without a color.         |
 
-Without a `valueFormatter`, values are formatted with `Intl.NumberFormat` in the locale from `injectLocale()` (`@ethlete/core`), so `3320` reads `3,320` in English.
+Without a `valueFormatter`, values are formatted with `Intl.NumberFormat` in the locale from `injectLocale()` (`@ethlete/core`), so `3320` reads `3,320` in English. They get up to three decimals, and more when the steps of the value axis need them.
 
 Upgrading from a version that shipped the `baselineY` alias on `BarChartDirective`? It is removed; read `baseline()`, which also covers horizontal charts. The migration renames it in `.ts` files that import `@ethlete/components` and in their templates:
 

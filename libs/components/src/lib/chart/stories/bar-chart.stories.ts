@@ -42,6 +42,7 @@ export default {
         'daily-visits',
         'yearly-visits',
         'revenue',
+        'error-rate',
         'empty',
       ],
     },
@@ -151,6 +152,10 @@ export const DenseBars: Story = {
 
 export const HorizontalLargeValues: Story = {
   args: { dataset: 'revenue', orientation: 'horizontal', width: 280, height: 180 },
+};
+
+export const SmallValues: Story = {
+  args: { dataset: 'error-rate' },
 };
 
 export const Empty: Story = {
