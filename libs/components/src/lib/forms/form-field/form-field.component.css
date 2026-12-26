@@ -158,6 +158,19 @@
       transform: translateY(-50%);
       transform-origin: left top;
       pointer-events: none;
+
+      et-label:not([hidden]) {
+        display: flex;
+      }
+
+      .et-label-content {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .et-label-required-marker {
+        flex: none;
+      }
     }
 
     &[data-can-animate] .et-form-field-label-area--floating {

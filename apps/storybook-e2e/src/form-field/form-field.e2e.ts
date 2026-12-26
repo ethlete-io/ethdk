@@ -612,3 +612,30 @@ test.describe('form-field / frame states', () => {
     });
   }
 });
+
+test.describe('form-field / long floating label', () => {
+  for (const { state, value } of [
+    { state: 'at rest', value: '' },
+    { state: 'floated', value: 'Rotterdam' },
+  ]) {
+    test(`ends in an ellipsis and keeps its required marker ${state}`, async ({ page }) => {
+      const root = await openStory(page, INPUT_STORY_ID, {
+        args: {
+          labelMode: 'floating-inside',
+          label: 'Name of the football programme '.repeat(8),
+          required: true,
+          value,
+        },
+      });
+      const { label } = fieldParts(root);
+      const content = label.locator('.et-label-content');
+      const marker = await boxOf(label.locator('.et-label-required-marker'));
+      const area = await boxOf(label);
+
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await content.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+      await expect(content).toHaveCSS('text-overflow', 'ellipsis');
+      expect(marker.x + marker.width).toBeLessThanOrEqual(area.x + area.width + 1);
+    });
+  }
+});
