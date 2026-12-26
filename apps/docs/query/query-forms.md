@@ -331,6 +331,8 @@ qf = defineQueryForm({ fields: PLAYER_LIST_FIELDS }).observe({
   them - **only when the URL carries none of the persisted fields**. A URL asks for
   one exact list; merging stored state into it would show something its sender
   never saw.
+- The restored state replaces the current history entry, so one Back leaves the page.
+  Every later change gets its own entry, unless `replaceUrl` is set.
 - `fields` names what is persisted and what the URL is checked for; it defaults to
   every field. A field left out (e.g. a layout toggle) neither restores nor blocks a
   restore. It is typed against the form's fields, and an unknown name also warns in dev

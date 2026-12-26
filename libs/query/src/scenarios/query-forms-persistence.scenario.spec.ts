@@ -8,11 +8,12 @@ import {
   sortQueryField,
   withArgs,
 } from '../index';
+import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet, Routes } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useScenario } from './harness';
+import { Scenario, useScenario } from './harness';
 
 const createMemoryStorage = () => {
   const entries = new Map<string, string>();
@@ -244,5 +245,259 @@ describe('query form persistence scenario', () => {
     await s.settle();
 
     s.expectWarning(/persistence\.fields references unknown field "serach"/);
+  });
+});
+
+const openApp = async (s: Scenario, routes: Routes) => {
+  @Component({ template: '<router-outlet />', imports: [RouterOutlet] })
+  class AppRoot {}
+
+  const router = TestBed.inject(Router);
+  const location = TestBed.inject(Location);
+
+  router.resetConfig(routes);
+  router.setUpLocationChangeListener();
+  s.mount(AppRoot, s.consumer().injector);
+
+  const goTo = async (url: string) => {
+    await Promise.all([router.navigateByUrl(url), s.settle()]);
+    await s.settle();
+  };
+
+  const travel = async (direction: 'back' | 'forward') => {
+    location[direction]();
+    await s.settle();
+    await s.settle();
+  };
+
+  await goTo('/home');
+
+  return {
+    goTo,
+    back: () => travel('back'),
+    forward: () => travel('forward'),
+    url: () => {
+      expect(location.path()).toBe(router.url);
+
+      return router.url;
+    },
+  };
+};
+
+const openPlayersApp = async (
+  s: Scenario,
+  options: { stored?: Record<string, string>; seed?: { query: string } } = {},
+) => {
+  const { entries, storage } = createMemoryStorage();
+
+  if (options.stored) storage.setItem('players', JSON.stringify(options.stored));
+
+  const createForm = () => {
+    const qf = defineQueryForm({ fields: listFields() });
+
+    if (options.seed) qf.patchValue(options.seed);
+
+    return qf.observe({ persistence: { key: 'players', storage } });
+  };
+
+  const forms: ReturnType<typeof createForm>[] = [];
+
+  @Component({ template: '' })
+  class HomePage {}
+
+  @Component({ template: '' })
+  class PlayersPage {
+    qf = createForm();
+
+    constructor() {
+      forms.push(this.qf);
+    }
+  }
+
+  const app = await openApp(s, [
+    { path: 'home', component: HomePage },
+    { path: 'players', component: PlayersPage },
+    { path: 'players/1', component: HomePage },
+  ]);
+
+  return {
+    ...app,
+    entries,
+    form: () => {
+      const form = forms.at(-1);
+
+      if (!form) throw new Error('The players page was never opened');
+
+      return form;
+    },
+  };
+};
+
+describe('query form persistence and the browser history', () => {
+  const scenario = useScenario({ clientOptions: { keepUnusedFor: 0 } });
+
+  it('Back leaves the page after a restore, and Forward returns to the restored filter', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s, { stored: { query: 'messi', page: '3' } });
+
+    await app.goTo('/players');
+    expect(app.url()).toBe('/players?query=messi&page=3');
+
+    await app.back();
+    expect(app.url()).toBe('/home');
+    expect(JSON.parse(app.entries.get('players') ?? '')).toEqual({ query: 'messi', page: 3 });
+
+    await app.forward();
+    expect(app.url()).toBe('/players?query=messi&page=3');
+    expect(app.form().value()).toMatchObject({ query: 'messi', page: 3 });
+  });
+
+  it('a filter changed after the restore gets an entry of its own', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s, { stored: { query: 'messi' } });
+
+    await app.goTo('/players');
+    app.form().patchValue({ query: 'kane' });
+    await s.settle();
+    expect(app.url()).toBe('/players?query=kane');
+
+    await app.back();
+    expect(app.url()).toBe('/players?query=messi');
+    expect(app.form().value().query).toBe('messi');
+
+    await app.back();
+    expect(app.url()).toBe('/home');
+  });
+
+  it('the first filter pushes an entry when nothing was stored', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s);
+
+    await app.goTo('/players');
+    app.form().patchValue({ query: 'kane' });
+    await s.settle();
+    expect(app.url()).toBe('/players?query=kane');
+
+    await app.back();
+    expect(app.url()).toBe('/players');
+    expect(app.form().value().query).toBe('');
+
+    await app.back();
+    expect(app.url()).toBe('/home');
+  });
+
+  it('a value written before observe() still pushes an entry when nothing was stored', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s, { seed: { query: 'kane' } });
+
+    await app.goTo('/players');
+    expect(app.url()).toBe('/players?query=kane');
+
+    await app.back();
+    expect(app.url()).toBe('/players');
+  });
+
+  it('a URL that already carries the filter keeps its one entry', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s, { stored: { query: 'messi' } });
+
+    await app.goTo('/players?query=kane');
+    expect(app.url()).toBe('/players?query=kane');
+    expect(app.form().value().query).toBe('kane');
+
+    await app.back();
+    expect(app.url()).toBe('/home');
+
+    await app.forward();
+    expect(app.url()).toBe('/players?query=kane');
+  });
+
+  it('a restore on Back keeps the page Forward leads to', async () => {
+    const s = scenario();
+    const app = await openPlayersApp(s);
+
+    await app.goTo('/players');
+    await app.goTo('/players/1');
+    app.entries.set('players', JSON.stringify({ query: 'messi' }));
+
+    await app.back();
+    expect(app.url()).toBe('/players?query=messi');
+
+    await app.forward();
+    expect(app.url()).toBe('/players/1');
+
+    await app.back();
+    await app.back();
+    expect(app.url()).toBe('/home');
+  });
+
+  it.each(['restored first', 'seeded first'])(
+    'a value another form seeds keeps its entry next to a restore (%s)',
+    async (order) => {
+      const s = scenario();
+      const { storage } = createMemoryStorage();
+      storage.setItem('players', JSON.stringify({ query: 'messi' }));
+
+      @Component({ template: '' })
+      class HomePage {}
+
+      @Component({ template: '' })
+      class PlayersPage {
+        constructor() {
+          const restore = () =>
+            defineQueryForm({ fields: listFields() }).observe({ persistence: { key: 'players', storage } });
+          const seed = () => {
+            const qf = defineQueryForm({ fields: { tab: queryField<string>({ defaultValue: 'all' }) } });
+
+            qf.patchValue({ tab: 'injured' });
+            qf.observe();
+          };
+
+          for (const create of order === 'restored first' ? [restore, seed] : [seed, restore]) create();
+        }
+      }
+
+      const app = await openApp(s, [
+        { path: 'home', component: HomePage },
+        { path: 'players', component: PlayersPage },
+      ]);
+
+      await app.goTo('/players');
+      expect(TestBed.inject(Router).parseUrl(app.url()).queryParams).toEqual({ query: 'messi', tab: 'injured' });
+
+      await app.back();
+      expect(app.url()).toBe('/players');
+    },
+  );
+
+  it('two forms that both restore leave the page with one Back', async () => {
+    const s = scenario();
+    const { storage } = createMemoryStorage();
+    storage.setItem('players', JSON.stringify({ query: 'messi' }));
+    storage.setItem('teams', JSON.stringify({ query: 'bayern' }));
+
+    @Component({ template: '' })
+    class HomePage {}
+
+    @Component({ template: '' })
+    class ListsPage {
+      players = defineQueryForm({ fields: listFields(), queryParamPrefix: 'players' }).observe({
+        persistence: { key: 'players', storage },
+      });
+      teams = defineQueryForm({ fields: listFields(), queryParamPrefix: 'teams' }).observe({
+        persistence: { key: 'teams', storage },
+      });
+    }
+
+    const app = await openApp(s, [
+      { path: 'home', component: HomePage },
+      { path: 'lists', component: ListsPage },
+    ]);
+
+    await app.goTo('/lists');
+    expect(app.url()).toBe('/lists?players-query=messi&teams-query=bayern');
+
+    await app.back();
+    expect(app.url()).toBe('/home');
   });
 });

@@ -529,6 +529,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
   let skipNextResetsFor: ReadonlySet<string> | undefined;
   let urlWriteVersion = 0;
   let paramsSeenAtObserve: Dict | null = null;
+  let restoredFromStorage = false;
   const urlNavigationMarker = {};
   const pathOf = (tree: UrlTree) => router.serializeUrl(tree).split(/[?#]/)[0];
 
@@ -591,11 +592,11 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
   const restoreFromStorage = (persistence: QueryFormPersistence, urlParams: Dict) => {
     const keys = persistedKeys();
 
-    if (keys.some((key) => urlParams[paramKey(key)] !== undefined)) return;
+    if (keys.some((key) => urlParams[paramKey(key)] !== undefined)) return false;
 
     const stored = readStoredParams(persistence);
 
-    if (!stored) return;
+    if (!stored) return false;
 
     const params: Dict = {};
 
@@ -603,7 +604,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
       if (stored[key] !== undefined) params[paramKey(key)] = stored[key];
     }
 
-    applyFromUrl(params, { base: model() as Dict });
+    return applyFromUrl(params, { base: model() as Dict });
   };
 
   const deserialize = (def: QueryFieldDef<unknown>, raw: unknown): unknown => {
@@ -629,7 +630,10 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
    * navigation with the next one, so a second form (or a second commit) writing in the same tick would otherwise
    * drop the first one's params and its write marker.
    */
-  const navigateWithParams = (params: Dict, extras: Pick<NavigationExtras, 'replaceUrl'> & { version?: number }) => {
+  const navigateWithParams = (
+    params: Dict,
+    extras: Pick<NavigationExtras, 'replaceUrl'> & { version?: number; replaceLandedEntry?: boolean },
+  ) => {
     queueMicrotask(() => {
       const pending = router.getCurrentNavigation();
       const base = pending?.finalUrl ?? pending?.extractedUrl ?? router.parseUrl(router.url);
@@ -662,12 +666,17 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
         if (router.serializeUrl(target) === router.url) return;
       }
 
+      // A push still in flight has no entry yet: replacing then would overwrite the entry before it.
+      const replacesLandedEntry =
+        extras.replaceLandedEntry &&
+        (!pending || pending.extras.replaceUrl || router.serializeUrl(base) === router.url);
+
       router.navigate([], {
         ...observeOptions?.navigationExtras,
         queryParams,
         queryParamsHandling: 'replace',
         fragment: base.fragment ?? undefined,
-        replaceUrl: extras.replaceUrl,
+        replaceUrl: replacesLandedEntry || extras.replaceUrl,
         info,
       });
     });
@@ -687,6 +696,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
 
     navigateWithParams(queryParams, {
       replaceUrl: observeOptions?.replaceUrl,
+      replaceLandedEntry: restoredFromStorage,
       version,
     });
   };
@@ -786,9 +796,9 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
       }
     }
 
-    if (!changed) return;
+    if (changed) commitFromUrl(current);
 
-    commitFromUrl(current);
+    return changed;
   };
 
   const cleanup = (removeQueryParams = true) => {
@@ -882,7 +892,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
       paramsSeenAtObserve = route.snapshot.queryParams;
 
       if (options?.persistence) {
-        restoreFromStorage(options.persistence, route.snapshot.queryParams as Dict);
+        restoredFromStorage = restoreFromStorage(options.persistence, route.snapshot.queryParams as Dict);
       }
 
       if (options?.syncOnNavigation !== false) {
@@ -905,6 +915,8 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
       if (options?.writeToQueryParams !== false && writesAnyParam) {
         writeToUrl(committed() as Dict);
       }
+
+      restoredFromStorage = false;
 
       persist();
 

@@ -122,7 +122,8 @@ export type QueryFormSignalsObserveOptions<TKey extends string = string> = {
   readonly syncOnNavigation?: boolean;
 
   /**
-   * Replace the current history entry instead of pushing a new one.
+   * Replace the current history entry instead of pushing a new one. The write that puts a state restored by
+   * `persistence` into the URL always replaces it.
    * @default false
    */
   readonly replaceUrl?: boolean;
