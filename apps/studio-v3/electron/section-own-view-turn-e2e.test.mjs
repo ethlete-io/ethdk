@@ -120,6 +120,10 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       const told = (text) => waitFor(async () => (await agent.turns()).includes(text), `the agent is told ${text}`);
       const { undo, redo, undoOnce } = stepButtonsOf(page);
 
+      await waitFor(
+        async () => (await app.framesOf()).some(({ id, ready }) => id === 'page:desktop' && ready),
+        'the page paints',
+      );
       await pick(row);
       await page.waitForTimeout(500);
       await pick(row);

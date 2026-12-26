@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { markSectionIn } from './fixtures/explorer-rows.mjs';
 import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -403,7 +404,8 @@ for (const { id, files, section, component } of SPLIT) {
         'the page paints',
       );
       for (const { kind, when, gate, first, round, isMovedByHand } of turns) {
-        await pick(titleOf(kind === 'component' ? component : section));
+        if (kind === 'section') await markSectionIn(page, titleOf(section));
+        else await pick(titleOf(component));
         if (kind === 'component') {
           await canvas()
             .locator(`[data-frame-box="${drawingFrameOf(component)}"]`)

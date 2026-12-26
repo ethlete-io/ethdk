@@ -100,6 +100,21 @@ const openStart = async (t, { dir, project, id }) => {
 
     return (await frame.locator('[data-frame-id="page:phone"][data-ready]').isVisible()) && frame;
   }, 'the page on the canvas');
+  // A frame is ready before its pictures and fonts are there, and both give the page its height.
+  await waitFor(
+    () =>
+      canvas.evaluate(
+        (devices) =>
+          document.fonts.status === 'loaded' &&
+          devices.every((device) => {
+            const frame = document.querySelector(`[data-frame-id="page:${device}"][data-ready]`);
+
+            return frame && [...frame.querySelectorAll('img')].every((image) => image.complete);
+          }),
+        DEVICES,
+      ),
+    'the pictures and fonts of the page',
+  );
   await startPageTreeOf(page);
   const pick = async (component) => {
     const file = join(project, '.ethlete/design', id, 'components', component, `${component}.json`);
