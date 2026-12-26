@@ -302,26 +302,28 @@ Reply in one sentence what the variants change. `pages/start/previous/` is Studi
 
 ### Page files
 
-Before you write markup, go through the page section by section: list what each section needs, decide what it is on the phone,
-and take what exists for it, first a part from the lists below, then a component the product has, placed by its tag with its inputs. Only what neither covers is a new component.
+Before you write markup, also for a change, go through what you draw section by section: list what each section needs, decide what it is on the phone,
+and take what exists for it, first a part from the lists below, then a component the product has, placed by its tag with its inputs. Only what neither covers is a new component.<!-- sdk -->
+The list names for every control and link the SDK part it uses, or why none fits: never rebuild its behaviour by hand,
+not even to replace one that stands there.<!-- end -->
 
 A page is these files, each named by its id:
 
 - `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
-  unique on the page), `data-shared` when every page shares it, and `data-name="<German name>"` (two parts never share one name):
-  Studio selects, comments and
-  changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
+  unique on the page), `data-shared` when every page shares it, and `data-name="<German name>"` (two parts never share one name).
+  No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
 - In it each new component of your list carries `data-component="<German name>"` on its plain tag (never on a part's tag
-  or a `data-section`), also one that stands once. Every place has the same name and tag. The name says in the
-  product's words what it is for the person; an existing one you write out keeps the name in its `.json`.
+  or a `data-section`<!-- sdk -->, nor on a wrapper of nothing but SDK parts<!-- end -->), also one that stands once. Every place has
+  the same name and tag. The name is a short noun for its role in the product, chosen against the names the product has; an
+  existing one you write out keeps the name in its `.json`.
 - A component's look stands on its plain tag where you write it out, else in its `.component.ts`, which each of its rounds
   copies: `host: { class: "…" }`. A tag placing it has only placing classes. Studio writes the imports and the rest of
   the decorator.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:
-movement answers an action or a change, and an entrance the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens, and using a part moves nothing below it:
+movement answers an action or a change, and an entrance or shift the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations: a size of type or space is
 one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set `font-sans` on every top-level part,
@@ -336,10 +338,9 @@ There and below it the `--et-surface-*` variables and SDK parts take its colours
 `bg-(--et-surface-background) text-(--et-surface-text)`. `etProvideColor` takes `success`, `warning` and `danger` like
 `accent`. Never write a colour value of your own.
 
-What a part under „SDK parts“ does, that part does: never rebuild its behaviour by hand. Its look is yours: its
-inputs, a public `--et-*` variable as a class (`[--et-button-border-radius:0]`, `999px` pill,
+The look of an SDK part is yours: its inputs, a public `--et-*` variable as a class (`[--et-button-border-radius:0]`, `999px` pill,
 `[--et-button-border-width:…]`, `[--et-card-border-radius:…]`), your own classes on it; its headless
-form where your anatomy differs. What repeats is a `@for` or the same tag again. Studio writes the imports.
+form where your anatomy differs.
 
 <!-- end -->Studio's elements, each in one line:
 
@@ -347,7 +348,7 @@ form where your anatomy differs. What repeats is a `@for` or the same tag again.
 
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
 - `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: the picture or
-  video (`kind="video"`) `<id>` of `assets/images.json`, a marked placeholder while it has no file. In the prototype a
+  video (`kind="video"`) `<id>` of `assets/images.json`. In the prototype a
   video runs silent, in a loop, and stands still under reduced motion; on the canvas every video rests on its first picture.
   To play it in another way write your own `<video [muted]="true">`.
 
@@ -356,7 +357,7 @@ The rows of the data set `data/<id>.json` are a signal of the page, its id in ca
 <!-- block:studio-elements -->
 
 Where the picture or its label comes from a row or a member of the class, `studio-media` takes `[asset]` and `[label]` as
-bindings, each in place of the plain attribute, never next to it.
+bindings, each in place of the plain attribute.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
@@ -377,7 +378,7 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 (`[--studio-icon-size:24px]`); `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. Never
-copy an icon of the set inline as `<svg>`; one can stand at any size, and `[name]="one.<feld>"` lets a row choose it.
+copy an icon of the set inline as `<svg>`; `[name]="one.<feld>"` lets a row choose it.
 
 Drawings: draw as inline `<svg>` with a `viewBox` where it stands, coloured by the product's variables, with a German
 `aria-label` that names it (`aria-hidden="true"` if it says nothing). One that stands more than once is a component on a tag around the `<svg>`; a row chooses between drawings by `@switch` on a field.
@@ -473,7 +474,7 @@ its alternative id (lowercase letters, digits and dashes). Write the files of on
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
 
-- Of several alternatives exactly one has `"recommended": true`. Each is the whole inside of the section.
+- Of several alternatives exactly one has `"recommended": true`.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
