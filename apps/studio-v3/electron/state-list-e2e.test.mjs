@@ -38,6 +38,21 @@ const agentOf = async (t, entries, files = {}) => {
   return () => writeFile(gate, '');
 };
 
+/** Opens the list with `text` marked. The chat is free before its new state arrives, and an open list keeps the states it opened with. */
+const openAt = (page, text) =>
+  waitFor(async () => {
+    const lines = page.getByRole('menuitemradio');
+    await page.locator('[data-canvas-header]').getByRole('button', { name: 'Verlauf', exact: true }).click();
+    await waitFor(() => lines.count(), 'the list opens');
+    const marked = page.locator('[role="menuitemradio"][aria-checked="true"]');
+    const isMarked = async () => (await marked.allInnerTexts()).join().trim() === text;
+    if (await waitFor(isMarked, `${text} is marked`, 500).catch(() => false)) return true;
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await lines.count()) === 0, 'the list is closed');
+
+    return false;
+  }, `the list opens at ${text}`);
+
 for (const { id, files, section, row } of [
   { id: 'shop', files: SHOP, section: 'filter', row: 'Filter' },
   { id: 'club', files: CLUB, section: 'spieltag', row: 'Spieltag' },
@@ -87,7 +102,7 @@ for (const { id, files, section, row } of [
     await drawn('Zweitens');
     assert.equal(await lines.count(), 0, 'hidden until it is opened');
 
-    await open.click();
+    await openAt(page, 'Bitte Zweitens');
     await isAt('Zweitens');
     assert.deepEqual(await texts(), ['Bitte Zweitens', 'Bitte Erstens', 'Anfang']);
     await shot('open');
@@ -131,7 +146,7 @@ for (const { id, files, section, row } of [
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await waitFor(async () => (await lines.count()) === 0, 'Enter closes the list');
-    await open.click();
+    await openAt(page, 'Bitte Erstens');
     await isAt('Erstens');
     await page.keyboard.press('Escape');
     await waitFor(async () => (await lines.count()) === 0, 'Escape closes the list');
@@ -140,7 +155,7 @@ for (const { id, files, section, row } of [
     await pick(row);
     const context = page.getByText('Im Kontext:');
     await waitFor(async () => (await context.innerText()).includes(row), `${row} is picked`);
-    await open.click();
+    await openAt(page, 'Bitte Drittens');
     await isAt('Drittens');
     assert.deepEqual(await texts(), ['Bitte Drittens', 'Bitte Zweitens', 'Bitte Erstens', 'Anfang']);
     await shot('step-after-going-back');
@@ -160,8 +175,7 @@ for (const { id, files, section, row } of [
     await page.keyboard.press('Escape');
     await endWork();
     await waitFor(() => undo.isEnabled(), 'the work has ended');
-    await open.click();
-    await waitFor(async () => (await marked.allInnerTexts()).join().trim() === LONG, 'the ended work is marked');
+    await openAt(page, LONG);
     assert.deepEqual(await texts(), [LONG, 'Bitte Drittens', 'Bitte Zweitens', 'Bitte Erstens', 'Anfang']);
     await page.keyboard.press('Escape');
     await waitFor(async () => (await lines.count()) === 0, 'the list is closed');
@@ -206,6 +220,132 @@ for (const { id, files, section, row } of [
       await page.keyboard.press('Escape');
       await waitFor(async () => (await lines.count()) === 0, 'the list is closed');
     }
+    assert.deepEqual(errors, []);
+  });
+
+for (const { id, files, section } of [
+  { id: 'shop', files: SHOP, section: 'filter' },
+  { id: 'club', files: CLUB, section: 'spieltag' },
+])
+  test(`${id}: the lines of an open list stay still when a state is added`, { timeout: 240_000 }, async (t) => {
+    const path = `elements/${section}/${section}.html`;
+    const drawing = (word) => ({ [path]: `<p>${word}</p>${files[path]}` });
+    const gates = await mkdtemp(join(tmpdir(), 'studio-list-gate-'));
+    t.after(() => rm(gates, { recursive: true, force: true }));
+    const gate = join(gates, 'gate');
+    const endWork = await agentOf(
+      t,
+      [
+        ...['Erstens', 'Zweitens'].map((word) => ({ when: `Bitte ${word}`, files: drawing(word), say: 'Fertig.' })),
+        { when: 'Bitte weiter', gate, files: drawing('Weiter'), say: 'Fertig.' },
+      ],
+      drawing('Lange'),
+    );
+    const inspect = await freePort();
+    const { page, product, errors } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
+    const input = page.getByLabel('Nachricht an den Agent');
+    const header = page.locator('[data-canvas-header]');
+    const [undo, open] = ['Rückgängig', 'Verlauf'].map((name) => header.getByRole('button', { name, exact: true }));
+    const lines = page.getByRole('menuitemradio');
+    const texts = async () => (await lines.allInnerTexts()).map((text) => text.trim());
+    const marked = async () =>
+      (await page.locator('[role="menuitemradio"][aria-checked="true"]').allInnerTexts()).join().trim();
+    const focused = () => page.evaluate(() => document.activeElement?.innerText.trim());
+    const isFileAt = async (word) => (await readFile(join(product, path), 'utf8')).includes(`<p>${word}</p>`);
+    const send = async (text) => {
+      await input.fill(text);
+      await input.press('Enter');
+    };
+    const shot = async (name) => {
+      if (!SHOTS) return;
+      await mkdir(SHOTS, { recursive: true });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(SHOTS, `${id}-${name}.png`) });
+    };
+    const close = async () => {
+      await page.keyboard.press('Escape');
+      await waitFor(async () => (await lines.count()) === 0, 'the list is closed');
+    };
+    await page.setViewportSize({ width: 1600, height: 900 });
+    for (const word of ['Erstens', 'Zweitens']) {
+      await send(`Bitte ${word}`);
+      await waitFor(() => isFileAt(word), word);
+      await waitFor(() => undo.isEnabled(), `${word} has ended`);
+    }
+
+    await send(LONG);
+    await waitFor(() => undo.isDisabled(), 'the agent works');
+    await openAt(page, 'Bitte Zweitens');
+    const before = ['Bitte Zweitens', 'Bitte Erstens', 'Anfang'];
+    assert.deepEqual(await texts(), before);
+    await lines.nth(1).hover();
+    await shot('open-while-agent-works');
+    await endWork();
+    await waitFor(async () => (await marked()) !== 'Bitte Zweitens', 'the ended work is the present state');
+    await waitFor(() => undo.isEnabled(), 'the work has ended');
+    await shot('open-after-work');
+    await page.mouse.down();
+    await page.mouse.up();
+    await waitFor(async () => !(await isFileAt('Lange')), 'the click leads to a state');
+    assert.ok(await isFileAt('Erstens'), 'the click takes the line that was under the pointer');
+    assert.deepEqual(await texts(), before);
+    await waitFor(async () => (await marked()) === 'Bitte Erstens', 'the state of the click is marked');
+    await waitFor(() => undo.isEnabled(), 'the step has ended');
+    await close();
+
+    await openAt(page, 'Bitte Erstens');
+    assert.deepEqual(await texts(), [LONG, ...before], 'the next opening has the new state');
+    await close();
+
+    await send('Bitte weiter');
+    await waitFor(() => undo.isDisabled(), 'the agent works again');
+    await openAt(page, 'Bitte Erstens');
+    await lines.nth(1).focus();
+    assert.equal(await focused(), 'Bitte Zweitens');
+    await writeFile(gate, '');
+    await waitFor(async () => (await marked()) !== 'Bitte Erstens', 'the second work is the present state');
+    await waitFor(() => undo.isEnabled(), 'the second work has ended');
+    assert.deepEqual(await texts(), [LONG, ...before]);
+    assert.equal(await focused(), 'Bitte Zweitens');
+    await page.keyboard.press('Space');
+    await waitFor(() => isFileAt('Zweitens'), 'the key takes the focused line');
+    await waitFor(async () => (await marked()) === 'Bitte Zweitens', 'the state of the key is marked');
+    await waitFor(() => undo.isEnabled(), 'the step has ended');
+    await close();
+
+    const sendEvents = (events) =>
+      inMain(
+        inspect,
+        `(() => {
+          for (const one of require('electron').webContents.getAllWebContents())
+            for (const event of ${JSON.stringify(events)})
+              one.send('studio:event', { key: ${JSON.stringify(basename(product))}, ...event });
+        })()`,
+      );
+    const states = Array.from({ length: 40 }, (_, at) => ({
+      id: `s${at}`,
+      ids: [],
+      isFirst: !at,
+      isOutside: true,
+      isCurrent: at === 5,
+      undone: at > 5,
+    }));
+    await sendEvents([{ type: 'stands', stands: {}, states }]);
+    await open.click();
+    await waitFor(async () => (await lines.count()) === 40, '40 lines');
+    await lines.nth(3).hover();
+    const scrolled = () =>
+      lines.first().evaluate((one) => {
+        let box = one.parentElement;
+        while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+
+        return box?.scrollTop;
+      });
+    const place = await scrolled();
+    await sendEvents([{ type: 'noted', text: 'Farbe geändert', changeId: 's38' }]);
+    await waitFor(() => page.getByText('Farbe geändert').count(), 'the chat has a new line');
+    await page.waitForTimeout(300);
+    assert.equal(await scrolled(), place, 'the list stays where the person scrolled it');
     assert.deepEqual(errors, []);
   });
 

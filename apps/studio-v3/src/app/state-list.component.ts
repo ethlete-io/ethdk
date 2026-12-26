@@ -7,6 +7,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
   viewChildren,
   ViewEncapsulation,
@@ -16,11 +17,12 @@ import {
   CLOCK_ICON,
   ICON_IMPORTS,
   MENU_IMPORTS,
+  MenuDirective,
   MenuSelectionGroupDirective,
   provideIcons,
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
-import { stateLinesOf } from './chat-lines';
+import { StateLine, stateLinesOf } from './chat-lines';
 import { Chat } from './studio-state';
 
 @Component({
@@ -73,6 +75,7 @@ export class StateListComponent {
   public chat = input.required<Chat>();
   public goToState = output<string>();
 
+  private menu = viewChild(MenuDirective);
   private group = viewChild('group', { read: MenuSelectionGroupDirective });
   private rows = viewChildren<unknown, ElementRef<HTMLElement>>('row', { read: ElementRef });
   private words = viewChildren<unknown, ElementRef<HTMLElement>>('words', { read: ElementRef });
@@ -80,7 +83,26 @@ export class StateListComponent {
   protected readonly NAME = 'Verlauf';
   protected readonly ICON = CLOCK_ICON.name;
 
-  protected lines = computed(() => stateLinesOf(this.chat()));
+  private present = computed(() => stateLinesOf(this.chat()));
+  private isOpen = computed(() => !!this.menu()?.open());
+  private hasRows = computed(() => !!this.rows().length);
+  private chatKey = computed(() => this.chat().key);
+  /** The lines as they were when the list opened, until it has left the screen. */
+  private opened = linkedSignal<{ isOpen: boolean; hasRows: boolean; key: string }, StateLine[] | null>({
+    source: () => ({ isOpen: this.isOpen(), hasRows: this.hasRows(), key: this.chatKey() }),
+    computation: ({ isOpen, hasRows, key }, previous) => {
+      const isSameChat = previous?.source.key === key;
+      if (isOpen && !(isSameChat && previous.source.isOpen)) return untracked(this.present);
+
+      return isSameChat && (isOpen || hasRows) ? previous.value : null;
+    },
+  });
+  protected lines = computed(() => {
+    const present = this.present();
+    const byId = new Map(present.map((line) => [line.id, line]));
+
+    return this.opened()?.map((line) => byId.get(line.id) ?? { ...line, isCurrent: false }) ?? present;
+  });
   private current = computed(() => this.lines().find(({ isCurrent }) => isCurrent)?.id ?? null);
   private isStepping = computed(() => this.chat().stepping);
   /** The state a click leads to, until the step has ended: a refused step puts the mark back. */
@@ -89,14 +111,14 @@ export class StateListComponent {
     computation: (stepping, previous) => (stepping ? (previous?.value ?? null) : null),
   });
   protected marked = computed(() => this.goal() ?? this.current());
+  private currentAt = computed(() => this.lines().findIndex(({ isCurrent }) => isCurrent));
   protected cut = signal<string | null>(null);
   private isShown = false;
 
   constructor() {
     afterRenderEffect(() => {
       const rows = this.rows();
-      const at = this.lines().findIndex(({ isCurrent }) => isCurrent);
-      const row = rows[at]?.nativeElement;
+      const row = rows[this.currentAt()]?.nativeElement;
       const isOpening = !!rows.length && !this.isShown;
       this.isShown = !!rows.length;
       row?.scrollIntoView({ block: isOpening ? 'center' : 'nearest' });
