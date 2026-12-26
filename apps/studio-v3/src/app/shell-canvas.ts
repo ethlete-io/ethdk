@@ -117,19 +117,21 @@ export const canvasOf = (
         options: alternatives.map(({ alternative, sectionId }) => optionOf(alternative, sectionId)),
       }));
 
+      const ofSection =
+        section && page.split
+          ? sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
+              ...round,
+              kind: 'section' as const,
+              targetId: section.id,
+              only: section.only,
+              options: alternatives.map(({ alternative }) => optionOf(alternative, section.id)),
+            }))
+          : [];
+
       return {
         rounds:
-          section && page.split
-            ? [
-                ...added,
-                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
-                  ...round,
-                  kind: 'section' as const,
-                  targetId: section.id,
-                  only: section.only,
-                  options: alternatives.map(({ alternative }) => optionOf(alternative, section.id)),
-                })),
-              ].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
+          ofSection.length > 0
+            ? [...added, ...ofSection].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
             : [
                 ...layoutCanvasOf(
                   { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
