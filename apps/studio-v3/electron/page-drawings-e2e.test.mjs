@@ -1,10 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const PAGE = 'pages/start/page';
 const PRODUCTS = {
@@ -65,6 +68,58 @@ const PRODUCTS = {
     source: [`${PAGE}.component.ts`, 'signal([1, 2])', 'signal([1, 3])', 'Tor 2', 'Tor 3'],
     broken: ['[tore]="[]"', '[rampen]="[]"', 'nichts-frei', 'rampen'],
   },
+};
+
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+
+const agentOf = async (t, scriptOf) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-page-drawings-agent-'));
+  const [bin, script, log] = ['bin', 'script.json', 'turns.log'].map((name) => join(dir, name));
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  await writeFile(script, JSON.stringify(scriptOf((gate) => join(dir, gate))));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: dir,
+    FAKE_AGENT_SCRIPT: script,
+    FAKE_AGENT_TURN_LOG: log,
+    STUDIO_V3_RECORD: '',
+  });
+  t.after(async () => {
+    process.env = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  return { turns: () => readFile(log, 'utf8').catch(() => '') };
+};
+
+const pagesOf = ({ page, canvas }) => {
+  const pages = page.locator('et-tree[aria-label="Seiten"]');
+  const labels = async () => (await pages.locator('.et-tree-node-label').allInnerTexts()).map(squeezed);
+  const marked = async () =>
+    (await pages.locator('[aria-selected="true"] .et-tree-node-label').allInnerTexts()).map(squeezed).join();
+  const row = (label) => pages.locator('.et-tree-node-label').filter({ hasText: label });
+  const unfold = async (label) => {
+    await pages
+      .locator('[role="treeitem"]')
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .focus();
+    await page.keyboard.press('ArrowRight');
+  };
+  const frames = () =>
+    canvas()
+      .locator('[data-frame-box]')
+      .evaluateAll((boxes) => boxes.map((box) => box.dataset.frameBox).sort());
+  const are = async (read, wanted, what) => {
+    let last;
+    await waitFor(async () => JSON.stringify((last = await read())) === JSON.stringify(wanted), what, 30_000).catch(
+      () => assert.deepEqual(last, wanted, what),
+    );
+  };
+
+  return { labels, marked, row, unfold, frames, are };
 };
 
 const isInView = async ({ page, canvas }, frameId) => {
@@ -210,7 +265,18 @@ for (const [name, { files, drawn, names, markup, source, broken }] of Object.ent
       .focus();
     await page.keyboard.press('ArrowRight');
     await waitFor(() => row('Niemand da').count(), 'the page unfolds', 20_000);
+    const { labels, unfold, frames, are } = pagesOf({ page, canvas });
+    await unfold('Startseite');
+    const rows = ['Startseite', ...names, 'Team', 'Einer fehlt', 'Niemand da'];
+    await are(labels, rows, 'each page holds its own conditions');
+    const framesOf = (ids) =>
+      ['page', ...ids.map((id) => `page-drawing-${id}`)]
+        .flatMap((id) => BOTH.map((device) => `${id}:${device}`))
+        .sort();
+    await are(frames, framesOf(Object.keys(drawn).slice(1)), 'the frames of the start page');
+
     await row('Niemand da').click();
+    await are(frames, framesOf(['einer-fehlt', 'niemand-da']), 'the frames of the other page');
     const site = canvas().locator('[data-frame-id="page-drawing-niemand-da:desktop"] [data-design-host]');
     await waitFor(
       async () => (await site.count()) && squeezed(await site.innerText()) === 'Heute frei',
@@ -223,5 +289,157 @@ for (const [name, { files, drawn, names, markup, source, broken }] of Object.ent
     const marked = await pages.locator('[aria-selected="true"] .et-tree-node-label').allInnerTexts();
     assert.deepEqual(marked.map(squeezed), ['Niemand da']);
     await shot(`page-drawings-other-page-${name}`);
+  });
+
+  test(
+    `${name}: the agent is told the condition a message and a comment are about`,
+    { timeout: 300_000 },
+    async (t) => {
+      const agent = await agentOf(t, () => [{ when: ['Passt', 'das'], files: {}, say: 'Gut.' }]);
+      const app = await openProduct(t, files);
+      const { page, product, canvas, shot } = app;
+      const [, second] = names;
+      const id = Object.keys(drawn)[2];
+      const { row, unfold, marked, are } = pagesOf(app);
+      const frame = (device) => canvas().locator(`[data-frame-box="page-drawing-${id}:${device}"]`);
+      const context = () =>
+        page
+          .locator('et-chat-panel')
+          .getByText(/^Im Kontext:/u)
+          .innerText();
+      const send = async (text, name = 'Senden') => {
+        await page.locator('et-chat-panel textarea').last().fill(text);
+        await page.getByRole('button', { name, exact: true }).click();
+        await waitFor(async () => (await agent.turns()).includes(text), `the agent is told: ${text}`, 60_000);
+
+        return (await agent.turns())
+          .trim()
+          .split('\n')
+          .map((turn) => JSON.parse(turn))
+          .map(String)
+          .find((turn) => turn.includes(text));
+      };
+      await waitFor(() => frame('desktop').locator('[data-ready]').count(), 'the frames', 60_000);
+      const ofPage = await context();
+      assert.match(ofPage, /^Im Kontext: Startseite(?: \([^)]*\))?$/u);
+
+      await unfold('Startseite');
+      await row(second).click();
+      await are(marked, second, 'the condition is marked');
+      await page.waitForTimeout(800);
+      await shot(`page-drawings-context-${name}`);
+      const wanted = `Startseite „${second}“`;
+      assert.equal(await context(), `Im Kontext: ${wanted}`);
+      const told = await send('Passt das im Zustand?');
+      assert.ok(told.includes(wanted), told);
+
+      await row('Startseite').click();
+      await are(context, ofPage, 'the page itself again');
+      const plain = await send('Passt das auf der Seite?');
+      assert.ok(!plain.includes(wanted), plain);
+
+      await unfold('Startseite');
+      await row(second).click();
+      await are(marked, second, 'the condition is marked again');
+      await page.waitForTimeout(800);
+      const devices = { desktop: ['Desktop', 1280], phone: ['Mobil', 390] };
+      for (const device of BOTH) {
+        const box = await frame(device).boundingBox();
+        await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+        await page.mouse.click(box.x + box.width / 2, box.y + 24);
+        const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+        await field.fill(`Enger auf ${device}`);
+        await field.press('Enter');
+        const pin = page.locator(`[data-pin][title="Enger auf ${device}"]`);
+        await pin.waitFor();
+        const at = await pin.boundingBox();
+        assert.ok(at.x + at.width > box.x && at.x < box.x + box.width, `the pin stands on ${device}`);
+      }
+      await shot(`page-drawings-comments-${name}`);
+      const drafts = await Promise.all(
+        (await readdir(join(product, 'comments'))).map(async (file) =>
+          JSON.parse(await readFile(join(product, 'comments', file), 'utf8')),
+        ),
+      );
+      assert.deepEqual(drafts.map(({ device }) => device).sort(), BOTH);
+      const message = await send('Passt das so?', '2 Kommentare senden');
+      for (const device of BOTH) {
+        const line = message.split('\n').find((one) => one.endsWith(`Enger auf ${device}`));
+        const [label, width] = devices[device];
+        assert.ok(line?.includes(`Zu aktueller Stand „${second} · ${label}“`), line ?? message);
+        assert.ok(line.includes(`Breite ${width}`), line);
+      }
+    },
+  );
+
+  test(`${name}: a stop, undo and redo take the conditions along`, { timeout: 300_000 }, async (t) => {
+    const path = `${PAGE}.drawings.html`;
+    const [first] = files[path].split('\n');
+    const half = `${first}\n<page data-drawing="Halb fertig"></page>\n`;
+    await agentOf(t, (gate) => [
+      {
+        when: 'Baue um',
+        steps: [{ starts: [path], files: { [path]: half } }, { gate: gate('never') }],
+        files: {},
+        say: 'Nie.',
+      },
+      { when: 'Nimm den letzten weg', files: { [path]: first }, say: 'Ist weg.' },
+    ]);
+    const app = await openProduct(t, files);
+    const { page, product, canvas, shot } = app;
+    const [one, second] = names;
+    const [, firstId, id] = Object.keys(drawn);
+    const { row, unfold, labels, marked, frames, are } = pagesOf(app);
+    const { undoOnce, redo } = stepButtonsOf(page);
+    const read = () => readFile(join(product, path), 'utf8');
+    const framesOf = (...ids) =>
+      ['page', ...ids.map((each) => `page-drawing-${each}`)]
+        .flatMap((each) => BOTH.map((device) => `${each}:${device}`))
+        .sort();
+    const send = async (text) => {
+      await page.locator('et-chat-panel textarea').last().fill(text);
+      await page.getByRole('button', { name: 'Senden', exact: true }).click();
+    };
+    const drawnAgain = async () => {
+      const host = canvas().locator(`[data-frame-id="page-drawing-${id}:desktop"] [data-design-host]`);
+      await are(async () => ((await host.count()) ? squeezed(await host.innerText()) : ''), drawn[id], 'it is drawn');
+    };
+    await waitFor(() => canvas().locator('[data-ready]').count(), 'the frames', 60_000);
+    await unfold('Startseite');
+    const before = ['Startseite', one, second];
+    await are(labels, before, 'the rows');
+
+    await send('Baue um');
+    await are(read, half, 'the agent wrote half of its work');
+    await page.waitForTimeout(2_000);
+    assert.deepEqual(await labels(), before, 'no half work on the left');
+    assert.deepEqual(await frames(), framesOf(firstId, id), 'no half work on the canvas');
+    await page.getByRole('button', { name: 'Stoppen', exact: true }).click();
+    const field = page.locator('et-chat-panel textarea').last();
+    await are(() => field.inputValue(), 'Baue um', 'the stopped message is back in the field');
+    await are(read, files[path], 'the file as it was before');
+    await are(labels, before, 'the rows after the stop');
+    await are(frames, framesOf(firstId, id), 'the frames after the stop');
+    await drawnAgain();
+    await shot(`page-drawings-stopped-${name}`);
+
+    await row(second).click();
+    await are(marked, second, 'the condition is marked');
+    await send('Nimm den letzten weg');
+    await are(labels, before.slice(0, 2), 'the row goes');
+    await are(frames, framesOf(firstId), 'the frames go');
+    await are(marked, 'Startseite', 'the mark goes to the page');
+
+    await undoOnce();
+    await are(labels, before, 'the row is back');
+    await are(frames, framesOf(firstId, id), 'the frames are back');
+    await drawnAgain();
+    await shot(`page-drawings-undone-${name}`);
+    await are(marked, second, 'the mark is back');
+
+    await redo.click();
+    await are(labels, before.slice(0, 2), 'the row goes again');
+    await are(frames, framesOf(firstId), 'the frames go again');
+    await are(marked, 'Startseite', 'the mark goes again');
   });
 }

@@ -851,7 +851,17 @@ export class StudioShellComponent {
     source: this.markSource,
     computation: markForRounds,
   });
-  protected selection = computed(() => this.canvasMark().selection);
+  private selectedDrawing = computed(() => {
+    const { selection } = this.canvasMark();
+
+    return this.design()?.page?.drawings?.find(({ id }) => drawingFrameOf(id) === selection?.id) ?? null;
+  });
+  protected selection = computed(() => {
+    const { selection } = this.canvasMark();
+    const isGone = !!selection && selection.id.startsWith(drawingFrameOf('')) && !this.selectedDrawing();
+
+    return isGone ? null : selection;
+  });
   private sectionPick = computed(() => {
     const place = this.canvasMark().place;
 
@@ -2721,6 +2731,8 @@ export class StudioShellComponent {
     if (section) return [words.adopted, section, this.markedLabel()].filter(Boolean).join(' › ');
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;
+    const drawing = this.selectedDrawing();
+    if (step === 'startseite' && drawing) return `${words.adopted} „${drawing.name}“`;
     const result = this.resultOf(step);
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 
