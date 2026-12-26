@@ -630,6 +630,7 @@ export const COMPONENTS_CLASSES: readonly string[] = [
   'et-overlay-sidebar-scroller',
   'et-overlay-template-host',
   'et-page-size-select-host',
+  'et-paged-query-trigger',
   'et-pagination-arrow',
   'et-pagination-button',
   'et-pagination-button--control',
