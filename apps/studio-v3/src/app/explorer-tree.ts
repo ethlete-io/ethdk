@@ -341,27 +341,18 @@ export type NoteChip = {
   contextComponent?: string | null;
 };
 
-export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[]; sends?: Record<string, string> };
-
-export const buildPageMessageOf = (name: string) => `Bau die Seite „${name}“.`;
-
-const PAGE_ORDER = /^Bau die Seite „(.+)“\.$/u;
-
-/** The page name in a message written by `buildPageMessageOf`; null for any other message. */
-export const orderedPageNameOf = (text: string) => PAGE_ORDER.exec(text.trim())?.[1] ?? null;
+export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[] };
 
 export const withPageChipsOf = (
   replies: ChangeReplies,
   { openWishes, turn }: { openWishes: string[]; turn: number },
 ): ChangeReplies => {
   if (!openWishes.length) return replies;
-  const sends = Object.fromEntries(openWishes.map((wish) => [wish, buildPageMessageOf(wish)]));
 
   return {
     key: `${replies.key}:pages:${openWishes.join('|')}:${turn}`,
-    texts: [...replies.texts, ...Object.keys(sends)],
+    texts: [...replies.texts, ...openWishes],
     ...(replies.notes ? { notes: replies.notes } : {}),
-    sends,
   };
 };
 

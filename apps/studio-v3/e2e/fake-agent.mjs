@@ -161,12 +161,14 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
   return path && existsSync(path)
-    ? JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => [when].flat().every((part) => text.includes(part)))
+    ? JSON.parse(readFileSync(path, 'utf8')).find(
+        ({ when = [], said = '' }) => [when].flat().every((part) => text.includes(part)) && text.endsWith(said),
+      )
     : null;
 };
 
@@ -224,13 +226,12 @@ const turn = (text) => {
 
     return reply('Drei Seiten mit eigenem Aussehen gezeichnet.');
   }
-  const further = /Bau die Seite „(.+)“\./u.exec(text);
-  if (further && folder) {
-    const id = further[1].toLowerCase();
-    drawWholeVariants(folder, id, further[1]);
-    const file = join(folder, 'start', 'brief.json');
-    const brief = JSON.parse(readFileSync(file, 'utf8'));
-    const wishes = brief.wishes.map((wish) => (wish.text === further[1] ? { ...wish, met: true } : wish));
+  const file = folder && join(folder, 'start', 'brief.json');
+  const brief = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  const further = brief?.wishes?.find((wish) => !wish.met && text.endsWith(wish.text))?.text;
+  if (further) {
+    drawWholeVariants(folder, further.toLowerCase(), further);
+    const wishes = brief.wishes.map((wish) => (wish.text === further ? { ...wish, met: true } : wish));
     writeFileSync(file, JSON.stringify({ ...brief, wishes }));
 
     return reply('Zwei Aufbauten gezeichnet.');

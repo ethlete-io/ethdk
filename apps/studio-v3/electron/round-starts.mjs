@@ -1,7 +1,6 @@
 import { serialized } from './queue.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { orderedPageNameOf } from '../src/app/explorer-tree.ts';
 import { agentStepsOf } from './agent-status.mjs';
 import { answerComments } from './comments.mjs';
 import { ICON_NAMES } from './icons.mjs';
@@ -158,25 +157,6 @@ const FIRST_ROUND_COUNT = 3;
 const labelsOf = (label, count) =>
   Array.from({ length: count }, (_, index) => ({ id: `plant-${index + 1}`, name: `${label} ${index + 1}` }));
 
-const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
-
-const pageIdFrom = (name) =>
-  name
-    .toLowerCase()
-    .replace(/[äöüß]/gu, (letter) => UMLAUTS[letter])
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/gu, '-')
-    .replace(/^-|-$/gu, '');
-
-/** The page a message asks to build with the words of Studio's own page chip: its id and name; null for any other message. */
-export const askedPageOf = (text) => {
-  const name = orderedPageNameOf(text);
-  const id = name ? pageIdFrom(name) : '';
-
-  return id && id !== START_PAGE_ID ? { id, name } : null;
-};
-
 const pageNameIn = ({ pageId, pages = [] }) => {
   const further = pages.find(({ id }) => id === pageId && id !== START_PAGE_ID);
 
@@ -279,11 +259,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   };
 
   /** Opens round `number` of `kind` for the next turn of the chat `key` on `productId`; `held` keeps it past that turn's end until `end` closes it. `turn` names the turn that draws it, so the end of a turn before it leaves the round open. */
-  const open = (key, productId, { kind, number = 1, pageId = null, pageName = null, held = false, turn = null }) => {
+  const open = (key, productId, { kind, number = 1, pageId = null, held = false, turn = null }) => {
     const entries = entriesOf(productId).filter(
       (entry) => !(entry.kind === kind && entry.number === number && samePage(entry, { pageId })),
     );
-    pending.set(productId, [...entries, { key, kind, number, pageId, pageName, ids: [], planning: true, held, turn }]);
+    pending.set(productId, [...entries, { key, kind, number, pageId, ids: [], planning: true, held, turn }]);
     void refresh(key, productId);
   };
 
@@ -392,15 +372,6 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     return shown.length ? Promise.all(shown) : null;
   };
 
-  /** Closes the round of `turn`, which will not run. */
-  const close = (key, productId, turn) => {
-    const entries = entriesOf(productId);
-    const kept = entries.filter((entry) => entry.turn !== turn);
-    if (kept.length === entries.length) return;
-    keep(productId, kept);
-    void refresh(key, productId);
-  };
-
   /** Closes the held round `kind` of `productId`, e.g. once the layout fan-out shows its own placeholders. */
   const end = (productId, kind) => {
     const entries = entriesOf(productId);
@@ -427,7 +398,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         return [];
       const stored = entry.ids.map((id) => textOf(storedOf(entry.dir, id)?.page?.name)).find(Boolean);
 
-      return [{ id: entry.pageId, name: stored ?? entry.pageName ?? 'Neue Seite' }];
+      return [{ id: entry.pageId, name: stored ?? 'Neue Seite' }];
     });
 
   const withRewritten = ({ rewritten = [] }, variants) =>
@@ -559,5 +530,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, close, turnStarted, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
+  return { open, turnStarted, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
 }

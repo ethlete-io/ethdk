@@ -116,47 +116,47 @@ for (const one of CASES.slice(0, 1)) {
       await studio.script([pageTurnOf(first), { when: 'Kurz warten.', files: {}, say: 'Gut.' }]);
       await shows('r1:seite:desktop', '');
       await studio.take('r1:seite');
-      await asks([first.name, second.name]);
-      assert.equal(await chip(first.name).count(), 0, 'no chip beside the question');
+      await asks([first.wish, second.wish]);
+      assert.equal(await chip(first.wish).count(), 0, 'no chip beside the question');
       await shot('1-question');
 
       await lineBeforeHistory(inspect, LATE_LINE);
       await reload();
-      await asks([first.name, second.name]);
+      await asks([first.wish, second.wish]);
       assert.equal(await chat.getByText(LATE_LINE).count(), 1, 'a line that comes before the history stays');
       assert.equal(await option(PAUSE).count(), 1, 'the open question is there once');
 
       await switchAwayAndBack();
-      await asks([first.name, second.name]);
+      await asks([first.wish, second.wish]);
       assert.equal(await option(PAUSE).count(), 1, 'the open question is there once after a project switch');
 
       await option(PAUSE).click();
       await button('Antworten').click();
-      await chip(first.name).waitFor();
-      await chip(second.name).waitFor();
+      await chip(first.wish).waitFor();
+      await chip(second.wish).waitFor();
       await page.waitForTimeout(3_000);
       const last = (await items()).at(-1);
       assert.deepEqual(last.answered, { 'next-page': ['pause'] }, 'the pause starts no agent turn');
       await shot('2-paused');
 
       await reload();
-      await chip(first.name).waitFor({ timeout: 60_000 });
+      await chip(first.wish).waitFor({ timeout: 60_000 });
       assert.equal((await openQuestions()).length, 0);
       assert.equal(await option(PAUSE).count(), 0, 'an answered question does not come back');
 
       await switchAwayAndBack();
-      await chip(first.name).waitFor({ timeout: 60_000 });
+      await chip(first.wish).waitFor({ timeout: 60_000 });
       assert.equal((await openQuestions()).length, 0);
       assert.equal(await option(PAUSE).count(), 0, 'an answered question does not come back after a project switch');
 
-      await chip(first.name).click();
+      await chip(first.wish).click();
       await shows('r1:a:desktop', first.text);
       await studio.take('r1:b');
       await row(first.name).first().waitFor();
-      await asks([second.name]);
+      await asks([second.wish]);
 
       await studio.say('Kurz warten.');
-      await chip(second.name).waitFor({ timeout: 60_000 });
+      await chip(second.wish).waitFor({ timeout: 60_000 });
       assert.equal(await option(PAUSE).count(), 0, 'a typed message closes the question');
       assert.equal((await openQuestions()).length, 0);
       await waitFor(

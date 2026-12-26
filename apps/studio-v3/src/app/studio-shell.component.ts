@@ -125,7 +125,6 @@ import {
   SectionReveal,
 } from './canvas-reveal';
 import {
-  buildPageMessageOf,
   CanvasMark,
   changeRepliesOf,
   BoardSelection,
@@ -2232,8 +2231,7 @@ export class StudioShellComponent {
   }
 
   protected reply(chat: Chat, text: string) {
-    if (Object.values(this.replies()?.sends ?? {}).includes(text)) this.order(chat, text);
-    else this.deliver(chat, { text, typed: false });
+    this.deliver(chat, { text, typed: false });
   }
 
   protected answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
@@ -2245,7 +2243,7 @@ export class StudioShellComponent {
     }
     const [picked] = Object.values(input.answers)[0] ?? [];
     this.bridge.answerNextPage(chat, input);
-    if (picked?.startsWith('page:')) this.order(chat, buildPageMessageOf(picked.slice('page:'.length)));
+    if (picked?.startsWith('wish:')) this.deliver(chat, { text: picked.slice('wish:'.length), typed: false });
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
@@ -2656,12 +2654,6 @@ export class StudioShellComponent {
     return this.explorer()
       .flatMap((group) => group.nodes)
       .find((node) => node.step === step && (!node.pageId || node.pageId === shownPageId))?.result;
-  }
-
-  /** Sends the order `text` Studio wrote itself: it names all it is about, so nothing marked, open or noted goes along. */
-  private order(chat: Chat, text: string) {
-    this.mark({ type: 'replaceEnded' });
-    this.bridge.send(chat, { text, step: 'startseite', context: null });
   }
 
   private deliver(chat: Chat, { text, typed }: { text: string; typed: boolean }) {

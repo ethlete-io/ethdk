@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { alternativeOf, CASES, studioOf } from './fixtures/further-studio.mjs';
+import { alternativeOf, CASES, studioOf, wishOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 
 const shotDir = process.env['STUDIO_V3_FLOW_SHOTS'];
@@ -39,7 +39,7 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
     await studio.script([
       { when: LOOK, say: 'Repariert.', gate, files: { [`${round}/a.css`]: REPAIRED } },
       {
-        when: wish ?? `Bau die Seite „${name}“.`,
+        said: wish ?? wishOf(name),
         say: 'Zwei Wege gezeichnet.',
         files: {
           ...alternativeOf(round, 'a', { html, css: FAULTY, more }),
@@ -138,7 +138,7 @@ test(
     await studio.script([
       ...gated.map(({ path, gate }) => ({ when: path, say: 'Passt so.', gate, files: {} })),
       { when: startWish, ...drawn('start', 2, 'Guten Morgen in der Halle') },
-      { when: 'Bau die Seite „Schichten“.', ...drawn('schichten', 1, 'Wer früh da ist', further) },
+      { said: wishOf('Schichten'), ...drawn('schichten', 1, 'Wer früh da ist', further) },
       { when: pageWish, ...drawn('schichten', 2, 'Wer spät da ist', further) },
     ]);
     const looksAt = async (path) =>

@@ -451,7 +451,7 @@ try {
       ended = run.ended;
       await answerByClick(page, {
         questions: run.questions,
-        answers: { [asked.id]: [`page:${open[0]}`] },
+        answers: { [asked.id]: [`wish:${open[0]}`] },
       });
       pagesBuilt++;
       const started = await waitFor(

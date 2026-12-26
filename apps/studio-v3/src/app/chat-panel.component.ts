@@ -404,7 +404,7 @@ const checkedOptionsOf = (
           @for (reply of shownReplies(); track reply) {
             <button
               [disabled]="chat().busy"
-              (click)="sendText(replies()?.sends?.[reply] ?? reply)"
+              (click)="sendText(reply)"
               et-button
               type="button"
               size="xs"

@@ -25,6 +25,7 @@ export const CASES = [
     pages: [
       {
         name: 'Schichten',
+        wish: 'Vor dem Dienst sehen, wer heute mit mir arbeitet',
         id: 'schichten',
         section: { id: 'besetzung', name: 'Besetzung' },
         text: 'Wer heute arbeitet',
@@ -38,6 +39,7 @@ export const CASES = [
       },
       {
         name: 'Berichte',
+        wish: 'Den Versand der letzten Monate vergleichen',
         id: 'berichte',
         section: { id: 'monate', name: 'Monate' },
         text: 'Versand im Rückblick',
@@ -58,6 +60,7 @@ export const CASES = [
     pages: [
       {
         name: 'Team',
+        wish: 'Die Menschen kennenlernen, die mein Möbel bauen',
         id: 'team',
         section: { id: 'leute', name: 'Leute' },
         text: 'Die Menschen an der Hobelbank',
@@ -70,6 +73,7 @@ export const CASES = [
       },
       {
         name: 'Holzarten',
+        wish: 'Herausfinden, welches Holz zu mir passt',
         id: 'holzarten',
         section: { id: 'hoelzer', name: 'Hölzer' },
         text: 'Womit wir bauen',
@@ -89,17 +93,20 @@ export const alternativeOf = (dir, key, { html, css, source, more = {} }) => ({
 
 const briefOf = (pages, met = 0) => ({
   idea: 'Produkt A',
-  wishes: pages.map(({ name }, at) => ({ text: name, met: at < met })),
+  wishes: pages.map(({ wish }, at) => ({ text: wish, met: at < met })),
 });
 
+/** The open wish that the further page `name` meets. */
+export const wishOf = (name) => CASES.flatMap(({ pages }) => pages).find((page) => page.name === name).wish;
+
 /** The turn that draws `page` as two whole variants; b has a line of its own. */
-export const pageTurnOf = ({ name, id, html, source }) => {
+export const pageTurnOf = ({ name, wish, id, html, source }) => {
   const dir = `pages/${id}/layouts-round-1`;
   const more = { page: { name } };
   const pages = CASES.map((one) => one.pages).find((all) => all.some((page) => page.id === id));
 
   return {
-    when: `Bau die Seite „${name}“.`,
+    said: wish,
     say: 'Zwei Wege gezeichnet.',
     files: {
       ...alternativeOf(dir, 'a', { html, css: SECTION_CSS, source, more }),
@@ -253,14 +260,15 @@ export const studioOf = async (t, one, { args, prepare } = {}) => {
       await button('Senden').click();
       await page.getByText(text).first().waitFor();
     },
-    /** Asks for the further page `name`: by the open next-page question, else by its chip. */
+    /** Sends the wish that the further page `name` meets: by the open next-page question, else by its chip. */
     build: async (name) => {
-      const chip = page.locator('et-chat-panel').getByRole('button', { name, exact: true });
-      const option = page.locator('et-chat-panel').getByRole('radio', { name, exact: true }).last();
+      const wish = wishOf(name);
+      const chip = page.locator('et-chat-panel').getByRole('button', { name: wish, exact: true });
+      const option = page.locator('et-chat-panel').getByRole('radio', { name: wish, exact: true }).last();
       await waitFor(
         async () =>
           ((await option.count()) > 0 && (await option.isEnabled())) || (await chip.isVisible()),
-        `the offer of ${name}`,
+        `the offer of ${wish}`,
         60_000,
       );
       if (await chip.isVisible()) return chip.click();

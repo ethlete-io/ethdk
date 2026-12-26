@@ -143,7 +143,7 @@ export const nextPagesSetOf = (wishes) =>
             id: 'next-page',
             text: 'Womit wollen wir weitermachen?',
             options: [
-              ...wishes.map((wish) => ({ id: `page:${wish}`, label: wish })),
+              ...wishes.map((wish) => ({ id: `wish:${wish}`, label: wish })),
               { id: 'pause', label: 'Erstmal Pause machen' },
             ],
             recommended: [],

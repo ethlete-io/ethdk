@@ -233,7 +233,7 @@ for (const one of CASES) {
       const turn = pageTurnOf(first);
       await studio.script([
         { ...turn, steps: [{ files: firstOf(turn.files) }], gate },
-        { when: second.name, say: 'Doch nicht.', files: {} },
+        { said: second.wish, say: 'Doch nicht.', files: {} },
       ]);
       await shows('r1:seite:desktop', '');
       await studio.take('r1:seite');

@@ -75,7 +75,7 @@ import {
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
-import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.mjs';
+import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
@@ -890,7 +890,6 @@ export function registerStudioIpc({
       const turn = chat.takeWaiting(key, messageId);
       if (!turn) return { isTaken: false };
       leaveOutOfLanding(productId ?? key, [messageId]);
-      if (turn.round) starts.close(key, productId, turn.round);
       if (turn.fanOut) starts.end(productId, 'layout');
       const message = await serialized(folder ?? key, async () => {
         if (!isCurrent(at)) return null;
@@ -1293,40 +1292,7 @@ export function registerStudioIpc({
         const askFirstRound = () => fanOut.firstRoundOf(folder, step, shownId);
         const firstRound = folder && !chat.drawsRound(key) ? await askFirstRound() : {};
         opened(key, productId, firstRound);
-        if (!productId || !commentIds.length) {
-          const page = productId && !firstRound.fanOut ? askedPageOf(text) : null;
-          const round = page ? Symbol(page.id) : null;
-          const open = (first) => {
-            if (round) starts.close(key, productId, round);
-            opened(key, productId, first);
-          };
-          if (page) starts.open(key, productId, { kind: 'layout', pageId: page.id, pageName: page.name, turn: round });
-          try {
-            return await send(key, productId, text, {
-              step,
-              lead,
-              context,
-              openRound,
-              contextSection,
-              contextComponent,
-              renamesSeen,
-              frameErrors,
-              kept,
-              pictures,
-              pasted,
-              waits: true,
-              round,
-              roundStart: folder && { seenStops, ask: askFirstRound, open },
-              ...firstRound,
-              place,
-              at,
-            });
-          } catch (error) {
-            if (round) starts.close(key, productId, round);
-            throw error;
-          }
-        }
-        await emitStart(key, productId);
+        if (productId && commentIds.length) await emitStart(key, productId);
         await send(key, productId, text, {
           step,
           lead,
@@ -1340,7 +1306,7 @@ export function registerStudioIpc({
           pictures,
           pasted,
           waits: true,
-          roundStart: { seenStops, ask: askFirstRound, open: (first) => opened(key, productId, first) },
+          roundStart: folder && { seenStops, ask: askFirstRound, open: (first) => opened(key, productId, first) },
           ...firstRound,
           place,
           at,

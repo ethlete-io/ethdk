@@ -60,6 +60,8 @@ const roundFilesOf = ({ pageId, sections, css, source, more = {} }) =>
     }),
   );
 
+const OPEN_WISH = 'Alles sehen, was es gibt';
+
 const studioOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-empty-place-'));
   const { project } = await canvasProductOf(dir);
@@ -71,7 +73,7 @@ const studioOf = async (t, one) => {
   for (const path of ['adopted.json', 'agent-sessions.json']) await rm(join(product, 'start', path), { force: true });
   await writeFile(
     join(product, 'start/brief.json'),
-    JSON.stringify({ idea: one.id, wishes: [{ text: 'Sammlung', met: false }] }),
+    JSON.stringify({ idea: one.id, wishes: [{ text: OPEN_WISH, met: false }] }),
   );
   await mkdir(join(product, 'pages/start/layouts-round-1'), { recursive: true });
   const round = { pageId: 'start', sections: one.start, css: one.css, source: 'export class Seite {}' };
@@ -87,10 +89,7 @@ const studioOf = async (t, one) => {
     source: 'export class Inhalt {}',
     more: { page: { name: 'Sammlung' } },
   };
-  await writeFile(
-    script,
-    JSON.stringify([{ when: 'Bau die Seite „Sammlung“.', files: roundFilesOf(further), say: 'Zwei Aufbauten.' }]),
-  );
+  await writeFile(script, JSON.stringify([{ said: OPEN_WISH, files: roundFilesOf(further), say: 'Zwei Aufbauten.' }]));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
@@ -214,7 +213,7 @@ for (const one of CASES.slice(0, 1)) {
         /Zu aktueller Stand „[^“]+“[^,]*, ganze Seite, Breite 1280, Punkt[^"]*Seite wirkt leer/u,
       );
 
-      await page.locator('et-chat-panel').getByRole('button', { name: 'Sammlung', exact: true }).click();
+      await page.locator('et-chat-panel').getByRole('button', { name: OPEN_WISH, exact: true }).click();
       await page.locator('.et-tree-node-label').filter({ hasText: 'Sammlung' }).first().click({ timeout: 30_000 });
       await studio.shows('r1:eng');
       await page

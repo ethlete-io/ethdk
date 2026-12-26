@@ -3,8 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildPageMessageOf } from '../src/app/explorer-tree.ts';
-import { askedPageOf, roundOfPath, roundStartsOf, workPlacesOf } from './round-starts.mjs';
+import { roundOfPath, roundStartsOf, workPlacesOf } from './round-starts.mjs';
 
 const root = '/design';
 const sessionOf = (key = 'chat') => ({ key, root, cwd: join(root, 'p'), layoutBrief: null });
@@ -158,48 +157,13 @@ test("the class file of a section alternative starts its placeholder, Studio's g
   assert.deepEqual(['a.component.ts', 'a.page.component.ts', 'a.page.html'].map(of), ['a', null, null]);
 });
 
-test('a further page is listed from the message that asks for it, under its own name, until the turn ends', () => {
-  const { starts } = trackerOf();
-  const session = sessionOf();
-  assert.equal(askedPageOf('Mach die Seite heller.'), null);
-  const { id, name } = askedPageOf('Bau die Seite „Über uns“.');
-  assert.deepEqual([id, name], ['ueber-uns', 'Über uns']);
-  starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name });
-  assert.deepEqual(starts.pagesOf('p'), [{ id, name }]);
-  const state = { pageId: id, page: null, pages: [{ id, name, page: null }], layoutRounds: [] };
-  const [round] = starts.marked('p', state, () => session).layoutRounds;
-  assert.equal(round.name, name);
-  assert.deepEqual(
-    round.variants.map((variant) => variant.name),
-    ['Variante 1'],
-  );
-  starts.turnEnded(session);
-  assert.deepEqual(starts.pagesOf('p'), []);
-  starts.clear();
-});
-
-test('the order for a page quotes its name, and the page that is built has the name without quotes', () => {
-  for (const [name, id] of [
-    ['Ganze Sammlung mit Filtern', 'ganze-sammlung-mit-filtern'],
-    ['Für neue Mitglieder', 'fuer-neue-mitglieder'],
-    ['Alles über „Holz“', 'alles-ueber-holz'],
-  ]) {
-    const order = buildPageMessageOf(name);
-    assert.equal(order, `Bau die Seite „${name}“.`);
-    assert.deepEqual(askedPageOf(order), { id, name });
-  }
-});
-
 test('a page asked for while another round is drawn outlives that turn and takes none of its files', () => {
   const { starts } = trackerOf();
   const [first, second] = [Symbol('first'), Symbol('second')];
   const session = { ...sessionOf(), unanswered: [{ round: first }] };
-  const pageOf = (name, turn) => {
-    const { id } = askedPageOf(buildPageMessageOf(name));
-    starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name, turn });
-  };
-  pageOf('Kurse', first);
-  pageOf('Mitglied werden', second);
+  const pageOf = (pageId, turn) => starts.open('chat', 'p', { kind: 'layout', pageId, turn });
+  pageOf('kurse', first);
+  pageOf('mitglied-werden', second);
   const idsOf = () => starts.pagesOf('p').map(({ id }) => id);
   assert.deepEqual(idsOf(), ['kurse', 'mitglied-werden']);
   starts.event(session, write('pages/kurse/layouts-round-1/a.html'));
@@ -213,9 +177,6 @@ test('a page asked for while another round is drawn outlives that turn and takes
   assert.deepEqual(idsOf(), ['mitglied']);
   starts.turnEnded(session, [second]);
   assert.deepEqual(idsOf(), []);
-  pageOf('Kurse', first);
-  starts.close('chat', 'p', first);
-  assert.deepEqual(idsOf(), []);
   starts.clear();
 });
 
@@ -226,7 +187,7 @@ test('variants written name first show those names, and the round has as many pl
   const dir = join(root, 'p', 'pages', 'werkstatt', 'layouts-round-1');
   const writeOf = (file) => starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
   mkdirSync(dir, { recursive: true });
-  starts.open('chat', 'p', { kind: 'layout', pageId: 'die-werkstatt', pageName: 'Die Werkstatt' });
+  starts.open('chat', 'p', { kind: 'layout', pageId: 'die-werkstatt' });
   for (const [id, name] of [
     ['an-der-bank', 'An der Bank'],
     ['holz-zuerst', 'Holz zuerst'],

@@ -436,7 +436,7 @@ test(
       await until(async () => (await studio.turns()).length === 1, 'the running turn');
       await studio.call('chat:send', {
         ...studio.request,
-        text: 'Bau die Seite „Öffnungszeiten“.',
+        text: 'Wissen, wann offen ist.',
         step: 'startseite',
       });
       await studio.open('talk');
