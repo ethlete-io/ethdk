@@ -1,7 +1,21 @@
 import { HttpHeaders } from '@angular/common/http';
-import { untracked } from '@angular/core';
+import { effect, Signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, filter, map, merge, NEVER, race, Subscription, switchMap, take, takeWhile, tap, timer } from 'rxjs';
+import {
+  EMPTY,
+  filter,
+  map,
+  merge,
+  NEVER,
+  Observable,
+  race,
+  Subscription,
+  switchMap,
+  take,
+  takeWhile,
+  tap,
+  timer,
+} from 'rxjs';
 import { AnyBearerAuthProvider } from '../auth';
 import { createQueryExecutionAborter } from './internal/query-execution-aborter';
 import { AnyQuerySnapshot, QueryArgs, RequestArgs } from './query';
@@ -70,6 +84,22 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
 
   const error$ = toObservable(options.state.error, { injector: options.deps.injector });
 
+  // `toObservable` keeps its effect until the injector is destroyed, so every wait of a long-lived
+  // query would leave its watchers behind.
+  const watchSignal = <T>(source: Signal<T>) =>
+    new Observable<T>((subscriber) => {
+      const watcher = effect(
+        () => {
+          const value = source();
+
+          untracked(() => subscriber.next(value));
+        },
+        { injector: options.deps.injector },
+      );
+
+      return () => watcher.destroy();
+    });
+
   const cancelPending = () => {
     authQuerySubscription.unsubscribe();
     authQuerySubscription = Subscription.EMPTY;
@@ -111,9 +141,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
 
       if (!shouldRestart) return;
 
-      sessionRestartSubscription = toObservable(options.authProvider.accessToken, {
-        injector: options.deps.injector,
-      })
+      sessionRestartSubscription = watchSignal(options.authProvider.accessToken)
         .pipe(
           filter(Boolean),
           take(1),
@@ -206,9 +234,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
 
     tokenWaitSubscription.unsubscribe();
     tokenWaitSubscription = race(
-      toObservable(options.authProvider.accessToken, {
-        injector: options.deps.injector,
-      }).pipe(filter((token) => !!token && token !== tokenAtWait)),
+      watchSignal(options.authProvider.accessToken).pipe(filter((token) => !!token && token !== tokenAtWait)),
       tokenAtWait ? timer(EXPIRED_TOKEN_WAIT_MS) : NEVER,
     )
       .pipe(
@@ -278,21 +304,19 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
     if (!authQuery || authQuery.loading() || isAuthQueryFreshlyExecuted) {
       options.state.loading.set({ executeTime: Date.now(), progress: null });
 
-      const latestExecutedQuery$ = toObservable(options.authProvider.latestExecutedQuery, {
-        injector: options.deps.injector,
-      }).pipe(
+      const latestExecutedQuery$ = watchSignal(options.authProvider.latestExecutedQuery).pipe(
         switchMap((latestQuery) => {
           if (!latestQuery) return EMPTY;
           const query = latestQuery.snapshot;
 
-          return toObservable(query.isAlive, { injector: options.deps.injector }).pipe(
+          return watchSignal(query.isAlive).pipe(
             filter((isAlive) => !isAlive),
             filter(() => !!query.error() || !!query.response()),
             take(1),
             // The provider applies a settled auth query's tokens in its own effect, which may run
             // after this one; without this a query waiting on a refresh sends the token it replaces.
             switchMap(() =>
-              toObservable(options.authProvider.executionState, { injector: options.deps.injector }).pipe(
+              watchSignal(options.authProvider.executionState).pipe(
                 filter((state) => state?.state !== 'loading'),
                 take(1),
               ),
@@ -318,9 +342,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
       // A `setTokens()` call that lands while this is already waiting (e.g. the SSO redirect
       // resolves after this secure query mounted) never touches `latestExecutedQuery` either -
       // wake up on `executionState` becoming a token seed too.
-      const tokenSeed$ = toObservable(options.authProvider.executionState, {
-        injector: options.deps.injector,
-      }).pipe(
+      const tokenSeed$ = watchSignal(options.authProvider.executionState).pipe(
         filter((state) => state?.type === 'tokenSeed'),
         take(1),
         tap(() => authAndExecWhenTokenReady(execArgsWithDefaults)),

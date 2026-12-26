@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Signal, signal } from '@angular/core';
+import { ReactiveNode, SIGNAL } from '@angular/core/primitives/signals';
 import { createSecureGetQuery, withArgs } from '../index';
 import { describe, expect, it } from 'vitest';
 import { mintToken, useScenario } from './harness';
@@ -19,6 +20,14 @@ const settleCascade = async (s: { tick: (ms?: number) => void }, rounds = 20) =>
     await Promise.resolve();
     s.tick(50);
   }
+};
+
+const liveConsumerCount = (source: Signal<unknown>) => {
+  let count = 0;
+
+  for (let link = (source[SIGNAL] as ReactiveNode).consumers; link; link = link.nextConsumer) count++;
+
+  return count;
 };
 
 describe('auth refresh with several requests in flight', () => {
@@ -263,5 +272,43 @@ describe('auth refresh with several requests in flight', () => {
       s.expectError(isStatus(401));
       c.destroy();
     });
+  });
+
+  it('does not pile up watchers on the auth provider with every wait for a refresh', async () => {
+    const s = scenario();
+    const auth = s.auth();
+
+    s.api.protect('/secure/**');
+    s.api.on('GET', '/secure/:id', ({ params }) => ({ body: { id: params['id'] } }));
+
+    const getItem = createSecureGetQuery(s.clientRef, auth.ref)<Item>('/secure/a');
+    const c = s.consumer();
+    c.run(() => auth.queries.login.execute({ body: {} }));
+    await s.settle();
+
+    const query = c.run(() => getItem());
+    await s.settle();
+
+    const waitForRefresh = async () => {
+      s.api.once('POST', '/auth/refresh', () => tokenPair(100));
+      c.run(() => auth.queries.refresh.execute({ body: {} }));
+      await s.settle(50);
+      query.execute();
+      await settleCascade(s);
+      expect(query.response()).toEqual({ id: 'a' });
+    };
+
+    const watchers = () =>
+      [auth.accessToken, auth.executionState, auth.latestExecutedQuery].map((source) => liveConsumerCount(source));
+
+    await waitForRefresh();
+    const afterFirstWait = watchers();
+
+    for (let round = 0; round < 3; round++) await waitForRefresh();
+
+    expect(s.api.requestCount('GET', '/secure/a')).toBe(5);
+    expect(watchers()).toEqual(afterFirstWait);
+
+    c.destroy();
   });
 });
