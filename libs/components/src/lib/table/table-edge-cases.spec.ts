@@ -51,6 +51,26 @@ class HostComponent {
   public rowKey = (row: Person) => row.id;
 }
 
+@Component({
+  template: `
+    <et-table [columns]="cols" [data]="data">
+      <ng-template [etTableCell]="cols.name">{{ countCheck() }}</ng-template>
+    </et-table>
+  `,
+  imports: [TABLE_IMPORTS],
+})
+class CheckCountHostComponent {
+  public readonly cols = columns();
+  public readonly data = people();
+  public checks = 0;
+
+  protected countCheck() {
+    this.checks++;
+
+    return '';
+  }
+}
+
 let viewportHeight = 240;
 const scrollTops = new WeakMap<Element, number>();
 const original = {
@@ -277,6 +297,25 @@ describe('table edge cases', { timeout: 30_000 }, () => {
         if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
       }
     });
+  });
+
+  it('does not check the rows again when a scroll changes no table state', () => {
+    const fixture = TestBed.createComponent(CheckCountHostComponent);
+    fixture.detectChanges();
+    const host = createTableDriver(fixture).host();
+    const scrollTo = (top: number) => {
+      host.scrollTop = top;
+      host.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+    };
+
+    scrollTo(40);
+    expect(host.classList).toContain('et-table-host--scrolled-block-start');
+
+    const checks = fixture.componentInstance.checks;
+
+    scrollTo(80);
+    expect(fixture.componentInstance.checks).toBe(checks);
   });
 
   describe('virtual scroll with a zero-height viewport', () => {

@@ -315,7 +315,6 @@ let uniqueTableId = 0;
     '[class.et-table-host--header-adornments]': 'headerAdornments().length > 0',
     '[class.et-table-host--header-hidden]': 'headerHidden()',
     '[style.--_et-table-viewport-inline-size.px]': 'viewportInlineSize()',
-    '(scroll)': 'syncScrollState()',
   },
 })
 export class TableComponent<T> implements TableFeatureHost {
@@ -1484,6 +1483,16 @@ export class TableComponent<T> implements TableFeatureHost {
       afterNextRender({ read: () => this.syncScrollState() }, { injector: this.injector });
     });
 
+    // A template `(scroll)` listener marks the view dirty and checks every rendered row on each scroll frame.
+    toObservable(computed(() => this.scrollElement()))
+      .pipe(
+        // eslint-disable-next-line ethlete/prefer-scroll-state -- the page header must move in the same tick as the scroll
+        switchMap((element) => fromEvent(element, 'scroll')),
+        tap(() => this.syncScrollState()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     afterEveryRender({ write: () => this.nameRowLinks() });
   }
 
@@ -1504,31 +1513,6 @@ export class TableComponent<T> implements TableFeatureHost {
   /** The height each open detail row adds, by absolute row index. Part of the feature contract. */
   public detailRowHeights() {
     return this.openDetailHeights();
-  }
-
-  protected syncScrollState() {
-    const element = this.scrollElement();
-    // `scrollLeft` counts down from 0 in RTL, so compare distances rather than raw offsets.
-    const offset = Math.abs(element.scrollLeft);
-    const remaining = element.scrollWidth - element.clientWidth - offset;
-    const next = { start: offset > SCROLL_FADE_EPSILON, end: remaining > SCROLL_FADE_EPSILON };
-    const current = this.scrollFades();
-
-    if (next.start !== current.start || next.end !== current.end) this.scrollFades.set(next);
-
-    const below = element.scrollHeight - element.clientHeight - element.scrollTop;
-    const shadows = {
-      blockStart: element.scrollTop > SCROLL_FADE_EPSILON,
-      blockEnd: below > SCROLL_FADE_EPSILON,
-    };
-    const currentShadows = this.blockScrollShadows();
-
-    if (shadows.blockStart !== currentShadows.blockStart || shadows.blockEnd !== currentShadows.blockEnd) {
-      this.blockScrollShadows.set(shadows);
-    }
-
-    this.syncPageHeaderScroll(element);
-    this.syncObscuredColumns();
   }
 
   /**
@@ -2327,6 +2311,31 @@ export class TableComponent<T> implements TableFeatureHost {
     }
 
     return this.headerRowCount() + index + low + 1;
+  }
+
+  private syncScrollState() {
+    const element = this.scrollElement();
+    // `scrollLeft` counts down from 0 in RTL, so compare distances rather than raw offsets.
+    const offset = Math.abs(element.scrollLeft);
+    const remaining = element.scrollWidth - element.clientWidth - offset;
+    const next = { start: offset > SCROLL_FADE_EPSILON, end: remaining > SCROLL_FADE_EPSILON };
+    const current = this.scrollFades();
+
+    if (next.start !== current.start || next.end !== current.end) this.scrollFades.set(next);
+
+    const below = element.scrollHeight - element.clientHeight - element.scrollTop;
+    const shadows = {
+      blockStart: element.scrollTop > SCROLL_FADE_EPSILON,
+      blockEnd: below > SCROLL_FADE_EPSILON,
+    };
+    const currentShadows = this.blockScrollShadows();
+
+    if (shadows.blockStart !== currentShadows.blockStart || shadows.blockEnd !== currentShadows.blockEnd) {
+      this.blockScrollShadows.set(shadows);
+    }
+
+    this.syncPageHeaderScroll(element);
+    this.syncObscuredColumns();
   }
 
   // Must stay a same-tick write on the header grid. A requestAnimationFrame hop defers it past the

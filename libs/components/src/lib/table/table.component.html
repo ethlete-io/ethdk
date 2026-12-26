@@ -398,7 +398,7 @@
       <ng-container *ngTemplateOutlet="headerContent" />
     </div>
   </div>
-  <div #scroller (scroll)="syncScrollState()" class="et-table-scroller" role="presentation">
+  <div #scroller class="et-table-scroller" role="presentation">
     <div #grid [style.grid-template-columns]="templateColumns()" class="et-table" role="rowgroup">
       <ng-container *ngTemplateOutlet="bodyContent" />
     </div>
