@@ -1,4 +1,4 @@
-# Style Guide v0.33.0
+# Style Guide v0.33.1
 
 This document outlines the coding style guide for Angular applications at Braune Digital.
 
@@ -85,9 +85,9 @@ Run `npx nx lint <project> --fix` - the rules below are enforced (and mostly aut
 
 ## Accessibility & visibility
 
-Lint auto-fixes injected providers to `private` and flags template/host-visible members, but the _intent_ is yours:
+Lint reports injected providers with the wrong modifier. `--fix` corrects a modifier that is there; for a member without one it only offers a suggestion, since another class may read it. The _intent_ is yours:
 
-- Injected provider → `private` by default; `protected` **only** when referenced from the HTML template or a `host:` binding expression; **drop the modifier entirely** if keeping it `private` would force a member alias (a property whose sole purpose is re-exposing a nested member - expose the injected symbol directly instead).
+- Injected provider → `private` by default; `protected` **only** when referenced from the HTML template or a `host:` binding expression; explicit **`public`** if keeping it `private` would force a member alias (a property whose sole purpose is re-exposing a nested member - expose the injected symbol directly instead).
 - Never add a member that only **aliases** another member's nested property (`foo = this.thing.foo`) - widen the source member's visibility and use it directly.
 - For a member that must stay technically public purely for cross-class/DI use (e.g. a self-registration method called by a sub-directive), keep it `public` and tag `/** @internal */` so build tooling strips it from the published `.d.ts`. Never put `@internal` on `private`/`protected` members.
 

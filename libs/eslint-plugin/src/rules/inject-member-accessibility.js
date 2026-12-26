@@ -25,16 +25,41 @@ const injectMemberAccessibility = {
       recommended: true,
     },
     fixable: 'code',
+    hasSuggestions: true,
     schema: [],
     messages: {
       shouldBePrivate:
         'Injected member `{{name}}` should be private. Use protected only when it is referenced from a template or host binding.',
       shouldBeProtected:
         'Injected member `{{name}}` should be protected because it is referenced from a template or host binding. Use public only when it intentionally exposes an external API across class boundaries.',
+      addModifier: 'Add the `{{accessibility}}` modifier to `{{name}}`.',
     },
   },
   create(context) {
     const sourceCode = context.sourceCode;
+
+    /**
+     * A member without a modifier may be read from another file, which an auto-fix would break.
+     * @param {any} node
+     * @param {string} name
+     * @param {'private' | 'protected'} accessibility
+     */
+    const report = (node, name, accessibility) => {
+      const messageId = accessibility === 'private' ? 'shouldBePrivate' : 'shouldBeProtected';
+      const fix = buildAccessibilityFix(node, sourceCode, accessibility);
+
+      if (node.accessibility) {
+        context.report({ node, messageId, data: { name }, fix });
+        return;
+      }
+
+      context.report({
+        node,
+        messageId,
+        data: { name },
+        suggest: fix ? [{ messageId: 'addModifier', data: { name, accessibility }, fix }] : [],
+      });
+    };
 
     return {
       PropertyDefinition(node) {
@@ -52,12 +77,7 @@ const injectMemberAccessibility = {
         if (isTemplateOrHostVisible) {
           if (node.accessibility === 'protected' || node.accessibility === 'public') return;
 
-          context.report({
-            node,
-            messageId: 'shouldBeProtected',
-            data: { name: memberName },
-            fix: buildAccessibilityFix(node, sourceCode, 'protected'),
-          });
+          report(node, memberName, 'protected');
 
           return;
         }
@@ -67,22 +87,12 @@ const injectMemberAccessibility = {
         if (isAbstractClass) {
           if (node.accessibility === 'protected') return;
 
-          context.report({
-            node,
-            messageId: 'shouldBeProtected',
-            data: { name: memberName },
-            fix: buildAccessibilityFix(node, sourceCode, 'protected'),
-          });
+          report(node, memberName, 'protected');
 
           return;
         }
 
-        context.report({
-          node,
-          messageId: 'shouldBePrivate',
-          data: { name: memberName },
-          fix: buildAccessibilityFix(node, sourceCode, 'private'),
-        });
+        report(node, memberName, 'private');
       },
     };
   },

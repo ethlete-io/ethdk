@@ -105,14 +105,29 @@ class Foo { service = inject(MyService); }`,
     {
       code: `import { inject as ngInject } from '@angular/core';
 class Foo { service = ngInject(MyService); }`,
-      output: `import { inject as ngInject } from '@angular/core';
+      output: null,
+      errors: [
+        {
+          messageId: 'shouldBePrivate',
+          suggestions: [
+            {
+              messageId: 'addModifier',
+              output: `import { inject as ngInject } from '@angular/core';
 class Foo { private service = ngInject(MyService); }`,
-      errors: [{ messageId: 'shouldBePrivate' }],
+            },
+          ],
+        },
+      ],
     },
     {
       code: `class Foo { service = inject(MyService); }`,
-      output: `class Foo { private service = inject(MyService); }`,
-      errors: [{ messageId: 'shouldBePrivate' }],
+      output: null,
+      errors: [
+        {
+          messageId: 'shouldBePrivate',
+          suggestions: [{ messageId: 'addModifier', output: `class Foo { private service = inject(MyService); }` }],
+        },
+      ],
     },
     {
       code: `class Foo { protected service = inject(MyService); }`,
@@ -126,8 +141,15 @@ class Foo { private service = ngInject(MyService); }`,
     },
     {
       code: `class Foo { readonly service = inject(MyService); }`,
-      output: `class Foo { private readonly service = inject(MyService); }`,
-      errors: [{ messageId: 'shouldBePrivate' }],
+      output: null,
+      errors: [
+        {
+          messageId: 'shouldBePrivate',
+          suggestions: [
+            { messageId: 'addModifier', output: `class Foo { private readonly service = inject(MyService); }` },
+          ],
+        },
+      ],
     },
     {
       code: `class Foo { @Optional() protected service = inject(MyService); }`,
@@ -136,13 +158,25 @@ class Foo { private service = ngInject(MyService); }`,
     },
     {
       code: `abstract class Foo { service = inject(MyService); }`,
-      output: `abstract class Foo { protected service = inject(MyService); }`,
-      errors: [{ messageId: 'shouldBeProtected' }],
+      output: null,
+      errors: [
+        {
+          messageId: 'shouldBeProtected',
+          suggestions: [
+            { messageId: 'addModifier', output: `abstract class Foo { protected service = inject(MyService); }` },
+          ],
+        },
+      ],
     },
     {
       code: INLINE_COMPONENT_IMPLICIT,
-      output: INLINE_COMPONENT_PROTECTED,
-      errors: [{ messageId: 'shouldBeProtected' }],
+      output: null,
+      errors: [
+        {
+          messageId: 'shouldBeProtected',
+          suggestions: [{ messageId: 'addModifier', output: INLINE_COMPONENT_PROTECTED }],
+        },
+      ],
     },
     {
       code: `

@@ -252,6 +252,14 @@ test('explicit public injected property is valid', () => {
   expect(ruleIds(msgs)).not.toContain('ethlete/inject-member-accessibility');
 });
 
+test('injected member without modifier: --fix neither narrows nor renames it', () => {
+  const code = `class Foo { _service = inject(MyService); run() { this._service.go(); } }`;
+  const { output, messages } = lintAndFix(code);
+  expect(output).toBe(code);
+  expect(ruleIds(messages)).toContain('ethlete/inject-member-accessibility');
+  expect(ruleIds(messages)).toContain('ethlete/no-leading-underscore-class-member');
+});
+
 test('no-redundant-internal: private member internal tag is flagged', () => {
   const msgs = lint(`class Foo { /** @internal */ private service = inject(MyService); }`);
   expect(ruleIds(msgs)).toContain('ethlete/no-redundant-internal');

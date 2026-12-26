@@ -37,11 +37,12 @@ of those.
 
 ## Accessibility & visibility
 
-Lint auto-fixes injected providers to `private` and flags template/host-visible
-members, but the _intent_ is yours:
+Lint reports injected providers with the wrong modifier. `--fix` corrects a
+modifier that is there; for a member without one it only offers a suggestion,
+since another class may read it. The _intent_ is yours:
 
 - Injected provider → `private` by default; `protected` **only** when referenced
-  from the HTML template or a `host:` binding; **drop the modifier entirely** if
+  from the HTML template or a `host:` binding; explicit **`public`** if
   keeping it `private` would force a member alias (a property whose sole purpose
   is re-exposing a nested member - expose the injected symbol directly instead).
 - Never add a member that only **aliases** another member's nested property
