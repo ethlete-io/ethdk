@@ -109,14 +109,18 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       const answers = [`Weiter an „${recommended}“`, 'Nichts davon'].map((label) =>
         page.locator('et-chat-panel').getByRole('button', { name: label, exact: true }),
       );
-      const answersShown = async () => Promise.all(answers.map((button) => button.count()));
+      const answersBecome = (count, what) =>
+        waitFor(
+          async () => (await Promise.all(answers.map((button) => button.count()))).every((n) => n === count),
+          what,
+        );
       const canUndo = () => waitFor(() => undo.isEnabled(), 'the undo is ready', 60_000);
       await waitFor(async () => (await pageBox().locator('[data-section]').count()) > 1, 'the page paints', 90_000);
       const before = await htmlNow();
       const { name } = JSON.parse(files[`${own}.json`]);
       await rowsIn(page, name).first().click();
       await waitFor(async () => (await variant().count()) > 0, 'the variants stand', 60_000);
-      assert.deepEqual(await answersShown(), [1, 1]);
+      await answersBecome(1, 'the answers stand');
       await shot(`keeps-${kind}-1-before`);
 
       const field = page.getByLabel('Nachricht an den Agent');
@@ -128,7 +132,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       await canUndo();
       const changed = await htmlNow();
       await waitFor(async () => (await variant().count()) > 0, 'the variants still stand');
-      assert.deepEqual(await answersShown(), [1, 1]);
+      await answersBecome(1, 'the answers still stand');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await chipSettled(app, chip);
       await shot(`keeps-${kind}-2-changed`);
@@ -137,7 +141,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await htmlNow()) !== changed, 'the variant is taken', 60_000);
       await waitFor(async () => (await variant().count()) === 0, 'the round is closed');
-      assert.deepEqual(await answersShown(), [0, 0]);
+      await answersBecome(0, 'the answers are gone');
       await shot(`keeps-${kind}-3-picked`);
 
       await undoOnce();
