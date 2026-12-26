@@ -509,6 +509,8 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
     return (node: CascaderNode<T>) => isFullySelected(node, []);
   });
 
+  private retriedColumnIndex: number | null = null;
+
   constructor() {
     super();
 
@@ -1061,6 +1063,7 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
     const column = this.columns()[columnIndex];
 
     if (column) {
+      this.retriedColumnIndex = columnIndex;
       this.loadColumn(columnIndex, column.parent);
     }
   }
@@ -1092,6 +1095,7 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
 
   /** Re-runs a failed search with the current query - wired to the panel's retry control. */
   public retrySearch() {
+    this.registeredSearch()?.focus();
     this.searchRetry.update((count) => count + 1);
   }
 
@@ -1248,6 +1252,19 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
     }
   }
 
+  private focusRetriedColumn(columnIndex: number) {
+    if (this.retriedColumnIndex !== columnIndex) {
+      return;
+    }
+
+    this.retriedColumnIndex = null;
+
+    // the pressed retry control left the DOM with the error row, which drops focus to the body
+    if (this.document.activeElement === this.document.body) {
+      this.focusFirstOfColumn(columnIndex);
+    }
+  }
+
   private focusFirstOfColumn(columnIndex: number) {
     this.cancelColumnFocusRetry?.();
     this.cancelColumnFocusRetry = retryEachFrame(() => {
@@ -1380,6 +1397,8 @@ export class CascaderDirective<T = unknown, TValue extends T | readonly T[] | nu
             if (columnIndex === 0 && !this.focusedNode() && first) {
               this.focusNode(first, 0);
             }
+
+            this.focusRetriedColumn(columnIndex);
           },
           error: (error) =>
             this.setColumn(columnIndex, { parent, status: 'error', nodes: [], error: this.toErrorMessage()(error) }),

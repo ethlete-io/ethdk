@@ -19,6 +19,21 @@ test.describe('cascader / focus', () => {
 test.describe('cascader / keyboard', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard navigation');
 
+  test('a retry from the keyboard moves focus into the level it loaded', async ({ page }) => {
+    const root = await openStory(page, 'components-forms-cascader--async-error');
+    const retry = page.getByRole('button', { name: 'Retry' });
+
+    await root.getByRole('combobox').press('Enter');
+    await expect(retry).toBeVisible();
+    await retry.press('Enter');
+    await expect(page.getByRole('treeitem', { name: 'UEFA Euro' })).toBeFocused();
+
+    await pressKey(page, 'ArrowRight');
+    await expect(retry).toBeVisible();
+    await retry.press('Enter');
+    await expect(page.getByRole('treeitem', { name: 'Group stage' })).toBeFocused();
+  });
+
   test('Enter opens the panel and focuses the first root node', async ({ page }) => {
     const root = await openStory(page, DEFAULT_STORY_ID);
     const trigger = root.getByRole('combobox');
