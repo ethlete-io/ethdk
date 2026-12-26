@@ -91,6 +91,13 @@ const lift = (s: Scenario, id: string, options: { from: number; to: number }) =>
   s.tick();
 };
 
+const press = (s: Scenario, id: string, ...keys: string[]) => {
+  for (const key of keys) {
+    elementOf(id).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    s.tick();
+  }
+};
+
 const drop = (s: Scenario, clientY: number) => {
   pointer('pointerup', document, clientY);
   s.tick(500);
@@ -111,6 +118,10 @@ const takeError = (s: Scenario, code: number) => {
 
 describe('sortable scenarios', () => {
   const scenario = useScenario();
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
 
   const render = () => {
     const s = scenario();
@@ -187,6 +198,47 @@ describe('sortable scenarios', () => {
 
     expect(app.events).toEqual([]);
     expect(app.teams()[1]?.players).toEqual(['team-b-2', 'team-b-1']);
+  });
+
+  it('sorts the inner list of nested lists by keyboard and leaves the outer one alone', () => {
+    const { s, app } = render();
+
+    elementOf('team-b-1').focus();
+    press(s, 'team-b-1', ' ', 'ArrowDown', ' ');
+    s.tick(500);
+
+    expect(app.events).toEqual([]);
+    expect(app.teams()[1]?.players).toEqual(['team-b-2', 'team-b-1']);
+  });
+
+  it('ends a lift by keyboard when the item leaves the data, and lifts the next one', () => {
+    const { s, app, dragging } = render();
+
+    elementOf('team-a').focus();
+    press(s, 'team-a', 'Enter', 'ArrowDown');
+    app.teams.update((teams) => teams.slice(1));
+    s.tick(500);
+    expect(dragging()).toBe('false');
+    expect([...document.querySelectorAll('[aria-live]')].pop()?.textContent).toBe(
+      'Sorting canceled, Item is no longer in the list',
+    );
+
+    elementOf('team-b').focus();
+    press(s, 'team-b', 'Enter', 'End', 'Enter');
+    expect(app.events).toEqual([{ previousIndex: 0, currentIndex: 1 }]);
+  });
+
+  it('keeps the focus while a disabled list ends the lift', () => {
+    const { s, app, dragging } = render();
+
+    elementOf('team-a').focus();
+    press(s, 'team-a', 'Enter', 'ArrowDown');
+    app.locked.set(true);
+    s.tick(500);
+
+    expect(dragging()).toBe('false');
+    expect(app.events).toEqual([]);
+    expect(document.activeElement?.id).toBe('team-a');
   });
 
   it('reports an item outside a list and a handle outside an item', () => {

@@ -9958,20 +9958,33 @@
         "SortableHandleDirective": {
           "selector": "[etSortableHandle]",
           "hasLook": true,
-          "doc": "Drags its `[etSortableItem]`.",
+          "doc": "Drags its `[etSortableItem]`, by pointer and by keyboard.",
           "inputs": {}
         },
         "SortableItemDirective": {
           "selector": "[etSortableItem]",
           "hasLook": true,
           "doc": "One item of an `[etSortableList]`.",
-          "inputs": {}
+          "inputs": {
+            "sortableLabel": {
+              "type": "string",
+              "default": "",
+              "doc": "Names the item in the announcements and on its handle, for example its title."
+            }
+          }
         },
         "SortableListDirective": {
           "selector": "[etSortableList]",
           "hasLook": true,
-          "doc": "A vertical list whose `[etSortableItem]` elements the user sorts by dragging.",
-          "inputs": { "sortableDisabled": { "type": "boolean", "default": false, "doc": "Turns sorting off." } }
+          "doc": "A vertical list whose `[etSortableItem]` elements the user sorts by dragging or by keyboard.",
+          "inputs": {
+            "sortableDisabled": { "type": "boolean", "default": false, "doc": "Turns sorting off." },
+            "labels": {
+              "type": "Partial<SortableLabels>",
+              "default": null,
+              "doc": "Overrides single strings of this list."
+            }
+          }
         }
       },
       "variables": []

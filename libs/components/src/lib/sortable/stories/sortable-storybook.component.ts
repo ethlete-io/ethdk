@@ -29,11 +29,12 @@ const TRACKS = [
         @for (track of tracks(); track track.name) {
           <li
             [style.min-height.px]="track.height"
+            [sortableLabel]="track.name"
             class="flex shrink-0 cursor-grab items-center gap-3 rounded-md border border-solid bg-white px-3 text-black"
             etSortableItem
           >
             @if (handle()) {
-              <span class="px-2" etSortableHandle aria-hidden="true">::</span>
+              <span class="px-2" etSortableHandle>::</span>
             }
             <span class="grow">{{ track.name }}</span>
             <button (click)="plays.set(plays() + 1)" type="button">Play</button>

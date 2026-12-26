@@ -1,5 +1,18 @@
 import { expect, Locator, Page, test } from '@playwright/test';
-import { boxOf, countClicks, openStory, pressKey, settle, tap, touchDrag, touchSwipe, viewportOf } from '../support';
+import {
+  boxOf,
+  countClicks,
+  expectFocusVisible,
+  openStory,
+  pressKey,
+  pressKeys,
+  settle,
+  tabUntilFocused,
+  tap,
+  touchDrag,
+  touchSwipe,
+  viewportOf,
+} from '../support';
 
 const DEFAULT_STORY_ID = 'components-data-display-sortable--default';
 const HANDLE_STORY_ID = 'components-data-display-sortable--handle';
@@ -276,6 +289,132 @@ test.describe('sortable / pointer', () => {
     await page.mouse.up();
 
     expect(await orderOf(root)).toEqual(INITIAL_ORDER);
+  });
+});
+
+test.describe('sortable / keyboard', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only');
+
+  const announced = (scope: Page | Locator) => scope.locator('[aria-live="assertive"]');
+
+  test('lifts, moves and drops an item, says so and keeps the focus on it', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const alpha = item(root, 'Alpha');
+
+    await tabUntilFocused(page, alpha);
+    await expect(alpha).toHaveAttribute('aria-description', /Space or Enter to lift/);
+    await pressKey(page, 'Space');
+    await expect(announced(root)).toHaveText('Alpha lifted, position 1 of 8');
+    await pressKeys(page, ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowDown']);
+    await expect(announced(root)).toHaveText('Alpha moved to position 3 of 8');
+    await expect(root.locator('output')).toContainText('unsorted');
+    expect(await orderOf(root)).toEqual(INITIAL_ORDER);
+
+    await pressKey(page, 'Enter');
+    await expect(root.locator('output')).toContainText('0 to 2');
+    await expect(announced(root)).toHaveText('Alpha dropped at position 3 of 8');
+    await expectAtRest(root);
+    await expectFocusVisible(alpha);
+
+    await pressKeys(page, ['Space', 'Home', 'Space']);
+    await expect(root.locator('output')).toContainText('2 to 0');
+    await expect(alpha).toBeFocused();
+  });
+
+  test('Escape and leaving the item put it back', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const alpha = item(root, 'Alpha');
+
+    await tabUntilFocused(page, alpha);
+    await pressKeys(page, ['Space', 'ArrowDown', 'Escape']);
+    await expect(announced(root)).toHaveText('Sorting canceled, Alpha is back at position 1 of 8');
+    await expectAtRest(root);
+    await expect(alpha).toBeFocused();
+
+    await pressKeys(page, ['Space', 'ArrowDown', 'Tab']);
+    await expectAtRest(root);
+    await expect(root.locator('output')).toContainText('unsorted');
+  });
+
+  test('a control inside the item keeps its keys', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const play = item(root, 'Alpha').getByRole('button', { name: 'Play' });
+
+    await tabUntilFocused(page, play);
+    await pressKeys(page, ['Space', 'Enter']);
+
+    await expect(root.locator('output')).toContainText('unsorted, 2 plays');
+    await expect(list(root)).not.toHaveClass(/et-sortable-list--dragging/);
+  });
+
+  test('the item stays in view of its scroll box, also when it goes back', async ({ page }) => {
+    const root = await openStory(page, SCROLL_BOX_STORY_ID);
+    const alpha = item(root, 'Alpha');
+
+    await tabUntilFocused(page, alpha);
+    await pressKeys(page, ['Space', 'End']);
+    await expect(alpha).toBeInViewport({ ratio: 0.99 });
+    expect(await list(root).evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+
+    await pressKey(page, 'Escape');
+    await expectAtRest(root);
+    await expect(alpha).toBeInViewport({ ratio: 0.99 });
+  });
+
+  test('a row between the items keeps its place in the order', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const divider = root.getByTestId('divider');
+
+    await tabUntilFocused(page, item(root, 'Alpha'));
+    await pressKeys(page, ['Space', 'ArrowDown', 'ArrowDown']);
+    await settle(page, 250);
+    const drawnAt = await topOf(divider);
+
+    await pressKey(page, 'Space');
+    await expectAtRest(root);
+    expect(await topOf(divider)).toBeCloseTo(drawnAt, 0);
+  });
+
+  test('in a dialog the drop keeps the focus and Escape cancels the lift only', async ({ page }) => {
+    const root = await openStory(page, IN_DIALOG_STORY_ID);
+
+    await root.getByRole('button', { name: 'Open queue' }).click();
+    const dialog = page.getByRole('dialog');
+    const alpha = item(dialog, 'Alpha');
+
+    await expect(dialog.locator('.et-animation-enter-done').first()).toBeVisible();
+    await tabUntilFocused(page, alpha, 20);
+    await pressKeys(page, ['Space', 'ArrowDown', 'Space']);
+    await expect(dialog.locator('output')).toContainText('0 to 1');
+    await expect(alpha).toBeFocused();
+    await expect(announced(dialog)).toHaveText('Alpha dropped at position 2 of 8');
+
+    await pressKeys(page, ['Space', 'ArrowDown', 'Escape']);
+    await expectAtRest(dialog);
+    await settle(page, 500);
+    await expect(dialog).toBeVisible();
+    await expect(alpha).toBeFocused();
+
+    await pressKey(page, 'Escape');
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('sorts from the handle, the only tab stop for it', async ({ page }) => {
+    const root = await openStory(page, HANDLE_STORY_ID);
+    const handle = root.getByRole('button', { name: 'Move Alpha' });
+
+    await tabUntilFocused(page, handle, 1);
+    await pressKeys(page, ['Enter', 'ArrowDown', 'Enter']);
+
+    await expect(root.locator('output')).toContainText('0 to 1');
+    await expect(handle).toBeFocused();
+  });
+
+  test('a disabled list is no tab stop', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID, { args: { disabled: true } });
+
+    await pressKey(page, 'Tab');
+    await expect(item(root, 'Alpha').getByRole('button', { name: 'Play' })).toBeFocused();
   });
 });
 

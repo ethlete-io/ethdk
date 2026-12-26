@@ -27,6 +27,14 @@ export const resolveLanding = (options: {
   return distanceTo(next) + slack < distanceTo(current) ? nearest : to;
 };
 
+/** Where the item at `from` starts when it rests on the place of `to`. */
+export const landingStart = (options: { slots: readonly SortableSlot[]; from: number; to: number }) => {
+  const { slots, from, to } = options;
+  const slot = slots[to] ?? { start: 0, size: 0 };
+
+  return to > from ? slot.start + slot.size - (slots[from]?.size ?? 0) : slot.start;
+};
+
 /**
  * How far each slot, and the space after each slot, moves when `from` lands on `to`. The space between two
  * slots keeps its place in the order, so a divider after the second item stays after the second item.
