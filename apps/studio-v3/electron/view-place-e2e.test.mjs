@@ -43,14 +43,16 @@ const CASES = [
   },
 ];
 
-/** The place of the canvas in every animation frame that shows another view or another place, from `act` to rest. */
+/** The place of the canvas in every painted frame that shows another view or another place, from `act` to rest. */
 const placesOf = async (page, act) => {
   await page.evaluate(() => {
     const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+    const chrome = document.querySelector('[data-canvas-chrome]');
     const places = [];
     window.placesSeen = places;
     const read = () => {
       if (window.placesSeen !== places) return;
+      const { a: scale, e: tx, f: ty } = new DOMMatrix(chrome.style.transform);
       const place = {
         view: document.querySelector('et-part-board') ? 'board' : canvas.held.fitKey(),
         frames: canvas.held
@@ -58,16 +60,24 @@ const placesOf = async (page, act) => {
           .frames.map(({ id }) => id)
           .join(),
         scrolls: Object.values(canvas.canvasView().scrolls).filter((value) => value > 0).length,
-        at: [canvas.scale(), canvas.tx(), canvas.ty(), ...Object.values(canvas.canvasView().scrolls)]
+        at: [scale, tx, ty, ...Object.values(canvas.canvasView().scrolls)]
           .map((value) => Math.round(value * 100) / 100)
           .join(' '),
       };
       const last = places.at(-1);
       if (last?.view !== place.view || last.frames !== place.frames || last.at !== place.at)
         places.push({ ms: Math.round(performance.now()), ...place });
-      requestAnimationFrame(read);
+    };
+    // A resize observer reports after every animation callback of the frame: Angular may render in a later one than ours. The place is the drawn one, a signal is ahead of it.
+    const beforePaint = new ResizeObserver(read);
+    const watchFrame = () => {
+      beforePaint.disconnect();
+      if (window.placesSeen !== places) return;
+      beforePaint.observe(document.body);
+      requestAnimationFrame(watchFrame);
     };
     read();
+    watchFrame();
   });
   await act();
   let count = 0;
