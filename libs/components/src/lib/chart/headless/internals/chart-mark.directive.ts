@@ -22,4 +22,8 @@ import { TooltipDirective } from '../../../tooltip/headless/tooltip.directive';
 })
 export class ChartMarkDirective {
   protected tooltip = inject(TooltipDirective);
+
+  constructor() {
+    this.tooltip.hidesOnClick.set(false);
+  }
 }

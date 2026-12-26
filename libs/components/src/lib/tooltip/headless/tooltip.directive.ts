@@ -113,6 +113,10 @@ export class TooltipDirective {
 
   /** @internal */
   public overlayRef = signal<OverlayRef<TooltipComponent, unknown> | null>(null);
+
+  /** @internal */
+  public hidesOnClick = signal(true);
+
   private hasHover = signal(false);
   private showAfterClose = false;
   private hideRequest$ = new Subject<void>();
@@ -349,6 +353,7 @@ export class TooltipDirective {
     fromEvent<MouseEvent>(hostElement, 'click')
       .pipe(
         withLatestFrom(pointerType$),
+        filter(() => this.hidesOnClick()),
         filter(([event, pointerType]) => event.detail === 0 || pointerType !== 'touch'),
         tap(() => this.hide()),
         takeUntilDestroyed(this.destroyRef),

@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { at, boxOf, openStory, pressKey, tap } from '../support';
+import { at, boxOf, openStory, pressKey, settle, tap } from '../support';
 
 const STORY_ID = 'components-data-display-sankey-chart--default';
 const SOURCES = ['Tickets', 'Catering', 'Merchandise'];
@@ -278,9 +278,13 @@ test.describe('sankey chart / pointer', () => {
     await expectLinkTooltip(page, `${MIDDLE} to Reserves`, '190');
     await expect(page.locator('.et-sankey-chart-tooltip-hint')).toHaveCount(0);
 
+    const tooltipId = await page.getByRole('tooltip').getAttribute('id');
+
     await page.mouse.click(midpoint.x, midpoint.y);
     await expect(mark(root, `${MIDDLE} to Reserves`)).toBeFocused();
+    await settle(page, 600);
     await expectLinkTooltip(page, `${MIDDLE} to Reserves`, '190');
+    await expect(page.getByRole('tooltip')).toHaveAttribute('id', String(tooltipId));
     await expect(page.locator('.et-sankey-chart-tooltip-hint')).toHaveCount(0);
   });
 });
