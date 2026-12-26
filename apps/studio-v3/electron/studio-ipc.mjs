@@ -353,6 +353,12 @@ export function registerStudioIpc({
       console.error(`Studio v3: the state of ${productId} is not kept: ${error.message}`);
     }
   };
+  /** The note is Studio's own: left to the state of the message, a mere question back would count as a change. */
+  const noteAsked = async (productId, component) => {
+    const next = await markComponentAsked(productFolderOf(productId), component);
+    if (next)
+      await keepShown(productId, { wrote: { next, remove: [] }, isFollowed: lastKept.get(productId)?.isFollowed });
+  };
   /** Per product the ended work that no state holds yet: the chat it came from and the ids of its messages. */
   const unkept = new Map();
   const beginLanding = (key, productId) => {
@@ -1241,7 +1247,7 @@ export function registerStudioIpc({
         folder && contextComponent
           ? watch.idNow(productId, { id: contextComponent, seen: renamesSeen })
           : contextComponent;
-      if (folder && component) await markComponentAsked(folder, component);
+      if (folder && component) await noteAsked(productId, component);
       const isEmpty = (picked.length || !lead) && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
@@ -1262,7 +1268,7 @@ export function registerStudioIpc({
         const newestRoundOf = async (of, target, pageId = START_PAGE_ID) =>
           newestRoundIn(pageId === shownId ? state : await startStateOf(folder, { pageId }), of, target);
         const comments = await sendDrafts(folder, commentIds, { newestRoundOf, record: keep });
-        for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
+        for (const { componentId } of comments) if (componentId) await noteAsked(productId, componentId);
       } else if (!isEmpty) await keep();
 
       return async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INITIAL, lineStandsOf, reduce, stoppableIdOf } from '../src/app/chat-reduce.ts';
+import { handledCommentsOf, INITIAL, lineStandsOf, reduce, stoppableIdOf } from '../src/app/chat-reduce.ts';
 
 const KEY = 'p';
 const PROJECT = { type: 'project', project: { path: '/a', name: 'a', products: [], view: {} } };
@@ -267,4 +267,20 @@ test('a refused stop holds until the work ends', () => {
   assert.deepEqual(chatAfter(...refused).stop, { id: 'm', isRefused: true });
   assert.equal(chatAfter(...refused, { type: 'busy', busy: false }).stop, null);
   assert.equal(chatAfter(sent(), { type: 'busy', busy: false }, { type: 'not-stopped', id: 'm' }).stop, null);
+});
+
+test('a comment is handled with its message or the answer to its question, and open again when that is undone', () => {
+  const comments = [{ id: 'c' }];
+  const message = { kind: 'user', id: 'm', text: '', comments };
+  const answer = { kind: 'questions', id: 'a', set: SET, answered: ANSWERS };
+  const state = (ids, undone) => ({ id: `s-${ids}`, ids, isFirst: false, isOutside: false, isCurrent: false, undone });
+  const handled = (items, ...states) => [...handledCommentsOf({ items, states })];
+
+  assert.deepEqual(handled([message]), []);
+  assert.deepEqual(handled([message], state(['m'], false)), [['c', true]]);
+  assert.deepEqual(handled([message], state(['m'], true)), [['c', false]]);
+  assert.deepEqual(handled([message, answer], state(['a'], false)), [['c', true]]);
+  assert.deepEqual(handled([message, answer], state(['m'], false), state(['a'], true)), [['c', true]]);
+  assert.deepEqual(handled([message, { ...answer, next: true }], state(['a'], false)), []);
+  assert.deepEqual(handled([message, { kind: 'user', id: 'n', text: 'x' }, answer], state(['a', 'n'], false)), []);
 });

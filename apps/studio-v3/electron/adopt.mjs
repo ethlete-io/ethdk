@@ -608,17 +608,18 @@ export const removePrinciple = (folder, text) =>
     return list.filter((item) => item !== text);
   });
 
-/** Keeps component `id`, which the person named, from being removed as one that draws nothing until a round of it is taken. An id no component has is dropped. */
+/** Keeps component `id`, which the person named, from being removed as one that draws nothing until a round of it is taken. An id no component has is dropped. Resolves with the files it wrote, null for none. */
 export const markComponentAsked = async (folder, id) => {
   const { bausteineIn } = await import('./bausteine.mjs');
   const isKnown = bausteineIn(folder, basename(folder)).some((one) => one.kind === 'component' && one.id === id);
-  if (!isKnown) return;
+  if (!isKnown) return null;
   const { changes } = componentRoundsOf(id);
   const stored = await readJson(join(folder, changes));
-  if (askedOf(stored).includes(id)) return;
-  await writeProduct(folder, {
-    next: { [changes]: jsonTextOf({ ...stored, settledAt: settledAtOf(stored), asked: [id] }) },
-  });
+  if (askedOf(stored).includes(id)) return null;
+  const next = { [changes]: jsonTextOf({ ...stored, settledAt: settledAtOf(stored), asked: [id] }) };
+  await writeProduct(folder, { next });
+
+  return next;
 };
 
 /** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. Resolves with the files it wrote. */

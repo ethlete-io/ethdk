@@ -163,7 +163,7 @@ import {
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
-import { heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
+import { handledCommentsOf, heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
 import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { visitStepOfKeys } from '../canvas/screen-links';
@@ -1687,10 +1687,12 @@ export class StudioShellComponent {
       ...chat.settled,
     ];
   });
+  private handledComments = computed(() => handledCommentsOf(this.chat() ?? { items: [], states: [] }));
   protected openComments = computed(() =>
     openPinsOf(this.chat()?.comments ?? [], {
       step: this.step(),
       rounds: this.roundRefs(),
+      handled: this.handledComments(),
       pageId: this.chat()?.pageId ?? START_PAGE_ID,
     }),
   );

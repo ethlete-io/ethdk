@@ -231,6 +231,9 @@ for (const one of CASES.slice(1)) {
       assert.doesNotMatch(await studio.turns(), /ganze Seite/u);
       await shot('3-sent');
 
+      // A round written while the message still lands would count as its change and answer all of its comments.
+      await page.getByText('Verstanden.').last().waitFor();
+      await page.waitForTimeout(3_000);
       await writeRound(product, `${section.id}-round-2`);
       await pinOf('Alt im Leeren').waitFor({ state: 'detached', timeout: 30_000 });
       await pressOlderRound();

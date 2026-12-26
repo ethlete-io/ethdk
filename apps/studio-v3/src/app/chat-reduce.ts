@@ -131,6 +131,23 @@ export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) 
   );
 };
 
+/** Per sent comment whose message, or the answer to a question about it, changed files: whether one of these changes stands. */
+export const handledCommentsOf = ({ items, states }: Pick<Chat, 'items' | 'states'>) => {
+  const standing = new Map(states.flatMap(({ ids, undone }) => ids.map((id): [string, boolean] => [id, !undone])));
+  const handled = new Map<string, boolean>();
+  let comments: readonly StudioComment[] = [];
+  for (const item of items) {
+    if (item.kind === 'user') comments = item.comments ?? [];
+    else if (item.kind !== 'questions' || !item.answered) continue;
+    else if (item.next) comments = [];
+    const stands = standing.get(item.id);
+    if (stands === undefined) continue;
+    for (const { id } of comments) handled.set(id, stands || !!handled.get(id));
+  }
+
+  return handled;
+};
+
 /** The message or pick a stop would end, or null: only one the agent works on, that is no answer. */
 export const stoppableIdOf = ({ busy, productId, round, running, runningPick, runningRound, items }: Chat) => {
   const worked = items.filter(({ kind, id }) => kind === 'user' && running.includes(id)).at(-1)?.id ?? runningPick;

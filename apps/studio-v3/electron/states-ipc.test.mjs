@@ -7,8 +7,11 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { writeSectionPick } from './fixtures/section-pick.mjs';
+import { handledCommentsOf } from '../src/app/chat-reduce.ts';
+import { openPinsOf } from '../src/app/canvas-layout.ts';
+import { readComments } from './comments.mjs';
 import { productWritesSettled } from './queue.mjs';
-import { historyOf, standsOf, statesDirOf } from './states.mjs';
+import { historyOf, keptStatesOf, standsOf, statesDirOf } from './states.mjs';
 
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n';
 const pictureOf = (name) => `assets/images/${name}.svg`;
@@ -53,6 +56,54 @@ const begun = async (t, one) => {
   };
 };
 
+const askedFileOf = ({ component }) => `components/${component}/changes.json`;
+const askedPart = async (t, one) => {
+  const studio = await begun(t, one);
+  await studio.open('chat');
+  await studio.pick(1);
+  await studio.idle();
+  await studio.close('chat');
+  const kept = (await studio.states()).length;
+  const comment = async (messageId) => {
+    const turns = (await studio.chats()).length;
+    const known = (await readComments(studio.folder)).comments.map(({ id }) => id);
+    await studio.call('comment:add', {
+      comment: {
+        step: 'startseite',
+        round: null,
+        option: 'page',
+        optionName: 'Startseite',
+        componentId: one.component,
+        x: 5,
+        y: 5,
+        text: 'Das ist zu klein.',
+      },
+    });
+    const { comments } = await readComments(studio.folder);
+    const [{ id }] = comments.filter((draft) => !known.includes(draft.id));
+    studio.events.length = 0;
+    await studio.call('chat:send', { text: '', step: 'startseite', messageId, commentIds: [id] });
+    await until(async () => (await studio.chats()).length > turns, 'the turn');
+
+    return id;
+  };
+  const land = async () => {
+    await studio.open('chat');
+    await studio.idle();
+    await studio.close('chat');
+  };
+  const pinsOf = async (messageId, id) => {
+    const { comments } = await readComments(studio.folder);
+    const sent = comments.filter((comment) => comment.id === id);
+    const items = [{ kind: 'user', id: messageId, text: '', comments: sent }];
+    const handled = handledCommentsOf({ items, states: await keptStatesOf(studio.dir) });
+
+    return openPinsOf(sent, { step: 'startseite', handled }).length;
+  };
+
+  return { ...studio, kept, comment, land, pinsOf };
+};
+
 const ROUND = 'pages/start/layouts-round-1';
 /** A second variant without a component source, which Studio adds with its next read. */
 const withLateVariant = async (folder) => {
@@ -73,6 +124,28 @@ const sourcesOf = async (folder) => {
 };
 
 for (const one of CASES) {
+  test(`${one.id}: a comment on a component goes once its message changed files, and not when the agent only asks back`, async (t) => {
+    const studio = await askedPart(t, one);
+    const asked = await studio.comment('gefragt');
+    assert.deepEqual(JSON.parse(await readFile(join(studio.folder, askedFileOf(one)), 'utf8')).asked, [one.component]);
+    await studio.land();
+    assert.equal((await studio.states()).length, studio.kept, 'the note of Studio is no step');
+    assert.deepEqual((await standsOf(studio.dir)).gefragt, { state: null, undone: false });
+    assert.equal(await studio.pinsOf('gefragt', asked), 1);
+
+    const changed = await studio.comment('gebaut');
+    await writeFile(join(studio.folder, `components/${one.component}/${one.component}.css`), ':host { padding: 9px; }');
+    assert.equal(await studio.pinsOf('gebaut', changed), 1, 'the pin stays while the agent works');
+    await studio.land();
+    assert.equal((await studio.states()).length, studio.kept + 1);
+    assert.equal(await studio.pinsOf('gebaut', changed), 0);
+    assert.equal(await studio.pinsOf('gefragt', asked), 1);
+    await studio.call('state:undo');
+    assert.equal(await studio.pinsOf('gebaut', changed), 1);
+    await studio.call('state:redo');
+    assert.equal(await studio.pinsOf('gebaut', changed), 0);
+  });
+
   test(`${one.id}: a source Studio adds late makes no step after a pick and keeps the redo`, async (t) => {
     const studio = await begun(t, { ...one, prepare: withLateVariant });
     const late = join(studio.folder, ROUND, 'zweite.component.ts');

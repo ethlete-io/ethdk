@@ -901,22 +901,26 @@ export const pinTargetOf = (pin: {
   return pin.sectionId && !onStepRound ? { kind: 'section', id: pin.sectionId } : null;
 };
 
-/** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet; a later whole-page round answers a section's pin too. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
+/** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet; a later whole-page round answers a section's pin too. `handled` says it for the comments whose message changed files. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
   pins: readonly T[],
   {
     step,
     roundNumbers = [],
     rounds,
+    handled,
     pageId = 'start',
   }: {
     step: string;
     roundNumbers?: readonly number[];
     rounds?: readonly RoundRef[];
+    handled?: ReadonlyMap<string, boolean>;
     pageId?: string;
   },
 ): T[] =>
   pins.filter((pin) => {
+    const isHandled = pin.sentAt === null ? undefined : handled?.get(pin.id);
+    if (isHandled) return false;
     if ((pin.pageId ?? 'start') !== pageId) return !!pin.sdk && pin.step === step;
     const after = pin.afterRound ?? null;
     const target = pinTargetOf(pin);
@@ -928,7 +932,7 @@ export const openPinsOf = <T extends FramePin>(
     };
     const refs = rounds ?? roundNumbers.map((number) => ({ kind: null, targetId: null, number }));
 
-    return pin.step === step && (pin.sentAt === null || !refs.some(isAnsweredBy));
+    return pin.step === step && (pin.sentAt === null || isHandled === false || !refs.some(isAnsweredBy));
   });
 
 const frameHoldsSdkPin = ({ component }: CanvasFrame, { sdk, pageId = 'start' }: FramePin) =>
