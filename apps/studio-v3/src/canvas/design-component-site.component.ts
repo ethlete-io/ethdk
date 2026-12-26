@@ -59,6 +59,7 @@ import {
 } from '../app/studio-state';
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
+import { areStatesForced, isShownAsNamed, markStates, NamedState, stillCopyOf, WHEN_ATTRIBUTE } from './browser-states';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownEntries, ShownInputs } from '../app/component-inputs';
 import {
@@ -144,6 +145,16 @@ const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
 
 const ALONE_WAIT = 3000;
 const NOT_DRAWN_LIMIT = 500;
+/** How long the window may take to force the states; after it the note stands in place of the drawing. */
+const STATES_WAIT = 3000;
+
+/** Whether a template of `type` itself names a state of the browser. */
+const namesState = (type: Type<unknown>) => {
+  const { consts } = defOf(type);
+  const all = (typeof consts === 'function' ? consts() : consts) as readonly unknown[] | null | undefined;
+
+  return JSON.stringify(all ?? []).includes(`"${WHEN_ATTRIBUTE}"`);
+};
 
 /** Whether the page of `type` was compiled from the templates `alone` counts its places in. */
 const isInStep = (alone: Exclude<AloneTarget, string>, type: Type<unknown>) => {
@@ -203,7 +214,22 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
       }
       <div
         #host
-        [attr.data-design-host]="frameId()"
+        [attr.data-design-host]="layer() === 0 ? frameId() : null"
+        [attr.data-free-root]="freePage() ? '' : null"
+        [style]="hostStyle()"
+        [attr.data-studio-page-width]="alone() ? (ownWidth() ?? width()) : null"
+        [style.width.px]="alone() ? (ownWidth() ?? width()) : null"
+        [style.--studio-screen-vw.px]="vwOfOwnWidth()"
+        [style.min-height.px]="screenBottom()"
+        [style.transform]="pageShift()"
+        [style.--studio-shift-left.px]="alone() ? -(aloneBox()?.left ?? 0) : null"
+        [style.--studio-shift-top.px]="alone() ? -(aloneBox()?.top ?? 0) : null"
+        (transitionend)="measureAfterMotion()"
+        (animationend)="measureAfterMotion()"
+      ></div>
+      <div
+        #spare
+        [attr.data-design-host]="layer() === 1 ? frameId() : null"
         [attr.data-free-root]="freePage() ? '' : null"
         [style]="hostStyle()"
         [attr.data-studio-page-width]="alone() ? (ownWidth() ?? width()) : null"
@@ -322,8 +348,16 @@ export class DesignComponentSiteComponent {
   public logoInverse = input<string | null>(null);
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
-  private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private firstHost = viewChild.required<ElementRef<HTMLElement>>('host');
+  private spareHost = viewChild.required<ElementRef<HTMLElement>>('spare');
   private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
+  protected layer = signal<0 | 1>(0);
+  private host = computed(() => (this.layer() === 0 ? this.firstHost() : this.spareHost()));
+  /** The picture that stays to be seen while the next one takes its state of the browser. */
+  private kept: { ref: ComponentRef<unknown> | null; endClock: (() => void) | null } | null = null;
+  private isUnseen = false;
+  private namedState: NamedState | null = null;
+  private rebuilt$ = new Subject<void>();
   /** The values the page gives the component shown alone, without those tried out on it. */
   public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   public shownEntries = signal<ShownEntries | null>(null, {
@@ -607,10 +641,12 @@ export class DesignComponentSiteComponent {
     // An update of the page's template rebuilds it without the alone marks, which hides it all; the effect below would
     // set them again only after a frame was painted.
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
-    const rebuilds = new MutationObserver(() => {
+    const rebuilds = new MutationObserver((changes) => {
       if (this.standing()?.held) this.arrange();
       this.holdCondition();
       this.showAlone();
+      if (this.isDrawn && changes.some(({ target }) => this.host().nativeElement.contains(target)))
+        this.rebuilt$.next();
       if (!this.pressed?.isRebuilt()) return;
       this.pressed.finishMotion();
       this.pressed = null;
@@ -659,6 +695,7 @@ export class DesignComponentSiteComponent {
             }),
             switchMap(() => painted$()),
             switchMap(() => this.press$()),
+            switchMap(() => this.showStates$()),
           ),
         ),
         tap(() => {
@@ -683,6 +720,12 @@ export class DesignComponentSiteComponent {
           this.error.set(text);
           this.isPlacing.set(false);
         }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.rebuilt$
+      .pipe(
+        switchMap(() => this.showStates$()),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -758,7 +801,9 @@ export class DesignComponentSiteComponent {
       this.stopAloneWatch?.();
       this.frames.settle(this.frameKey());
       unregister();
+      this.reveal();
       this.unmount();
+      if (this.namedState) this.frames.tellStates();
     });
   }
 
@@ -850,7 +895,123 @@ export class DesignComponentSiteComponent {
     if (missing.length) this.fail(new Error(`Nicht zu setzen: ${missing.join(', ')}`), false);
   }
 
+  private markStates() {
+    const component = this.page()?.drawingOf;
+    this.namedState = component ? markStates(this.host().nativeElement, { component, renderer: this.renderer }) : null;
+    if (areStatesForced(this.host().nativeElement)) return;
+    this.showTwin();
+    this.frames.tellStates();
+  }
+
+  private otherHost() {
+    return (this.layer() === 0 ? this.spareHost() : this.firstHost()).nativeElement;
+  }
+
+  /**
+   * Puts an unseen copy of the picture, forced into the same states, beside it. Workaround: Angular updates a changed
+   * template in place, and the browser forgets a forced state with the element that had it.
+   */
+  private makeTwin() {
+    const twin = this.otherHost();
+    this.renderer.setAttribute(twin, 'inert', '');
+    this.renderer.setStyle(twin, { opacity: '0', position: 'absolute', top: '0', left: '0' });
+    twin.replaceChildren(...stillCopyOf(this.host().nativeElement, this.renderer));
+    this.frames.tellStates();
+  }
+
+  private showTwin() {
+    const twin = this.otherHost();
+    if (this.kept || !twin.childElementCount || !areStatesForced(twin)) return;
+    this.kept = { ref: null, endClock: null };
+    this.renderer.setStyle(twin, { opacity: null });
+    this.setUnseen(true);
+  }
+
+  /** Emits once the drawing shows the state of the browser it names; one that names none is shown at once. */
+  private showStates$() {
+    const component = this.page()?.drawingOf;
+    if (!component || !this.ref || this.error() !== null) return of(null);
+    const hadState = !!this.namedState;
+    this.markStates();
+    if (!this.namedState) {
+      this.reveal();
+      this.otherHost().replaceChildren();
+      if (hadState) this.frames.tellStates();
+
+      return of(null);
+    }
+    const host = this.host().nativeElement;
+    const found$ = this.namedState.element
+      ? of(undefined)
+      : pageRest$(() => host, { limitMs: NOT_DRAWN_LIMIT, isDrawn: () => true, isStable$: this.appRef.isStable });
+
+    return found$.pipe(
+      tap(() => this.markStates()),
+      switchMap(() =>
+        merge(
+          animationFrames().pipe(
+            filter(() => areStatesForced(host)),
+            map(() => true),
+          ),
+          canvasTimer$(STATES_WAIT).pipe(map(() => false)),
+        ).pipe(take(1)),
+      ),
+      tap((isForced) => {
+        this.reveal();
+        const named = this.namedState;
+        const { values = {}, entry } = this.trial() ?? {};
+        if (!named || entry !== undefined || Object.keys(values).length) return;
+        if (isForced && isShownAsNamed(named, component)) return this.makeTwin();
+        this.fail(new Error(`Nicht zu zeigen: ${named.words}`), false);
+      }),
+    );
+  }
+
+  private keepShown() {
+    if (!this.ref || this.kept) return;
+    this.kept = { ref: this.ref, endClock: this.endClock };
+    this.appRef.detachView(this.ref.hostView);
+    this.ref = null;
+    this.endClock = null;
+    this.layer.update((layer) => (layer === 0 ? 1 : 0));
+  }
+
+  private setUnseen(isUnseen: boolean) {
+    this.isUnseen = isUnseen;
+    this.renderer.removeAttribute(this.host().nativeElement, 'inert');
+    this.renderer.setStyle(this.host().nativeElement, {
+      opacity: isUnseen ? '0' : null,
+      position: isUnseen && this.kept ? 'absolute' : null,
+      top: isUnseen && this.kept ? '0' : null,
+      left: isUnseen && this.kept ? '0' : null,
+    });
+  }
+
+  private reveal() {
+    if (!this.isUnseen && !this.kept) return;
+    const kept = this.kept;
+    this.kept = null;
+    this.setUnseen(false);
+    if (!kept) return;
+    kept.endClock?.();
+    if (kept.ref) this.destroyPage(kept.ref);
+    this.otherHost().replaceChildren();
+    this.showAlone();
+    inClockOf(this.host().nativeElement, () => this.appRef.tick());
+  }
+
+  private destroyPage(ref: ComponentRef<unknown>) {
+    try {
+      ref.destroy();
+    } catch (error) {
+      console.error(error);
+    }
+    ref.location.nativeElement.remove();
+  }
+
   private fail(error: unknown, inChangeDetection: boolean) {
+    this.reveal();
+    this.otherHost().replaceChildren();
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
     const compiled = error instanceof DesignCompileError ? error.file : null;
     this.hasRuntimeError = !compiled && this.templateError() === null;
@@ -937,7 +1098,7 @@ export class DesignComponentSiteComponent {
     if (target || !use) this.aloneMissing.set(!target);
     if (target && use) this.showUse(target, { alone, use, values });
     const measure = () => {
-      if (target && this.measuredAlone() && this.isScreenUsed()) return;
+      if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
       this.measuredAlone.set(
         target &&
           aloneBoxOf(host, {
@@ -965,7 +1126,7 @@ export class DesignComponentSiteComponent {
     if (own !== null) layOutAt(own, true);
     const isKept = own !== null && target?.offsetWidth === own;
     if (own !== null && !isKept) layOutAt(this.width(), false);
-    this.ownWidth.set(isKept ? own : null);
+    if (!this.kept) this.ownWidth.set(isKept ? own : null);
   }
 
   private showUse(
@@ -1032,7 +1193,10 @@ export class DesignComponentSiteComponent {
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
-    this.measuredAlone.set(null);
+    if (!this.kept) {
+      this.measuredAlone.set(null);
+      this.otherHost().replaceChildren();
+    }
     this.endClock?.();
     this.endClock = null;
     if (!this.ref) return;
@@ -1040,12 +1204,7 @@ export class DesignComponentSiteComponent {
     this.ref = null;
     this.mountedFile = null;
     this.appRef.detachView(ref.hostView);
-    try {
-      ref.destroy();
-    } catch (error) {
-      console.error(error);
-    }
-    ref.location.nativeElement.remove();
+    this.destroyPage(ref);
   }
 
   private withGuardedDestroyCallbacks<T>(create: () => T) {
@@ -1088,8 +1247,12 @@ export class DesignComponentSiteComponent {
   }
 
   private create(type: Type<unknown>, file: string) {
+    const isStaged = !!this.page()?.drawingOf && namesState(type);
+    if (isStaged) this.keepShown();
+    else this.reveal();
     this.unmount();
     const host = this.host().nativeElement;
+    if (isStaged) this.setUnseen(true);
     // eslint-disable-next-line ethlete/no-dom-query -- the screen of the prototype is drawn above the frames
     if (host.closest('[data-screen]')) {
       this.drawPage(type, file);

@@ -41,6 +41,7 @@ if (isShellEntry)
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     placeDrawing: (request) => ipcRenderer.invoke('component:place', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
+    showBrowserStates: () => ipcRenderer.invoke('canvas:browser-states'),
     onEvent: (listener) => {
       const handler = (_event, event) => listener(event);
       ipcRenderer.on('studio:event', handler);

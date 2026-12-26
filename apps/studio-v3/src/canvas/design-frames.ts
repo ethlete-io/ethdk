@@ -48,6 +48,7 @@ class DesignFrames {
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
   private unsettledFrames = new Map<string, { redraws: boolean }>();
   private unsettledListeners = new Set<() => void>();
+  private statesListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
 
   public constructor() {
@@ -171,6 +172,17 @@ class DesignFrames {
     this.changeListeners.add(listener);
 
     return () => this.changeListeners.delete(listener);
+  }
+
+  /** Tells that a frame marked elements for a state of the browser, or that marked ones left. */
+  public tellStates() {
+    for (const listener of this.statesListeners) listener();
+  }
+
+  public watchStates(listener: () => void) {
+    this.statesListeners.add(listener);
+
+    return () => this.statesListeners.delete(listener);
   }
 
   public register(frame: DesignFrame) {

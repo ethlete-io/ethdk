@@ -251,6 +251,11 @@ class StudioBridge {
     );
   }
 
+  /** Has the drawings on the canvas shown in the browser states they are marked with. */
+  public showBrowserStates() {
+    void this.api?.showBrowserStates();
+  }
+
   /** Removes the principle `text` from the brief; new sessions no longer get it. */
   public removePrinciple(chat: Chat, text: string) {
     const productId = chat.productId;

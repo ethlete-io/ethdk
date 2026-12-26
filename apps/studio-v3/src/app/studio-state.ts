@@ -779,6 +779,8 @@ export type StudioApi = {
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
   /** Has the own drawing of a component made from `place`; `isDrawn` is false when nothing stands there any more. */
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
+  /** Forces the browser states that the drawings on the canvas are marked with. */
+  showBrowserStates: () => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };

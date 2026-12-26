@@ -86,6 +86,8 @@ export type CanvasBridge = {
   onUnsettled(callback: () => void): () => void;
   /** Calls `callback` with the design files an edit changed, after the canvas recorded the change. */
   onDesignChange(callback: (paths: string[]) => void): () => void;
+  /** Calls `callback` each time a drawing marked elements for a state of the browser. */
+  onStatesMarked(callback: () => void): () => void;
 };
 
 /**
@@ -200,6 +202,7 @@ type CanvasListeners = {
   inputs: (inputs: AloneInputs) => void;
   hung: (unsettled: string[]) => void;
   designChanged: (paths: string[]) => void;
+  statesMarked: () => void;
 };
 
 /** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
@@ -270,6 +273,7 @@ const connectedRemote$ = (
       if (message?.kind === 'outline') listeners.outline(message.outline);
       if (message?.kind === 'inputs') listeners.inputs(message.inputs);
       if (message?.kind === 'answer') answers$.next(message);
+      if (message?.kind === 'states-marked') listeners.statesMarked();
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {
         unsettled = message.unsettled;
@@ -366,6 +370,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
   const stopUnsettled = bridge.onUnsettled(sendBeat);
   const stopDesignChange = bridge.onDesignChange((paths) => send({ kind: 'design-changed', revision, paths }));
+  const stopStates = bridge.onStatesMarked(() => send({ kind: 'states-marked', revision }));
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
@@ -404,6 +409,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     stopInputs();
     stopUnsettled();
     stopDesignChange();
+    stopStates();
     port.onmessage = null;
   };
 };

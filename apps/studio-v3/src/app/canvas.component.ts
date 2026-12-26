@@ -713,6 +713,7 @@ export class CanvasComponent {
   private document = inject(DOCUMENT);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private destroyRef = inject(DestroyRef);
+  private studio = injectStudioBridge();
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
@@ -856,7 +857,7 @@ export class CanvasComponent {
     dataSets: computed(() => this.shown().dataSets),
     sdkBase: computed(() => this.shown().sdkBase),
   };
-  private readonly canvasSource = injectStudioBridge().canvasUrl;
+  private readonly canvasSource = this.studio.canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
   protected canvasLoad = signal(0);
@@ -1341,6 +1342,7 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
+          statesMarked: () => this.studio.showBrowserStates(),
           designChanged: (paths) => {
             this.readmitChangedFrames(paths);
             this.designChange.emit();
