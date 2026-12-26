@@ -330,3 +330,38 @@ test.describe('tabs / touch', () => {
     await expect(secondTab).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+async function putWideContentInPanel(group: Locator): Promise<void> {
+  await group.locator('.et-tab-group__panel:not([hidden])').evaluate((panel) => {
+    const scroller = document.createElement('div');
+    const wide = document.createElement('div');
+
+    scroller.style.overflowX = 'auto';
+    wide.style.inlineSize = '3000px';
+    wide.textContent = 'wide table';
+    scroller.append(wide);
+    panel.append(scroller);
+  });
+}
+
+test.describe('tabs / wide panel content', () => {
+  for (const { orientation, storyId } of [
+    { orientation: 'horizontal', storyId: DEFAULT_STORY_ID },
+    { orientation: 'vertical', storyId: VERTICAL_STORY_ID },
+  ]) {
+    test(`stays inside a ${orientation} tab group and leaves the header its size`, async ({ page }) => {
+      const root = await openStory(page, storyId);
+      const group = root.locator(GROUP_SELECTOR);
+      const header = group.locator('.et-tab-group__header-shell');
+      const headerBefore = await boxOf(header);
+
+      await putWideContentInPanel(group);
+
+      const groupBox = await boxOf(group);
+      const panelBox = await boxOf(group.locator('.et-tab-group__panel:not([hidden])'));
+
+      expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(groupBox.x + groupBox.width + 1);
+      expect(Math.abs((await boxOf(header)).width - headerBefore.width)).toBeLessThanOrEqual(1);
+    });
+  }
+});

@@ -50,6 +50,11 @@
 
     &[data-orientation='vertical'] {
       flex-direction: row;
+
+      > .et-tab-group__header-shell {
+        flex-shrink: 0;
+        max-inline-size: 100%;
+      }
     }
 
     &:where([data-variant='primary'][data-size='sm']),
@@ -103,10 +108,12 @@
 
   .et-tab-group__body {
     display: grid;
+    min-inline-size: 0;
   }
 
   .et-tab-group__panel {
     grid-area: 1 / 1;
+    min-inline-size: 0;
 
     &[hidden] {
       display: none;
