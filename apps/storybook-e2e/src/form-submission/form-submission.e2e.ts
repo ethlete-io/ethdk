@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { openStory } from '../support';
+import { openStory, settle } from '../support';
 
 const STORY_ID = 'components-forms-submission--default';
 const SHORT_VIEWPORT_HEIGHT = 360;
@@ -116,5 +116,29 @@ test.describe('form-submission / invalid submit', () => {
     await expect(password).toBeFocused();
     await expect(password).toBeInViewport();
     await expect(email).not.toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+test.describe('form submission / native reset', () => {
+  test('a reset button leaves the fields showing the values the form still holds', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const displayName = root.getByRole('textbox', { name: 'Display name' });
+    const bio = root.getByRole('textbox', { name: 'Bio' });
+
+    await displayName.fill('Team A');
+    await bio.fill('Founded 1998');
+    await root.locator('form').evaluate((form) => {
+      const reset = document.createElement('button');
+
+      reset.type = 'reset';
+      reset.textContent = 'Reset';
+      form.append(reset);
+    });
+    await root.getByRole('button', { name: 'Reset' }).click();
+    await settle(page, 100);
+
+    await expect(displayName).toHaveValue('Team A');
+    await expect(bio).toHaveValue('Founded 1998');
+    await expect(root.getByRole('textbox', { name: 'Company' })).toHaveValue('Ethlete');
   });
 });

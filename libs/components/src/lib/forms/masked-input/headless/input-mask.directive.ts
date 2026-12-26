@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { injectHostElement, injectRenderer, RuntimeError } from '@ethlete/core';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { MASKED_INPUT_ERROR_CODES } from '../masked-input-errors';
 import { INPUT_MASK_HOST } from './input-mask-host';
 import { MASK_VALUE_MODES, MaskSpec, MaskValueMode } from './input-mask.types';
@@ -111,6 +112,8 @@ export class InputMaskDirective {
 
   private paintedMask = false;
 
+  private nativeFormResets = signalNativeFormResets(() => this.host?.nativeControl() ?? null);
+
   /** Caret produced by the last handled edit - consumed once by the display enforcement. */
   private caret: number | null = null;
 
@@ -175,6 +178,8 @@ export class InputMaskDirective {
       const host = this.host;
       const element = host?.nativeControl();
       const spec = this.spec();
+
+      this.nativeFormResets();
 
       if (host && element && !spec && this.paintedMask) {
         this.paintedMask = false;

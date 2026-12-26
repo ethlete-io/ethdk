@@ -14,6 +14,7 @@ import { FormValueControl } from '@angular/forms/signals';
 import { FORM_FIELD_CONTROL_TYPES, TextFieldControlDirective } from '../../form-field/headless';
 import { injectInputLabels } from '../input-labels';
 import { INPUT_TEXT_ALIGNMENTS, InputTextAlignment } from '../input.types';
+import { signalNativeFormResets } from '../../../internals/native-form-reset';
 import { nullableNumberAttribute, optionalNumberAttribute } from '../../../internals/number-attributes';
 
 /** How one `stepBy` call departs from a plain single `step`. */
@@ -153,12 +154,20 @@ export class NumberInputDirective extends TextFieldControlDirective implements F
       });
     }
 
+    const nativeFormResets = signalNativeFormResets(this.nativeControl);
+
     effect(() => {
       const element = this.nativeControl();
 
       this.displayValue();
 
       if (element) untracked(() => this.writeNativeTextUnlessInSync(element));
+    });
+
+    effect(() => {
+      if (nativeFormResets() === 0) return;
+
+      untracked(() => this.restoreTextAfterNativeReset());
     });
 
     effect(() => {
@@ -319,6 +328,15 @@ export class NumberInputDirective extends TextFieldControlDirective implements F
     if (this.nativeTextMatchesModel(element)) return;
 
     element.value = `${this.displayValue()}`;
+  }
+
+  private restoreTextAfterNativeReset() {
+    const element = this.nativeControl();
+
+    if (!element) return;
+
+    this.writeNativeTextUnlessInSync(element);
+    if (!element.validity.badInput) this.parseError.set(false);
   }
 
   private nativeTextMatchesModel(element: HTMLInputElement) {
