@@ -246,6 +246,25 @@ test.describe('line chart / pointer', () => {
     await expect(tooltip.locator('.et-chart-tooltip-label')).toHaveText('Apr');
   });
 
+  test('a click on the hovered x keeps its tooltip open', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const april = slice(root, 'Apr');
+    const tooltip = page.getByRole('tooltip');
+    const target = await boxOf(april.locator('.et-line-chart-slice-target'));
+    const belowTooltip = { x: target.x + target.width / 2, y: target.y + target.height - 4 };
+
+    await page.mouse.move(belowTooltip.x, belowTooltip.y);
+    await expect(tooltip.locator('.et-chart-tooltip-label')).toHaveText('Apr');
+
+    const tooltipId = await tooltip.getAttribute('id');
+
+    await page.mouse.click(belowTooltip.x, belowTooltip.y);
+    await expect(april).toBeFocused();
+    await settle(page, 600);
+    await expect(tooltip).toHaveAttribute('id', String(tooltipId));
+    await expectCrosshairShown(april, true);
+  });
+
   test('leaving the plot closes the tooltip', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
     const tooltip = page.getByRole('tooltip');

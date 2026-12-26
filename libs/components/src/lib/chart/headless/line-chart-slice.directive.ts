@@ -53,6 +53,8 @@ export class LineChartSliceDirective {
   protected isTabStop = computed(() => (this.chart?.tabStopIndex() ?? 0) === this.index());
 
   constructor() {
+    this.tooltip.hidesOnClick.set(false);
+
     const unregister = this.chart?.registerSlice({
       element: this.element,
       index: this.index,
