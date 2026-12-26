@@ -1,5 +1,17 @@
 # @ethlete/query
 
+## 6.0.0-next.69
+
+### Minor Changes
+
+- Paged query stack: `retryFailed()` fetches the failed pages again, for a retry button shown while `error()` is set.
+
+### Patch Changes
+
+- The default retry policy keeps the manual Retry button after a transient failure of a `POST`, `PATCH` or GraphQL mutation. When a login fails that way, secure queries keep running with a valid token that is still held.
+- Query forms: a filter restored by `persistence` replaces the history entry, so the first Back leaves the page instead of emptying the filter.
+- Secure queries: send with the current access token while it is still valid once the first attempt of a token refresh failed on a transient error, instead of staying in `loading` until the retries end.
+
 ## 6.0.0-next.68
 
 ### Minor Changes

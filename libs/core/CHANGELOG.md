@@ -1,5 +1,17 @@
 # @ethlete/core
 
+## 5.0.0-next.97
+
+### Minor Changes
+
+- Add `sanitizeRichTextHtml`, which reduces untrusted HTML to safe rich text formatting. The flat lists of Quill 2 become nested `ul` and `ol`.
+
+### Patch Changes
+
+- Stop a mouse drag with `useCursorDragScroll` from clicking the item it started on: core now ships the `et-cursor-drag-scroll--scrolling` style itself.
+- Hide an `etAnimatedLifecycle` host until its first enter in apps that never open an overlay: core now ships the `et-force-invisible` styles itself.
+- `sanitizeRichTextHtml` keeps `rowspan="0"`, a cell that reaches to the end of its table section
+
 ## 5.0.0-next.96
 
 ### Patch Changes

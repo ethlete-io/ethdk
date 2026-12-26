@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0-next.135
+
+### Minor Changes
+
+- Match card: `emblemFit` and `flagPlacement` pass on to both sides, for national teams and player photos.
+- `provideMatchDefaults`: set `emblemFit` and `flagPlacement` once for match cards, bracket cards, standings and standings pick.
+- Rich text editor and viewer: `valueFormat="html"` reads and writes the value as sanitized HTML. A value the user does not edit is never rewritten, and an edit keeps blank paragraphs, alignment, colours, tables and image sizes. The default stays Markdown.
+- Sortable list: add `etSortableList`, `etSortableItem` and `etSortableHandle` with `moveItem`, to sort a vertical list by mouse, touch and keyboard, with a themed default look and screen reader announcements.
+- Stream slots accept `streamSlotAutoPip`: a playing video scrolled out of view goes on in the picture-in-picture window, except in browsers without `Node.moveBefore()` (Safari), where a move would restart it. A floating player also survives a change of its video id.
+- Table: the expander column has a visually hidden heading, set by the new `rowDetailColumn` label.
+
+### Patch Changes
+
+- Color input: a read-only field is announced through a "Read-only" description (`readonly` label) instead of an invalid `aria-readonly` on its button.
+- Take the `et-force-invisible` styles of overlays from `@ethlete/core`.
+- Progress steps: a row with steps written as links or buttons is a `role="group"` instead of a list with invalid children.
+- Color input, rating and multi-select groups: a required field is announced through a "Required" description (`required` label in `FORM_FIELD_LABELS`) instead of an `aria-required` their role does not allow.
+- Fix the rich text editor in Firefox: Ctrl+B, Ctrl+I and Ctrl+U format the text again, and composing text (IME) over a selection across blocks no longer loses the rest of the last block
+- Pasting into a rich text editor with `valueFormat="html"` keeps colours, blank paragraphs, merged table cells and image sizes. Text cut or copied in the editor pastes back unchanged, and pasting over a selection across blocks joins them
+- Fix the rich text editor losing text in Firefox when an edit joins two blocks. The remaining text keeps its marks, links, images and colours, and one undo brings the removed text back
+- Fix the rich text editor losing a space when pasting similar text and a line break when joining bold text into a code block, and undo a drag in one step
+- Scrollable: A track with `etScrollableActiveChild` comes to rest at the same offset for the same layout, whatever resizes led there.
+- Tabs, nav tabs, progress steps and stat tile: a static `align` no longer stays on the host as the native attribute, which aligned the text of the tab content.
+- Table: the link of a `rowLink` row now sits in a cell of its own, so the row holds only cells.
+
 ## 1.0.0-next.134
 
 ### Minor Changes
