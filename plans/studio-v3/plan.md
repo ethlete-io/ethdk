@@ -1354,7 +1354,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   keine website".
 - Facts: the flow speaks of a start page, sections that stand one above the other, and new sections at a place in that order
   (agent-prompt.md). Not tried: a product that is one window with areas side by side, each with its own scrolling and many states.
-- Idea of the doc, not decided: no "program" mode and no set of window layouts (principle 1), Studio reads what the agent drew. First a
+- Way (proposal of the doc, Tom 27.12.: "klingt solide"): no "program" mode and no set of window layouts (principle 1), Studio reads what the agent drew. First a
   run with an unlike program, to see where the flow assumes a website; only general causes are fixed. Then Studio itself.
 - To settle in a round of its own: start from the existing app or from nothing, and how the result gets into Studio's code.
 
