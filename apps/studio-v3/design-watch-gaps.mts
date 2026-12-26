@@ -2,6 +2,7 @@ import { statSync, type Stats } from 'node:fs';
 import type { FSWatcher } from 'vite';
 
 type Close = () => void;
+type FolderWatch = { open: () => void; close: () => void; read: () => void };
 type Handler = {
   _handleDir: (folder: string, stats: Stats, ...rest: unknown[]) => Promise<Close | undefined>;
   _handleRead: (folder: string, initialAdd: boolean, helpers: unknown, ...rest: unknown[]) => unknown;
@@ -12,6 +13,17 @@ const stampOf = (folder: string) => {
   const stats = statSync(folder, { bigint: true, throwIfNoEntry: false });
 
   return stats ? `${stats.ino}:${stats.birthtimeNs}` : null;
+};
+
+/** The open watches per folder, of every watcher: chokidar 3 shares one system watch per path between all of them. */
+const folderWatches = new Map<string, Set<FolderWatch>>();
+
+/** Ordering: one watch that stays open keeps the shared system watch, so all close before the first opens again. */
+const openAgain = (folder: string) => {
+  const watches = [...(folderWatches.get(folder) ?? [])];
+  for (const watch of watches) watch.close();
+  for (const watch of watches) watch.open();
+  for (const watch of watches) watch.read();
 };
 
 /**
@@ -40,31 +52,37 @@ export const closeWatchGaps = (watcher: FSWatcher, isWatched: (folder: string) =
     let close: Close | undefined;
     let isRead = false;
     let isMissed = false;
-    const watch = () => {
-      stamp = stampOf(folder);
-      close = handler._watchWithNodeFs(folder, changed);
+    const watch: FolderWatch = {
+      open: () => {
+        stamp = stampOf(folder);
+        close = handler._watchWithNodeFs(folder, changed);
+      },
+      close: () => {
+        close?.();
+        close = undefined;
+      },
+      read: () => {
+        if (internals.closed) return;
+        if (isRead) handler._handleRead(folder, false, helpers, target, folder, depth);
+        else isMissed = true;
+      },
     };
     const changed = () => {
-      if (internals.closed) return;
-      if (!isRead) {
-        isMissed = true;
-        return;
-      }
       const standing = stampOf(folder);
-      if (standing && standing !== stamp) {
-        close?.();
-        watch();
-      }
-      handler._handleRead(folder, false, helpers, target, folder, depth);
+      if (standing && standing !== stamp) openAgain(folder);
+      else watch.read();
     };
+    const watches = folderWatches.get(folder) ?? new Set();
+    folderWatches.set(folder, watches.add(watch));
     const end = () => {
       openWatches.delete(end);
-      close?.();
-      close = undefined;
+      watches.delete(watch);
+      if (!watches.size && folderWatches.get(folder) === watches) folderWatches.delete(folder);
+      watch.close();
     };
     openWatches.add(end);
     // Before the read in `handleDir`: a watch that starts after it cannot tell what came in between.
-    watch();
+    watch.open();
     const closeOwn = await handleDir(folder, stats, ...rest);
     closeOwn?.();
     isRead = true;

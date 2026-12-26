@@ -153,6 +153,29 @@ test('files of a folder deleted and made again at once are reported, also the la
   assert.deepEqual(told, ['change new/b.html', 'add new/later.html']);
 });
 
+test('a folder made beside many files, deleted and made again, still reports what is made in it later', async (t) => {
+  const { pages, told, makeInOneStep } = await openedIn(t, { stands: ['a.html'] });
+  const made = join(pages, 'new');
+  mkdirSync(made);
+  writeFileSync(join(made, 'b.html'), '<p></p>');
+  for (let n = 0; n < 12; n++) {
+    writeFileSync(join(pages, `s${n}.html`), '<p></p>');
+    await pause(0);
+  }
+  await until(() => told.length);
+  await pause(300);
+  told.length = 0;
+  rmSync(made, { recursive: true });
+  mkdirSync(made);
+  writeFileSync(join(made, 'b.html'), '<b></b>');
+  await until(() => told.length);
+  await pause(300);
+  assert.deepEqual(told, ['change new/b.html']);
+  makeInOneStep(join(made, 'later.html'), '<p></p>');
+  await until(() => told.length > 1);
+  assert.deepEqual(told, ['change new/b.html', 'add new/later.html']);
+});
+
 test('a file seen empty in the middle of a write is reported again once its text stands', async (t) => {
   const { pages, watcher } = await openedIn(t, { stands: ['a.html'] });
   await pause(500);
