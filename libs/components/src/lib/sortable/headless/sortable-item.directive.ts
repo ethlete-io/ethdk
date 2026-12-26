@@ -22,7 +22,8 @@ type SortableItemPress = { event: PointerEvent; source: HTMLElement; touchHoldDe
   exportAs: 'etSortableItem',
   providers: [{ provide: SORTABLE_ITEM_TOKEN, useExisting: SortableItemDirective }],
   host: {
-    class: 'et-sortable-item',
+    class: 'et-sortable-item et-focus-ring',
+    '[class.et-sortable-item--grabbable]': 'dragsAsWhole()',
     '[class.et-sortable-item--dragging]': 'isDragging()',
     '[attr.role]': 'role',
     '[attr.tabindex]': 'tabIndex()',

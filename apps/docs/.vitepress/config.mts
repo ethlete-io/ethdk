@@ -319,6 +319,7 @@ export default defineConfig({
             { text: 'Scheduler', link: '/components/scheduler' },
             { text: 'Scrollable', link: '/components/scrollable' },
             { text: 'Scrollbar', link: '/components/scrollbar' },
+            { text: 'Sortable', link: '/components/sortable' },
             { text: 'Standings', link: '/components/standings' },
             { text: 'Standings pick', link: '/components/standings-pick' },
             { text: 'Sport UI recipes', link: '/components/sport-recipes' },

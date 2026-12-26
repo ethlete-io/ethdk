@@ -5,7 +5,8 @@ import { SortableStorybookComponent } from './sortable-storybook.component';
 export default {
   title: 'Components/Data display/Sortable',
   component: SortableStorybookComponent,
-  args: { disabled: false, handle: false, scrollBox: false, pageSpace: 0 },
+  args: { disabled: false, handle: false, divider: false, scrollBox: false, pageSpace: 0, surface: 'dark' },
+  argTypes: { surface: { control: 'inline-radio', options: ['dark', 'light'] } },
 } as Meta<SortableStorybookComponent>;
 
 type Story = StoryObj<SortableStorybookComponent>;
@@ -13,6 +14,10 @@ type Story = StoryObj<SortableStorybookComponent>;
 export const Default: Story = {};
 
 export const Handle: Story = { args: { handle: true } };
+
+export const Disabled: Story = { args: { disabled: true, handle: true } };
+
+export const RowsBetween: Story = { args: { divider: true } };
 
 export const ScrollBox: Story = { args: { scrollBox: true } };
 

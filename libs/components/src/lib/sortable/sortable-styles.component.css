@@ -1,0 +1,39 @@
+@layer components.sdk {
+  .et-sortable-item {
+    --et-focus-ring-offset: -2px;
+  }
+
+  .et-sortable-item--grabbable,
+  .et-sortable-handle--grabbable {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .et-sortable-handle[aria-disabled='true'] {
+    opacity: 0.5;
+  }
+
+  .et-sortable-item--dragging {
+    /* No specificity: an item that is also an SDK component, such as a card, keeps its own background. */
+    :where(&) {
+      background: var(--et-surface-background, Canvas);
+    }
+
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text, black)) 18%, transparent);
+
+    &:has(.et-sortable-handle:focus-visible) {
+      outline-color: var(--_et-focus-ring-color);
+    }
+
+    .et-sortable-handle:focus-visible {
+      outline-color: transparent;
+    }
+  }
+
+  .et-sortable-list--dragging,
+  .et-sortable-list--dragging :is(.et-sortable-item, .et-sortable-handle) {
+    cursor: grabbing;
+  }
+}

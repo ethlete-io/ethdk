@@ -1,4 +1,6 @@
 import { booleanAttribute, Component, input, signal, ViewEncapsulation } from '@angular/core';
+import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+import { ELLIPSIS_VERTICAL_ICON, ICON_IMPORTS, provideIcons } from '../../icon';
 import { moveItem, SortableSortChangeEvent } from '../headless';
 import { SORTABLE_IMPORTS } from '../sortable.imports';
 
@@ -16,7 +18,11 @@ const TRACKS = [
 @Component({
   selector: 'et-sb-sortable',
   template: `
-    <div class="p-8 font-sans">
+    <div
+      [etProvideSurface]="surface()"
+      class="text-et-surface-text bg-et-surface-background p-8 font-sans"
+      etProvideColor="brand"
+    >
       <ul
         [sortableDisabled]="disabled()"
         [style.height.px]="scrollBox() ? 320 : null"
@@ -30,16 +36,16 @@ const TRACKS = [
           <li
             [style.min-height.px]="track.height"
             [sortableLabel]="track.name"
-            class="flex shrink-0 cursor-grab items-center gap-3 rounded-md border border-solid bg-white px-3 text-black"
+            class="flex shrink-0 items-center gap-3 rounded-md border border-solid border-et-surface-border bg-et-surface-background px-3"
             etSortableItem
           >
             @if (handle()) {
-              <span class="px-2" etSortableHandle>::</span>
+              <span class="flex p-2" etSortableHandle><i class="size-4" etIcon="et-ellipsis-vertical"></i></span>
             }
             <span class="grow">{{ track.name }}</span>
             <button (click)="plays.set(plays() + 1)" type="button">Play</button>
           </li>
-          @if ($index === 1) {
+          @if (divider() && $index === 1) {
             <li class="shrink-0 py-1" data-testid="divider">Up next</li>
           }
         }
@@ -49,11 +55,14 @@ const TRACKS = [
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SORTABLE_IMPORTS],
+  imports: [ICON_IMPORTS, ProvideColorDirective, ProvideSurfaceDirective, SORTABLE_IMPORTS],
+  providers: [provideIcons(ELLIPSIS_VERTICAL_ICON)],
 })
 export class SortableStorybookComponent {
   public disabled = input(false);
   public handle = input(false);
+  public divider = input(false);
+  public surface = input('dark');
   public scrollBox = input(false, { transform: booleanAttribute });
   public pageSpace = input(0);
 

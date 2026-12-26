@@ -61,6 +61,29 @@ class StrayItemComponent {}
 })
 class StrayHandleComponent {}
 
+@Component({
+  selector: 'et-scenario-track-list',
+  encapsulation: ViewEncapsulation.None,
+  imports: [SORTABLE_IMPORTS],
+  template: `
+    <ul (sortChange)="sort($event)" etSortableList>
+      <li id="intro">Intro</li>
+      @for (track of tracks(); track track) {
+        <li [id]="track" [sortableLabel]="track" etSortableItem>
+          <span [id]="track + '-handle'" etSortableHandle></span>
+        </li>
+      }
+    </ul>
+  `,
+})
+class TrackListComponent {
+  tracks = signal(['alpha', 'bravo', 'charlie']);
+
+  sort(event: SortableSortChangeEvent) {
+    this.tracks.update((tracks) => moveItem(tracks, event));
+  }
+}
+
 const elementOf = (id: string) => {
   const element = document.getElementById(id);
 
@@ -239,6 +262,33 @@ describe('sortable scenarios', () => {
     expect(dragging()).toBe('false');
     expect(app.events).toEqual([]);
     expect(document.activeElement?.id).toBe('team-a');
+  });
+
+  it('sorts a list with handles around a row that is locked in its place', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(TrackListComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    const rows = () => [...host.querySelectorAll('li')].map((row) => row.id);
+
+    document.body.append(host);
+    stackRows();
+    s.tick();
+
+    lift(s, 'intro', { from: 25, to: 125 });
+    drop(s, 125);
+    lift(s, 'alpha', { from: 75, to: 175 });
+    drop(s, 175);
+    expect(rows()).toEqual(['intro', 'alpha', 'bravo', 'charlie']);
+
+    lift(s, 'alpha-handle', { from: 75, to: 175 });
+    drop(s, 175);
+    expect(rows()).toEqual(['intro', 'bravo', 'charlie', 'alpha']);
+
+    elementOf('alpha-handle').focus();
+    press(s, 'alpha-handle', ' ', 'Home', ' ');
+    s.tick(500);
+    expect(rows()).toEqual(['intro', 'alpha', 'bravo', 'charlie']);
+    expect(document.activeElement?.id).toBe('alpha-handle');
   });
 
   it('reports an item outside a list and a handle outside an item', () => {

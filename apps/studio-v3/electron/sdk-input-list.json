@@ -9987,7 +9987,7 @@
           }
         }
       },
-      "variables": []
+      "variables": ["--et-focus-ring-offset"]
     },
     "standings": {
       "classes": {

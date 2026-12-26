@@ -547,7 +547,7 @@ Checked in dev mode only, while the option is constructed.
 
 ## Sortable (ET53xx)
 
-Checked in dev mode only, after the first render.
+See the [sortable guide](/components/sortable). Checked in dev mode only, after the first render.
 
 | Code     | Cause                                                               | Fix                                    |
 | -------- | ------------------------------------------------------------------- | -------------------------------------- |

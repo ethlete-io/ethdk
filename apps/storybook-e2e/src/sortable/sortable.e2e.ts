@@ -16,6 +16,7 @@ import {
 
 const DEFAULT_STORY_ID = 'components-data-display-sortable--default';
 const HANDLE_STORY_ID = 'components-data-display-sortable--handle';
+const ROWS_BETWEEN_STORY_ID = 'components-data-display-sortable--rows-between';
 const SCROLL_BOX_STORY_ID = 'components-data-display-sortable--scroll-box';
 const IN_DIALOG_STORY_ID = 'components-data-display-sortable--in-dialog';
 
@@ -134,7 +135,7 @@ test.describe('sortable / pointer', () => {
   });
 
   test('a row between the items keeps its place in the order', async ({ page }) => {
-    const root = await openStory(page, DEFAULT_STORY_ID);
+    const root = await openStory(page, ROWS_BETWEEN_STORY_ID);
     const divider = root.getByTestId('divider');
 
     await dragBy(page, nameOf(root, 'Charlie'), -190);
@@ -150,7 +151,7 @@ test.describe('sortable / pointer', () => {
   });
 
   test('no item jumps in the frame that renders the new order', async ({ page }) => {
-    const root = await openStory(page, DEFAULT_STORY_ID);
+    const root = await openStory(page, ROWS_BETWEEN_STORY_ID);
 
     await dragBy(page, nameOf(root, 'Alpha'), 260);
     await expect.poll(() => topOf(item(root, 'Bravo'))).toBeCloseTo(42, 0);
@@ -269,6 +270,21 @@ test.describe('sortable / pointer', () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test('looks lifted while it is dragged, with an opaque background and a shadow', async ({ page }) => {
+    const root = await openStory(page, HANDLE_STORY_ID);
+    const alpha = item(root, 'Alpha');
+
+    await expect(alpha).toHaveCSS('box-shadow', 'none');
+    await expect(alpha.locator('.et-sortable-handle')).toHaveCSS('cursor', 'grab');
+
+    await dragBy(page, alpha.locator('.et-sortable-handle'), 110);
+    await expect(alpha).not.toHaveCSS('box-shadow', 'none');
+    await expect(alpha.locator('.et-sortable-handle')).toHaveCSS('cursor', 'grabbing');
+    await page.mouse.up();
+
+    await expect(alpha).toHaveCSS('box-shadow', 'none');
+  });
+
   test('an item with a handle drags from the handle only', async ({ page }) => {
     const root = await openStory(page, HANDLE_STORY_ID);
 
@@ -362,7 +378,7 @@ test.describe('sortable / keyboard', () => {
   });
 
   test('a row between the items keeps its place in the order', async ({ page }) => {
-    const root = await openStory(page, DEFAULT_STORY_ID);
+    const root = await openStory(page, ROWS_BETWEEN_STORY_ID);
     const divider = root.getByTestId('divider');
 
     await tabUntilFocused(page, item(root, 'Alpha'));
@@ -408,6 +424,21 @@ test.describe('sortable / keyboard', () => {
 
     await expect(root.locator('output')).toContainText('0 to 1');
     await expect(handle).toBeFocused();
+  });
+
+  test('shows the focus ring on the handle, and around the whole item once it is lifted', async ({ page }) => {
+    const root = await openStory(page, HANDLE_STORY_ID);
+    const alpha = item(root, 'Alpha');
+    const transparent = 'rgba(0, 0, 0, 0)';
+
+    await tabUntilFocused(page, alpha.locator('.et-sortable-handle'));
+    await expectFocusVisible(alpha.locator('.et-sortable-handle'));
+    await expect(alpha.locator('.et-sortable-handle')).not.toHaveCSS('outline-color', transparent);
+    await expect(alpha).toHaveCSS('outline-color', transparent);
+
+    await pressKey(page, 'Space');
+    await expect(alpha).not.toHaveCSS('outline-color', transparent);
+    await expect(alpha).not.toHaveCSS('box-shadow', 'none');
   });
 
   test('a disabled list is no tab stop', async ({ page }) => {

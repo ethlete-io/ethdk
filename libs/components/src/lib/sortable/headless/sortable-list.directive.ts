@@ -21,6 +21,7 @@ import {
   injectHostElement,
   injectPrefersReducedMotion,
   injectRenderer,
+  injectStyleManager,
 } from '@ethlete/core';
 import {
   EMPTY,
@@ -38,9 +39,11 @@ import {
   timer,
 } from 'rxjs';
 import { createAutoScroller, findScrollableAncestor } from '../../internals/auto-scroll';
+import { FocusRingStylesComponent } from '../../focus-ring';
 import { injectLiveRegion } from '../../internals/live-region';
 import { sortByDomOrder } from '../../internals/dom-order';
 import { injectSortableLabels, SortableLabelContext, SortableLabels } from '../sortable-labels';
+import { SortableStylesComponent } from '../sortable-styles.component';
 import { roleForGeneric } from './internals/sortable-keys';
 import {
   elementsBetween,
@@ -139,6 +142,11 @@ export class SortableListDirective {
   });
 
   constructor() {
+    const styleManager = injectStyleManager();
+
+    styleManager.mount(FocusRingStylesComponent);
+    styleManager.mount(SortableStylesComponent);
+
     this.press$
       .pipe(
         exhaustMap(({ event, item, source, touchHoldDelay }) => {

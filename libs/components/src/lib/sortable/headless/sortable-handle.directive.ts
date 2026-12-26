@@ -9,7 +9,8 @@ import { SORTABLE_ITEM_TOKEN } from './sortable.tokens';
   selector: '[etSortableHandle]',
   exportAs: 'etSortableHandle',
   host: {
-    class: 'et-sortable-handle',
+    class: 'et-sortable-handle et-focus-ring',
+    '[class.et-sortable-handle--grabbable]': 'item?.canDrag()',
     '[attr.role]': 'role',
     '[attr.tabindex]': 'tabIndex()',
     '[attr.aria-label]': 'accessibleLabel()',

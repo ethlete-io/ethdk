@@ -69,6 +69,7 @@ import { SCROLLBAR_EXAMPLES } from './scrollbar';
 import { SELECT_EXAMPLES } from './select';
 import { SKELETON_EXAMPLES } from './skeleton';
 import { SLIDER_EXAMPLES } from './slider';
+import { SORTABLE_EXAMPLES } from './sortable';
 import { STREAM_EXAMPLES } from './stream';
 import { TABLE_EXAMPLES } from './table';
 import { TABS_EXAMPLES } from './tabs';
@@ -166,6 +167,7 @@ export const EXAMPLES: Record<string, ExampleLoader> = {
   ...SELECT_EXAMPLES,
   ...SKELETON_EXAMPLES,
   ...SLIDER_EXAMPLES,
+  ...SORTABLE_EXAMPLES,
   ...STREAM_EXAMPLES,
   ...TABLE_EXAMPLES,
   ...TABS_EXAMPLES,
