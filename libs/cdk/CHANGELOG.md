@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.77
+
+### Patch Changes
+
+- Stop the `migrate-from-cdk` report from listing classes that `@ethlete/core` styles as unknown.
+
 ## 5.0.0-next.76
 
 ### Patch Changes

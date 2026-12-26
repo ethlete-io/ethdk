@@ -1,5 +1,12 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.71
+
+### Patch Changes
+
+- `sdk-docs` skill: list the `sortable` guide.
+- `inject-member-accessibility`: `--fix` no longer makes an injected member without a modifier `private`, which broke other classes that read it; the modifier is now an editor suggestion.
+
 ## 0.1.0-next.70
 
 ### Patch Changes
