@@ -63,6 +63,8 @@ import {
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { pageElementAt } from './opened-outline';
+import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
+import { drawnValuesOf } from './drawn-values';
 import { areStatesForced, isShownAsNamed, markStates, NamedState, stillCopyOf, WHEN_ATTRIBUTE } from './browser-states';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownEntries, ShownInputs } from '../app/component-inputs';
@@ -539,6 +541,21 @@ export class DesignComponentSiteComponent {
 
     return rect ? [rect] : [];
   });
+  /** The marked element with its values by the names of the foundations; null while no element is marked. */
+  public markedValues = signal<{ element: HTMLElement; rows: ValueRow[] } | null>(null, {
+    equal: (a, b) => a?.element === b?.element && JSON.stringify(a?.rows) === JSON.stringify(b?.rows),
+  });
+  /** The section or component a click with the inspecting key chose as a whole; a plain click shows no values. */
+  public inspectedRoot = signal<Element | null>(null);
+  private isRootMarked = false;
+  private foundations = computed(() =>
+    foundationsOf(this.direction(), {
+      palette: this.palette(),
+      typography: this.typography(),
+      spacing: this.spacing(),
+      themes: this.themes(),
+    }),
+  );
   protected dataBlocks = computed(() => {
     this.layoutCount();
     this.motionCount();
@@ -567,6 +584,23 @@ export class DesignComponentSiteComponent {
   });
 
   public constructor() {
+    afterRenderEffect({
+      read: () => {
+        this.layoutCount();
+        this.motionCount();
+        this.frameCss();
+        this.hostStyle();
+        this.groundChanges();
+        const element =
+          this.markedAloneElement() ??
+          (this.freePage() ? (this.markedPageElement() ?? this.markedInspectedRoot()) : null);
+        this.markedValues.set(
+          element instanceof HTMLElement
+            ? { element, rows: valueRowsOf(drawnValuesOf(element), this.foundations()) }
+            : null,
+        );
+      },
+    });
     afterRenderEffect({
       read: () => {
         this.dataBlocks();
@@ -877,6 +911,21 @@ export class DesignComponentSiteComponent {
     const at = this.alone() || this.marked() === null ? null : this.markedElement();
 
     return typeof at === 'string' ? pageElementAt(this.elementRef.nativeElement, at) : null;
+  }
+
+  /** The canvas inspects before its mark arrives, so the root ends only with a mark it once had. */
+  private markedInspectedRoot() {
+    const root = this.inspectedRoot();
+    const isMarked =
+      !!root &&
+      !this.markedElement() &&
+      [...this.markedUseElements(), ...this.sectionDom.markedElementsOf(this.marked(), this.markedComponent())].some(
+        (element) => element === root,
+      );
+    if (this.isRootMarked && !isMarked) this.inspectedRoot.set(null);
+    this.isRootMarked = isMarked;
+
+    return isMarked ? root : null;
   }
 
   private standing$(file: string) {

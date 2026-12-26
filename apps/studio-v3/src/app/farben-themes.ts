@@ -10,10 +10,10 @@ const STATES = [
   { key: 'disabled', label: 'Deaktiviert' },
 ] as const;
 
-const cssColorOf = (value: string) => (value.includes('%') ? `hsl(${value})` : `rgb(${value})`);
+export const cssColorOf = (value: string) => (value.includes('%') ? `hsl(${value})` : `rgb(${value})`);
 
 /** The colour of `colors` for a state, with the fallbacks of the SDK's `et-color-interactive`. */
-const stateColorOf = (colors: ColorMap, key: keyof ColorMap) => {
+export const stateColorOf = (colors: ColorMap, key: keyof ColorMap) => {
   const { default: rest, hover = rest, focus = hover, active = focus, disabled = active } = colors;
 
   return cssColorOf({ default: rest, hover, focus, active, disabled }[key]);
@@ -31,7 +31,7 @@ const filledButtonOf = ({ color, onColor }: ColorSwatch, key: keyof ColorMap) =>
 const focusRingOf = ({ color, inkColor }: ColorSwatch, type: string | undefined) =>
   stateColorOf(type === 'dark' ? color : (inkColor ?? color), 'focus');
 
-const COLOR_LABELS: Record<string, string> = {
+export const COLOR_LABELS: Record<string, string> = {
   primary: 'Primär',
   accent: 'Akzent',
   success: 'Erfolg',
@@ -39,7 +39,7 @@ const COLOR_LABELS: Record<string, string> = {
   danger: 'Fehler',
 };
 
-const levelLabelOf = ({ type, elevation }: { type: string; elevation: number }, isMixed: boolean) => {
+export const levelLabelOf = ({ type, elevation }: { type: string; elevation: number }, isMixed: boolean) => {
   const level = elevation === 0 ? 'Grund' : `Stufe ${elevation}`;
 
   return isMixed ? `${level}, ${type === 'dark' ? 'dunkel' : 'hell'}` : level;

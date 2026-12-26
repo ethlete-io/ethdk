@@ -2,6 +2,17 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { injectViewportDimensions } from '@ethlete/core';
 import { InspectMark } from './inspect-dom';
 
+export const MARK_LABEL_HEIGHT = 20;
+
+/** Above the element, below it where the window ends above, and inside it only where neither has room. */
+export const labelTopOf = (mark: Pick<InspectMark, 'top' | 'height'>, viewHeight: number) => {
+  const above = mark.top - MARK_LABEL_HEIGHT;
+  const below = mark.top + mark.height;
+  if (above >= 0) return above;
+
+  return below + MARK_LABEL_HEIGHT <= viewHeight ? below : Math.max(0, mark.top);
+};
+
 /** Drawn in screen pixels outside the scaled layer, so it reads the same at every zoom and moves nothing on the page. */
 @Component({
   selector: 'et-inspect-mark',
@@ -31,16 +42,11 @@ import { InspectMark } from './inspect-dom';
 export class InspectMarkComponent {
   private viewport = injectViewportDimensions();
   public mark = input.required<InspectMark | null>();
-  protected readonly LABEL_HEIGHT = 20;
+  protected readonly LABEL_HEIGHT = MARK_LABEL_HEIGHT;
 
-  /** Above the element, below it where the window ends above, and inside it only where neither has room. */
   protected labelTop = computed(() => {
     const mark = this.mark();
-    if (!mark) return 0;
-    const above = mark.top - this.LABEL_HEIGHT;
-    const below = mark.top + mark.height;
-    if (above >= 0) return above;
 
-    return below + this.LABEL_HEIGHT <= (this.viewport().client?.height ?? 0) ? below : Math.max(0, mark.top);
+    return mark ? labelTopOf(mark, this.viewport().client?.height ?? 0) : 0;
   });
 }

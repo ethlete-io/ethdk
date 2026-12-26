@@ -54,6 +54,7 @@ import {
   FRAME_MIN_H,
   observeBorderBoxes,
   rectHolds,
+  shownRectOf,
   sectionTopInFrameOf,
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
@@ -73,10 +74,11 @@ import { keepModalsInFrames } from './frame-modals';
 import { keepAtRest } from './frame-rest';
 import { createInspector, InspectMark } from './inspect-dom';
 import { InspectMarkComponent } from './inspect-mark.component';
+import { ElementValuesComponent, MarkedValues } from './element-values.component';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
-import { decorativeImagesIn, outlineOf } from './page-outline-dom';
+import { decorativeImagesIn, isDrawn, outlineOf } from './page-outline-dom';
 import { openedOutlineOf, openedPlacesAt, pageElementKeysOf, PageMemory } from './opened-outline';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
@@ -406,6 +408,7 @@ const FRAME_BORDER_TOP = 1;
         </div>
       }
     </div>
+    <et-element-values [values]="marked()" />
     <et-inspect-mark [mark]="inspected()" />
     <div
       [style.cursor]="hitSurfaceCursor()"
@@ -418,6 +421,7 @@ const FRAME_BORDER_TOP = 1;
   encapsulation: ViewEncapsulation.None,
   imports: [
     DesignComponentSiteComponent,
+    ElementValuesComponent,
     RichtungViewComponent,
     FarbenViewComponent,
     SchriftViewComponent,
@@ -493,6 +497,11 @@ export class CanvasFramesComponent {
   protected inspected = signal<InspectMark | null>(null, {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
+  protected marked = signal<MarkedValues | null>(null, {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  /** The frame whose mark carries the values: the one inspected last, while it shows the mark. */
+  private valuesFrameId: string | null = null;
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
   private openedMemories = new Map<string, PageMemory>();
@@ -573,6 +582,9 @@ export class CanvasFramesComponent {
     pointInfoAt: (frameId, { inspects, ...point }) => {
       const pageSite = this.pageSiteOf(frameId);
       const inspected = inspects ? this.inspectedIn(frameId, point) : null;
+      if (inspected) this.valuesFrameId = frameId;
+      for (const { site } of this.pageSites())
+        site.inspectedRoot.set((site.frameId() === frameId && inspected?.element) || null);
       const element = inspected?.path ?? pageSite?.aloneElementPathAt(point);
       const sections = pageSite?.sectionDom ?? null;
       const inSection = sections?.componentPlacesAt(point) ?? [];
@@ -650,7 +662,13 @@ export class CanvasFramesComponent {
       this.inspects$
         .pipe(
           auditTime(0, animationFrameScheduler),
-          tap(() => this.inspected.set(this.inspectedAt())),
+          tap(() => {
+            this.inspected.set(this.inspectedAt());
+            const before = this.marked();
+            this.marked.set(this.markedShown());
+            // In this frame already: the field would trail the page by one frame while the canvas moves.
+            if (this.marked() !== before) this.appRef.tick();
+          }),
           takeUntilDestroyed(),
         )
         .subscribe();
@@ -755,6 +773,10 @@ export class CanvasFramesComponent {
         const scroller = site && this.frameScrolls().find((ref) => ref.nativeElement.contains(site.element));
         if (frame?.visit && scroller) this.visits.show(frame.visit, scroller.nativeElement);
       },
+    });
+    effect(() => {
+      for (const { site } of this.pageSites()) site.markedValues();
+      this.inspects$.next();
     });
     effect(() => {
       if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
@@ -894,12 +916,40 @@ export class CanvasFramesComponent {
     return pageSite ? this.inspector.markAt(pageSite, pointer) : null;
   }
 
+  private markedShown(): MarkedValues | null {
+    if (this.screenId()) return null;
+    const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
+    const shown = this.pageSites().flatMap(({ site, element }) => {
+      const values = site.isNext() ? null : site.markedValues();
+      if (!values?.rows.length || !isDrawn(values.element)) return [];
+      const rect = shownRectOf(values.element);
+      const left = Math.max(0, rect.left);
+      const top = Math.max(0, rect.top);
+      const width = Math.min(clientWidth, rect.right) - left;
+      const height = Math.min(clientHeight, rect.bottom) - top;
+
+      const frameTop = element.getBoundingClientRect().top;
+
+      return width > 0 && height > 0
+        ? [{ frameId: site.frameId(), rows: values.rows, left, top, width, height, frameTop }]
+        : [];
+    });
+    const one = shown.find(({ frameId }) => frameId === this.valuesFrameId) ?? shown[0];
+    if (!one) return null;
+    const { frameId, ...values } = one;
+    this.valuesFrameId = frameId;
+
+    return values;
+  }
+
   private inspectedIn(frameId: string, point: { x: number; y: number }) {
     const shown = this.pageSites().find(({ site }) => site.frameId() === frameId);
     const hit = shown && this.inspector.hitAt(shown, point);
     if (!hit) return null;
 
-    return shown.site.alone() ? { path: hit.path } : { keys: pageElementKeysOf(shown.element, hit.element) };
+    return shown.site.alone()
+      ? { path: hit.path }
+      : { keys: pageElementKeysOf(shown.element, hit.element), element: hit.element };
   }
 
   private setView({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
