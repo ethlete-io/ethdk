@@ -1,7 +1,7 @@
-import { DestroyRef, Directive, afterNextRender, computed, inject } from '@angular/core';
+import { Directive, afterNextRender, computed, effect, inject, untracked } from '@angular/core';
 import { injectHostElement, RuntimeError } from '@ethlete/core';
 import { CAROUSEL_ERROR_CODES } from '../carousel-errors';
-import { CAROUSEL_AUTOPLAY_TOKEN, CAROUSEL_TOKEN } from './carousel.tokens';
+import { CAROUSEL_AUTOPLAY_HOLD_TOKEN, CAROUSEL_AUTOPLAY_TOKEN, CAROUSEL_TOKEN } from './carousel.tokens';
 
 const selectorOf = (directiveName: string) => `et${directiveName.replace('Directive', '')}`;
 
@@ -84,6 +84,8 @@ export class CarouselNextDirective {
  *
  * Its label follows whether autoplay is actually running, for any `pauseReason()`. Under reduced motion it is
  * `aria-disabled`, since starting would change nothing.
+ *
+ * It belongs inside the carousel, or inside an `etCarouselAutoplayHold` element of it.
  */
 @Directive({
   selector: '[etCarouselPlayToggle]',
@@ -101,15 +103,19 @@ export class CarouselNextDirective {
 })
 export class CarouselPlayToggleDirective {
   private carousel = inject(CAROUSEL_TOKEN, { optional: true });
-  private autoplay = inject(CAROUSEL_AUTOPLAY_TOKEN, { optional: true });
+  private parentAutoplay = inject(CAROUSEL_AUTOPLAY_TOKEN, { optional: true });
+  private outsideHold = inject(CAROUSEL_AUTOPLAY_HOLD_TOKEN, { optional: true });
+  private autoplay = computed(() => this.parentAutoplay ?? this.outsideHold?.autoplay() ?? null);
+  private isPointerOn = false;
+  private isFocusOn = false;
 
   /** Whether autoplay is currently running. */
-  public isPlaying = computed(() => this.autoplay?.isPlaying() ?? false);
+  public isPlaying = computed(() => this.autoplay()?.isPlaying() ?? false);
 
-  protected isDisabled = computed(() => this.autoplay?.pauseReason() === 'reduced-motion');
+  protected isDisabled = computed(() => this.autoplay()?.pauseReason() === 'reduced-motion');
 
   protected label = computed(() => {
-    const labels = this.carousel?.resolvedLabels();
+    const labels = (this.carousel ?? this.autoplay()?.carousel)?.resolvedLabels();
 
     if (!labels) return null;
 
@@ -117,34 +123,38 @@ export class CarouselPlayToggleDirective {
   });
 
   constructor() {
-    const autoplay = this.autoplay;
+    effect((onCleanup) => {
+      const autoplay = this.autoplay();
 
-    if (autoplay) {
-      autoplay.pauseControl.set(this);
+      if (!autoplay) return;
 
-      inject(DestroyRef).onDestroy(() => {
-        if (autoplay.pauseControl() === this) {
-          autoplay.pauseControl.set(null);
-        }
+      untracked(() => autoplay.pauseControl.set(this));
+
+      onCleanup(() => {
+        if (autoplay.pauseControl() === this) autoplay.pauseControl.set(null);
+        if (this.isPointerOn) autoplay.isPointerOnPauseControl.set(false);
+        if (this.isFocusOn) autoplay.isFocusOnPauseControl.set(false);
       });
-    }
+    });
 
-    assertInsideCarousel(!!this.carousel, 'CarouselPlayToggleDirective');
+    assertInsideCarousel(!!this.carousel || !!this.outsideHold, 'CarouselPlayToggleDirective');
   }
 
   protected toggle() {
     if (this.isDisabled()) return;
 
-    this.autoplay?.toggle();
+    this.autoplay()?.toggle();
   }
 
   protected setPointerOn(event: PointerEvent, isOn: boolean) {
     if (event.pointerType === 'touch') return;
 
-    this.autoplay?.isPointerOnPauseControl.set(isOn);
+    this.isPointerOn = isOn;
+    this.autoplay()?.isPointerOnPauseControl.set(isOn);
   }
 
   protected setFocusOn(isOn: boolean) {
-    this.autoplay?.isFocusOnPauseControl.set(isOn);
+    this.isFocusOn = isOn;
+    this.autoplay()?.isFocusOnPauseControl.set(isOn);
   }
 }

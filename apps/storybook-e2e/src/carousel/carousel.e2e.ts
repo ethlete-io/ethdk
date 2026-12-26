@@ -4,6 +4,7 @@ import { boxOf, expectFocusVisible, openStory, pressKey, settle, tap, touchDrag 
 const DEFAULT_STORY_ID = 'components-media-carousel--default';
 const LOOP_STORY_ID = 'components-media-carousel--loop';
 const AUTOPLAY_STORY_ID = 'components-media-carousel--autoplay';
+const OUTSIDE_CONTROLS_STORY_ID = 'components-media-carousel--outside-controls';
 const DIM_STORY_ID = 'components-media-carousel--dim-transition';
 const WIPE_STORY_ID = 'components-media-carousel--wipe-transition';
 const WIPE_RTL_STORY_ID = 'components-media-carousel--wipe-transition-rtl';
@@ -271,6 +272,47 @@ test.describe('carousel / keyboard', () => {
     await settle(page, 3500);
 
     await expect(activeDot).toHaveAttribute('aria-label', 'Go to slide 1');
+  });
+});
+
+test.describe('carousel / controls outside the carousel', () => {
+  test.skip(({ isMobile }) => !!isMobile, 'mouse and keyboard only');
+
+  test('autoplay pauses while an outside control has keyboard focus and goes on once focus leaves', async ({
+    page,
+  }) => {
+    const root = await openStory(page, OUTSIDE_CONTROLS_STORY_ID);
+    const activeDot = root.locator(`${DOT}[data-active]`);
+    const back = root.getByRole('button', { name: 'Back' });
+
+    await root.locator('.et-carousel-play-toggle').focus();
+    await pressKey(page, 'Tab');
+    await expect(back).toBeFocused();
+
+    const heldSlide = (await activeDot.getAttribute('aria-label')) ?? '';
+
+    await settle(page, 3500);
+    await expect(activeDot).toHaveAttribute('aria-label', heldSlide);
+    await expect(activeDot).toHaveAttribute('data-paused', '');
+
+    await back.blur();
+    await expect(activeDot).not.toHaveAttribute('aria-label', heldSlide);
+  });
+
+  test('autoplay pauses while the mouse is over an outside control and goes on once it leaves', async ({ page }) => {
+    const root = await openStory(page, OUTSIDE_CONTROLS_STORY_ID);
+    const activeDot = root.locator(`${DOT}[data-active]`);
+
+    await root.getByRole('button', { name: 'Forward' }).hover();
+
+    const heldSlide = (await activeDot.getAttribute('aria-label')) ?? '';
+
+    await settle(page, 3500);
+    await expect(activeDot).toHaveAttribute('aria-label', heldSlide);
+    await expect(activeDot).toHaveAttribute('data-paused', '');
+
+    await page.mouse.move(0, 0);
+    await expect(activeDot).not.toHaveAttribute('aria-label', heldSlide);
   });
 });
 

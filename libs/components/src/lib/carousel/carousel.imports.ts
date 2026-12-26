@@ -1,6 +1,7 @@
 import { CarouselComponent } from './carousel.component';
 import {
   CarouselAutoplayDirective,
+  CarouselAutoplayHoldDirective,
   CarouselDirective,
   CarouselItemDirective,
   CarouselNextDirective,
@@ -16,6 +17,7 @@ export const CAROUSEL_IMPORTS = [
   CarouselItemDirective,
   CarouselDirective,
   CarouselAutoplayDirective,
+  CarouselAutoplayHoldDirective,
   CarouselPreviousDirective,
   CarouselNextDirective,
   CarouselPlayToggleDirective,

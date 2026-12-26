@@ -2,6 +2,7 @@ import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import {
   CarouselCustomControlIconStorybookComponent,
   CarouselHeadlessStorybookComponent,
+  CarouselOutsideControlsStorybookComponent,
   CarouselStorybookComponent,
   CarouselTrackInsetStorybookComponent,
   CarouselVariableWidthsStorybookComponent,
@@ -17,6 +18,7 @@ export default {
         CarouselStorybookComponent,
         CarouselCustomControlIconStorybookComponent,
         CarouselHeadlessStorybookComponent,
+        CarouselOutsideControlsStorybookComponent,
         CarouselTrackInsetStorybookComponent,
         CarouselVariableWidthsStorybookComponent,
         CarouselWipeStorybookComponent,
@@ -136,6 +138,23 @@ export const Autoplay: Story = {
           'screen - and it never starts at all under `prefers-reduced-motion`. The pause button is required ' +
           'rather than optional (WCAG 2.2.2): dev mode throws if autoplay runs without one. With `loop` on it ' +
           'no longer has an end to stop at.',
+      },
+    },
+  },
+};
+
+export const OutsideControls: Story = {
+  render: (args) => ({
+    props: args,
+    template: '<et-sb-carousel-outside-controls [surface]="surface" [autoplayTime]="autoplayTime" />',
+  }),
+  args: { autoplayTime: 3000 },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Your own controls next to the carousel. `etCarouselAutoplayHold` on their wrapper makes hover and focus ' +
+          'there pause autoplay just like hover and focus inside the carousel.',
       },
     },
   },

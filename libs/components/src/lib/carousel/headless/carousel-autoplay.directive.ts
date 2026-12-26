@@ -22,6 +22,7 @@ import {
 import { EMPTY, switchMap, tap, timer } from 'rxjs';
 import { CarouselAutoplayStylesComponent } from '../carousel-autoplay-styles.component';
 import { CAROUSEL_ERROR_CODES } from '../carousel-errors';
+import { CarouselAutoplayHoldDirective } from './carousel-autoplay-hold.directive';
 import { CAROUSEL_AUTOPLAY_TOKEN, CAROUSEL_TOKEN } from './carousel.tokens';
 
 const MAX_TIMER_DELAY = 2_147_483_647;
@@ -48,8 +49,8 @@ export type CarouselAutoplayPauseReason =
  * it never starts at all). It also stops at the last slide when the carousel doesn't `loop`, rather than
  * jumping back to the start forever.
  *
- * Resuming restarts the current slide's full duration instead of continuing a partial one - one clock,
- * so the progress a consumer renders can't drift away from when the slide actually changes.
+ * A hover, focus, touch or visibility pause keeps the time the slide has left; `stop()` gives it its full duration
+ * again on `start()`.
  *
  * A carousel that plays by itself needs a control to stop it (WCAG 2.2.2): register one with
  * `etCarouselPlayToggle`, which the default `<et-carousel>` does for you. Dev mode throws without it.
@@ -73,7 +74,8 @@ export type CarouselAutoplayPauseReason =
   },
 })
 export class CarouselAutoplayDirective {
-  private carousel = inject(CAROUSEL_TOKEN, { optional: true });
+  /** @internal */
+  public carousel = inject(CAROUSEL_TOKEN, { optional: true });
   private prefersReducedMotion = injectPrefersReducedMotion();
   private isDocumentVisible = injectIsDocumentVisible();
   private styleManager = injectStyleManager();
@@ -89,10 +91,10 @@ export class CarouselAutoplayDirective {
   /** How long each slide stays, in milliseconds. A slide can override it with its own `autoplayTime`. @default 5000 */
   public autoplayTime = input(5000, { transform: numberAttribute });
 
-  /** Pause while the pointer is over the carousel. @default true */
+  /** Pause while the pointer is over the carousel or an `etCarouselAutoplayHold` element of it. @default true */
   public pauseOnHover = input(true, { transform: booleanAttribute });
 
-  /** Pause while focus is inside the carousel - moving the slide out from under a keyboard user is worse than stalling. @default true */
+  /** Pause while focus is inside the carousel or an `etCarouselAutoplayHold` element of it - moving the slide out from under a keyboard user is worse than stalling. @default true */
   public pauseOnFocus = input(true, { transform: booleanAttribute });
 
   /**
@@ -134,6 +136,15 @@ export class CarouselAutoplayDirective {
   /** @internal */
   public isFocusWithin = signal(false);
 
+  /** @internal The `etCarouselAutoplayHold` elements that share the hover and focus pauses. */
+  public outsideHolds = signal<readonly CarouselAutoplayHoldDirective[]>([]);
+
+  private isHoverHeld = computed(() => this.isHovered() || this.outsideHolds().some((hold) => hold.isHovered()));
+
+  private isFocusHeld = computed(
+    () => this.isFocusWithin() || this.outsideHolds().some((hold) => hold.isFocusWithin()),
+  );
+
   /**
    * @internal Whether the pointer is on the play/pause control. It and {@link isFocusOnPauseControl} are
    * excluded from the hover and focus pauses, or pressing play from inside the carousel could never resume it.
@@ -174,8 +185,8 @@ export class CarouselAutoplayDirective {
     }
 
     if (this.isTouched()) return 'touch';
-    if (this.pauseOnHover() && this.isHovered() && !this.isPointerOnPauseControl()) return 'hover';
-    if (this.pauseOnFocus() && this.isFocusWithin() && !this.isFocusOnPauseControl()) return 'focus';
+    if (this.pauseOnHover() && this.isHoverHeld() && !this.isPointerOnPauseControl()) return 'hover';
+    if (this.pauseOnFocus() && this.isFocusHeld() && !this.isFocusOnPauseControl()) return 'focus';
     // setTimeout fires at once for NaN, Infinity and anything past 2^31-1 ms
     const duration = this.duration();
 

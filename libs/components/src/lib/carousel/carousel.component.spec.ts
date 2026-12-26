@@ -1,4 +1,4 @@
-import { Component, signal, viewChild } from '@angular/core';
+import { Component, signal, viewChild, viewChildren } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { ARROW_RIGHT_ICON, provideIcons } from '../icon';
@@ -7,7 +7,7 @@ import { LayoutRule, fakeElementScroll, fakeLayout, fakeResizeObserver, stackedC
 import { CarouselComponent } from './carousel.component';
 import { CAROUSEL_IMPORTS } from './carousel.imports';
 import { provideCarouselLabels } from './carousel-labels';
-import { CarouselAutoplayDirective, CarouselDirective } from './headless';
+import { CarouselAutoplayDirective, CarouselAutoplayHoldDirective, CarouselDirective } from './headless';
 import { CAROUSEL_SLIDE_PROGRESS_PROPERTY } from './headless/internals/carousel-slide-progress';
 
 type Slide = { title: string };
@@ -51,6 +51,51 @@ class CarouselHostComponent {
   public controlIcon = signal('et-chevron');
   public pauseTogglePosition = signal<'controls' | 'start' | 'end' | 'top-start' | 'top-end'>('controls');
   public autoplayTimeFor = signal<((slide: Slide, index: number) => number | null) | null>(null);
+}
+
+@Component({
+  selector: 'et-test-carousel-outside-controls',
+  template: `
+    @if (hasCarousel()) {
+      <et-carousel
+        #first="etCarouselAutoplay"
+        [pauseOnHover]="pauses()"
+        [pauseOnFocus]="pauses()"
+        autoplayTime="5000"
+        autoplay
+        loop
+        data-first
+      >
+        <ng-template [etCarouselSlide]="slides" let-slide>{{ slide.title }}</ng-template>
+      </et-carousel>
+      <et-carousel #second="etCarouselAutoplay" autoplay loop>
+        <ng-template [etCarouselSlide]="slides" let-slide>{{ slide.title }}</ng-template>
+      </et-carousel>
+
+      @if (hasArrows()) {
+        <div [etCarouselAutoplayHold]="isHoldingSecond() ? second : first" data-arrows>
+          <button type="button">Forward</button>
+          @if (hasToggle()) {
+            <button etCarouselPlayToggle>Play</button>
+          }
+        </div>
+      }
+      <div [etCarouselAutoplayHold]="first" data-dots><button type="button">Slide 2</button></div>
+    }
+    <div [etCarouselAutoplayHold]="null" data-unbound><button etCarouselPlayToggle>Play</button></div>
+  `,
+  imports: [CAROUSEL_IMPORTS],
+})
+class OutsideControlsHostComponent {
+  public autoplays = viewChildren(CarouselAutoplayDirective);
+  public holds = viewChildren(CarouselAutoplayHoldDirective);
+
+  public slides: Slide[] = [{ title: 'one' }, { title: 'two' }, { title: 'three' }];
+  public pauses = signal(true);
+  public hasCarousel = signal(true);
+  public hasArrows = signal(true);
+  public hasToggle = signal(true);
+  public isHoldingSecond = signal(false);
 }
 
 const createHost = (): ComponentFixture<CarouselHostComponent> => {
@@ -522,6 +567,179 @@ describe('CarouselComponent', () => {
     fixture.detectChanges();
 
     expect(autoplay.pauseReason()).toBeNull();
+  });
+
+  describe('controls outside the carousel', () => {
+    const setup = () => {
+      const fixture = TestBed.createComponent(OutsideControlsHostComponent);
+      fixture.detectChanges();
+
+      const find = (selector: string) => (fixture.nativeElement as HTMLElement).querySelector(selector) as HTMLElement;
+      const [first, second] = fixture.componentInstance.autoplays() as [
+        CarouselAutoplayDirective,
+        CarouselAutoplayDirective,
+      ];
+      const pointer = (selector: string, type: 'pointerenter' | 'pointerleave', pointerType = 'mouse') => {
+        find(selector).dispatchEvent(new PointerEvent(type, { pointerType }));
+        fixture.detectChanges();
+      };
+      const focus = (selector: string, type: 'focusin' | 'focusout') => {
+        find(selector).dispatchEvent(new FocusEvent(type, { bubbles: true }));
+        fixture.detectChanges();
+      };
+
+      return { fixture, host: fixture.componentInstance, find, first, second, pointer, focus };
+    };
+
+    it('holds autoplay for hover and focus on them, but not for a touch pointer', () => {
+      const { first, second, pointer, focus } = setup();
+
+      pointer('[data-arrows]', 'pointerenter', 'touch');
+      expect(first.pauseReason()).toBeNull();
+
+      pointer('[data-arrows]', 'pointerenter');
+      expect(first.pauseReason()).toBe('hover');
+      expect(first.isStopped()).toBe(false);
+      expect(second.pauseReason()).toBeNull();
+
+      pointer('[data-arrows]', 'pointerleave');
+      expect(first.pauseReason()).toBeNull();
+
+      focus('[data-arrows] button', 'focusin');
+      expect(first.pauseReason()).toBe('focus');
+
+      focus('[data-arrows] button', 'focusout');
+      expect(first.pauseReason()).toBeNull();
+    });
+
+    it('follows pauseOnHover and pauseOnFocus', () => {
+      const { fixture, host, first, pointer, focus } = setup();
+
+      host.pauses.set(false);
+      fixture.detectChanges();
+      pointer('[data-arrows]', 'pointerenter');
+      focus('[data-arrows] button', 'focusin');
+
+      expect(first.pauseReason()).toBeNull();
+    });
+
+    it('keeps holding until the pointer and focus have left every element', () => {
+      const { first, pointer, focus } = setup();
+
+      pointer('[data-first]', 'pointerenter');
+      pointer('[data-arrows]', 'pointerenter');
+      focus('[data-dots] button', 'focusin');
+
+      pointer('[data-first]', 'pointerleave');
+      expect(first.pauseReason()).toBe('hover');
+
+      pointer('[data-arrows]', 'pointerleave');
+      expect(first.pauseReason()).toBe('focus');
+
+      focus('[data-dots] button', 'focusout');
+      expect(first.pauseReason()).toBeNull();
+    });
+
+    it('keeps the remaining time while focus moves from the carousel to them and away', () => {
+      vi.useFakeTimers();
+
+      try {
+        const { fixture, first, focus } = setup();
+        const activeIndex = () => first.carousel?.currentIndex();
+
+        vi.advanceTimersByTime(3000);
+        focus('[data-first] .et-carousel-dot', 'focusin');
+        vi.advanceTimersByTime(20000);
+        focus('[data-first] .et-carousel-dot', 'focusout');
+        focus('[data-arrows] button', 'focusin');
+        vi.advanceTimersByTime(20000);
+        expect(activeIndex()).toBe(0);
+
+        focus('[data-arrows] button', 'focusout');
+        vi.advanceTimersByTime(1900);
+        fixture.detectChanges();
+        expect(activeIndex()).toBe(0);
+
+        vi.advanceTimersByTime(200);
+        fixture.detectChanges();
+        expect(activeIndex()).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('releases when a hovered and focused element is destroyed', () => {
+      const { fixture, host, first, pointer, focus } = setup();
+
+      pointer('[data-arrows]', 'pointerenter');
+      focus('[data-arrows] button', 'focusin');
+      host.hasArrows.set(false);
+      fixture.detectChanges();
+
+      expect(first.pauseReason()).toBeNull();
+      expect(first.outsideHolds()).toHaveLength(1);
+    });
+
+    it('moves the hold along when the element is bound to another carousel', () => {
+      const { fixture, host, first, second, pointer } = setup();
+
+      pointer('[data-arrows]', 'pointerenter');
+      host.isHoldingSecond.set(true);
+      fixture.detectChanges();
+
+      expect(first.pauseReason()).toBeNull();
+      expect(second.pauseReason()).toBe('hover');
+    });
+
+    it('leaves no hold behind when the carousel goes away', () => {
+      const { fixture, host, first, pointer } = setup();
+
+      pointer('[data-arrows]', 'pointerenter');
+      host.hasCarousel.set(false);
+      fixture.detectChanges();
+
+      expect(first.outsideHolds()).toHaveLength(0);
+      expect(host.holds()).toHaveLength(1);
+    });
+
+    it('can be stopped and restarted from a play toggle among them, which the pointer and focus are on', () => {
+      const { fixture, find, first, pointer, focus } = setup();
+      const toggle = '[data-arrows] [etCarouselPlayToggle]';
+
+      pointer('[data-arrows]', 'pointerenter');
+      pointer(toggle, 'pointerenter');
+      focus(toggle, 'focusin');
+      find(toggle).dispatchEvent(new FocusEvent('focus'));
+      fixture.detectChanges();
+
+      expect(first.isPlaying()).toBe(true);
+      expect(find(toggle).getAttribute('aria-label')).toBe('Pause automatic slide show');
+
+      find(toggle).click();
+      fixture.detectChanges();
+      expect(first.pauseReason()).toBe('stopped');
+      expect(find(toggle).getAttribute('aria-label')).toBe('Start automatic slide show');
+
+      find(toggle).click();
+      fixture.detectChanges();
+      expect(first.isPlaying()).toBe(true);
+
+      pointer(toggle, 'pointerleave');
+      expect(first.pauseReason()).toBe('hover');
+    });
+
+    it('pauses for hover again after a play toggle among them is destroyed under the pointer', () => {
+      const { fixture, host, first, pointer } = setup();
+
+      pointer('[data-arrows]', 'pointerenter');
+      pointer('[data-arrows] [etCarouselPlayToggle]', 'pointerenter');
+      expect(first.pauseReason()).toBeNull();
+
+      host.hasToggle.set(false);
+      fixture.detectChanges();
+
+      expect(first.pauseReason()).toBe('hover');
+    });
   });
 
   it('pauses while a finger is on the carousel, through the swipe it starts', () => {

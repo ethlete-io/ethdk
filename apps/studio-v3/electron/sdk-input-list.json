@@ -1334,12 +1334,12 @@
             "pauseOnHover": {
               "type": "boolean",
               "default": true,
-              "doc": "Pause while the pointer is over the carousel."
+              "doc": "Pause while the pointer is over the carousel or an `etCarouselAutoplayHold` element of it."
             },
             "pauseOnFocus": {
               "type": "boolean",
               "default": true,
-              "doc": "Pause while focus is inside the carousel - moving the slide out from under a keyboard user is worse than stalling."
+              "doc": "Pause while focus is inside the carousel or an `etCarouselAutoplayHold` element of it - moving the slide out from under a keyboard user is worse than stalling."
             },
             "pauseOnOffScreen": {
               "type": "boolean",
@@ -1350,6 +1350,17 @@
               "type": "boolean",
               "default": true,
               "doc": "Start playing as soon as the carousel is ready."
+            }
+          }
+        },
+        "CarouselAutoplayHoldDirective": {
+          "selector": "[etCarouselAutoplayHold]",
+          "doc": "Extends a carousel's hover and focus pauses to an element outside it, such as your own arrows and dots next to `<et-carousel>`.",
+          "inputs": {
+            "etCarouselAutoplayHold": {
+              "type": "CarouselAutoplayDirective",
+              "required": true,
+              "doc": "The autoplay to hold, from `#autoplay=\"etCarouselAutoplay\"` on the carousel."
             }
           }
         },
@@ -1422,12 +1433,12 @@
             "pauseOnHover": {
               "type": "boolean",
               "default": true,
-              "doc": "Pause while the pointer is over the carousel."
+              "doc": "Pause while the pointer is over the carousel or an `etCarouselAutoplayHold` element of it."
             },
             "pauseOnFocus": {
               "type": "boolean",
               "default": true,
-              "doc": "Pause while focus is inside the carousel - moving the slide out from under a keyboard user is worse than stalling."
+              "doc": "Pause while focus is inside the carousel or an `etCarouselAutoplayHold` element of it - moving the slide out from under a keyboard user is worse than stalling."
             },
             "pauseOnOffScreen": {
               "type": "boolean",

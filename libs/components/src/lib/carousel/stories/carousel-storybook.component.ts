@@ -1,5 +1,6 @@
 import { Component, ViewEncapsulation, computed, input } from '@angular/core';
 import { ProvideColorDirective, ProvideSurfaceDirective } from '@ethlete/core';
+import { BUTTON_IMPORTS } from '../../button';
 import { provideIcons } from '../../icon';
 import { CAROUSEL_IMPORTS } from '../carousel.imports';
 import { CarouselSlideAlign, CarouselTransition, CarouselTransitionDriver } from '../headless';
@@ -232,6 +233,49 @@ export class CarouselTrackInsetStorybookComponent {
   public surface = input('dark');
 
   protected readonly WIDTHS = [320, 180, 420, 240, 300, 200, 360];
+}
+
+@Component({
+  selector: 'et-sb-carousel-outside-controls',
+  template: `
+    <div [etProvideSurface]="surface()" class="text-medium flex flex-col gap-4 p-8 font-sans">
+      <div [style.max-inline-size.px]="720" class="flex flex-col gap-4">
+        <et-carousel
+          #carousel
+          #autoplay="etCarouselAutoplay"
+          [autoplayTime]="autoplayTime()"
+          showControls="false"
+          autoplay
+          loop
+        >
+          <ng-template [etCarouselSlide]="SLIDES" let-slide let-index="index">
+            <div
+              [style.background]="'var(--et-surface-background)'"
+              [style.min-block-size.px]="200"
+              class="flex h-full flex-col justify-end gap-2 rounded-xl border border-white/15 p-6"
+              etAutoSurface
+            >
+              <p class="text-h4 m-0">{{ index + 1 }}. {{ slide.title }}</p>
+              <p class="text-small m-0">{{ slide.body }}</p>
+            </div>
+          </ng-template>
+        </et-carousel>
+
+        <div [etCarouselAutoplayHold]="autoplay" class="flex justify-center gap-2">
+          <button (click)="carousel.carousel.previous()" et-button size="sm">Back</button>
+          <button (click)="carousel.carousel.next()" et-button size="sm">Forward</button>
+        </div>
+      </div>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [BUTTON_IMPORTS, CAROUSEL_IMPORTS, ProvideSurfaceDirective],
+})
+export class CarouselOutsideControlsStorybookComponent {
+  public surface = input('dark');
+  public autoplayTime = input(5000);
+
+  protected readonly SLIDES = SLIDES;
 }
 
 @Component({

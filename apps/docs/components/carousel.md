@@ -65,6 +65,7 @@ The template context:
 | `etCarousel`                                                     | Headless: turns a scrollable into a carousel (active slide, movement, region semantics).           |
 | `etCarouselItem`                                                 | One slide's wrapper. `<et-carousel>` renders it for you; use it directly on a bare scrollable.     |
 | `etCarouselAutoplay`                                             | Headless, opt-in: advances the carousel on its own, with all the pauses that need to happen.       |
+| `etCarouselAutoplayHold`                                         | Extends the hover and focus pauses to an element outside the carousel, such as your own arrows.    |
 | `etCarouselPrevious` / `etCarouselNext` / `etCarouselPlayToggle` | The controls, as directives for your own buttons.                                                  |
 
 ### Inputs
@@ -292,8 +293,8 @@ happening via `pauseReason()`:
 | Reason           | When                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------ |
 | `touch`          | a finger is on the carousel, for example during a swipe                                    |
-| `hover`          | a mouse or pen is over the carousel (a touch tap does not count)                           |
-| `focus`          | focus is inside it                                                                         |
+| `hover`          | a mouse or pen is over the carousel or its outside controls (a touch tap does not count)   |
+| `focus`          | focus is inside the carousel or its outside controls                                       |
 | `off-screen`     | the carousel is scrolled out of view                                                       |
 | `page-hidden`    | this tab isn't the one in front                                                            |
 | `reduced-motion` | the reader asked for reduced motion - autoplay then never starts                           |
@@ -307,8 +308,8 @@ IntersectionObserver reports a fully visible element in a background tab. The fi
 tab throttles timers rather than stopping them, so without it a carousel spends its time in the background
 queueing up slide changes to deliver all at once when you come back. Both are covered by `pauseOnOffScreen`.
 
-Resuming gives the current slide its **full** duration again rather than continuing a partial one, so
-the ring and the timer are the same clock and can't drift apart. A looping carousel has no end to stop
+After a hover, focus, touch or visibility pause the slide resumes with its **remaining** time, and the ring
+goes on from where it stopped. After the pause control it gets its full duration again. A looping carousel has no end to stop
 at; without `loop`, autoplay stops at the last slide instead of jumping back to the start forever.
 
 A slide that needs longer to read gets its own duration from `autoplayTimeFor` on the template, where
@@ -333,6 +334,25 @@ _slide_ pauses as it should. The control's icon and its label follow `pauseReaso
 an explicit `stop()`, so a carousel paused for any reason offers "play" and pressing it starts. Under
 `reduced-motion` the control is `aria-disabled` instead, since pressing it could not start anything. The
 [Autoplay](https://ethlete-sdk.web.app/?path=/story/components-media-carousel--autoplay) story shows it live.
+
+### Controls outside the carousel
+
+The hover and focus pauses watch the carousel's own element. Put `etCarouselAutoplayHold` on controls that
+sit next to it, and hover and focus there pause autoplay too:
+
+```html
+<et-carousel #carousel #autoplay="etCarouselAutoplay" [showControls]="false" autoplay>…</et-carousel>
+
+<div [etCarouselAutoplayHold]="autoplay">
+  <button (click)="carousel.carousel.previous()" type="button">Back</button>
+  <button (click)="carousel.carousel.next()" type="button">Forward</button>
+</div>
+```
+
+`pauseOnHover` and `pauseOnFocus` on the carousel still decide, and a carousel can have several such
+elements. `null` holds nothing. An `etCarouselPlayToggle` inside the element controls the same autoplay and
+is excluded from the pauses, as it is inside the carousel. The
+[Outside controls](https://ethlete-sdk.web.app/?path=/story/components-media-carousel--outside-controls) story shows it live.
 
 On the headless `etCarouselAutoplay`, `enabled` defaults to `true` - putting the directive on an element
 _is_ the opt-in there - so read `isEnabled()` for what is actually in effect. `<et-carousel>` always carries
