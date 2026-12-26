@@ -442,3 +442,81 @@ for (const one of CASES)
       await page.screenshot({ path: join(shotDir, `${one.id}-stop-over-answered.png`) });
     }
   });
+
+const ASKED = JSON.stringify({
+  step: 'startseite',
+  questions: [
+    {
+      id: 'ton',
+      text: 'Welcher Ton passt?',
+      choice: 'single',
+      options: [
+        { id: 'ruhig', label: 'Ruhig' },
+        { id: 'laut', label: 'Laut' },
+      ],
+      recommended: ['ruhig'],
+      why: 'Ruhig passt zum Rest.',
+    },
+  ],
+});
+const QUESTIONS = 'start/questions.json';
+
+/** Sends a second message while the first one runs, and stops it once the first one is answered. */
+const stoppedOver = async (t, one, { files, more }) => {
+  const studio = await studioOf(t, one);
+  const { page, button, read } = studio;
+  const chat = page.locator('et-chat-panel');
+  const input = chat.locator('textarea').last();
+  const [first, second, third] = ['gate', 'gate-2', 'gate-3'].map((name) => join(dirname(studio.project), name));
+  await studio.script([
+    { when: 'Baue um.', steps: [{ starts: Object.keys(files), files }, { gate: first }], say: 'Umgebaut.' },
+    { when: 'Danach.', steps: [{ starts: [MORE], files: { [MORE]: 'halb' } }, { gate: second }] },
+    { when: more, steps: [{ starts: [LAST], files: { [LAST]: 'halb' } }, { gate: third }] },
+  ]);
+  const has = (path) => read(path).then(Boolean, () => false);
+  const shot = async (name) => {
+    if (!shotDir) return;
+    await mkdir(shotDir, { recursive: true });
+    await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
+  };
+  await input.fill('Baue um.');
+  await input.press('Enter');
+  await waitFor(() => has(NEW), 'the work of the agent', 60_000);
+  await input.fill('Danach.');
+  await button('Senden').click();
+  await button('Zurücknehmen').waitFor();
+  await writeFile(first, '');
+  await waitFor(() => has(MORE), 'the later work', 60_000);
+  await button('Stoppen').click();
+  await waitFor(async () => (await input.inputValue()) === 'Danach.', 'the text back', 30_000);
+  await input.fill('');
+
+  return { ...studio, chat, input, has, shot };
+};
+
+for (const one of CASES)
+  test(
+    `${one.id}: questions of the message before a stopped one come, and a stop after the answer keeps it`,
+    { timeout: 600_000 },
+    async (t) => {
+      const { button, chat, input, has, shot } = await stoppedOver(t, one, {
+        files: { [NEW]: 'neu', [QUESTIONS]: ASKED },
+        more: 'Laut',
+      });
+      await chat.getByText('Welcher Ton passt?').waitFor({ timeout: 60_000 });
+      await shot('questions-after-stop');
+      await chat.getByText('Laut', { exact: true }).click();
+      await button('Antworten').click();
+      await waitFor(() => has(LAST), 'the work after the answer', 60_000);
+      const stop = button('Stoppen');
+      await stop.waitFor({ timeout: 10_000 });
+      assert.equal(await stop.isEnabled(), true);
+      await shot('stop-answer');
+      await stop.click();
+      await button('Senden').waitFor({ timeout: 30_000 });
+      assert.deepEqual([await has(NEW), await has(LAST), await input.inputValue()], [true, false, '']);
+      assert.ok((await chat.getByText('Laut').count()) > 0, 'the answer stays');
+      assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+      await shot('stop-answer-stopped');
+    },
+  );

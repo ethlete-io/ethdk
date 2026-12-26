@@ -754,6 +754,7 @@ export const chatSessionsOf = ({
         const turn = {
           id: kept?.id ?? null,
           messageIds,
+          answerId: answers && answerId,
           silent,
           quiet,
           isRepair,
@@ -776,7 +777,7 @@ export const chatSessionsOf = ({
   };
 
   const dispatch = (session, turn) => {
-    const { message, messageIds, silent, quiet, isRepair, event, round, images, fanOut } = turn;
+    const { message, messageIds, answerId, silent, quiet, isRepair, event, round, images, fanOut } = turn;
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
@@ -785,30 +786,34 @@ export const chatSessionsOf = ({
     // The second try of a brief belongs to the message that asked for the round.
     if (!isRepair && !fanOut?.isRepaired) {
       const isOverUnlanded = [...unlanded].some(({ productId }) => productId === session.productId);
-      const isPick = quiet && event;
-      const isPlain = !!session.productId && (!quiet || isPick) && !(fanOut && event) && messageIds.length > 0;
-      const isBeside = session.busyHeld && !event && !!roundWorkOf(session).message?.isRound;
+      const ids = messageIds.length || !answerId ? messageIds : [answerId];
+      const isPick = event || !!answerId;
+      const isPlain = !!session.productId && (!quiet || isPick) && ids.length > 0;
+      const isBeside = session.busyHeld && !!roundWorkOf(session).message?.isRound;
+      const { message: earlier, said, writesOfTurn } = session;
       if (!isBeside) session.roundWork = null;
-      else if (!session.roundWork) {
-        const { message, said, writesOfTurn } = session;
-        session.roundWork = { message, said, writesOfTurn, beside: [] };
-      }
+      else if (!session.roundWork) session.roundWork = { message: earlier, said, writesOfTurn, beside: [] };
       session.said = new Set();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
       session.roundWork?.beside.push(session.writesOfTurn);
+      session.message = isPlain
+        ? { messageIds: ids, round, isPick, isRound: !!fanOut, isOverUnlanded, asked: askedOf(session) }
+        : null;
       if (isPlain) noteStart(session);
-      session.message = isPlain ? { messageIds, round, isPick, isRound: !!fanOut, isOverUnlanded } : null;
     }
     session.openTurns.sent(quiet);
     session.unanswered.push(turn);
     deliver(session, message, { silent, quiet, event }, images);
-    if (!messageIds.length) return;
-    recordInBackground(session, (items) => withDelivered(items, messageIds));
+    if (messageIds.length) recordInBackground(session, (items) => withDelivered(items, messageIds));
+    if (messageIds.length || answerId) tellDelivered(session, messageIds.length ? messageIds : [answerId]);
+  };
+  const askedOf = ({ questions, pendingQuestions }) => ({ questions, pendingQuestions: new Map(pendingQuestions) });
+  const tellDelivered = (session, ids) => {
     const { isPick = false, isRound = false } = session.message ?? {};
     emit({
       key: session.key,
       type: 'delivered',
-      ids: messageIds,
+      ids,
       ...(isPick ? { isPick } : {}),
       ...(isRound ? { isRound } : {}),
       ...(session.roundWork ? { isBeside: true } : {}),
@@ -980,7 +985,7 @@ export const chatSessionsOf = ({
       !session.exited &&
       (!session.busyHeld || message.isRound) &&
       message.messageIds.every((id) =>
-        session.items.some((item) => item.id === id && item.kind === (message.isPick ? 'event' : 'user')),
+        session.items.some((item) => item.id === id && (message.isPick || item.kind === 'user')),
       )
     );
   };
@@ -1127,6 +1132,7 @@ export const chatSessionsOf = ({
           if (stopped.message?.isOverUnlanded) {
             unlanded.add(session);
             onTakenOver(stopped, session);
+            Object.assign(session, stopped.message.asked);
           }
           begin(session);
         },
@@ -1217,7 +1223,7 @@ export const chatSessionsOf = ({
     session.isRoundClosed = false;
     if (session.roundWork) {
       session.roundWork = null;
-      emit({ key: session.key, type: 'delivered', ids: session.message?.messageIds ?? [] });
+      tellDelivered(session, session.message?.messageIds ?? []);
     }
     if (!session.openTurns.open) {
       session.clock.end();

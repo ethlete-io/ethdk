@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -16,6 +16,22 @@ const OLD = 'assets/images/alt.svg';
 const OUTSIDE = 'assets/images/fremd.svg';
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
 const REPAIR = /Antworte nicht darauf/u;
+const ASKED = JSON.stringify({
+  step: 'startseite',
+  questions: [
+    {
+      id: 'ton',
+      text: 'Welcher Ton passt?',
+      choice: 'single',
+      options: [
+        { id: 'ruhig', label: 'Ruhig' },
+        { id: 'laut', label: 'Laut' },
+      ],
+      recommended: ['ruhig'],
+      why: 'Ruhig passt zum Rest.',
+    },
+  ],
+});
 const FAKE = (cli, dir, folder) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
@@ -64,6 +80,11 @@ const act = (text) => {
     write('${OLD}', 'repaired');
     write('elements/weiteres/element.html', 'half');
     return reached();
+  }
+  if (text.includes('Frag mich')) {
+    write('start/questions.json', ${JSON.stringify(ASKED)});
+    if (text.includes('Baue')) copyRound('layouts-round-2');
+    return end('Gefragt.');
   }
   if (text.includes('Nachtrag')) {
     write('${OLD}', 'zwei');
@@ -382,3 +403,75 @@ for (const one of CASES)
           assert.equal(await readFile(join(shown, OLD), 'utf8'), 'half', 'the person sees it');
         });
       }
+
+const askedIn = (studio) => studio.events.filter(({ type, set }) => type === 'questions' && set.questions.length);
+const STEPS = {
+  'a foundation pick': {
+    begin: (studio) =>
+      studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt, Nachtrag läuft.' }),
+    line: 'Schrift gewählt',
+  },
+  'a pick for a whole page': {
+    begin: (studio) => studio.pick(1, { text: 'Seite gewählt, Nachtrag läuft.' }),
+    line: 'Seite gewählt',
+  },
+  'answers to questions': {
+    before: async (studio) => {
+      await studio.send('Frag mich.');
+      await studio.idle();
+      assert.equal(askedIn(studio).length, 1, 'the card before');
+    },
+    begin: (studio) =>
+      studio.call('chat:answer', { answers: { ton: ['laut'] }, text: 'Laut, Nachtrag läuft.', messageId: 'antwort' }),
+    line: '"laut"',
+  },
+};
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    for (const [what, { before, begin, line }] of Object.entries(STEPS))
+      test(`${one.id}, ${cli}: a stop after ${what} drops the work of the agent and keeps the decision`, async (t) => {
+        const studio = await begun(t, one, cli, {
+          prepare: (folder) =>
+            copyFile(
+              new URL('./fixtures/b1946-test-4/.ethlete/design/tomflix/start/typography-round-1.json', import.meta.url),
+              join(folder, 'start/typography-round-1.json'),
+            ),
+        });
+        studio.looks.end.resolve();
+        await before?.(studio);
+        const working = begin(studio);
+        await studio.reached();
+        await working;
+        const mark = studio.events.findLast(({ type }) => type === 'delivered');
+        assert.equal(mark.isPick, true);
+        const result = await studio.call('chat:stop', { messageId: mark.ids.at(-1) });
+        assert.equal(result.isStopped, true, JSON.stringify(result));
+        assert.deepEqual([result.text, result.ids], ['', []]);
+        await studio.idle();
+        assert.equal(await studio.read(OLD), PICTURE);
+        assert.ok(!existsSync(join(studio.folder, 'elements/drittes')));
+        assert.ok((await studio.read('start/chat.json')).includes(line), 'the decision stays');
+        if (before) assert.match(await studio.read('start/answers.json'), /laut/u);
+        assert.deepEqual(
+          studio.events.filter(({ type }) => type === 'error'),
+          [],
+        );
+      });
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    test(`${one.id}, ${cli}: questions of the message before a stopped one are asked once its checks end`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await studio.send('Baue und Frag mich.');
+      await until(() => studio.looks.begun > 0, 'the checks of the first message');
+      await studio.call('chat:send', { text: 'Nachtrag läuft.', step: 'startseite', messageId: 'zwei' });
+      await studio.reached();
+      assert.equal(askedIn(studio).length, 0);
+      const result = await studio.call('chat:stop', { messageId: 'zwei' });
+      assert.equal(result.isStopped, true, JSON.stringify(result));
+      studio.looks.end.resolve();
+      await studio.idle();
+      assert.equal(askedIn(studio).length, 1, 'the card after the checks');
+      assert.match(await studio.read('start/chat.json'), /Welcher Ton passt/u);
+    });

@@ -120,11 +120,12 @@ const filesOf = async (folder) => {
   return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
 };
 
-const begun = async (t, one, cli) => {
+const begun = async (t, one, cli, { prepare = () => undefined } = {}) => {
   const studio = await studioWith(t, {
     ...one,
     prepare: async (folder) => {
       await rm(join(folder, 'pages/start'), { recursive: true, force: true });
+      await prepare(folder);
       await cp(folder, join(dirname(folder), OTHER), { recursive: true });
     },
   });
@@ -374,6 +375,27 @@ for (const one of CASES) {
     const again = (await drawnAgain(studio, 3, 1)).at(-1);
     assert.ok(again.includes('Nochmal.') && isPlan(again), again);
     assert.equal(await note(), 'Notiz');
+  });
+
+  test(`${one.id}: a pick beside the round leaves the round what a stop ends`, async (t) => {
+    const studio = await begun(t, one, 'claude', {
+      prepare: (folder) =>
+        cp(
+          new URL('./fixtures/b1946-test-4/.ethlete/design/tomflix/start/typography-round-1.json', import.meta.url),
+          join(folder, 'start/typography-round-2.json'),
+        ),
+    });
+    await studio.send({ messageId: 'eins' });
+    await studio.twoRun();
+    await studio.call('option:adopt', { step: 'schrift', round: 2, id: 'a', text: 'Schrift gewählt.' });
+    await until(hasSaid(studio, 'Gut.'), 'the answer');
+    assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
+    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+    assert.equal(existsSync(join(studio.folder, ROUND)), false);
+    const chat = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
+    assert.ok(chat.includes('Schrift gewählt.') && !chat.includes(MESSAGE), chat);
+    assert.equal(studio.isBusy('tomflix'), false);
   });
 
   test(`${one.id}: once the round is drawn, the window hears which message still runs`, async (t) => {
