@@ -434,24 +434,23 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       (set) =>
         `Der Datensatz "${set}" in ${roundDir}/data/${id}.json hat die id eines anderen Datensatzes, den ein gemeinsamer Teil dieser Seite liest: gib ihm eine neue id.`,
     );
-  const withClashes = (component, clashes) => {
+  /** `shown` are those of the `clashes` that keep the frame from being drawn. */
+  const withClashes = (component, clashes, shown = clashes) => {
     if (!clashes.length) return component;
-    const refusals = [...(component.refusals ?? []), ...clashes];
+    const error = component.error ?? shown.join('\n');
 
-    return { ...component, error: component.error ?? refusals.join('\n'), refusals };
+    return { ...component, ...(error && { error }), refusals: [...(component.refusals ?? []), ...clashes] };
   };
   /** The frame of a variant or alternative shows it in the first of the drawings it brings along. */
   const withDrawing = async (component, { roundDir, id, parts }) => {
     const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
     const file = roundDrawingsFileOf(roundDir, id);
     const { drawings, errors: unread } = pageDrawingsIn(folder, file, { parts });
-    const refusals = [...unread, ...drawings.flatMap(({ error }) => error ?? [])];
+    const linesOf = (list) =>
+      [...unread, ...list.flatMap(({ error }) => error ?? [])].map((reason) => `${file} ist ungültig: ${reason}`);
     const drawn = drawings.length ? { ...component, condition: drawings[0].condition } : component;
 
-    return withClashes(
-      drawn,
-      refusals.map((reason) => `${file} ist ungültig: ${reason}`),
-    );
+    return withClashes(drawn, linesOf(drawings), linesOf(drawings.slice(0, 1)));
   };
   const withAlternativeSetsOf = async (round, roundDir) => {
     const alternatives = await Promise.all(

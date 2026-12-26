@@ -5,6 +5,7 @@ import { valueOf } from './baustein-inputs.mjs';
 import { drawingIdsOf, drawingsIn, drawingsOfText } from './drawings-file.mjs';
 import { isPageId, ownFilesOf } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
+import { hasIdOn, partPathOf } from './pressable-ids.mjs';
 import { readClass } from './split-class.mjs';
 import { editedOf } from './split-rename.mjs';
 import { PAGES_DIR } from './start-page-replace.mjs';
@@ -43,6 +44,8 @@ const partsOf = (nodes, { folder, own, errors }) =>
     ];
   });
 
+const pressOf = ({ attributes }) => attributes.find(({ name }) => name === 'data-press')?.value.match(/\S+/gu) ?? [];
+
 const conditionOf = (node, { folder, own = [], errors = [] }) => ({
   members: membersOf(node, errors),
   parts: partsOf(node.children ?? [], { folder, own, errors }),
@@ -52,10 +55,16 @@ const conditionOf = (node, { folder, own = [], errors = [] }) => ({
 export const pageDrawingsIn = (folder, file, { parts: roundParts = [] } = {}) => {
   const { drawn, errors } = drawingsIn(join(folder, file));
   const ids = drawingIdsOf(drawn.map(({ name }) => name));
+  const startsBefore = ({ span }, { node }) => node.sourceSpan.start.offset <= span.start.offset;
+  const holderOf = (error) =>
+    Math.max(
+      0,
+      drawn.findLastIndex((one) => startsBefore(error, one)),
+    );
   const drawings = drawn.map(({ name, node }, index) => {
-    const own = errors.map(String);
+    const own = errors.filter((error) => holderOf(error) === index).map(String);
     const condition = conditionOf(node, { folder, own: roundParts, errors: own });
-    const press = node.attributes.find((attribute) => attribute.name === 'data-press')?.value.match(/\S+/gu) ?? [];
+    const press = pressOf(node);
 
     return {
       id: ids[index],
@@ -76,11 +85,6 @@ export const roundDrawingsFileOf = (roundDir, id) => `${roundDir}/${id}.drawings
 
 const ELEMENT_SOURCE = /^elements\/([^/]+)\/\1\.component\.ts$/u;
 const membersIn = (source) => new Set(readClass(source).members.keys());
-const partPathOf = (attribute) => {
-  const [, kind, id] = PART.exec(attribute);
-
-  return `${DIRS[kind]}/${id}/${id}`;
-};
 const nodesIn = (nodes) => nodes.flatMap((node) => [node, ...nodesIn(node.children ?? [])]);
 
 /** The edits that set each member the split moved from the class of the page to one of its `elements` on the tag of that element. */
@@ -151,7 +155,7 @@ export const pickedDrawingsOf = (folder, { pageId, roundDir, id, files = null })
 
 /**
  * The files `next` (`{ path: text }`) and `remove` of a change to the product `folder`, without the drawings it leaves behind: one of any
- * page that sets a member, or names a part, that stands now and is gone once the change is written.
+ * page that sets a member, names a part or presses an id that stands now and is gone once the change is written.
  */
 export const withoutLostDrawingsOf = (folder, { next, remove = [] }) => {
   const isGone = (path) => remove.some((own) => path === own || path.startsWith(`${own}/`));
@@ -171,6 +175,16 @@ export const withoutLostDrawingsOf = (folder, { next, remove = [] }) => {
       .filter(({ name }) => PART.test(name))
       .map(({ name }) => `${partPathOf(name)}.html`)
       .some((path) => now(path) && !then(path));
+  const losesPressOf = (page) => {
+    let has = null;
+
+    return (node) =>
+      pressOf(node).some((id) => {
+        has ??= [now, then].map((read) => hasIdOn(page, read));
+
+        return has[0](id) && !has[1](id);
+      });
+  };
   const left = { ...next };
   const emptied = [];
   const pages = existsSync(join(folder, PAGES_DIR)) ? readdirSync(join(folder, PAGES_DIR)) : [];
@@ -179,7 +193,10 @@ export const withoutLostDrawingsOf = (folder, { next, remove = [] }) => {
     const text = then(path);
     if (!text) continue;
     const { drawn } = drawingsOfText(text, path);
-    const lost = drawn.filter(({ node }) => losesPart(node) || isLost(page, conditionOf(node, { folder })));
+    const losesPress = losesPressOf(page);
+    const lost = drawn.filter(
+      ({ node }) => losesPart(node) || losesPress(node) || isLost(page, conditionOf(node, { folder })),
+    );
     if (!lost.length) continue;
     const edits = lost.map(({ node: { sourceSpan } }) => ({
       from: sourceSpan.start.offset,

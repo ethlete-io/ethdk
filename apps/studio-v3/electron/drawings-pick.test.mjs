@@ -101,6 +101,27 @@ for (const [name, { two, html, opened, source, drawings, values, press }] of Obj
     );
   });
 
+  test(`${name}: an error of a later drawing is told, and the frame shows the first one`, async (t) => {
+    const { state, write } = await productOf(t);
+    const [first] = drawings.split('\n');
+    const variantOf = async (text) => {
+      await write({ [`${ROUND}/a.drawings.html`]: text });
+
+      return (await state()).layoutRounds[0].variants[0].page.component;
+    };
+    for (const later of ['<p studio-element-fort></p>', '<p [a]="fort"></p>', '<p [a]="1 +"></p>']) {
+      const wrong = `<page data-drawing="X">${later}</page>`;
+      const component = await variantOf(`${first}\n${wrong}\n`);
+      assert.equal(component.error, undefined, later);
+      assert.deepEqual(component.condition.members, values);
+      assert.ok(component.refusals.length, later);
+      for (const line of component.refusals) assert.match(line, /a\.drawings\.html ist ungültig: /u);
+      const shown = await variantOf(`${wrong}\n${first}\n`);
+      assert.equal(shown.error, shown.refusals.join('\n'), later);
+      assert.equal(shown.refusals.length, component.refusals.length, later);
+    }
+  });
+
   test(`${name}: the pick of a section adds its drawings to those of the page; undo and the shown copy carry them`, async (t) => {
     const { root, folder, pick, read, state, write } = await productOf(t);
     await pick();
@@ -149,7 +170,7 @@ for (const [name, { two, html, opened, source, drawings, values, press }] of Obj
 
       return {
         [`${base}.json`]: JSON.stringify({ name: 'A', why: 'Ein Satz.', recommended: true }),
-        [`${base}.html`]: `<h2>Neu</h2>@if (${member}()) {<p>Offen</p>}`,
+        [`${base}.html`]: `<h2 id="wechsel">Neu</h2>@if (${member}()) {<p>Offen</p>}`,
         [`${base}.component.ts`]: `export class Teil { protected ${member} = signal(false); }`,
         ...Object.fromEntries(Object.entries(more).map(([ending, text]) => [`${base}.${ending}`, text])),
       };
