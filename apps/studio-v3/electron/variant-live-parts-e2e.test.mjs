@@ -36,17 +36,24 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
     const { page } = await launchCanvasApp(t, { dir, project });
     await page.locator('et-select').first().click({ timeout: 90_000 });
     await page.locator('et-select-option').filter({ hasText: name }).click();
-    const host = page.frameLocator('iframe').first().locator(`studio-design-${name}-start-layouts-round-2-a`).first();
+    const canvas = page.frameLocator('iframe').first();
+    const variant = `[data-frame-box] [data-ready] studio-design-${name}-start-layouts-round-2-a`;
+    const host = canvas.locator(variant).first();
     await host.waitFor({ state: 'attached', timeout: 90_000 });
+    // Ordering: Studio still splits the parts of a project it just opened and draws the frame anew for each. A frame
+    // found in one call and read in the next can be gone in between, and a removed one has no height.
     const seen = () =>
-      host.evaluate(
-        (element, all) =>
-          all.map((id) => {
-            const part = element.querySelector(`[studio-element-${id}]`);
+      canvas.locator('body').evaluate(
+        (body, { variant, ids }) => {
+          const element = body.querySelector(variant);
+
+          return ids.map((id) => {
+            const part = element?.querySelector(`[studio-element-${id}]`);
 
             return [id, !!part?.textContent.trim() && part.offsetHeight > 10];
-          }),
-        ids,
+          });
+        },
+        { variant, ids },
       );
     const whole = ids.map((id) => [id, true]);
     await waitFor(async () => JSON.stringify(await seen()) === JSON.stringify(whole)).catch(() => null);
