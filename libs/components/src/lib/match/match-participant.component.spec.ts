@@ -4,7 +4,8 @@ import '../../test-helpers';
 import { provideMatchDefaults } from './match-defaults';
 import { provideMatchLabels } from './match-labels';
 import { MatchEmblemFallback } from './match-defaults';
-import { MatchEmblemFit, MatchFlagPlacement, MatchParticipantComponent } from './match-participant.component';
+import { MatchParticipantComponent } from './match-participant.component';
+import { MatchEmblemFit, MatchFlagPlacement } from './match-participant.types';
 import { NormalizedMatchParticipant } from './match.types';
 
 const TEAM: NormalizedMatchParticipant = {

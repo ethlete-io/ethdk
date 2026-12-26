@@ -7734,6 +7734,18 @@
               "default": null,
               "doc": "What stands in for a missing or failed emblem on both sides - see `MatchParticipantComponent.emblemFallback`."
             },
+            "emblemFit": {
+              "type": "MatchEmblemFit",
+              "values": ["contain", "cover", "natural"],
+              "default": "contain",
+              "doc": "How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`."
+            },
+            "flagPlacement": {
+              "type": "MatchFlagPlacement",
+              "values": ["line", "emblem"],
+              "default": "line",
+              "doc": "Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`."
+            },
             "animateScoreChanges": {
               "type": "boolean",
               "default": true,
@@ -7793,6 +7805,18 @@
               "values": ["initial", "shield"],
               "default": null,
               "doc": "What stands in for a missing or failed emblem on both sides - see `MatchParticipantComponent.emblemFallback`."
+            },
+            "emblemFit": {
+              "type": "MatchEmblemFit",
+              "values": ["contain", "cover", "natural"],
+              "default": "contain",
+              "doc": "How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`."
+            },
+            "flagPlacement": {
+              "type": "MatchFlagPlacement",
+              "values": ["line", "emblem"],
+              "default": "line",
+              "doc": "Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`."
             },
             "labels": {
               "type": "Partial<MatchLabels>",

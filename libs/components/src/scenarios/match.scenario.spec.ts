@@ -67,6 +67,11 @@ const team = (id: 'team-a' | 'team-b', extra: Partial<EthleteParticipantInput> =
   ...extra,
 });
 
+const nation = (id: 'team-a' | 'team-b'): NormalizedMatchParticipant => ({
+  ...normalizeEthleteParticipant(team(id, { emblem: { path: `/${id}.png` } })),
+  country: { code: 'XX', name: 'Country', flag: { defaultSrc: `/${id}-flag.png` } },
+});
+
 const ethleteMatch = (overrides: Partial<EthleteMatchInput> = {}): EthleteMatchInput => ({
   id: 'match-1',
   status: 'started',
@@ -234,6 +239,22 @@ class StrayScoreComponent {}
 class ShieldRosterComponent {
   defaults = injectMatchDefaults();
   team: NormalizedMatchParticipant = normalizeEthleteParticipant(team('team-b'));
+}
+
+@Component({
+  selector: 'et-scenario-national-teams',
+  imports: [MATCH_CARD_IMPORTS],
+  template: `
+    <et-match-card [match]="match" class="defaults" />
+    <et-match-card [match]="match" class="national" emblemFit="natural" flagPlacement="emblem" />
+  `,
+})
+class NationalTeamsComponent {
+  match: NormalizedMatch = {
+    ...normalizeEthleteMatch(ethleteMatch()),
+    home: nation('team-a'),
+    away: nation('team-b'),
+  };
 }
 
 const takeErrorContext = (s: Scenario) => {
@@ -506,6 +527,24 @@ describe('match scenarios', () => {
     expect(text(host.querySelector('.untimed .et-match-scoreline-scores'))).toBe('1 - 1');
     expect(host.querySelector('.untimed et-match-time')).toBeNull();
     expect(text(host.querySelector('.clock'))).toBe('90:00');
+  });
+
+  it('passes the emblem fit and the flag placement of a card on to both of its sides', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(NationalTeamsComponent);
+    const host = fixture.nativeElement as HTMLElement;
+
+    s.tick();
+
+    const emblems = (card: string) => [...host.querySelectorAll<HTMLElement>(`${card} .et-match-participant-emblem`)];
+
+    expect(emblems('.national').map((emblem) => emblem.dataset['fit'])).toEqual(['natural', 'natural']);
+    expect(emblems('.national').map((emblem) => emblem.hasAttribute('data-flag'))).toEqual([true, true]);
+    expect(host.querySelectorAll('.national .et-match-participant-country')).toHaveLength(0);
+
+    expect(emblems('.defaults').map((emblem) => emblem.dataset['fit'])).toEqual([undefined, undefined]);
+    expect(emblems('.defaults').map((emblem) => emblem.hasAttribute('data-flag'))).toEqual([false, false]);
+    expect(host.querySelectorAll('.defaults .et-match-participant-country')).toHaveLength(2);
   });
 
   it('draws the app-wide shield fallback for a participant without emblem, unless the instance pins one', () => {

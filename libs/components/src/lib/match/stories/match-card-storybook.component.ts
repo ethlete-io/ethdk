@@ -3,6 +3,7 @@ import { ProvideSurfaceDirective } from '@ethlete/core';
 import { BUTTON_IMPORTS } from '../../button';
 import { MATCH_CARD_IMPORTS } from '../match.imports';
 import { MatchEmblemFallback } from '../match-defaults';
+import { MatchEmblemFit, MatchFlagPlacement } from '../match-participant.types';
 import { MatchCardSize, MatchScoreChange } from '../headless';
 import { NormalizedMatch, NormalizedMatchParticipant, NormalizedMatchResultKind } from '../match.types';
 
@@ -34,6 +35,8 @@ import { NormalizedMatch, NormalizedMatchParticipant, NormalizedMatchResultKind 
               [startTimeFormat]="startTimeFormat()"
               [labels]="labels()"
               [emblemFallback]="emblemFallback()"
+              [emblemFit]="emblemFit()"
+              [flagPlacement]="flagPlacement()"
               [animateScoreChanges]="animateScoreChanges()"
               (scoreChange)="lastChange.set($event)"
               (click)="stayHere($event)"
@@ -50,6 +53,8 @@ import { NormalizedMatch, NormalizedMatchParticipant, NormalizedMatchResultKind 
               [startTimeFormat]="startTimeFormat()"
               [labels]="labels()"
               [emblemFallback]="emblemFallback()"
+              [emblemFit]="emblemFit()"
+              [flagPlacement]="flagPlacement()"
             />
           }
         </div>
@@ -99,6 +104,10 @@ export class MatchCardStorybookComponent {
   public startTimeFormat = input<string | null>(null);
   public sideLabels = input(false);
   public emblemFallback = input<MatchEmblemFallback>('initial');
+  public emblemFit = input<MatchEmblemFit>('contain');
+  public flagPlacement = input<MatchFlagPlacement>('line');
+  public nationalTeams = input(false);
+  public countries = input(false);
   public emblems = input<'image' | 'none' | 'broken'>('image');
   public interactive = input(true);
   public rtl = input(false);
@@ -128,12 +137,15 @@ export class MatchCardStorybookComponent {
         ? { ...participant, emblem: emblems === 'none' ? null : { defaultSrc: '/story-missing-emblem.png' } }
         : participant;
 
+    const home = this.countries() ? { ...HOME, country: GERMANY_COUNTRY } : HOME;
+    const away = this.countries() ? { ...AWAY, country: FRANCE_COUNTRY } : AWAY;
+
     return {
       id: 'm-1',
       status,
       startTime: KICK_OFF,
-      home: withEmblem(this.longNames() ? LONG_HOME : HOME),
-      away: this.tbd() ? null : withEmblem(this.longNames() ? LONG_AWAY : AWAY),
+      home: withEmblem(this.nationalTeams() ? GERMANY : this.longNames() ? LONG_HOME : home),
+      away: this.tbd() ? null : withEmblem(this.nationalTeams() ? FRANCE : this.longNames() ? LONG_AWAY : away),
       homeScore: scheduled ? null : (values?.home ?? 2 + extra.home),
       awayScore: scheduled ? null : (values?.away ?? 1 + extra.away),
       resultKind: kind,
@@ -239,6 +251,41 @@ const LONG_HOME: NormalizedMatchParticipant = {
 const LONG_AWAY: NormalizedMatchParticipant = {
   ...AWAY,
   name: 'Königsblau Gelsenkirchen Esports Academy',
+};
+
+const flag = (stripes: string) =>
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40" viewBox="0 0 60 40">${stripes}</svg>`,
+  );
+
+const GERMANY_FLAG = flag(
+  '<path d="M0 0h60v14H0z" fill="#111"/><path d="M0 13h60v14H0z" fill="#d00"/><path d="M0 27h60v13H0z" fill="#fc0"/>',
+);
+
+const FRANCE_FLAG = flag(
+  '<path d="M0 0h20v40H0z" fill="#0055a4"/><path d="M20 0h20v40H20z" fill="#fff"/><path d="M40 0h20v40H40z" fill="#ef4135"/>',
+);
+
+const GERMANY_COUNTRY = { code: 'DE', name: 'Germany', flag: { defaultSrc: GERMANY_FLAG } };
+const FRANCE_COUNTRY = { code: 'FR', name: 'France', flag: { defaultSrc: FRANCE_FLAG } };
+
+const GERMANY: NormalizedMatchParticipant = {
+  id: 'de',
+  name: 'Germany',
+  code: 'GER',
+  subtitle: null,
+  emblem: { defaultSrc: GERMANY_FLAG },
+  seed: 1,
+};
+
+const FRANCE: NormalizedMatchParticipant = {
+  id: 'fr',
+  name: 'France',
+  code: 'FRA',
+  subtitle: null,
+  emblem: { defaultSrc: FRANCE_FLAG },
+  seed: 8,
 };
 
 const THIRD: NormalizedMatchParticipant = {

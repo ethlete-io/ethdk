@@ -59,6 +59,8 @@ import { MatchTimeComponent } from './match-time.component';
         'interactive',
         'labels',
         'emblemFallback',
+        'emblemFit',
+        'flagPlacement',
         'animateScoreChanges',
         'loading',
       ],

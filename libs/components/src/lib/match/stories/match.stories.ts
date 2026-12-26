@@ -22,6 +22,10 @@ export default {
     animateScoreChanges: true,
     interactive: true,
     emblemFallback: 'initial',
+    emblemFit: 'contain',
+    flagPlacement: 'line',
+    nationalTeams: false,
+    countries: false,
     emblems: 'image',
     rtl: false,
   },
@@ -42,6 +46,10 @@ export default {
     animateScoreChanges: { control: 'boolean' },
     interactive: { control: 'boolean' },
     emblemFallback: { control: 'radio', options: ['initial', 'shield'] },
+    emblemFit: { control: 'radio', options: ['contain', 'cover', 'natural'] },
+    flagPlacement: { control: 'radio', options: ['line', 'emblem'] },
+    nationalTeams: { control: 'boolean' },
+    countries: { control: 'boolean' },
     emblems: { control: 'radio', options: ['image', 'none', 'broken'] },
     rtl: { control: 'boolean' },
   },
@@ -107,6 +115,28 @@ export const ShieldFallback: Story = {
         story:
           'With no emblem, or one that fails to load (`emblems: broken`), `emblemFallback="shield"` draws a neutral ' +
           'crest outline with the initial inside it, in the surface tokens. `provideMatchDefaults` sets it app-wide.',
+      },
+    },
+  },
+};
+
+export const NationalTeams: Story = {
+  args: { nationalTeams: true, emblemFit: 'natural', width: 460 },
+  parameters: {
+    docs: {
+      description: {
+        story: '`emblemFit="natural"` keeps the ratio of a national flag on both sides and rounds the image itself.',
+      },
+    },
+  },
+};
+
+export const FlagOnEmblem: Story = {
+  args: { countries: true, flagPlacement: 'emblem', width: 460 },
+  parameters: {
+    docs: {
+      description: {
+        story: '`flagPlacement="emblem"` draws each country as a flag on the emblem instead of a line under the name.',
       },
     },
   },

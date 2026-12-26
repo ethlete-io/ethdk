@@ -8,13 +8,8 @@ import { injectMatchDefaults, MatchEmblemFallback } from './match-defaults';
 import { isNativelyInteractiveElement } from './match-interactive';
 import { injectMatchLabels, MatchLabels } from './match-labels';
 import { matchParticipantDisplayName } from './match-participant-name';
+import { MatchEmblemFit, MatchFlagPlacement } from './match-participant.types';
 import { NormalizedMatchParticipant } from './match.types';
-
-/** How an emblem fills its frame: letterboxed, cropped to the frame, or as itself, with the frame following its ratio. */
-export type MatchEmblemFit = 'contain' | 'cover' | 'natural';
-
-/** Where a participant's flag is drawn: beside the country name under the participant's name, or alone on the emblem. */
-export type MatchFlagPlacement = 'line' | 'emblem';
 
 /**
  * One side of a match, drawn: emblem, name, and an optional seed. Used inside `et-match-card` and on

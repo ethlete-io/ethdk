@@ -16,6 +16,7 @@ import { format, isValid } from 'date-fns';
 import { injectDateLocaleSignal } from '../../forms/date-time/date-time-formats';
 import { isNativelyInteractiveElement } from '../match-interactive';
 import { MatchEmblemFallback } from '../match-defaults';
+import { MatchEmblemFit, MatchFlagPlacement } from '../match-participant.types';
 import { injectMatchLabels, MatchLabels } from '../match-labels';
 import { matchParticipantDisplayName } from '../match-participant-name';
 import { NormalizedGameScore, NormalizedMatch } from '../match.types';
@@ -192,6 +193,12 @@ export class MatchCardDirective {
 
   /** What stands in for a missing or failed emblem on both sides - see `MatchParticipantComponent.emblemFallback`. `null` takes the app-wide default. */
   public emblemFallback = input<MatchEmblemFallback | null>(null);
+
+  /** How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`. @default 'contain' */
+  public emblemFit = input<MatchEmblemFit>('contain');
+
+  /** Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`. @default 'line' */
+  public flagPlacement = input<MatchFlagPlacement>('line');
 
   /** Override this instance's strings - see {@link provideMatchLabels} for the app-wide version. */
   public labels = input<Partial<MatchLabels> | null>(null);

@@ -282,20 +282,22 @@ wired to an [overlay opener](/components/overlay-openers) with its own `role` an
 
 `et-match-card` (element or attribute, `[et-match-card]`), plus the `(scoreChange)` output:
 
-| Input                 | Type                                             | Default  | What it does                                                                                               |
-| --------------------- | ------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `match`               | `NormalizedMatch \| null`                        | `null`   | The match to draw. `null` while it has not arrived (pair it with `loading`).                               |
-| `loading`             | `boolean`                                        | `false`  | Draw the skeleton card; see [Loading](#loading).                                                           |
-| `size`                | `'auto' \| 'compact' \| 'expanded' \| 'wide'`    | `'auto'` | Layout; see above.                                                                                         |
-| `showSeeds`           | `boolean`                                        | `false`  | Draw each participant's seeding position when they have one.                                               |
-| `hideNames`           | `boolean`                                        | `false`  | Emblems and results only, no names. The names stay in the accessible name.                                 |
-| `startTimeFormat`     | `string \| null`                                 | `null`   | date-fns format for the kick-off. `null` uses `'P p'` - a rail of today's matches usually wants `'p'`.     |
-| `showStartTime`       | `boolean`                                        | `false`  | Keep the kick-off in the dense `compact` row (and the minimal one) - only the time, never label or badges. |
-| `interactive`         | `boolean \| null`                                | `null`   | `null` infers it from the host tag (`<a>` / `<button>`).                                                   |
-| `labels`              | `Partial<MatchLabels> \| null`                   | `null`   | Per-instance string overrides.                                                                             |
-| `emblemFallback`      | `'initial' \| 'shield' \| null`                  | `null`   | What stands in for a missing emblem; see [below](#the-shield-fallback). `null` takes the app-wide default. |
-| `liveColor`           | `RegisteredColorThemeName \| ColorTheme \| null` | `null`   | The live badge's color theme. `null` uses the app's `type: 'error'` theme.                                 |
-| `animateScoreChanges` | `boolean`                                        | `true`   | Roll a live match's values when they change. Never animates while the match is not live.                   |
+| Input                 | Type                                             | Default     | What it does                                                                                               |
+| --------------------- | ------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `match`               | `NormalizedMatch \| null`                        | `null`      | The match to draw. `null` while it has not arrived (pair it with `loading`).                               |
+| `loading`             | `boolean`                                        | `false`     | Draw the skeleton card; see [Loading](#loading).                                                           |
+| `size`                | `'auto' \| 'compact' \| 'expanded' \| 'wide'`    | `'auto'`    | Layout; see above.                                                                                         |
+| `showSeeds`           | `boolean`                                        | `false`     | Draw each participant's seeding position when they have one.                                               |
+| `hideNames`           | `boolean`                                        | `false`     | Emblems and results only, no names. The names stay in the accessible name.                                 |
+| `startTimeFormat`     | `string \| null`                                 | `null`      | date-fns format for the kick-off. `null` uses `'P p'` - a rail of today's matches usually wants `'p'`.     |
+| `showStartTime`       | `boolean`                                        | `false`     | Keep the kick-off in the dense `compact` row (and the minimal one) - only the time, never label or badges. |
+| `interactive`         | `boolean \| null`                                | `null`      | `null` infers it from the host tag (`<a>` / `<button>`).                                                   |
+| `labels`              | `Partial<MatchLabels> \| null`                   | `null`      | Per-instance string overrides.                                                                             |
+| `emblemFallback`      | `'initial' \| 'shield' \| null`                  | `null`      | What stands in for a missing emblem; see [below](#the-shield-fallback). `null` takes the app-wide default. |
+| `emblemFit`           | `'contain' \| 'cover' \| 'natural'`              | `'contain'` | How both emblems fill their frame; see [below](#photos-flags-and-national-teams).                          |
+| `flagPlacement`       | `'line' \| 'emblem'`                             | `'line'`    | Each side's country as a line under the name, or its flag alone on the emblem.                             |
+| `liveColor`           | `RegisteredColorThemeName \| ColorTheme \| null` | `null`      | The live badge's color theme. `null` uses the app's `type: 'error'` theme.                                 |
+| `animateScoreChanges` | `boolean`                                        | `true`      | Roll a live match's values when they change. Never animates while the match is not live.                   |
 
 The kick-off is formatted with [date-fns](https://date-fns.org/docs/format) in the app's `DATE_LOCALE` - an app
 that calls `provideLocale('de')` should call `provideDateLocale(de)` next to it, or dates stay en-US.
@@ -380,6 +382,14 @@ leave space for it.
 <et-match-participant [participant]="player()" emblemFit="cover" flagPlacement="emblem" />
 <et-match-participant [participant]="nation()" emblemFit="natural" />
 ```
+
+`et-match-card` takes both inputs and passes them to its two sides:
+
+```html
+<et-match-card [match]="match()" emblemFit="natural" />
+```
+
+In the dense row a flag on the emblem reaches into the row below. Raise `--et-match-card-compact-gap` there.
 
 ### An edit slot
 

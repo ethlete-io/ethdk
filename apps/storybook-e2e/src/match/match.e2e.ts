@@ -20,6 +20,8 @@ const OUTCOME_STORY_ID = 'components-sports-match--outcome';
 const POINTS_STORY_ID = 'components-sports-match--points';
 const TBD_STORY_ID = 'components-sports-match--tbd';
 const PARTICIPANT_STORY_ID = 'components-sports-match-participant--default';
+const NATIONAL_TEAMS_STORY_ID = 'components-sports-match--national-teams';
+const FLAG_ON_EMBLEM_STORY_ID = 'components-sports-match--flag-on-emblem';
 const STATES_STORY_ID = 'components-sports-match--states';
 
 const FINISHED_CARD_NAME = 'Quarter-final 2: FC Berlin vs Neon Esports, 2 : 1, 05/02/2026 8:30 PM, Finished';
@@ -196,6 +198,29 @@ test.describe('match / aria', () => {
     await expect(picture).toHaveCSS('border-radius', '10%');
     expect((await boxOf(emblems.nth(1))).height).toBe(48);
     await expect(emblems.nth(2)).toHaveCSS('border-radius', '50%');
+  });
+
+  test('a card draws both national flags in their own ratio', async ({ page }) => {
+    const root = await openStory(page, NATIONAL_TEAMS_STORY_ID);
+
+    for (const sideName of ['home', 'away'] as const) {
+      const picture = side(root, sideName).locator('.et-match-participant-picture');
+
+      await expect(picture).toHaveCSS('width', '36px');
+      await expect(picture).toHaveCSS('height', '24px');
+      await expect(picture).toHaveCSS('border-radius', '10%');
+    }
+  });
+
+  test('a card draws the country of both sides on the emblem', async ({ page }) => {
+    const root = await openStory(page, FLAG_ON_EMBLEM_STORY_ID);
+
+    for (const sideName of ['home', 'away'] as const) {
+      await expect(
+        side(root, sideName).locator('.et-match-participant-emblem .et-match-participant-flag'),
+      ).toBeVisible();
+      await expect(side(root, sideName).locator('.et-match-participant-country')).toHaveCount(0);
+    }
   });
 
   test('an undecided slot is drawn and announced as TBD', async ({ page }) => {
