@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -507,7 +507,7 @@ const designServerOf = async (dir) => {
   return { server, served };
 };
 
-const settle = async (check, what, ms = 3000) => {
+const settle = async (check, what, ms = 30_000) => {
   const end = Date.now() + ms;
   for (;;) {
     if (await check()) return;
@@ -515,6 +515,9 @@ const settle = async (check, what, ms = 3000) => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 };
+
+/** Vite's own first read of its root reports no file that changes before that read has reached it. */
+const isWatched = (server, file) => !!server.watcher.getWatched()[dirname(file)]?.includes(basename(file));
 
 const HEAD = "@Component({ selector: 'x-x', templateUrl: './x.html' })\n";
 
@@ -898,11 +901,13 @@ test('a compile that starts between a change and its message does not keep the n
     });
   });
   process.emit('message', { type: 'studio:design-root', root: dir });
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await settle(() => isWatched(server, file), 'the watch of the file stands');
 
-  await writeFile(file, componentOf("template: '<p>zwei</p>'"));
+  // Ordering: a write that empties the file first can come as two events, and the second one would end the hold.
+  const writeAtOnce = (text) => writeFile(file, componentOf(`template: '<p>${text}</p>'`), { flag: 'r+' });
+  await writeAtOnce('zwei');
   await settle(() => told === 1, 'the frame hears of the first change');
-  await writeFile(file, componentOf("template: '<p>drei</p>'"));
+  await writeAtOnce('drei');
   await settle(() => events > 2, 'the second change arrives');
   await new Promise((resolve) => setTimeout(resolve, 300));
   held.resolve();

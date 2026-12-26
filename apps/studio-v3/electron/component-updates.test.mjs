@@ -14,6 +14,14 @@ const tsconfig = fileURLToPath(new URL('../tsconfig.app.json', import.meta.url))
 
 const angularCore = fileURLToPath(new URL('../../../node_modules/@angular/core', import.meta.url));
 
+const until = async (check, what) => {
+  const end = Date.now() + 30_000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+};
+
 const studioOf = async (t, morePlugins = []) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-two-windows-')));
   const folder = join(root, '.ethlete/design/produkt/pages/start/layouts-round-1');
@@ -74,9 +82,13 @@ const studioOf = async (t, morePlugins = []) => {
   const ask = async (stamp) =>
     (await fetch(`${origin}/@ng/component?c=${encodeURIComponent(`${file}@A`)}&t=${stamp}`)).text();
 
+  const { moduleGraph } = server.environments.client;
+  const isStale = () => [...moduleGraph.getModulesByFile(file)].every(({ transformResult }) => !transformResult);
+  const stale = () => until(isStale, 'the event reaches the compiled class');
+
   const firstLoad = await loaded();
 
-  return { server, file, html, css, sent, invalidations, saved, ask, compile, loaded, firstLoad };
+  return { server, file, html, css, sent, invalidations, saved, ask, compile, loaded, stale, firstLoad };
 };
 
 /** An empty answer, or one that only notes the version of the files that the window draws already. */
@@ -128,14 +140,14 @@ test('a template or stylesheet whose class was written before its event arrives 
 });
 
 test('a template whose class changed without an event gets that event, so no later edit waits for ever', async (t) => {
-  const { server, file, html, sent, saved, loaded } = await studioOf(t);
+  const { server, file, html, sent, saved, loaded, stale } = await studioOf(t);
   await writeFile(file, `${await readFile(file, 'utf8')}// changed while another project was open\n`);
   await writeFile(html, '<p>second</p>');
-  const event = once(server.watcher, 'change', { signal: AbortSignal.timeout(5_000) });
+  const event = once(server.watcher, 'change', { signal: AbortSignal.timeout(30_000) });
   await saved(html);
   assert.deepEqual(await event, [file]);
+  await stale();
 
-  await new Promise((resolve) => setTimeout(resolve, 50));
   await loaded();
   await writeFile(html, '<p>third</p>');
   await saved(html);
@@ -193,9 +205,7 @@ const drawnStudioOf = async (t, morePlugins = []) => {
     source: await readFile(file, 'utf8'),
     changed: () => server.watcher.emit('change', file),
     mount: () => server.transformRequest(`/@fs${file}`).catch(() => null),
-    told: async (count) => {
-      while (drawn.length < count) await pauseOf(1);
-    },
+    told: (count) => until(() => drawn.length >= count, `the frames are told ${count} times`),
   };
 };
 
@@ -264,7 +274,7 @@ for (const [order, write] of Object.entries(ONE_WRITE)) {
 }
 
 test('frames that compiled the emptied class file draw the whole one', async (t) => {
-  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
+  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t);
   writeFileSync(file, '');
   changed();
   await pauseOf(SETTLED_MS);
@@ -272,6 +282,7 @@ test('frames that compiled the emptied class file draw the whole one', async (t)
   await mount();
   writeFileSync(file, `${source}// second\n`);
   changed();
+  await told(1);
   await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [file]);
 });
@@ -283,7 +294,7 @@ test('frames whose compile read the emptied class file before the event of its f
     enforce: 'pre',
     transform: (_code, id) => (id.endsWith('.ts') ? read() : undefined),
   };
-  const { file, source, drawn, changed, mount } = await drawnStudioOf(t, [reader]);
+  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t, [reader]);
   writeFileSync(file, '');
   changed();
   await pauseOf(SETTLED_MS);
@@ -295,12 +306,13 @@ test('frames whose compile read the emptied class file before the event of its f
     await pauseOf(SETTLED_MS);
   };
   await mount();
+  await told(1);
   await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [file]);
 });
 
 test('a class file without the head Studio writes tells no frame until that head stands', async (t) => {
-  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
+  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t);
   for (const plain of ['export class A { neu = 1; }', 'const wert = 2;\n\nexport class Anders {\n  neu = wert;\n}\n']) {
     drawn.length = 0;
     writeFileSync(file, plain);
@@ -309,18 +321,20 @@ test('a class file without the head Studio writes tells no frame until that head
     assert.deepEqual(drawn, [], plain);
     writeFileSync(file, `${source}// ${plain.length}\n`);
     changed();
+    await told(1);
     await pauseOf(SETTLED_MS);
     assert.deepEqual(drawn, [file], plain);
     await mount();
   }
   writeFileSync(file, 'export const nichts = 1;');
   changed();
+  await told(2);
   await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [file, file], 'a file without a class is told at once');
 });
 
 test('a class in a file of its own beside the component, which never gets a head, tells the frames of each change', async (t) => {
-  const { server, file, source, drawn, mount } = await drawnStudioOf(t);
+  const { server, file, source, drawn, mount, told } = await drawnStudioOf(t);
   const helper = join(file, '../store.ts');
   const url = `/@fs${helper}`;
   writeFileSync(helper, 'export class Store { wert = 1; }\n');
@@ -331,6 +345,7 @@ test('a class in a file of its own beside the component, which never gets a head
     drawn.length = 0;
     writeFileSync(helper, `export class Store { wert = ${wert}; }\n`);
     server.watcher.emit('change', helper);
+    await told(1);
     await pauseOf(SETTLED_MS);
     assert.deepEqual(drawn, [helper]);
     assert.match((await server.transformRequest(url)).code, new RegExp(`wert = ${wert}`, 'u'));
@@ -338,15 +353,17 @@ test('a class in a file of its own beside the component, which never gets a head
 });
 
 test('a component file left empty is an error for a frame that opens it, and its next whole text is drawn', async (t) => {
-  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
+  const { file, source, drawn, changed, mount, told, stale } = await drawnStudioOf(t);
   await mount();
   writeFileSync(file, '');
   changed();
+  await stale();
   await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [], 'the frames keep the last whole page');
   assert.doesNotMatch((await mount())?.code ?? '', /ɵcmp/u, 'a frame that opens now finds no component');
   writeFileSync(file, source);
   changed();
+  await told(1);
   await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [file], 'the same text as before the emptying is news for the frame that opened');
 });
@@ -371,14 +388,15 @@ test('a class file that did not compile and is repaired by one write draws its f
 });
 
 test('every edit of a design helper that Angular does not compile is drawn', async (t) => {
-  const { server, file, drawn } = await drawnStudioOf(t);
+  const { server, file, drawn, told } = await drawnStudioOf(t);
   const helper = join(file, '../helper.js');
   for (const value of [1, 2, 3]) {
     writeFileSync(helper, `export const value = ${value};\n`);
     server.watcher.emit('change', helper);
-    await pauseOf(SETTLED_MS);
+    await told(value);
     await server.transformRequest(`/@fs${helper}`);
   }
+  await pauseOf(SETTLED_MS);
   assert.deepEqual(drawn, [helper, helper, helper]);
 });
 
@@ -394,7 +412,8 @@ test('a template replaced together with its unchanged class is drawn', async (t)
   server.watcher.emit('change', html);
   changed();
   rmSync(join(start, 'replacing.json'));
-  await pauseOf(2 * SETTLED_MS);
+  await told(2);
+  await pauseOf(SETTLED_MS);
   assert.equal(drawn.length, 2);
 });
 
@@ -588,21 +607,14 @@ test('a second event for the same content draws no window again after its class 
 });
 
 test('a class that goes back to its earlier text creates its frames again', async (t) => {
-  const { server, file, loaded } = await studioOf(t, [designComponents()]);
-  const drawn = [];
-  const { hot } = server.environments.client;
-  const send = hot.send.bind(hot);
-  hot.send = (message, ...rest) => {
-    if (message?.event === 'studio:design-changed') drawn.push(message.data.file);
-    send(message, ...rest);
-  };
-  const source = await readFile(file, 'utf8');
+  const { file, source, drawn, changed, told, loaded } = await drawnStudioOf(t);
   for (const text of [`${source}// later\n`, source, `${source}// later\n`, source]) {
     drawn.length = 0;
     writeFileSync(file, text);
-    server.watcher.emit('change', file);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    changed();
+    await told(1);
     await loaded();
+    await pauseOf(SETTLED_MS);
     assert.deepEqual(drawn, [file]);
   }
 });
