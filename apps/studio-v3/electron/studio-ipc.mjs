@@ -168,7 +168,8 @@ export function registerStudioIpc({
     isWorkedOn: (productId, own) => isWorkedOn(productId, own),
     stepsOf: (productId, shown) =>
       stepsOf(statesDirOf(app.getPath('userData'), run.project, productId), {
-        folder: isWorkedOn(productId) ? null : productFolderOf(productId),
+        folder:
+          isWorkedOn(productId) || names.isWriting(productFolderOf(productId)) ? null : productFolderOf(productId),
         shown,
       }).catch((error) => {
         console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);

@@ -4,6 +4,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
@@ -13,6 +14,7 @@ import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas
 const SHOTS = process.env.STEP_SHOTS;
 const FOREIGN = 'assets/images/fremd.svg';
 
+const slowWrites = fileURLToPath(new URL('./fixtures/slow-write-studio.mjs', import.meta.url));
 const TYPE_ROUND = await readFile(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
 const LONG = 'Zeichne lange weiter';
 const LONG_PAGE = 'Alles über unsere Arbeitsweise und die Menschen dahinter';
@@ -135,6 +137,21 @@ const focusOn = (frame) =>
   });
 
 for (const one of PICKS) {
+  test(`${one.name}: both buttons stay off while Studio names the parts after opening`, async (t) => {
+    const { page, output } = await openProduct(t, await filesOf(t, one), { launcher: slowWrites });
+    const { areOn, changes } = barOf(page);
+    await areOn(false, false);
+    const seen = await changes();
+    assert.doesNotMatch(output(), /names of produkt-a/u, 'the buttons are watched before the names are written');
+    await waitFor(() => /names of produkt-a after \d+ ms: \w+/u.test(output()), 'the names are written');
+    await delay(1_000);
+    assert.deepEqual(
+      (await seen()).filter(([canUndo]) => canUndo),
+      [],
+    );
+    await areOn(false, false);
+  });
+
   test(`${one.name}: the buttons and the keys step back and forward, a text field keeps its keys`, async (t) => {
     const files = await filesOf(t, one);
     const { page, product, canvas } = await openProduct(t, files);

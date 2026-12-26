@@ -19,6 +19,7 @@ const WAITS = Symbol('waits');
 export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenamed = () => undefined }) {
   const turns = new Map();
   const opened = new Set();
+  const writing = new Set();
   const stop = (folder) => turns.get(folder)?.stop();
 
   const begin = (folder, { split, round = null, open }, request) => {
@@ -59,6 +60,14 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
       };
       const writeNow = async () => {
         await keepBefore();
+        writing.add(folder);
+        try {
+          return await writeKept();
+        } finally {
+          writing.delete(folder);
+        }
+      };
+      const writeKept = async () => {
         const isRenaming = Object.keys(finished.renamed).length > 0;
         if (isRenaming) onRenamed(productId, finished.renamed);
         let result = null;
@@ -154,6 +163,8 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
     },
     closed: () => opened.clear(),
     stop,
+    /** Whether names are being written that no state holds yet: they are no step of the person. */
+    isWriting: (folder) => writing.has(folder),
     seen: (folder, { pageId, layoutRounds }) => {
       const turn = turns.get(folder);
       if (!turn || turn.round === null || (pageId ?? START_PAGE_ID) !== START_PAGE_ID) return;
