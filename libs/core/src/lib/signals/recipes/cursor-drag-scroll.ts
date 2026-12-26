@@ -6,6 +6,7 @@ import { SignalElementBindingType, buildElementSignal, firstElementSignal } from
 import { signalElementScrollState } from '../element-scroll-state';
 import { suppressTextSelection } from '../../utils/text-selection';
 import { MaybeSignal, maybeSignalValue } from '../signal-data-utils';
+import { mountCursorDragScrollStyles } from './cursor-drag-scroll-styles.component';
 
 export type CursorDragScrollDirection = 'horizontal' | 'vertical' | 'both';
 
@@ -59,6 +60,8 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
   let samples: { t: number; x: number; y: number }[] = [];
   const document = inject(DOCUMENT);
   let releaseTextSelection: (() => void) | null = null;
+
+  mountCursorDragScrollStyles();
 
   // Only measured when the caller hasn't already: this costs a MutationObserver and a ResizeObserver.
   const suppliedCanScroll = options?.canScroll;

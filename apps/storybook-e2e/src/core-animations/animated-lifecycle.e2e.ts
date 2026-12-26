@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { openStory } from '../support';
+import { dropCdkRules, openStory } from '../support';
 
 const STORY_ID = 'core-animations-lifecycle--default';
 
@@ -38,6 +38,31 @@ async function enter(lifecycle: Lifecycle): Promise<void> {
 }
 
 test.describe('core animated lifecycle', () => {
+  test('the element stays hidden until its first enter', async ({ page }) => {
+    const lifecycle = await openLifecycle(page);
+    await dropCdkRules(page, 'et-force-invisible');
+
+    await expect(lifecycle.element).toHaveCSS('visibility', 'hidden');
+
+    await enter(lifecycle);
+
+    await expect(lifecycle.element).toHaveCSS('visibility', 'visible');
+  });
+
+  test('an element that takes focus before its first enter is focusable, unseen and unclickable', async ({ page }) => {
+    const lifecycle = await openLifecycle(page);
+    await dropCdkRules(page, 'et-force-invisible');
+
+    await lifecycle.element.evaluate((el) => {
+      el.classList.add('et-overlay-focus-before-enter');
+      el.style.opacity = '1';
+    });
+
+    await expect(lifecycle.element).toHaveCSS('visibility', 'visible');
+    await expect(lifecycle.element).toHaveCSS('opacity', '0');
+    await expect(lifecycle.element).toHaveCSS('pointer-events', 'none');
+  });
+
   test('enter runs a transition, ends entered and shows the content', async ({ page }) => {
     const lifecycle = await openLifecycle(page);
 

@@ -5,6 +5,7 @@ import { injectRenderer } from '../providers';
 import { ANIMATABLE_TOKEN, AnimatableDirective } from './animatable.directive';
 import { animationDebugLog } from './animation-debug';
 import { forceReflow, fromNextFrame } from './animation-utils';
+import { mountForceInvisibleStyles } from './force-invisible-styles.component';
 
 export const ANIMATED_LIFECYCLE_TOKEN = new InjectionToken<AnimatedLifecycleDirective>(
   'ANIMATED_LIFECYCLE_DIRECTIVE_TOKEN',
@@ -70,6 +71,8 @@ export class AnimatedLifecycleDirective implements AfterViewInit {
   skipNextEnter = model(false);
 
   constructor() {
+    mountForceInvisibleStyles();
+
     this.state$
       .pipe(
         tap((state) => {
