@@ -290,6 +290,13 @@ type LiveView = {
   dataSets: ReturnType<CanvasComponent['dataSets']>;
   sdkBase: ReturnType<CanvasComponent['sdkBase']>;
 };
+type WaitingClick = {
+  frameId: string;
+  at: PressedOn['at'];
+  inspects?: boolean;
+  scope: string;
+  tool: 'move' | 'comment';
+};
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
@@ -403,7 +410,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
                 [attr.aria-disabled]="chip.frame.inWork || null"
                 [attr.tabindex]="chip.frame.inWork ? -1 : 0"
                 (click)="clickLabel(chip.frame, $event)"
-                (keydown.enter)="chooseFrame(chip.frame)"
+                (keydown.enter)="chooseByKey(chip.frame)"
                 class="pointer-events-auto max-w-full min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
                 role="button"
               >
@@ -964,6 +971,8 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   private clickDropped$ = new Subject<void>();
+  /** The last click made while the view was prepared anew: its frame answers it once that view stands. */
+  private waitingClick = signal<WaitingClick | null>(null);
   public layout = computed(() => this.held.layoutAt()(this.scale()));
   protected readonly SCREEN_SHORTCUTS = SCREEN_SHORTCUTS;
   protected readonly SCREEN_SIDES = [
@@ -1556,6 +1565,15 @@ export class CanvasComponent {
     });
 
     effect(() => this.revealWhenShown());
+
+    effect(() => {
+      const click = this.waitingClick();
+      if (!click || this.isPreparing()) return;
+      untracked(() => {
+        this.waitingClick.set(null);
+        this.answerWaiting(click);
+      });
+    });
   }
 
   /** The errors the frames of the shown view draw instead of, or over, their design. */
@@ -1614,6 +1632,7 @@ export class CanvasComponent {
 
   /** Call it when the person chose something else: a click that still waits for its answer then selects nothing. */
   public dropClick() {
+    this.waitingClick.set(null);
     this.clickDropped$.next();
   }
 
@@ -1773,47 +1792,12 @@ export class CanvasComponent {
 
   /** A click of the pointer has its answer from `endPan` already; one without a pointer has a `detail` of 0. */
   protected clickLabel(frame: CanvasFrame, event: MouseEvent) {
-    if (!event.detail) this.chooseFrame(frame);
+    if (!event.detail) this.chooseByKey(frame);
   }
 
-  protected chooseFrame(frame: CanvasFrame, event?: ClientPoint & { inspects?: boolean }) {
-    if (this.tool() === 'comment' || frame.inWork || this.isPreparing()) return;
-    if (frame.device) this.frameDevice.emit(frame.device);
-
-    const changeMode = this.held.changeMode();
-    const bridge = this.bridge();
-    if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
-      this.pickFrame(frame, { section: null, components: [], changeMode });
-
-      return;
-    }
-    const fitKey = this.held.fitKey();
-    const made = { frame, bridge, fitKey, tool: 'move' as const };
-    const isShown = () => this.held.changeMode() === changeMode && this.isShownAsMade(made);
-    const retryStale = () => isShown() && !!this.hitNow(event, made);
-    bridge
-      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, retryStale })
-      .pipe(
-        filter(isShown),
-        tap(({ sectionId, components, element, inspected }) => {
-          if (frame.page?.alone)
-            this.pickElement.emit({
-              device: frame.device ?? 'desktop',
-              file: frame.page.component?.file ?? null,
-              path: element ?? null,
-            });
-          else
-            this.pickFrame(frame, {
-              section: sectionId ?? (components.length ? '' : null),
-              components,
-              changeMode,
-              inspected,
-            });
-        }),
-        takeUntil(this.clickDropped$),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
+  protected chooseByKey(frame: CanvasFrame) {
+    this.dropClick();
+    this.chooseFrame(frame);
   }
 
   protected zoomWheel(event: WheelEvent) {
@@ -1940,6 +1924,47 @@ export class CanvasComponent {
     return frameId ? { frameId, at: null } : null;
   }
 
+  private chooseFrame(frame: CanvasFrame, on: Pick<PressedOn, 'at' | 'inspects'> = { at: null }) {
+    if (this.tool() === 'comment' || frame.inWork || this.waitsForView(frame, on)) return;
+    const event = on.at && { ...this.clientPointOf(frame, on.at), inspects: on.inspects };
+    if (frame.device) this.frameDevice.emit(frame.device);
+
+    const changeMode = this.held.changeMode();
+    const bridge = this.bridge();
+    if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
+      this.pickFrame(frame, { section: null, components: [], changeMode });
+
+      return;
+    }
+    const fitKey = this.held.fitKey();
+    const made = { frame, bridge, fitKey, tool: 'move' as const };
+    const isShown = () => this.held.changeMode() === changeMode && this.isShownAsMade(made);
+    const retryStale = () => !this.waitsForView(frame, on) && isShown() && !!this.hitNow(event, made);
+    bridge
+      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, retryStale })
+      .pipe(
+        filter(() => !this.waitsForView(frame, on) && isShown()),
+        tap(({ sectionId, components, element, inspected }) => {
+          if (frame.page?.alone)
+            this.pickElement.emit({
+              device: frame.device ?? 'desktop',
+              file: frame.page.component?.file ?? null,
+              path: element ?? null,
+            });
+          else
+            this.pickFrame(frame, {
+              section: sectionId ?? (components.length ? '' : null),
+              components,
+              changeMode,
+              inspected,
+            });
+        }),
+        takeUntil(this.clickDropped$),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
   /** Chooses what the press began on: the view can move under a resting pointer before the release. */
   private choosePressed() {
     const on = this.pressedOn;
@@ -1950,8 +1975,22 @@ export class CanvasComponent {
       return;
     }
     const frame = this.layout().frames.find(({ id }) => id === on.frameId);
-    if (frame)
-      this.chooseFrame(frame, on.at ? { ...this.clientPointOf(frame, on.at), inspects: on.inspects } : undefined);
+    if (frame) this.chooseFrame(frame, on);
+  }
+
+  /** Whether the view is prepared anew, so that a click on `frame` is kept until it stands. */
+  private waitsForView({ id }: CanvasFrame, { at, inspects }: Pick<PressedOn, 'at' | 'inspects'>) {
+    if (!this.isPreparing()) return false;
+    this.waitingClick.set({ frameId: id, at, inspects, scope: this.scrollScope(), tool: this.tool() });
+
+    return true;
+  }
+
+  private answerWaiting({ frameId, at, inspects, scope, tool }: WaitingClick) {
+    const frame = this.layout().frames.find(({ id }) => id === frameId);
+    if (!frame || scope !== this.scrollScope() || tool !== this.tool()) return;
+    if (tool === 'move') this.chooseFrame(frame, { at, inspects });
+    else if (at) this.openComment(this.clientPointOf(frame, at));
   }
 
   private clientPointOf(frame: CanvasFrame, at: { x: number; y: number }): ClientPoint {
@@ -2292,7 +2331,6 @@ export class CanvasComponent {
   }
 
   private canvasHitOf(event: ClientPoint) {
-    if (this.isPreparing()) return null;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
 
     return frameAt(this.layout(), {
@@ -2658,17 +2696,23 @@ export class CanvasComponent {
     this.ty.update((ty) => ty + shift.dy);
   }
 
-  private openComment(event: PointerEvent) {
+  private openComment(event: ClientPoint) {
     const hit = this.canvasHitOf(event);
-    if (!hit || hit.frame.inWork) return;
+    if (!hit || hit.frame.inWork || this.waitsForView(hit.frame, { at: hit })) return;
     if (hit.frame.device) this.frameDevice.emit(hit.frame.device);
 
     const bridge = this.bridge();
     const fitKey = this.held.fitKey();
     const point = this.canvasPointOf(event);
     const currentHit = () => this.hitNow(event, { frame: hit.frame, bridge, fitKey, tool: 'comment' });
-    (bridge?.pointInfoAt$(hit.frame.id, { ...point, retryStale: () => !!currentHit() }) ?? of(NO_POINT_INFO))
+    (
+      bridge?.pointInfoAt$(hit.frame.id, {
+        ...point,
+        retryStale: () => !this.waitsForView(hit.frame, { at: hit }) && !!currentHit(),
+      }) ?? of(NO_POINT_INFO)
+    )
       .pipe(
+        filter(() => !this.waitsForView(hit.frame, { at: hit })),
         tap((info) => {
           const current = currentHit();
           if (current) this.draftCommentAt(current, { point, scale: this.scale(), info });
