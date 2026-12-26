@@ -217,7 +217,7 @@ The default policy (`shouldRetryRequest`) retries up to **3 times**, doubling th
 
 ### Only idempotent requests are retried
 
-The default policy never retries a `POST`, a `PATCH` or a [GraphQL mutation](/query/gql), whatever the status. A `503` or a dropped connection does not tell whether the server applied the request before it failed, so sending it again can create a second order or charge a card twice. `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE` are retried, and so is a GraphQL query sent via `POST`: it is a read, whatever its verb.
+The default policy never retries a `POST`, a `PATCH` or a [GraphQL mutation](/query/gql) on its own, whatever the status. A `503` or a dropped connection does not tell whether the server applied the request before it failed, so sending it again can create a second order or charge a card twice. `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE` are retried, and so is a GraphQL query sent via `POST`: it is a read, whatever its verb. The person who sent the request can still repeat it: [`retryState`](#retrystate-answers-is-a-manual-retry-worth-offering) offers the manual retry for all of them.
 
 Opt in per endpoint, for one that deduplicates on its own (an idempotency key, an upsert):
 
@@ -242,15 +242,15 @@ features: [withDefaultRetry({ maxAttempts: 5, maxDelayMs: 10_000 })];
 | `maxDelayMs`           | `30000`                          | Upper bound of every delay, including one a `retry-after` asked for.                                                                                 |
 | `jitter`               | `0.25`                           | How far the delay is spread around its computed value. `0` makes it exact.                                                                           |
 | `retryableStatusCodes` | `0`, `408`, `425`, `429`, `501`+ | A list replaces the retryable statuses. A function `(status, byDefault) => boolean` decides per status, so `byDefault \|\| status === 500` adds one. |
-| `retryNonIdempotent`   | `false`                          | Also retries a `POST`, a `PATCH` and a GraphQL mutation.                                                                                             |
+| `retryNonIdempotent`   | `false`                          | Also retries a `POST`, a `PATCH` and a GraphQL mutation automatically.                                                                               |
 
 That option bag is a `DefaultRetryOptions`. A hand-written policy is a `ShouldRetryRequestFn`: it takes `ShouldRetryRequestOptions` (`{ retryCount, error, method, idempotent, manual }`) and returns a `ShouldRetryRequestResult` - either `{ retry: false }` or `{ retry: true }` with the delay to wait.
 
-`method` is the request's HTTP method (`null` for an error built outside a request, e.g. by `createQueryErrorResponse`). `idempotent` is `false` for a `POST`, a `PATCH` and a GraphQL mutation, `true` otherwise - check it before retrying, as the default policy does:
+`method` is the request's HTTP method (`null` for an error built outside a request, e.g. by `createQueryErrorResponse`). `idempotent` is `false` for a `POST`, a `PATCH` and a GraphQL mutation, `true` otherwise - check it before retrying automatically, as the default policy does:
 
 ```ts
-const retryFn: ShouldRetryRequestFn = ({ error, retryCount, idempotent }) =>
-  idempotent && error.status === 503 && retryCount <= 5 ? { retry: true, delay: 1000 } : { retry: false };
+const retryFn: ShouldRetryRequestFn = ({ error, retryCount, idempotent, manual }) =>
+  (idempotent || manual) && error.status === 503 && retryCount <= 5 ? { retry: true, delay: 1000 } : { retry: false };
 ```
 
 ::: warning `maxAttempts: 0` never surfaces an error
@@ -259,7 +259,7 @@ A query that retries forever never resolves to a `failure`: it stays `loading()`
 
 ### `retryState` answers "is a manual retry worth offering?"
 
-`error.retryState.retry` is `true` for a failure that asking again can fix - a connection failure, a `408`, `425`, `429` or a 5xx above `500` on an idempotent request, no matter how many automatic retries were already spent on it. With a configured policy (`withDefaultRetry()`, a client or creator `retryFn`) that policy alone decides, so a status its `retryableStatusCodes` leave out reads `false`; the built-in classification applies only when nothing is configured. `<et-query-error>` shows its Retry button from it. The `retryCount` a `retryFn` sees numbers the retry it decides on, from `1` for the first.
+`error.retryState.retry` is `true` for a failure that asking again can fix - a connection failure, a `408`, `425`, `429` or a 5xx above `500`, no matter how many automatic retries were already spent on it. That includes a `POST`, a `PATCH` and a GraphQL mutation, which the default policy never repeats on its own. With a configured policy (`withDefaultRetry()`, a client or creator `retryFn`) that policy alone decides, so a status its `retryableStatusCodes` leave out reads `false`; the built-in classification applies only when nothing is configured. `<et-query-error>` shows its Retry button from it. The `retryCount` a `retryFn` sees numbers the retry it decides on, from `1` for the first.
 
 Override the policy per client (the `retryFn` [client option](/query/queries#the-query-client)) or per creator (the `retryFn` [creator option](/query/http#creator-options), or `.clone({ retryFn })`):
 
@@ -273,13 +273,13 @@ A `retryFn` belongs to the request, and a request is shared by every query with 
 
 ### A different answer for the manual retry
 
-The policy is asked with `manual: true` for `retryState`, and with `manual: false` before it repeats a request on its own. A `retryFn` that ignores `manual` gives both the same answer. Read it to never repeat a `POST` or `PATCH` automatically and still offer the Retry button:
+The policy is asked with `manual: true` for `retryState`, and with `manual: false` before it repeats a request on its own. The default policy skips its idempotency rule for the manual one; the status and the response body decide as before. A `retryFn` of your own that ignores `manual` gives both the same answer. Read it when the two should differ, for example to offer the Retry button after a `500` that is never repeated automatically:
 
 ```ts
 const defaultRetry = createDefaultRetryFn();
 
 const retryFn: ShouldRetryRequestFn = (options) =>
-  defaultRetry(options.manual ? { ...options, idempotent: true } : options);
+  options.manual && options.error.status === 500 ? { retry: true, delay: 0 } : defaultRetry(options);
 ```
 
 ### A retry nobody is waiting for is dropped

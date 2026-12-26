@@ -1617,8 +1617,8 @@ describe('the default retry policy and non-idempotent methods', () => {
 
     expect(s.api.requestCount('POST', '/orders')).toBe(1);
     expect(s.api.requestCount('PATCH', '/orders/1')).toBe(1);
-    expect(create.error()?.retryState).toEqual({ retry: false });
-    expect(update.error()?.retryState).toEqual({ retry: false });
+    expect(create.error()?.retryState.retry).toBe(true);
+    expect(update.error()?.retryState.retry).toBe(true);
 
     s.expectError(is503);
     s.expectError(is503);

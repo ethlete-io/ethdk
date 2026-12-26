@@ -73,7 +73,7 @@ export type DefaultRetryOptions = {
   retryableStatusCodes?: number[] | ((status: number, isRetryableByDefault: boolean) => boolean);
 
   /**
-   * Also retries a request that is not idempotent (see {@link ShouldRetryRequestOptions.idempotent}). A
+   * Automatically retries a request that is not idempotent, too (see {@link ShouldRetryRequestOptions.idempotent}). A
    * `POST` whose response was lost may already have been applied, so retrying it can create a
    * duplicate - enable this only for an endpoint that deduplicates on its own, e.g. by an idempotency key.
    *
@@ -123,11 +123,11 @@ export const createDefaultRetryFn = (options: DefaultRetryOptions = {}): ShouldR
     return Math.round(clamp(exponential * spread, 0, maxDelayMs));
   };
 
-  return ({ retryCount, error, idempotent }) => {
+  return ({ retryCount, error, idempotent, manual }) => {
     // Not an HTTP failure at all, so nothing about it says a second attempt would go any better.
     if (!(error instanceof HttpErrorResponse)) return { retry: false };
 
-    if (!idempotent && !retryNonIdempotent) return { retry: false };
+    if (!idempotent && !retryNonIdempotent && !manual) return { retry: false };
 
     if (maxAttempts > 0 && retryCount > maxAttempts) return { retry: false };
 
@@ -157,7 +157,8 @@ const defaultRetryFn = /* @__PURE__ */ createDefaultRetryFn();
 /**
  * The SDK's default retry policy, installed by {@link withDefaultRetry}: three retries with an
  * exponentially backing off, jittered delay, for a connection failure, a `408`, a `425`, a `429`
- * (honouring `retry-after`) and a 5xx above `500` - never for a `POST`, a `PATCH` or a GraphQL mutation.
+ * (honouring `retry-after`) and a 5xx above `500` - never for a `POST`, a `PATCH` or a GraphQL mutation,
+ * for which the same failures only offer the manual retry (`error.retryState`).
  *
  * Pass {@link createDefaultRetryFn} options to {@link withDefaultRetry} to configure it.
  */

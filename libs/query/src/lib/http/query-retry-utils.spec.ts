@@ -168,6 +168,15 @@ describe('createDefaultRetryFn', () => {
     expect(createDefaultRetryFn()({ retryCount: 1, error: makeError(503, outOfRange), ...get })).toEqual({
       retry: false,
     });
+    expect(
+      createDefaultRetryFn()({
+        retryCount: 1,
+        error: makeError(503, outOfRange),
+        method: 'POST',
+        idempotent: false,
+        manual: true,
+      }),
+    ).toEqual({ retry: false });
   });
 
   it('should not retry a request that is not idempotent unless told to', () => {
@@ -176,5 +185,15 @@ describe('createDefaultRetryFn', () => {
     expect(createDefaultRetryFn()(post)).toEqual({ retry: false });
     expect(createDefaultRetryFn({ retryNonIdempotent: true, jitter: 0 })(post)).toEqual({ retry: true, delay: 2000 });
     expect(createDefaultRetryFn({ jitter: 0 })({ ...post, idempotent: true })).toEqual({ retry: true, delay: 2000 });
+  });
+
+  it('should judge a manual retry of a non-idempotent request by its error alone', () => {
+    const manual = { retryCount: 1, method: 'POST', idempotent: false, manual: true } as const;
+    const retryFn = createDefaultRetryFn({ jitter: 0 });
+
+    expect(retryFn({ ...manual, error: makeError(503) })).toEqual({ retry: true, delay: 2000 });
+    expect(retryFn({ ...manual, error: makeError(503), manual: false })).toEqual({ retry: false });
+    expect(retryFn({ ...manual, error: makeError(500) })).toEqual({ retry: false });
+    expect(retryFn({ ...manual, error: new Error('no response') as HttpErrorResponse })).toEqual({ retry: false });
   });
 });

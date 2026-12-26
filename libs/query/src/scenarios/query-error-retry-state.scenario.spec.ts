@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { createDefaultRetryFn, ShouldRetryRequestFn, withDefaultRetry } from '../index';
+import { createDefaultRetryFn, createGqlMutationViaPost, gql, ShouldRetryRequestFn, withDefaultRetry } from '../index';
 import { useScenario } from './harness';
 
 const isStatus = (status: number) => (entry: { error: unknown }) =>
@@ -95,7 +95,7 @@ describe('retryState without a retry feature', () => {
     c.destroy();
   });
 
-  it('offers no manual retry for a POST', () => {
+  it('offers a manual retry for a POST', () => {
     const s = scenario();
     s.api.on('POST', '/orders', () => ({ status: 503, body: { message: 'down' } }));
 
@@ -107,7 +107,7 @@ describe('retryState without a retry feature', () => {
     s.flush();
 
     expect(query.error()?.code).toBe(503);
-    expect(query.error()?.retryState).toEqual({ retry: false });
+    expect(query.error()?.retryState.retry).toBe(true);
 
     s.expectError(isStatus(503));
     c.destroy();
@@ -214,6 +214,118 @@ describe('retryState with a configured policy', () => {
 
       s.expectError(isStatus(503));
       c.destroy();
+    });
+  });
+
+  describe('for a request the policy never repeats on its own', () => {
+    const renameUserDoc = gql`
+      mutation RenameUser {
+        renameUser {
+          ok
+        }
+      }
+    `;
+
+    const cases = (['POST', 'PATCH', 'gql mutation'] as const).flatMap((kind) => [
+      { kind, status: 503, offered: true },
+      { kind, status: 429, offered: true },
+      { kind, status: 500, offered: false },
+      { kind, status: 400, offered: false },
+    ]);
+
+    const failOnce = (s: ReturnType<ReturnType<typeof useScenario>>, kind: (typeof cases)[number]['kind']) => {
+      const c = s.consumer();
+
+      if (kind === 'gql mutation') {
+        const query = c.run(() => createGqlMutationViaPost(s.clientRef)<{ response: unknown }>(renameUserDoc)());
+        c.run(() => query.execute());
+
+        return { c, query };
+      }
+
+      const creator = kind === 'POST' ? s.post<{ response: unknown }>('/') : s.patch<{ response: unknown }>('/');
+      const query = c.run(() => creator());
+      c.run(() => query.execute());
+
+      return { c, query };
+    };
+
+    const itOffersManualRetryByStatus = (scenario: ReturnType<typeof useScenario>) =>
+      it.each(cases)('$kind with $status: manual retry offered is $offered', ({ kind, status, offered }) => {
+        const s = scenario();
+        const method = kind === 'PATCH' ? 'PATCH' : 'POST';
+        s.api.on(method, '/', () => ({ status, body: { message: 'failed' } }));
+
+        const { c, query } = failOnce(s, kind);
+        s.tick();
+        s.tick(60_000);
+
+        expect(s.api.requestCount(method, '/')).toBe(1);
+        expect(query.error()?.retryState.retry).toBe(offered);
+
+        s.expectError(isStatus(status));
+        c.destroy();
+      });
+
+    describe('with withDefaultRetry()', () => {
+      itOffersManualRetryByStatus(
+        useScenario({ clientOptions: { keepUnusedFor: 0 }, clientFeatures: [withDefaultRetry({ jitter: 0 })] }),
+      );
+    });
+
+    describe('with a single automatic attempt', () => {
+      itOffersManualRetryByStatus(
+        useScenario({
+          clientOptions: { keepUnusedFor: 0 },
+          clientFeatures: [withDefaultRetry({ maxAttempts: 1, jitter: 0 })],
+        }),
+      );
+    });
+
+    describe('without any policy', () => {
+      itOffersManualRetryByStatus(useScenario({ clientOptions: { keepUnusedFor: 0 } }));
+    });
+
+    describe('with a configured status', () => {
+      const scenario = useScenario({
+        clientOptions: { keepUnusedFor: 0 },
+        clientFeatures: [
+          withDefaultRetry({ jitter: 0, retryableStatusCodes: (status, byDefault) => byDefault || status === 500 }),
+        ],
+      });
+
+      it('offers the manual retry for that status', () => {
+        const s = scenario();
+        s.api.on('POST', '/', () => ({ status: 500, body: { message: 'failed' } }));
+
+        const { c, query } = failOnce(s, 'POST');
+        s.flush();
+
+        expect(query.error()?.retryState.retry).toBe(true);
+
+        s.expectError(isStatus(500));
+        c.destroy();
+      });
+    });
+
+    describe('with a custom retryFn that reads idempotent', () => {
+      const retryFn: ShouldRetryRequestFn = ({ idempotent }) =>
+        idempotent ? { retry: true, delay: 100 } : { retry: false };
+      const scenario = useScenario({ clientOptions: { keepUnusedFor: 0, retryFn } });
+
+      it('leaves the answer to that retryFn', () => {
+        const s = scenario();
+        s.api.on('POST', '/', () => ({ status: 503, body: { message: 'down' } }));
+
+        const { c, query } = failOnce(s, 'POST');
+        s.flush();
+
+        expect(s.api.requestCount('POST', '/')).toBe(1);
+        expect(query.error()?.retryState).toEqual({ retry: false });
+
+        s.expectError(isStatus(503));
+        c.destroy();
+      });
     });
   });
 
