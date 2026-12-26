@@ -69,6 +69,43 @@ for (const { id, source, html, drawing } of PRODUCTS) {
     assert.equal((await readdir(dir)).includes('drawings'), false);
   });
 
+  test(`${id}: Studio takes away only the drawings it wrote itself`, async (t) => {
+    const { dir, write, read } = await productOf(t);
+    const template = `components/${id}/${id}.drawings.html`;
+    const foreign = {
+      'notiz.md': 'eine Notiz',
+      'vorlage/bild.svg': '<svg></svg>',
+      'zwei/skizze.txt': 'eine Skizze',
+      'eins/eins.css': 'b { color: red; }',
+    };
+    const foreignNow = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          Object.keys(foreign).map(async (path) => [
+            path,
+            await readFile(join(dir, 'drawings', path), 'utf8').catch(() => null),
+          ]),
+        ),
+      );
+    for (const [path, text] of Object.entries(foreign)) await write(`components/${id}/drawings/${path}`, text);
+    read();
+    assert.deepEqual(await foreignNow(), foreign, 'without a drawings file');
+    await write(template, ['Eins', 'Zwei', 'Drei'].map(drawing).join('\n'));
+    read();
+    await write(template, drawing('Eins'));
+    assert.deepEqual(
+      read().map(({ name }) => name),
+      ['Eins'],
+    );
+    assert.deepEqual(await foreignNow(), foreign, 'beside a drawing that goes');
+    assert.deepEqual(await readdir(join(dir, 'drawings/zwei')), ['skizze.txt']);
+    assert.equal((await readdir(join(dir, 'drawings'))).includes('drei'), false);
+    await rm(join(dir, `${id}.drawings.html`));
+    assert.equal(read(), undefined);
+    assert.deepEqual(await foreignNow(), foreign, 'once the drawings file is gone');
+    assert.deepEqual(await readdir(join(dir, 'drawings/eins')), ['eins.css']);
+  });
+
   test(`${id}: a drawing that comes or goes leaves the files of the others as they are`, async (t) => {
     const { dir, write, read } = await productOf(t);
     const names = ['Über 3 Zeilen', 'Zwei', 'Zwei', '日本', '中国', '!!'];

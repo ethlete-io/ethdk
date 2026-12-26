@@ -214,13 +214,16 @@ const drawingsOf = (baustein, { root, bausteine }) => {
       ? held.drawn.map((one) => ({ ...one, isPlaceGone: true }))
       : [];
   if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
-  const written = existsSync(dir) ? readdirSync(dir) : [];
+  const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const ids = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
   const levels = own?.levels ?? [];
   const kept = [...ids, ...levels.map(({ id }) => id)];
-  const old = written.filter((name) => !kept.includes(name));
-  for (const name of old) rmSync(join(dir, name), { recursive: true });
-  if (old.length && old.length === written.length) rmdirSync(dir);
+  const isWritten = (name, one) => isGeneratedDrawing([COMPONENTS_DIR, baustein.id, 'drawings', name, one].join('/'));
+  const old = written.filter((entry) => entry.isDirectory() && !kept.includes(entry.name)).map(({ name }) => name);
+  for (const name of old)
+    for (const one of readdirSync(join(dir, name))) if (isWritten(name, one)) rmSync(join(dir, name, one));
+  for (const folder of old.length ? [...old.map((name) => join(dir, name)), dir] : [])
+    if (!readdirSync(folder).length) rmdirSync(folder);
 
   const failedLevel = levels
     .map(({ id, html, css, body, attribute }) => {
@@ -242,7 +245,7 @@ const drawingsOf = (baustein, { root, bausteine }) => {
     const id = ids[index];
     const folder = join(dir, id);
     const template = `${id}.html`;
-    const hasStyle = !!css || existsSync(join(folder, `${id}.css`));
+    const hasStyle = !!css || (isWritten(id, `${id}.css`) && existsSync(join(folder, `${id}.css`)));
     writeTexts(folder, { [template]: html, ...(hasStyle && { [`${id}.css`]: css }) });
     const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: !!body };
     const { error } = scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {

@@ -112,6 +112,20 @@ test('the names replace the split in one write, the folders of the old ids are g
   assert.deepEqual((await readdir(join(product.folder, 'components'))).sort(), ['angebot']);
 });
 
+test('the drawings Studio made go with the old id, a file it did not write stays where it is', async (t) => {
+  for (const foreign of [null, 'components/tile/drawings/skizze.txt']) {
+    const product = await productOf(t);
+    for (const ending of ['html', 'css', 'component.ts'])
+      await product.write(`components/tile/drawings/tile/tile.${ending}`, '');
+    if (foreign) await product.write(foreign, 'eine Skizze');
+    await product.named();
+    const isThere = (path) => existsSync(join(product.folder, path));
+    assert.equal(isThere('components/angebot'), !foreign);
+    assert.equal(isThere('components/tile'), !!foreign);
+    if (foreign) assert.equal(await product.read(foreign), 'eine Skizze');
+  }
+});
+
 test('the tag and the section paths of the agent prompt hold on a page with its better names', async (t) => {
   const { folder, named, read } = await productOf(t);
   await named();

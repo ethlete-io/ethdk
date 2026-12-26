@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import ts from 'typescript';
 import { isGeneratedPage } from './bausteine.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import {
   layoutRoundNumberOf,
   newSectionRoundDirOf,
@@ -40,13 +41,13 @@ const productFilesOf = async (folder) => {
     name === 'drawings' &&
     dirname(dir) === 'components' &&
     !entries.some((entry) => entry.name === `${basename(dir)}.drawings.html`);
-  const walk = async (dir) => {
+  const walk = async (dir, isDrawn = false) => {
     const entries = await readdir(join(folder, dir), { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!isPast(path) && !isOwnDrawings(dir, entry.name, entries)) await walk(path);
-      } else {
+        if (!isPast(path)) await walk(path, isDrawn || isOwnDrawings(dir, entry.name, entries));
+      } else if (!isDrawn || !isGeneratedDrawing(path)) {
         paths.add(path);
         const text = TEXT_FILE.test(path) ? await readIfPresent(join(folder, path)) : null;
         if (text !== null) texts[path] = text;
