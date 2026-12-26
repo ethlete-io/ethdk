@@ -660,6 +660,55 @@ describe('reactive contract scenario: stacks and auth inside an effect', () => {
     c.destroy();
   });
 
+  it.each(['next', 'previous'] as const)('fetches one %s page per trigger from an effect', (direction) => {
+    const s = scenario();
+    s.api.on('GET', '/effect-pages', ({ query }) => ({
+      body: {
+        items: [{ id: Number(query['page']) }],
+        currentPage: Number(query['page']),
+        nextPage: null,
+        totalPageCount: 11,
+        itemsPerPage: 1,
+        totalHits: 11,
+      },
+      delay: 10,
+    }));
+
+    const getPages = s.get<{ response: Paginated<{ id: number }>; queryParams: { page: number } }>('/effect-pages');
+    const trigger = signal(0);
+
+    const c = s.consumer();
+    const pages = c.run(() =>
+      createPagedQueryStack({
+        queryCreator: getPages,
+        responseNormalizer: ethletePaginationAdapter,
+        args: (page) => ({ queryParams: { page } }),
+        initialPage: 6,
+      }),
+    );
+
+    s.tick(100);
+
+    c.run(() =>
+      effect(() => {
+        if (!trigger()) return;
+
+        if (direction === 'next') pages.fetchNextPage();
+        else pages.fetchPreviousPage();
+      }),
+    );
+
+    for (const round of [1, 2, 3]) {
+      trigger.set(round);
+      s.tick(100);
+
+      expect(s.api.requestCount('GET', '/effect-pages')).toBe(round + 1);
+      expect(pages.queries()).toHaveLength(round + 1);
+    }
+
+    c.destroy();
+  });
+
   it('sends one login per signal change from login.execute() in an effect', () => {
     const s = scenario();
     const auth = s.auth();

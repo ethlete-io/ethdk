@@ -593,8 +593,8 @@ export const createPagedQueryStack = <
   const pagedQuery: PagedQueryStack<Query<TArgs>, TNormPagination> = {
     maxPagination,
     minPagination,
-    fetchPreviousPage,
-    fetchNextPage,
+    fetchPreviousPage: () => untracked(fetchPreviousPage),
+    fetchNextPage: () => untracked(fetchNextPage),
     canFetchPreviousPage,
     canFetchNextPage,
     items,
