@@ -734,7 +734,12 @@ export class CanvasFramesComponent {
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
-      onCleanup(observeBorderBoxes([...elements, ...sections], () => this.sendMeasure({ includeHeights: true })));
+      onCleanup(
+        observeBorderBoxes([...elements, ...sections], () => {
+          this.applyScrolls();
+          this.sendMeasure({ includeHeights: true });
+        }),
+      );
     });
   }
 

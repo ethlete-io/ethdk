@@ -962,7 +962,7 @@ export class CanvasComponent {
       ty: place ? place.top : this.ty(),
       scale: place ? place.scale : this.scale(),
       frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
-      scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
+      scrolls: Object.fromEntries(frames.map(({ id }) => [id, this.scrolls()[id] ?? 0])),
     };
   });
 
