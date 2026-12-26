@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 import { provideColorThemesWithTailwind4 } from '@ethlete/core';
@@ -11,6 +11,7 @@ import {
   SelectComponent,
   SelectDirective,
   SelectOptionComponent,
+  SelectOptionGroupComponent,
   SelectOptionsDirective,
   selectOptionsFromQuery,
   selectOptionsFromV2Query,
@@ -49,6 +50,52 @@ class AssigneePickerComponent {
     toHasMore: (response) => response.page < response.totalPages,
     debounceTime: 200,
   });
+}
+
+type Issue = { key: string; summary: string };
+
+@Component({
+  selector: 'et-scenario-issue-picker',
+  imports: [SelectComponent, SelectOptionComponent, SelectOptionGroupComponent, SelectSearchDirective],
+  template: `
+    <et-select
+      [(value)]="issue"
+      [loading]="loading()"
+      [filterMode]="externalFilter"
+      (queryChange)="query.set($event)"
+      allowCustomValues
+      aria-label="Issue"
+    >
+      <input etSelectSearch />
+      @if (recent().length) {
+        <et-select-option-group label="Used before">
+          @for (issue of recent(); track issue.key) {
+            <et-select-option [value]="issue.key" [label]="issue.key + ' ' + issue.summary">
+              {{ issue.key }}
+            </et-select-option>
+          }
+        </et-select-option-group>
+      }
+      @for (issue of listed(); track issue.key) {
+        <et-select-option [value]="issue.key" [label]="issue.key + ' ' + issue.summary">{{
+          issue.key
+        }}</et-select-option>
+      }
+    </et-select>
+  `,
+})
+class IssuePickerComponent {
+  externalFilter = SELECT_FILTER_MODES.EXTERNAL;
+  issue = signal<string | null>(null);
+  loading = signal(true);
+  query = signal('');
+  listed = signal<Issue[]>([{ key: 'APP-9', summary: 'Release notes' }]);
+  recent = computed(() =>
+    [
+      { key: 'APP-1', summary: 'Login page' },
+      { key: 'APP-2', summary: 'Search field' },
+    ].filter((issue) => `${issue.key} ${issue.summary}`.toLowerCase().includes(this.query().toLowerCase())),
+  );
 }
 
 type LegacyArgs = { queryParams: { q: string } };
@@ -361,6 +408,51 @@ describe('forms select query scenarios', () => {
       expect(input.getAttribute('aria-expanded')).toBe('false');
 
       http.verify();
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
+
+    it('picks a locally filtered row that matches the text while a hand-wired list still loads', () => {
+      const s = scenario();
+      const fixture = TestBed.createComponent(IssuePickerComponent);
+      const app = fixture.componentInstance;
+
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      type(s, input, 'search');
+      s.frame(4);
+      expect(optionLabels().slice(0, 2)).toEqual(['APP-2', 'APP-9']);
+
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.issue()).toBe('APP-2');
+
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
+
+    it('does not pick a row that misses the text while a hand-wired list still loads', () => {
+      const s = scenario();
+      const fixture = TestBed.createComponent(IssuePickerComponent);
+      const app = fixture.componentInstance;
+
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      type(s, input, 'billing');
+      s.frame(4);
+      expect(optionLabels()[0]).toBe('APP-9');
+
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.issue()).toBeNull();
+      expect(input.value).toBe('billing');
+
       fixture.destroy();
       s.tick(1000);
       s.frame(4);

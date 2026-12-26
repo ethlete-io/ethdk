@@ -1627,7 +1627,7 @@ export class SelectDirective<TValue = unknown>
     const isCreateRow = !!item?.custom?.() && !this.isValueSelected(item.value());
 
     if (item && !isCreateRow) {
-      if (this.hasOutdatedOptions()) {
+      if (this.hasOutdatedOptions() && !this.isLocalMatch(item)) {
         return;
       }
 
@@ -1645,6 +1645,12 @@ export class SelectDirective<TValue = unknown>
     }
 
     this.hide();
+  }
+
+  private isLocalMatch(item: SelectItem) {
+    const query = this.normalizedQuery();
+
+    return !this.asyncOptions() && !!query && item.label().toLowerCase().includes(query);
   }
 
   // must not call `hide()`: the close-time commit runs while the panel is already closing
