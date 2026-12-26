@@ -1,11 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { launchCanvasApp } from './fixtures/canvas-app.mjs';
+import { PNG } from 'pngjs';
+import { canvasProductOf, launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const out = process.env.STUDIO_SHOT_DIR;
 const project = process.env.VIEW_SWAP_PROJECT;
@@ -269,19 +271,112 @@ test('a picture that never finishes loading does not hold the view', { timeout: 
   assert.deepEqual(await framesAtRest(canvas), ['sdk-button-0-0:desktop']);
 });
 
+/** For a page that reads `Math.<name>`: its code may not name a global object. */
+const setInCanvas = (canvas, name, value) =>
+  canvas.evaluate(([key, given]) => Object.assign(Math, { [key]: given }), [name, value]);
+
+test('a use drawn only the first time does not keep the view busy', { timeout: 120_000 }, async (t) => {
+  const files = pageWith(`${button('Neu', 'filled')}@if (isOpen) {${button('Merken', 'outline')}}`, 'white');
+  files['pages/start/page.component.ts'] = `const hints = Math as unknown as { hintsLeft?: number };
+export class Seite { public isOpen = !!hints.hintsLeft && !!hints.hintsLeft--; }`;
+  const { page, pick, canvas } = await openProduct(t, files);
+  await pause(4000);
+  await setInCanvas(canvas(), 'hintsLeft', 1);
+  await pick('Button');
+  assert.deepEqual(await framesAtRest(canvas()), ['sdk-button-0-0:desktop']);
+  assert.equal(await canvas().evaluate(() => Math.hintsLeft), 0, 'the page read the hint');
+  assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
+});
+
 test('a drawing that fails still takes the place in one step', { timeout: 120_000 }, async (t) => {
   const files = pageWith(button('Kaufen', 'filled'), 'white');
-  files['pages/start/page.component.ts'] = `export class Seite {
+  files['pages/start/page.component.ts'] = `const runs = Math as unknown as { failed?: number };
+export class Seite {
   public constructor() {
-    if (globalThis.failsNow) throw new Error('kaputt');
+    if (runs.failed === undefined) return;
+    runs.failed++;
+    throw new Error('kaputt');
   }
 }`;
-  const { page, pick } = await openProduct(t, files);
+  const { page, pick, canvas } = await openProduct(t, files);
   await pause(4000);
-  const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
-  await canvas.evaluate(() => (globalThis.failsNow = true));
-  assertOneStep(t, 'failed', await picturesOf(page, { act: () => pick('Button'), name: 'failed', restMs: 3000 }));
+  await canvas().getByText('Kaufen').first().waitFor();
+  await setInCanvas(canvas(), 'failed', 0);
+  const pictures = await picturesOf(page, { act: () => pick('Button'), name: 'failed', restMs: 3000 });
+  assert.ok((await canvas().evaluate(() => Math.failed)) > 0, 'the page ran and failed');
+  assertOneStep(t, 'failed', pictures);
+  assert.match(pictures.canvas.at(-1).picture, /^sdk-button-/u);
+  await canvas().getByText('Wegen eines Fehlers').first().waitFor();
+  assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
 });
+
+const pictureOf = (width) =>
+  PNG.sync.write(Object.assign(new PNG({ width, height: 20 }), { data: Buffer.alloc(width * 80, 200) }));
+const productWith = (title, width) => ({
+  ...pageWith(
+    `@for (one of reihe(); track one.titel) {<h2>{{ one.titel }}</h2><studio-media kind="image" [asset]="one.bild" purpose="Zeile" aspect="1:1"></studio-media>}`,
+    'white',
+  ),
+  'data/reihe.json': JSON.stringify({
+    name: 'Reihe',
+    fields: { titel: 'Titel', bild: 'Bild' },
+    images: ['bild'],
+    rows: [{ titel: title, bild: 'eins' }],
+  }),
+  'assets/images.json': JSON.stringify({ images: { eins: { file: 'images/eins.png' } } }),
+  'assets/images/eins.png': pictureOf(width),
+});
+
+test(
+  'another product shows its own data sets and pictures, also while it is prepared',
+  { timeout: 120_000 },
+  async (t) => {
+    const dir = await studioDirOf(t, 'view-swap-');
+    const { project } = await canvasProductOf(dir);
+    const design = join(project, '.ethlete', 'design');
+    const { products } = JSON.parse(await readFile(join(design, 'config.json'), 'utf8'));
+    await cp(join(design, 'produkt-a'), join(design, 'produkt-b'), { recursive: true });
+    await writeFile(
+      join(design, 'config.json'),
+      JSON.stringify({ products: { ...products, 'produkt-b': products['produkt-a'] } }),
+    );
+    await writeSplitPage(join(design, 'produkt-a'), productWith('Werkstatt', 30));
+    await writeSplitPage(join(design, 'produkt-b'), {
+      ...productWith('Verein', 50),
+      'product.json': JSON.stringify({ name: 'Produkt B' }),
+    });
+    const { page } = await launchCanvasApp(t, { dir, project });
+    await chooseProduct(page, /Produkt B/u);
+    await pause(2000);
+    await chooseProduct(page, /Produkt A/u);
+    const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
+    const drawnIn = (frames, what) =>
+      waitFor(
+        () =>
+          canvas.locator(frames).evaluateAll((all) => {
+            const drawn = all.map((frame) => ({
+              title: frame.querySelector('h2')?.textContent,
+              width: frame.querySelector('studio-media img')?.naturalWidth,
+            }));
+
+            return drawn.length && drawn.every(({ title, width }) => title && width) ? drawn : null;
+          }),
+        what,
+        30_000,
+      );
+    const isOnly = (drawn, wanted) => drawn.forEach((one) => assert.deepEqual(one, wanted));
+    const shownOf = (id) => `[data-frame-key^="${id}:"][data-frame-box]`;
+    isOnly(await drawnIn(shownOf('produkt-a'), 'the first product'), { title: 'Werkstatt', width: 30 });
+    await pause(2000);
+    const release = await holdMeasures(canvas);
+    await chooseProduct(page, /Produkt B/u);
+    const unseen = '[data-frame-key^="produkt-b:"]:not([data-frame-box])';
+    isOnly(await drawnIn(unseen, 'the unseen product'), { title: 'Verein', width: 50 });
+    isOnly(await drawnIn(shownOf('produkt-a'), 'the product still shown'), { title: 'Werkstatt', width: 30 });
+    await release();
+    isOnly(await drawnIn(shownOf('produkt-b'), 'the second product'), { title: 'Verein', width: 50 });
+  },
+);
 
 test('a real product with many uses changes in one step', { timeout: 280_000, skip: !project }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'view-swap-'));
