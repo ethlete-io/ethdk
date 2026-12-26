@@ -36,7 +36,7 @@
   }
 
   .et-overlay.et-overlay--tooltip {
-    pointer-events: none;
+    pointer-events: none !important;
   }
 
   .et-overlay.et-overlay--tooltip > :not(.et-overlay-container-drag-handle):not(.et-overlay-arrow) {

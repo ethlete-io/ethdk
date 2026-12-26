@@ -192,6 +192,26 @@ test.describe('chart / pointer', () => {
     await expect(tooltip).toBeHidden();
   });
 
+  test('a click where the tooltip covers the column still reaches the bar', async ({ page }) => {
+    const root = await openStory(page, STORY_ID);
+    const april = bar(root, 'Apr');
+    const tooltip = page.getByRole('tooltip');
+    const mark = await boxOf(april.locator('.et-bar-chart-bar-mark'));
+
+    await page.mouse.move(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    await expectTooltipAtBarEnd(page, april, 'top');
+
+    const panel = await boxOf(tooltip);
+    const covered = { x: mark.x + mark.width / 2, y: panel.y + panel.height / 2 };
+
+    await page.mouse.move(covered.x, covered.y);
+    await page.mouse.click(covered.x, covered.y);
+
+    await expect(april).toBeFocused();
+    await settle(page, 600);
+    await expect(tooltip.locator('.et-chart-tooltip-label')).toHaveText('Apr');
+  });
+
   test('the tooltip points at the top of the hovered bar, not the top of its column', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
     const april = bar(root, 'Apr');
