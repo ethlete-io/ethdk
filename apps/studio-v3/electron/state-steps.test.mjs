@@ -459,6 +459,7 @@ for (const one of CASES) {
     const studio = await begun(t, one, { add: (folder) => withAllToWrite(folder, section) });
     await studio.pickPage();
     await until(studio.isNamed, 'the names');
+    await studio.settled();
     const { sections } = (await startStateOf(studio.folder)).page;
     const at = sections.findIndex(({ name }) => name === 'Neuer Bereich');
     const { id } = sections[at];
