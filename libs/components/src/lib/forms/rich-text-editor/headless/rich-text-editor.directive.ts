@@ -1023,6 +1023,7 @@ export class RichTextEditorDirective
     const text = event.clipboardData?.getData('text/plain');
 
     if (text && this.pasteText(text)) event.preventDefault();
+    else if (text && this.canEdit()) this.editorDom.deleteAcrossBlocks(this.editorDom.getSelection()?.range);
   }
 
   // Dropping a file on a `contenteditable` has the browser embed it as a `blob:` URL that dies with
@@ -1084,9 +1085,68 @@ export class RichTextEditorDirective
 
         if (event.data !== null && this.consumePendingInsert(event.data)) {
           event.preventDefault();
+          break;
         }
+
+        this.interceptBlockEdit(event);
         break;
+      default:
+        this.interceptBlockEdit(event);
     }
+  }
+
+  private interceptBlockEdit(event: InputEvent) {
+    if (!event.cancelable || event.isComposing || !this.canEdit() || !this.editAcrossBlocks(event)) return;
+
+    const { inputType, data } = event;
+
+    event.preventDefault();
+    this.syncFromDom({ boundary: true });
+    this.editorDom.root()?.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data }));
+  }
+
+  private editAcrossBlocks(event: InputEvent) {
+    const { inputType, data } = event;
+    const range = this.editorDom.getSelection()?.range;
+
+    if (!range) return false;
+
+    if (inputType === 'insertParagraph') return this.editorDom.deleteAcrossBlocks(range, { split: true });
+
+    if (inputType === 'insertLineBreak') {
+      if (!this.editorDom.deleteAcrossBlocks(range)) return false;
+
+      this.editorDom.insertBreak();
+
+      return true;
+    }
+
+    if (inputType === 'insertText') {
+      const marks = this.editorDom.activeInlineTags();
+
+      if (!data || !this.editorDom.deleteAcrossBlocks(range)) return false;
+
+      this.editorDom.insertInlineText(data, marks);
+
+      return true;
+    }
+
+    // `deleteByDrag` stays native: the browser holds the drop point across it.
+    if (!inputType.startsWith('delete') || inputType === 'deleteByDrag') return false;
+    if (!range.collapsed) return this.editorDom.deleteAcrossBlocks(range);
+    if (inputType === 'deleteContentBackward') return this.editorDom.joinAtCaret('backward');
+    if (inputType === 'deleteContentForward') return this.editorDom.joinAtCaret('forward');
+
+    const [target] = event.getTargetRanges();
+
+    if (!target) return false;
+
+    const word = this.document.createRange();
+
+    word.setStart(target.startContainer, target.startOffset);
+    word.setEnd(target.endContainer, target.endOffset);
+
+    return this.editorDom.deleteAcrossBlocks(word);
   }
 
   private finishComposition(data: string) {

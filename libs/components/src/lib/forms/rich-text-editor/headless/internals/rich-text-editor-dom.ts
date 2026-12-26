@@ -5,6 +5,7 @@ import { createRichTextEditorDomCore } from './rich-text-editor-dom-core';
 import { RICH_TEXT_EDITOR_DOM_FEATURE, RichTextEditorDomFeatures } from './rich-text-editor-dom-features';
 import { createRichTextEditorDomHistory } from './rich-text-editor-dom-history';
 import { createRichTextEditorInlineMarks } from './rich-text-editor-dom-inline-marks';
+import { createRichTextEditorDomJoin } from './rich-text-editor-dom-join';
 import { createRichTextEditorKeymap } from './rich-text-editor-dom-keymap';
 import { createRichTextEditorLists } from './rich-text-editor-dom-lists';
 import { createRichTextEditorPaste } from './rich-text-editor-dom-paste';
@@ -106,6 +107,7 @@ const richTextEditorDomFactory = () => {
   const keymap = createRichTextEditorKeymap(core, { lists, features });
   const paste = createRichTextEditorPaste(core);
   const history = createRichTextEditorDomHistory(core);
+  const join = createRichTextEditorDomJoin(core);
 
   return {
     root: core.root,
@@ -126,6 +128,9 @@ const richTextEditorDomFactory = () => {
     handleBackspace: keymap.handleBackspace,
     handleEnter: keymap.handleEnter,
     codeExit: keymap.codeExit,
+    joinAtCaret: join.joinAtCaret,
+    deleteAcrossBlocks: join.deleteAcrossBlocks,
+    insertBreak: join.insertBreak,
     readSelectionOffsets: history.readSelectionOffsets,
     restoreSelectionOffsets: history.restoreSelectionOffsets,
 
