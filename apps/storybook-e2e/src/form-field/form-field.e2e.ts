@@ -639,3 +639,23 @@ test.describe('form-field / long floating label', () => {
     });
   }
 });
+
+test.describe('form-field / floating-inside label and value', () => {
+  for (const size of ['sm', 'md', 'lg']) {
+    test(`the floated label ends above the value at size ${size}`, async ({ page }) => {
+      const root = await openStory(page, INPUT_STORY_ID, {
+        args: { labelMode: 'floating-inside', value: 'team-a', size },
+      });
+      const parts = fieldParts(root);
+
+      await expect(parts.field).toHaveAttribute('data-label-floated', '');
+      await expect
+        .poll(async () => {
+          const [label, control] = [await boxOf(parts.label), await boxOf(parts.control)];
+
+          return control.y - (label.y + label.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+    });
+  }
+});

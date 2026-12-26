@@ -9,7 +9,6 @@
       --et-form-field-control-font-size: 12px;
       --et-form-field-control-min-height: var(--et-form-field-control-min-height-sm, 32px);
       --et-form-field-label-font-size: 12px;
-      --_et-form-field-float-inside-label-inset: 1px;
     }
 
     /* `data-size` is a host binding, so a field the router just created paints one frame without it.
@@ -234,7 +233,7 @@
         }
 
         &[data-label-floated] .et-form-field-label-area--floating {
-          inset-block-start: var(--_et-form-field-float-inside-label-inset, 4px);
+          inset-block-start: 0;
           transform: scale(var(--_et-form-field-floating-label-scale));
         }
 
