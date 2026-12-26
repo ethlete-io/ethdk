@@ -16,7 +16,8 @@ const panelExports = {};
 const panelImports = {
   '@angular/common': {},
   '@angular/core': angular,
-  '@ethlete/components': { provideIcons: () => [] },
+  '@ethlete/components': { CLOCK_ICON: { name: 'et-clock' }, provideIcons: () => [] },
+  '@ethlete/core': { injectCanHover: () => angular.signal(true) },
   './comment-drafts': commentDrafts,
   './studio-bridge': { injectStudioBridge: () => ({}) },
   './studio-state': { UNSURE_ID: 'unsure' },

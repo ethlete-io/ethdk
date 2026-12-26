@@ -105,12 +105,10 @@ for (const one of PICKS)
       const isUndone = async (word) => (await lineOf(word).locator('[data-undone]').count()) === 1;
       const opacityOf = (button) => button.evaluate((element) => Number(getComputedStyle(element).opacity));
       const isShown = (button, what) => waitFor(async () => (await opacityOf(button)) === 1, what);
-      /** Where each line is seen: the bubble of a message, not the box around it, which is as wide as its way back. */
       const rows = () =>
         lineOf(WORDS[0]).evaluate((line) =>
           [...line.parentElement.children].map((row) => {
-            const seen = row.matches('[class~="group/line"]') ? (row.firstElementChild ?? row) : row;
-            const { x, y, width, height } = seen.getBoundingClientRect();
+            const { x, y, width, height } = row.getBoundingClientRect();
 
             return [x, y, width, height].map(Math.round);
           }),
@@ -260,4 +258,139 @@ for (const { id, files, row, section, next } of [
     await waitFor(() => hasWords(false), 'the state before the message');
     await waitFor(async () => !(await canvas().locator('body').innerText()).includes('Erstens'), 'its page');
     assert.deepEqual(await canvas().evaluate(() => globalThis.paintedOrders), [`${section},${next}`]);
+  });
+
+const textsBesideWaysOf = (panel) =>
+  panel.evaluate((element, way) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.parentElement.closest('button')?.textContent.trim() === way || !node.textContent.trim()
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    });
+    const boxes = [];
+    while (walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const { left, top, right, bottom } of range.getClientRects()) boxes.push({ left, top, right, bottom });
+    }
+
+    return boxes;
+  }, WAY);
+
+const boxOf = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+
+const covers = (one, other) =>
+  one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
+
+for (const { id, files, row, section } of [
+  { id: 'shop', files: SHOP, row: 'Filter', section: 'filter' },
+  { id: 'club', files: CLUB, row: 'Spieltag', section: 'spieltag' },
+])
+  test(`${id}: the way back covers no text and moves nothing`, { timeout: 240_000 }, async (t) => {
+    const path = `elements/${section}/${section}.html`;
+    const drawn = (word) => ({ [path]: `<p>${word}</p>${files[path]}` });
+    const long = `Bitte ${'noch mehr Text über mehrere Zeilen '.repeat(5)}`.trim();
+    const question = {
+      id: 'ton',
+      text: 'Welcher Ton passt zu dem, was hier entstehen soll?',
+      choice: 'single',
+      options: ['Ruhig und klar', 'Laut und schnell'].map((label, at) => ({ id: `o${at}`, label })),
+      recommended: ['o0'],
+      why: 'Das bestimmt alles Weitere.',
+    };
+    const asked = { 'start/questions.json': JSON.stringify({ step: 'fragen', questions: [question] }) };
+    await agentOf(t, [
+      { when: 'Ja', files: drawn('Kurzes'), say: 'Kurzes ist da.' },
+      { when: 'mehrere Zeilen', files: { ...drawn('Langes'), ...asked }, say: 'Langes ist da.' },
+      { when: 'Ruhig und klar', files: drawn('Antwort'), say: 'Antwort ist da.' },
+      { when: 'Schluss', files: drawn('Ende'), say: 'Ende ist da.' },
+    ]);
+    const { page, product, pick } = await openProduct(t, files);
+    const panel = page.locator('et-chat-panel');
+    const input = page.getByLabel('Nachricht an den Agent');
+    const undo = page.locator('[data-canvas-header]').getByRole('button', { name: 'Rückgängig', exact: true });
+    const isDrawn = (word) =>
+      waitFor(async () => (await readFile(join(product, path), 'utf8')).includes(`<p>${word}</p>`), word);
+    const send = async (text, word) => {
+      await waitFor(() => input.isEnabled(), 'the chat is free');
+      await input.fill(text);
+      await input.press('Enter');
+      await isDrawn(word);
+      await waitFor(() => undo.isEnabled(), `${word} has ended`);
+    };
+    const shot = async (name) => {
+      if (!SHOTS) return;
+      await mkdir(SHOTS, { recursive: true });
+      await page.screenshot({ path: join(SHOTS, `${id}-${name}.png`) });
+    };
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await send('Ja', 'Kurzes');
+    await send(long, 'Langes');
+    await panel.getByRole('radio', { name: 'Ruhig und klar' }).first().click();
+    await panel.getByRole('button', { name: 'Antworten', exact: true }).click();
+    await isDrawn('Antwort');
+    await waitFor(() => undo.isEnabled(), 'the answer has ended');
+    await pick(row);
+    await page.getByRole('button', { name: 'Nach unten', exact: true }).click();
+    const lineOf = (text) => panel.locator('[class~="group/line"]').filter({ hasText: text });
+    await lineOf(`„${row}“ nach unten verschoben.`).waitFor();
+    await send('Schluss', 'Ende');
+
+    const lines = {
+      short: panel.locator('[class~="group/line"]').filter({ has: page.getByText('Ja', { exact: true }) }),
+      long: lineOf('mehrere Zeilen'),
+      answers: lineOf(question.text),
+      change: lineOf(`„${row}“ nach unten verschoben.`),
+    };
+    const wayOf = (line) => line.getByRole('button', { name: WAY, exact: true });
+    for (const line of Object.values(lines)) await wayOf(line).waitFor({ state: 'attached' });
+    const rest = async () => {
+      await page.mouse.move(0, 0);
+      await input.focus();
+    };
+    const isClear = async (way, what) => {
+      const [box, room] = await Promise.all([boxOf(way), boxOf(panel)]);
+      const covered = (await textsBesideWaysOf(panel)).filter((text) => covers(box, text));
+      assert.deepEqual(covered, [], `${what}: text under the way`);
+      assert.ok(box.left >= room.left && box.right <= room.right, `${what}: the way stands in the chat`);
+    };
+    for (const width of [null, '260px']) {
+      await panel.evaluate((element, value) => (element.parentElement.style.width = value ?? ''), width);
+      for (const [name, line] of Object.entries(lines)) {
+        const what = `${name} at ${width ?? 'the usual width'}`;
+        await line.scrollIntoViewIfNeeded();
+        await rest();
+        const still = await textsBesideWaysOf(panel);
+        const way = wayOf(line);
+        await line.hover();
+        await waitFor(async () => (await way.evaluate((one) => getComputedStyle(one).opacity)) === '1', what);
+        await isClear(way, what);
+        assert.deepEqual(await textsBesideWaysOf(panel), still, `${what}: nothing moves`);
+        await shot(`${width ?? 'usual'}-${name}`);
+      }
+      await rest();
+      await shot(`${width ?? 'usual'}-rest`);
+    }
+    await panel.evaluate((element) => (element.parentElement.style.width = ''));
+
+    for (let tries = 0; tries < 12; tries++) {
+      if (await wayOf(lines.change).evaluate((one) => one === document.activeElement)) break;
+      await page.keyboard.press('Shift+Tab');
+    }
+    const tooltip = page.getByRole('tooltip').filter({ hasText: WAY });
+    await tooltip.waitFor();
+    await page.waitForTimeout(300);
+    await shot('focus');
+    await rest();
+
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    for (const [name, line] of Object.entries(lines)) {
+      const way = wayOf(line);
+      await waitFor(async () => (await way.innerText()).trim() === WAY, `${name}: the way has its words without hover`);
+      assert.equal(await way.evaluate((one) => getComputedStyle(one).opacity), '1');
+      await isClear(way, `${name} without hover`);
+    }
+    await shot('touch');
   });

@@ -5,6 +5,7 @@ import {
   BUTTON_IMPORTS,
   CHECKBOX_IMPORTS,
   CHOICE_FIELD_IMPORTS,
+  CLOCK_ICON,
   FORM_FIELD_IMPORTS,
   ICON_IMPORTS,
   IconDefinition,
@@ -12,7 +13,9 @@ import {
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
   TextareaDirective,
+  TOOLTIP_IMPORTS,
 } from '@ethlete/components';
+import { injectCanHover } from '@ethlete/core';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
 import { goesAlong, lineStandsOf } from './chat-reduce';
@@ -29,6 +32,8 @@ import {
   UNSURE_ID,
 } from './studio-state';
 import { isVideoFile } from './studio-image';
+
+const WAY_BACK = 'Zurück zu diesem Stand';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -97,24 +102,37 @@ const linesOf = (questions: Question[], answers: Answers) =>
         </ul>
       }
     </ng-template>
-    <ng-template #wayBack let-state>
+    <ng-template #wayBack let-state let-isBefore="isBefore">
       @if (state) {
-        <div
-          class="absolute inset-e-0 bottom-0 z-1 flex rounded-md transition-colors duration-120 group-focus-within/line:bg-et-surface-background group-hover/line:bg-et-surface-background [@media(hover:none)]:static"
-        >
+        @if (canHover()) {
+          <button
+            [class]="isBefore ? 'inset-e-full me-1.5' : 'inset-s-full ms-1.5'"
+            [disabled]="chat().busy || chat().stepping"
+            [etTooltip]="WAY_BACK"
+            [attr.aria-label]="WAY_BACK"
+            (click)="goToState.emit(state)"
+            class="absolute inset-y-0 my-auto opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100"
+            et-icon-button
+            type="button"
+            variant="transparent"
+            color="surface"
+            size="xs"
+          >
+            <i [etIcon]="WAY_BACK_ICON"></i>
+          </button>
+        } @else {
           <button
             [disabled]="chat().busy || chat().stepping"
             (click)="goToState.emit(state)"
-            class="opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100 [@media(hover:none)]:opacity-100"
             et-button
             type="button"
             variant="transparent"
             color="surface"
             size="xs"
           >
-            Zurück zu diesem Stand
+            {{ WAY_BACK }}
           </button>
-        </div>
+        }
       }
     </ng-template>
     @if (isDropTarget()) {
@@ -164,12 +182,12 @@ const linesOf = (questions: Question[], answers: Answers) =>
                     <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
                   }
                 </div>
-                <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
+                <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state, isBefore: true }" />
               </div>
             }
             @case ('event') {
               <div
-                class="group/line relative flex w-full flex-col items-center self-center px-4 text-center text-xs text-et-surface-text-muted"
+                class="group/line relative mx-4 flex flex-col items-center gap-1 self-center text-center text-xs text-et-surface-text-muted"
               >
                 {{ item.text }}
                 @if (item.changeId) {
@@ -194,7 +212,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
               @if (item.answered) {
                 <div
                   [class.text-et-surface-text-muted]="stand?.undone"
-                  class="group/line relative flex flex-col items-start gap-1 text-sm"
+                  class="group/line relative mr-4 flex flex-col items-start gap-1 self-start text-sm"
                 >
                   @for (line of answerLines(item); track $index) {
                     <span>{{ line }}</span>
@@ -477,8 +495,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
     NgTemplateOutlet,
     RADIO_GROUP_IMPORTS,
     TEXTAREA_IMPORTS,
+    TOOLTIP_IMPORTS,
   ],
-  providers: [provideIcons(REMOVE_ICON)],
+  providers: [provideIcons(REMOVE_ICON, CLOCK_ICON)],
   host: {
     class: 'relative flex min-h-0 flex-1 flex-col',
     '(dragenter)': 'dragOver($event)',
@@ -490,6 +509,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
 })
 export class ChatPanelComponent {
   protected bridge = injectStudioBridge();
+  protected canHover = injectCanHover();
 
   public chat = input.required<Chat>();
   public replies = input<ChatReplies | null>(null);
@@ -522,6 +542,8 @@ export class ChatPanelComponent {
   private openedNote = signal<{ key: string; note: NoteChip } | null>(null);
 
   protected readonly MAX_THUMBNAILS = MAX_THUMBNAILS;
+  protected readonly WAY_BACK = WAY_BACK;
+  protected readonly WAY_BACK_ICON = CLOCK_ICON.name;
   protected readonly OWN_ID = OWN_ID;
   protected readonly DRAFT_PLACE_OF = draftPlaceOf;
 

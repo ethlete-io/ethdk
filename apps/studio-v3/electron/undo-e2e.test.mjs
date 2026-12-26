@@ -145,11 +145,14 @@ const studioOf = async (t, one) => {
   const move = async () => {
     const down = page.getByRole('button', { name: /nach unten/iu });
     const up = page.getByRole('button', { name: /nach oben/iu });
-    await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
-      .first()
-      .click();
+    const label = labelOf(`elements/${section}/${section}.json`);
+    await sectionRowsIn(page, label).first().click();
     await ((await down.isEnabled()) ? down : up).click();
-    await waitFor(async () => (await lastChange()).includes('verschoben.'), 'it moved');
+    // The chat the fixture brings along ends with a move of another section.
+    await waitFor(
+      async () => /verschoben\.$/u.test(await lastChange()) && (await lastChange()).includes(`„${label}“`),
+      'it moved',
+    );
   };
 
   await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
