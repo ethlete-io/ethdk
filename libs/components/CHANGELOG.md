@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-next.133
+
+### Patch Changes
+
+- `etPagedQueryTrigger` with `rootMargin="0px"` no longer loads the second page before a scroll.
+  `signalElementIntersection` has a new option `skipInitialMeasure` that waits for the browser's first entry.
+- Document what the `scrollableClass` input of `et-scrollable` styles and where the inset of a row belongs.
+- Fix `et-scrollable` never reporting its end when two or more of its children are hidden with `display: none`.
+- Fix `et-scrollable` drawing an ignored last child, such as `etPagedQueryTrigger`, before the last item, which loaded the next page without a scroll.
+- Fix the blank slide and extra gap an `etPagedQueryTrigger` left behind the last item of an `et-scrollable`.
+
 ## 1.0.0-next.132
 
 ### Minor Changes

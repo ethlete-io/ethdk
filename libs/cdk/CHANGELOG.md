@@ -1,5 +1,11 @@
 # @ethlete/cdk
 
+## 5.0.0-next.75
+
+### Patch Changes
+
+- The `migrate-from-cdk` generator now knows the `et-paged-query-trigger` class of `@ethlete/components`.
+
 ## 5.0.0-next.74
 
 ### Patch Changes
