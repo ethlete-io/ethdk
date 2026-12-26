@@ -189,6 +189,19 @@ describe('RangeSliderDirective', () => {
 
       expect(driver.thumbAttrs('aria-valuenow')).toEqual(scenario.expected);
     });
+
+    it.each([
+      { pressed: 46, moved: 47, released: 53, expected: ['50', '53'] },
+      { pressed: 54, moved: 53, released: 47, expected: ['47', '50'] },
+    ])('hands over to the other thumb when the release at $released passes the shared value', (scenario) => {
+      press(scenario.pressed);
+      driver.pointer('pointermove', scenario.moved);
+      driver.pointer('pointerup', scenario.released);
+      driver.tick();
+
+      expect(driver.thumbAttrs('aria-valuenow')).toEqual(scenario.expected);
+      expect(driver.hasAttr('data-dragging')).toBe(false);
+    });
   });
 
   it('emits nothing while disabled', () => {

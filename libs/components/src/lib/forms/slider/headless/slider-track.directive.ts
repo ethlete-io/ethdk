@@ -106,16 +106,12 @@ export class SliderTrackDirective {
     switch (gesture.type) {
       case 'start':
         return;
-      case 'move': {
-        const value = this.valueFromPosition(gesture.data.clientX, gesture.data.clientY);
-
-        this.pickStackedThumb(press, value);
-        slider.commitThumbValue(press.index, value);
+      case 'move':
+        this.moveTo(gesture.data, press);
 
         return;
-      }
       case 'end':
-        slider.commitThumbValue(press.index, this.valueFromPosition(gesture.data.clientX, gesture.data.clientY));
+        this.moveTo(gesture.data, press);
         slider.draggingThumbIndex.set(null);
 
         return;
@@ -130,6 +126,13 @@ export class SliderTrackDirective {
 
         return;
     }
+  }
+
+  private moveTo({ clientX, clientY }: { clientX: number; clientY: number }, press: SliderPress) {
+    const value = this.valueFromPosition(clientX, clientY);
+
+    this.pickStackedThumb(press, value);
+    this.slider?.commitThumbValue(press.index, value);
   }
 
   private pickStackedThumb(press: SliderPress, value: number) {

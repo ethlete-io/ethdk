@@ -397,5 +397,49 @@ test.describe('range slider / stacked thumbs, short drag', () => {
       await expect(start).toHaveAttribute('aria-valuenow', '19');
       await expect(end).toHaveAttribute('aria-valuenow', '20');
     });
+
+    test(`a release past the shared value moves the other thumb (${direction})`, async ({ page, isMobile }) => {
+      const root = await openStory(page, RANGE_STORY_ID, { args: { direction, minValue: 0, maxValue: 40 } });
+      const start = root.getByRole('slider', { name: 'Minimum' });
+      const end = root.getByRole('slider', { name: 'Maximum' });
+
+      await end.press('Home');
+      await expect(end).toHaveAttribute('aria-valuenow', '20');
+
+      const track = await boxOf(root.locator('.et-range-slider-interaction'));
+
+      await end.evaluate(
+        (thumb, { center, y, unit, pointerType }) => {
+          const send = (type: string, offset: number) =>
+            thumb.dispatchEvent(
+              new PointerEvent(type, {
+                pointerId: 7,
+                pointerType,
+                isPrimary: true,
+                bubbles: true,
+                cancelable: true,
+                button: type === 'pointermove' ? -1 : 0,
+                buttons: type === 'pointerup' ? 0 : 1,
+                clientX: center + offset * unit,
+                clientY: y,
+              }),
+            );
+
+          send('pointerdown', -2);
+          send('pointermove', -1);
+          send('pointerup', 3);
+        },
+        {
+          center: track.x + track.width / 2,
+          y: track.y + track.height / 2,
+          unit: (track.width / 40) * inlineSign,
+          pointerType: isMobile ? 'touch' : 'mouse',
+        },
+      );
+
+      await expect(start).toHaveAttribute('aria-valuenow', '20');
+      await expect(end).toHaveAttribute('aria-valuenow', '23');
+      await expect(end).toBeFocused();
+    });
   }
 });
