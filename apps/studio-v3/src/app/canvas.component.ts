@@ -655,7 +655,7 @@ export class CanvasComponent {
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
   public newRound = input<{ count: number; row: string | null; device: FrameDevice } | null>(null);
-  public reveal = input<SectionReveal | null>(null);
+  public reveal = input<RevealRequest | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');

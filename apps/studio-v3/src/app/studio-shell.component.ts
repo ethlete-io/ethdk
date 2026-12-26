@@ -79,6 +79,7 @@ import {
 import { MarkedUse, SoughtPlaces, usedIndexOf, usedTargetOf, markedUseLabelOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
 import { looseSetOf, setsOfRows, usedRowsOfSet } from './data-set-way';
+import { isVariantsValue, openRoundIn, withVariantRowsOf } from './open-variants';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
   chooseNewProductBase,
@@ -102,7 +103,14 @@ import {
   openRoundTextOf,
   shownRoundsOf,
 } from './canvas-layout';
-import { heightsOfPage, PageHeights, pageHeightsWith, SectionReveal } from './canvas-reveal';
+import {
+  heightsOfPage,
+  PageHeights,
+  pageHeightsWith,
+  RevealRequest,
+  RoundReveal,
+  SectionReveal,
+} from './canvas-reveal';
 import {
   buildPageMessageOf,
   CanvasMark,
@@ -747,7 +755,7 @@ export class StudioShellComponent {
       ? this.shownPageName()
       : (GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? ''),
   );
-  private pendingReveal = signal<(SectionReveal & { key: string; pageId: string }) | null>(null);
+  private pendingReveal = signal<(RevealRequest & { key: string; pageId: string }) | null>(null);
   protected reveal = computed(() => {
     const request = this.pendingReveal();
     const chat = this.chat();
@@ -1143,8 +1151,18 @@ export class StudioShellComponent {
           this.selectedNode() === 'startseite' && nodeValueOf(item) === pageNodeValueOf(this.chat()?.pageId ?? null),
       ),
   );
-  /** The rows of „Aufbau“ on its device: what the open component holds, or the page's sections and the pictures beside them. */
-  private outlineTree = computed(() => {
+  private variantPages = computed(
+    () =>
+      new Set<unknown>(
+        this.chat()?.pages.flatMap(({ id, openRounds }) => (openRounds?.length ? [pageNodeValueOf(id)] : [])),
+      ),
+  );
+  private openRounds = computed(() => {
+    const chat = this.chat();
+
+    return chat?.pages.find(({ id }) => id === (chat.pageId ?? START_PAGE_ID))?.openRounds ?? [];
+  });
+  private partRows = computed(() => {
     const elements = this.elementOutline();
     if (elements) return elements.rows.map((row) => ({ ...row, disabled: false }));
     if (this.aloneSdkRow()) return [];
@@ -1165,6 +1183,18 @@ export class StudioShellComponent {
       ...(rows.get(outlineNodeValueOf(page.pageId ?? START_PAGE_ID)) ?? []).map((row) => ({ ...row, disabled: false })),
     ];
   });
+  /** The rows of „Aufbau“ on its device: what the open component holds, or the page's sections and the pictures beside them. */
+  private outlineTree = computed(() =>
+    withVariantRowsOf(this.partRows(), {
+      rounds: this.aloneSdkRow() ? [] : this.openRounds(),
+      alone: this.elementOutline()?.id ?? null,
+      nameOf: ({ kind, targetId }) =>
+        kind === 'component'
+          ? this.chat()?.page?.components?.find(({ id }) => id === targetId)?.name
+          : (sectionNameOf(this.chat(), targetId) ?? undefined),
+      sectionValueOf: (id) => sectionNodeValueOf(this.chat()?.pageId, id),
+    }),
+  );
   /** The data set of each repeat in „Aufbau“, by the tree value of its row. */
   protected rowSets = computed(() => {
     const chat = this.chat();
@@ -1671,7 +1701,8 @@ export class StudioShellComponent {
     if (value === null) return;
 
     this.pickNode(value);
-    if (this.explorerGroupOf(group)?.value === null) tree.value.set(null);
+    const marked = this.explorerGroupOf(group)?.value ?? null;
+    if (marked === null || isVariantsValue(value)) tree.value.set(marked);
   }
 
   /** For a click on the row that is marked already: the tree reports no new value for it. */
@@ -1690,6 +1721,11 @@ export class StudioShellComponent {
   }
 
   protected pickNode(value: unknown) {
+    if (isVariantsValue(value)) {
+      this.pickVariants(value);
+
+      return;
+    }
     this.canvas()?.dropClick();
     const elementRow = typeof value === 'string' ? outlineRowIn(this.elementOutline()?.rows ?? [], value) : null;
     if (elementRow?.component) {
@@ -1778,7 +1814,7 @@ export class StudioShellComponent {
   }
 
   protected isElementRow(value: unknown) {
-    return !!this.elementRowOf(value) || this.useCounts().has(value);
+    return this.variantPages().has(value) || !!this.elementRowOf(value) || this.useCounts().has(value);
   }
 
   protected resultOfValue(value: unknown) {
@@ -1787,6 +1823,7 @@ export class StudioShellComponent {
         .flatMap((group) => group.nodes)
         .find((node) => node.step !== 'startseite' && nodeValueOf(node) === value)?.result ??
       this.elementRowOf(value)?.note ??
+      (this.variantPages().has(value) ? 'Varianten' : undefined) ??
       this.useCounts().get(value)
     );
   }
@@ -2122,6 +2159,20 @@ export class StudioShellComponent {
     };
   }
 
+  private pickVariants(value: string) {
+    const round = openRoundIn(this.openRounds(), value);
+    if (!round) return;
+    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
+    if (round.kind === 'section') {
+      this.pickNode(sectionNodeValueOf(pageId, round.targetId));
+
+      return;
+    }
+    if (round.kind === 'component') this.openComponent(pageId, round.targetId);
+    else this.pickNode(pageNodeValueOf(pageId));
+    this.requestReveal({ row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }) });
+  }
+
   private openComponent(pageId: string | null, component: string) {
     const [entry] = placesOfComponent(this.componentRows(), component);
     this.openComponentRows(entry?.around ?? []);
@@ -2310,7 +2361,7 @@ export class StudioShellComponent {
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   }
 
-  private requestReveal(request: Omit<SectionReveal, 'device'>, pageId?: string | null) {
+  private requestReveal(request: Omit<SectionReveal, 'device'> | Omit<RoundReveal, 'device'>, pageId?: string | null) {
     const chat = this.chat();
     if (!chat) return;
 

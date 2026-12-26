@@ -151,6 +151,18 @@ const roundOnPageOf = (round, pageId) => ({
   ),
 });
 
+/** The newest round of each target with at least one drawn variant, as the counts „Aufbau“ and „Seiten“ show. */
+const newestRoundsOf = (rounds) => {
+  const newest = new Map();
+  for (const { kind, targetId, number, drawn } of rounds) {
+    const key = `${kind}:${targetId}`;
+    if ((newest.get(key)?.number ?? 0) > number) continue;
+    newest.set(key, { kind, targetId, number, count: drawn.filter(({ drawing }) => !drawing).length });
+  }
+
+  return [...newest.values()].filter(({ count }) => count > 0);
+};
+
 const adoptedUpToOf = (data) =>
   Object.fromEntries(
     Object.entries(data && typeof data === 'object' ? data : {}).filter(
@@ -844,6 +856,25 @@ export async function startStateOf(
       .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
       .map((round) => roundOnPageOf(round, pageId)),
   ];
+  const isOnFrame = (round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section);
+  const pageRoundsOf = (id) =>
+    newRoundsOf.get(id) ??
+    (id === START_PAGE_ID ? startRounds.filter(({ number }) => number > (adoptedUpTo.startseite ?? 0)) : []);
+  const openRoundsOf = (id) =>
+    newestRoundsOf([
+      ...pageRoundsOf(id).map(({ number, variants }) => ({ kind: 'page', targetId: id, number, drawn: variants })),
+      ...[
+        ...(pages.find((candidate) => candidate.id === id)?.sectionRounds ?? []),
+        ...(id === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []).filter(isOnFrame)),
+      ]
+        .filter(({ open, direct }) => !open && !direct)
+        .map((round) => ({
+          kind: roundKindOf(round),
+          targetId: round.section,
+          number: round.number,
+          drawn: round.alternatives,
+        })),
+    ]);
   const settled = [
     ...(shownPage?.settled ?? []),
     ...(pageId === START_PAGE_ID
@@ -941,7 +972,12 @@ export async function startStateOf(
     logoSvgs,
     page,
     pageId,
-    pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
+    pages: listedPages.map(({ id, name, page: pageOfId }) => ({
+      id,
+      name,
+      page: pageOfId,
+      openRounds: openRoundsOf(id),
+    })),
     missingPages: missingPagesOf(brief, await pageFolderNamesOf(folder)),
     principles: principlesOf(brief),
     sectionRounds,

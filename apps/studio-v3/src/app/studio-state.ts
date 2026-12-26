@@ -379,7 +379,15 @@ export type ProductDataSet = {
   uses: DataUse[];
 };
 
-export type PageEntry = { id: string; name: string; page: StartPage | null };
+/** The newest round of a part nobody picked or discarded yet; `count` is how many of its variants are drawn. */
+export type OpenRound = {
+  kind: 'page' | 'section' | 'new' | 'component';
+  targetId: string;
+  number: number;
+  count: number;
+};
+
+export type PageEntry = { id: string; name: string; page: StartPage | null; openRounds?: OpenRound[] };
 
 /** The new ids of the parts one naming of a split page renamed, by the part's old key (`components/<id>`). */
 type Renames = Record<string, string>;
