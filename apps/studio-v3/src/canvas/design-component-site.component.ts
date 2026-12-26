@@ -823,16 +823,17 @@ export class DesignComponentSiteComponent {
     if (this.marked()) this.motionCount.update((count) => count + 1);
   }
 
-  /** The name of the free page section under a canvas point, with the SDK component it writes directly there. */
+  /** The name of the free page section under a canvas point. */
   public sectionAt(point: { x: number; y: number }) {
     const page = this.page();
     const section = renderedSectionAt(this.sectionDom, point);
 
-    if (!page || !section) return null;
+    return page && section ? sectionLabelOf(page, section) : null;
+  }
 
-    return [sectionLabelOf(page, section), sdkNameAtIn(this.elementRef.nativeElement, point)]
-      .filter(Boolean)
-      .join(' · ');
+  /** The SDK component the page writes directly under a canvas point. */
+  public sdkPartAt(point: { x: number; y: number }) {
+    return sdkNameAtIn(this.elementRef.nativeElement, point);
   }
 
   /** The error this frame shows instead of its page, else the one over its sections. */

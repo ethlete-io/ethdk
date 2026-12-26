@@ -2471,7 +2471,21 @@ export class StudioShellComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, componentId, sdk, pageId, sectionId, sectionY, newSection, width, text }: CommentEvent,
+    {
+      frame,
+      x,
+      y,
+      section,
+      sdkPart,
+      componentId,
+      sdk,
+      pageId,
+      sectionId,
+      sectionY,
+      newSection,
+      width,
+      text,
+    }: CommentEvent,
   ) {
     const alone = frame.component ? this.aloneComponent() : null;
     const page = pageId ?? chat.pageId;
@@ -2487,6 +2501,7 @@ export class StudioShellComponent {
           frame: '',
           section: sdk ? null : (alone?.name ?? section),
         }) || null,
+      ...(sdkPart && !sdk && !alone ? { sdkPart } : {}),
       ...(page && page !== START_PAGE_ID ? { pageId: page } : {}),
       ...(sdk ? { sdk } : {}),
       ...(componentId ? { componentId: alone?.id ?? componentId } : {}),

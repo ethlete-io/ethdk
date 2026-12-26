@@ -2,7 +2,8 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { openProduct, squeezed } from './fixtures/split-canvas.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 
 const piece = (dir, id, { name, tag, html, css, source }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify({ name, tag }),
@@ -64,7 +65,7 @@ const PRODUCTS = {
 
 for (const [name, product] of Object.entries(PRODUCTS)) {
   test(
-    `${name}: SDK tags in a section and its component take a colour, a comment there names the component or the tag, and the component draws alone`,
+    `${name}: SDK tags in a section and its component take a colour, a comment there names the component or the section, and the component draws alone`,
     { timeout: 300_000 },
     async (t) => {
       const app = await openProduct(t, productOf(product));
@@ -93,7 +94,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
         await page.keyboard.press('Escape');
       };
       await assertPlaceAt('.los', one.name);
-      await assertPlaceAt('.grund', `${section.name} · et-button`);
+      await assertPlaceAt('.grund', section.name);
 
       await pick(one.name);
       const alone = canvas().locator('[data-studio-alone]').first();
@@ -103,6 +104,45 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       await page.waitForTimeout(1000);
       await shot(`${name}-component-alone`);
       assert.deepEqual(errors, []);
+    },
+  );
+}
+
+const SDK_NAME = /\bet(?:-[a-z]|[A-Z])[\w-]*/u;
+
+for (const [name, product] of Object.entries(PRODUCTS)) {
+  test(
+    `${name}: a comment on an SDK tag shows the person only the section, the agent is told the tag`,
+    { timeout: 300_000 },
+    async (t) => {
+      const text = 'Das hier ruhiger.';
+      const agent = await toldAgent([{ when: text, say: 'Gut.', files: {} }]);
+      const app = await openProduct(t, productOf(product)).finally(() => t.after(agent.clear));
+      const { page, canvas, shot } = app;
+      const { section } = product;
+      const button = canvas().locator('[data-frame-box="page:desktop"] .grund');
+      await button.waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1500);
+      const assertNoSdkName = async (when) => {
+        const shown = squeezed(await page.locator('body').innerText());
+        assert.equal(SDK_NAME.exec(shown)?.[0], undefined, `${when}: ${shown}`);
+      };
+
+      const target = await button.boundingBox();
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+      const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+      await field.fill(text, { timeout: 10_000 });
+      await assertNoSdkName('the open comment');
+      await page.getByText(`Desktop · ${section.name}`, { exact: true }).waitFor({ timeout: 10_000 });
+      await field.press('Enter');
+      await page.getByRole('button', { name: '1 Kommentar senden' }).click();
+      await waitFor(async () => (await agent.turns()).includes(text), 'the agent is told the comment');
+      await page.getByText(`· ${section.name}: ${text}`).first().waitFor({ timeout: 10_000 });
+      await shot(`${name}-comment-sent`);
+      await assertNoSdkName('the sent comment');
+      const told = `Bereich ${section.name} · et-button, Punkt`;
+      assert.ok((await agent.turns()).includes(told), `${told} is missing in: ${await agent.turns()}`);
     },
   );
 }

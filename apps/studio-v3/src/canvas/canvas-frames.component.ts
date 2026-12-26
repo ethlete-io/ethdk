@@ -575,11 +575,14 @@ export class CanvasFramesComponent {
       const sections = pageSite?.sectionDom ?? null;
       const inSection = sections?.componentPlacesAt(point) ?? [];
       const opened = this.openedAt(frameId, { point, inSection });
+      const sectionName = this.siteOf(frameId)?.sectionAt(point) ?? null;
+      const sdkPart = sectionName && pageSite?.sdkPartAt(point);
       const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
 
       return {
         sectionId,
-        sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
+        sectionName,
+        ...(sdkPart && { sdkPart }),
         components: opened?.components ?? inSection,
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
         ...(element && { element }),

@@ -99,6 +99,8 @@ export type MarkedElement = { file: string; device: 'desktop' | 'phone'; compone
 export type CanvasPointInfo = {
   sectionId: string | null;
   sectionName: string | null;
+  /** The tag or directive of the SDK component there, for the agent only. */
+  sdkPart?: string;
   /** The component places there, the outermost first. */
   components: ComponentPlace[];
   sectionTop: number | null;
@@ -937,12 +939,14 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   if (!info) return null;
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
+  const sdkPart = info['sdkPart'] === undefined ? undefined : textOf(info['sdkPart']);
   const components = listOf(info['components'], componentPlaceOf);
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
   if (
     sectionId === undefined ||
     sectionName === undefined ||
+    sdkPart === null ||
     components === null ||
     sectionTop === undefined ||
     element === null
@@ -950,7 +954,14 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     return null;
   }
 
-  return { sectionId, sectionName, components, sectionTop, ...(element && { element }) };
+  return {
+    sectionId,
+    sectionName,
+    ...(sdkPart && { sdkPart }),
+    components,
+    sectionTop,
+    ...(element && { element }),
+  };
 };
 
 const sectionRectOf = (value: unknown): SectionRect | null => {

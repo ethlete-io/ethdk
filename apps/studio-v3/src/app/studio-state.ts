@@ -487,6 +487,8 @@ export type CommentDraft = {
   option: string;
   optionName: string;
   section: string | null;
+  /** The SDK component under the pin, for the agent only. */
+  sdkPart?: string;
   x: number;
   y: number;
   text: string;

@@ -166,6 +166,7 @@ export type CommentEvent = {
   x: number;
   y: number;
   section: string | null;
+  sdkPart?: string;
   componentId?: string;
   sdk?: SdkUsePlace;
   pageId?: string;
@@ -185,6 +186,7 @@ type CommentBoxState = {
     x: number;
     y: number;
     section: string | null;
+    sdkPart?: string;
     componentId?: string;
     sdk?: SdkUsePlace;
     pageId?: string;
@@ -2663,11 +2665,13 @@ export class CanvasComponent {
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
     const place = pinPlaceOf({ frame: hit.frame, componentId, sectionId, sectionY });
     const placed = hit.frame.page?.components?.find(({ id }) => id === place.componentId);
-    const section = hit.frame.component?.name ?? placed?.name ?? info.sectionName;
+    const componentName = hit.frame.component?.name ?? placed?.name;
+    const section = componentName ?? info.sectionName;
+    const sdkPart = componentName === undefined ? info.sdkPart : undefined;
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,
-      place: { ...hit, y: hit.y + this.scrollOf(hit.frame), section, ...place },
+      place: { ...hit, y: hit.y + this.scrollOf(hit.frame), section, ...(sdkPart && { sdkPart }), ...place },
       at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
       number: this.held.pins().length + 1,
       label: pinLabelOf({

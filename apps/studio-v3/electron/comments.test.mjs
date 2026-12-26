@@ -141,6 +141,10 @@ test('the agent message lists each comment with its frame and the point in it, a
       '4. Zu „Kompakt“ (Mobil) aus Runde 3, Bereich Kopf, Punkt x 20 / y 30: Kopf zu hoch',
     ].join('\n'),
   );
+  const [, line] = messageWithCommentsOf('', [
+    commentOf({ ...draft, id: 'x', section: 'Karten', sdkPart: 'et-button' }),
+  ]).split('\n');
+  assert.match(line, /, Bereich Karten · et-button, Punkt/u);
   assert.match(messageWithCommentsOf('Bitte wärmer', [at('Grün', {})]), /^Bitte wärmer\n\nKommentare/);
   assert.equal(messageWithCommentsOf('Nur Text', []), 'Nur Text');
 });

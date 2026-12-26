@@ -24,6 +24,7 @@ const commentFileOf = (id) => join(COMMENTS_DIR, `${id}.json`);
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
  * `sdk` names the SDK component that stood alone on the canvas and the sections of the page that use it so.
+ * `sdkPart` names the SDK component the page writes under the pin: the agent is told it, the person never sees it.
  * `componentId` names the component that stood alone on the canvas; `x` and `y` are then points of its own frame.
  * Both fall by one when an answer rewrites that round, so the round itself answers the comment.
  */
@@ -53,6 +54,7 @@ export function commentOf(value) {
     option: value.option,
     optionName: value.optionName,
     section: isText(value.section) ? value.section : null,
+    ...(isText(value.section) && isText(value.sdkPart) ? { sdkPart: value.sdkPart.trim() } : {}),
     x: Math.round(value.x),
     y: Math.round(value.y),
     text: value.text.trim(),
@@ -215,7 +217,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId || comment.sdk ? `, Seite ${comment.pageId ?? START_PAGE_ID}` : ''}${sdkTextOf(comment)}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId || comment.sdk ? `, Seite ${comment.pageId ?? START_PAGE_ID}` : ''}${sdkTextOf(comment)}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${[comment.section, comment.sdkPart].filter(Boolean).join(' · ')}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 
