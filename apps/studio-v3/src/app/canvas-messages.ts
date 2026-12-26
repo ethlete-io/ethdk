@@ -7,7 +7,7 @@ import type { ProductDataSet } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ShownInputs } from './component-inputs';
+import type { ShownEntries, ShownInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline, OutlineEntry } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -67,7 +67,12 @@ export type CanvasInput =
   | { type: 'frame-scroll'; frameId: string; top: number };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
-export type AloneInputs = { alone: string; device: 'desktop' | 'phone'; values: ShownInputs };
+export type AloneInputs = {
+  alone: string;
+  device: 'desktop' | 'phone';
+  values: ShownInputs;
+  entries: ShownEntries | null;
+};
 
 /** A component place in a section, by its number among those of the same component there. */
 export type ComponentPlace = { id: string; at: number };
@@ -484,13 +489,31 @@ const shownInputOf = (value: unknown): ShownInputs[string] | null => {
     : null;
 };
 
+const shownEntriesOf = (value: unknown): ShownEntries | null => {
+  const entries = plainOf(value);
+  const own = entries?.['own'];
+  const keys = listOf(entries?.['keys'], textOf);
+  const rows = listOf(entries?.['rows'], (item) => {
+    const row = plainOf(item);
+    const at = row?.['at'];
+    const label = textOf(row?.['label']);
+    const values = recordOf(row?.['values'], shownInputOf);
+
+    return typeof at === 'number' && label !== null && values ? { at, label, values } : null;
+  });
+
+  return typeof own === 'number' && keys && rows ? { own, keys, rows } : null;
+};
+
 const aloneInputsOf = (value: unknown): AloneInputs | null => {
   const inputs = plainOf(value);
   const alone = textOf(inputs?.['alone']);
   const device = inputs?.['device'];
   const values = recordOf(inputs?.['values'], shownInputOf);
 
-  return alone !== null && values && (device === 'desktop' || device === 'phone') ? { alone, device, values } : null;
+  return alone !== null && values && (device === 'desktop' || device === 'phone')
+    ? { alone, device, values, entries: shownEntriesOf(inputs?.['entries']) }
+    : null;
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */

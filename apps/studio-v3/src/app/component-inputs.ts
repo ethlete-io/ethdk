@@ -10,12 +10,21 @@ export type InputDefinition = { key: string } & (
 export type InputAtUse = { value?: InputValue } | { reason: 'expression' | 'locked' };
 /** The values a drawn component got from its page, by input; an input with a value no field can hold is missing. */
 export type ShownInputs = Record<string, { value?: InputValue }>;
+/** The inputs a place binds to one row of a loop around it; `up` counts the loops between the place and that row. */
+export type RowInputs = { up: number; keys: string[] };
+/** The rows of the loop a drawn place stands in, each with what it gives the inputs in `keys`; `own` is the one of the place. */
+export type ShownEntries = {
+  own: number;
+  keys: string[];
+  rows: { at: number; label: string; values: ShownInputs }[];
+};
 /** One place of a component on a page; `component` is null when a block before it makes its number unsure. */
 export type InputUse = {
   sectionId: string | null;
   only?: string;
   component: { id: string; at: number } | null;
   values: Record<string, InputAtUse>;
+  row?: RowInputs;
 };
 type InputKind =
   | { kind: Exclude<InputDefinition['kind'], 'state' | 'value' | 'theme'> }
@@ -28,7 +37,13 @@ export type InputField = { key: string; label: string } & InputKind &
     | { editable: false; reason: 'list' | 'event' | 'expression' | 'locked' }
   );
 
-export type InputTrial = { startUse: InputUse | null; fields: readonly InputField[] };
+export type InputTrial = {
+  startUse: InputUse | null;
+  fields: readonly InputField[];
+  entries?: ShownEntries;
+  /** The row whose values stand in place of the page's own. */
+  chosenEntry?: number;
+};
 
 const labelOf = (name: string) => {
   const words = name
@@ -132,7 +147,67 @@ export const setInputValue = (trial: InputTrial, { key, value }: { key: string; 
 
 const isChanged = (field: InputField) => field.editable && field.value !== field.startValue;
 
-export const inputValuesChanged = (trial: InputTrial) => trial.fields.some(isChanged);
+export const inputValuesChanged = (trial: InputTrial) =>
+  trial.chosenEntry !== undefined || trial.fields.some(isChanged);
+
+const isEntryIn = (
+  fields: readonly InputField[],
+  { entries: { keys, rows }, at }: { entries: ShownEntries; at: number },
+) => {
+  const row = rows.find((one) => one.at === at);
+
+  return (
+    !!row &&
+    fields.every(
+      (field) => !field.editable || !keys.includes(field.key) || field.value === row.values[field.key]?.value,
+    )
+  );
+};
+
+/** The trial with the rows its place can show, when there is a choice, and the values of the `chosen` one as its start. */
+export const withEntries = (
+  trial: InputTrial,
+  { entries, chosen }: { entries: ShownEntries | null | undefined; chosen: number | null },
+): InputTrial => {
+  if (!entries || entries.rows.length < 2) return trial;
+  const row = entries.rows.find(({ at }) => at === chosen);
+  if (!row || (row.at === entries.own && isEntryIn(trial.fields, { entries, at: row.at })))
+    return { ...trial, entries };
+
+  return {
+    ...trial,
+    entries,
+    chosenEntry: row.at,
+    fields: trial.fields.map((field) => {
+      if (!field.editable || !entries.keys.includes(field.key)) return field;
+      const value = row.values[field.key]?.value;
+
+      return { ...field, startValue: value, value };
+    }),
+  };
+};
+
+/** The row all fields bound to it show now; null as soon as one of them holds something else. */
+export const shownEntryOf = ({ entries, chosenEntry, fields }: InputTrial) => {
+  const at = chosenEntry ?? entries?.own;
+
+  return entries && at !== undefined && isEntryIn(fields, { entries, at }) ? at : null;
+};
+
+/** `values` without those a chosen row fills. */
+export const besideEntry = (trial: InputTrial, values: Readonly<Record<string, InputValue>>) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !trial.entries?.keys.includes(key)));
+
+/** What the drawn component gets in place of the page's own values. */
+export const triedInputsOf = (trial: InputTrial): { values: Record<string, InputValue>; entry?: number } => {
+  const { chosenEntry: entry, entries, fields } = trial;
+  if (entry === undefined) return { values: changedInputValues(trial) };
+  const filled = fields.flatMap((field) =>
+    field.editable && field.value !== undefined && entries?.keys.includes(field.key) ? [[field.key, field.value]] : [],
+  );
+
+  return { values: { ...changedInputValues(trial), ...Object.fromEntries(filled) }, entry };
+};
 
 /** The errors the agent may hear of: none while a tried value may be their cause, all once the page's own values are back. */
 export const errorsBesideTrial = <T>(errors: readonly T[], trial: InputTrial | null): T[] =>

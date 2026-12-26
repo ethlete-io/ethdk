@@ -40,12 +40,15 @@ const rowsOf = (widths: readonly number[], room: number | null) => {
   return rows;
 };
 
+/** The values tried out on every use, by input, and the row they come from in the use named by `key`. */
+export type SdkTried = { values: NonNullable<StartPage['trial']>['values']; entry?: { key: string; at: number } };
+
 /** The frames of an SDK part, as near to each other as their size and title need, in as many rows as let the view show them at full size; the title is the page, when they stand on more than one. */
 export const sdkLayoutOf = ({
   part,
   frames,
   inputs,
-  tried = {},
+  tried = { values: {} },
   current,
   pageOf,
   heights,
@@ -58,7 +61,7 @@ export const sdkLayoutOf = ({
   /** The names of the inputs the uses set. */
   inputs: readonly string[];
   /** The values tried out on every use, by input. */
-  tried?: NonNullable<StartPage['trial']>['values'];
+  tried?: SdkTried;
   current: CanvasOption;
   pageOf: (pageId: string) => { name: string; page: StartPage } | null;
   heights: Readonly<Record<string, number>>;
@@ -80,8 +83,12 @@ export const sdkLayoutOf = ({
         [device]: {
           ...shown.page,
           alone,
-          aloneUse: { key, inputs, own: places.length },
-          trial: { use: null, values: tried },
+          aloneUse: { key, inputs, own: places.length, row: places[0]?.row },
+          trial: {
+            use: null,
+            values: tried.values,
+            ...(tried.entry && tried.entry.key === key && { entry: tried.entry.at }),
+          },
         },
       },
       heights,

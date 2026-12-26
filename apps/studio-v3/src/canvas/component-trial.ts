@@ -1,6 +1,8 @@
 import { ɵgetLContext as getLContext, ɵSIGNAL as SIGNAL } from '@angular/core';
-import { InputValue, ShownInputs } from '../app/component-inputs';
+import { InputValue, RowInputs, ShownEntries, ShownInputs } from '../app/component-inputs';
 import { ComponentPlace } from '../app/canvas-messages';
+import { placedInRow } from './component-rows';
+import { entryLabelsOf } from './entry-labels';
 import { componentIdOf, componentPlacesIn } from './page-outline-dom';
 
 type InputNode = {
@@ -8,11 +10,11 @@ type InputNode = {
   transformFn?: unknown;
   applyValueToInputSignal: (node: InputNode, value: unknown) => void;
 };
-type Written = { original: unknown; written: InputValue };
+type Written = { original: unknown; written: unknown };
 
 const TVIEW = 1;
 
-type PlacedNode = {
+export type PlacedNode = {
   directiveStart: number;
   componentOffset: number;
   inputs: Record<string, readonly number[]> | null;
@@ -28,11 +30,11 @@ const componentAt = (element: Element) => {
   const node = data[context.nodeIndex];
 
   return node && node.componentOffset > -1
-    ? { component: view[node.directiveStart + node.componentOffset] as object, node, view }
+    ? { component: view[node.directiveStart + node.componentOffset] as object, node, view, index: context.nodeIndex }
     : null;
 };
 
-type Placed = NonNullable<ReturnType<typeof componentAt>>;
+export type Placed = NonNullable<ReturnType<typeof componentAt>>;
 
 const inputNodeOf = (directive: unknown, property: string) => {
   const read = (directive as Record<string, unknown> | null)?.[property];
@@ -96,23 +98,54 @@ export const placeElementOf = (host: HTMLElement, use: TrialPlace | null | undef
     : null;
 };
 
+const entriesOf = (
+  rows: ReturnType<typeof placedInRow>,
+  { keys, nodesOf }: { keys: string[]; nodesOf: (placed: Placed) => (readonly [string, InputNode])[] },
+): ShownEntries | null => {
+  const own = rows.find(({ isOwn }) => isOwn)?.at;
+  const drawn = rows.map(({ at, row, element, placed }) => {
+    const nodes = nodesOf(placed).filter(([key, { value }]) => keys.includes(key) && !isUnset(value));
+    const values: ShownInputs = Object.fromEntries(
+      nodes.flatMap(([key, { value }]) =>
+        value === undefined ? [[key, {}]] : isInputValue(value) ? [[key, { value }]] : [],
+      ),
+    );
+
+    return { at, row, element, values };
+  });
+  if (own === undefined || !drawn.some(({ values }) => Object.keys(values).length)) return null;
+  const labels = entryLabelsOf(
+    drawn.map(({ row, element, values }) => ({ row, element, given: Object.values(values).map(({ value }) => value) })),
+  );
+
+  return {
+    own,
+    keys,
+    rows: drawn.flatMap(({ at, values }, index) => (labels[index] ? [{ at, label: labels[index], values }] : [])),
+  };
+};
+
 /** Writes trial values into the inputs of a drawn component and gives the page's own values back. */
 export const componentTrial = () => {
   const writtenIn = new WeakMap<InputNode, Written>();
+  let entries: ShownEntries | null = null;
   let shown: { component: object; nodes: readonly (readonly [string, InputNode])[] } | null = null;
 
   const write = (
     { nodes }: { nodes: readonly (readonly [string, InputNode])[] },
-    values: Readonly<Record<string, InputValue>>,
+    {
+      values,
+      filled = new Map(),
+    }: { values: Readonly<Record<string, InputValue>>; filled?: ReadonlyMap<string, unknown> },
   ) => {
     const originals: ShownInputs = {};
     if (nodes.some(([, node]) => isUnset(node.value))) return null;
     for (const [key, node] of nodes) {
       const before = writtenIn.get(node);
       const original = before && Object.is(before.written, node.value) ? before.original : node.value;
-      const isTried = Object.hasOwn(values, key);
-      const next = isTried ? values[key] : original;
-      if (isTried) writtenIn.set(node, { original, written: values[key] as InputValue });
+      const isTried = Object.hasOwn(values, key) || filled.has(key);
+      const next = Object.hasOwn(values, key) ? values[key] : isTried ? filled.get(key) : original;
+      if (isTried) writtenIn.set(node, { original, written: next });
       else writtenIn.delete(node);
       if (!Object.is(next, node.value)) node.applyValueToInputSignal(node, next);
       if (Object.hasOwn(originals, key)) continue;
@@ -124,6 +157,8 @@ export const componentTrial = () => {
   };
 
   return {
+    /** The rows of the loop the shown component stands in, with what each gives its inputs; null when no input reads one. */
+    entries: () => entries,
     /** Whether tried values stand in the component on `element` now. */
     isTriedOn: (element: Element) =>
       !!shown &&
@@ -132,16 +167,37 @@ export const componentTrial = () => {
     /** The values the page gives the component on `element`, after `values` replaced some of them. */
     show: (
       element: Element | null,
-      { values = {}, sdk = false }: { values?: Readonly<Record<string, InputValue>>; sdk?: boolean } = {},
+      {
+        values = {},
+        sdk = false,
+        row,
+        entry,
+      }: { values?: Readonly<Record<string, InputValue>>; sdk?: boolean; row?: RowInputs; entry?: number } = {},
     ): ShownInputs | null => {
       const placed = element && componentAt(element);
-      if (shown && shown.component !== placed?.component) write(shown, {});
+      if (shown && shown.component !== placed?.component) write(shown, { values: {} });
+      const nodesOf = sdk ? sdkInputNodesOf : inputNodesOf;
+      const isSame = !!placed && shown?.component === placed.component;
+      const isTried = isSame && !!shown?.nodes.some(([, node]) => writtenIn.has(node));
+      const rows = placed && row ? placedInRow(placed, row.up) : [];
+      // A tried value stands in the drawn text: the names of the rows come from the page's own values only.
+      if (!isTried) entries = row ? entriesOf(rows, { keys: row.keys, nodesOf }) : null;
+      const chosen = rows.find(({ at }) => at === entry)?.placed;
+      const filled = new Map(
+        chosen
+          ? nodesOf(chosen).flatMap(([key, node]) =>
+              row?.keys.includes(key) && !isUnset(node.value)
+                ? [[key, writtenIn.get(node)?.original ?? node.value] as const]
+                : [],
+            )
+          : [],
+      );
       shown = placed && {
         component: placed.component,
-        nodes: sdk ? sdkInputNodesOf(placed) : inputNodesOf(placed),
+        nodes: nodesOf(placed),
       };
 
-      return shown && write(shown, values);
+      return shown && write(shown, { values, filled });
     },
   };
 };

@@ -7,13 +7,23 @@ import {
   SELECT_IMPORTS,
   SWITCH_IMPORTS,
 } from '@ethlete/components';
-import { InputTrial, InputValue, pictureChoicesOf, triedFieldsOf } from './component-inputs';
+import { InputTrial, InputValue, pictureChoicesOf, shownEntryOf, triedFieldsOf } from './component-inputs';
 import { ProductImage } from './studio-state';
 
 /** The inputs of the component opened alone as fields; a change is a trial and writes no file. */
 @Component({
   selector: 'et-component-inputs-panel',
   template: `
+    @if (trial().entries; as entries) {
+      <et-form-field data-input-entry size="sm">
+        <et-label>Eintrag</et-label>
+        <et-select [value]="entry()" (valueChange)="choose($event)" clearable="false">
+          @for (row of entries.rows; track row.at) {
+            <et-select-option [value]="row.at" [label]="row.label">{{ row.label }}</et-select-option>
+          }
+        </et-select>
+      </et-form-field>
+    }
     @for (field of fields(); track field.key) {
       <div [attr.data-input-field]="field.key">
         @switch (field.control) {
@@ -65,6 +75,9 @@ export class ComponentInputsPanelComponent {
   public images = input<readonly ProductImage[]>([]);
   public valueChange = output<{ key: string; value: InputValue }>();
 
+  public entryChange = output<number>();
+
+  protected entry = computed(() => shownEntryOf(this.trial()));
   protected fields = computed(() =>
     triedFieldsOf(this.trial()).map((field) => {
       const choices =
@@ -80,6 +93,10 @@ export class ComponentInputsPanelComponent {
       return { key: field.key, label: field.label, value: field.value, choices, control };
     }),
   );
+
+  protected choose(at: unknown) {
+    if (typeof at === 'number' && at !== this.entry()) this.entryChange.emit(at);
+  }
 
   protected change(key: string, value: unknown) {
     if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number')

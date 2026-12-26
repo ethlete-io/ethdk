@@ -3,7 +3,7 @@ import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { InputDefinition, InputUse, InputValue } from './component-inputs';
+import type { InputDefinition, InputUse, InputValue, RowInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FONTS } from './fonts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -224,6 +224,7 @@ export type ComponentPlaceGroup = [
 export type SdkPartPlace = ComponentPlace & {
   kind: string;
   inputs: SdkInput[];
+  row?: RowInputs;
   markup?: string;
 };
 
@@ -259,11 +260,13 @@ export type StartPage = {
   alone?: string | SdkPartPlace['path'][];
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
   /** `own` counts the paths that lead to the element itself, before those of its openers. */
-  aloneUse?: { key: string; inputs: readonly string[]; own?: number };
+  aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs };
   /** The place whose component stands alone, and the values tried out on it by input. */
   trial?: {
-    use: Pick<InputUse, 'sectionId' | 'component'> | null;
+    use: Pick<InputUse, 'sectionId' | 'component' | 'row'> | null;
     values: Record<string, InputValue>;
+    /** The row of the place's loop that fills the inputs bound to it, as far as `values` does not. */
+    entry?: number;
   };
   /** The components of a split page's product: how often each is used, on which pages and in which elements. */
   components?: {

@@ -61,7 +61,7 @@ import {
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { componentTrial, placeElementOf } from './component-trial';
-import { ShownInputs } from '../app/component-inputs';
+import { ShownEntries, ShownInputs } from '../app/component-inputs';
 import {
   AloneBox,
   AloneTarget,
@@ -305,6 +305,9 @@ export class DesignComponentSiteComponent {
   private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
   /** The values the page gives the component shown alone, without those tried out on it. */
   public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  public shownEntries = signal<ShownEntries | null>(null, {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
   private componentTrial = componentTrial();
 
   /** The product's data sets, under those the variant of the page brings along. */
@@ -822,9 +825,17 @@ export class DesignComponentSiteComponent {
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();
-    if (typeof alone === 'string') this.shownInputs.set(this.componentTrial.show(target, { values }));
+    const entry = this.trial()?.entry;
+    if (typeof alone === 'string') {
+      this.shownInputs.set(this.componentTrial.show(target, { values, row: this.trial()?.use?.row, entry }));
+      this.shownEntries.set(this.componentTrial.entries());
+    }
     this.shownAlone = target ? alone : null;
-    const isTriedAway = !target && typeof alone !== 'string' && !!Object.keys(values).length && !!this.shownInputs();
+    const isTriedAway =
+      !target &&
+      typeof alone !== 'string' &&
+      (entry !== undefined || !!Object.keys(values).length) &&
+      !!this.shownInputs();
     if (target || !use) this.aloneMissing.set(!target);
     if (target && use) this.showUse(target, { alone, use, values });
     const measure = () => {
@@ -854,7 +865,10 @@ export class DesignComponentSiteComponent {
     if (!isSdk) return;
     const host = this.host().nativeElement;
     const isOwn = alone.slice(0, use.own).some((path) => elementsAtPath(host, path).includes(target));
-    this.shownInputs.set(isOwn ? this.componentTrial.show(target, { values, sdk: true }) : null);
+    this.shownInputs.set(
+      isOwn ? this.componentTrial.show(target, { values, sdk: true, row: use.row, entry: this.trial()?.entry }) : null,
+    );
+    this.shownEntries.set(isOwn ? this.componentTrial.entries() : null);
   }
 
   /** Whether the page and the places of `alone` come from different states of the design: what the frame shows stays until they agree, for a limited time. */
@@ -885,6 +899,7 @@ export class DesignComponentSiteComponent {
     this.aloneMissing.set(false);
     this.componentTrial = componentTrial();
     this.shownInputs.set(null);
+    this.shownEntries.set(null);
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;

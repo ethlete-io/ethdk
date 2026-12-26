@@ -17,6 +17,7 @@ import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from '.
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
+import { rowInputsIn } from './row-inputs.mjs';
 import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
 
@@ -238,6 +239,11 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     const scope = {
       get: (name, read) => (template.bound?.getExpressionTarget(read) ? undefined : values.get(name)),
     };
+    const rowOf = (element) => {
+      const row = rowInputsIn(nodes).get(element);
+
+      return row && { row };
+    };
     const placeOf = (element) => ({
       section,
       component: open.findLast(({ kind }) => kind === 'component')?.id ?? null,
@@ -255,6 +261,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         ...placeOf(element),
         ...(openers.length && { openers }),
         inputs: sdkInputsOn(element, inputs, scope),
+        ...rowOf(element),
       };
       for (const { id, name, kind } of parts) {
         const part = sdkParts.get(id) ?? { id, name, places: [], chains: new Map(), inputFields: {} };
@@ -308,7 +315,13 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
             if (baustein.kind === 'component') {
               const placed = places.get(baustein) ?? [];
               const inputValues = inputValuesAt(fieldsOf(baustein, template.markup), element);
-              placed.push({ ...place, ordinal: ordinalOf(baustein.id, section), inputValues, stands });
+              placed.push({
+                ...place,
+                ordinal: ordinalOf(baustein.id, section),
+                inputValues,
+                stands,
+                ...rowOf(element),
+              });
               places.set(baustein, placed);
             }
             walk(child, template, section, only, [...open, baustein], place.path, count, {
@@ -381,11 +394,12 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         chains: [...new Map(placed.map(({ stands }) => [JSON.stringify(stands), stands])).values()],
         ...(fields.length && {
           inputFields: fields.map(({ definition }) => definition),
-          inputUses: placed.map(({ section, only, ordinal, inputValues }) => ({
+          inputUses: placed.map(({ section, only, ordinal, inputValues, row }) => ({
             sectionId: section || null,
             ...(only && { only }),
             component: ordinal,
             values: inputValues,
+            ...(row && { row }),
           })),
         }),
         alone: Object.fromEntries(

@@ -45,7 +45,11 @@ import {
   inputValuesChanged,
   sdkInputsOf,
   setInputValue,
+  ShownEntries,
   ShownInputs,
+  besideEntry,
+  triedInputsOf,
+  withEntries,
   triedFieldsOf,
   triedWith,
 } from './component-inputs';
@@ -354,7 +358,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             <ng-template let-section etSectionActions>
               @if (section.id === INPUTS_SECTION) {
                 @if (hasTriedInputs()) {
-                  <button (click)="triedValues.set({})" et-button type="button" size="xs" variant="transparent">
+                  <button (click)="resetInputs()" et-button type="button" size="xs" variant="transparent">
                     Zurücksetzen
                   </button>
                 }
@@ -390,6 +394,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                   [trial]="trial"
                   [images]="chat()?.images ?? []"
                   (valueChange)="tryInput($event)"
+                  (entryChange)="tryEntry($event)"
                 />
               } @else if (explorerGroupOf(section.id); as group) {
                 <et-tree
@@ -859,6 +864,7 @@ export class StudioShellComponent {
   });
   protected readonly INPUTS_SECTION = 'eingaben';
   private shownInputs = signal<Record<string, ShownInputs>>({});
+  private shownEntries = signal<Record<string, ShownEntries | null>>({});
   private triedKey = computed(() => {
     const { place } = this.canvasMark();
     const opened = this.aloneComponent()?.pickedId ?? (place && 'sdkRow' in place ? place.sdkRow : null);
@@ -866,9 +872,13 @@ export class StudioShellComponent {
     return opened && `${this.chat()?.key}:${this.chat()?.pageId}:${opened}`;
   });
   /** The values tried out on the component opened alone; another component or leaving it drops them. */
-  protected triedValues = linkedSignal<string | null, Record<string, InputValue>>({
+  public triedValues = linkedSignal<string | null, Record<string, InputValue>>({
     source: this.triedKey,
     computation: () => ({}),
+  });
+  private triedEntry = linkedSignal<string | null, number | null>({
+    source: this.triedKey,
+    computation: () => null,
   });
   private replacing = computed(() => this.markPicks().replacing);
   private markedPageSection = computed(
@@ -1103,10 +1113,21 @@ export class StudioShellComponent {
     source: () => ({ key: this.aloneSdkRow() && this.triedKey(), inputs: this.answeredSdkInputs() }),
     computation: ({ key, inputs }, previous) => inputs ?? (key && previous?.source.key === key ? previous.value : null),
   });
+  private sdkEntries = computed(() => {
+    const entriesAt = this.shownEntries();
+
+    return (this.sdkFrames() ?? []).flatMap(({ device, key }) => {
+      const entries = entriesAt[`${device}:${key}`];
+
+      return entries && entries.rows.length > 1 ? [{ key, entries }] : [];
+    })[0];
+  });
   protected inputTrial = computed(() => {
     const tried = this.triedValues();
     const sdkTrial = this.sdkInputs();
-    if (sdkTrial) return triedWith(sdkTrial, tried);
+    const chosen = this.triedEntry();
+    const entriesAt = this.shownEntries();
+    if (sdkTrial) return triedWith(withEntries(sdkTrial, { entries: this.sdkEntries()?.entries, chosen }), tried);
     const alone = this.aloneComponent();
     if (!alone) return null;
     const { desktop, phone } = this.aloneFrames() ?? {};
@@ -1114,13 +1135,19 @@ export class StudioShellComponent {
     const given = shown[`desktop:${desktop?.alone}`] ?? shown[`phone:${phone?.alone}`];
     const part = (desktop ?? phone)?.page.components?.find(({ id }) => id === alone.id);
 
-    return triedWith(componentInputsOf(part, given), tried);
+    const entries = entriesAt[`desktop:${desktop?.alone}`] ?? entriesAt[`phone:${phone?.alone}`];
+
+    return triedWith(withEntries(componentInputsOf(part, given), { entries, chosen }), tried);
   });
   private sdkTried = computed(
     () => {
       const trial = this.aloneSdkRow() && this.inputTrial();
 
-      return trial ? changedInputValues(trial) : {};
+      if (!trial) return { values: {} };
+      const { values, entry } = triedInputsOf(trial);
+      const key = this.sdkEntries()?.key;
+
+      return { values, ...(entry !== undefined && key && { entry: { key, at: entry } }) };
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
@@ -1135,12 +1162,12 @@ export class StudioShellComponent {
 
       const frames = this.aloneFrames();
       if (!trial?.fields.length || !frames) return {};
-      const values = changedInputValues(trial);
+      const tried = triedInputsOf(trial);
       const id = this.aloneComponent()?.id;
       const trialOn = (device: 'desktop' | 'phone') => {
         const part = frames[device]?.page.components?.find((component) => component.id === id);
 
-        return { use: componentInputsOf(part).startUse, values };
+        return { use: componentInputsOf(part).startUse, ...tried };
       };
 
       return { desktop: trialOn('desktop'), phone: trialOn('phone') };
@@ -2072,13 +2099,26 @@ export class StudioShellComponent {
     this.measuredHeights.update((current) => pageHeightsWith(current, heights));
   }
 
-  protected showInputs({ alone, device, values }: AloneInputs) {
+  protected showInputs({ alone, device, values, entries }: AloneInputs) {
+    this.shownEntries.update((shown) => ({ ...shown, [`${device}:${alone}`]: entries }));
     this.shownInputs.update((shown) => ({ ...shown, [`${device}:${alone}`]: values }));
   }
 
   protected tryInput(change: { key: string; value: InputValue }) {
     const trial = this.inputTrial();
     if (trial) this.triedValues.set(changedInputValues(setInputValue(trial, change)));
+  }
+
+  protected tryEntry(at: number) {
+    const trial = this.inputTrial();
+    if (!trial) return;
+    this.triedValues.set(besideEntry(trial, this.triedValues()));
+    this.triedEntry.set(at);
+  }
+
+  protected resetInputs() {
+    this.triedValues.set({});
+    this.triedEntry.set(null);
   }
 
   protected usesDrawn(drawn: Record<string, SdkDrawn>) {
