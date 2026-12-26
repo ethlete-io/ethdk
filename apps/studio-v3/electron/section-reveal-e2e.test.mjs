@@ -203,8 +203,9 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
 
       const roundFrame = `[data-frame-box="section:${round}:r1:a:desktop"]`;
       const putAway = async () => {
-        await page.keyboard.press('Escape');
+        await sectionRowsIn(page, rowOf(plain)).click();
         await waitFor(async () => (await app.canvas().locator(roundFrame).count()) === 0, 'the round is put away');
+        await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Einpassen' }).click();
         await page.waitForTimeout(500);
       };
