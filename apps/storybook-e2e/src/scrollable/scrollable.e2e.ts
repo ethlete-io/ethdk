@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, expectFocusVisible, expectTouchMode, openStory, pressKey, touchSwipe } from '../support';
+import { boxOf, expectFocusVisible, expectTouchMode, openStory, pressKey, settle, touchSwipe } from '../support';
 
 const DEFAULT_STORY_ID = 'components-layout-scrollable--default';
 const VERTICAL_STORY_ID = 'components-layout-scrollable--vertical';
@@ -180,6 +180,27 @@ async function pressUntilDisabled(button: Locator, container: Locator): Promise<
   }
 }
 
+const QUICK_CLICK_ARGS: Record<string, string>[] = [
+  { scrollMode: 'container' },
+  { scrollMode: 'element' },
+  { scrollMode: 'element', itemSize: 'full' },
+];
+
+async function scrollLeftAfterThreeClicks(page: Page, args: Record<string, string>, pace: 'wait' | 'quick') {
+  const root = await openStory(page, DEFAULT_STORY_ID, { args });
+  const container = root.locator(CONTAINER);
+  const next = root.locator(NEXT_BUTTON);
+
+  await settledScrollLeft(container);
+
+  for (let i = 0; i < 3; i++) {
+    await next.click();
+    await (pace === 'wait' ? settledScrollLeft(container) : settle(page, 100));
+  }
+
+  return settledScrollLeft(container);
+}
+
 test.describe('scrollable / focus', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus order');
 
@@ -325,6 +346,18 @@ test.describe('scrollable / pointer', () => {
     ).toBe('start');
     expect(await root.locator(SENTINEL).evaluate((el) => getComputedStyle(el).scrollSnapAlign)).toBe('none');
   });
+
+  for (const args of QUICK_CLICK_ARGS) {
+    test(`three quick clicks on the next button go as far as three slow ones (${Object.values(args).join(', ')})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 600, height: 720 });
+      const slow = await scrollLeftAfterThreeClicks(page, args, 'wait');
+      const quick = await scrollLeftAfterThreeClicks(page, args, 'quick');
+
+      expect(Math.abs(quick - slow)).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('with scrollMode "element" the next button lands exactly on the next child', async ({ page }) => {
     const root = await openStory(page, SNAP_STORY_ID);

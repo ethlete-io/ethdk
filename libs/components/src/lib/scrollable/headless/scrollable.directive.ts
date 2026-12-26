@@ -38,6 +38,8 @@ import {
   mountEasingTokens,
 } from '@ethlete/core';
 import { EMPTY, fromEvent, map, merge, switchMap, take } from 'rxjs';
+import { renderedScale } from './internals/rendered-scale';
+import { projectScrollStep, useScrollStepInFlight } from './internals/scroll-step-in-flight';
 import { ResolvedScrollableChrome, ScrollableChrome } from './scrollable-chrome';
 import { SCROLLABLE_ERROR_CODES } from './scrollable-errors';
 import { SCROLLABLE_SCROLL_CONTAINER } from './scrollable-scroll-container';
@@ -189,6 +191,8 @@ export class ScrollableDirective {
    * `isCursorDragging` turns false. Set by `etScrollableDrag`.
    */
   public cursorDragReleaseVelocity = signal<CursorDragScrollVelocity>({ x: 0, y: 0 });
+
+  private stepInFlight = useScrollStepInFlight();
 
   private snapSuspensions = signal(0);
 
@@ -387,8 +391,11 @@ export class ScrollableDirective {
     const snap = this.snapDirective();
 
     if (snap) {
-      const target = getScrollContainerTarget(this.childIntersections(), scrollDirection);
-      if (target) this.scrollToElement(target);
+      const target = getScrollContainerTarget(
+        this.measureStepOrigin(scrollElement, scrollDirection).entries,
+        scrollDirection,
+      );
+      if (target) this.stepToElement(target, scrollDirection);
     } else {
       const isHorizontal = this.direction() === 'horizontal';
       const dimensions = this.scrollableDimensions().client;
@@ -396,11 +403,11 @@ export class ScrollableDirective {
       const currentScroll = isHorizontal ? scrollElement.scrollLeft : scrollElement.scrollTop;
       const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
       const towardEnd = scrollDirection === 'start' ? -scrollableSize : scrollableSize;
+      const offset =
+        (this.stepInFlight.offsetTowards(scrollDirection) ?? currentScroll) + (isRtl ? -towardEnd : towardEnd);
 
-      scrollElement.scrollTo({
-        [isHorizontal ? 'left' : 'top']: currentScroll + (isRtl ? -towardEnd : towardEnd),
-        behavior: 'smooth',
-      });
+      this.startStep(scrollElement, { direction: scrollDirection, offset });
+      scrollElement.scrollTo({ [isHorizontal ? 'left' : 'top']: offset, behavior: 'smooth' });
     }
   }
 
@@ -410,9 +417,10 @@ export class ScrollableDirective {
 
     if (!allIntersections.length || !scrollElement) return;
 
+    const origin = this.measureStepOrigin(scrollElement, scrollDirection);
     const target = getScrollItemTarget(
-      allIntersections,
-      scrollElement,
+      origin.entries,
+      origin.container,
       scrollDirection,
       this.scrollOrigin(),
       this.direction(),
@@ -424,7 +432,7 @@ export class ScrollableDirective {
       return;
     }
 
-    this.scrollToElement(target);
+    this.stepToElement(target, scrollDirection);
   }
 
   public getElementScrollCoordinates(
@@ -446,6 +454,7 @@ export class ScrollableDirective {
   }
 
   public scrollToElement(options: Omit<ScrollToElementOptions, 'container'> & { ignoreForcedOrigin?: boolean }) {
+    this.stepInFlight.clear();
     this.scrollContainerRef()?.nativeElement.scroll(this.getElementScrollCoordinates(options));
   }
 
@@ -540,7 +549,55 @@ export class ScrollableDirective {
     const extent = isHorizontal ? scrollElement.scrollWidth : scrollElement.scrollHeight;
     const offset = edge === 'start' ? 0 : isRtl ? -extent : extent;
 
+    this.startStep(scrollElement, { direction: edge, offset });
     scrollElement.scrollTo({ [isHorizontal ? 'left' : 'top']: offset, behavior: 'smooth' });
+  }
+
+  private startStep(scrollElement: HTMLElement, step: { direction: 'start' | 'end'; offset: number }) {
+    const { direction, offset } = step;
+    const isHorizontal = this.direction() === 'horizontal';
+    const maxOffset = isHorizontal
+      ? scrollElement.scrollWidth - scrollElement.clientWidth
+      : scrollElement.scrollHeight - scrollElement.clientHeight;
+    const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
+
+    this.stepInFlight.start({
+      container: scrollElement,
+      direction,
+      offset: Math.min(Math.max(offset, isRtl ? -maxOffset : 0), isRtl ? 0 : maxOffset),
+    });
+  }
+
+  private stepToElement(target: Omit<ScrollToElementOptions, 'container'>, direction: 'start' | 'end') {
+    const scrollElement = this.scrollContainerRef()?.nativeElement;
+    if (!scrollElement) return;
+
+    const { left, top } = this.getElementScrollCoordinates(target);
+    const offset = this.direction() === 'horizontal' ? left : top;
+
+    this.scrollToElement(target);
+
+    if (offset !== undefined) this.startStep(scrollElement, { direction, offset });
+  }
+
+  /** Where the next step starts from: the resting place of a step still under way in that direction, else what is visible now. */
+  private measureStepOrigin(scrollElement: HTMLElement, direction: 'start' | 'end') {
+    const offset = this.stepInFlight.offsetTowards(direction);
+
+    if (offset === null) return { entries: this.childIntersections(), container: scrollElement };
+
+    const isHorizontal = this.direction() === 'horizontal';
+    const rect = scrollElement.getBoundingClientRect();
+
+    return projectScrollStep({
+      children: this.scrollableChildren(),
+      container: scrollElement,
+      travel: offset - (isHorizontal ? scrollElement.scrollLeft : scrollElement.scrollTop),
+      scale: isHorizontal
+        ? renderedScale(rect.width, scrollElement.offsetWidth)
+        : renderedScale(rect.height, scrollElement.offsetHeight),
+      isHorizontal,
+    });
   }
 
   private measureTrackCount() {
