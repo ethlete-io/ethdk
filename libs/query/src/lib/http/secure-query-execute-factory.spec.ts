@@ -295,7 +295,7 @@ describe('createSecureExecuteFactory', () => {
   });
 
   it('should handle auth query errors', () => {
-    const mockError = { message: 'Auth failed' };
+    const mockError = { message: 'Auth failed', retryState: { retry: false } };
     const mockQuery = {
       response: () => null,
       error: () => mockError,

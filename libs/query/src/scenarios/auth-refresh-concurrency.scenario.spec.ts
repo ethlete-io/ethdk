@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { createSecureGetQuery } from '../index';
+import { signal } from '@angular/core';
+import { createSecureGetQuery, withArgs } from '../index';
 import { describe, expect, it } from 'vitest';
 import { mintToken, useScenario } from './harness';
 
@@ -193,5 +194,74 @@ describe('auth refresh with several requests in flight', () => {
 
     while (s.errors.some(isStatus(401))) s.expectError(isStatus(401));
     c.destroy();
+  });
+
+  describe('a refresh that fails while the access token is still valid', () => {
+    const setup = async (refreshStatus: number) => {
+      const s = scenario();
+      const auth = s.auth();
+
+      s.api.protect('/secure/**');
+      s.api.on('GET', '/secure/:id', ({ params }) => ({ body: { id: params['id'] } }));
+
+      const getItem = createSecureGetQuery(
+        s.clientRef,
+        auth.ref,
+      )<Item & { pathParams: { id: string } }>((p) => `/secure/${p.id}`);
+      const c = s.consumer();
+      c.run(() => auth.queries.login.execute({ body: {} }));
+      await s.settle();
+
+      for (let attempt = 0; attempt < 12; attempt++) {
+        s.api.once('POST', '/auth/refresh', () => ({ status: refreshStatus, delay: 100 }));
+      }
+      c.run(() => auth.queries.refresh.execute({ body: {} }));
+      await s.settle(50);
+
+      return { s, auth, getItem, c };
+    };
+
+    const giveUp = async (s: { settle: (ms?: number) => Promise<void> }) => {
+      for (let i = 0; i < 40; i++) await s.settle(5000);
+    };
+
+    it('keeps serving secure queries once the refresh gave up on a transient status', async () => {
+      const { s, auth, getItem, c } = await setup(503);
+      const id = signal('waiting');
+      const query = c.run(() => getItem(withArgs(() => ({ pathParams: { id: id() } }))));
+
+      await giveUp(s);
+
+      expect(auth.executionState()?.state).toBe('error');
+      expect(auth.isAuthenticated()).toBe(true);
+      expect(query.response()).toEqual({ id: 'waiting' });
+
+      for (const next of ['b', 'c', 'd']) {
+        id.set(next);
+        await s.settle(100);
+
+        expect(query.error()).toBeNull();
+        expect(query.response()).toEqual({ id: next });
+        expect(s.api.requestCount('GET', `/secure/${next}`)).toBe(1);
+      }
+
+      s.expectError(isStatus(503));
+      c.destroy();
+    });
+
+    it('sends nothing on the old token when the refresh is rejected and ends the session', async () => {
+      const { s, auth, getItem, c } = await setup(401);
+      const query = c.run(() => getItem(withArgs(() => ({ pathParams: { id: 'waiting' } }))));
+
+      await giveUp(s);
+
+      expect(auth.isAuthenticated()).toBe(false);
+      expect(auth.sessionEndCause()).toBe('expired');
+      expect(query.response()).toBeNull();
+      expect(s.api.requestCount('GET', '/secure/waiting')).toBe(0);
+
+      s.expectError(isStatus(401));
+      c.destroy();
+    });
   });
 });

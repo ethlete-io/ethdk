@@ -122,6 +122,14 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
         .subscribe();
     });
 
+  const endsInAuthError = (authQuery: AnyQuerySnapshot) => {
+    const authError = authQuery.error();
+
+    if (!authError) return false;
+
+    return !authError.retryState.retry || !options.authProvider.accessToken();
+  };
+
   const error = (query: AnyQuerySnapshot) => {
     const state = options.state;
 
@@ -293,7 +301,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
           );
         }),
         tap((query) => {
-          if (query.error()) {
+          if (endsInAuthError(query)) {
             error(query);
           } else {
             authAndExecWhenTokenReady(execArgsWithDefaults);
@@ -304,7 +312,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
         // expired; `afterTokenRefresh$` above is what re-runs a query after a refresh. A *failed* auth
         // query keeps the wait open, so a query that mounted during a failed auto-login still runs
         // once the user logs in for real.
-        takeWhile((query) => !!query.error()),
+        takeWhile(endsInAuthError),
       );
 
       // A `setTokens()` call that lands while this is already waiting (e.g. the SSO redirect
@@ -319,10 +327,10 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
       );
 
       authQuerySubscription = merge(latestExecutedQuery$, tokenSeed$).subscribe();
-    } else if (authQuery.response()) {
-      authAndExecWhenTokenReady(execArgsWithDefaults);
-    } else if (authQuery.error()) {
+    } else if (endsInAuthError(authQuery)) {
       error(authQuery);
+    } else if (authQuery.response() || authQuery.error()) {
+      authAndExecWhenTokenReady(execArgsWithDefaults);
     } else {
       throw invalidStateInsideSecureExecuteFactory();
     }
