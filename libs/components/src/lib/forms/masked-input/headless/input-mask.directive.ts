@@ -168,9 +168,9 @@ export class InputMaskDirective {
       }
     });
 
-    // the element always shows the masked text. This runs after every render because
-    // the hosting component's [value] binding writes the model (raw in raw mode)
-    // straight into the element - the rewrite happens before paint, so it's invisible.
+    // the element always shows the masked text. This runs after the render because the hosting
+    // component's first [value] write puts the model (raw in raw mode) straight into the
+    // element - the rewrite happens before paint, so it's invisible.
     afterRenderEffect(() => {
       const host = this.host;
       const element = host?.nativeControl();
@@ -192,6 +192,8 @@ export class InputMaskDirective {
       // empty committed raw, so the first typed content replaces the hidden value outright.
       if (host.mixed?.()) {
         this.committedRaw = '';
+
+        if (element.value) element.value = '';
 
         return;
       }

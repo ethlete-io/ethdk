@@ -38,6 +38,12 @@ function typeThenStartComposing(el: HTMLInputElement, { typed, composed }: { typ
   );
 }
 
+/** A keystroke and a select-all inside one task, so the keystroke's render is still pending. */
+function typeThenSelectAll(el: HTMLInputElement, typed: string): void {
+  document.execCommand('insertText', false, typed);
+  el.select();
+}
+
 test.describe('masked-input / focus', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus order');
 
@@ -75,6 +81,22 @@ test.describe('masked-input / keyboard', () => {
     await pressKey(page, 'Backspace');
 
     await expect(field).toHaveValue('1');
+  });
+
+  test('a select-all right after a keystroke keeps its selection', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID);
+    const field = root.locator('.et-input-native');
+
+    await field.click();
+    await page.keyboard.type('1234');
+    await field.evaluate(typeThenSelectAll, '5');
+    await settle(page, 100);
+
+    expect(await caretOf(field)).toEqual([0, 7]);
+
+    await pressKey(page, 'Backspace');
+
+    await expect(field).toHaveValue('');
   });
 
   test('a paste with extra characters is stripped to the mask', async ({ page }) => {

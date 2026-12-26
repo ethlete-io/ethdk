@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import '../../../../test-helpers';
+import { recordValueWrites } from '../../testing/record-value-writes';
 import { FormFieldDirective, LabelDirective } from '../../form-field/headless';
 import { MASKED_INPUT_IMPORTS } from '../../masked-input/masked-input.imports';
 import { InputDriver, mountInput } from '../../testing/input-driver';
@@ -99,6 +100,27 @@ describe('InputComponent controlled reset', () => {
     driver.tick();
 
     expect(field.value).toBe('');
+  });
+
+  it('writes the native value only when it differs from the model', () => {
+    const driver = mountInput(AriaLabelInputTestHost);
+    const field = driver.field();
+
+    field.value = 'Typed';
+
+    const writes = recordValueWrites(field);
+
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    driver.tick();
+
+    expect(driver.control.value()).toBe('Typed');
+    expect(writes).toEqual([]);
+
+    driver.control.value.set('From code');
+    driver.tick();
+
+    expect(field.value).toBe('From code');
+    expect(writes).toEqual(['From code']);
   });
 });
 

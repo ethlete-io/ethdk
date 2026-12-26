@@ -73,6 +73,9 @@ export class InputDirective extends TextFieldControlDirective implements FormVal
    */
   public nativeControl = signal<HTMLInputElement | null>(null);
 
+  /** @internal The value a wrapper template binds to the native control. */
+  public templateValue = this.valueUntilAttached(this.nativeControl, this.displayValue);
+
   constructor() {
     super();
 

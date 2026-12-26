@@ -1,4 +1,4 @@
-import { booleanAttribute, Directive, effect, input, signal } from '@angular/core';
+import { booleanAttribute, Directive, effect, input, linkedSignal, signal } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
 import { TextShellControlDirective } from './text-shell-control.directive';
 
@@ -53,6 +53,19 @@ export abstract class TextFieldControlDirective extends TextShellControlDirectiv
 
   /** @internal The element `focus()` targets - the native control by default. */
   public focusTarget = signal<HTMLElement | null>(null);
+
+  /**
+   * @internal The value for a wrapper template's `[value]` binding: it follows `value` until the native
+   * control is attached, then holds, and {@link mirrorValueOntoNativeControl} takes over. Chromium
+   * drops the user's selection when a render writes back the text the element already holds. The
+   * server never attaches a control, so there the binding keeps rendering the value.
+   */
+  protected valueUntilAttached(control: () => HTMLElement | null, value: () => string) {
+    return linkedSignal<{ text: string; attached: boolean }, string>({
+      source: () => ({ text: value(), attached: control() !== null }),
+      computation: (source, previous) => (source.attached && previous ? previous.value : source.text),
+    }).asReadonly();
+  }
 
   /**
    * @internal Keeps the native control's `value` in sync with the model. Writes whenever the DOM

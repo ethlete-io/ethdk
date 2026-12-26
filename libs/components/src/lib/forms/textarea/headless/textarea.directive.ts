@@ -74,6 +74,9 @@ export class TextareaDirective extends TextFieldControlDirective implements Form
    */
   public nativeControl = signal<HTMLTextAreaElement | null>(null);
 
+  /** @internal The value a wrapper template binds to the native control. */
+  public templateValue = this.valueUntilAttached(this.nativeControl, this.displayValue);
+
   private nativeAutosize = supportsNativeAutosize();
 
   private autosizeMinRows = computed(() => this.minRows() ?? this.rows());
