@@ -329,7 +329,7 @@ for (const { name, files } of CASES) {
       };
       await expectPicture('huila');
       await inputs.locator('[data-input-field="bild"] et-select').click();
-      await page.locator('et-select-option').filter({ hasText: 'nyeri' }).click();
+      await page.locator('et-select-option').filter({ hasText: 'nyeri', visible: true }).click();
       await expectPicture('nyeri');
       if (shotDir) await page.screenshot({ path: join(shotDir, 'inputs-picture.png') });
       const list = inputs.locator('[data-input-field="bild"]').getByRole('combobox');
