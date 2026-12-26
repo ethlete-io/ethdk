@@ -15,14 +15,14 @@ const SHOTS = process.env.STEP_SHOTS;
 const LONG = 'Bitte lange';
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
-/** A `claude` that answers by `entries` and works on `LONG` until the returned function is called. */
-const agentOf = async (t, entries) => {
+/** A `claude` that answers by `entries` and works on `LONG`, which writes `files`, until the returned function is called. */
+const agentOf = async (t, entries, files = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-go-agent-'));
   const [bin, script, gate] = ['bin', 'script.json', 'gate'].map((name) => join(dir, name));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
-  await writeFile(script, JSON.stringify([...entries, { when: LONG, gate, files: {}, say: 'Fertig.' }]));
+  await writeFile(script, JSON.stringify([...entries, { when: LONG, gate, files, say: 'Fertig.' }]));
   const previous = { ...process.env };
   Object.assign(process.env, {
     PATH: [bin, process.env.PATH].join(delimiter),
@@ -52,6 +52,7 @@ for (const { id, files, section, row } of [
         files: { [path]: `<p>${word}</p>${files[path]}` },
         say: `${word} ist da.`,
       })),
+      { [path]: `<p>Lange</p>${files[path]}` },
     );
     const inspect = await freePort();
     const { page, product, errors, pick } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
@@ -159,6 +160,10 @@ for (const { id, files, section, row } of [
     await page.keyboard.press('Escape');
     await endWork();
     await waitFor(() => undo.isEnabled(), 'the work has ended');
+    await open.click();
+    await waitFor(async () => (await marked.allInnerTexts()).join().trim() === LONG, 'the ended work is marked');
+    assert.deepEqual(await texts(), [LONG, 'Bitte Drittens', 'Bitte Zweitens', 'Bitte Erstens', 'Anfang']);
+    await page.keyboard.press('Escape');
     await waitFor(async () => (await lines.count()) === 0, 'the list is closed');
 
     for (const [count, width] of [
