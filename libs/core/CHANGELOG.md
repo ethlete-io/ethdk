@@ -1,5 +1,12 @@
 # @ethlete/core
 
+## 5.0.0-next.95
+
+### Minor Changes
+
+- `etPagedQueryTrigger` with `rootMargin="0px"` no longer loads the second page before a scroll.
+  `signalElementIntersection` has a new option `skipInitialMeasure` that waits for the browser's first entry.
+
 ## 5.0.0-next.94
 
 ### Minor Changes

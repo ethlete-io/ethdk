@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.70
+
+### Patch Changes
+
+- An agent-sessions claim no longer ends when another agent commits one of its paths; it ends by release, by its expiry time, or when its session process exits.
+
 ## 0.1.0-next.69
 
 ### Minor Changes
