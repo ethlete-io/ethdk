@@ -148,6 +148,7 @@ setInterval(() => undefined, 1000);
         root: folder,
         files: freeDesignFilesOf('a'),
       });
+      await writeFile(join(drawn, 'b.component.ts'), 'export class B {\n  readonly count = 3;\n}\n');
       await second.call('chat:send', {
         ...request,
         step: 'logo',
@@ -170,8 +171,9 @@ setInterval(() => undefined, 1000);
 
     const [logo, sameStep, reopened, startseite, back, ahead, readopted] = await turns();
     assert.equal(back.resume, logo.sessionId);
-    const outside = ['component.ts', 'css', 'html', 'json']
-      .map((kind) => `pages/start/layouts-round-1/a.${kind}`)
+    // `a.component.ts` holds nothing of its own, so there is nothing to read in it.
+    const outside = ['a.css', 'a.html', 'a.json', 'b.component.ts']
+      .map((name) => `pages/start/layouts-round-1/${name}`)
       .join(', ');
     const picked = 'assets/logo-small.svg, assets/logo.svg, foundations/logo/logo.json';
     assert.equal(

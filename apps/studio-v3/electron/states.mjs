@@ -217,10 +217,18 @@ const readFolder = async (dir, folder) => {
   return { list: { files, own }, contents, stamps: isStamped ? null : stamps };
 };
 
+const BLANK_HASHES = new Set(['export class {}', 'export class {\n}'].map(hashOf));
+/** Without the component sources that hold nothing of their own: Studio adds them to a template whenever it reads the product, so they are no work. */
+const withoutBlanks = ({ files, own }) => ({
+  files: Object.fromEntries(Object.entries(files).filter(([path]) => !BLANK_HASHES.has(own[path]))),
+  own,
+});
+
 const isSameFile = (a, b, path) =>
   path in a.files && path in b.files && (a.own[path] ?? a.files[path]) === (b.own[path] ?? b.files[path]);
 
-const isSameList = (stored, now, extra) => {
+const isSameList = (storedList, nowList, extra) => {
+  const [stored, now] = [storedList, nowList].map(withoutBlanks);
   const paths = Object.keys(now.files).filter((path) => path in stored.files || extra[path] !== now.files[path]);
 
   return paths.length === Object.keys(stored.files).length && paths.every((path) => isSameFile(stored, now, path));
@@ -282,8 +290,14 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
   const current = history.states.find(({ id }) => id === history.current);
   const before = current && (await listOf(dir, current).catch(() => null));
   const isSame = !!before && isSameList(before, list, history.extra);
-  const joins = !!current && (isDerived || (current.id === into && history.states.at(-1) === current));
-  if (isSame) {
+  const hasOtherBlanks =
+    isSame &&
+    Object.keys(before.files)
+      .concat(Object.keys(list.files))
+      .some((path) => !isSameFile(before, list, path) && !(path in history.extra));
+  const joins =
+    !!current && (hasOtherBlanks || isDerived || (current.id === into && history.states.at(-1) === current));
+  if (isSame && !hasOtherBlanks) {
     const known = current.ids.length;
     current.ids = [...new Set([...current.ids, ...ids])];
     if (hadAim || current.ids.length > known) await writeHistory(dir, history);
@@ -306,7 +320,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
       history.states.push(state);
       history.current = state.id;
     }
-    history.extra = {};
+    if (!hasOtherBlanks) history.extra = {};
     // The history is the commit point: before it the contents and the list belong to no state.
     await writeHistory(dir, history);
   }
@@ -418,7 +432,7 @@ const differenceOf = (dir, history, id) => {
   const [from, to] = [id, history.current].map((one) => {
     const { list } = stateIn(history, one);
 
-    return JSON.parse(wholeOf(readFileSync(contentPathOf(dir, list)), list).toString('utf8'));
+    return withoutBlanks(JSON.parse(wholeOf(readFileSync(contentPathOf(dir, list)), list).toString('utf8')));
   });
   const gone = Object.keys(from.files).filter((path) => !(path in to.files) && !(path in history.extra));
   const standing = parentsOf(Object.keys({ ...to.files, ...history.extra }));

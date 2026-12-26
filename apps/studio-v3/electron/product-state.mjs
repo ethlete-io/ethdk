@@ -742,7 +742,6 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
 /** An old layout round of the start page depends on its own folder and the ids of the data sets only: `setsChange` says that those ids may differ now. */
 export const writeSources = async (folder, { setsChange }) => {
-  await takeUsedPasted(folder);
   await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange, readsMoves: false });
 };
 

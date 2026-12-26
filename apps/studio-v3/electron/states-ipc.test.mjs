@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -52,7 +52,84 @@ const begun = async (t, one) => {
   };
 };
 
+const ROUND = 'pages/start/layouts-round-1';
+/** A second variant without a component source, which Studio adds with its next read. */
+const withLateVariant = async (folder) => {
+  for (const end of ['html', 'json'])
+    await cp(join(folder, ROUND, `seite.${end}`), join(folder, ROUND, `zweite.${end}`));
+  for (const name of await readdir(join(folder, ROUND)))
+    if (name.startsWith('zweite.') && !/\.(?:html|json)$/u.test(name)) await rm(join(folder, ROUND, name));
+};
+const sourcesOf = async (folder) => {
+  const paths = (await readdir(folder, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+    .filter((path) => /^(?:pages|elements|components|foundations|assets|data)\//u.test(path));
+
+  return Object.fromEntries(
+    await Promise.all(paths.sort().map(async (path) => [path, await readFile(join(folder, path), 'utf8')])),
+  );
+};
+
 for (const one of CASES) {
+  test(`${one.id}: a source Studio adds late makes no step after a pick and keeps the redo`, async (t) => {
+    const studio = await begun(t, { ...one, prepare: withLateVariant });
+    const late = join(studio.folder, ROUND, 'zweite.component.ts');
+    const isAdded = () => readFile(late, 'utf8').then(Boolean, () => false);
+    const settled = async () => {
+      await studio.call('page:show', { pageId: 'start' });
+      await until(isAdded, 'the late source');
+      await delay(300);
+      await productWritesSettled();
+    };
+    await settled();
+    const before = await sourcesOf(studio.folder);
+    await rm(late);
+    await studio.open('chat');
+    await studio.pick(1);
+    await studio.idle();
+    await settled();
+    await studio.open('names');
+    await until(studio.isNamed, 'the names');
+    await settled();
+    assert.deepEqual(
+      (await studio.states()).map(({ isOutside }) => isOutside),
+      [false, false],
+    );
+    const after = await sourcesOf(studio.folder);
+
+    assert.deepEqual(await studio.call('state:undo'), { undo: false, redo: true });
+    await settled();
+    assert.deepEqual(await sourcesOf(studio.folder), before);
+    assert.deepEqual(studio.events.findLast(({ type }) => type === 'start').steps, { undo: false, redo: true });
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    await settled();
+    assert.deepEqual(await sourcesOf(studio.folder), after);
+  });
+
+  test(`${one.id}: names that wait for a turn are in the state of its work, which is no edit from outside`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.open('chat');
+    await studio.pick(1);
+    await studio.idle();
+    await studio.close('chat');
+    await studio.send();
+    await studio.draw('spaet');
+    await studio.open('names');
+    await delay(500);
+    await studio.open('chat');
+    await until(studio.isNamed, 'the names');
+    await studio.idle();
+    assert.deepEqual(
+      (await studio.states()).map(({ isOutside, ids }) => [isOutside, ids.length]),
+      [
+        [false, 0],
+        [false, 1],
+        [false, 1],
+      ],
+    );
+  });
+
   test(`${one.id}: a message, a pick and a message are three states, the names are in the one of the pick, also after a restart`, async (t) => {
     const studio = await begun(t, one);
     await studio.send();

@@ -277,6 +277,8 @@ export function registerStudioIpc({
   /** Per product the state kept last; `isFollowed`: the running turn only follows up on it. */
   const lastKept = new Map();
   const idsAtLanding = new Map();
+  /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside. */
+  const landings = new Map();
   const addAtLanding = (productId, id) => idsAtLanding.set(productId, [...(idsAtLanding.get(productId) ?? []), id]);
   /** Keeps what the person sees of `productId` as a state. Call it under `serialized`: a write beside it would be kept by half. A failure is only logged. */
   const keepShown = async (productId, { ids = [], isFollowed = false, ...options } = {}) => {
@@ -327,6 +329,7 @@ export function registerStudioIpc({
     run.generation++;
     linesAtLanding.clear();
     idsAtLanding.clear();
+    landings.clear();
     lastKept.clear();
     leaveHeldPlaces();
     repairs.clear();
@@ -401,7 +404,7 @@ export function registerStudioIpc({
       productId,
       changeId,
       handed,
-      isTurnOpen: () => isWorkedOnOnceBound(productId),
+      isTurnOpen: async () => (await isWorkedOnOnceBound(productId)) || landings.has(productId),
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
       keepBefore: () => keepOutside(key, productId),
@@ -438,13 +441,22 @@ export function registerStudioIpc({
         for (const dir of dirs) await offerDirect(folder, dir);
       });
     });
-  const land = async (key, productId) => {
+  const land = async (key, productId, before = Promise.resolve()) => {
     const { generation } = run;
-    await watch.workEnded(productId);
+    const landing = Symbol(productId);
+    const landed = () => landings.get(productId) === landing && landings.delete(productId);
+    landings.set(productId, landing);
+    try {
+      await before;
+      await watch.workEnded(productId);
+    } catch (error) {
+      landed();
+      throw error;
+    }
     if (!isCurrent(generation)) return;
     tellLanded(productId);
     // Not awaited, but queued before the chat is free: the next message writes only after it.
-    void keepLanded(key, productId);
+    void keepLanded(key, productId).finally(landed);
   };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
@@ -454,7 +466,7 @@ export function registerStudioIpc({
       const outdated = openDirectPathsOf(folder).filter((dir) => picksInTurn.isOutdated(folder, dir));
 
       return outdated.length
-        ? offerAll(productId, outdated).then(() => land(session.key, productId))
+        ? land(session.key, productId, offerAll(productId, outdated))
         : land(session.key, productId);
     }
     // As a check of its own: an undo between the last check and this would be overwritten.

@@ -9,6 +9,8 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { IMAGES_FILE } from './images.mjs';
+import { PASTED_DIR } from './pasted-use.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -486,6 +488,51 @@ for (const one of CASES) {
       await studio.call('state:undo');
       assert.deepEqual(await studio.settled(), base, channel);
     }
+  });
+
+  test(`${one.id}: a pasted picture the work uses goes and comes with that work, in one step`, async (t) => {
+    const picture = '1b0c1a52-0f0e-4a51-9b55-0a6f3f0c1d01';
+    const studio = await begun(t, one, {
+      add: async (folder) => {
+        await fs.mkdir(join(folder, PASTED_DIR), { recursive: true });
+        await fs.writeFile(join(folder, PASTED_DIR, `${picture}.png`), 'Bild');
+        await fs.mkdir(join(folder, 'assets/images'), { recursive: true });
+        await fs.writeFile(join(folder, 'assets/images/eigen.png'), 'Eigen');
+        await fs.writeFile(
+          join(folder, IMAGES_FILE),
+          JSON.stringify({ images: { eigen: { file: 'images/eigen.png' } } }),
+        );
+      },
+    });
+    const before = await studio.settled();
+    await studio.close('chat');
+    const asked = (await studio.chats()).length;
+    await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
+    await until(async () => (await studio.chats()).length > asked, 'the turn');
+    studio.events.length = 0;
+    await layoutRound(
+      studio.folder,
+      'start',
+      2,
+      `<main><section data-section="neu" data-name="Neu"><img src="assets/images/${picture}.png" alt="" /></section></main>`,
+    );
+    await studio.open('chat');
+    await studio.idle();
+    const after = await studio.settled();
+    assert.ok(`assets/images/${picture}.png` in after, 'the picture is one of the product');
+    assert.deepEqual(
+      (await studio.history()).states.map(({ isOutside }) => isOutside),
+      [false, false],
+    );
+    for (let round = 0; round < 2; round++) {
+      assert.deepEqual(await studio.call('state:undo'), { undo: false, redo: true });
+      assert.deepEqual(await studio.settled(), before);
+      await studio.call('page:show', { pageId: 'start' });
+      assert.deepEqual(await studio.settled(), before);
+      assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+      assert.deepEqual(await studio.settled(), after);
+    }
+    assert.equal((await studio.history()).states.length, 2);
   });
 
   test(`${one.id}: two picks right after each other are two states, none of them from outside`, async (t) => {
