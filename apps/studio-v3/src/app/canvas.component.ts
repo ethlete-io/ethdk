@@ -874,6 +874,11 @@ export class CanvasComponent {
 
     return measure.scope === scope ? measure : unmeasuredPage(scope);
   });
+  private shownErrors = computed(() => {
+    const { scope, errors } = this.lastErrors();
+
+    return scope === this.scrollScope() ? errors : {};
+  });
   private awaitsWidth = computed(() => layoutAwaitsWidth(this.held.layoutAt()(1), this.measure().heights));
   private sectionTops = computed(() => this.measure().sectionTops);
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
@@ -1461,8 +1466,7 @@ export class CanvasComponent {
 
   /** The errors the frames of the shown view draw instead of, or over, their design. */
   public frameErrors() {
-    const { scope, errors } = this.lastErrors();
-    if (scope !== this.scrollScope()) return [];
+    const errors = this.shownErrors();
     const found = this.layout().frames.flatMap(({ id }) => errors[id] ?? []);
 
     return [...new Map(found.map((error) => [`${error.file}\n${error.text}`, error])).values()];
@@ -1920,6 +1924,7 @@ export class CanvasComponent {
       heights: measure.heights ?? {},
       sectionTops,
       reach,
+      errors: measure.errors,
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
     if (!plan || plan.kind === 'none') return null;
@@ -2349,6 +2354,7 @@ export class CanvasComponent {
     const plan = revealPlanOf(layout, {
       request,
       ...this.measure(),
+      errors: this.shownErrors(),
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
     if (!plan || (request === this.settledReveal && plan.kind !== 'place')) return;

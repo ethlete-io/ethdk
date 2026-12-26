@@ -44,6 +44,18 @@ test('a section waits until every page frame is measured and one of them has it'
   assert.deepEqual(revealPlanOf(layout, asked), { kind: 'section', section: 'regal', frames: PAGES, round: [] });
 });
 
+test('a section does not wait for a frame that shows an error', () => {
+  const layout = layoutOf([...PAGES, frame('page-drawing-leer:desktop', 'desktop', { y: 1200 })]);
+
+  assert.equal(revealPlanOf(layout, asked), null);
+  assert.deepEqual(revealPlanOf(layout, { ...asked, errors: { 'page-drawing-leer:desktop': { text: 'kaputt' } } }), {
+    kind: 'section',
+    section: 'regal',
+    frames: PAGES,
+    round: [],
+  });
+});
+
 test('the newest open round of a section is what is revealed, and a round only request leaves other sections', () => {
   const layout = layoutOf([...PAGES, ...ROUND]);
 

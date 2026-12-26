@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
@@ -287,6 +288,52 @@ for (const [name, { files, drawn, names, outlined, markup, source, broken }] of 
     await page.waitForTimeout(1_500);
     const changed = outlined.rows.map((row) => (row === before ? after : row));
     await are(rows, changed, 'the rows of the changed page');
+  });
+
+  test(`${name}: a section comes into view while a condition throws`, async (t) => {
+    const path = `${PAGE}.drawings.html`;
+    const [file, value, call, good, bad] =
+      name === 'tischlerei'
+        ? ['elements/anfrage/anfrage.html', '{{ ort() }}', '{{ ort().toUpperCase() }}', `[ort]="'Hof'"`, '[ort]="null"']
+        : [`${PAGE}.html`, '{{ halle() }}', '{{ halle().toUpperCase() }}', '[tore]="[]"', '[halle]="null"'];
+    assert.ok(files[file].includes(value) && files[path].includes(good));
+    const { page, canvas, shot } = await openProduct(t, {
+      ...files,
+      [file]: files[file].replace(value, call),
+      [path]: files[path].replace(good, bad),
+    });
+    const error = canvas().locator('[data-frame-id^="page-drawing-"] [data-design-error]');
+    await waitFor(
+      async () => (await error.count()) && (await error.first().textContent()).includes('toUpperCase'),
+      'the condition shows its error',
+      60_000,
+    );
+    const [, key] = Object.keys(files)
+      .join()
+      .match(/elements\/([a-z]+)/u);
+    const sections = canvas().locator(`[data-frame-id^="page"] [data-section="${key}"]`);
+    await sections.first().waitFor();
+    const moveAway = () => {
+      const view = window.ng.getComponent(document.querySelector('et-canvas'));
+      if (view.fittedKey() !== view.fitKey()) return false;
+      view.zoomBy(1);
+      view.ty.set(-20_000);
+
+      return true;
+    };
+    await waitFor(() => page.evaluate(moveAway), 'the view is fitted and moved away', 20_000);
+    const isShown = async () => {
+      const area = await page.locator('et-canvas').boundingBox();
+      const boxes = await Promise.all((await sections.all()).map((section) => section.boundingBox()));
+
+      return boxes.some((box) => box && box.y < area.y + area.height && box.y + box.height > area.y);
+    };
+    await waitFor(async () => !(await isShown()), 'the section is out of view', 10_000);
+    await sectionRowsIn(page, JSON.parse(files[`elements/${key}/${key}.json`]).name)
+      .first()
+      .click();
+    await waitFor(isShown, 'the section is in view', 15_000);
+    await shot(`page-drawings-section-beside-error-${name}`);
   });
 
   test(`${name}: a condition of another page opens that page and stands in view`, async (t) => {

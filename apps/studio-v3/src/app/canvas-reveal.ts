@@ -119,12 +119,14 @@ export const revealPlanOf = (
     sectionTops,
     reach,
     scrolls,
+    errors = {},
   }: {
     request: RevealRequest;
     heights: Readonly<Record<string, number>>;
     sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
     reach: Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
     scrolls: (frame: CanvasFrame) => boolean;
+    errors?: Readonly<Record<string, unknown>>;
   },
 ): RevealPlan | null => {
   const round = roundFramesOf(layout, request);
@@ -134,9 +136,10 @@ export const revealPlanOf = (
   const pages = layout.frames.filter((frame) => !frame.variant && !frame.inWork);
   const measured = pages.every(
     (frame) =>
-      heights[frame.id] !== undefined &&
-      (!asked || Object.keys(sectionTops[frame.id] ?? {}).length > 0) &&
-      (!scrolls(frame) || reach[frame.id] !== undefined),
+      errors[frame.id] !== undefined ||
+      (heights[frame.id] !== undefined &&
+        (!asked || Object.keys(sectionTops[frame.id] ?? {}).length > 0) &&
+        (!scrolls(frame) || reach[frame.id] !== undefined)),
   );
   if (!pages.length || !measured) return null;
   const holding = (frames: readonly CanvasFrame[], section: string | undefined) =>
