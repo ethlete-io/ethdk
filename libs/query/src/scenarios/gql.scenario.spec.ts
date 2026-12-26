@@ -18,7 +18,7 @@ import {
   withPolling,
 } from '../index';
 import { describe, expect, it } from 'vitest';
-import { inProductionMode, useScenario } from './harness';
+import { inProductionMode, sequence, useScenario } from './harness';
 
 type UserResponse = { user: { id: string; name: string } };
 type UserVariables = { userId: string };
@@ -1138,6 +1138,45 @@ describe('gql scenario', () => {
       c.destroy();
       s.tick(30_000 * 2);
       expect(s.api.requestCount('GET', '/')).toBe(3);
+    });
+
+    it('keeps the last good response while a poll answers 200 with errors, and recovers on the next poll', () => {
+      const s = scenario();
+      s.api.on(
+        'POST',
+        '/',
+        sequence([
+          { body: { data: { user: { id: 'me', name: 'Ada' } } } },
+          { body: { data: null, errors: [{ message: 'upstream down' }] } },
+          { body: { data: { user: { id: 'me', name: 'Grace' } } } },
+        ]),
+      );
+
+      const getUser = createGqlQueryViaPost(s.clientRef)<{ response: UserResponse; variables: UserVariables }>(
+        getUserDoc,
+      );
+      const c = s.consumer();
+      const query = c.run(() =>
+        getUser(
+          withArgs(() => ({ variables: { userId: 'me' } })),
+          withPolling({ interval: 1000 }),
+        ),
+      );
+
+      s.tick();
+      expect(query.response()?.user.name).toBe('Ada');
+
+      s.tick(1000);
+      s.tick(1);
+      expect(queryErrorMessages(query.error())).toEqual(['upstream down']);
+      expect(query.response()?.user.name).toBe('Ada');
+
+      s.tick(1000);
+      s.tick(1);
+      expect(query.error()).toBeNull();
+      expect(query.response()?.user.name).toBe('Grace');
+
+      c.destroy();
     });
   });
   describe('document preparation', () => {
