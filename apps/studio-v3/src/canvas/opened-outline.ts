@@ -5,7 +5,15 @@ import { FrameOutline, OutlineEntry } from '../app/page-outline';
 import { TemplatePlace, templatePlacesIn } from './component-rows';
 import { openerIdOf } from './frame-press';
 import { freeSectionIdOf } from './free-page-frame';
-import { componentPlacesIn, inspectOutlineOf, inspectThingOf, isDrawn, outlineElementAt } from './page-outline-dom';
+import {
+  componentPlacesIn,
+  elementsUpFrom,
+  inspectOutlineOf,
+  inspectThingOf,
+  isDrawn,
+  outlineElementAt,
+  selectorOf,
+} from './page-outline-dom';
 
 type Thing = { drawing: string; section?: string; near: string[]; way: string; entries: OutlineEntry[] };
 type Condition = { drawing: string; press: readonly string[]; element: HTMLElement | null };
@@ -77,6 +85,17 @@ export const pageElementAt = (root: Element, key: string): Element | null => {
   );
 };
 
+const pageSelectorOf = (element: Element, places: Map<Element, TemplatePlace>) => {
+  const above = elementsUpFrom(element, (one) => !!elementKeyOf(one, places));
+  const section = above.map((one) => freeSectionIdOf(one) !== null).lastIndexOf(true);
+  if (section < 0) return selectorOf(above, 'body');
+
+  return selectorOf(
+    above.slice(0, section),
+    `[data-section=${JSON.stringify(above[section]?.getAttribute('data-section'))}]`,
+  );
+};
+
 const placedEntries = (
   entries: readonly OutlineEntry[],
   {
@@ -103,7 +122,7 @@ const placedEntries = (
       ...(drawing || isBeside
         ? { ...(drawing && { drawing }), ...(opened.length && { opened }) }
         : { ...(uses && { places: uses }), ...(set && { set }) }),
-      ...(at && { at }),
+      ...(at && { at, selector: pageSelectorOf(element, places) }),
       ...(children && { children: placedEntries(children, { root, places, drawing, isBeside }) }),
     };
   });

@@ -303,6 +303,115 @@ for (const [name, product] of Object.entries(PRODUCTS))
     assert.deepEqual(app.errors, []);
   });
 
+const SAME = {
+  tischlerei: {
+    files: {
+      [`${PAGE}.html`]: `<section studio-element-anfrage data-section="anfrage" data-name="Anfrage"></section>`,
+      [`${PAGE}.css`]: 'section { min-height: 400px; }',
+      ...element('anfrage', {
+        name: 'Anfrage',
+        tag: 'section',
+        html: '<h2>Anfrage</h2><b studio-component-preis></b><p>Mit Aufmaß</p><p>Mit Aufmaß</p>',
+        css: ':host { display: block; padding: 48px; }',
+      }),
+      ...component('preis', { name: 'Preis', tag: 'b', html: '<i>Preis</i><u>Ab 90 Euro</u>' }),
+    },
+    section: { id: 'anfrage', name: 'Anfrage' },
+    marks: [
+      { what: 'named as the section', at: '[studio-element-anfrage] h2', way: '' },
+      { what: 'named as the component', at: '[studio-component-preis] i', way: ' › Preis', component: 'preis' },
+      { what: 'the first of two equal ones', at: '[studio-element-anfrage] p:nth-of-type(1)', way: ' › Mit Aufmaß' },
+      { what: 'the second of two equal ones', at: '[studio-element-anfrage] p:nth-of-type(2)', way: ' › Mit Aufmaß' },
+    ],
+  },
+  lagerleitstand: {
+    files: {
+      [`${PAGE}.html`]: '<main studio-element-halle data-section="halle" data-name="Halle"></main>',
+      [`${PAGE}.css`]: 'main { padding: 32px; }',
+      ...element('halle', {
+        name: 'Halle',
+        tag: 'main',
+        html: `<header><h2>Halle</h2></header>@for (nummer of [4, 5]; track nummer) {<article studio-component-tor>Rampe {{ nummer }}</article>}`,
+        css: ':host { display: block; }',
+      }),
+      ...component('tor', {
+        name: 'Tor',
+        tag: 'article',
+        html: '<h3><ng-content /></h3><p>Mit Kran</p><p>Mit Kran</p>',
+      }),
+    },
+    section: { id: 'halle', name: 'Halle' },
+    marks: [
+      { what: 'named as the section', at: '[studio-element-halle] h2', way: '' },
+      { what: 'named as the component', at: '[studio-component-tor] h3', way: ' › Tor › Rampe 5', component: 'tor' },
+      {
+        what: 'the first of two equal ones',
+        at: '[studio-component-tor] p:nth-of-type(1)',
+        way: ' › Tor › Rampe 5 › Mit Kran',
+        component: 'tor',
+      },
+      {
+        what: 'the second of two equal ones',
+        at: '[studio-component-tor] p:nth-of-type(2)',
+        way: ' › Tor › Rampe 5 › Mit Kran',
+        component: 'tor',
+      },
+    ],
+  },
+};
+
+for (const [name, { files, section, marks }] of Object.entries(SAME))
+  test(`${name}: the agent is told exactly the marked element when names repeat`, { timeout: 300_000 }, async (t) => {
+    const agent = await toldAgent([{ when: CALMER, say: 'Gut.', files: {} }]);
+    const app = await openProduct(t, files).finally(() => t.after(agent.clear));
+    const { page, canvas } = app;
+    const { placed, inFrame } = inspecting(app);
+    const { context, is, click, inspect } = clicking(app);
+    let turns = 0;
+    const told = async () => {
+      const field = page.getByLabel('Nachricht an den Agent');
+      await field.fill(CALMER);
+      await field.press('Enter');
+      const lines = async () => (await agent.turns()).trim().split('\n').filter(Boolean);
+      await waitFor(async () => (await lines()).length > turns, 'the agent is told');
+      await page.getByRole('button', { name: 'Senden', exact: true }).waitFor({ timeout: 30_000 });
+      const all = await lines();
+      turns = all.length;
+      const content = JSON.parse(all.at(-1));
+
+      return typeof content === 'string' ? content : content.map(({ text }) => text ?? '').join('\n');
+    };
+    const elementIn = (text) => /^Markiertes Element: (.+)$/mu.exec(text)?.[1] ?? null;
+    await waitFor(async () => (await canvas().locator('[data-ready]').count()) >= 2, 'the frames', 90_000);
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1_500);
+    await placed('page:desktop', { scale: 0.6, x: 16 });
+    await page.waitForTimeout(400);
+
+    for (const { what, at, way, component } of marks) {
+      await inspect(inFrame('page:desktop', at));
+      const line = `Startseite › ${section.name}${way}`;
+      await is(context, `Im Kontext: ${line}`, what);
+      const text = await told();
+      const ids = [component && `Komponente ${component}`, `Abschnitt ${section.id}`].filter(Boolean).join(', ');
+      assert.ok(text.includes(`Gezeigt in Studio: ${line} (${ids}).`), text);
+      const selector = elementIn(text);
+      assert.ok(selector, `${what}: ${text}`);
+      const found = canvas().locator(`[data-frame-box="page:desktop"]`).locator(selector);
+      assert.equal(await found.count(), 1, `${what}: ${selector} finds one element`);
+      assert.ok(
+        await found.evaluate((one, wanted) => one === wanted, await inFrame('page:desktop', at).elementHandle()),
+        `${what}: ${selector} finds the marked one`,
+      );
+    }
+
+    const inside = marks.findLast(({ component }) => component);
+    await click(inFrame('page:desktop', inside.at));
+    await click(inFrame('page:desktop', inside.at));
+    assert.equal(elementIn(await told()), null, 'a marked component is no element');
+    assert.deepEqual(app.errors, []);
+  });
+
 test('on a Mac Cmd outlines and marks, Ctrl does not', { timeout: 300_000 }, async (t) => {
   const { files, beside } = PRODUCTS.tischlerei;
   const app = await openProduct(t, files, {

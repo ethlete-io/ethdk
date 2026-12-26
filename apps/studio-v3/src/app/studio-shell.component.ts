@@ -1431,6 +1431,12 @@ export class StudioShellComponent {
     return picked ? outlineSelectionWayOf(this.pickedOutline()?.rows ?? [], picked) : [];
   });
   private elementRow = computed(() => this.elementWay().at(-1) ?? null);
+  /** The selector of the marked element, for the agent: its name may be that of what stands around or beside it. */
+  private markedSelector = computed(() => {
+    if (this.step() !== 'startseite') return null;
+
+    return (this.elementRow() ?? (this.aloneComponent() ? null : this.inspectedWay().at(-1)))?.selector ?? null;
+  });
   /** The row of „Aufbau“ for the marked element; null when it may be none of the rows, or more than one. */
   protected elementRowValue = computed(() => {
     const value = this.elementRow()?.value;
@@ -2390,6 +2396,7 @@ export class StudioShellComponent {
         context: chip.context,
         contextSection: chip.contextSection,
         contextComponent: chip.contextComponent,
+        contextElement: chip.context === this.plainContext() ? this.markedSelector() : null,
         frameErrors: this.frameErrors(),
         comments: this.drafts(),
       });
@@ -2889,6 +2896,7 @@ export class StudioShellComponent {
       openRound: openRoundsTextOf(this.roundsToTell()),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.openComponentId() ?? this.markedComponentId()) : null,
+      contextElement: this.markedSelector(),
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });

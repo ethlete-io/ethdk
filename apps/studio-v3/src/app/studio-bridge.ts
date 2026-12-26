@@ -377,6 +377,8 @@ class StudioBridge {
       openRound?: string | null;
       contextSection?: string | null;
       contextComponent?: string | null;
+      /** The selector of the marked element; only the agent gets it. */
+      contextElement?: string | null;
       /** The errors the frames of the open view show; only the agent gets them. */
       frameErrors?: FrameError[];
       comments?: StudioComment[];
@@ -413,6 +415,7 @@ class StudioBridge {
           openRound: message.openRound ?? null,
           contextSection,
           contextComponent,
+          contextElement: message.contextElement ?? null,
           renamesSeen: chat.renames.length,
           frameErrors,
           commentIds,

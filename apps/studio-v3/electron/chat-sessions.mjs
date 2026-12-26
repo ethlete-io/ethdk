@@ -735,6 +735,7 @@ export const chatSessionsOf = ({
       openRound = null,
       contextSection = null,
       contextComponent = null,
+      contextElement = null,
       renamesSeen = 0,
       frameErrors = [],
       kept = null,
@@ -810,7 +811,14 @@ export const chatSessionsOf = ({
           productId && contextComponent
             ? idNow(productId, { id: contextComponent, seen: renamesSeen })
             : contextComponent;
-        const seen = { context, openRound, section: contextSection, component, errors: frameErrors };
+        const seen = {
+          context,
+          openRound,
+          section: contextSection,
+          component,
+          element: contextElement,
+          errors: frameErrors,
+        };
         const lent = step && session.busyHeld && !event ? lentInstructionsOf(session.sdkBase, session.step, step) : '';
         const contentOf = ({ instruction, fanOut }, { isSeenGone }) => {
           const own = agentTextOf({

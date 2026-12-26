@@ -40,6 +40,13 @@ test('a component marked in the page is named with its section', () => {
   );
 });
 
+test('a marked element is told by its selector, after what Studio shows', () => {
+  assert.equal(
+    withShownContextOf('weiter', 'Startseite › Liste', { section: 'liste', element: '[data-section="liste"] > h2' }),
+    'Gezeigt in Studio: Startseite › Liste (Abschnitt liste).\n\nMarkiertes Element: [data-section="liste"] > h2\n\nweiter',
+  );
+});
+
 test('a note chip and a replace wish name the section they are about', () => {
   const round = {
     section: second.id,

@@ -179,6 +179,12 @@ for (const [name, product] of Object.entries(PRODUCTS))
       (await agent.turns()).includes(`Komponente „${component.name}“ › ${other} (Komponente ${component.id})`),
       await agent.turns(),
     );
+    const selector = /Markiertes Element: (.+?)\\n/u.exec(await agent.turns())?.[1];
+    assert.ok(selector, await agent.turns());
+    assert.deepEqual(
+      (await alone.locator(`xpath=..`).locator(selector).allInnerTexts()).map((text) => text.trim()),
+      [other],
+    );
 
     await say(WISH);
     const chip = page.locator('[data-chip*=":r1:b"] [role="button"]').first();

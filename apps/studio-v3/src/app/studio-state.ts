@@ -742,6 +742,7 @@ export type StudioApi = {
     openRound: string | null;
     contextSection: string | null;
     contextComponent: string | null;
+    contextElement: string | null;
     renamesSeen: number;
     frameErrors: FrameError[];
     commentIds: string[];

@@ -21,6 +21,8 @@ export type OutlineEntry = {
   path?: number[];
   /** Where the page draws it: the same in every drawing of the page. */
   at?: string;
+  /** The selector that finds only it in what is drawn. */
+  selector?: string;
   /** The select id of the frames that show it, when only a condition of the page does. */
   drawing?: string;
   /** Where the templates draw the component places it stands for, when only a condition does. */
@@ -54,6 +56,8 @@ export type OutlineRow = {
   path?: number[];
   /** Where the page draws its element. */
   at?: string;
+  /** The selector that finds only its element in what is drawn. */
+  selector?: string;
   /** How many uses of `component` the row holds. */
   count?: number;
   /** The data set of the repeat the row stands for. */
@@ -255,6 +259,7 @@ export const outlineRowsOf = (
         ...(entry.places && { places: entry.places }),
         ...(entry.path && { path: entry.path }),
         ...(entry.at && { at: entry.at }),
+        ...(entry.selector && { selector: entry.selector }),
         ...(uses.length && { count: uses.length }),
         ...(set && { set }),
         ...(entry.drawing && { drawing: entry.drawing }),
@@ -267,6 +272,7 @@ export const outlineRowsOf = (
               ...(use.places && { places: use.places }),
               ...(use.path && { path: use.path }),
               ...(use.at && { at: use.at }),
+              ...(use.selector && { selector: use.selector }),
               ...(use.drawing && { drawing: use.drawing }),
               ...(use.opened && { opened: use.opened }),
               children: insideOf(use, rowValue(value, id)),
@@ -297,6 +303,7 @@ export const outlineRowsOf = (
       ...(entry.image ? { image: entry.image } : {}),
       ...(entry.path && { path: entry.path }),
       ...(entry.at && { at: entry.at }),
+      ...(entry.selector && { selector: entry.selector }),
       ...(set && { set }),
       ...(!isPictures && entry.set && { entryOf: entry.set }),
       ...(entry.drawing && { drawing: entry.drawing }),

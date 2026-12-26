@@ -463,6 +463,7 @@ const outlineEntryAt =
     const set = textOf(entry['set']);
     const drawing = textOf(entry['drawing']);
     const at = textOf(entry['at']);
+    const selector = textOf(entry['selector']);
     const opened = listOf(entry['opened'], textOf);
     if (component === null || places === null || path === null || children === null || image === null) return null;
 
@@ -479,6 +480,7 @@ const outlineEntryAt =
       ...(drawing !== null && { drawing }),
       ...(opened && { opened }),
       ...(at !== null && { at }),
+      ...(selector !== null && { selector }),
       ...(children && { children }),
     };
   };

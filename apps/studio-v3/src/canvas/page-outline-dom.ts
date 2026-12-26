@@ -384,6 +384,26 @@ export const decorativeImagesIn = (root: Element) => {
 export const outlineElementAt = (root: Element, path: readonly number[]) =>
   path.reduce<Element | undefined>((element, index) => element?.children[index], root);
 
+/** The selector from `top` that finds only `element` in what is drawn; `above` are the elements from it up to the one `top` names, without that one. */
+export const selectorOf = (above: readonly Element[], top: string) => {
+  const steps = above.map((element) => {
+    const { localName, parentElement } = element;
+    const alike = [...(parentElement?.children ?? [])].filter((beside) => beside.localName === localName);
+
+    return alike.length > 1 ? `${localName}:nth-of-type(${alike.indexOf(element) + 1})` : localName;
+  });
+
+  return [...steps, top].reverse().join(' > ');
+};
+
+/** `element` and what it stands in while `isIn` holds, the innermost first. */
+export const elementsUpFrom = (element: Element, isIn: (above: Element) => boolean) => {
+  const above: Element[] = [];
+  for (let one: Element | null = element; one && isIn(one); one = one.parentElement) above.push(one);
+
+  return above;
+};
+
 const pathFrom = (root: Element, element: Element): number[] => {
   const path: number[] = [];
   for (let child = element; child !== root && child.parentElement; child = child.parentElement) {

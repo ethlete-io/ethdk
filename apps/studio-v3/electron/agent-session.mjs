@@ -414,11 +414,11 @@ export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, 
 /** The first message of a fresh session: the summary of the chat so far, if any, before the message. */
 export const withSummaryOf = (text, summary) => (summary ? `${summary}\n\n---\n\n${text}` : text);
 
-/** The message the agent gets for a chat send: the round that waits for a pick, the state Studio shows in context (with the ids of the component and section it is about), then the errors its frames show, then the person's text. */
+/** The message the agent gets for a chat send: the round that waits for a pick, the state Studio shows in context (with the ids of the component and section it is about, and the selector of the marked element), then the errors its frames show, then the person's text. */
 export const withShownContextOf = (
   text,
   context,
-  { section = null, component = null, openRound = null, errors = [] } = {},
+  { section = null, component = null, element = null, openRound = null, errors = [] } = {},
 ) => {
   const ids = [component && `Komponente ${component}`, section && `Abschnitt ${section}`].filter(Boolean).join(', ');
   const target = ids && ` (${ids})`;
@@ -426,6 +426,7 @@ export const withShownContextOf = (
   const shown = [
     openRound ? `Offen in Studio: ${openRound}.` : null,
     context ? `Gezeigt in Studio: ${context}${target}.` : null,
+    context && element ? `Markiertes Element: ${element}` : null,
     errors.length
       ? ['Fehler in der gezeigten Ansicht:', ...errors.map((error) => `- ${error.file}: ${error.text}`)].join('\n')
       : null,

@@ -16,6 +16,7 @@ export const agentTextOf = ({
   openRound = null,
   section = null,
   component = null,
+  element = null,
   errors = [],
 }) =>
   withShownContextOf(
@@ -28,7 +29,7 @@ export const agentTextOf = ({
       pasted,
     ),
     context,
-    { section, component, openRound, errors },
+    { section, component, element, openRound, errors },
   );
 
 /**

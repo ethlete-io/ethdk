@@ -2,7 +2,7 @@
 import { innermostPartOf, shownRectOf } from '../app/canvas-layout';
 import { sectionPartIdOf } from '../app/explorer-tree';
 import { FrameOutline, OutlineEntry } from '../app/page-outline';
-import { componentFrameOutlineOf, outlineElementAt } from './page-outline-dom';
+import { componentFrameOutlineOf, elementsUpFrom, outlineElementAt, selectorOf } from './page-outline-dom';
 
 const COMPONENT_PREFIX = 'studio-component-';
 
@@ -16,6 +16,25 @@ export const aloneIdOf = (attribute: string) => {
 
 export const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[data-studio-alone]');
 
+const withSelectors = (
+  entries: readonly OutlineEntry[],
+  { root, attribute }: { root: Element; attribute: string },
+): OutlineEntry[] =>
+  entries.map((entry) => {
+    const element = entry.path && outlineElementAt(root, entry.path);
+
+    return {
+      ...entry,
+      ...(element && {
+        selector: selectorOf(
+          elementsUpFrom(element, (one) => one !== root),
+          `[${attribute}]`,
+        ),
+      }),
+      ...(entry.children && { children: withSelectors(entry.children, { root, attribute }) }),
+    };
+  });
+
 /** What the component standing alone under `host` holds; null while the frame still shows another one. */
 export const aloneOutlineOf = (
   host: Element,
@@ -24,7 +43,12 @@ export const aloneOutlineOf = (
   const root = aloneRootIn(host);
   if (root && !root.hasAttribute(attribute)) return null;
 
-  return componentFrameOutlineOf(root, { file, device, id: aloneIdOf(attribute) });
+  const outline = componentFrameOutlineOf(root, { file, device, id: aloneIdOf(attribute) });
+  const { component } = outline;
+
+  return root && component
+    ? { ...outline, component: { ...component, entries: withSelectors(component.entries, { root, attribute }) } }
+    : outline;
 };
 
 export const aloneEntriesOf = (root: Element) =>
