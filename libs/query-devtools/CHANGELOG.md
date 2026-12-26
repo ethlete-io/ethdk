@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-next.22
+
+### Patch Changes
+
+- Accent-coloured text in the panel, such as route params and the Execute button, is readable on a light surface with a bright brand colour.
+- The client picker of the Queries and Timeline tabs keeps showing the picked client after a tab switch or a reload, so the filter can be cleared again.
+- On a phone, the query list of the docked panel shows its rows again. The filter bar covered all of them, so no query could be opened by touch.
+- The card of a paged stack in the Stacks tab shows an error chip when a page failed, as the card of a plain stack does.
+
 ## 1.0.0-next.21
 
 ### Patch Changes

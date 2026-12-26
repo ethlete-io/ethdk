@@ -1,5 +1,67 @@
 # Changelog
 
+## 1.0.0-next.134
+
+### Minor Changes
+
+- Carousel: add `etCarouselAutoplayHold`, so hover and focus on your own controls outside `<et-carousel>` pause autoplay too.
+- Date, time, date-time and range inputs take complete text while typing, once no further digit could belong to it, so a submit button that is disabled while invalid unlocks before the field is left
+- Set the resting border color of the dropzone with `--et-dropzone-border-color`.
+- Text inputs: add `enforceMaxLength` to `et-input`, `et-password-input` and `et-textarea` to stop typing and pasting at the field's `maxLength`.
+- Match participant: `emblemFit` crops a photo (`cover`) or keeps the image's own ratio (`natural`), and `flagPlacement="emblem"` draws the country as a flag on the emblem.
+- Match participant: `hideNames` draws the emblem alone, and `--et-match-participant-emblem-background` sets the background of the emblem frame.
+- Radio, checkbox and segmented button groups: `keepUnrenderedValues` keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search.
+
+### Patch Changes
+
+- `et-bracket` on a right-to-left page keeps its rounds and lines left to right and starts at the first round, so every round can be reached; card text follows the page's direction, also when only CSS sets it.
+- The Previous and Next chevrons of the calendar and the scheduler point the right way on a right-to-left page.
+- Fix `et-cascader` closing on a press on a disabled node, the empty, loading or error row, the sheet header, or the space around the nodes
+- Cascader: retrying a failed level or search from the keyboard keeps focus in the panel.
+- Bar and line charts place the labels under the plot at their marks in right-to-left pages.
+- Bar charts with very many bars draw every bar instead of an empty plot.
+- Clicking a hovered mark of a bar, pie or Sankey chart keeps its tooltip open.
+- Bar and line charts show enough decimals for small axis steps, so ticks no longer repeat the same number.
+- The value labels of a horizontal bar chart stay inside the chart, and no longer overlap in a narrow chart or with a larger `--et-bar-chart-font-size`.
+- Horizontal bar charts no longer print large value-axis labels over each other; labels without room are left out.
+- The colour picker's entry field reverts an unreadable colour that is typed and committed before a render
+- Menu: closing a context menu with Escape, Tab or an item returns focus to the element that had it before the menu opened. Escape while the menu is already closing no longer moves the focus.
+- Date, time, date-time, range and duration inputs replace unparseable text and its error when code writes a value, and clear both on a form reset
+- A long term in an inline description list wraps instead of squeezing the details to one letter per line.
+- A disabled menu item, overlay trigger or select option no longer runs a `(click)` handler on the same element, just like a loading menu item.
+- Dropzone: removing or retrying a file from the keyboard keeps focus in the field.
+- Fix the date, time and color pickers closing on a press inside their own panel that hits no control, such as the padding, the weekday row or a disabled month button
+- The floated label of a `floating-inside` form field no longer overlaps the value
+- A floating form field label that is too long ends in an ellipsis and keeps its required marker, instead of being cut off.
+- Clicking a hovered x of a line chart keeps its tooltip open instead of closing and reopening it.
+- Line charts with `points` keep dense data visible: the halo of a dot no longer covers its neighbours.
+- Form text fields: a `<button type="reset">` no longer empties a bound field while the form still holds its value; an unbound one (text, password, number, masked, textarea, phone, OTP, date, time, duration and range) resets like a native one.
+- Right-to-left pages: a negative number keeps its minus in front in charts, stat tiles, sliders, table cells and the number input.
+- Overlay: a sheet mounted in a `container` no longer slides or paints over the content next to that container.
+- `et-password-input` keeps the focus and the caret in the field when the reveal button is pressed by mouse or touch while typing
+- A donut chart keeps its hole when one slice takes almost the whole circle.
+- Range slider: two thumbs at the same value can be dragged apart in both directions, wherever the thumb is pressed and released.
+- Scheduler: `ArrowLeft` and `ArrowRight` swap in a right-to-left layout, so focus moves toward the day or appointment the key points at.
+- A listener on `(intersectionChange)` of `et-scrollable` is enough to observe the children; `activateChildIntersections()` is no longer needed for it.
+- Fix `etScrollableMaskHole` missing its element under a CSS `scale`, which faded the sticky section titles of a scaled bracket.
+- Fix quick clicks on the previous and next buttons of `et-scrollable` being swallowed: each click now moves one full step.
+- `et-scrollable`: Tab reaches an overflowing track without focusable children in Safari too, with a focus ring. What a dialog focuses on open is unchanged.
+- Fix `et-select` with `filterMode="external"` picking an option of the previous search when Enter follows the typed text immediately, for example from a barcode scanner
+- Fix `et-select` with async search picking an option of the previous search when Enter is pressed before the new results arrive; with `filterMode="external"`, Enter now picks no option while `loading` is set
+- Fix `et-select` with async search closing and dropping the typed text when Enter is pressed while the search loads and no option is shown
+- `et-select` with only an `aria-label` names its listbox too
+- Fix `et-select` losing the focus or closing on a press on its own panel rows, such as "Load more", "Add new", a group label or the empty row.
+- Select search: Enter that confirms an IME composition no longer picks an option.
+- A top or bottom sheet can be dragged closed from the screen edge; only a sideways swipe there is left to the system back gesture
+- Wide content in a tab panel no longer stretches the tab group beyond its container, and a wide vertical tab bar in a narrow container leaves the panel at least 96px.
+- Keep the keyboard focus in the table header after a column menu pins, unpins or hides its column
+- `etTableDragScroll`: enabling or disabling it at runtime, or expanding a row until the table scrolls, now takes effect right away instead of after the next scroll.
+- `etTableDragScroll`: scrolling the table no longer checks every rendered row on each frame.
+- `et-table`: scrolling no longer checks every rendered row on each frame.
+- Input, password input, textarea and masked input: a select-all right after a keystroke keeps its selection instead of losing it when the field renders.
+- A tooltip no longer catches the mouse: a click where it covers something, such as a chart bar, reaches what is below it.
+- A tooltip shows again when focus or the pointer returns to its trigger while it fades out
+
 ## 1.0.0-next.133
 
 ### Patch Changes

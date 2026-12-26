@@ -1,5 +1,34 @@
 # @ethlete/core
 
+## 5.0.0-next.96
+
+### Patch Changes
+
+- `injectAnimatedListItems`: removing many items at once no longer freezes the page. Filtering a select with 2000 projected options is over 10 times faster.
+- `injectAnimatedListItems`: items no longer jump by the scroll offset when the host itself is scrolled.
+- App updates: a chunk that fails while the browser is offline no longer reloads the tab into an error page.
+- `etClickOutside`: in an app with zone.js, the click that renders the host no longer counts as a click outside it.
+- Markdown conversion keeps bold italic text apart from text that is only bold or only italic, and keeps a literal star inside bold italic text in place.
+- `htmlToMarkdown` writes inline code that holds a backtick with a longer fence, and `markdownToHtml` reads code fenced with two or more backticks, so the code no longer splits at the backtick. Long runs of backticks no longer slow down `markdownToHtml`.
+- `markdownToHtml` refuses a script URL whose scheme is hidden behind a backslash escape, such as `javascript\:`.
+- `htmlToMarkdown` writes a line break as a hard break that other Markdown renderers keep. `markdownToHtml` also reads a trailing backslash as one, and a line of only spaces now ends the paragraph.
+- `htmlToMarkdown` keeps bold, italic, underlined, linked and code text formatted across a line break, and keeps HTML and blank lines inside code as they are. A line break in a heading becomes a space.
+- `htmlToMarkdown` drops a `<span>` or another tag without a Markdown form inside underlined text and new-tab links, where it showed as text, and writes a format nested in itself, next to itself or around spaces as one clean run.
+- `markdownToHtml` / `htmlToMarkdown`: link and image URLs containing parentheses, `__` or `*` keep their full address.
+- `markdownToHtml` keeps wrapped list item lines and items after an uneven outdent instead of dropping them, and `htmlToMarkdown` indents nested lists by the width of the parent marker.
+- `htmlToMarkdown` keeps a space between two paragraphs in one list item instead of gluing their words together.
+- Apps that do not use the markdown helpers no longer carry their link patterns in the bundle.
+- `markdownToHtml` reads titles underlined with `===` or `---` as headings and `~text~` as struck (not in image descriptions or inside bare URLs), and `htmlToMarkdown` escapes typed text that looks like either.
+- `markdownToHtml` ends bold, italic and struck text of a single character at its own marker, so `**1** goal, **2** goals` no longer turns bold as a whole.
+- `markdownToHtml` / `htmlToMarkdown`: a `|` inside a table cell no longer splits the cell in two.
+- `htmlToMarkdown` no longer mistakes `<ul>` for `<u>`, `<br>` for `<b>`, `<span>` for `<s>` or `<img>` for `<i>`, which broke the rich text editor's stored value for a list with underlined text.
+- Notifications: `autoClose` of a replaced notification no longer closes the newer one with the same `tag`.
+- Overlay runtime: a modal overlay with nothing to focus yet takes focus off its trigger, `autoFocus: 'first-heading'` focuses a plain heading, and Tab no longer leaves a dialog from a non-tabbable start.
+- Pressing Enter or Space again while a modal overlay is opening no longer opens a second one
+- `et-scrollable`: Tab reaches an overflowing track without focusable children in Safari too, with a focus ring. What a dialog focuses on open is unchanged.
+- Structured data: a server-rendered JSON-LD block is replaced on hydration, it used to stay in the page beside the client's copy.
+- Unsaved changes: clearing a guarded control, field or signal to `null` now counts as a change, so leaving asks for confirmation.
+
 ## 5.0.0-next.95
 
 ### Minor Changes
