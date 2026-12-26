@@ -1162,8 +1162,9 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 Replaces "Direction sets the foundations" of the same day and the step "Richtung" (16.12.): an abstract direction screen before
 the first page is strange. The model is v2's "Grundlagen kommen aus der ersten Seite" (B1631, Tom 14.12.), the rule only.
 
-- The guided start is questions → logo → first page. There is no direction step and no direction screen. An own logo is uploaded
-  at the logo step.
+- The guided start is questions → logo → first page. There is no direction step and no direction screen.
+- An own logo comes through the chat, never by a button (Tom 26.12.): who picks „Ein Logo“ at the start question is asked in the
+  chat for the file and drops it there like any other file. It becomes the logo, and the logo round is left out.
 - The logo comes with its colours, drawn from the answers, and stays as picked. Every first page shows it unchanged (or its
   inverse drawing where the ground needs it).
 - The first page comes as two to three whole pages with real content. They differ in layout and in look: each carries its own
