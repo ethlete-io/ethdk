@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Signal, signal } from '@angular/core';
 import { ReactiveNode, SIGNAL } from '@angular/core/primitives/signals';
-import { createSecureGetQuery, withArgs } from '../index';
+import { createSecureGetQuery, createSecureGqlQueryViaPost, gql, withArgs } from '../index';
 import { describe, expect, it } from 'vitest';
 import { mintToken, useScenario } from './harness';
 
@@ -270,6 +270,149 @@ describe('auth refresh with several requests in flight', () => {
       expect(s.api.requestCount('GET', '/secure/waiting')).toBe(0);
 
       s.expectError(isStatus(401));
+      c.destroy();
+    });
+  });
+
+  describe.each(['http', 'gql'] as const)('a %s query while a token refresh retries an outage', (transport) => {
+    const FIRST_ANSWER_MS = 100;
+
+    const setup = async (options: { refresh: { status: number }[]; accessTokenExpiresInMs?: number }) => {
+      const s = scenario();
+      const auth = s.auth({ accessTokenExpiresInMs: options.accessTokenExpiresInMs, refreshStrategy: 1 });
+      const path = transport === 'http' ? '/secure/item' : '/';
+      const method = transport === 'http' ? 'GET' : 'POST';
+
+      s.api.protect(path);
+      s.api.on(method, path, () => ({ body: transport === 'http' ? { id: 'a' } : { data: { id: 'a' } } }));
+
+      const getItem =
+        transport === 'http'
+          ? createSecureGetQuery(s.clientRef, auth.ref)<Item>('/secure/item')
+          : createSecureGqlQueryViaPost(
+              s.clientRef,
+              auth.ref,
+            )<Item>(gql`
+              query Item {
+                id
+              }
+            `);
+      const c = s.consumer();
+      c.run(() => auth.queries.login.execute({ body: {} }));
+      await s.settle();
+      const tokenAtLogin = auth.accessToken();
+
+      for (const { status } of options.refresh) {
+        s.api.once('POST', '/auth/refresh', () =>
+          status === 200 ? tokenPair(FIRST_ANSWER_MS) : { status, delay: FIRST_ANSWER_MS },
+        );
+      }
+      c.run(() => auth.queries.refresh.execute({ body: {} }));
+      await s.settle(FIRST_ANSWER_MS / 2);
+
+      const sentTokens = () =>
+        s.api.requests.filter((r) => r.path === path).map((r) => r.headers.get('Authorization')?.slice(7));
+
+      return { s, auth, c, sentTokens, tokenAtLogin, runItem: () => c.run(() => getItem()) };
+    };
+
+    it('goes out once with the current token after the first failed attempt, and later ones use the new token', async () => {
+      const { s, auth, c, sentTokens, tokenAtLogin, runItem } = await setup({
+        refresh: [{ status: 503 }, { status: 503 }, { status: 200 }],
+      });
+      const waiting = runItem();
+      await s.settle(10);
+      expect(sentTokens()).toEqual([]);
+      expect(waiting.loading()).not.toBeNull();
+
+      await s.settle(FIRST_ANSWER_MS);
+      await s.settle(1);
+      expect(waiting.response()).toEqual({ id: 'a' });
+
+      c.run(() => waiting.execute());
+      await s.settle(1);
+      expect(sentTokens()).toEqual([tokenAtLogin, tokenAtLogin]);
+      expect(s.api.requestCount('POST', '/auth/refresh')).toBe(1);
+
+      await s.settle(2000);
+      expect(s.api.requestCount('POST', '/auth/refresh')).toBe(2);
+      c.run(() => waiting.execute());
+      await s.settle(1);
+      expect(sentTokens()).toHaveLength(3);
+
+      for (let i = 0; i < 5; i++) await s.settle(1000);
+      expect(auth.accessToken()).not.toBe(tokenAtLogin);
+      expect(sentTokens()).toHaveLength(3);
+
+      c.run(() => waiting.execute());
+      await s.settle(1);
+      expect(sentTokens()).toEqual([tokenAtLogin, tokenAtLogin, tokenAtLogin, auth.accessToken()]);
+
+      c.destroy();
+    });
+
+    it('waits for the new token when the current one has expired', async () => {
+      const { s, auth, c, sentTokens, tokenAtLogin, runItem } = await setup({
+        refresh: [{ status: 503 }, { status: 503 }, { status: 200 }],
+        accessTokenExpiresInMs: 2000,
+      });
+      await s.settle(3000);
+      expect(auth.isAccessTokenExpired()).toBe(true);
+
+      const query = runItem();
+      await s.settle(500);
+      expect(sentTokens()).toEqual([]);
+      expect(query.loading()).not.toBeNull();
+
+      for (let i = 0; i < 6; i++) await s.settle(1000);
+      expect(auth.accessToken()).not.toBe(tokenAtLogin);
+      expect(sentTokens()).toEqual([auth.accessToken()]);
+      expect(query.response()).toEqual({ id: 'a' });
+
+      c.destroy();
+    });
+
+    it('waits for a login that starts while the refresh retries', async () => {
+      const { s, auth, c, sentTokens, tokenAtLogin, runItem } = await setup({ refresh: [{ status: 503 }] });
+      await s.settle(FIRST_ANSWER_MS);
+
+      s.api.once('POST', '/auth/login', () => tokenPair(300));
+      c.run(() => auth.queries.login.execute({ body: {} }));
+      await s.settle(50);
+      const query = runItem();
+      await s.settle(50);
+      expect(sentTokens()).toEqual([]);
+
+      for (let i = 0; i < 6; i++) await s.settle(1000);
+      expect(auth.accessToken()).not.toBe(tokenAtLogin);
+      expect(sentTokens()[0]).toBe(auth.accessToken());
+      expect(query.response()).toEqual({ id: 'a' });
+
+      c.destroy();
+    });
+
+    it('leaves no watcher on the auth provider behind after it was sent', async () => {
+      const { s, auth, c, sentTokens, runItem } = await setup({ refresh: [{ status: 503 }, { status: 200 }] });
+      const sources = [auth.accessToken, auth.executionState, auth.latestExecutedQuery];
+      const watchers = () => sources.map((source) => liveConsumerCount(source));
+      const query = runItem();
+      await s.settle(FIRST_ANSWER_MS);
+      await s.settle(1);
+      const afterFirstSend = watchers();
+
+      for (let i = 0; i < 5; i++) await s.settle(1000);
+
+      for (let round = 0; round < 3; round++) {
+        s.api.once('POST', '/auth/refresh', () => ({ status: 503, delay: FIRST_ANSWER_MS }));
+        s.api.once('POST', '/auth/refresh', () => tokenPair(FIRST_ANSWER_MS));
+        c.run(() => auth.queries.refresh.execute({ body: {} }));
+        await s.settle(FIRST_ANSWER_MS / 2);
+        c.run(() => query.execute());
+        for (let i = 0; i < 5; i++) await s.settle(1000);
+        expect(sentTokens()).toHaveLength(round + 2);
+      }
+
+      expect(watchers()).toEqual(afterFirstSend);
       c.destroy();
     });
   });

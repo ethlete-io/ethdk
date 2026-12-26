@@ -55,7 +55,7 @@ import {
   TokenExpirationWarningFeature,
   TrackingFeature,
 } from './features';
-import { BearerAuthSessionAdoption, registerSessionEnd, SessionEndEvent } from './internal';
+import { BearerAuthSessionAdoption, registerRefreshRetrying, registerSessionEnd, SessionEndEvent } from './internal';
 
 export type { AnyQueryBuilder } from './bearer-auth-query-builders';
 
@@ -630,8 +630,9 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
   // Supersession is provider-wide, not per key. Within one key the reused query already handles it,
   // but a token refresh landing while a login is in flight would otherwise apply its tokens over the
   // login's and report its own outcome as the session's - two writers, two different executions.
-  let latestExecutionId = 0;
+  const latestExecutionId = signal(0);
   const currentExecutions: Signal<CurrentExecution | null>[] = [];
+  const refreshRetries: Signal<boolean>[] = [];
 
   for (const builder of builders) {
     const querySnapshot = signal<QuerySnapshot<QueryArgs> | null>(null);
@@ -645,7 +646,7 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
     const currentExecution = signal<CurrentExecution | null>(null);
     currentExecutions.push(currentExecution);
 
-    const isSuperseded = (execution: CurrentExecution) => execution.id !== null && execution.id !== latestExecutionId;
+    const isSuperseded = (execution: CurrentExecution) => execution.id !== null && execution.id !== latestExecutionId();
 
     effect(() => {
       const execution = currentExecution();
@@ -656,7 +657,7 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
 
       if (outcome?.type === 'loading') return;
 
-      if (!isSuperseded(execution)) {
+      if (!untracked(() => isSuperseded(execution))) {
         if (outcome?.type === 'failure') {
           executionState.set({ type, state: 'error', error: outcome.error });
         } else if (outcome?.type === 'success' && execution.id === null) {
@@ -691,6 +692,19 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
     // attempt or token refresh grows all of that for as long as the tab lives.
     let query: Query<QueryArgs> | null = null;
 
+    if (builder._type === 'tokenRefreshQuery') {
+      refreshRetries.push(
+        computed(() => {
+          const execution = currentExecution();
+          const request = execution && !isSuperseded(execution) ? query?.subtle.request() : null;
+
+          if (!request?.loading()) return false;
+
+          return request.subtle.attempts() > 1 || request.subtle.retryState() !== null;
+        }),
+      );
+    }
+
     const execute = (args?: RequestArgs<QueryArgs>, options?: { triggeredBy?: string }) =>
       untracked(() => {
         query ??= builder.config.queryCreator({ onlyManualExecution: true, injector });
@@ -713,7 +727,9 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
           sessionStatus.set('restoring');
         }
 
-        currentExecution.set({ id: isRevocation ? null : ++latestExecutionId, type: stateType, snapshot });
+        if (!isRevocation) latestExecutionId.update((id) => id + 1);
+
+        currentExecution.set({ id: isRevocation ? null : latestExecutionId(), type: stateType, snapshot });
         querySnapshot.set(snapshot);
         return snapshot;
       });
@@ -733,10 +749,18 @@ const setupBearerQueryRegistry = <TBuilders extends readonly AnyQueryBuilder[]>(
   );
 
   const invalidateTokenIssuingExecutions = () => {
-    latestExecutionId++;
+    latestExecutionId.update((id) => id + 1);
   };
 
-  return { queries, querySnapshots, hasTokenIssuingExecutionInFlight, invalidateTokenIssuingExecutions };
+  const isRefreshRetrying = computed(() => refreshRetries.some((isRetrying) => isRetrying()));
+
+  return {
+    queries,
+    querySnapshots,
+    hasTokenIssuingExecutionInFlight,
+    isRefreshRetrying,
+    invalidateTokenIssuingExecutions,
+  };
 };
 
 const setupFeatures = <
@@ -910,9 +934,8 @@ const createBearerAuthProviderImpl = <
     executionState.set({ type: 'tokenSeed', state: 'success' });
   };
 
-  const { queries, hasTokenIssuingExecutionInFlight, invalidateTokenIssuingExecutions } = setupBearerQueryRegistry(
-    config.queries,
-    {
+  const { queries, hasTokenIssuingExecutionInFlight, isRefreshRetrying, invalidateTokenIssuingExecutions } =
+    setupBearerQueryRegistry(config.queries, {
       injector,
       latestExecutedQuery,
       latestNonInternalQuery,
@@ -920,8 +943,7 @@ const createBearerAuthProviderImpl = <
       executionState,
       sessionStatus,
       isAuthenticated,
-    },
-  );
+    });
 
   const logout = (cause: BearerAuthSessionEndCause = 'user', options?: { fromOtherTab?: boolean }) => {
     invalidateTokenIssuingExecutions();
@@ -1090,6 +1112,7 @@ const createBearerAuthProviderImpl = <
   } as BearerAuthProvider<TBuilders, TFeatures, TBearerData>;
 
   registerSessionEnd(provider, sessionEnd);
+  registerRefreshRetrying(provider, isRefreshRetrying);
 
   if (isQueryDevtoolsEnabled()) {
     const unregister = registerQueryDevtoolsEntry({

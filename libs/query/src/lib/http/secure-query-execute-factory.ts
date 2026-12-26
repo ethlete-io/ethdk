@@ -1,5 +1,5 @@
 import { HttpHeaders } from '@angular/common/http';
-import { effect, Signal, untracked } from '@angular/core';
+import { effect, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   EMPTY,
@@ -17,6 +17,7 @@ import {
   timer,
 } from 'rxjs';
 import { AnyBearerAuthProvider } from '../auth';
+import { isRefreshRetrying } from '../auth/internal';
 import { createQueryExecutionAborter } from './internal/query-execution-aborter';
 import { AnyQuerySnapshot, QueryArgs, RequestArgs } from './query';
 import { QueryDependencies } from './query-dependencies';
@@ -86,7 +87,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
 
   // `toObservable` keeps its effect until the injector is destroyed, so every wait of a long-lived
   // query would leave its watchers behind.
-  const watchSignal = <T>(source: Signal<T>) =>
+  const watchSignal = <T>(source: () => T) =>
     new Observable<T>((subscriber) => {
       const watcher = effect(
         () => {
@@ -157,6 +158,11 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
 
     return !authError.retryState.retry || !options.authProvider.accessToken();
   };
+
+  const canSendDuringRefreshRetry = () =>
+    isRefreshRetrying(options.authProvider) &&
+    !!options.authProvider.accessToken() &&
+    !options.authProvider.isAccessTokenExpired();
 
   const error = (query: AnyQuerySnapshot) => {
     const state = options.state;
@@ -294,6 +300,12 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
       return;
     }
 
+    if (canSendDuringRefreshRetry()) {
+      authAndExec(execArgsWithDefaults);
+
+      return;
+    }
+
     const latestQuery = options.authProvider.latestExecutedQuery();
     const authQuery = latestQuery?.snapshot;
 
@@ -309,7 +321,7 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
           if (!latestQuery) return EMPTY;
           const query = latestQuery.snapshot;
 
-          return watchSignal(query.isAlive).pipe(
+          const settled$ = watchSignal(query.isAlive).pipe(
             filter((isAlive) => !isAlive),
             filter(() => !!query.error() || !!query.response()),
             take(1),
@@ -321,6 +333,11 @@ export const createSecureExecuteFactory = <TArgs extends QueryArgs>(
                 take(1),
               ),
             ),
+          );
+          const refreshRetrying$ = watchSignal(canSendDuringRefreshRetry).pipe(filter(Boolean));
+
+          return merge(settled$, refreshRetrying$).pipe(
+            take(1),
             map(() => query),
           );
         }),
