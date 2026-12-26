@@ -466,6 +466,39 @@ describe('legacy QueryForm url read', () => {
     c.destroy();
   });
 
+  it('keeps the page a back navigation brings along with its search', async () => {
+    const s = scenario();
+
+    await navigate(s, { search: 'shoes', page: '4' });
+
+    const c = s.consumer();
+    const qf = c.run(() =>
+      new QueryForm({ page: field<number>(1, { isResetBy: 'search' }), search: field<string>() }).observe(),
+    );
+    await commit(s);
+
+    qf.patchValue({ search: 'boots' });
+    await commit(s);
+
+    expect(qf.value).toEqual({ page: 1, search: 'boots' });
+
+    await navigate(s, { search: 'shoes', page: '4' });
+    await commit(s);
+
+    expect(qf.value).toEqual({ page: 4, search: 'shoes' });
+    expect(TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams).toEqual({
+      search: 'shoes',
+      page: '4',
+    });
+
+    qf.patchValue({ search: 'hats' });
+    await commit(s);
+
+    expect(qf.value).toEqual({ page: 1, search: 'hats' });
+
+    c.destroy();
+  });
+
   it('skipResets keeps an isResetBy field the same write changes the parent of', async () => {
     const s = scenario();
 
