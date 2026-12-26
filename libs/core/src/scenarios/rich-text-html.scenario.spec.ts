@@ -621,4 +621,11 @@ describe('sanitizeRichTextHtml scenarios', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps a cell that spans to the end of its table section', () => {
+    const table = '<table><tbody><tr><td rowspan="0">a</td><td>b</td></tr><tr><td>c</td></tr></tbody></table>';
+
+    expect(sanitizeRichTextHtml(table)).toBe(table);
+    expect(sanitizeRichTextHtml('<table><tbody><tr><td colspan="0">a</td></tr></tbody></table>')).not.toContain('span');
+  });
 });

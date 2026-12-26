@@ -179,7 +179,9 @@ const styleHtml = (element: Element, tag: string) => {
 const spanCountHtml = (element: Element, name: 'colspan' | 'rowspan') => {
   const value = readAttribute(element, name).trim();
 
-  return /^[1-9]\d{0,2}$/.test(value) && value !== '1' ? attributeHtml(name, value) : '';
+  const isToGroupEnd = name === 'rowspan' && value === '0';
+
+  return isToGroupEnd || (/^[1-9]\d{0,2}$/.test(value) && value !== '1') ? attributeHtml(name, value) : '';
 };
 
 const imageSizeHtml = (element: Element, name: 'width' | 'height') => {
