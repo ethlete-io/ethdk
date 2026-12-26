@@ -65,7 +65,9 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
     const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
     const keepOpened = measuresOpened ? watchOpened(box) : null;
     renderer.setProperty(box, 'inert', true);
-    subscriber.add(() => renderer.setProperty(box, 'inert', false));
+    // A frame of the next view stays inert until it is shown; Angular sets it free then.
+    const isUnseen = () => box.hasAttribute('data-frame-key') && !box.hasAttribute('data-frame-box');
+    subscriber.add(() => renderer.setProperty(box, 'inert', isUnseen()));
     subscriber.add(
       from(ids)
         .pipe(

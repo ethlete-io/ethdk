@@ -212,3 +212,66 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         assert.deepEqual(errors, []);
       },
     );
+
+/** What lies over the canvas instead of in its frame, at any time from now on. */
+const watchOutsideFrames = (canvas) =>
+  canvas.evaluate(() => {
+    const seen = new Set();
+    const read = () => {
+      for (const element of document.querySelectorAll('dialog:modal, .et-overlay-runtime-root'))
+        if (element.matches(':modal') || !element.closest('[data-frame-key]')) seen.add(element.className);
+      requestAnimationFrame(read);
+    };
+    read();
+    globalThis.outsideFrames = seen;
+  });
+
+for (const product of ['tischlerei', 'lagerleitstand'])
+  for (const opener of ['nativ', 'blatt'])
+    test(
+      `${product} ${opener}: what a page opens while its view is prepared stands in its own frame`,
+      { timeout: 180_000 },
+      async (t) => {
+        const opened = await openProduct(t, withVariant(await filesOf(product)));
+        const { page, product: folder, canvas, pick, shot, errors } = opened;
+        const boxOf = (device) => canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
+        const isOpen = '.et-overlay-runtime-root, dialog[open]';
+        const stateOfAll = () =>
+          Promise.all(
+            BOTH.map(async (device) => {
+              const box = boxOf(device);
+              const { screen, screenTop, fixed } = await stateOf(box);
+
+              return {
+                open: await box.locator(isOpen).count(),
+                held: await box.evaluate((node) => node.hasAttribute('data-studio-held')),
+                inert: await box.evaluate((node) => node.inert),
+                screen,
+                screenTop,
+                fixed,
+              };
+            }),
+          );
+
+        await boxOf('phone').locator('.rand').waitFor({ timeout: 60_000 });
+        await pressVariant(folder, opener);
+        await waitFor(async () => (await canvas().locator(isOpen).count()) === 2, 'both frames open it', 20_000);
+        await page.waitForTimeout(1500);
+        const before = await stateOfAll();
+        await shot(`${product}-${opener}-before`);
+        await pick('Button');
+        await canvas().locator('[data-frame-box^="sdk-button-"]').first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        await watchOutsideFrames(canvas());
+        await pick('Startseite');
+        await boxOf('phone').waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        await shot(`${product}-${opener}-after`);
+        const outside = await canvas().evaluate(() => [...globalThis.outsideFrames]);
+        const after = await stateOfAll();
+        t.diagnostic(JSON.stringify({ outside, before, after }));
+        assert.deepEqual(outside, [], 'nothing lies over the canvas');
+        assert.deepEqual(after, before, 'the view comes back as it was left');
+        assert.deepEqual(errors, []);
+      },
+    );

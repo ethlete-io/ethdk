@@ -31,7 +31,7 @@ const sheetStrategies = () => {
 
 export const frameBoxOf = (element: Element) =>
   // eslint-disable-next-line ethlete/no-dom-query -- the frame box is drawn by the canvas, outside the free page's own tree
-  element.closest<HTMLElement>('[data-frame-box]') ?? undefined;
+  element.closest<HTMLElement>('[data-frame-key]') ?? undefined;
 
 /** Opens `etSheetTrigger`'s template in the SDK bottom sheet on a narrow screen and in the right sheet from `md` on. */
 @Directive({

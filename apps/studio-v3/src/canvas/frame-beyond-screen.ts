@@ -40,7 +40,7 @@ export const watchBeyondScreen = (renderer: AngularRenderer, layer: HTMLElement)
   const look = () => {
     const covered = new Set(
       [...layer.querySelectorAll(BACKDROPS)].flatMap(
-        (backdrop) => backdrop.closest<HTMLElement>('[data-frame-box]') ?? [],
+        (backdrop) => backdrop.closest<HTMLElement>('[data-frame-key]') ?? [],
       ),
     );
     for (const [box, undo] of held) {
