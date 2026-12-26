@@ -61,6 +61,12 @@ const unescapeHtml = (str: string) =>
     .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, ' ');
 
+const BALANCED_URL = '(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))+';
+const LINK_TARGET_RE = /* @__PURE__ */ new RegExp(`\\]\\((${BALANCED_URL})\\)`, 'g');
+const BALANCED_URL_RE = /* @__PURE__ */ new RegExp(`^${BALANCED_URL}$`);
+
+const escapeUnbalancedParens = (url: string) => (BALANCED_URL_RE.test(url) ? url : url.replace(/[()]/g, '\\$&'));
+
 const stripTags = (str: string) => str.replace(/<[^>]+>/g, '');
 
 const parseTableRow = (line: string): string[] =>
@@ -156,6 +162,8 @@ const processInline = (text: string): string => {
       : makePlaceholder('IC', inlineCodes.push(`<code>${escapeHtml(code ?? '')}</code>`) - 1),
   );
 
+  const withoutEscapes = (url: string) => url.replace(placeholderRe('ESC'), (_, i) => escapes[+i] ?? ':');
+
   // "Open in new tab" links round-trip as raw HTML because Markdown has no `target` syntax. Extract
   // them before the raw-HTML escape below, keeping only a safe href, `target="_blank"` and a forced
   // `rel="noopener noreferrer"` (any other attribute - including event handlers - is dropped); their
@@ -167,7 +175,7 @@ const processInline = (text: string): string => {
 
     if (!newTab || !href) return full;
 
-    const anchor = isSafeLinkUrl(href)
+    const anchor = isSafeLinkUrl(withoutEscapes(href))
       ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${processInline(inner)}</a>`
       : processInline(inner);
 
@@ -178,6 +186,12 @@ const processInline = (text: string): string => {
   // into the DOM via innerHTML, so anything else would let a crafted value inject markup. `<u>`
   // is the one deliberate exception: underline has no Markdown form and round-trips as raw <u>.
   text = escapeHtmlPreservingEntities(text).replace(/&lt;(\/?)u&gt;/gi, '<$1u>');
+
+  // Before the emphasis passes, or `__` and `*` inside a URL would put tags into its attribute.
+  const urls: string[] = [];
+  text = text.replace(LINK_TARGET_RE, (match, url: string) =>
+    isSafeLinkUrl(withoutEscapes(url)) ? `](${makePlaceholder('URL', urls.push(url) - 1)})` : match,
+  );
 
   // Bold + italic - *** before ** before *. A delimiter flanking whitespace doesn't open/close a
   // run (CommonMark's flanking rule), so literal asterisks as in `2 * 3 * 4` stay text.
@@ -191,15 +205,16 @@ const processInline = (text: string): string => {
 
   // Images before links (order matters); URLs with script-running schemes stay literal text
   text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt: string, src: string) =>
-    isSafeUrl(src) ? `<img src="${src}" alt="${alt}">` : match,
+    isSafeUrl(withoutEscapes(src)) ? `<img src="${src}" alt="${alt}">` : match,
   );
   text = text.replace(/(?<!!)\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, href: string) =>
-    isSafeLinkUrl(href) ? `<a href="${href}">${label}</a>` : label,
+    isSafeLinkUrl(withoutEscapes(href)) ? `<a href="${href}">${label}</a>` : label,
   );
 
   // New-tab links first: their inner markup still holds this call's code and escape placeholders.
   return text
     .replace(placeholderRe('NTLINK'), (_, i) => newTabLinks[+i] ?? '')
+    .replace(placeholderRe('URL'), (match, i) => urls[+i] ?? match)
     .replace(placeholderRe('IC'), (match, i) => inlineCodes[+i] ?? match)
     .replace(placeholderRe('ESC'), (match, i) => escapes[+i] ?? match);
 };
@@ -678,17 +693,17 @@ export const htmlToMarkdown = (html: string) => {
       return makePlaceholder('NTLINK', newTabLinks.push(anchor) - 1);
     }
 
-    return href ? `[${inner}](${href})` : inner;
+    return href ? `[${inner}](${escapeUnbalancedParens(href)})` : inner;
   });
   md = md.replace(
     /<img[^>]+src="([^"]*)"[^>]*alt="([^"]*)"[^>]*\/?>/gi,
-    (_, src: string, alt: string) => `![${escapeMarkdownAlt(alt)}](${src})`,
+    (_, src: string, alt: string) => `![${escapeMarkdownAlt(alt)}](${escapeUnbalancedParens(src)})`,
   );
   md = md.replace(
     /<img[^>]+alt="([^"]*)"[^>]*src="([^"]*)"[^>]*\/?>/gi,
-    (_, alt: string, src: string) => `![${escapeMarkdownAlt(alt)}](${src})`,
+    (_, alt: string, src: string) => `![${escapeMarkdownAlt(alt)}](${escapeUnbalancedParens(src)})`,
   );
-  md = md.replace(/<img[^>]+src="([^"]*)"[^>]*\/?>/gi, '![]($1)');
+  md = md.replace(/<img[^>]+src="([^"]*)"[^>]*\/?>/gi, (_, src: string) => `![](${escapeUnbalancedParens(src)})`);
 
   // Underline has no Markdown form - preserve it as raw <u> so it round-trips. Extract it now (its
   // inner markup is already converted above) so the block passes below don't strip the tag; the

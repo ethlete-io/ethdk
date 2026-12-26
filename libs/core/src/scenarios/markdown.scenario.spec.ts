@@ -105,6 +105,48 @@ describe('markdown scenarios', () => {
     expect(roundTrip(html)).toBe(html);
   });
 
+  it('keeps the whole url of a link or image through a round trip', () => {
+    scenario();
+
+    for (const url of [
+      'https://en.wikipedia.org/wiki/Foo_(bar)',
+      'https://a.dev/a__b__c.pdf',
+      'https://a.dev/*a*/~~b~~/_c_',
+      'https://a.dev/(a(b)c)__d__',
+      'https://a.dev/a)b',
+      'https://a.dev/a(b',
+    ]) {
+      const link = `<p><a href="${url}">docs</a>, <strong><a href="${url}">bold</a></strong> (x)</p>`;
+      const image = `<p><img src="${url}" alt="shot"></p>`;
+      const linkedImage = `<p><a href="${url}"><img src="${url}" alt="shot"></a></p>`;
+
+      for (const html of [link, image, linkedImage]) expect(roundTrip(html)).toBe(html);
+    }
+
+    expect(htmlToMarkdown('<a href="https://a.dev/Foo_(bar)__x__">docs</a>')).toBe(
+      '[docs](https://a.dev/Foo_(bar)__x__)',
+    );
+    expect(markdownToHtml('([docs](https://a.dev/x_(y))) and [**b**](/z)')).toBe(
+      '<p>(<a href="https://a.dev/x_(y)">docs</a>) and <a href="/z"><strong>b</strong></a></p>',
+    );
+  });
+
+  it('refuses a script url whose scheme is hidden behind a backslash escape', () => {
+    scenario();
+
+    for (const markdown of [
+      '[x](javascript\\:alert(1))',
+      '[x](javascript\\:alert)',
+      '<a href="javascript\\:alert(1)" target="_blank">x</a>',
+      '<a href="/a" target="_blank">[x](javascript\\:alert(1))</a>',
+      '![x](javascript\\:alert(1))',
+    ]) {
+      expect(markdownToHtml(markdown)).not.toMatch(/(?:href|src)="javascript/);
+    }
+
+    expect(markdownToHtml('[x](https\\://a.dev/a\\_b)')).toBe('<p><a href="https://a.dev/a_b">x</a></p>');
+  });
+
   it('keeps only the text of a link whose url scheme is not safe', () => {
     scenario();
 
