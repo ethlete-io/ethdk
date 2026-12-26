@@ -262,7 +262,7 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
   lastQuery: Signal<Query<QueryArgsOf<TQuery>> | null>;
 
   /**
-   * Whether the paged query is on its first load or not.
+   * Whether the paged query is loading its first page and has no response to show yet.
    */
   isFirstLoad: Signal<boolean>;
 
@@ -513,7 +513,9 @@ export const createPagedQueryStack = <
   });
 
   const isFirstLoad = computed(() => {
-    return stack.queries().length === 1 && !!stack.lastQuery()?.loading();
+    const query = stack.lastQuery();
+
+    return stack.queries().length === 1 && !!query?.loading() && query.response() === null;
   });
 
   const execute = (options?: PagedQueryStackExecuteOptions<TNormPagination>) =>

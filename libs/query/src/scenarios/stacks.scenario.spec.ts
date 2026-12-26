@@ -1791,6 +1791,26 @@ describe('paged stack edge cases', () => {
     c.destroy();
   });
 
+  it('does not report isFirstLoad while a stack with one loaded page refreshes', () => {
+    const s = scenario();
+    const { c, pages } = pagedStack(s, '/refreshed-single-page', { delay: 20 });
+
+    s.tick();
+    expect(pages.isFirstLoad()).toBe(true);
+
+    s.tick(20);
+    s.client.invalidateQueries({ url: '/refreshed-single-page' });
+    s.tick();
+
+    expect(pages.loading()).toBe(true);
+    expect(pages.items()).toEqual([{ id: 1 }]);
+    expect(pages.isFirstLoad()).toBe(false);
+
+    s.tick(20);
+
+    c.destroy();
+  });
+
   it('execute({ where }) re-runs a failed page even when no item matches', () => {
     const s = scenario();
     s.api.once('GET', '/flaky-pages', ({ query }) =>
