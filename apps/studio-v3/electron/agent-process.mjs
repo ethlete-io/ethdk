@@ -156,7 +156,7 @@ function claudeAgentOf({
     onEvent(
       resume && !output && UNKNOWN_SESSION.test(stderr)
         ? { type: 'exit', error, resumeFailed: true }
-        : { type: 'exit', error },
+        : { type: 'exit', error, isBrokenOff: output || signal !== null },
     );
   });
 

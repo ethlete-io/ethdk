@@ -87,6 +87,16 @@ const act = (text) => {
     else copyRound('layouts-round-3');
     return end('Auch gut.');
   }
+  if (text.includes('Entwürfe')) {
+    const from = path.join(folder, 'pages/start/layouts-round-1');
+    const to = 'pages/start/layouts-round-2/';
+    if (!text.includes('nur halb'))
+      for (const name of fs.readdirSync(from).filter((one) => one.startsWith('seite.')))
+        write(to + name.replace('seite', 'eins'), fs.readFileSync(path.join(from, name), 'utf8'));
+    write(to + 'zwei.html', fs.readFileSync(path.join(from, 'seite.html'), 'utf8'));
+    write(to + 'icons/zwei/pfeil.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    return reached();
+  }
   if (text.includes('Befehl')) {
     line({ type: 'item.started', item: { id: 'c1', type: 'command_execution', command: 'x' } });
     put('${OLD}', 'half');

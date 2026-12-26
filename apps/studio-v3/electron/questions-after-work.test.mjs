@@ -224,7 +224,7 @@ for (const id of ['tischlerei', 'lagerleitstand']) {
 
 for (const [fail, reason, repairs] of [
   ['checks', 'nicht übernommen', 3],
-  ['exit', 'Der Agent wurde beendet', 1],
+  ['exit', 'Die Arbeit ist abgebrochen', 1],
 ]) {
   test(`a terminal ${fail === 'exit' ? 'agent exit' : 'check failure'} is reported before the guide question`, async (t) => {
     const studio = await setup(t, 'tischlerei', { fail });

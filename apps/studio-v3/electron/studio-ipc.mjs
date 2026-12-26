@@ -44,6 +44,7 @@ import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
+  aheadOfShown,
   copyWritten,
   inCopyQueue,
   landsLater,
@@ -78,7 +79,7 @@ import {
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
-import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
+import { openedFoundationOf, roundStartsOf, variantOfPath } from './round-starts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
@@ -256,7 +257,8 @@ export function registerStudioIpc({
           const folder = productFolderOf(productId);
           await serialized(folder, async () => {
             if (session.isStopping) return;
-            const written = await landsLater(folder, () => settleNewSections(folder, rounds));
+            const standing = rounds.filter(({ dir }) => existsSync(dir));
+            const written = await landsLater(folder, () => settleNewSections(folder, standing));
             for (const path of written) session.writesOfTurn?.wrote(join(folder, path));
           });
           await watch.refresh(session.key, productId);
@@ -269,6 +271,7 @@ export function registerStudioIpc({
         emit({ key: session.key, type: 'error', text });
       });
     },
+    onBrokenOff: (session, options) => dropHalf(session, options),
     onTurnDropped: (session, ended) => {
       picksInTurn.turnEnded(session.key);
       looks.turnEnded(session);
@@ -901,24 +904,63 @@ export function registerStudioIpc({
         ),
       };
     });
+  const isWork = (path) => !/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path);
+  /** Writes what `takenBackIn` says. Resolves with the paths that went and the state the agent still believes in, null when nothing changed. Call it under `serialized(folder)`. */
+  const takeBack = async (folder, productId, options) => {
+    const { restore, remove, next } = await takenBackIn(folder, productId, options);
+    if (!restore.length && !remove.length) return { remove, known: null };
+    const known = await keepDropped(statesDirOf(app.getPath('userData'), run.project, productId), folder);
+    // Earlier work that is put back has not landed: the shown copy must not take it here.
+    await landsLater(folder, () => writeProduct(folder, { next, remove }));
+
+    return { remove, known };
+  };
+  /** Whether `variant`, a path without file type, has the files that make it one to pick. */
+  const isWholeVariant = (folder, variant) => {
+    try {
+      const html = readFileSync(join(folder, `${variant}.html`), 'utf8');
+      const stored = JSON.parse(readFileSync(join(folder, `${variant}.json`), 'utf8'));
+
+      return html.trim() !== '' || stored?.direct === true;
+    } catch {
+      return false;
+    }
+  };
+  /** Takes back the variants the agent of `session` left half written when it died. Resolves with whether other work of its turn stands. */
+  const dropHalf = (session, { forget }) => {
+    const { productId, writesOfTurn: writes } = session;
+    if (!productId) return Promise.resolve(!!session.written);
+    if (!writes) return Promise.resolve(false);
+    const folder = productFolderOf(productId);
+    // A file that only changed during a command may be of a drawer or another chat that works beside it.
+    const isAlone = !session.busyHeld && sessionsOn(productId).every((one) => one === session);
+    const isOwn = (path) =>
+      isWork(path) && (isAlone ? isWrittenBy(writes, folder, path) : writes.names(join(folder, path)));
+
+    return watch.tracked(() =>
+      serialized(folder, async () => {
+        if (!isCurrent(session.generation)) return false;
+        const isHalf = (path) => {
+          const variant = variantOfPath(path);
+
+          return !!variant && !isWholeVariant(folder, variant);
+        };
+        const { known } = await takeBack(folder, productId, { writes, isOwn: (path) => isOwn(path) && isHalf(path) });
+        await forget(known);
+
+        return [...(await aheadOfShown(folder)).keys()].some(isOwn);
+      }),
+    );
+  };
   /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay, as does the work before it that has not landed. */
   const dropTurn = (session, messages, { forget, drawn }) => {
     const { productId, writesOfTurn: writes } = session;
     const folder = productFolderOf(productId);
-    const dir = statesDirOf(app.getPath('userData'), run.project, productId);
-    const isOwn = (path) => {
-      if (/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path)) return false;
-
-      return isWrittenBy(writes, folder, path) || !!drawn?.names(join(folder, path));
-    };
+    const isOwn = (path) => isWork(path) && (isWrittenBy(writes, folder, path) || !!drawn?.names(join(folder, path)));
 
     return serialized(folder, async () => {
       if (!isCurrent(session.generation)) return;
-      const { restore, remove, next } = await takenBackIn(folder, productId, { writes, isOwn, drawn });
-      const hasWork = restore.length + remove.length > 0;
-      const known = hasWork ? await keepDropped(dir, folder) : null;
-      // Earlier work that is put back has not landed: the shown copy must not take it here.
-      if (hasWork) await landsLater(folder, () => writeProduct(folder, { next, remove }));
+      const { remove, known } = await takeBack(folder, productId, { writes, isOwn, drawn });
       if (drawn && remove.length) await copyWritten(folder, remove);
       await draftsAgain(
         folder,

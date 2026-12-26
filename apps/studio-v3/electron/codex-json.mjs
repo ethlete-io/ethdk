@@ -171,10 +171,15 @@ export function codexAgentOf({
   let child = null;
   let stopped = false;
 
-  const fail = (error, resumeFailed = false) => {
+  const fail = (error, { resumeFailed = false, isBrokenOff = false } = {}) => {
     stopped = true;
     queue.length = 0;
-    onEvent(resumeFailed ? { type: 'exit', error, resumeFailed } : { type: 'exit', error });
+    onEvent({
+      type: 'exit',
+      error,
+      ...(resumeFailed ? { resumeFailed } : {}),
+      ...(isBrokenOff ? { isBrokenOff } : {}),
+    });
   };
 
   const run = () => {
@@ -196,6 +201,7 @@ export function codexAgentOf({
     const parse = codexParserOf({ notLoggedIn });
     let ended = false;
     let finished = false;
+    let output = false;
     let stderr = '';
     const handle = (line) => {
       for (const event of parse(line)) {
@@ -209,17 +215,19 @@ export function codexAgentOf({
         onEvent(event);
       }
     };
-    const finish = (error) => {
+    const finish = (error, isBrokenOff = false) => {
       if (finished) return;
       finished = true;
       if (child === current) child = null;
       if (stopped) return;
-      if (error) fail(error, !!resuming && !ended && UNKNOWN_THREAD.test(stderr));
+      const resumeFailed = !!resuming && !ended && UNKNOWN_THREAD.test(stderr);
+      if (error) fail(error, { resumeFailed, isBrokenOff: isBrokenOff && !resumeFailed });
       else run();
     };
 
     current.stdout.setEncoding('utf8').on('data', (chunk) => {
       if (stopped) return;
+      output = true;
       if (log) void appendFile(log, chunk);
       onChunk?.(chunk);
       for (const line of split(chunk)) handle(line);
@@ -232,7 +240,10 @@ export function codexAgentOf({
     current.once('error', (error) => finish(error.code === 'ENOENT' ? cliMissingOf(settings) : error.message));
     current.once('close', (code, signal) => {
       if (!stopped) for (const line of split('\n')) handle(line);
-      finish(ended ? null : codexExitErrorOf({ stderr, code, signal, settings }));
+      finish(
+        ended ? null : codexExitErrorOf({ stderr, code, signal, settings }),
+        (output || signal !== null) && !NOT_LOGGED_IN.test(stderr),
+      );
     });
   };
 

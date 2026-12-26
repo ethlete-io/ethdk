@@ -110,6 +110,16 @@ export const roundOfPath = (path) => {
   return null;
 };
 
+const ROUND_FOLDER_FILE =
+  /^((?:pages|components)\/[^/]+\/[^/]+-round-\d+)\/(?:data\/|icons\/)?([a-z0-9][a-z0-9-]*)[./]/u;
+
+/** The variant of a page or section round the file `path` belongs to, as a path without file type; null for any other file. */
+export const variantOfPath = (path) => {
+  const [, dir, id] = ROUND_FOLDER_FILE.exec(path) ?? [];
+
+  return dir && roundOfPath(`${dir}/${id}.html`) ? `${dir}/${id}` : null;
+};
+
 const PART_FILE = /^(elements|components)\/([a-z0-9][a-z0-9-]*)\/[^/]+\.(?:html|css|component\.ts)$/u;
 
 const workPlaceOf = (path, state) => {

@@ -74,6 +74,7 @@ export const chatSessionsOf = ({
   onTakenOver = () => undefined,
   addDirsOf = async () => [],
   onTurnDropped = () => undefined,
+  onBrokenOff = async () => false,
   onWorkEnded = () => undefined,
   onCheckTimedOut = () => undefined,
   checkLimitMs = CHECK_LIMIT_MS,
@@ -277,6 +278,34 @@ export const chatSessionsOf = ({
     emit({ key, type: 'settled' });
   };
 
+  /** Notes `known`, a state with files Studio took back, as the one the agent of `session` still believes in. */
+  const believes = (session, known) => {
+    if (!known) return undefined;
+    knownStates.set(toldKeyOf(session), known);
+
+    return storeKnownState(join(session.root, session.productId), session.resumeKey, known);
+  };
+  /** Clears what the agent of `session` left half done and resolves with what the chat says of it. */
+  const brokenOff = async (session) => {
+    try {
+      const isAnyLeft = await onBrokenOff(session, {
+        forget: (known) => {
+          session.believesDropped = !!known;
+
+          return believes(session, known);
+        },
+      });
+
+      return isAnyLeft
+        ? 'Die Arbeit ist abgebrochen: Was fertig war, bleibt stehen, Angefangenes ist weg.'
+        : 'Die Arbeit ist abgebrochen, bevor etwas fertig war.';
+    } catch (error) {
+      console.error(`Studio v3: the half work of ${session.key} stays: ${error.message}`);
+
+      return 'Die Arbeit ist abgebrochen, und Angefangenes steht vielleicht noch da.';
+    }
+  };
+
   /** Hands the session of the chat to `use`, in one write of the product queue; a wait for a running turn stays outside of it. */
   const withSession = async (key, productId, requested, options, use) => {
     const projectPath = options.retry?.project ?? run.project;
@@ -476,6 +505,10 @@ export const chatSessionsOf = ({
           }
           session.clock.end();
           session.exited = true;
+          const isBrokenOff = event.isBrokenOff && session.openTurns.open;
+          session.writesOfTurn?.ending();
+          // Before the end of the turn: that one settles older rounds by what stands in the folder.
+          const cleared = isBrokenOff ? brokenOff(session) : null;
           session.openTurns = quietTurnsOf();
           if (session.layoutBrief) {
             session.layoutBrief = null;
@@ -489,9 +522,12 @@ export const chatSessionsOf = ({
           const waitingNote = session.productId
             ? 'Wartende Nachrichten gehen mit deiner nächsten Nachricht mit.'
             : 'Wartende Nachrichten kamen nicht an.';
-          emit({ key, type: 'error', text: lost.length ? `${event.error} ${waitingNote}` : event.error });
+          const tell = (text) => emit({ key, type: 'error', text: lost.length ? `${text} ${waitingNote}` : text });
+          if (isBrokenOff) console.error(`Studio v3: the agent of ${key} broke off: ${event.error}`);
+          else tell(event.error);
+          const told = cleared?.then((line) => isCurrent(at) && tell(line));
           const ending = startCheck(session);
-          void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
+          void Promise.allSettled([told, roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;
         }
         const written = session.productId
@@ -976,7 +1012,7 @@ export const chatSessionsOf = ({
         unlanded.delete(session);
         session.looksLeft = null;
       }
-      await knows(session, stateSince(productId, null).now)?.();
+      if (!session.believesDropped) await knows(session, stateSince(productId, null).now)?.();
     }
   };
 
@@ -1106,10 +1142,8 @@ export const chatSessionsOf = ({
               waiting.before -= session.items.slice(0, waiting.before).filter(({ id }) => gone.has(id)).length;
             record(session, (items) => items.filter(({ id }) => !gone.has(id)));
             for (const id of givenBack) keptIds.delete(id);
-            if (!known) return undefined;
-            knownStates.set(toldKeyOf(session), known);
 
-            return storeKnownState(join(session.root, session.productId), session.resumeKey, known);
+            return believes(session, known);
           },
         });
         // Put back by Studio, these files would no longer count as the earlier message's own.
