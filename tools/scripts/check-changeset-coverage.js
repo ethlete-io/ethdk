@@ -7,6 +7,10 @@
  * at the merge base and at the head so an overwrite restored inside the range passes, unless the file is listed in `.changeset/pre.json` `changesets`: an unconsumed changeset is the only
  * record of that release. A text-only rewrite is allowed.
  *
+ * Also fails when the range adds a file to `.changeset/pre/` that never was in `.changeset/`: the
+ * release skips that folder, so only the version commit may move files there.
+ * Files a version commit in the range already ran past are locked and pass.
+ *
  * Only first-parent, non-merge commits count: a merge brings in commits another range already
  * checked. Commits by the release bot are skipped. Docs-only paths (`DOCS_ONLY`: `plans/`) need no
  * changeset.
@@ -163,9 +167,27 @@ for (const path of changesetFiles) {
   }
 }
 
+const unreleasedPaths = new Set([
+  ...changesetFiles,
+  ...git(
+    ...['log', '-m', '--full-history', '--no-renames', '--diff-filter=A', '--name-only', '--format='],
+    ...[`${rangeBase}..${head}`, '--', ':(glob).changeset/*.md'],
+  ).split('\n'),
+]);
+const lastRelease = git(
+  ...['log', '-1', '--fixed-strings', `--author=${RELEASE_BOT}`, '--format=%H', `${rangeBase}..${head}`],
+  ...['--', '.changeset/pre/'],
+).trim();
+const misplaced = git(
+  ...['diff', '--no-renames', '--diff-filter=A', '--name-only', lastRelease || rangeBase, head],
+  ...['--', '.changeset/pre/'],
+)
+  .split('\n')
+  .filter((path) => path.endsWith('.md') && !unreleasedPaths.has(path.replace('/pre/', '/')));
+
 const missing = [...touchedBy].filter(([name]) => !covered.has(name));
 
-if (missing.length === 0 && dropped.length === 0) {
+if (missing.length === 0 && dropped.length === 0 && misplaced.length === 0) {
   console.log(`✔ Every package changed in ${base.slice(0, 9)}..${head} has a changeset.`);
   process.exit(0);
 }
@@ -190,6 +212,17 @@ if (dropped.length > 0) {
   console.error(
     '\nA changeset not in .changeset/pre.json is the only record of that release. Restore the file and its\n' +
       'package entries, and add a new changeset file for the new change instead.\n',
+  );
+}
+
+for (const path of misplaced) {
+  console.error(`\n✖ ${path} was never an unreleased changeset in .changeset/`);
+}
+
+if (misplaced.length > 0) {
+  console.error(
+    '\nThe release skips `.changeset/pre/`, so this note would never ship. Put the file directly into `.changeset/`;\n' +
+      'only the version commit moves files into `pre/`.\n',
   );
 }
 

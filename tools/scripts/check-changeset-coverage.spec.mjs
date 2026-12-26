@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -202,5 +202,73 @@ describe('check-changeset-coverage docs-only paths', () => {
     });
 
     assert.equal(check().status, 1);
+  });
+});
+
+describe('check-changeset-coverage new files in .changeset/pre/', () => {
+  const JOIN_BLOCKS = '.changeset/pre/rich-text-editor-join-blocks.md';
+  const release = (file) => (repo) => {
+    mkdirSync(join(repo, '.changeset/pre'), { recursive: true });
+    renameSync(join(repo, '.changeset', file), join(repo, '.changeset/pre', file));
+  };
+  const joinBlocks = (repo) => {
+    put(repo, JOIN_BLOCKS, changeset("'@ethlete/cli': patch", 'Fix the editor losing text.'));
+    put(repo, 'libs/cli/src/join.ts', 'export const join = 1;\n');
+  };
+
+  test('fails when a commit writes its changeset into pre/, as in 2ad5aa7bf0', () => {
+    const { commit, check } = fixture(REAL_BEFORE);
+    commit(joinBlocks);
+
+    const result = check();
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /pre\/rich-text-editor-join-blocks\.md was never an unreleased changeset/);
+    assert.match(result.stderr, /directly into `\.changeset\/`/);
+  });
+
+  test('fails when another changeset in the range names the same package', () => {
+    const { commit, check } = fixture(REAL_BEFORE);
+    commit(joinBlocks);
+    commit((repo) => put(repo, '.changeset/other.md', changeset("'@ethlete/cli': patch")));
+
+    const result = check();
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /pre\/rich-text-editor-join-blocks\.md was never an unreleased changeset/);
+  });
+
+  test('passes when the file is moved back inside the range, as in a735b97ce8', () => {
+    const { commit, check } = fixture(REAL_BEFORE);
+    commit(joinBlocks);
+    commit((repo) => renameSync(join(repo, JOIN_BLOCKS), join(repo, '.changeset/rich-text-editor-join-blocks.md')));
+
+    assert.equal(check().status, 0);
+  });
+
+  test('passes when a version commit already ran past the file, as with a1cbcadc4a on the way to main', () => {
+    const { commit, check } = fixture(REAL_BEFORE);
+    commit((repo) => {
+      joinBlocks(repo);
+      put(repo, '.changeset/other.md', changeset("'@ethlete/cli': patch"));
+    });
+    commit(release('other.md'), 'github-actions[bot]');
+
+    const result = check();
+
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  test('passes when a version commit moves changesets from before and inside the range, as in 7c01dd90b8', () => {
+    const { commit, check } = fixture(REAL_BEFORE);
+    commit((repo) => put(repo, '.changeset/other.md', changeset("'@ethlete/cli': patch")));
+    commit((repo) => {
+      release('silent-catch-try-catch.md')(repo);
+      release('other.md')(repo);
+    }, 'github-actions[bot]');
+
+    const result = check();
+
+    assert.equal(result.status, 0, result.stderr);
   });
 });
