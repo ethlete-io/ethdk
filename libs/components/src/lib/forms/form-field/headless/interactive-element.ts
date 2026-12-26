@@ -23,15 +23,18 @@ export const hitsInteractiveElement = (target: HTMLElement, frame: HTMLElement) 
   return false;
 };
 
+const takesFocusOnPress = (element: HTMLElement) => isInteractiveElement(element) || element.tabIndex >= 0;
+
 /**
- * Keeps the focus where it is on a `mousedown` in `panel` that hits no interactive element.
+ * Keeps the focus where it is on a `mousedown` in `panel` that hits nothing focusable.
  *
  * @internal
  */
 export const keepFocusOnPanelPress = (event: MouseEvent, panel: HTMLElement) => {
-  const element = event.composedPath().find((target) => target instanceof HTMLElement);
+  const path = event.composedPath();
+  const hitsFocusable = path
+    .slice(0, path.indexOf(panel))
+    .some((target) => target instanceof HTMLElement && takesFocusOnPress(target));
 
-  if (element && !hitsInteractiveElement(element, panel)) {
-    event.preventDefault();
-  }
+  if (!hitsFocusable) event.preventDefault();
 };

@@ -76,6 +76,39 @@ test.describe('select / a press inside the panel', () => {
     await expect(search).toHaveValue('zzz');
   });
 
+  test('a focusable element of the consumer takes the focus, and the panel stays open', async ({ page, isMobile }) => {
+    const root = await openStory(page, ASYNC_OPTIONS_STORY_ID);
+    const search = root.locator('input[etSelectSearch]');
+    const empty = page.locator('.et-select-state--empty');
+
+    await press(search, isMobile);
+    await expect(page.getByRole('option')).toHaveCount(4);
+    await search.pressSequentially('zzz');
+    await expect(empty).toBeVisible();
+    await settle(page, 300);
+    await empty.evaluate((element) => {
+      element.innerHTML = `
+        <div role="button" tabindex="0"><span>Retry</span></div>
+        <button type="button">Report</button>
+        <a href="#help">Help</a>
+        <input aria-label="Reason" />
+      `;
+    });
+
+    for (const target of [
+      empty.getByRole('button', { name: 'Retry' }),
+      empty.getByRole('button', { name: 'Report' }),
+      empty.getByRole('textbox', { name: 'Reason' }),
+      empty.getByRole('link', { name: 'Help' }),
+    ]) {
+      await press(target, isMobile);
+      await expect(target).toBeFocused();
+      await settle(page, 300);
+      await expect(empty).toBeVisible();
+      await expect(search).toHaveAttribute('aria-expanded', 'true');
+    }
+  });
+
   test('a group label keeps the panel open', async ({ page, isMobile }) => {
     const root = await openStory(page, OPTION_GROUP_SEARCH_STORY_ID);
     const search = root.locator('input[etSelectSearch]');
