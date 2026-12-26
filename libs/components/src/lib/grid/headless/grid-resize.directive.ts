@@ -2,18 +2,12 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, computed, DestroyRef, Directive, effect, inject, signal, untracked } from '@angular/core';
 import { injectHostElement, ResizeEdge, ResizeMoveEvent, RuntimeError } from '@ethlete/core';
 import { filter, fromEvent, merge, Subscription, tap } from 'rxjs';
+import { createAutoScroller, findScrollableAncestor } from '../../internals/auto-scroll';
 import { GRID_ERROR_CODES } from '../grid-errors';
 import { GridItemDirective } from './grid-item.directive';
 import { GRID_TOKEN } from './grid.tokens';
 import { GridItemPosition } from './grid.types';
-import {
-  clampResizeRect,
-  createAutoScroller,
-  findScrollableAncestor,
-  positionToPixelRect,
-  resizeSpanBounds,
-  snapResizeSpan,
-} from './internals';
+import { clampResizeRect, positionToPixelRect, resizeSpanBounds, snapResizeSpan } from './internals';
 
 const ALL_RESIZE_EDGES: readonly ResizeEdge[] = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
 

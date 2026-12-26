@@ -9,18 +9,12 @@ import {
   RuntimeError,
 } from '@ethlete/core';
 import { filter, fromEvent, merge, Subscription, tap } from 'rxjs';
+import { createAutoScroller, findScrollableAncestor } from '../../internals/auto-scroll';
 import { GRID_ERROR_CODES } from '../grid-errors';
 import { GridItemDirective } from './grid-item.directive';
 import { GRID_TOKEN } from './grid.tokens';
 import { GridItemPosition } from './grid.types';
-import {
-  computeGridHeight,
-  createAutoScroller,
-  findScrollableAncestor,
-  positionToPixelRect,
-  projectDragCell,
-  rowsToPixelHeight,
-} from './internals';
+import { computeGridHeight, positionToPixelRect, projectDragCell, rowsToPixelHeight } from './internals';
 
 const GRID_DRAG_TOUCH_HOLD_DELAY = 250;
 
