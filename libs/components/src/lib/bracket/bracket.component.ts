@@ -432,6 +432,7 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
     this.setupLayoutStyles();
     this.setupRelayoutMotion();
     this.setupRtlScrollStart();
+    this.setupCssTextDirection();
 
     warnUnknownBracketRoundIds(this.source, {
       focusRoundId: this.focusRoundId,
@@ -495,6 +496,22 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
         container?.scrollBy({ left: (keptWidth ?? container.clientWidth) - width, behavior: 'instant' });
         keptWidth = width;
       },
+    });
+  }
+
+  /** `:dir()` only sees the `dir` attribute, so a direction set in CSS has to be read from the host. */
+  private setupCssTextDirection() {
+    const renderer = injectRenderer();
+    const elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    const host = elementRef.nativeElement;
+
+    afterRenderEffect({
+      earlyRead: () => {
+        this.bracketGrid();
+
+        return getComputedStyle(host).direction === 'rtl' && !host.matches(':dir(rtl)');
+      },
+      write: (isCssRtl) => renderer.setCssProperty(host, '--_et-bracket-text-direction', isCssRtl() ? 'rtl' : null),
     });
   }
 

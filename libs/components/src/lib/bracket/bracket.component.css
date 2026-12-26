@@ -17,6 +17,11 @@
     padding: 0;
   }
 
+  .et-bracket-element,
+  .et-bracket-section-title-sticky > :not([dir]) {
+    direction: var(--_et-bracket-text-direction);
+  }
+
   .et-bracket-element:dir(rtl),
   .et-bracket-section-title-sticky > :dir(rtl) {
     direction: rtl;

@@ -68,6 +68,19 @@ test.describe('bracket / RTL page', () => {
     expect(await directionOf(root.locator(`${MATCH_CELL} > *`).first())).toBe('rtl');
   });
 
+  test('keeps the text of cards and section titles right to left when only CSS sets the direction', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => (document.body.style.direction = 'rtl'));
+    });
+    const root = await openStory(page, SECTION_TITLES_ID);
+
+    expect(await directionOf(root.locator('.et-bracket'))).toBe('ltr');
+    expect(await directionOf(root.locator(`${MATCH_CELL} > *`).first())).toBe('rtl');
+    expect(await directionOf(root.locator('.et-bracket-section-title-sticky > *').first())).toBe('rtl');
+  });
+
   test('a section title sticks to the left edge while the bracket scrolls', async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 800 });
     const root = await openRtl(page, SECTION_TITLES_ID);
