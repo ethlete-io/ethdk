@@ -252,6 +252,21 @@ export const settledAtOf = (stored) =>
     ).filter(([, number]) => Number.isInteger(number)),
   );
 
+/** The `taken` map of `changes.json` (section or component id to the numbers of its direct rounds Studio took over, each settled without the older ones); anything else is ignored. */
+export const takenOf = (stored) =>
+  Object.fromEntries(
+    Object.entries(stored?.taken && typeof stored.taken === 'object' ? stored.taken : {}).filter(([, numbers]) =>
+      Array.isArray(numbers),
+    ),
+  );
+
+/** Whether the `changes.json` content `stored` calls the round `number` of `section` settled. */
+export const isSettledIn = (stored, { section, number, after = false }) => {
+  const key = settleKeyOf(section, after);
+
+  return number <= (settledAtOf(stored)[key] ?? 0) || (takenOf(stored)[key] ?? []).includes(number);
+};
+
 /** The `asked` list of `changes.json` (ids of the components the person named and that have no adoption since); anything else is ignored. */
 export const askedOf = (stored) =>
   Array.isArray(stored?.asked) ? [...new Set(stored.asked.filter((id) => typeof id === 'string' && id))] : [];

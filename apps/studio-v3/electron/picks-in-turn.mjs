@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { componentRoundsOf, pageFilesOf, sectionRoundDirOf, settledAtOf, settleKeyOf, START_PAGE_ID } from './page.mjs';
+import { componentRoundsOf, isSettledIn, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
 
 const namesIn = (dir) => {
   try {
@@ -48,10 +48,10 @@ const roundPathsOf = (folder, { pageId, section, component, written }) => {
 export const openDirectPathsOf = (folder) =>
   [...namesIn(join(folder, 'pages')).map(pageFilesOf), ...componentsIn(folder).map(componentRoundsOf)].flatMap(
     (owner) => {
-      const settledAt = settledAtOf(jsonAt(join(folder, owner.changes)));
+      const stored = jsonAt(join(folder, owner.changes));
 
       return roundDirsIn(folder, owner)
-        .filter(({ section, number }) => number > (settledAt[settleKeyOf(section)] ?? 0))
+        .filter((round) => !isSettledIn(stored, round))
         .map(({ path }) => path)
         .filter((path) =>
           namesIn(join(folder, path)).some(

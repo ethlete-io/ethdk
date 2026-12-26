@@ -111,9 +111,9 @@ one has `"recommended": true`. On Übernehmen Studio writes the foundation files
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
 what changed. A question gets a short answer and changes no round.
 
-A chat message can start with "Offen in Studio: Runde <n> mit <all its options>." (the round that waits for a pick) and
+A chat message can start with "Offen in Studio: Runde <n> (<its part>) mit <all its options>; …." (the rounds that wait for a pick) and
 "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the frame selected last, often only to look at it) or "Gezeigt in
-Studio: <Schritt> „<Name>“ (übernommen)." (the adopted result). Read from the words, the open round and the selection
+Studio: <Schritt> „<Name>“ (übernommen)." (the adopted result). Read from the words, the open rounds and the selection
 together what the person means: the selected option, every open one, or something new. Do that and keep the rest: change
 the files of each option they mean (same options, names, number and order), or write a new round.
 
@@ -123,7 +123,7 @@ asks it. You may always ask this way, also while a round is open.
 
 After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
-answer with a new round that brings it back. A round that was picked from or has a newer one is closed: never change
+answer with a new round that brings it back. A round that "Offen in Studio" does not name is closed: never change
 or delete its files.
 
 The person can go back to an adopted step while a later step runs; Studio then sends that step's messages to that
@@ -301,7 +301,8 @@ A page is these files, each named by its id:
   product's words what it is for the person; an existing one you write out keeps the name in its `.json`.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-What `why` says of material, light and motion shows in what you draw. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:
+movement answers an action or a change, and an entrance the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations: a size of type or space is
 one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set `font-sans` on every top-level part,
@@ -410,7 +411,8 @@ describes an idea: of several answers one may take a described picture or compar
 wish by other means. In doubt a round.
 A direct change is a section round with a single alternative whose `.json` also holds `"direct": true`, without
 `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows its `name` as the line in
-the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. Reply only when
+the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. A change to a part with open options goes into
+the files of each of them too, so a pick loses nothing. Reply only when
 the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`.

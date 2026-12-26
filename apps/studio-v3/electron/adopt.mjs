@@ -24,6 +24,7 @@ import {
   roundKindOf,
   settledAtOf,
   settleKeyOf,
+  takenOf,
   newSectionRoundDirOf,
   NEW_SECTIONS,
   pageIdsOf,
@@ -236,8 +237,17 @@ async function adoptSectionAlternative(
   const storedChanges = await readJson(join(into, files.changes));
   const settledAt = settledAtOf(storedChanges);
   const asked = component ? askedOf(storedChanges).filter((askedId) => askedId !== section) : [];
+  const taken = takenOf(storedChanges);
+  const settling = shown.direct
+    ? { settledAt, taken: { ...taken, [settleKey]: [...(taken[settleKey] ?? []), round] } }
+    : { settledAt: { ...settledAt, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) } };
   const changesOf = (older = {}) => ({
-    [files.changes]: `${JSON.stringify({ ...storedChanges, settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, asked: asked.length ? asked : undefined }, null, 2)}\n`,
+    [files.changes]: jsonTextOf({
+      ...storedChanges,
+      ...settling,
+      settledAt: { ...settling.settledAt, ...older },
+      asked: asked.length ? asked : undefined,
+    }),
   });
   const { pickedSectionOf } = await import('./split-edit.mjs');
   const { entries, settled } = await pickedSectionOf(folder, {
@@ -621,7 +631,9 @@ export const markComponentAsked = async (folder, id) => {
   const { changes } = componentRoundsOf(id);
   const stored = await readJson(join(folder, changes));
   if (askedOf(stored).includes(id)) return;
-  await writeProduct(folder, { next: { [changes]: jsonTextOf({ settledAt: settledAtOf(stored), asked: [id] }) } });
+  await writeProduct(folder, {
+    next: { [changes]: jsonTextOf({ ...stored, settledAt: settledAtOf(stored), asked: [id] }) },
+  });
 };
 
 /** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. */

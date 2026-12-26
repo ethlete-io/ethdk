@@ -23,11 +23,12 @@ import {
   roundKindOf,
   goneOf,
   isDirectRound,
+  isSettledIn,
   isSettledProposal,
   NEW_SECTIONS,
   PAGE_DIR,
   settledAtOf,
-  settleKeyOf,
+  takenOf,
   sectionRoundDirOf,
   newSectionRoundDirOf,
   sectionRoundOf,
@@ -136,8 +137,11 @@ export const ROUNDS_KEY_OF_STEP = {
   startseite: 'layoutRounds',
 };
 
-const settledRoundsOf = (settledAt, component) =>
-  Object.entries(settledAt).map(([key, number]) =>
+const settledRoundsOf = (stored, component) =>
+  [
+    ...Object.entries(settledAtOf(stored)),
+    ...Object.entries(takenOf(stored)).flatMap(([key, numbers]) => numbers.map((number) => [key, number])),
+  ].map(([key, number]) =>
     key.startsWith('new:')
       ? { kind: 'new', targetId: NEW_SECTIONS, number }
       : { kind: roundKindOf({ component }), targetId: key, number },
@@ -646,12 +650,12 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     for (const owner of owners) {
       const changes = await readJson(join(folder, owner.changes));
       const settledAt = settledAtOf(changes);
-      settled.push(...settledRoundsOf(settledAt, Boolean(owner.component)));
+      settled.push(...settledRoundsOf(changes, Boolean(owner.component)));
       for (const dir of await readdir(join(folder, owner.dir)).catch(() => [])) {
         const after = owner.component ? null : newSectionRoundDirOf(dir);
         const of = after ?? sectionRoundDirOf(dir);
         if (!of) continue;
-        if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
+        if (isSettledIn(changes, { ...of, after: Boolean(after) })) continue;
         if (!page.split) continue;
         if (owner.component && of.section !== owner.component) continue;
         if (!owner.component && !after && !page.sections.some(({ id }) => id === of.section)) continue;

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import {
   ACCORDION_IMPORTS,
   BUTTON_IMPORTS,
@@ -486,7 +486,11 @@ export class ChatPanelComponent {
   protected isDropTarget = signal(false);
   private picks = signal<Record<string, Answers>>({});
   private ownTexts = signal<Record<string, Record<string, string>>>({});
-  private dismissedReplies = signal<ReadonlySet<string>>(new Set());
+  private isBusy = computed(() => this.chat().busy);
+  private dismissedReplies = linkedSignal<boolean, ReadonlySet<string>>({
+    source: this.isBusy,
+    computation: (busy, previous) => (busy && previous ? previous.value : new Set()),
+  });
   private openedNote = signal<{ key: string; note: NoteChip } | null>(null);
 
   protected readonly MAX_THUMBNAILS = MAX_THUMBNAILS;
@@ -495,8 +499,10 @@ export class ChatPanelComponent {
 
   private visibleReplies = computed(() => {
     const replies = this.replies();
+    // Read during the work too: a linked signal nobody reads misses that the work began and ended.
+    const dismissed = this.dismissedReplies();
 
-    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key) ? replies : null;
+    return replies && !this.chat().busy && !dismissed.has(replies.key) ? replies : null;
   });
   protected shownNotes = computed(() => this.visibleReplies()?.notes ?? []);
   protected activeNote = computed(() => {

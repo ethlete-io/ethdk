@@ -3,7 +3,7 @@ import { BindingType } from '@angular/compiler';
 import ts from 'typescript';
 import { declaredIn, filledTemplateOf } from './baustein-inputs.mjs';
 import { BAUSTEIN_ID, bausteineIn, elementsIn, givenOn, isGeneratedPage, newComponentOf } from './bausteine.mjs';
-import { askedOf, componentRoundsOf, sectionRoundDirOf, settledAtOf, settleKeyOf } from './page.mjs';
+import { askedOf, componentRoundsOf, isSettledIn, sectionRoundDirOf } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readText } from './product-state.mjs';
 import { classOf } from './split-class.mjs';
@@ -69,9 +69,9 @@ const isOpenRound = async (path, texts) => {
   const [root, id, dir] = path.split('/');
   if (root !== COMPONENTS_DIR) return !(await isSettledRound(path, async (one) => texts.get(one) ?? null));
   const round = sectionRoundDirOf(dir);
-  const settledAt = settledAtOf(jsonOf(texts.get(componentRoundsOf(id).changes)));
+  const stored = jsonOf(texts.get(componentRoundsOf(id).changes));
 
-  return !round || round.number > (settledAt[settleKeyOf(round.section)] ?? 0);
+  return !round || !isSettledIn(stored, round);
 };
 
 /** The inputs of the component, or null when its folder holds more than a template and a class of inputs. */

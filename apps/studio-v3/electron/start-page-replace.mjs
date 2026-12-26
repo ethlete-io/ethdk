@@ -5,6 +5,7 @@ import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { recordChange } from './chat-log.mjs';
 import {
   componentRoundsOf,
+  isSettledIn,
   isSettledProposal,
   layoutRoundNumberOf,
   newSectionRoundDirOf,
@@ -250,11 +251,12 @@ export async function replaceFiles(folder, { into = folder, previous = null, lin
 const componentDraftsOf = async (folder, id, { isOpen, next = {} }) => {
   const { dir, changes } = componentRoundsOf(id);
   const stored = changes in next ? JSON.parse(next[changes]) : await readJson(join(folder, changes));
-  const settled = settledAtOf(stored)[settleKeyOf(id)] ?? 0;
   const paths = (await filesUnder(folder, dir)).filter((path) => {
     const round = sectionRoundDirOf(basename(dirname(path)));
 
-    return path.endsWith('.html') && !isGeneratedPage(folder, path) && round && (!isOpen || round.number > settled);
+    return (
+      path.endsWith('.html') && !isGeneratedPage(folder, path) && round && (!isOpen || !isSettledIn(stored, round))
+    );
   });
 
   return Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
@@ -319,12 +321,12 @@ export const isSettledRound = async (path, textOf) => {
   const after = newSectionRoundDirOf(dir);
   const round = root === PAGES_DIR && (after ?? sectionRoundDirOf(dir));
   if (!round) return false;
-  const settledAt = settledAtOf(JSON.parse((await textOf(pageFilesOf(id).changes)) ?? '{}'));
-  if (round.number <= (settledAt[settleKeyOf(round.section, Boolean(after))] ?? 0)) return true;
+  const stored = JSON.parse((await textOf(pageFilesOf(id).changes)) ?? '{}');
+  if (isSettledIn(stored, { ...round, after: Boolean(after) })) return true;
   if (!after) return false;
   const text = await textOf(path.replace(/\.html$/u, '.json'));
 
-  return isSettledProposal(settledAt, { number: round.number, text });
+  return isSettledProposal(settledAtOf(stored), { number: round.number, text });
 };
 
 /** The folders of the components that a page, a section or an open round reaches now and none does once `next` (`{ path: text }`) is written and `remove` is gone. */

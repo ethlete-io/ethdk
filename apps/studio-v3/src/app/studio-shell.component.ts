@@ -100,7 +100,7 @@ import {
   pinLabelOf,
   RoundRef,
   selectionHeldBy,
-  openRoundTextOf,
+  openRoundsTextOf,
   shownRoundsOf,
 } from './canvas-layout';
 import {
@@ -2309,12 +2309,35 @@ export class StudioShellComponent {
       text,
       step: this.step(),
       context: this.plainContext(),
-      openRound: openRoundTextOf(this.shownRounds().at(-1)),
+      openRound: openRoundsTextOf(this.roundsToTell()),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedComponentId()) : null,
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
+  }
+
+  /** The rounds that wait for a pick: every one of the shown page, or the newest one of a step. */
+  private roundsToTell() {
+    const chat = this.design();
+    if (!chat || !this.changeMode()) return this.shownRounds().slice(-1);
+    const wordOf = { section: 'Abschnitt', component: 'Komponente' };
+
+    return [
+      ...shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null).map(({ number, variants }) => ({
+        number,
+        options: variants,
+      })),
+      ...(chat.page?.split ? chat.sectionRounds : []).map((round) => {
+        const kind = roundKindOf(round);
+
+        return {
+          number: round.number,
+          of: kind === 'new' ? 'neue Abschnitte' : `${wordOf[kind]} ${round.section}`,
+          options: round.alternatives.filter(({ name }) => name),
+        };
+      }),
+    ];
   }
 
   private keepAskedPlace({ key }: Chat) {
