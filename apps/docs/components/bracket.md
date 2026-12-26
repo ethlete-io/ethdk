@@ -863,6 +863,8 @@ translation, so the gutter belongs to the grid rather than to the padding of the
 That is where a panel's navigation chevrons stand, and what a card badge straddling the card's edge
 needs in order not to be clipped.
 
+On a right-to-left page the bracket still draws and scrolls left to right, starting at the first round, while the text in each card follows the page's direction.
+
 Use `bracketFitsWidth(source, config, availableWidth)` to make the choice from a measured container
 rather than a viewport breakpoint. Measure an ancestor that does not grow with the bracket content.
 

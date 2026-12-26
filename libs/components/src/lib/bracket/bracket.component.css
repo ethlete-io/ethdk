@@ -1,21 +1,31 @@
 @layer components.sdk {
   .et-bracket {
     position: relative;
+    direction: ltr;
+  }
+
+  .et-bracket:dir(rtl) {
+    margin-right: calc(100% - var(--_et-bracket-focused-width, 100%));
   }
 
   .et-bracket-round {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-start: 0;
+    left: 0;
     list-style: none;
     margin: 0;
     padding: 0;
   }
 
+  .et-bracket-element:dir(rtl),
+  .et-bracket-section-title-sticky > :dir(rtl) {
+    direction: rtl;
+  }
+
   .et-bracket-element {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-start: 0;
+    left: 0;
     list-style: none;
     margin: 0;
     padding: 0;

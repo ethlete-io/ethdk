@@ -55,6 +55,7 @@ import {
   createBracketHostLayout,
   createBracketHostMatchNormalizer,
 } from './bracket-host';
+import { closestRtlScroller } from './bracket-rtl-scroller';
 import { BRACKET_DEFAULTS, BracketRoundHeaderAlign, injectBracketConfig } from './bracket.config';
 
 /**
@@ -430,6 +431,7 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
     this.setupJourneyHighlight();
     this.setupLayoutStyles();
     this.setupRelayoutMotion();
+    this.setupRtlScrollStart();
 
     warnUnknownBracketRoundIds(this.source, {
       focusRoundId: this.focusRoundId,
@@ -473,6 +475,26 @@ export class BracketComponent<TRoundData = unknown, TMatchData = unknown> {
         return source;
       },
       write: (source) => this.paintedSource.set(source()),
+    });
+  }
+
+  /** An RTL scroll container rests at its right edge, which is the last round of the left-to-right drawing. */
+  private setupRtlScrollStart() {
+    const elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    const host = elementRef.nativeElement;
+    let keptWidth: number | null = null;
+
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        const width = this.bracketGrid().raw.grid.dimensions.width;
+
+        if (this.focusRoundId() || width === keptWidth) return;
+
+        const container = closestRtlScroller(host);
+
+        container?.scrollBy({ left: (keptWidth ?? container.clientWidth) - width, behavior: 'instant' });
+        keptWidth = width;
+      },
     });
   }
 
