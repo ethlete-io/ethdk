@@ -346,6 +346,32 @@ describe('BarChartComponent horizontal', () => {
     expect(ticks.map((tick) => tick.value)).toEqual([-20, 0, 20, 40, 60, 80, 100]);
     expect(ticks.at(-1)).toEqual({ value: 100, text: '100', position: PLOT_WIDTH, x: PLOT_WIDTH, y: 200 });
   });
+
+  it('thins value labels without room for each, counted from zero, and keeps every tick', () => {
+    const { fixture, chart } = setup();
+
+    fixture.componentInstance.orientation.set('horizontal');
+    fixture.componentInstance.data.set([
+      { label: 'Jan', value: 512_400 },
+      { label: 'Feb', value: -96_800 },
+    ]);
+    chart.plot.set({ width: signal(210) } as unknown as ChartPlotDirective);
+    fixture.detectChanges();
+
+    expect(chart.ticks()).toHaveLength(8);
+    expect(chart.valueLabels().map((label) => label.text)).toEqual(['0', '200,000', '400,000', '600,000']);
+  });
+
+  it('keeps a second value label beside zero however narrow the plot is', () => {
+    const { fixture, chart } = setup();
+
+    fixture.componentInstance.orientation.set('horizontal');
+    fixture.componentInstance.data.set([{ label: 'Jan', value: 48_000_000_000 }]);
+    chart.plot.set({ width: signal(80) } as unknown as ChartPlotDirective);
+    fixture.detectChanges();
+
+    expect(chart.valueLabels().map((label) => label.text)).toEqual(['0', '50,000,000,000']);
+  });
 });
 
 describe('BarChartComponent grouped', () => {

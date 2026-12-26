@@ -58,6 +58,8 @@ Every category gets an equal band of the plot, and the bar is centered in it, ca
 
 When the bands get narrower than `categoryLabelSpacing`, only every nth category label is shown - the first, then every nth after it - so each shown label gets at least that many px and never collides with its neighbour. Every bar is still drawn. `'auto'` estimates the room from the longest label (about 7px per character plus padding, between 24px and 96px), or one line height when the chart is horizontal. Pass a number to set it for one chart, or `0` to show every label.
 
+In a horizontal chart, value labels without room for each are thinned too, counted from `0`; the grid keeps every line.
+
 @example chart/chart-dense-labels 440px
 
 When a bar is first drawn it grows from the baseline and fades in. Under `prefers-reduced-motion: reduce` it appears without the animation.
@@ -197,7 +199,7 @@ The story `Components/Data display/Bar chart/Mark activate` shows it.
 
 ## Custom template
 
-`BarChartDirective` (`[etBarChart]`) holds the geometry without markup: `bars()` (per bar its rect, `path`, hit `target`, tooltip `anchor` and `placement`, `series`, `colorToken`, `accentMix`, `valueText` and a `name` such as `Mar, Online`), `ticks()`, `baseline()`, `categoryLabels()` (already thinned), `categoryLabelStride()`, `isEmpty()`, `valueLabels()`, `legendItems()`, `table()`, `plotWidth()` and `formatValue()`. Put `etChartPlot` on the element the bars are laid out in - its width is what the bands divide. Without one the directive throws `ET5100` in dev mode. `etBarChartPlot` still works as another name for it. Import `BarChartDirective` and `ChartPlotDirective`.
+`BarChartDirective` (`[etBarChart]`) holds the geometry without markup: `bars()` (per bar its rect, `path`, hit `target`, tooltip `anchor` and `placement`, `series`, `colorToken`, `accentMix`, `valueText` and a `name` such as `Mar, Online`), `ticks()`, `baseline()`, `categoryLabels()` (already thinned), `categoryLabelStride()`, `isEmpty()`, `valueLabels()` (thinned when horizontal), `legendItems()`, `table()`, `plotWidth()` and `formatValue()`. Put `etChartPlot` on the element the bars are laid out in - its width is what the bands divide. Without one the directive throws `ET5100` in dev mode. `etBarChartPlot` still works as another name for it. Import `BarChartDirective` and `ChartPlotDirective`.
 
 ```html
 <div #chart="etBarChart" [data]="data" etBarChart label="Sign-ups per month">

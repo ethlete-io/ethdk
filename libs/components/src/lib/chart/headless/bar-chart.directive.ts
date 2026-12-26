@@ -13,7 +13,11 @@ import { CHART_PLOT_HOST, ChartPlotDirective, ChartPlotHost } from './chart-plot
 import { assertChartPlot } from './internals/chart-plot-check';
 import { ChartValueFormatter, resolveChartValueFormatter } from './internals/chart-format';
 import { createBandScale, createBarPath, createLinearScale, createValueTicks } from './internals/chart-scale';
-import { createCategoryLabelStride, estimateCategoryLabelSpacing } from './internals/chart-label-thinning';
+import {
+  createCategoryLabelStride,
+  createValueLabelFilter,
+  estimateCategoryLabelSpacing,
+} from './internals/chart-label-thinning';
 import {
   describeSeriesDataMismatch,
   findSharedSeriesColor,
@@ -317,10 +321,22 @@ export class BarChartDirective implements ChartPlotHost {
     );
   });
 
-  /** The value-axis labels, at their ticks. */
-  public valueLabels = computed<ChartAxisLabel[]>(() =>
-    this.ticks().map((tick) => ({ key: tick.value, text: tick.text, position: tick.position })),
-  );
+  /** The value-axis labels, at their ticks. In a horizontal chart they are thinned to the ones that have room. */
+  public valueLabels = computed<ChartAxisLabel[]>(() => {
+    const ticks = this.ticks();
+    const labels = ticks.map((tick) => ({ key: tick.value, text: tick.text, position: tick.position }));
+
+    if (!this.isHorizontal()) return labels;
+
+    const { domain, step } = this.valueTicks();
+    const isShown = createValueLabelFilter({
+      texts: ticks.map((tick) => tick.text),
+      step: this.plotWidth() / Math.max(1, ticks.length - 1),
+      zeroIndex: Math.round(-domain[0] / step),
+    });
+
+    return labels.filter((_, index) => isShown(index));
+  });
 
   public bars = computed<BarChartBar[]>(() => {
     const categories = this.categories();

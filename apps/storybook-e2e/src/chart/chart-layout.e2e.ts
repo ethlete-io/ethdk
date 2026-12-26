@@ -61,6 +61,21 @@ test.describe('bar chart / horizontal layout', () => {
     expect(Number(await ticks.last().textContent())).toBeGreaterThanOrEqual(Math.max(...VALUES));
   });
 
+  test('in a narrow chart the labels of large values keep clear of each other', async ({ page }) => {
+    const root = await openStory(page, 'components-data-display-bar-chart--horizontal-large-values');
+    const labels = root.locator('.et-bar-chart-value-axis .et-chart-axis-label');
+
+    await expect(labels.first()).toHaveText('0');
+    const boxes = await Promise.all((await labels.all()).map((label) => boxOf(label)));
+
+    expect(boxes.length).toBeGreaterThan(1);
+    boxes.slice(1).forEach((box, index) => {
+      const previous = boxes[index];
+
+      expect(box.x).toBeGreaterThan((previous?.x ?? 0) + (previous?.width ?? 0));
+    });
+  });
+
   test('in a narrow chart the label column stops at 40% and cuts a long name off', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     const root = await openStory(page, HORIZONTAL_STORY_ID);
