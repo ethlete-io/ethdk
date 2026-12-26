@@ -302,7 +302,7 @@ export const createWebSocketClient = <TMessageData extends SocketMessageView = S
       const holdRoom = (hold: RoomHold<TMessageData>, name: string | null) => {
         if (name === hold.name) return;
 
-        if (hold.name !== null && !hold.parked) leaveRoom(hold.name);
+        if (hold.name !== null && !hold.parked) releaseJoin(hold.name);
 
         hold.name = name;
 
@@ -350,6 +350,10 @@ export const createWebSocketClient = <TMessageData extends SocketMessageView = S
           return;
         }
 
+        releaseJoin(room);
+      };
+
+      const releaseJoin = (room: string) => {
         const joinedRoom = rooms.get(room);
 
         if (!joinedRoom) {
@@ -488,11 +492,6 @@ export const createWebSocketClient = <TMessageData extends SocketMessageView = S
       };
 
       const endSession = () => {
-        if (reconnectTimer !== null) {
-          clearTimeout(reconnectTimer);
-          reconnectTimer = null;
-        }
-
         dropBufferedEmits();
         socket.disconnect();
 
@@ -521,6 +520,11 @@ export const createWebSocketClient = <TMessageData extends SocketMessageView = S
       };
 
       const startConnection = () => {
+        if (reconnectTimer !== null) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+
         reconnectAttempt = 0;
         socket.connect();
       };
