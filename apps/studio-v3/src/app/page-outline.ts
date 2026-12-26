@@ -1,4 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ComponentPlace } from './canvas-messages';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FoundPlace } from './used-places';
 import { looseSetOf, sharedSetOf } from './data-set-way.ts';
 
@@ -19,6 +21,8 @@ export type OutlineEntry = {
   path?: number[];
   /** The select id of the frames that show it, when only a condition of the page does. */
   drawing?: string;
+  /** Where the templates draw the component places it stands for, when only a condition does. */
+  opened?: string[];
   children?: OutlineEntry[];
 };
 
@@ -54,6 +58,8 @@ export type OutlineRow = {
   entryOf?: string;
   /** The select id of the frames that show it, when only a condition of the page does. */
   drawing?: string;
+  /** Where the templates draw the component places it stands for, when only a condition does. */
+  opened?: string[];
   children: OutlineRow[];
 };
 
@@ -235,6 +241,7 @@ export const outlineRowsOf = (
         ...(uses.length && { count: uses.length }),
         ...(set && { set }),
         ...(entry.drawing && { drawing: entry.drawing }),
+        ...(entry.opened && { opened: entry.opened }),
         children: uses.length
           ? identified(uses).map(({ id, entry: use }) => ({
               value: rowValue(value, id),
@@ -243,6 +250,7 @@ export const outlineRowsOf = (
               ...(use.places && { places: use.places }),
               ...(use.path && { path: use.path }),
               ...(use.drawing && { drawing: use.drawing }),
+              ...(use.opened && { opened: use.opened }),
               children: insideOf(use, rowValue(value, id)),
             }))
           : insideOf(entry, value),
@@ -341,9 +349,10 @@ export const outlineRowIn = (rows: readonly OutlineRow[], value: string): Outlin
 };
 
 /** The rows from the outermost one of `rows` down to the one of the component place `place`; empty when none has it. */
-export const outlineWayTo = (rows: readonly OutlineRow[], place: { id: string; at: number }): OutlineRow[] => {
+export const outlineWayTo = (rows: readonly OutlineRow[], place: ComponentPlace): OutlineRow[] => {
   for (const row of rows) {
-    if (row.component === place.id && row.places?.includes(place.at)) return [row];
+    const isIt = place.opened ? row.opened?.includes(place.opened) : row.places?.includes(place.at);
+    if (row.component === place.id && isIt) return [row];
     const way = outlineWayTo(row.children, place);
     if (way.length) return [row, ...way];
   }

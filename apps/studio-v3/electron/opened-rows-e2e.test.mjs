@@ -178,6 +178,14 @@ for (const [name, { files, rows: wanted, leads, context }] of Object.entries(PRO
           .first()
           .click();
         await waitFor(() => isInView(`page-drawing-${drawing}:desktop`), `${label} leads to ${drawing}`, 20_000);
+        await waitFor(
+          async () =>
+            (await outline.locator('[aria-selected="true"] .et-tree-node-label').allInnerTexts())
+              .map(squeezed)
+              .join() === label,
+          `only the row ${label} is marked`,
+          20_000,
+        );
         const named = Object.values(files)
           .flatMap((text) => [...text.matchAll(/data-drawing="([^"]+)"/gu)])
           .find(([, called]) => called.toLowerCase().replaceAll(' ', '-') === drawing)[1];
@@ -192,6 +200,7 @@ for (const [name, { files, rows: wanted, leads, context }] of Object.entries(PRO
         'the last row marks where it stands',
         20_000,
       );
+      await page.waitForTimeout(400);
       await shot(`opened-rows-${name}-${device}-led`);
     }
   });

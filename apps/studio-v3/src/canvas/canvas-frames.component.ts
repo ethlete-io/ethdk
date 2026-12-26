@@ -75,7 +75,7 @@ import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
-import { OpenedMemory, openedOutlineOf } from './opened-outline';
+import { openedOutlineOf, openedPlacesAt, PageMemory } from './opened-outline';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
@@ -447,7 +447,7 @@ export class CanvasFramesComponent {
   });
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
-  private openedMemories = new Map<string, OpenedMemory>();
+  private openedMemories = new Map<string, PageMemory>();
   private input: ((input: CanvasInput) => void) | null = null;
   /** Who got the last press; it keeps the release and its click too, wherever the pointer is by then. */
   private press: 'frame' | 'studio' | null = null;
@@ -526,12 +526,14 @@ export class CanvasFramesComponent {
       const pageSite = this.pageSiteOf(frameId);
       const element = pageSite?.aloneElementPathAt(point);
       const sections = pageSite?.sectionDom ?? null;
-      const sectionId = sections?.sectionIdAt(point) ?? null;
+      const inSection = sections?.componentPlacesAt(point) ?? [];
+      const opened = this.openedAt(frameId, { point, inSection });
+      const sectionId = opened?.section ?? sections?.sectionIdAt(point) ?? null;
 
       return {
         sectionId,
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
-        components: sections?.componentPlacesAt(point) ?? [],
+        components: opened?.components ?? inSection,
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
         ...(element && { element }),
       };
@@ -1049,11 +1051,23 @@ export class CanvasFramesComponent {
     }
   }
 
+  private openedAt(frameId: string, at: Omit<Parameters<typeof openedPlacesAt>[1], 'memory'>) {
+    const shown = this.pageSites().find(({ element }) => element.dataset['frameId'] === frameId);
+    const component = shown?.site.page()?.component;
+    const memory = shown && this.openedMemories.get(JSON.stringify([shown.site.file(), shown.site.device()]));
+
+    return component?.condition && memory ? openedPlacesAt(shown.element, { ...at, memory }) : null;
+  }
+
   /** The conditions of the page in `file` on the device of `frame`, in page order. */
   private conditionsOf({ file, frame, isNext }: { file: string; frame: CanvasFrame; isNext: boolean }) {
     const { frames, next } = this.content();
     const key = JSON.stringify([file, frame.device]);
-    const memory: OpenedMemory = this.openedMemories.get(key) ?? new Map();
+    const memory: PageMemory = this.openedMemories.get(key) ?? {
+      conditions: new Map(),
+      known: new Set(),
+      sectionOf: new Map(),
+    };
     this.openedMemories.set(key, memory);
     const conditions = ((isNext && next?.frames) || frames).flatMap(({ id, device, page, selectId }) => {
       const condition = page?.component?.condition;
@@ -1065,7 +1079,7 @@ export class CanvasFramesComponent {
       return [{ drawing: selectId, press: condition.press ?? [], element: shown?.element ?? null }];
     });
     const shown = new Set(conditions.map(({ drawing }) => drawing));
-    const kept = [...memory.keys()]
+    const kept = [...memory.conditions.keys()]
       .filter((drawing) => !shown.has(drawing))
       .map((drawing) => ({ drawing, press: [], element: null }));
 

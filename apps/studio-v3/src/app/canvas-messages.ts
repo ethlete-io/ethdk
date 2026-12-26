@@ -80,10 +80,15 @@ export type AloneInputs = {
 };
 
 /** A component place in a section, by its number among those of the same component there. */
-export type ComponentPlace = { id: string; at: number };
+export type ComponentPlace = {
+  id: string;
+  at: number;
+  /** Where the templates draw it, when only a condition of the page does: `at` counts in the frames of that condition then. */
+  opened?: string;
+};
 
 /** The component place that is marked in its section, with the places that repeat it: the first one shown carries the mark. */
-export type MarkedComponent = { id: string; places: readonly number[] };
+export type MarkedComponent = { id: string; places: readonly number[]; opened?: readonly string[] };
 
 /** An element of a component standing alone; `path` fits only the render of `file` on `device` it was read from. */
 export type MarkedElement = { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] };
@@ -432,6 +437,7 @@ const outlineEntryAt =
     const loop = textOf(entry['loop']);
     const set = textOf(entry['set']);
     const drawing = textOf(entry['drawing']);
+    const opened = listOf(entry['opened'], textOf);
     if (component === null || places === null || path === null || children === null || image === null) return null;
 
     return {
@@ -445,6 +451,7 @@ const outlineEntryAt =
       ...(image !== undefined && { image }),
       ...(set !== null && { set }),
       ...(drawing !== null && { drawing }),
+      ...(opened && { opened }),
       ...(children && { children }),
     };
   };
@@ -454,7 +461,9 @@ const componentPlaceOf = (value: unknown): ComponentPlace | null => {
   const id = textOf(place?.['id']);
   const at = finiteOf(place?.['at']);
 
-  return id === null || at === null ? null : { id, at };
+  const opened = textOf(place?.['opened']);
+
+  return id === null || at === null ? null : { id, at, ...(opened !== null && { opened }) };
 };
 
 const foundPlaceOf = (value: unknown): FoundPlace | null => {
@@ -805,7 +814,9 @@ const contentOf = (value: unknown): CanvasContent | null => {
     const id = textOf(marked?.['id']);
     const places = listOf(marked?.['places'], finiteOf);
 
-    return id !== null && places ? { id, places } : null;
+    const opened = listOf(marked?.['opened'], textOf);
+
+    return id !== null && places ? { id, places, ...(opened && { opened }) } : null;
   });
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
   const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);

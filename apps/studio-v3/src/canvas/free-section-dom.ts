@@ -2,6 +2,7 @@
 import { signalElementMutations } from '@ethlete/core';
 import { MarkedComponent } from '../app/canvas-messages';
 import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
+import { templatePlacesIn } from './component-rows';
 import { componentPlacesIn, isDrawn } from './page-outline-dom';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
@@ -55,10 +56,18 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     return shown.right > shown.left && shown.bottom > shown.top ? localRectOf(element, shown) : null;
   };
 
+  const openedElementsOf = ({ id, opened = [] }: MarkedComponent) => {
+    const drawn = componentPlacesIn(host).filter((place) => place.id === id);
+    const places = templatePlacesIn(host);
+
+    return drawn.flatMap(({ element }) => (opened.includes(places.get(element)?.place ?? '') ? [element] : []));
+  };
+
   return {
     shownLocalRectOf,
     localRectOf: (element: Element) => localRectOf(element),
     markedElementsOf: (id: string | null, component: MarkedComponent | null): Element[] => {
+      if (id && component?.opened) return openedElementsOf(component);
       const section = sectionElementOf(id);
       if (!section) return [];
       const marked = component
@@ -120,7 +129,14 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       return element ? localRectOf(element) : null;
     },
     /** The shown rect of the first of `places` that a section shows. */
-    componentRectOf: (id: string | null, { id: component, places }: MarkedComponent): LocalRect | null => {
+    componentRectOf: (id: string | null, marked: MarkedComponent): LocalRect | null => {
+      if (id && marked.opened)
+        return (
+          openedElementsOf(marked)
+            .map(shownLocalRectOf)
+            .find((rect) => !!rect) ?? null
+        );
+      const { id: component, places } = marked;
       const section = sectionElementOf(id);
       const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
       for (const at of places) {

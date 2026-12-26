@@ -1,9 +1,11 @@
 /* eslint-disable ethlete/no-dom-query -- the page is the agent's own markup; no Angular query sees it */
+import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
+import { ComponentPlace } from '../app/canvas-messages';
 import { FrameOutline, OutlineEntry } from '../app/page-outline';
 import { TemplatePlace, templatePlacesIn } from './component-rows';
 import { openerIdOf } from './frame-press';
 import { freeSectionIdOf } from './free-page-frame';
-import { inspectOutlineOf, inspectThingOf, isDrawn, outlineElementAt } from './page-outline-dom';
+import { componentPlacesIn, inspectOutlineOf, inspectThingOf, isDrawn, outlineElementAt } from './page-outline-dom';
 
 type Placed = Omit<OutlineEntry, 'children'> & { at?: string; children?: Placed[] };
 type Thing = { drawing: string; section?: string; near: string[]; way: string; entries: Placed[] };
@@ -11,6 +13,9 @@ type Condition = { drawing: string; press: readonly string[]; element: HTMLEleme
 
 /** What the condition frames showed when they were last on the canvas. */
 export type OpenedMemory = Map<string, { things: Thing[]; places: Set<string> }>;
+
+/** What the page itself shows, and the section of „Aufbau“ that lists each component only a condition shows. */
+export type PageMemory = { conditions: OpenedMemory; known: ReadonlySet<string>; sectionOf: Map<string, string> };
 
 const outermostOf = ({ place }: TemplatePlace) => place.slice(0, place.indexOf(')') + 1);
 
@@ -26,18 +31,29 @@ const drawnPlacesIn = (root: Element) => {
 const placedEntries = (
   entries: readonly OutlineEntry[],
   { root, places, drawing }: { root: Element; places: Map<Element, TemplatePlace>; drawing?: string },
-): Placed[] =>
-  entries.map(({ path, children, places: uses, set, ...entry }) => {
+): Placed[] => {
+  const components = drawing ? componentPlacesIn(root) : [];
+  const openedOf = ({ component, places: uses }: OutlineEntry) =>
+    components.flatMap(({ element, id, at }) =>
+      id === component && uses?.includes(at) ? (places.get(element)?.place ?? []) : [],
+    );
+
+  return entries.map((one) => {
+    const { path, children, places: uses, set, ...entry } = one;
+    const opened = openedOf(one);
     const element = path && outlineElementAt(root, path);
     const at = element && places.get(element)?.place;
 
     return {
       ...entry,
-      ...(drawing ? { drawing } : { ...(uses && { places: uses }), ...(set && { set }) }),
+      ...(drawing
+        ? { drawing, ...(opened.length && { opened }) }
+        : { ...(uses && { places: uses }), ...(set && { set }) }),
       ...(at && { at }),
       ...(children && { children: placedEntries(children, { root, places, drawing }) }),
     };
   });
+};
 
 const plainEntries = (entries: readonly Placed[]): OutlineEntry[] =>
   entries.map(({ at: _at, children, ...entry }) => ({
@@ -115,6 +131,45 @@ const thingsIn = ({ drawing, press, element }: Condition & { element: HTMLElemen
   return { things, places: new Set([...places.values()].map(({ place }) => place)) };
 };
 
+const openedPlacesIn = (entries: readonly Placed[]): string[] =>
+  entries.flatMap(({ opened, children }) => [...(opened ?? []), ...openedPlacesIn(children ?? [])]);
+
+/** The component places of a condition frame under `point`, the outermost first; those that only a condition shows carry `opened`. */
+export const openedPlacesAt = (
+  root: Element,
+  { point, inSection, memory }: { point: { x: number; y: number }; inSection: ComponentPlace[]; memory: PageMemory },
+): { components: ComponentPlace[]; section: string | null } => {
+  const places = templatePlacesIn(root);
+  const isOpened = (place: string | undefined): place is string => !!place && !memory.known.has(place);
+  const drawn = componentPlacesIn(root).filter(({ element }) => isDrawn(element));
+  const over = drawn.filter(
+    ({ element }) => !element.closest('[data-section]') && isOpened(places.get(element)?.place),
+  );
+  const hit = innermostPartOf(
+    over.map(({ element }, index) => ({ partId: `${index}`, rect: shownRectOf(element as HTMLElement) })),
+    point,
+  );
+  const top = hit === null ? undefined : over[Number(hit)]?.element;
+  const sectionElement = [...root.querySelectorAll('[data-section]')].find(
+    (section) => isDrawn(section) && rectHolds(section.getBoundingClientRect(), point),
+  );
+  const own = top
+    ? over.filter(({ element }) => element.contains(top))
+    : sectionElement
+      ? componentPlacesIn(sectionElement).filter(({ id, at }) =>
+          inSection.some((place) => place.id === id && place.at === at),
+        )
+      : [];
+  const components = own.map(({ element, id, at }) => {
+    const place = places.get(element)?.place;
+
+    return { id, at, ...(isOpened(place) && { opened: place }) };
+  });
+  const listed = components.flatMap(({ opened }) => (opened && memory.sectionOf.get(opened)) || []);
+
+  return { components, section: (top && listed.at(-1)) || null };
+};
+
 /** The sections of the page in `root`, with what only its `conditions` show under the row that opens it or that it stands in. */
 export const openedOutlineOf = (
   root: Element,
@@ -122,10 +177,11 @@ export const openedOutlineOf = (
     sections,
     conditions,
     memory,
-  }: { sections: ReadonlyMap<string, Element>; conditions: Condition[]; memory: OpenedMemory },
+  }: { sections: ReadonlyMap<string, Element>; conditions: Condition[]; memory: PageMemory },
 ): Pick<FrameOutline, 'sections' | 'sectionDrawings'> => {
   const places = drawnPlacesIn(root);
   const known = new Set([...places.values()].map(({ place }) => place));
+  memory.known = new Set(known);
   const listed = new Map(
     [...sections].map(([id, section]) => [
       id,
@@ -137,8 +193,8 @@ export const openedOutlineOf = (
   const loops = new Set<string>();
   for (const condition of conditions) {
     const { drawing, element } = condition;
-    if (element) memory.set(drawing, thingsIn({ ...condition, element }, known));
-    const shown = memory.get(drawing);
+    if (element) memory.conditions.set(drawing, thingsIn({ ...condition, element }, known));
+    const shown = memory.conditions.get(drawing);
     for (const { section, near, way, entries } of shown?.things ?? []) {
       if (section) {
         if (sectionDrawings[section] || listed.get(section)?.length) continue;
@@ -157,6 +213,9 @@ export const openedOutlineOf = (
     }
     for (const place of shown?.places ?? []) known.add(place);
   }
+  memory.sectionOf = new Map(
+    [...listed].flatMap(([id, entries]) => openedPlacesIn(entries).map((place): [string, string] => [place, id])),
+  );
 
   return {
     sections: Object.fromEntries([...listed].map(([id, entries]) => [id, plainEntries(entries)])),

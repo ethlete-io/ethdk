@@ -1049,7 +1049,14 @@ export class StudioShellComponent {
 
     const label = way.map((above) => above.label).join(' › ');
 
-    return { id: place.id, at: place.at, value: row.value, label, places: row.places ?? [] };
+    return {
+      id: place.id,
+      at: place.at,
+      value: row.value,
+      label,
+      places: row.places ?? [],
+      ...(place.opened && { opened: [place.opened, ...(row.opened ?? [])] }),
+    };
   });
   /** The component a wish about the mark goes to. */
   private markedComponentId = computed(() => {
@@ -1075,7 +1082,13 @@ export class StudioShellComponent {
   protected markedComponent = computed(() => {
     const marked = this.markedPlace();
 
-    return marked && { id: marked.id, places: [marked.at, ...marked.places] };
+    return (
+      marked && {
+        id: marked.id,
+        places: [marked.at, ...marked.places],
+        ...(marked.opened && { opened: marked.opened }),
+      }
+    );
   });
   private componentTree = computed(() => componentTreeOf(this.design()?.pages ?? []));
   private componentRows = computed(() => flatComponentRowsOf(this.componentTree()));
@@ -1469,7 +1482,16 @@ export class StudioShellComponent {
     const pickedValue = (picked && outlineSelectionWayOf(rows, picked).at(-1)?.value) ?? null;
     if (this.board()) return pickedValue;
     const marked = this.selectedNode() === 'startseite' ? this.markedSection() : null;
-    if (!marked || this.componentRowValue()) return null;
+    if (this.componentRowValue()) return null;
+    if (!marked) {
+      const drawing = picked && outlineRowIn(rows, picked.value)?.drawing;
+      const isShown =
+        !!drawing &&
+        drawing === this.selection()?.id &&
+        picked.section === outlineNodeValueOf(this.chat()?.pageId ?? START_PAGE_ID);
+
+      return isShown ? pickedValue : null;
+    }
     const section = sectionNodeValueOf(this.chat()?.pageId ?? null, marked);
 
     return (picked?.section === section ? pickedValue : null) ?? this.markedPlace()?.value ?? section;
@@ -2477,7 +2499,8 @@ export class StudioShellComponent {
       const use = this.markedUse();
       const marked = this.markedPlace();
       const isPlaceOfUse = use?.kind === 'sdk' || marked?.id !== use?.id;
-      const above = use && isPlaceOfUse ? this.markedPlaces() : marked ? this.markedPlaces().slice(0, -1) : null;
+      const above =
+        use && isPlaceOfUse ? this.markedPlaces() : marked && !marked.opened ? this.markedPlaces().slice(0, -1) : null;
       this.pendingReveal.set(null);
       const pick = this.sectionPick();
       const placeAbove = pick && above ? { ...pick, components: above.map(({ place }) => place), used: null } : null;
