@@ -219,7 +219,7 @@ const FRAME_BORDER_TOP = 1;
           #frameBox
           [class.opacity-0]="isNext"
           [class.pointer-events-none]="isNext"
-          [attr.aria-hidden]="isNext || null"
+          [inert]="isNext"
           [style.left.px]="frame.x"
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
