@@ -24,11 +24,8 @@ export type CanvasRect = { left: number; right: number; top: number; bottom: num
 /** The box of a section on the frame `frameId`. */
 export type SectionRect = CanvasRect & { frameId: string };
 
-/** What the page draws where a mark could stand; a pinned one does not move when the frame scrolls. */
-export type TakenRect = CanvasRect & { isPicture: boolean; isPinned: boolean };
-
-/** The box of a section in the units of its frame, before any scroll, with what is drawn over it. */
-export type WorkRect = SectionRect & { sectionId: string; isPinned: boolean; taken: readonly TakenRect[] };
+/** The box of a section in the units of its frame, before any scroll; a pinned one does not move when the frame scrolls. */
+export type WorkRect = SectionRect & { sectionId: string; isPinned: boolean };
 
 export type CanvasMeasure = {
   /** The key of the content the canvas shows. */
@@ -956,33 +953,20 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   return { sectionId, sectionName, components, sectionTop, ...(element && { element }) };
 };
 
-const canvasRectOf = (value: unknown): CanvasRect | null => {
+const sectionRectOf = (value: unknown): SectionRect | null => {
   const rect = plainOf(value);
   const left = extentOf(rect?.['left']);
   const right = extentOf(rect?.['right']);
   const top = extentOf(rect?.['top']);
   const bottom = extentOf(rect?.['bottom']);
-  if (left === null || right === null || top === null || bottom === null) return null;
+  const frameId = stringOf(rect?.['frameId']);
+  if (frameId === null || left === null || right === null || top === null || bottom === null) return null;
 
-  return left <= right && top <= bottom ? { left, right, top, bottom } : null;
-};
-
-const sectionRectOf = (value: unknown): SectionRect | null => {
-  const rect = canvasRectOf(value);
-  const frameId = stringOf(plainOf(value)?.['frameId']);
-
-  return rect && frameId !== null ? { frameId, ...rect } : null;
+  return left <= right && top <= bottom ? { frameId, left, right, top, bottom } : null;
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */
 export const sectionRectsOf = (value: unknown) => listOf(value, sectionRectOf);
-
-const takenRectOf = (value: unknown): TakenRect | null => {
-  const rect = canvasRectOf(value);
-  const taken = plainOf(value);
-
-  return rect && { ...rect, isPicture: taken?.['isPicture'] === true, isPinned: taken?.['isPinned'] === true };
-};
 
 /** The canvas's answer to a query for the sections the agent works on, or null when it does not have that shape. */
 export const workRectsOf = (value: unknown) =>
@@ -990,11 +974,8 @@ export const workRectsOf = (value: unknown) =>
     const rect = sectionRectOf(item);
     const work = plainOf(item);
     const sectionId = stringOf(work?.['sectionId']);
-    const taken = contentListOf(work?.['taken'], takenRectOf);
 
-    return rect && sectionId !== null && taken
-      ? { ...rect, sectionId, isPinned: work?.['isPinned'] === true, taken }
-      : null;
+    return rect && sectionId !== null ? { ...rect, sectionId, isPinned: work?.['isPinned'] === true } : null;
   });
 
 /** The canvas document `data` names when it is the handshake message `step` (the canvas's hello, or the shell's connect); else null. */

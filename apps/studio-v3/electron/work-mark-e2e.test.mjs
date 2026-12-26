@@ -193,7 +193,7 @@ const standsStill = async ({ page, canvas }, frames) => {
   });
 };
 
-/** The mark of `frame` covers no words, stands in its section or on the label of the frame, and the section is framed. */
+/** The mark of `frame` stands on the label of the frame and covers no words of the page, and its section is framed. */
 const assertPlaceOf = async ({ page, canvas }, { frame, section }) => {
   const box = (locator) => locator.boundingBox();
   const inFrame = canvas().locator(`[data-frame-box="${frame}"]`);
@@ -237,17 +237,15 @@ const assertPlaceOf = async ({ page, canvas }, { frame, section }) => {
     `${frame}: the mark covers words of the page`,
   );
   const chip = await box(page.locator(`[data-chip="${frame}"]`));
-  const onChip = marks.some((mark) => isIn(mark, chip));
-  if (!section) return assert.ok(onChip, `${frame}: the label of the frame names the work`);
+  assert.equal(marks.filter((mark) => isIn(mark, chip)).length, 1, `${frame}: the label of the frame names the work`);
+  if (!section) return;
   const place = await box(inFrame.locator(section).first());
   const right = Math.min(place.x + place.width, frameBox.x + frameBox.width);
   const bottom = Math.min(place.y + place.height, frameBox.y + frameBox.height);
   const shown = { x: place.x, y: place.y, width: right - place.x, height: bottom - place.y };
-  const seen = `${frame}: ${JSON.stringify({ shown, marks })}`;
-  assert.ok(onChip || marks.some((mark) => isIn(mark, shown)), `${seen}: the mark stands in its section`);
   assert.ok(
     (await boxesOf('[data-changing-box]')).some((one) => isIn(one, shown) && isIn(shown, one)),
-    `${seen}: the section is framed`,
+    `${frame}: the section is framed`,
   );
 };
 

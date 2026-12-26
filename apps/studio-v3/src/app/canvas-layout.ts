@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { CanvasRect, TakenRect, WorkRect } from './canvas-messages';
+import type { CanvasRect, WorkRect } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   ChangedPlaces,
@@ -1002,14 +1002,6 @@ const isDrawnIn = (frame: CanvasFrame, { id, drawn }: WorkPlace) =>
   (frame.kind ?? null) === drawn.kind &&
   (drawn.kind === null || drawn.kind === 'new' || frame.targetId === id);
 
-/** The size of the words of a mark on screen, from `LABEL_MIN_ZOOM` on. */
-export const MARK_SIZE = { width: 72, height: 28 };
-/** The free edge around the words of a mark, in screen pixels. */
-const MARK_GAP = 4;
-
-const isTouching = (one: CanvasRect, other: CanvasRect) =>
-  one.left < other.right && one.right > other.left && one.top < other.bottom && one.bottom > other.top;
-
 const sharedRectOf = (one: CanvasRect, other: CanvasRect): CanvasRect | null => {
   const shared = {
     left: Math.max(one.left, other.left),
@@ -1021,44 +1013,17 @@ const sharedRectOf = (one: CanvasRect, other: CanvasRect): CanvasRect | null => 
   return shared.left < shared.right && shared.top < shared.bottom ? shared : null;
 };
 
-/** The first place in `room`, from the top and then from the left, where a box of `size` touches none of `taken`. */
-export const freeSpotOf = (
-  room: CanvasRect,
-  { size, taken }: { size: { width: number; height: number }; taken: readonly CanvasRect[] },
-) => {
-  const near = taken.filter((rect) => isTouching(rect, room));
-  const lastTop = room.bottom - size.height;
-  const lastLeft = room.right - size.width;
-  const tops = [...new Set([room.top, ...near.map(({ bottom }) => bottom)])].sort((a, b) => a - b);
-  for (const top of tops) {
-    if (top > lastTop) return null;
-    const beside = near.filter((rect) => rect.top < top + size.height && rect.bottom > top);
-    const lefts = [...new Set([room.left, ...beside.map(({ right }) => right)])].sort((a, b) => a - b);
-    const left = lefts.find(
-      (at) => at <= lastLeft && !beside.some((rect) => rect.left < at + size.width && rect.right > at),
-    );
-    if (left !== undefined) return { left, top };
-  }
-
-  return null;
-};
-
-/** The marks of `places`, one per frame that shows one: `boxes` are the parts of its sections the frame shows, `spot` is where the words stand without covering any of the page's own; null when the frame's label has to carry them. All in canvas units. */
+/** The marks of `places`, one per frame that shows one: the frame's label names the work, `boxes` are the parts of its sections in view of the frame, in canvas units. */
 export const workMarksOf = (
   { frames }: Pick<CanvasLayout, 'frames'>,
   {
     places,
     rects,
     scrolls,
-    scale,
-    view,
   }: {
     places: readonly WorkPlace[];
     rects: readonly WorkRect[];
     scrolls: Readonly<Record<string, number>>;
-    scale: number;
-    /** The part of the canvas on screen. */
-    view: CanvasRect;
   },
 ) =>
   frames.flatMap((frame) => {
@@ -1067,46 +1032,24 @@ export const workMarksOf = (
         ? isDrawnIn(frame, place)
         : place.component && frame.round === null && !!frame.page && frame.component?.id === place.id,
     );
-    if (isWhole) return [{ frameId: frame.id, boxes: [], spot: null }];
+    if (isWhole) return [{ frameId: frame.id, boxes: [] }];
     if (frame.round !== null || !frame.page || frame.component) return [];
     const ids = workSectionsOf([frame], places);
     const scroll = Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame));
-    const onCanvas = (rect: CanvasRect, isPinned: boolean) => {
-      const y = frame.y - (isPinned ? 0 : scroll);
-
-      return { left: rect.left + frame.x, right: rect.right + frame.x, top: rect.top + y, bottom: rect.bottom + y };
-    };
     const window = { left: frame.x, right: frame.x + frame.w, top: frame.y, bottom: frame.y + frame.h };
-    const shown = rects.flatMap((rect) => {
-      const box =
-        rect.frameId === frame.id && ids.includes(rect.sectionId)
-          ? sharedRectOf(onCanvas(rect, rect.isPinned), window)
-          : null;
+    const own = rects.filter((rect) => rect.frameId === frame.id && ids.includes(rect.sectionId));
+    if (!own.length) return [];
+    const boxes = own.flatMap(({ left, right, top, bottom, isPinned }) => {
+      const y = frame.y - (isPinned ? 0 : scroll);
+      const box = sharedRectOf(
+        { left: left + frame.x, right: right + frame.x, top: top + y, bottom: bottom + y },
+        window,
+      );
 
-      return box ? [{ box, taken: rect.taken }] : [];
+      return box ? [box] : [];
     });
-    if (!shown.length) return [];
-    const zoom = labelScaleOf(scale) / scale;
-    const gap = MARK_GAP * zoom;
-    const size = { width: MARK_SIZE.width * zoom + 2 * gap, height: MARK_SIZE.height * zoom + 2 * gap };
-    const spotIn = (isTaken: (one: TakenRect) => boolean) => {
-      for (const { box, taken } of shown) {
-        const room = sharedRectOf(box, view);
-        const spot =
-          room && freeSpotOf(room, { size, taken: taken.filter(isTaken).map((one) => onCanvas(one, one.isPinned)) });
-        if (spot) return { x: spot.left + gap, y: spot.top + gap };
-      }
 
-      return null;
-    };
-
-    return [
-      {
-        frameId: frame.id,
-        boxes: shown.map(({ box }) => box),
-        spot: spotIn(() => true) ?? spotIn(({ isPicture }) => !isPicture),
-      },
-    ];
+    return [{ frameId: frame.id, boxes }];
   });
 
 /** The sections of `frames` that show one of `places`. */

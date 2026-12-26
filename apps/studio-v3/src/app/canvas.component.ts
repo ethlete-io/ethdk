@@ -125,7 +125,6 @@ import {
   layoutAwaitsWidth,
   layoutChangeNeedsFit,
   resizeNeedsFit,
-  MARK_SIZE,
   workMarksOf,
   workSectionsOf,
   WorkPlace,
@@ -451,17 +450,6 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
                 class="pointer-events-none absolute outline-1 outline-et-surface-text-muted outline-dashed"
                 data-changing-box
               ></div>
-            }
-            @if (change.words; as words) {
-              <span
-                [style.left.px]="words.left"
-                [style.top.px]="words.top"
-                [style.width.px]="MARK_SIZE.width"
-                [style.transform]="labelTransform()"
-                class="pointer-events-none absolute origin-top-left rounded-sm bg-et-surface-next-background text-center text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
-                data-changing
-                >in Arbeit</span
-              >
             }
           }
           @for (pin of group.pins; track pin.id) {
@@ -906,7 +894,6 @@ export class CanvasComponent {
   private readonly canvasSource = this.studio.canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
-  protected readonly MARK_SIZE = MARK_SIZE;
   protected canvasLoad = signal(0);
   private hungFrames = signal<ReadonlySet<string>>(new Set());
   private scrollStore = signal<ScrollStore>({});
@@ -1145,24 +1132,15 @@ export class CanvasComponent {
   private workMarks = computed(() => {
     const changing = this.changing();
     if (!changing.length) return [];
-    const scale = this.scale();
-    const { width, height } = this.viewportSize().client ?? { width: Infinity, height: Infinity };
 
     return workMarksOf(this.layout(), {
       places: changing,
       rects: this.workRects(),
       scrolls: this.scrolls(),
-      scale,
-      view: {
-        left: -this.tx() / scale,
-        right: (width - this.tx()) / scale,
-        top: -this.ty() / scale,
-        bottom: (height - this.bottomToolsHeight() - this.ty()) / scale,
-      },
     });
   });
 
-  private namedWork = computed(() => new Set(this.workMarks().flatMap(({ frameId, spot }) => (spot ? [] : [frameId]))));
+  private namedWork = computed(() => new Set(this.workMarks().map(({ frameId }) => frameId)));
   protected chipsOnScreen = computed(() =>
     this.layout()
       .frames.filter((frame) => frame.label || frame.inWork || this.namedWork().has(frame.id))
@@ -1176,7 +1154,7 @@ export class CanvasComponent {
   );
 
   private changingOnScreen = computed(() =>
-    this.workMarks().map(({ frameId, boxes, spot }) => ({
+    this.workMarks().map(({ frameId, boxes }) => ({
       frameId,
       boxes: boxes.map(({ left, right, top, bottom }) => ({
         left: this.tx() + left * this.scale(),
@@ -1184,7 +1162,6 @@ export class CanvasComponent {
         width: (right - left) * this.scale(),
         height: (bottom - top) * this.scale(),
       })),
-      words: spot && { left: this.tx() + spot.x * this.scale(), top: this.ty() + spot.y * this.scale() },
     })),
   );
 
