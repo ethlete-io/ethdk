@@ -389,15 +389,17 @@ const listToMarkdown = (inner: string, ordered: boolean, startNumber: number, in
         const nestedItems = listToMarkdown(nested.inner, nested.ordered, nested.startNumber, nestedIndent);
 
         if (nestedItems) nestedMarkdown += `\n${nestedItems}`;
-        content = content.slice(0, nested.start) + content.slice(nested.end);
+        content = `${content.slice(0, nested.start)} ${content.slice(nested.end)}`;
       }
 
       if (!nestedMarkdown && isBlankHtml(content)) return [];
 
       n++;
 
-      // list items are single-line in this serializer, so a <br> degrades to a space
-      return [`${indent}${marker}${stripTags(content.replace(/<br\s*\/?>/gi, ' ')).trim()}${nestedMarkdown}`];
+      // list items are single-line in this serializer, so a line break or a block boundary degrades to a space
+      const text = stripTags(content.replace(/(?:[ \t\n]*<\/?(?:br|p|div)\b[^>]*>)+[ \t\n]*/gi, ' ')).trim();
+
+      return [`${indent}${marker}${text}${nestedMarkdown}`];
     })
     .join('\n');
 };

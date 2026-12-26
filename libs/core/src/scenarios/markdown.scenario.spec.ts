@@ -288,6 +288,20 @@ describe('markdown scenarios', () => {
     }
   });
 
+  it('keeps the words of two blocks in one list item apart', () => {
+    scenario();
+
+    const stored: [html: string, markdown: string][] = [
+      ['<ul><li><p>a</p><p>b</p></li></ul>', '- a b'],
+      ['<ul>\n<li>\n<p>a</p>\n<p>b</p>\n</li>\n</ul>', '- a b'],
+      ['<ul><li><div>a</div><div>b</div></li></ul>', '- a b'],
+      ['<ol><li><p>a</p><ul><li><p>b</p></li></ul><p>c</p></li></ol>', '1. a c\n   - b'],
+      ['<ul><li>a<ul><li>b</li></ul>c</li></ul>', '- a c\n  - b'],
+    ];
+
+    for (const [html, markdown] of stored) expect(htmlToMarkdown(html)).toBe(markdown);
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 
