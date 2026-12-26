@@ -1,4 +1,4 @@
-import { Locator, expect, test } from '@playwright/test';
+import { Locator, Page, expect, test } from '@playwright/test';
 import { boxOf, openStory, tabSequence } from '../support';
 
 const HORIZONTAL_STORY_ID = 'components-data-display-bar-chart--horizontal';
@@ -21,6 +21,11 @@ async function expectLabelTruncated(label: Locator) {
   await expect(label).toHaveCSS('text-overflow', 'ellipsis');
   expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 }
+
+const setDirection = (page: Page, direction: string) =>
+  page.evaluate((dir) => {
+    document.documentElement.dir = dir;
+  }, direction);
 
 test.describe('bar chart / horizontal layout', () => {
   test('the categories run top to bottom, each label left of the plot and level with its bar', async ({ page }) => {
@@ -147,6 +152,22 @@ test.describe('sankey chart / labels', () => {
     await expect(root.getByRole('img', { name: 'Stewards and staff', exact: true })).toHaveCount(1);
   });
 });
+
+for (const story of ['bar-chart--default', 'line-chart--default']) {
+  test(`${story} / in a right-to-left page the x labels stay under the plot, in its order`, async ({ page }) => {
+    const root = await openStory(page, `components-data-display-${story}`);
+    await setDirection(page, 'rtl');
+    const plot = await boxOf(root.locator('[etChartPlot]'));
+    const labels = root.locator('.et-chart-axis[data-orientation="horizontal"] .et-chart-axis-label');
+    const boxes = await Promise.all((await labels.all()).map((label) => boxOf(label)));
+
+    expect(boxes.length).toBeGreaterThan(1);
+    boxes.forEach((box, index) => {
+      expect(box.x).toBeGreaterThan(boxes[index - 1]?.x ?? plot.x - 20);
+      expect(box.x + box.width).toBeLessThanOrEqual(plot.x + plot.width + 20);
+    });
+  });
+}
 
 test('line chart / a dot is never covered by the halo of its neighbour', async ({ page }) => {
   const root = await openStory(page, 'components-data-display-line-chart--dense-points');

@@ -13,7 +13,7 @@
 
     &:where([data-orientation='horizontal']) {
       container-type: inline-size;
-      justify-items: start;
+      justify-items: left;
 
       .et-chart-axis-label {
         translate: calc(var(--_et-chart-axis-position) - 50%) 0;
