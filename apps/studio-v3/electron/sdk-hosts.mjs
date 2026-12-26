@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -19,12 +19,12 @@ let listed = null;
 /** The public SDK components and directives with a selector, from the generated list. @returns {SdkClass[]} */
 export const sdkClasses = () => {
   if (listed) return listed;
-  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; inputs: SdkClass['inputs'] }> }> }} */
+  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; hasLook?: boolean; inputs: SdkClass['inputs'] }> }> }} */
   const { parts } = JSON.parse(readFileSync(SDK_LIST, 'utf8'));
   listed = Object.entries(parts).flatMap(([part, { classes }]) =>
     Object.entries(classes).flatMap(
-      ([name, { from = '@ethlete/components', selector, holdsContent = false, inputs }]) =>
-        selector ? [{ name, from, selector, part, holdsContent, inputs }] : [],
+      ([name, { from = '@ethlete/components', selector, holdsContent = false, hasLook = false, inputs }]) =>
+        selector ? [{ name, from, selector, part, holdsContent, hasLook, inputs }] : [],
     ),
   );
 
@@ -168,6 +168,16 @@ export function sdkHoldsContent(node) {
   });
 
   return holds;
+}
+
+/** Whether the SDK's own css styles this node, so that the page's rules for a bare tag stay off it. A directive that brings only behaviour or a theme leaves the element to the page. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+export function sdkStyles(node) {
+  let styles = false;
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, sdkClass) => {
+    styles ||= sdkClass.hasLook;
+  });
+
+  return styles;
 }
 
 /** The `defaults` value of an input that holds `undefined` where no place gives it. */

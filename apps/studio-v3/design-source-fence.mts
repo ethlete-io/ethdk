@@ -11,7 +11,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
-import { isSdkHost, sdkHostOf } from './electron/sdk-hosts.mjs';
+import { sdkHostOf, sdkStyles } from './electron/sdk-hosts.mjs';
 import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
 import {
   CONTENT_MARK,
@@ -917,7 +917,7 @@ export const isFreePageFile = (file: string) => {
   );
 };
 
-/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, SDK hosts excluded, so Studio's preflight and utilities never reach them. An element lists its classes that the stylesheet beside the template declares, so the product's utility of that name stays off it. */
+/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, elements the SDK styles excluded, so Studio's preflight and utilities never reach them. An element lists its classes that the stylesheet beside the template declares, so the product's utility of that name stays off it. */
 function designTemplateMarkupOf(content: string, file: string, product: string) {
   const { nodes, errors } = parseTemplate(content, file, { preserveWhitespaces: true });
 
@@ -941,7 +941,7 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
         const tag = OPEN_TAG.exec(content.slice(start));
         const names = elementOwnClassesOf(element, isInContent ? own.content : own.frame);
         const text = [
-          isFreePageFile(file) && !isSdkHost(element) ? ' data-free-el' : '',
+          isFreePageFile(file) && !sdkStyles(element) ? ' data-free-el' : '',
           names.length
             ? ` ${OWN_CLASSES_ATTRIBUTE}="${names.join(' ').replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
             : '',

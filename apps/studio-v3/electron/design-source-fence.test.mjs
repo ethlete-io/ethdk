@@ -290,6 +290,14 @@ test("a free page template marks only its own elements, never an SDK host, and a
   );
 });
 
+test('a free page keeps an element as its own where the SDK only gives it a theme or behaviour', () => {
+  const marked = (html) => designTemplateTransform(html, FREE_TEMPLATE).includes(' data-free-el');
+  for (const html of ['<dialog etProvideSurface></dialog>', '<aside etProvideColor></aside>', '<p etTooltip="x"></p>'])
+    assert.equal(marked(html), true, html);
+  for (const html of ['<button et-button etTooltip="x"></button>', '<div etCarouselItem></div>', '<i etIcon="x"></i>'])
+    assert.equal(marked(html), false, html);
+});
+
 const FREE_TEMPLATE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
 
 test('the html of a section alternative of a split page is a free page, its component template is not', () => {

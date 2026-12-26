@@ -183,6 +183,27 @@ const holdsContent = (checker, declaration) => {
   );
 };
 
+/** Whether the SDK's own css styles the host of a component or directive: it is a component, or it or a host directive sets a class there. A class bound in core is a theme, which sets variables only. */
+const hasLook = (checker, declaration) => {
+  const decorated = (ts.getDecorators(declaration) ?? []).map(({ expression }) => expression);
+  if (decorated.some((call) => ts.isCallExpression(call) && call.expression.getText() === 'Component')) return true;
+  const host = propertyOf(decoratorArgOf(declaration), 'host');
+  const names = host && ts.isObjectLiteralExpression(host) ? host.properties.map(({ name }) => name?.text ?? '') : [];
+  const isCore = declaration.getSourceFile().fileName.startsWith(`${CORE_LIB}/`);
+  if (names.some((name) => name === 'class' || name.startsWith('[class.') || (name === '[class]' && !isCore)))
+    return true;
+  const hostDirectives = propertyOf(decoratorArgOf(declaration), 'hostDirectives');
+
+  return (hostDirectives && ts.isArrayLiteralExpression(hostDirectives) ? [...hostDirectives.elements] : []).some(
+    (entry) => {
+      const directive = ts.isObjectLiteralExpression(entry) ? propertyOf(entry, 'directive') : entry;
+      const target = directive && classOfIdentifier(checker, directive);
+
+      return Boolean(target) && hasLook(checker, target);
+    },
+  );
+};
+
 const exportedClassesOf = (checker, entry, lib) =>
   checker
     .getExportsOfModule(checker.getSymbolAtLocation(entry))
@@ -247,6 +268,7 @@ export const sdkInputListOf = async () => {
         ...(from ? { from } : {}),
         ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
         ...(holdsContent(checker, declaration) ? { holdsContent: true } : {}),
+        ...(hasLook(checker, declaration) ? { hasLook: true } : {}),
         doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
         inputs: inputsOf(checker, declaration),
       };
