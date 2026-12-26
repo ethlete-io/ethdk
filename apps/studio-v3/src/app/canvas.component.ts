@@ -33,7 +33,20 @@ import {
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
-import { debounceTime, filter, fromEvent, merge, of, Subject, switchMap, takeUntil, takeWhile, tap } from 'rxjs';
+import {
+  debounceTime,
+  filter,
+  fromEvent,
+  map,
+  merge,
+  of,
+  Subject,
+  switchMap,
+  take,
+  takeUntil,
+  takeWhile,
+  tap,
+} from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
@@ -1489,6 +1502,26 @@ export class CanvasComponent {
   }
 
   /** Pans to the frames of `device` when their top is out of view; the zoom stays. */
+  /** Whether any part of the page's section `section` is on screen now. */
+  public isSectionInView$(section: string) {
+    const bridge = this.bridge();
+
+    return (bridge?.sectionRectsOf$(section, { retryStale: () => bridge === this.bridge() }) ?? of([])).pipe(
+      take(1),
+      map((rects) => {
+        const view = this.viewport().nativeElement.getBoundingClientRect();
+        const offset = this.canvasOffset();
+
+        return rects.some((rect) => {
+          const { left, right, top, bottom } = studioRectOf(rect, offset);
+
+          return left < view.right && right > view.left && top < view.bottom && bottom > view.top;
+        });
+      }),
+      takeUntilDestroyed(this.destroyRef),
+    );
+  }
+
   public revealFrames(device: FrameDevice) {
     const layout = this.layout();
     const shown = layout.frames.filter((frame) => !frame.variant);

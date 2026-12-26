@@ -8,6 +8,7 @@ import type {
   SpacingScale,
   StartPage,
 } from './studio-state';
+import { sectionOfPart, sectionPartIdOf } from './explorer-tree.ts';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
@@ -1064,7 +1065,8 @@ export const pinsOnCanvasOf = (
           ? !!pin.sdk && frameHoldsSdkPin(candidate, pin)
           : (candidate.round !== null ||
               (candidate.component
-                ? candidate.component.id === pin.componentId && !pin.sectionId
+                ? candidate.component.id ===
+                  (pin.sectionId ? !pin.componentId && sectionPartIdOf(pin.sectionId) : pin.componentId)
                 : !pin.componentId || !!pin.sectionId)) &&
             (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null))) &&
         frameHoldsTarget(candidate, pin) &&
@@ -1288,7 +1290,14 @@ export const pinPlaceOf = ({
 
     return { sdk, pageId, width: frame.pageW ?? frame.w };
   }
-  if (frame.component) return { componentId: frame.component.id, width: frame.pageW ?? frame.w };
+  if (frame.component) {
+    const section = sectionOfPart(frame.component.id);
+
+    return {
+      ...(section === null ? { componentId: frame.component.id } : { sectionId: section }),
+      width: frame.pageW ?? frame.w,
+    };
+  }
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };

@@ -8,7 +8,14 @@ import type { ChatDesign } from './chat-design';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentTreeRow } from './component-tree';
 import { sdkPartIdOf } from './component-tree.ts';
-import { componentRoundsOf, NEW_SECTIONS, newSectionRoundsOf, pageNameOf, sectionRoundsOf } from './explorer-tree.ts';
+import {
+  componentRoundsOf,
+  NEW_SECTIONS,
+  newSectionRoundsOf,
+  pageNameOf,
+  pagePartsOf,
+  sectionRoundsOf,
+} from './explorer-tree.ts';
 import { foundationCanvasOf } from './foundation-canvas.ts';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
 import { drawingsLayoutOf, sdkLayoutOf } from './sdk-layout.ts';
@@ -268,7 +275,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   if (current && page?.split && alone && aloneFrames) {
     const trials = input.pageTrial();
     const from = aloneFrames.desktop ?? aloneFrames.phone;
-    const drawings = from?.page.components?.find(({ id }) => id === alone.id)?.drawings;
+    const drawings = pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings;
     if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
       const drawn = {
         component: { id: alone.id, name: alone.name, attribute: from.alone },

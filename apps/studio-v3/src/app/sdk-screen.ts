@@ -1,5 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentTreeRow } from './component-tree';
+import { pagePartsOf } from './explorer-tree.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { DrawingPlace, PageEntry, StartPage } from './studio-state';
 
@@ -65,14 +66,14 @@ export const componentFramesOf = (
   { id, pickedId, openPageId }: { id: string; pickedId: string; openPageId: string },
 ): ComponentFrames => {
   const drawing = pages
-    .flatMap(({ page }) => page?.components ?? [])
+    .flatMap(({ page }) => pagePartsOf(page))
     .find((component) => component.id === id && component.drawings)?.drawings?.[0];
   const measuredId = drawing?.isPlaceGone ? undefined : drawing?.page;
   const isFirst = (page: { id: string }) => page.id === (measuredId ?? openPageId);
   const ordered = [...pages.filter(isFirst), ...pages.filter((page) => !isFirst(page))];
   const frameOn = (device: Device) => {
     const frames = ordered.flatMap(({ id: pageId, page }): ComponentFrame[] => {
-      const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
+      const alone = page?.split ? pagePartsOf(page).find((part) => part.id === id)?.alone?.[device] : null;
       if (!page || !alone) return [];
       const idBase = pageId === openPageId ? `component-${pickedId}` : `component-${pickedId}@${pageId}`;
 
@@ -95,7 +96,7 @@ const measureFramesOf = (
 ): MeasureFrame[] =>
   (['desktop', 'phone'] as const).flatMap((device) =>
     pages.flatMap(({ id: pageId, page }) => {
-      const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
+      const alone = page?.split ? pagePartsOf(page).find((part) => part.id === id)?.alone?.[device] : null;
       if (!page || !alone) return [];
       const key = hashOf(JSON.stringify([pageId, alone, stand, attempt]));
 

@@ -902,9 +902,9 @@ const LAYOUT_ROUND_DIR = /^layouts-round-[1-9]\d*$/u;
 
 const SECTION_ROUND_FILE = /\/(?:pages|components)\/[^/]+\/(?!layouts-round-)[a-z0-9-]+-round-[1-9]\d*\/[^/]+$/u;
 const BAUSTEIN_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/([^/]+)\/\1\.(?:html|css)$/u;
-const DRAWING_FILE = /\/\.ethlete\/design\/[^/]+\/components\/[^/]+\/drawings\/([a-z0-9-]+)\/\1\.html$/u;
+const DRAWING_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/[^/]+\/drawings\/([a-z0-9-]+)\/\1\.html$/u;
 
-/** Whether `file` is a free page's own template or stylesheet: a layout round's `<id>.html`/`<id>.css`, a page folder's `page.html`/`page.css`, a Baustein's `<id>.html`/`<id>.css` or a component's `drawings/<id>/<id>.html`. */
+/** Whether `file` is a free page's own template or stylesheet: a layout round's `<id>.html`/`<id>.css`, a page folder's `page.html`/`page.css`, a Baustein's `<id>.html`/`<id>.css` or its `drawings/<id>/<id>.html`. */
 export const isFreePageFile = (file: string) => {
   const ext = posix.extname(file);
 

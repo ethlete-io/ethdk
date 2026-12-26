@@ -39,7 +39,7 @@ const productFilesOf = async (folder) => {
   // Without a `<id>.drawings.html` Studio made the drawings itself, and makes them again under the new id.
   const isOwnDrawings = (dir, name, entries) =>
     name === 'drawings' &&
-    dirname(dir) === 'components' &&
+    ['elements', 'components'].includes(dirname(dir)) &&
     !entries.some((entry) => entry.name === `${basename(dir)}.drawings.html`);
   const walk = async (dir, isDrawn = false) => {
     const entries = await readdir(join(folder, dir), { withFileTypes: true }).catch(() => []);

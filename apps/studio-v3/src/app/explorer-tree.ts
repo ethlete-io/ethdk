@@ -76,12 +76,33 @@ export const pickedComponentOf = <T extends { id: string }>(
   components: readonly T[] | undefined,
   { id, renames }: { id: string; renames: readonly Record<string, string>[] },
 ) => {
-  const named = renames.reduce((current, renamed) => renamed[`components/${current}`] ?? current, id);
+  const named = renames.reduce((current, renamed) => {
+    const section = sectionOfPart(current);
+    if (section === null) return renamed[`components/${current}`] ?? current;
+    const next = renamed[current];
+
+    return next ? sectionPartIdOf(next) : current;
+  }, id);
 
   return (
     components?.find((component) => component.id === named) ?? components?.find((component) => component.id === id)
   );
 };
+
+const SECTION_PART_PREFIX = 'elements/';
+
+/** The id a section has among the parts of its page that open alone; a component there has its plain id. */
+export const sectionPartIdOf = (section: string) => `${SECTION_PART_PREFIX}${section}`;
+
+/** The section the part `id` stands for; null for a component. */
+export const sectionOfPart = (id: string | null | undefined) =>
+  id?.startsWith(SECTION_PART_PREFIX) ? id.slice(SECTION_PART_PREFIX.length) : null;
+
+/** The parts of a page that open alone: its components and its sections. */
+export const pagePartsOf = (page: Pick<StartPage, 'components' | 'sectionParts'> | null | undefined) => [
+  ...(page?.components ?? []),
+  ...(page?.sectionParts ?? []),
+];
 
 /** The page and component a „Bausteine“ component row value names, else null. */
 export const componentTargetOf = (value: string) => {

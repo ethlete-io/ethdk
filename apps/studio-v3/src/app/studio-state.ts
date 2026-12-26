@@ -282,6 +282,8 @@ export type StartPage = {
     /** The row of the place's loop that fills the inputs bound to it, as far as `values` does not. */
     entry?: number;
   };
+  /** The sections of a split page that open alone as a component does, each under the id `sectionPartIdOf` gives it. */
+  sectionParts?: NonNullable<StartPage['components']>;
   /** The components of a split page's product: how often each is used, on which pages and in which elements. */
   components?: {
     id: string;

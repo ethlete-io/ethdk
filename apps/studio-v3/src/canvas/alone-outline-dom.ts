@@ -1,12 +1,18 @@
 /* eslint-disable ethlete/no-dom-query -- the page is the agent's own markup; no Angular query sees it */
 import { innermostPartOf, shownRectOf } from '../app/canvas-layout';
+import { sectionPartIdOf } from '../app/explorer-tree';
 import { FrameOutline, OutlineEntry } from '../app/page-outline';
 import { componentFrameOutlineOf, outlineElementAt } from './page-outline-dom';
 
 const COMPONENT_PREFIX = 'studio-component-';
 
-export const aloneIdOf = (attribute: string) =>
-  attribute.startsWith(COMPONENT_PREFIX) ? attribute.slice(COMPONENT_PREFIX.length) : attribute;
+const SECTION_PREFIX = 'studio-element-';
+
+export const aloneIdOf = (attribute: string) => {
+  if (attribute.startsWith(SECTION_PREFIX)) return sectionPartIdOf(attribute.slice(SECTION_PREFIX.length));
+
+  return attribute.startsWith(COMPONENT_PREFIX) ? attribute.slice(COMPONENT_PREFIX.length) : attribute;
+};
 
 export const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[data-studio-alone]');
 

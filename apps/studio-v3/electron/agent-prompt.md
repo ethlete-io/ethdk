@@ -439,7 +439,7 @@ drawings of the page that show it, written as below: Studio draws it in the firs
 Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
 when the person asks to see one, and keep them in step with what you change.
 
-- A component: `components/<id>/<id>.drawings.html`, one top tag with `data-drawing="<name>"` per drawing. It is markup
+- A component: `components/<id>/<id>.drawings.html` (a section: in its own folder), one top tag with `data-drawing="<name>"` per drawing. It is markup
   around the tag that places the component, with other values in its inputs.
   A drawing is as wide as its own element: a width in px there also sets what its media queries and vw see.
   What a pointer or a key causes stands on the top tag in the browser's own words: `data-when="<selector>:hover"`, also

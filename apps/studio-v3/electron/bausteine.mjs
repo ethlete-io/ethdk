@@ -12,6 +12,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
+import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
@@ -159,9 +160,9 @@ const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
 
       return {
         id: level,
-        dir: join(folder, COMPONENTS_DIR, id, 'drawings', level),
+        dir: join(baustein.dir, 'drawings', level),
         attribute: `studio-${level}`,
-        className: designClassOf([basename(folder), 'component', id, 'drawing', level]).className,
+        className: designClassOf([...baustein.names, 'drawing', level]).className,
         html,
         css: `${textOf(levels[index + 1].styleFile) ?? ''}${AROUND_CSS}`,
         body: bodyFrom(levels[index + 1].sourceFile),
@@ -180,11 +181,36 @@ const writeTexts = (folder, texts) => {
     if (textOf(join(folder, name)) !== text) writeFileSync(join(folder, name), text);
 };
 
-/** The drawings of a component in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
+/** The id a Baustein has among the parts of a page that open alone, as `sectionPartIdOf` gives it. */
+const partIdOf = ({ kind, id }) => (kind === 'element' ? sectionPartIdOf(id) : id);
+
+/** The sections of the split page `pageId` that are Bausteine of the product `folder`, as parts that open alone. */
+export const sectionPartsIn = (folder, pageId, { sections, html }) =>
+  sections.flatMap(({ id, name, only }) => {
+    const attribute = `studio-element-${id}`;
+    const isPlaced = new RegExp(`\\s${attribute}(?=[\\s=/>])`, 'u').test(html);
+    if (!isPlaced || !BAUSTEIN_ID.test(id) || !existsSync(join(folder, ELEMENTS_DIR, id, `${id}.html`))) return [];
+    const aloneOn = (device) => (!only || only === device ? attribute : null);
+
+    return [
+      {
+        id: sectionPartIdOf(id),
+        name,
+        uses: 1,
+        pages: [pageId],
+        elements: [id],
+        chains: [],
+        alone: { desktop: aloneOn('desktop'), phone: aloneOn('phone') },
+        ...(only && { only }),
+      },
+    ];
+  });
+
+/** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
 const drawingsOf = (baustein, { root, bausteine, stand }) => {
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
-  const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, baustein.id);
+  const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
   const own = held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
@@ -195,7 +221,7 @@ const drawingsOf = (baustein, { root, bausteine, stand }) => {
   const ids = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
   const levels = own?.levels ?? [];
   const kept = [...ids, ...levels.map(({ id }) => id)];
-  const isWritten = (name, one) => isGeneratedDrawing([COMPONENTS_DIR, baustein.id, 'drawings', name, one].join('/'));
+  const isWritten = (name, one) => isGeneratedDrawing([dirname(baustein.path), 'drawings', name, one].join('/'));
   const old = written.filter((entry) => entry.isDirectory() && !kept.includes(entry.name)).map(({ name }) => name);
   for (const name of old)
     for (const one of readdirSync(join(dir, name))) if (isWritten(name, one)) rmSync(join(dir, name, one));
@@ -249,7 +275,7 @@ const drawingsOf = (baustein, { root, bausteine, stand }) => {
   return drawings;
 };
 
-/** Gives each of `components`, the parts of all pages of the product `folder`, its drawings. Ordering: a further page is generated while the pages are read, and a drawing is made from the files of any page, so call it after the last one. Returns the error lines of the drawings files. */
+/** Gives each of `components`, the components and sections of all pages of the product `folder`, its drawings. Ordering: a further page is generated while the pages are read, and a drawing is made from the files of any page, so call it after the last one. Returns the error lines of the drawings files. */
 export const drawComponentsIn = (folder, components) => {
   if (!components.length) return [];
   const bausteine = bausteineIn(folder, basename(folder));
@@ -257,7 +283,7 @@ export const drawComponentsIn = (folder, components) => {
   for (const component of components) component.placeStand = stand;
   const lines = [];
   for (const [id, same] of Map.groupBy(components, (component) => component.id)) {
-    const baustein = bausteine.find((one) => one.kind === 'component' && one.id === id);
+    const baustein = bausteine.find((one) => partIdOf(one) === id);
     if (!baustein) continue;
     const drawings = drawingsOf(baustein, { root: folder, bausteine, stand });
     if (drawings.length) for (const component of same) component.drawings = drawings;
@@ -277,7 +303,7 @@ export const placeDrawingIn = (folders, component, place) => {
     throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
   const [folder] = folders;
   const bausteine = bausteineIn(folder, basename(folder));
-  const baustein = bausteine.find((one) => one.kind === 'component' && one.id === component);
+  const baustein = bausteine.find((one) => partIdOf(one) === component);
   if (!baustein || !levelsAt(folder, baustein, { place, bausteine })) return false;
   for (const one of folders) holdDrawingPlace(one, component, place);
 

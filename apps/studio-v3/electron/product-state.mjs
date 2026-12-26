@@ -643,13 +643,16 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       quietErrors.push(...lines);
     }
     if (page.free) {
-      const { splitPartsIn } = await import('./bausteine.mjs');
+      const { sectionPartsIn, splitPartsIn } = await import('./bausteine.mjs');
       const { components, sdkParts } = splitPartsIn(folder, id, page.free.html, {
         split: page.split === true,
         nodes: drawnHtml === page.free.html ? parsedTemplate?.nodes : undefined,
         sdkPreviews,
       });
-      if (page.split) page.components = components;
+      if (page.split) {
+        page.components = components;
+        page.sectionParts = sectionPartsIn(folder, id, { sections: page.sections, html: page.free.html });
+      }
       if (sdkParts.length) page.sdkParts = sdkParts;
     }
     if (page.split && readsMoves) {
@@ -725,7 +728,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       settled,
     });
   }
-  const components = pages.flatMap(({ page }) => page.components ?? []);
+  const components = pages.flatMap(({ page }) => [...(page.components ?? []), ...(page.sectionParts ?? [])]);
   if (components.length) {
     const lines = (await import('./bausteine.mjs')).drawComponentsIn(folder, components);
     errors.push(...lines);

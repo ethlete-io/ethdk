@@ -12,7 +12,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, of, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, of, switchMap, tap } from 'rxjs';
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
@@ -159,7 +159,10 @@ import {
   pageRepliesOf,
   withPageChipsOf,
   pageNodeValueOf,
+  pagePartsOf,
   sectionNodeValueOf,
+  sectionOfPart,
+  sectionPartIdOf,
   componentNodeValueOf,
   componentTargetOf,
   ELEMENTS_VALUE_PREFIX,
@@ -893,7 +896,7 @@ export class StudioShellComponent {
     const picked = this.componentPick();
     if (!chat || !picked || picked.key !== chat.key || !this.changeMode()) return null;
     if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
-    const part = pickedComponentOf(chat.page?.components, {
+    const part = pickedComponentOf(pagePartsOf(chat.page), {
       id: picked.id,
       renames: chat.renames.slice(picked.renamesBefore),
     });
@@ -903,6 +906,8 @@ export class StudioShellComponent {
       ? { id: part.id, pickedId: picked.id, name: part.name, alone: shown }
       : null;
   });
+  /** The section opened alone. */
+  private aloneSection = computed(() => sectionOfPart(this.aloneComponent()?.id));
   protected readonly INPUTS_SECTION = 'eingaben';
   private shownInputs = signal<Record<string, ShownInputs>>({});
   private shownEntries = signal<Record<string, ShownEntries | null>>({});
@@ -915,7 +920,7 @@ export class StudioShellComponent {
   private firstDrawingId = computed(() => {
     const id = this.aloneComponent()?.id;
 
-    return this.design()?.page?.components?.find((part) => part.id === id)?.drawings?.[0]?.id;
+    return pagePartsOf(this.design()?.page).find((part) => part.id === id)?.drawings?.[0]?.id;
   });
   /** What the tried values belong to: of a component with drawings the first one. */
   private triedOn = computed(() => this.triedKey() && [this.triedKey(), this.firstDrawingId()].join(':'));
@@ -1114,7 +1119,7 @@ export class StudioShellComponent {
   private alonePart = computed(() => {
     const id = this.aloneComponent()?.id;
 
-    return id ? this.design()?.page?.components?.find((component) => component.id === id) : undefined;
+    return id ? pagePartsOf(this.design()?.page).find((part) => part.id === id) : undefined;
   });
   /** Whether main has no place to draw the open component from, or none that still stands. */
   private isPlaceMissing = computed(() => {
@@ -1150,7 +1155,7 @@ export class StudioShellComponent {
     const places =
       isWanted &&
       design?.pages.map(({ page }) => [
-        page?.components?.find((part) => part.id === id)?.places,
+        pagePartsOf(page).find((part) => part.id === id)?.places,
         page?.component?.error,
       ]);
 
@@ -1215,7 +1220,7 @@ export class StudioShellComponent {
   private canvasState = computed(() =>
     canvasOf(this.design(), {
       step: this.step(),
-      roundSection: this.shownSection(),
+      roundSection: this.aloneSection() ?? this.shownSection(),
       roundComponent: this.aloneComponent()?.id ?? null,
       ownView: this.componentPick()?.from === undefined ? this.aloneFrames() : null,
       askedAt: this.askedAt(),
@@ -1280,7 +1285,7 @@ export class StudioShellComponent {
     const { desktop, phone } = this.aloneFrames() ?? {};
     const shown = this.shownInputs();
     const given = shown[`desktop:${desktop?.alone}`] ?? shown[`phone:${phone?.alone}`];
-    const part = (desktop ?? phone)?.page.components?.find(({ id }) => id === alone.id);
+    const part = pagePartsOf((desktop ?? phone)?.page).find(({ id }) => id === alone.id);
 
     const entries = entriesAt[`desktop:${desktop?.alone}`] ?? entriesAt[`phone:${phone?.alone}`];
 
@@ -1312,7 +1317,7 @@ export class StudioShellComponent {
       const tried = triedInputsOf(trial);
       const id = this.aloneComponent()?.id;
       const trialOn = (device: 'desktop' | 'phone') => {
-        const part = frames[device]?.page.components?.find((component) => component.id === id);
+        const part = pagePartsOf(frames[device]?.page).find((part) => part.id === id);
 
         return { use: componentInputsOf(part).startUse, ...tried };
       };
@@ -1326,7 +1331,7 @@ export class StudioShellComponent {
     const frames = this.aloneFrames();
     const page = (frames?.desktop ?? frames?.phone)?.page;
 
-    const drawing = page?.components?.find(({ id }) => id === this.aloneComponent()?.id)?.drawings?.[0];
+    const drawing = pagePartsOf(page).find(({ id }) => id === this.aloneComponent()?.id)?.drawings?.[0];
 
     return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
   });
@@ -1658,7 +1663,7 @@ export class StudioShellComponent {
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
-    const marked = this.markedPageSection();
+    const marked = page?.sections.find(({ id }) => id === (this.aloneSection() ?? this.markedSection())) ?? null;
     // The open question already offers these wishes.
     const asked = this.chat()?.items.some((item) => item.kind === 'questions' && item.next && !item.answered);
     const open = asked ? [] : (this.chat()?.openWishes ?? []);
@@ -1713,11 +1718,14 @@ export class StudioShellComponent {
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });
+  private openComponentId = computed(() => (this.aloneSection() ? null : (this.aloneComponent()?.id ?? null)));
   public chatContextSection = computed(() => {
     const step = this.step();
     if (step !== 'startseite') return null;
 
-    return this.replacingSection()?.id ?? (this.newSectionVariant() ? null : this.markedSection());
+    return (
+      this.replacingSection()?.id ?? (this.newSectionVariant() ? null : (this.markedSection() ?? this.aloneSection()))
+    );
   });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
@@ -2051,9 +2059,16 @@ export class StudioShellComponent {
   /** For a click on the row that is marked already: the tree reports no new value for it. */
   protected pickMarkedRow({ tree, node }: { tree: TreeDirective<string, string | null>; node: TreeNode<string> }) {
     tree.expand(node);
-    this.pickNode(node.value);
-    if (this.board()) this.partBoard()?.revealSelected();
-    else if (!this.pendingReveal()) this.canvas()?.revealFrames(this.shownDevice());
+    const canvas = this.canvas();
+    const section = this.openableSectionOf(node.value);
+    if (!canvas || !section) return this.revealMarkedRow(node.value);
+    canvas
+      .isSectionInView$(section)
+      .pipe(
+        filter(() => this.openableSectionOf(node.value) === section),
+        tap((isInView) => (isInView ? this.openSection(section) : this.revealMarkedRow(node.value))),
+      )
+      .subscribe();
   }
 
   protected pickElement({ path }: { path: readonly number[] | null }) {
@@ -2587,6 +2602,38 @@ export class StudioShellComponent {
     this.pickNode(componentNodeValueOf(pageId, component));
   }
 
+  private revealMarkedRow(value: string) {
+    this.pickNode(value);
+    if (this.board()) this.partBoard()?.revealSelected();
+    else if (!this.pendingReveal()) this.canvas()?.revealFrames(this.shownDevice());
+  }
+
+  /** The marked section the row `value` can open alone. */
+  private openableSectionOf(value: string) {
+    const section = this.markedSection();
+    if (!section || this.board() || value !== sectionNodeValueOf(this.chat()?.pageId ?? START_PAGE_ID, section))
+      return null;
+    const id = sectionPartIdOf(section);
+
+    return pagePartsOf(this.design()?.page).some((part) => part.id === id) ? section : null;
+  }
+
+  private openSection(section: string) {
+    const chat = this.chat();
+    if (!chat) return;
+    this.pendingReveal.set(null);
+    this.mark({
+      type: 'placeOpened',
+      place: {
+        key: chat.key,
+        pageId: chat.pageId ?? START_PAGE_ID,
+        id: sectionPartIdOf(section),
+        renamesBefore: chat.renames.length,
+      },
+      node: { key: chat.key, current: this.reached(), step: 'startseite' },
+    });
+  }
+
   private openComponentRows(rows: readonly string[]) {
     this.foldedByHand.update((folded) => new Map([...folded, ...rows.map((row) => [row, true] as const)]));
   }
@@ -2720,7 +2767,7 @@ export class StudioShellComponent {
       context: this.plainContext(),
       openRound: openRoundsTextOf(this.roundsToTell()),
       contextSection: this.chatContextSection(),
-      contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedComponentId()) : null,
+      contextComponent: this.step() === 'startseite' ? (this.openComponentId() ?? this.markedComponentId()) : null,
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
@@ -2778,7 +2825,7 @@ export class StudioShellComponent {
     const variant = this.selection()?.variant;
     if (!stepWords) return null;
     const words = step === 'startseite' ? { adopted: this.shownPageName(), option: this.shownPageName() } : stepWords;
-    const component = step === 'startseite' ? this.aloneComponent() : null;
+    const component = step === 'startseite' && !this.aloneSection() ? this.aloneComponent() : null;
     if (component) {
       const name = `Komponente „${component.name}“`;
 
@@ -2791,7 +2838,8 @@ export class StudioShellComponent {
     if (replacing && page) return replaceContextOf(page, replacing);
     const added = this.newSectionVariant();
     if (added) return `Neuer Abschnitt „${added.label}“ aus Runde ${added.round}`;
-    const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
+    const section =
+      step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection() ?? this.aloneSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
     const drawing = step === 'startseite' ? this.selectedDrawing() : null;
