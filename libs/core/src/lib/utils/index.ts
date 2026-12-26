@@ -9,6 +9,7 @@ export * from './markdown';
 export * from './math';
 export * from './object';
 export * from './object-url';
+export * from './rich-text-html';
 export * from './runtime-error';
 export * from './session-memory';
 export * from './swipe';
