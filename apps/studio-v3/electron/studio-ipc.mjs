@@ -1198,11 +1198,17 @@ export function registerStudioIpc({
 
           return;
         }
-        const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
+        const seenStops = chat.roundStopsOf(key);
+        const askFirstRound = () => fanOut.firstRoundOf(folder, step, shownId);
+        const firstRound = folder && !chat.drawsRound(key) ? await askFirstRound() : {};
         opened(key, productId, firstRound);
         if (!productId || !commentIds.length) {
           const page = productId && !firstRound.fanOut ? askedPageOf(text) : null;
           const round = page ? Symbol(page.id) : null;
+          const open = (first) => {
+            if (round) starts.close(key, productId, round);
+            opened(key, productId, first);
+          };
           if (page) starts.open(key, productId, { kind: 'layout', pageId: page.id, pageName: page.name, turn: round });
           try {
             return await send(key, productId, text, {
@@ -1219,6 +1225,7 @@ export function registerStudioIpc({
               pasted,
               waits: true,
               round,
+              roundStart: folder && { seenStops, ask: askFirstRound, open },
               ...firstRound,
               place,
               at,
@@ -1242,6 +1249,7 @@ export function registerStudioIpc({
           pictures,
           pasted,
           waits: true,
+          roundStart: { seenStops, ask: askFirstRound, open: (first) => opened(key, productId, first) },
           ...firstRound,
           place,
           at,

@@ -202,3 +202,99 @@ for (const one of CASES) {
     assert.equal(existsSync(join(studio.folder, ROUND)), false);
   });
 }
+
+const SEEN = {
+  context: 'Startseite, Variante b',
+  openRound: 'Startseite, Runde 1',
+  contextSection: 'b',
+  frameErrors: [{ file: `${ROUND}/b.html`, text: 'kaputt' }],
+};
+const FIRST = { ...SEEN, text: 'Lieber ruhiger.', messageId: 'zwei' };
+const SECOND = { ...SEEN, text: 'Und mit mehr Platz.', messageId: 'drei' };
+const isPlan = (text) => text.includes('answer with only this JSON');
+const isWaiting = (studio, id) => () => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id));
+/** The messages the agent got after the first, once the round they started has ended. */
+const drawnAgain = async (studio, count) => {
+  await until(() => existsSync(join(studio.folder, ROUND, 'c.html')), 'the drawers of the next round');
+  await studio.open('go');
+  await until(async () => (await studio.chats()).length > count, 'every message');
+  await until(() => studio.isBusy('tomflix') === false, 'the end of the next round');
+  for (const id of ['a', 'b', 'c'])
+    assert.match(await studio.read(`${ROUND}/${id}.html`), new RegExp(`Seite ${id}`, 'u'));
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error'),
+    [],
+  );
+  const sent = (await studio.chats()).slice(1).map(({ text }) => text);
+  assert.equal(sent.length, count);
+  for (const text of sent) assert.doesNotMatch(text, /in Studio:|gezeigten Ansicht|kaputt/u);
+
+  return sent;
+};
+const planning = async (t, one) => {
+  const studio = await begun(t, one, 'claude');
+  await studio.open('hold');
+  await studio.send();
+  await until(async () => (await studio.chats()).length > 0, 'the plan');
+
+  return studio;
+};
+
+for (const one of CASES) {
+  test(`${one.id}: a message that waits behind the plan starts the round after a stop`, async (t) => {
+    const studio = await planning(t, one);
+    const waiting = studio.send(FIRST);
+    await until(isWaiting(studio, 'zwei'), 'the wait');
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await waiting;
+    await rm(join(studio.userData, 'hold'));
+    const [first] = await drawnAgain(studio, 1);
+    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+    assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isRound, true);
+  });
+
+  test(`${one.id}: of two waiting messages the first starts the round and the second waits for its plan`, async (t) => {
+    const studio = await planning(t, one);
+    const waiting = [studio.send(FIRST)];
+    await until(isWaiting(studio, 'zwei'), 'the first wait');
+    waiting.push(studio.send(SECOND));
+    await until(isWaiting(studio, 'drei'), 'the second wait');
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await Promise.all(waiting);
+    await until(async () => (await studio.chats()).length > 1, 'the next plan');
+    await delay(300);
+    assert.equal((await studio.chats()).length, 2, 'the second message did not wait');
+    const kept = JSON.parse(await studio.read('start/chat.json'));
+    assert.doesNotMatch(JSON.stringify(kept), /Variante b|Runde 1/u);
+    await rm(join(studio.userData, 'hold'));
+    const [first, second] = await drawnAgain(studio, 2);
+    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+    assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+  });
+
+  test(`${one.id}: a message sent while the stop runs starts the round`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    await studio.send();
+    await studio.twoRun();
+    const stopping = studio.call('chat:stop');
+    const sending = studio.send(FIRST);
+    assert.equal((await stopping).isStopped, true);
+    await sending;
+    const [first] = await drawnAgain(studio, 1);
+    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+  });
+
+  test(`${one.id}: behind a waiting message, one sent while the stop runs starts no second round`, async (t) => {
+    const studio = await planning(t, one);
+    const waiting = studio.send(FIRST);
+    await until(isWaiting(studio, 'zwei'), 'the wait');
+    const stopping = studio.call('chat:stop');
+    const sending = studio.send(SECOND);
+    assert.equal((await stopping).isStopped, true);
+    await Promise.all([waiting, sending]);
+    await rm(join(studio.userData, 'hold'));
+    const [first, second] = await drawnAgain(studio, 2);
+    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+    assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+  });
+}

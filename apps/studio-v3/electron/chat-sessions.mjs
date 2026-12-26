@@ -245,6 +245,7 @@ export const chatSessionsOf = ({
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const folder = productId ? join(root, productId) : root;
+    await options.beforeSession?.();
     const running = await serialized(folder, () =>
       inCopyQueue(folder, async () => {
         if (stops.has(key) && !options.isAfterStop) return { ended: stops.get(key) };
@@ -615,6 +616,12 @@ export const chatSessionsOf = ({
   };
 
   const sendQueues = new Map();
+  /** How many page rounds the person stopped, per chat. */
+  const roundStops = new Map();
+  const roundStopsOf = (key) => roundStops.get(key) ?? 0;
+  /** Leaves out of the waiting message `id` in `items` what the window showed when it was sent. */
+  const withoutSeen = (items, id) =>
+    items.map((item) => (item.id === id && item.forAgent ? { ...item, forAgent: { lead: item.forAgent.lead } } : item));
   /** The next place among the messages of the chat `key`, in the project open now: a later one waits until `leave` is called. */
   const placeOf = (key, { isRepair = false } = {}) => {
     const last = sendQueues.get(key);
@@ -665,6 +672,7 @@ export const chatSessionsOf = ({
       waits = false,
       instruction = null,
       fanOut = null,
+      roundStart = null,
       asks = null,
       round = null,
       images = [],
@@ -678,6 +686,17 @@ export const chatSessionsOf = ({
       if (coming && !coming.leaves()) return;
       const running = sessions.get(key);
       let isOpened = false;
+      let first = { instruction, fanOut };
+      let isSeenGone = false;
+      let seenStops = roundStart?.seenStops;
+      const beforeSession = async () => {
+        if (!roundStart || seenStops === roundStopsOf(key)) return;
+        seenStops = roundStopsOf(key);
+        const again = await roundStart.ask();
+        if (!again.fanOut) return;
+        isSeenGone = true;
+        first = drawsRound(key) ? {} : again;
+      };
       const begin = (session) => {
         isOpened = true;
         if (!isWanted() || (isRepair && session.isStopping)) return;
@@ -692,7 +711,8 @@ export const chatSessionsOf = ({
             ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
             : (kept?.withMessage ?? ((items) => items));
         const count = session.items.length;
-        if (!silent) record(session, recorded);
+        if (!silent) record(session, isSeenGone ? (items) => withoutSeen(recorded(items), kept?.id) : recorded);
+        if (isSeenGone && first.fanOut) roundStart.open(first);
         const ownAt = kept
           ? session.items.findIndex(({ id }) => id === kept.id)
           : changeId
@@ -718,40 +738,43 @@ export const chatSessionsOf = ({
           productId && contextComponent
             ? idNow(productId, { id: contextComponent, seen: renamesSeen })
             : contextComponent;
-        const own = agentTextOf({
-          text,
-          lead,
-          comments: kept?.comments,
-          pictures,
-          pasted,
-          root: folder && relative(session.cwd, folder),
-          context,
-          openRound,
-          section: contextSection,
-          component,
-          errors: frameErrors,
-        });
-        const shown = [...left.map((message) => message.text), own].join('\n\n');
+        const seen = { context, openRound, section: contextSection, component, errors: frameErrors };
         const lent = step && session.busyHeld && !event ? lentInstructionsOf(session.sdkBase, session.step, step) : '';
-        const message = [lent, shown, instruction].filter(Boolean).join('\n\n');
+        const contentOf = ({ instruction, fanOut }, { isSeenGone }) => {
+          const own = agentTextOf({
+            text,
+            lead,
+            comments: kept?.comments,
+            pictures,
+            pasted,
+            root: folder && relative(session.cwd, folder),
+            ...(isSeenGone ? {} : seen),
+          });
+          const shown = [...left.map((message) => message.text), own].join('\n\n');
+
+          return {
+            message: [lent, shown, instruction].filter(Boolean).join('\n\n'),
+            fanOut: fanOut && { request: shown, ...fanOut },
+          };
+        };
         const turn = {
           id: kept?.id ?? null,
-          message,
           messageIds,
           silent,
           quiet,
           isRepair,
           event,
           before,
-          round,
+          round: isSeenGone && first.fanOut ? null : round,
           images: [...images, ...left.flatMap((message) => message.pasted), ...pasted],
-          fanOut: fanOut && { request: shown, ...fanOut },
+          ...contentOf(first, { isSeenGone }),
+          roundStart: roundStart && { ...roundStart, contentOf: (next) => contentOf(next, { isSeenGone: true }) },
         };
         // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
         if (session.openTurns.open) addWaiting(session, [turn]);
         else dispatch(session, turn);
       };
-      await withSession(key, productId, step, { only, waits, at, coming }, begin).catch((error) => {
+      await withSession(key, productId, step, { only, waits, at, coming, beforeSession }, begin).catch((error) => {
         if (!isOpened && running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running);
         throw error;
       });
@@ -942,6 +965,7 @@ export const chatSessionsOf = ({
     const isMeant = !messageId || turn?.messageIds.includes(messageId);
     if (!session?.busy || isLanding(session) || (turn && !isMeant)) return { isStopped: false, isRefused: isComing };
     if (!isMeant || !isStoppable(session)) return { isStopped: false, isRefused: true };
+    const { isRound } = session.message;
     const place = placeOf(key);
     // Without a check of its own the product would count as free while the files of the message still stand in it.
     const stopping = { ended: true };
@@ -950,7 +974,7 @@ export const chatSessionsOf = ({
     session.isStopping = true;
     // A planned drawing that is left here would start after the stop.
     session.layoutBrief = null;
-    const drawn = session.message.isRound ? endRound(session) : null;
+    const drawn = isRound ? endRound(session) : null;
     // A message of another step may wait for these: it has to wait for the stop from here on.
     for (const check of session.turnChecks) check.bound();
     for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -995,34 +1019,57 @@ export const chatSessionsOf = ({
           await onTurnDropped(session, rounds);
           emit({ key, type: 'taken-back', ids: [...gone] });
           session.waiting = session.waiting.filter(({ isRepair }) => !isRepair);
-          if (session.waiting.length) await sendWaitingOf(session);
+          if (session.waiting.length) await sendWaitingOf(session, { isRound });
           else publishIdle(session);
         }
       }
 
       return { isStopped: true, isRefused: false, messages };
     } finally {
+      if (isRound) roundStops.set(key, roundStopsOf(key) + 1);
       stops.delete(key);
       stopped.resolve();
       place.leave();
     }
   };
-  const sendWaitingOf = (stopped) =>
-    withSession(
-      stopped.key,
-      stopped.productId,
-      stopped.step,
-      { at: stopped.generation, isAfterStop: true },
-      (session) => {
-        session.busy = true;
-        const [first, ...more] = stopped.waiting;
-        dispatch(session, first);
-        addWaiting(session, more);
-      },
-    ).catch((error) => {
+  /** The turns `waiting` after a stop took the first page round away: the first message that can starts it anew, and none tells what the window showed of it. */
+  const withRoundAgain = async (session, waiting) => {
+    const turns = [];
+    let isStarted = waiting.some(({ fanOut, roundStart }) => fanOut && !roundStart);
+    for (const turn of waiting) {
+      const first = (await turn.roundStart?.ask()) ?? {};
+      if (!first.fanOut) {
+        turns.push(turn);
+        continue;
+      }
+      const starts = !isStarted;
+      isStarted = true;
+      if (starts) turn.roundStart.open(first);
+      turns.push({ ...turn, ...turn.roundStart.contentOf(starts ? first : {}), ...(starts ? { round: null } : {}) });
+      record(session, (items) => withoutSeen(items, turn.id));
+    }
+
+    return turns;
+  };
+  const sendWaitingOf = async (stopped, { isRound }) => {
+    try {
+      const [first, ...more] = isRound ? await withRoundAgain(stopped, stopped.waiting) : stopped.waiting;
+      await withSession(
+        stopped.key,
+        stopped.productId,
+        stopped.step,
+        { at: stopped.generation, isAfterStop: true },
+        (session) => {
+          session.busy = true;
+          dispatch(session, first);
+          addWaiting(session, more);
+        },
+      );
+    } catch (error) {
       reportSaveFailure(stopped, error);
       if (isCurrent(stopped.generation)) publishIdle(stopped);
-    });
+    }
+  };
 
   const stopAgents = () => {
     for (const session of sessions.values()) {
@@ -1140,6 +1187,7 @@ export const chatSessionsOf = ({
     workLanded,
     liveSession,
     drawsRound,
+    roundStopsOf,
     releaseBusy,
     checking,
     setStatus: setSessionStatus,
