@@ -22,6 +22,7 @@ import {
   provideIcons,
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
+import { nextFrame } from '@ethlete/core';
 import { StateLine, stateLinesOf } from './chat-lines';
 import { Chat } from './studio-state';
 
@@ -44,7 +45,7 @@ import { Chat } from './studio-state';
         <i [etIcon]="ICON"></i>
       </button>
       <ng-template etMenuSurface>
-        <et-menu [attr.aria-label]="NAME">
+        <et-menu [attr.aria-label]="NAME" (pointerenter)="touch()" (keydown)="touch()">
           <et-menu-radio-group #group [value]="marked()" [disabled]="chat().busy">
             @for (line of lines(); track line.id) {
               <et-menu-radio-item
@@ -87,21 +88,23 @@ export class StateListComponent {
   private isOpen = computed(() => !!this.menu()?.open());
   private hasRows = computed(() => !!this.rows().length);
   private chatKey = computed(() => this.chat().key);
-  /** The lines as they were when the list opened, until it has left the screen. */
-  private opened = linkedSignal<{ isOpen: boolean; hasRows: boolean; key: string }, StateLine[] | null>({
-    source: () => ({ isOpen: this.isOpen(), hasRows: this.hasRows(), key: this.chatKey() }),
-    computation: ({ isOpen, hasRows, key }, previous) => {
-      const isSameChat = previous?.source.key === key;
-      if (isOpen && !(isSameChat && previous.source.isOpen)) return untracked(this.present);
+  private isTouched = linkedSignal({ source: this.isOpen, computation: () => false });
+  private isStill = computed(() => (this.isOpen() ? this.chat().busy || this.isTouched() : this.hasRows()));
+  /** Null while the open list still takes new states: the chat is free shortly before the state of its work arrives. */
+  private kept = linkedSignal<{ isOpen: boolean; isStill: boolean; key: string }, StateLine[] | null>({
+    source: () => ({ isOpen: this.isOpen(), isStill: this.isStill(), key: this.chatKey() }),
+    computation: ({ isOpen, isStill, key }, previous) => {
+      const isSameList = previous?.source.key === key && (previous.source.isOpen || !isOpen);
+      if (isSameList && previous.value && (isOpen || isStill)) return previous.value;
 
-      return isSameChat && (isOpen || hasRows) ? previous.value : null;
+      return isStill ? untracked(this.present) : null;
     },
   });
   protected lines = computed(() => {
     const present = this.present();
     const byId = new Map(present.map((line) => [line.id, line]));
 
-    return this.opened()?.map((line) => byId.get(line.id) ?? { ...line, isCurrent: false }) ?? present;
+    return this.kept()?.map((line) => byId.get(line.id) ?? { ...line, isCurrent: false }) ?? present;
   });
   private current = computed(() => this.lines().find(({ isCurrent }) => isCurrent)?.id ?? null);
   private isStepping = computed(() => this.chat().stepping);
@@ -122,7 +125,9 @@ export class StateListComponent {
       const isOpening = !!rows.length && !this.isShown;
       this.isShown = !!rows.length;
       row?.scrollIntoView({ block: isOpening ? 'center' : 'nearest' });
-      if (isOpening) row?.focus({ preventScroll: true });
+      // The frame at which the menu sets its own first focus: before it the pane is hidden and takes none.
+      if (isOpening) nextFrame(() => this.focusCurrent());
+      else if (!untracked(this.kept)) this.focusCurrent();
     });
   }
 
@@ -140,5 +145,16 @@ export class StateListComponent {
     const at = this.lines().findIndex((line) => line.id === id);
     const box = this.words()[at]?.nativeElement;
     this.cut.set(box && box.scrollWidth > box.clientWidth ? id : null);
+  }
+
+  protected touch() {
+    this.isTouched.set(true);
+    // Read now: at the next render a state that lands before it would already be among the kept lines.
+    this.kept();
+  }
+
+  private focusCurrent() {
+    if (!untracked(this.isOpen) || untracked(this.isTouched)) return;
+    untracked(this.rows)[untracked(this.currentAt)]?.nativeElement.focus({ preventScroll: true });
   }
 }

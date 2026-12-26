@@ -349,6 +349,114 @@ for (const { id, files, section } of [
     assert.deepEqual(errors, []);
   });
 
+for (const { id, files } of [
+  { id: 'shop', files: SHOP },
+  { id: 'club', files: CLUB },
+])
+  test(`${id}: the list opens with the focus on the present state`, { timeout: 240_000 }, async (t) => {
+    const inspect = await freePort();
+    const { page, product, errors } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
+    const open = page.locator('[data-canvas-header]').getByRole('button', { name: 'Verlauf', exact: true });
+    const lines = page.getByRole('menuitemradio');
+    const focusedAt = () => lines.evaluateAll((all) => all.indexOf(document.activeElement));
+    const isFocusedAt = (at, what) => waitFor(async () => (await focusedAt()) === at, what, 5000);
+    const hasFocus = () => open.evaluate((one) => one === document.activeElement);
+    /** `count` states, the one at `current` from above is the present one. */
+    const sendStates = (count, current) => {
+      const states = Array.from({ length: count }, (_, at) => ({
+        id: `s${at}`,
+        ids: [],
+        isFirst: !at,
+        isOutside: true,
+        isCurrent: at === count - 1 - current,
+        undone: at > count - 1 - current,
+      }));
+      const event = { key: basename(product), type: 'stands', stands: {}, states, isOfTest: true };
+
+      return inMain(
+        inspect,
+        `(() => {
+          for (const one of require('electron').webContents.getAllWebContents())
+            one.send('studio:event', ${JSON.stringify(event)});
+        })()`,
+      );
+    };
+    const close = async () => {
+      await page.keyboard.press('Escape');
+      await waitFor(async () => (await lines.count()) === 0, 'Escape closes the list');
+    };
+    await inMain(
+      inspect,
+      `(() => {
+        for (const one of require('electron').webContents.getAllWebContents()) {
+          const send = one.send.bind(one);
+          one.send = (channel, event) => {
+            if (event?.type !== 'stands' || event.isOfTest) send(channel, event);
+          };
+        }
+      })()`,
+    );
+    await sendStates(6, 2);
+    await waitFor(() => open.isEnabled(), 'the states are there');
+
+    const failed = [];
+    for (const [way, opens] of [
+      ['Enter', () => open.press('Enter')],
+      ['ArrowUp', () => open.press('ArrowUp')],
+      ['mouse', () => open.click()],
+    ]) {
+      await opens();
+      await waitFor(async () => (await lines.count()) === 6, `${way} opens the list`, 20_000);
+      try {
+        await isFocusedAt(2, 'the present state has the focus');
+        await page.keyboard.press('ArrowUp');
+        await isFocusedAt(1, 'ArrowUp leads to the line above');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await isFocusedAt(3, 'ArrowDown leads to the line below');
+      } catch (error) {
+        failed.push(`${way}: ${error.message}, line ${await focusedAt()}`);
+      }
+      await close();
+      assert.ok(await hasFocus(), `${way}: Escape gives the focus back to the button`);
+    }
+    assert.deepEqual(failed, []);
+
+    await sendStates(6, 0);
+    await open.click();
+    await isFocusedAt(0, 'the newest state has the focus');
+    if (SHOTS) {
+      await mkdir(SHOTS, { recursive: true });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(SHOTS, `${id}-focus.png`) });
+    }
+    await sendStates(7, 0);
+    await waitFor(async () => (await lines.count()) === 7, 'an untouched list gets the state that comes late', 5000);
+    await isFocusedAt(0, 'the late state has the focus');
+    await page.keyboard.press('ArrowDown');
+    await isFocusedAt(1, 'the line below has the focus');
+    await sendStates(8, 0);
+    await waitFor(
+      async () => (await page.locator('[role="menuitemradio"][aria-checked="true"]').count()) === 0,
+      'the next state is present',
+    );
+    assert.equal(await lines.count(), 7, 'a list with a moved focus stays still');
+    assert.equal(await focusedAt(), 1);
+    await close();
+
+    await open.click();
+    await waitFor(async () => (await lines.count()) === 8, 'the next opening has it');
+    await lines.nth(3).hover();
+    await sendStates(9, 0);
+    await waitFor(
+      async () => (await page.locator('[role="menuitemradio"][aria-checked="true"]').count()) === 0,
+      'the state after it is present',
+    );
+    assert.equal(await lines.count(), 8, 'a list under the pointer stays still');
+    await close();
+    assert.deepEqual(errors, []);
+  });
+
 for (const { id, files, section } of [
   { id: 'shop', files: SHOP, section: 'filter' },
   { id: 'club', files: CLUB, section: 'spieltag' },
