@@ -19,7 +19,7 @@ import { SelectDirective } from './select.directive';
     '[attr.aria-required]': 'hasSearch() ? null : select?.required() || null',
     '[attr.aria-invalid]': 'hasSearch() ? null : select?.shouldDisplayError() || null',
     '[attr.aria-describedby]': 'hasSearch() ? null : select?.describedBy() || null',
-    '[attr.aria-label]': 'isGeneric() ? null : accessibleLabel()',
+    '[attr.aria-label]': 'isGeneric() ? null : select?.ariaLabel() || staticAriaLabel',
     '[attr.aria-labelledby]': 'isGeneric() ? null : labelledBy()',
     '[attr.aria-disabled]': 'isGeneric() ? null : select?.disabled() || null',
     '[attr.data-disabled]': 'select?.disabled() || null',
@@ -36,7 +36,7 @@ export class SelectTriggerDirective {
   /** @internal */
   public select = inject(SelectDirective, { optional: true });
   public elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
-  private staticAriaLabel = inject(new HostAttributeToken('aria-label'), { optional: true });
+  protected staticAriaLabel = inject(new HostAttributeToken('aria-label'), { optional: true });
 
   protected hasSearch = computed(() => !!this.select?.registeredSearch());
 

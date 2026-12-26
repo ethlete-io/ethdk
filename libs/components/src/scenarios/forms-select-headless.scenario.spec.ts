@@ -294,7 +294,8 @@ describe('forms select headless scenarios', () => {
     expect(app.trigger().isOpen()).toBe(true);
     expect(listbox.getAttribute('role')).toBe('listbox');
     expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
-    expect(listbox.getAttribute('aria-labelledby')).toBe(trigger.id);
+    expect(listbox.getAttribute('aria-label')).toBe('Tags');
+    expect(listbox.hasAttribute('aria-labelledby')).toBe(false);
     expect(trigger.getAttribute('aria-controls')).toBe(listbox.id);
     expect(queryAll('[role="option"]').map(text)).toEqual(['All tags', 'Junior', 'Senior', 'Veteran', 'Rookie']);
     expect(query('.tag-group').getAttribute('role')).toBe('group');
