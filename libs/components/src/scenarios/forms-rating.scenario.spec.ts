@@ -147,7 +147,12 @@ describe('rating scenarios', () => {
     expect(slider().getAttribute('aria-valuemax')).toBe('5');
     expect(slider().getAttribute('aria-valuenow')).toBe('0');
     expect(slider().getAttribute('aria-valuetext')).toBe('No rating');
-    expect(slider().getAttribute('aria-required')).toBe('true');
+    expect(slider().hasAttribute('aria-required')).toBe(false);
+    expect(
+      (slider().getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent),
+    ).toContain('Required');
 
     expect(press(s, 'ArrowRight').defaultPrevented).toBe(true);
     press(s, 'ArrowUp');

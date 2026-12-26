@@ -59,6 +59,13 @@ test.describe('color-input / focus', () => {
     await expect(trigger(root)).toHaveAccessibleDescription(/Read-only/);
   });
 
+  test('a required field says so in its description', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID, { args: { required: true } });
+
+    await expect(trigger(root)).toHaveAccessibleDescription('Required');
+    await expect(trigger(root)).not.toHaveAttribute('aria-required');
+  });
+
   test('the contrast story exposes both color fields as tab stops', async ({ page }) => {
     const root = await openStory(page, CONTRAST_ID);
 

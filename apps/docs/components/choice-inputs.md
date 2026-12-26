@@ -618,6 +618,9 @@ assistive tech (it reflects `aria-checked="mixed"`; the switch keeps
 - The rating host is a `role="slider"` with a single keyboard stop and a spoken
   `aria-valuetext` - `'No rating'` or `'3 of 5'`, localized through
   [`FORM_FIELD_LABELS`](/components/localization) (`ratingEmpty`, `ratingValue: (value, max) => string`).
+- A `required` single-select group carries `aria-required`. A multi-select group and the
+  rating have a role without that attribute, so they are described as "Required" instead,
+  localized through [`FORM_FIELD_LABELS`](/components/localization) (`required`).
 - An option's `et-description` is wired as its `aria-describedby`, so the
   secondary text is announced after the option's name instead of folding into
   it. In `et-choice-field` the description and the support message are both

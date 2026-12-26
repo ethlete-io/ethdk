@@ -378,6 +378,10 @@ messages of `hexColor`, `rgbColor` and `colorContrast` are localized through
 `provideColorInputLabels` - see [localization](/components/localization). A validator's own
 `message` option still wins.
 
+The field is a button, whose role has no required or read-only state. Screen readers hear both as
+a description instead: `required` from `provideFormFieldLabels`, `readonly` from
+`provideColorInputLabels`.
+
 Two colors that have to be readable together belong to
 [`colorContrast`](/components/forms#color-contrast-across-two-fields), which measures a field
 against another field of the same form.

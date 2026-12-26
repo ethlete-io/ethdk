@@ -15,6 +15,7 @@ import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '..
 import { FieldStateControlDirective } from '../../form-field/headless/field-state-control.directive';
 import { RatingIconDirective } from './rating-icon.directive';
 import { injectFormFieldLabels } from '../../../forms/form-field/form-field-labels';
+import { createHiddenDescription } from '../../../internals/hidden-description';
 import { controlTouches } from '../../../internals/touch-output';
 
 const PAGE_STEP_MULTIPLIER = 10;
@@ -40,11 +41,10 @@ export type RatingIconState = 'full' | 'half' | 'empty';
     '[attr.data-mixed]': 'mixed() || null',
     '[attr.aria-readonly]': 'readonly() || null',
     '[attr.aria-disabled]': 'disabled() || null',
-    '[attr.aria-required]': 'required() || null',
     '[attr.aria-invalid]': 'shouldDisplayError() || null',
     '[attr.aria-label]': 'ariaLabel() || null',
     '[attr.aria-labelledby]': 'labelId() || null',
-    '[attr.aria-describedby]': 'describedBy()',
+    '[attr.aria-describedby]': 'ariaDescribedBy()',
     '[attr.data-disabled]': 'disabled() || null',
     '[attr.data-readonly]': 'readonly() || null',
     '(keydown)': 'handleKeydown($event)',
@@ -118,6 +118,11 @@ export class RatingDirective
 
   /** @internal */
   public registeredIconTemplate = signal<RatingIconDirective | null>(null);
+
+  protected ariaDescribedBy = createHiddenDescription({
+    describedBy: this.describedBy,
+    texts: () => [this.required() && this.formFieldLabels().required],
+  });
 
   protected valueText = computed(() => {
     if (this.mixed()) {

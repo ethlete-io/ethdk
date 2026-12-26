@@ -75,6 +75,7 @@ const press = (s: Scenario, key: string, target: EventTarget | null = document.a
 class PositionsFormComponent {
   model = signal<{ positions: string[] }>({ positions: [] });
   squad = form(this.model, (path) => {
+    required(path.positions);
     validate(path.positions, ({ value }) =>
       value().length ? null : { kind: 'empty', message: 'Pick at least one position' },
     );
@@ -177,6 +178,10 @@ describe('forms selection list scenarios', () => {
 
     expect(group.getAttribute('role')).toBe('group');
     expect(group.getAttribute('data-orientation')).toBe('horizontal');
+    expect(group.hasAttribute('aria-required')).toBe(false);
+    expect(
+      (group.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent),
+    ).toContain('Required');
     expect(group.getAttribute('aria-labelledby')).toBe(query('et-label', host).id);
     expect(options.map((option) => option.getAttribute('role'))).toEqual(Array(4).fill('checkbox'));
     expect(options[2]?.getAttribute('aria-disabled')).toBe('true');
@@ -252,6 +257,7 @@ describe('forms selection list scenarios', () => {
 
     expect(group.getAttribute('role')).toBe('radiogroup');
     expect(group.getAttribute('aria-required')).toBe('true');
+    expect(group.hasAttribute('aria-describedby')).toBe(false);
     expect(radios.map((radio) => radio.getAttribute('role'))).toEqual(Array(4).fill('radio'));
     expect(radios[2]?.getAttribute('data-variant')).toBe('card');
     expect(tabindexes('et-radio')).toEqual(['0', '-1', '-1', '-1']);

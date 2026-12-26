@@ -1,16 +1,8 @@
-import {
-  Directive,
-  ElementRef,
-  HostAttributeToken,
-  Renderer2,
-  afterNextRender,
-  afterRenderEffect,
-  computed,
-  inject,
-  input,
-} from '@angular/core';
-import { createComponentId, RuntimeError } from '@ethlete/core';
+import { Directive, ElementRef, HostAttributeToken, afterNextRender, inject, input } from '@angular/core';
+import { RuntimeError } from '@ethlete/core';
+import { createHiddenDescription } from '../../../internals/hidden-description';
 import { registerSingleton } from '../../form-field/headless';
+import { injectFormFieldLabels } from '../../form-field/form-field-labels';
 import { injectColorInputLabels } from '../color-input-labels';
 import { COLOR_INPUT_ERROR_CODES } from '../color-input-errors';
 import { COLOR_INPUT_TOKEN } from './color-input.directive';
@@ -23,7 +15,6 @@ import { COLOR_INPUT_TOKEN } from './color-input.directive';
     type: 'button',
     'aria-haspopup': 'dialog',
     '[attr.aria-expanded]': 'colorInput?.pickerOpen() || false',
-    '[attr.aria-required]': 'colorInput?.required() || null',
     '[attr.aria-invalid]': 'colorInput?.shouldDisplayError() || null',
     '[attr.aria-describedby]': 'describedBy()',
     '[attr.aria-label]': 'colorInput?.ariaLabel() || staticAriaLabel || fallbackAriaLabel() || null',
@@ -40,35 +31,22 @@ export class ColorPickerTriggerDirective {
   public colorInput = inject(COLOR_INPUT_TOKEN, { optional: true });
   public elementRef = inject<ElementRef<HTMLButtonElement>>(ElementRef);
   private labels = injectColorInputLabels();
-  private renderer = inject(Renderer2);
+  private formFieldLabels = injectFormFieldLabels();
   protected staticAriaLabel = inject(new HostAttributeToken('aria-label'), { optional: true });
 
   /** The accessible name used while the color input has no `aria-label` of its own. */
   public fallbackAriaLabel = input<string | null>(null);
 
-  private readonlyDescriptionId = createComponentId('et-color-picker-trigger-readonly');
-
-  protected describedBy = computed(() => {
-    const ids = [this.colorInput?.describedBy(), this.colorInput?.readonly() ? this.readonlyDescriptionId : null];
-
-    return ids.filter(Boolean).join(' ') || null;
+  protected describedBy = createHiddenDescription({
+    describedBy: () => this.colorInput?.describedBy(),
+    texts: () => [
+      this.colorInput?.required() && this.formFieldLabels().required,
+      this.colorInput?.readonly() && this.labels().readonly,
+    ],
   });
 
   constructor() {
     const colorInput = this.colorInput;
-
-    afterRenderEffect((onCleanup) => {
-      if (!colorInput?.readonly()) return;
-
-      const host = this.elementRef.nativeElement;
-      const description = this.renderer.createElement('span') as HTMLSpanElement;
-
-      this.renderer.setAttribute(description, 'id', this.readonlyDescriptionId);
-      this.renderer.setAttribute(description, 'hidden', '');
-      this.renderer.setProperty(description, 'textContent', this.labels().readonly);
-      this.renderer.appendChild(host, description);
-      onCleanup(() => this.renderer.removeChild(host, description));
-    });
 
     registerSingleton(colorInput?.registeredTrigger, this);
 

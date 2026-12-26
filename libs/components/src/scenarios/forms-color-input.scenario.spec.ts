@@ -154,7 +154,10 @@ describe('forms color input scenarios', () => {
 
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(trigger.getAttribute('aria-required')).toBe('true');
+    expect(trigger.hasAttribute('aria-required')).toBe(false);
+    expect(
+      (trigger.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent),
+    ).toEqual(['Required']);
     expect(trigger.getAttribute('aria-labelledby')).toBe(query('et-label', field).id);
     expect(trigger.hasAttribute('aria-label')).toBe(false);
     expect(text(query('.et-color-input-value', field))).toBe('#777777');

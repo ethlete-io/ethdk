@@ -68,7 +68,7 @@ class HuePickerComponent {
   encapsulation: ViewEncapsulation.None,
   imports: [ColorInputDirective, ColorPickerTriggerDirective, ColorPickerSurfaceDirective, ColorPickerPanelComponent],
   template: `
-    <div [(value)]="color" etColorInput readonly>
+    <div [(value)]="color" etColorInput readonly required>
       <button class="styled-trigger" aria-label="Brand" etColorPickerTrigger>Brand</button>
       <ng-template etColorPickerSurface><et-color-picker-panel /></ng-template>
     </div>
@@ -252,7 +252,7 @@ describe('forms color input headless scenarios', () => {
     expect(trigger.hasAttribute('aria-readonly')).toBe(false);
     expect(
       (trigger.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent),
-    ).toContain('Read-only');
+    ).toContain('Required, Read-only');
     expect(trigger.getAttribute('aria-label')).toBe('Brand');
     trigger.click();
     settle(s);

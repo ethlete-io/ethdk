@@ -9,6 +9,8 @@ export type FormFieldLabels = {
   mixed: string;
   /** Accessible label for a control's clear-value button. */
   clear: string;
+  /** Description of a required control whose role has no `aria-required`: a color input, a rating, a multi-select group. */
+  required: string;
   /** The select-all row of a checkbox group (`<et-checkbox-group-select-all>`) and a multi `et-select` (`selectAll`). */
   selectAll: string;
   /** A rating's `aria-valuetext` while it holds no value. */
@@ -43,6 +45,7 @@ export type FormFieldLabels = {
 export const DEFAULT_FORM_FIELD_LABELS: FormFieldLabels = {
   mixed: 'Mixed',
   clear: 'Clear',
+  required: 'Required',
   selectAll: 'Select all',
   ratingEmpty: 'No rating',
   ratingValue: (value, max) => `${value} of ${max}`,
@@ -63,6 +66,7 @@ export const DEFAULT_FORM_FIELD_LABELS: FormFieldLabels = {
 export const GERMAN_FORM_FIELD_LABELS: FormFieldLabels = {
   mixed: 'Gemischt',
   clear: 'Leeren',
+  required: 'Erforderlich',
   selectAll: 'Alle auswählen',
   ratingEmpty: 'Keine Bewertung',
   ratingValue: (value, max) => `${value} von ${max}`,

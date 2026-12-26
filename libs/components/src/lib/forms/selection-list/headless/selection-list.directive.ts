@@ -13,6 +13,8 @@ import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { signalElementMutations } from '@ethlete/core';
 import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '../../form-field/headless';
+import { injectFormFieldLabels } from '../../form-field/form-field-labels';
+import { createHiddenDescription } from '../../../internals/hidden-description';
 import { isSameOrder, sortByDomOrder } from '../../../internals/dom-order';
 import { createTypeahead } from '../../../internals/typeahead';
 import { createSelectionState } from './internals/selection-state';
@@ -44,8 +46,8 @@ const referenceEquality: SelectionListCompareWith = (a, b) => a === b;
   host: {
     '[attr.role]': 'role()',
     '[attr.aria-invalid]': 'shouldDisplayError() || null',
-    '[attr.aria-required]': 'required() || null',
-    '[attr.aria-describedby]': 'describedBy() || null',
+    '[attr.aria-required]': '!multiple() && required() || null',
+    '[attr.aria-describedby]': 'ariaDescribedBy()',
     '[attr.aria-label]': 'ariaLabel()?.trim() || null',
     '[attr.aria-labelledby]': 'labelId() || null',
     '[attr.data-disabled]': 'disabled() || null',
@@ -58,6 +60,7 @@ export class SelectionListDirective
   extends FieldStateControlDirective
   implements SelectionListDirectiveBase, FormValueControl<unknown>, FormFieldControl
 {
+  private formFieldLabels = injectFormFieldLabels();
   private formField = inject(FORM_FIELD_TOKEN, { optional: true });
   private destroyRef = inject(DestroyRef);
   private multipleOverride = inject(SELECTION_LIST_MULTIPLE, { optional: true });
@@ -134,6 +137,11 @@ export class SelectionListDirective
 
   public describedBy = signal<string | null>(null);
   public controlType = signal(FORM_FIELD_CONTROL_TYPES.SELECTION_LIST);
+
+  protected ariaDescribedBy = createHiddenDescription({
+    describedBy: this.describedBy,
+    texts: () => [this.multiple() && this.required() && this.formFieldLabels().required],
+  });
 
   private typeahead = createTypeahead();
 
