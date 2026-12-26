@@ -124,6 +124,16 @@ describe('RichTextEditorComponent edge cases', () => {
     });
   });
 
+  it('keeps a list with underlined text when it is edited', () => {
+    host.value.set('- one\n- <u>two</u> three');
+    tick();
+    driver.editable().querySelector('li')?.append('!');
+    driver.editable().dispatchEvent(new Event('input', { bubbles: true }));
+    tick();
+
+    expect(driver.value()).toBe('- one!\n- <u>two</u> three');
+  });
+
   describe.each(['readonly', 'disabled'] as const)('when %s', (state) => {
     beforeEach(() => {
       driver.type('hi');

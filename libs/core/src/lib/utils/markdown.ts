@@ -759,36 +759,36 @@ export const htmlToMarkdown = (html: string) => {
   // Code blocks - process before inline code
   md = md.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, (block) => block.replace(/<br\s*\/?>/gi, '\n'));
   md = md.replace(
-    /<pre[^>]*><code[^>]*class="language-([^"]+)"[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
+    /<pre\b[^>]*><code\b[^>]*class="language-([^"]+)"[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
     (_, lang: string, code: string) => `\n\`\`\`${lang}\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
   );
   md = md.replace(
-    /<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
+    /<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/gi,
     (_, code: string) => `\n\`\`\`\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
   );
   md = md.replace(
-    /<pre[^>]*>([\s\S]*?)<\/pre>/gi,
+    /<pre\b[^>]*>([\s\S]*?)<\/pre>/gi,
     (_, code: string) => `\n\`\`\`\n${unescapeHtml(code.trim())}\n\`\`\`\n`,
   );
 
   // Headings - keep the inner markup so the inline passes below turn any nested
   // bold/italic/link/code into markdown; leftover tags are stripped at the end.
   for (let i = 6; i >= 1; i--) {
-    md = md.replace(new RegExp(`<h${i}[^>]*>([\\s\\S]*?)<\\/h${i}>`, 'gi'), (_, content: string) =>
+    md = md.replace(new RegExp(`<h${i}\\b[^>]*>([\\s\\S]*?)<\\/h${i}>`, 'gi'), (_, content: string) =>
       isBlankHtml(content) ? '\n' : `\n${'#'.repeat(i)} ${content.trim()}\n`,
     );
   }
 
   // Bold + italic (combined before individual). Boundary whitespace is hoisted out of the
   // delimiters (emphasize) - `<strong> x</strong>` must become ` **x**`, not the invalid `** x**`.
-  md = md.replace(/<strong[^>]*><em[^>]*>([\s\S]*?)<\/em><\/strong>/gi, (_, c: string) => emphasize('***', c));
-  md = md.replace(/<em[^>]*><strong[^>]*>([\s\S]*?)<\/strong><\/em>/gi, (_, c: string) => emphasize('***', c));
-  md = md.replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('**', c));
-  md = md.replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('*', c));
-  md = md.replace(/<(del|s|strike)[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('~~', c));
+  md = md.replace(/<strong\b[^>]*><em\b[^>]*>([\s\S]*?)<\/em><\/strong>/gi, (_, c: string) => emphasize('***', c));
+  md = md.replace(/<em\b[^>]*><strong\b[^>]*>([\s\S]*?)<\/strong><\/em>/gi, (_, c: string) => emphasize('***', c));
+  md = md.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('**', c));
+  md = md.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('*', c));
+  md = md.replace(/<(del|s|strike)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, _tag, c: string) => emphasize('~~', c));
 
   // Inline code
-  md = md.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, (_, code: string) => `\`${unescapeHtml(code)}\``);
+  md = md.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, code: string) => `\`${unescapeHtml(code)}\``);
 
   // Links and images. A link with `target="_blank"` has no Markdown form, so it round-trips as raw
   // HTML (keeping only href + target + rel) via a placeholder - like underline below; ordinary links
@@ -808,20 +808,22 @@ export const htmlToMarkdown = (html: string) => {
     return href ? `[${inner}](${escapeUnbalancedParens(href)})` : inner;
   });
   md = md.replace(
-    /<img[^>]+src="([^"]*)"[^>]*alt="([^"]*)"[^>]*\/?>/gi,
+    /<img\b[^>]+src="([^"]*)"[^>]*alt="([^"]*)"[^>]*\/?>/gi,
     (_, src: string, alt: string) => `![${escapeMarkdownAlt(alt)}](${escapeUnbalancedParens(src)})`,
   );
   md = md.replace(
-    /<img[^>]+alt="([^"]*)"[^>]*src="([^"]*)"[^>]*\/?>/gi,
+    /<img\b[^>]+alt="([^"]*)"[^>]*src="([^"]*)"[^>]*\/?>/gi,
     (_, alt: string, src: string) => `![${escapeMarkdownAlt(alt)}](${escapeUnbalancedParens(src)})`,
   );
-  md = md.replace(/<img[^>]+src="([^"]*)"[^>]*\/?>/gi, (_, src: string) => `![](${escapeUnbalancedParens(src)})`);
+  md = md.replace(/<img\b[^>]+src="([^"]*)"[^>]*\/?>/gi, (_, src: string) => `![](${escapeUnbalancedParens(src)})`);
 
   // Underline has no Markdown form - preserve it as raw <u> so it round-trips. Extract it now (its
   // inner markup is already converted above) so the block passes below don't strip the tag; the
   // placeholder is restored after the final tag-strip.
   const underlines: string[] = [];
-  md = md.replace(/<u[^>]*>([\s\S]*?)<\/u>/gi, (_, inner: string) => makePlaceholder('U', underlines.push(inner) - 1));
+  md = md.replace(/<u\b[^>]*>([\s\S]*?)<\/u>/gi, (_, inner: string) =>
+    makePlaceholder('U', underlines.push(inner) - 1),
+  );
 
   // Block quotes - replace each top-level <blockquote> with its recursively-serialized Markdown, so
   // a quote inside a quote becomes `>>` (regex alone can't match balanced nesting).
@@ -835,23 +837,23 @@ export const htmlToMarkdown = (html: string) => {
   }
 
   // Tables
-  md = md.replace(/<table[^>]*>([\s\S]*?)<\/table>/gi, (_, tableContent: string) => {
+  md = md.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tableContent: string) => {
     // GFM cells are single-line, so a <br> inside one degrades to a space (not silently dropped)
     const extractCells = (row: string) =>
-      [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) =>
+      [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) =>
         stripTags((m[1] ?? '').replace(/<br\s*\/?>/gi, ' ')).trim(),
       );
 
     // GFM alignment is per column, read from the header cells' text-align styles
     const extractAligns = (row: string): TableAlign[] =>
-      [...row.matchAll(/<t[hd]([^>]*)>/gi)].map((m) => {
+      [...row.matchAll(/<t[hd]\b([^>]*)>/gi)].map((m) => {
         const align = alignOf(m[1] ?? '');
 
         return align === 'left' || align === 'center' || align === 'right' ? align : null;
       });
 
-    const theadMatch = tableContent.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i);
-    const firstTrMatch = tableContent.match(/<tr[^>]*>([\s\S]*?)<\/tr>/i);
+    const theadMatch = tableContent.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i);
+    const firstTrMatch = tableContent.match(/<tr\b[^>]*>([\s\S]*?)<\/tr>/i);
     const headerRow = theadMatch?.[1] ?? firstTrMatch?.[1] ?? '';
     const headerCells = headerRow ? extractCells(headerRow) : [];
 
@@ -863,7 +865,7 @@ export const htmlToMarkdown = (html: string) => {
       ? tableContent.replace(theadMatch[0], '')
       : tableContent.replace(firstTrMatch?.[0] ?? '', '');
 
-    const bodyRows = [...bodySource.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) =>
+    const bodyRows = [...bodySource.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) =>
       extractCells(m[1] ?? '').join(' | '),
     );
 
@@ -873,12 +875,12 @@ export const htmlToMarkdown = (html: string) => {
 
   // Block elements - mark a <br> before the tag-strip removes it, so it round-trips
   md = md.replace(
-    /<p[^>]*>([\s\S]*?)<\/p>/gi,
+    /<p\b[^>]*>([\s\S]*?)<\/p>/gi,
     (_, content: string) => `\n${trimBreaks(stripTags(content.replace(/<br\s*\/?>/gi, `${HARD_BREAK}\n`)))}\n`,
   );
   // A <div> boundary acts as a paragraph boundary - clipboard HTML commonly uses divs as
   // paragraphs, and silently stripping them would merge adjacent blocks into one.
-  md = md.replace(/<\/div\s*>/gi, '\n\n').replace(/<div[^>]*>/gi, '\n\n');
+  md = md.replace(/<\/div\s*>/gi, '\n\n').replace(/<div\b[^>]*>/gi, '\n\n');
   md = md.replace(/<br\s*\/?>/gi, `${HARD_BREAK}\n`);
   md = md.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
 

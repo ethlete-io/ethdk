@@ -417,6 +417,21 @@ describe('markdown scenarios', () => {
     for (const [html, markdown] of stored) expect(htmlToMarkdown(html)).toBe(markdown);
   });
 
+  it('tells a formatting tag from a longer tag name that starts the same', () => {
+    scenario();
+
+    const stored: [html: string, markdown: string][] = [
+      ['<ul><li>a</li><li><u>x</u> y</li></ul>', '- a\n- <u>x</u> y'],
+      ['<ul><li>a<ul><li><u>x</u></li></ul></li></ul>', '- a\n  - <u>x</u>'],
+      ['<p>a<br><b>x</b> y</p>', 'a  \n**x** y'],
+      ['<blockquote>q <b>x</b></blockquote>', '> q **x**'],
+      ['<p><span>a</span> <s>x</s> y</p>', 'a ~~x~~ y'],
+      ['<p><img src="https://a.dev/b.png" alt="q"> <i>x</i> y</p>', '![q](https://a.dev/b.png) *x* y'],
+    ];
+
+    for (const [html, markdown] of stored) expect(htmlToMarkdown(html)).toBe(markdown);
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 
