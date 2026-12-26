@@ -21,6 +21,7 @@ import { SCHEDULER_FEATURE_HOST, SchedulerDirective, SchedulerMonthDayCell, Sche
 import { startSchedulerDragGesture } from './headless/internals/scheduler-drag-gesture';
 import {
   resolveSchedulerCellItemFocus,
+  resolveSchedulerInlineKey,
   resolveSchedulerMonthKeyboardDate,
   schedulerCellItemOffset,
 } from './headless/internals/scheduler-keyboard';
@@ -239,7 +240,7 @@ export class SchedulerMonthViewComponent {
 
     if (!scheduler) return;
 
-    const target = resolveSchedulerMonthKeyboardDate(event.key, {
+    const target = resolveSchedulerMonthKeyboardDate(resolveSchedulerInlineKey(event), {
       focusedDate: cell.date,
       weekStartsOn: scheduler.effectiveFirstDayOfWeek(),
     });
@@ -257,7 +258,7 @@ export class SchedulerMonthViewComponent {
   }
 
   private handleItemKeydown(event: KeyboardEvent, itemIndex: number) {
-    const target = resolveSchedulerCellItemFocus(event.key, {
+    const target = resolveSchedulerCellItemFocus(resolveSchedulerInlineKey(event), {
       itemCounts: this.cellItemCounts(),
       flatIndex: itemIndex,
     });

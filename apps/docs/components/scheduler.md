@@ -606,7 +606,7 @@ Focus that leaves the visible range takes the range with it: `focusedDate` moves
 
 **Inside a cell** the arrow keys move between that cell's appointments (the month view's "+N more" trigger is the last of them, and opens its menu with ArrowUp/ArrowDown like any [menu trigger](/components/menu#accessibility)), Enter or Space opens the focused appointment's [edit surface](#edit-surface), and Escape returns focus to the cell. A time slot holds the appointments that **start** in that hour, so a block spanning several hours belongs to its first slot; an all-day cell holds the all-day appointments that start on that day in view.
 
-The time grid's all-day cells have nothing to create - an all-day appointment there has no pointer gesture either - so Space and Enter on an empty one do nothing. Arrow directions do not flip in a right-to-left layout, matching the calendar.
+The time grid's all-day cells have nothing to create - an all-day appointment there has no pointer gesture either - so Space and Enter on an empty one do nothing. In a right-to-left layout the left and right arrows swap, between cells and between the appointments inside one, so each still moves toward what it points at, matching the calendar.
 
 ## Accessibility
 

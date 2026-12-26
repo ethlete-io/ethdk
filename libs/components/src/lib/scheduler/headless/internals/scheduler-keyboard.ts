@@ -19,6 +19,14 @@ export type ResolveSchedulerTimeGridKeyboardCellOptions = {
   hasAllDayRow: boolean;
 };
 
+const MIRRORED_KEYS: Record<string, string> = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
+
+export const resolveSchedulerInlineKey = ({ key, currentTarget }: KeyboardEvent) => {
+  const rtl = currentTarget instanceof Element && getComputedStyle(currentTarget).direction === 'rtl';
+
+  return rtl ? (MIRRORED_KEYS[key] ?? key) : key;
+};
+
 export const resolveSchedulerMonthKeyboardDate = (
   key: string,
   options: { focusedDate: Date; weekStartsOn: SchedulerWeekStartsOn },

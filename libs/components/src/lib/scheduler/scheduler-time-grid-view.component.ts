@@ -29,6 +29,7 @@ import {
   SCHEDULER_TIME_GRID_ALL_DAY_ROW,
   SchedulerTimeGridKeyboardCell,
   resolveSchedulerCellItemFocus,
+  resolveSchedulerInlineKey,
   resolveSchedulerTimeGridKeyboardCell,
   schedulerCellItemOffset,
 } from './headless/internals/scheduler-keyboard';
@@ -509,7 +510,7 @@ export class SchedulerTimeGridViewComponent {
       return;
     }
 
-    const target = resolveSchedulerTimeGridKeyboardCell(event.key, {
+    const target = resolveSchedulerTimeGridKeyboardCell(resolveSchedulerInlineKey(event), {
       focused: { day: day.date, row: cell.row },
       weekStartsOn: scheduler.effectiveFirstDayOfWeek(),
       view: scheduler.view() === 'day' ? 'day' : 'week',
@@ -529,7 +530,7 @@ export class SchedulerTimeGridViewComponent {
   }
 
   private handleItemKeydown(event: KeyboardEvent, group: SchedulerTimeGridCellGroup & { itemIndex: number }) {
-    const target = resolveSchedulerCellItemFocus(event.key, {
+    const target = resolveSchedulerCellItemFocus(resolveSchedulerInlineKey(event), {
       itemCounts: group.itemCounts,
       flatIndex: group.itemIndex,
     });

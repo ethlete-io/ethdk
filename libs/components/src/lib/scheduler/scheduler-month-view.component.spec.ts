@@ -59,6 +59,24 @@ describe('SchedulerMonthViewComponent keyboard', () => {
     expect(tabStops()).toEqual([active()]);
   });
 
+  it('swaps Left and Right in a right-to-left layout, between days and between the appointments of a day', () => {
+    driver.query('et-scheduler-month-view')!.style.direction = 'rtl';
+    focusCell(new Date(2026, 6, 15));
+
+    pressKey(active(), 'ArrowRight');
+    expect(active()).toBe(cellOf(new Date(2026, 6, 14)));
+
+    pressKey(active(), 'ArrowLeft');
+    expect(active()).toBe(cellOf(new Date(2026, 6, 15)));
+
+    pressKey(active(), 'Enter');
+    pressKey(active(), 'ArrowLeft');
+    expect(active().getAttribute('title')).toBe('b');
+
+    pressKey(active(), 'ArrowRight');
+    expect(active().getAttribute('title')).toBe('a');
+  });
+
   it('goes to the week bounds with Home/End', () => {
     const weekStart = startOfWeek(new Date(2026, 6, 15), { weekStartsOn: weekStartsOn() });
 

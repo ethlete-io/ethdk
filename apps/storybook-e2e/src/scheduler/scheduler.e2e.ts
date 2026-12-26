@@ -357,6 +357,32 @@ test.describe('scheduler / grid keyboard', () => {
     await expectFocusVisible(root.getByRole('gridcell', { name: 'Thursday, July 23rd, 2026, 12:00 AM' }));
   });
 
+  test('in RTL the horizontal arrows move the month focus toward the side they point at', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID);
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'));
+    const today = root.locator('[role="gridcell"]', { hasText: 'Wednesday, July 15th, 2026' });
+    const { x } = await boxOf(await tabIntoGrid(page));
+
+    await pressKey(page, 'ArrowRight');
+    const right = root.locator('[role="gridcell"]', { hasText: 'Tuesday, July 14th, 2026' });
+    await expectFocusVisible(right);
+    expect((await boxOf(right)).x).toBeGreaterThan(x);
+
+    await pressKey(page, 'ArrowLeft');
+    await expectFocusVisible(today);
+  });
+
+  test('in RTL the horizontal arrows move the time grid focus toward the side they point at', async ({ page }) => {
+    const root = await openStory(page, WEEK_ID);
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'));
+    const { x } = await boxOf(await tabIntoGrid(page));
+
+    await pressKey(page, 'ArrowLeft');
+    const left = root.getByRole('gridcell', { name: /^Thursday, July 16th, 2026, \d/ }).and(page.locator(':focus'));
+    await expectFocusVisible(left);
+    expect((await boxOf(left)).x).toBeLessThan(x);
+  });
+
   test('Space on a time slot opens the create surface', async ({ page }) => {
     await openStory(page, WEEK_ID);
     await tabIntoGrid(page);
