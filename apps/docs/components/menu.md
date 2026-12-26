@@ -43,6 +43,7 @@ import { MENU_IMPORTS, MENU_SEARCH_IMPORTS } from '@ethlete/components';
 
 - `button[et-menu-item]` / `a[et-menu-item]` - a menu row with slots for an `[etIcon]`, the label, and a trailing `<et-menu-item-shortcut>`. A row that also opens a submenu appends a chevron after that slot - see [Submenus](#submenus). `variant="destructive"` switches it to the app's error color theme (the theme registered with `type: 'error'`).
 - The headless `etMenuItem` directive exposes an `activate` output (`{ source: 'pointer' | 'keyboard-enter' | 'keyboard-space' }`) and a `closeOnActivate` input to control whether activating dismisses the menu. Unset, the item type decides; a bare `closeOnActivate` attribute means `true`, `closeOnActivate="false"` keeps the menu open.
+- A `disabled` item ignores every press: neither `(click)` nor `(activate)` fires, a link is not followed, and the menu stays open.
 - `<et-menu-separator />` and `<et-menu-group-label>` structure longer menus (the label is wired into group `aria-labelledby` automatically).
 
 ### Loading items

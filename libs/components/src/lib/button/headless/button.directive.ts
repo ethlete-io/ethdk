@@ -1,8 +1,6 @@
 import {
-  DestroyRef,
   Directive,
   ElementRef,
-  Renderer2,
   booleanAttribute,
   computed,
   inject,
@@ -11,6 +9,7 @@ import {
   signal,
   Signal,
 } from '@angular/core';
+import { blockInactiveClicks } from '../../internals/block-inactive-clicks';
 
 export const BUTTON_TYPES = {
   BUTTON: 'button',
@@ -101,17 +100,7 @@ export class ButtonDirective {
   public hasProgress = computed(() => this.currentProgress() !== null);
 
   constructor() {
-    // Must stay a capture listener: at the target, capture listeners run before every bubble
-    // listener, so this beats a consumer's template `(click)` on the same element. As a bubble
-    // listener it runs after them, and a loading button or disabled link fires the consumer's handler.
-    const renderer = inject(Renderer2);
-    const unlisteners = (['click', 'auxclick'] as const).map((type) =>
-      renderer.listen(this.elementRef.nativeElement, type, (event: MouseEvent) => this.blockInactiveClick(event), {
-        capture: true,
-      }),
-    );
-
-    inject(DestroyRef).onDestroy(() => unlisteners.forEach((unlisten) => unlisten()));
+    blockInactiveClicks(this.isInactive);
   }
 
   /** @internal */
@@ -122,14 +111,5 @@ export class ButtonDirective {
   /** @internal */
   public unregisterLoadingSource(source: ButtonLoadingSource) {
     this.loadingSources.update((sources) => sources.filter((candidate) => candidate !== source));
-  }
-
-  private blockInactiveClick(event: MouseEvent) {
-    if (!this.isInactive()) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
   }
 }

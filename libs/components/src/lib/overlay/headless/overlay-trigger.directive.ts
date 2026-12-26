@@ -1,5 +1,6 @@
 import { DestroyRef, Directive, ElementRef, afterNextRender, inject } from '@angular/core';
 import { RuntimeError } from '@ethlete/core';
+import { blockInactiveClicks } from '../../internals/block-inactive-clicks';
 import { OVERLAY_ERROR_CODES } from '../overlay-errors';
 import { OverlayDirective } from './overlay.directive';
 
@@ -24,6 +25,9 @@ export class OverlayTriggerDirective {
   public elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
+    // Not while open: a press on the trigger still closes an overlay that turned disabled.
+    blockInactiveClicks(() => !!this.overlay?.disabled() && !this.isOpen());
+
     this.overlay?.registeredTrigger.set(this);
 
     this.destroyRef.onDestroy(() => {

@@ -9,10 +9,10 @@ import {
   inject,
   input,
   output,
-  Renderer2,
   signal,
 } from '@angular/core';
 import { optionalBooleanAttribute, RuntimeError } from '@ethlete/core';
+import { blockInactiveClicks } from '../../internals/block-inactive-clicks';
 import { MENU_ERROR_CODES } from '../menu-errors';
 import { MenuTriggerDirective } from './menu-trigger.directive';
 import { MenuDirective } from './menu.directive';
@@ -33,13 +33,13 @@ export type MenuItemActivationEvent = {
   host: {
     '[attr.role]': 'role()',
     '[attr.tabindex]': 'tabIndex()',
-    '[attr.aria-disabled]': 'isDisabled() || loading() || null',
+    '[attr.aria-disabled]': 'isInactive() || null',
     '[attr.aria-busy]': 'loading() || null',
     '[attr.data-loading]': 'loading() || null',
     '[attr.data-active]': 'isActive() || null',
     '[attr.data-active-source]': 'activeSource()',
     '[attr.data-highlight-held]': 'isHighlightHeld() || null',
-    '(click)': 'handleClick($event)',
+    '(click)': 'handleClick()',
     '(keydown)': 'handleKeydown($event)',
     '(mousedown)': 'handleMousedown($event)',
     '(pointermove)': 'handlePointerMove($event)',
@@ -86,8 +86,8 @@ export class MenuItemDirective {
   /** @internal Combines the item's own `disabled` input with a state pushed in by a composing directive. */
   public isDisabled = computed(() => this.disabled() || (this.disabledOverride()?.() ?? false));
 
-  /** @internal */
-  public blocksSubmenu = computed(() => this.isDisabled() || this.loading());
+  /** @internal Whether the item ignores activation: `disabled` or `loading`. */
+  public isInactive = computed(() => this.isDisabled() || this.loading());
 
   protected tabIndex = computed(() => {
     const owner = this.owner;
@@ -121,16 +121,9 @@ export class MenuItemDirective {
 
     this.owner?.registerItem(this);
 
-    // Must stay a capture listener so it runs before a consumer's template `(click)` on the same element.
-    const unlistenClick = inject(Renderer2).listen(
-      this.elementRef.nativeElement,
-      'click',
-      (event: MouseEvent) => this.blockLoadingClick(event),
-      { capture: true },
-    );
+    blockInactiveClicks(this.isInactive);
 
     this.destroyRef.onDestroy(() => {
-      unlistenClick();
       this.owner?.unregisterItem(this);
     });
 
@@ -167,7 +160,7 @@ export class MenuItemDirective {
 
   /** @internal Activates via a synthesized click so consumer (click) handlers fire for keyboard users too. */
   public activateFromKeyboard(source: MenuItemActivationSource) {
-    if (this.isDisabled() || this.loading()) {
+    if (this.isInactive()) {
       return;
     }
 
@@ -175,20 +168,13 @@ export class MenuItemDirective {
     this.elementRef.nativeElement.click();
   }
 
-  protected handleClick(event: MouseEvent) {
+  protected handleClick() {
     const source = this.pendingKeyboardSource ?? 'pointer';
 
     this.pendingKeyboardSource = null;
 
     // pointer clicks on submenu trigger items are handled by the trigger itself
     if (this.sameElementTrigger) {
-      return;
-    }
-
-    if (this.isDisabled()) {
-      event.preventDefault();
-      event.stopPropagation();
-
       return;
     }
 
@@ -225,15 +211,6 @@ export class MenuItemDirective {
 
   protected handleFocus() {
     this.owner?.activeItem.set(this);
-  }
-
-  private blockLoadingClick(event: MouseEvent) {
-    if (!this.loading()) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
   }
 
   private keyboardTookOver() {

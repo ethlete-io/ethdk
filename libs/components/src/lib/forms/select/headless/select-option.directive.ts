@@ -11,6 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { blockInactiveClicks } from '../../../internals/block-inactive-clicks';
 import { RuntimeError, createComponentId, signalHostElementMutations } from '@ethlete/core';
 import { SELECT_ERROR_CODES } from '../select-errors';
 import { SelectOptionGroupDirective } from './select-option-group.directive';
@@ -131,6 +132,8 @@ export class SelectOptionDirective {
   constructor() {
     const element = this.elementRef.nativeElement;
 
+    blockInactiveClicks(this.isDisabled);
+
     this.syncId();
 
     const select = this.select;
@@ -185,13 +188,6 @@ export class SelectOptionDirective {
 
   protected handleClick(event: MouseEvent) {
     if (this.select?.isStalePointerClick(event)) {
-      return;
-    }
-
-    if (this.isDisabled()) {
-      event.preventDefault();
-      event.stopPropagation();
-
       return;
     }
 

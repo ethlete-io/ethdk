@@ -5,6 +5,7 @@ const STORY_ID = 'components-overlays-menu--default';
 const WITHOUT_HOVER_OPEN_STORY_ID = 'components-overlays-menu--without-hover-open';
 const CONTEXT_STORY_ID = 'components-overlays-menu--context-menu';
 const DIALOG_STORY_ID = 'components-overlays-menu--menu-to-dialog';
+const DISABLED_ITEMS_STORY_ID = 'components-overlays-menu--disabled-items';
 const LOADING_STORY_ID = 'components-overlays-menu--loading-item';
 
 /**
@@ -49,6 +50,14 @@ async function pushTriggerTo(page: Page, edge: 'bottom' | 'right', distance: num
     },
     { edge, offset: edge === 'bottom' ? height - distance : width - distance },
   );
+}
+
+/** A raw press: a disabled item fails the actionability check of `click()` and `tap()`. */
+async function pressCentreOf(page: Page, item: Locator, isTouch: boolean): Promise<void> {
+  const { x, y, width, height } = await boxOf(item);
+  const centre = [x + width / 2, y + height / 2] as const;
+
+  await (isTouch ? page.touchscreen.tap(...centre) : page.mouse.click(...centre));
 }
 
 async function activeBackgroundOf(item: Locator): Promise<string> {
@@ -786,4 +795,39 @@ test.describe('menu / loading item', () => {
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(root.getByText('Last action: Export')).toBeVisible();
   });
+});
+
+test.describe('menu / disabled item', () => {
+  const openWithDisabledItems = async (page: Page) => {
+    const root = await openStory(page, DISABLED_ITEMS_STORY_ID);
+
+    await root.getByRole('button', { name: 'Actions' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+
+    return root;
+  };
+
+  for (const [role, name] of [
+    ['menuitem', 'Submit'],
+    ['menuitem', 'Open report'],
+    ['menuitem', 'Share'],
+    ['menuitemcheckbox', 'Notify'],
+  ] as const) {
+    test(`a press on the disabled ${name} item runs no click handler and keeps the menu open`, async ({
+      page,
+      isMobile,
+    }) => {
+      const root = await openWithDisabledItems(page);
+      const item = page.getByRole(role, { name });
+
+      await pressCentreOf(page, item, isMobile);
+      await item.evaluate((element: HTMLElement) => element.focus());
+      await pressKey(page, 'Enter');
+      await pressKey(page, 'Space');
+
+      await expect(root.getByText('Clicks: 0')).toBeVisible();
+      await expect(page.getByRole('menu')).toHaveCount(1);
+      await expect(item).toHaveAttribute('aria-disabled', 'true');
+    });
+  }
 });

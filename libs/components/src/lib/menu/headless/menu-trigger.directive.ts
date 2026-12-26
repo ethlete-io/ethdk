@@ -82,7 +82,7 @@ export class MenuTriggerDirective {
   }
 
   protected handleClick() {
-    if (this.hostItem?.blocksSubmenu()) {
+    if (this.hostItem?.isInactive()) {
       return;
     }
 

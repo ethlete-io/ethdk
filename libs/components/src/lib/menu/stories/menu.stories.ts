@@ -2,6 +2,7 @@ import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import {
   MenuContextStorybookComponent,
   MenuDialogStorybookComponent,
+  MenuDisabledItemsStorybookComponent,
   MenuLoadingStorybookComponent,
   MenuScaledHostStorybookComponent,
   MenuStorybookComponent,
@@ -16,6 +17,7 @@ export default {
         MenuStorybookComponent,
         MenuContextStorybookComponent,
         MenuDialogStorybookComponent,
+        MenuDisabledItemsStorybookComponent,
         MenuLoadingStorybookComponent,
         MenuScaledHostStorybookComponent,
       ],
@@ -69,6 +71,12 @@ export const MenuToDialog: Story = {
 export const LoadingItem: Story = {
   render: () => ({
     template: `<et-sb-menu-loading />`,
+  }),
+};
+
+export const DisabledItems: Story = {
+  render: () => ({
+    template: `<et-sb-menu-disabled-items />`,
   }),
 };
 
