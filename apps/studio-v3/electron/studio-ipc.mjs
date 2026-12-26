@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, relative } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { storeFiles } from './chat-files.mjs';
@@ -228,6 +228,7 @@ export function registerStudioIpc({
       starts.turnStarted(session);
     },
     onPersonWrote: (session) => looks.personWrote(session),
+    onTakenOver: (stopped, session) => looks.takenOver(stopped, session),
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
       picksInTurn.turnEnded(session.key);
@@ -780,7 +781,7 @@ export function registerStudioIpc({
       };
     };
 
-  /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay. */
+  /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay, as does the work before it that has not landed. */
   const dropTurn = (session, messages, { forget, drawn }) => {
     const { productId, writesOfTurn: writes } = session;
     const folder = productFolderOf(productId);
@@ -800,9 +801,19 @@ export function registerStudioIpc({
         // The shown copy has taken each finished drawing of a round already: it no longer is the state before the message.
         const brought = drawn ? Object.keys(copied).filter((path) => drawn.isNew(path) && isOwn(path)) : [];
         const taken = Object.fromEntries(Object.entries(copied).filter(([path]) => !brought.includes(path)));
-        const ahead = [...new Set([...differing, ...brought])];
+        const starts = new Map();
+        for (const file of writes.started()) {
+          const path = relative(folder, file);
+          const start = drawn?.holds(file) ? null : writes.startOf(file);
+          // What the copy took since then is newer than the start of the turn: a pick made beside it.
+          if (!start || start.taken !== copied[path] || !isOwn(path)) continue;
+          starts.set(path, start.content);
+          if (start.content) taken[path] = start.taken;
+          else delete taken[path];
+        }
+        const ahead = [...new Set([...differing, ...brought, ...starts.keys()])];
         const back = takenBackOf({ own: ahead.filter(isOwn), ahead, taken });
-        const contents = await Promise.all(back.restore.map((path) => readFile(join(shown, path))));
+        const contents = await Promise.all(back.restore.map((path) => starts.get(path) ?? readFile(join(shown, path))));
 
         return {
           ...back,

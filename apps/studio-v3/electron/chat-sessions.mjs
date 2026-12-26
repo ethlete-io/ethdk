@@ -43,7 +43,7 @@ import {
 } from './agent-session.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
 import { serialized } from './queue.mjs';
-import { inCopyQueue } from './shown-copy.mjs';
+import { aheadOfShown, inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
@@ -70,6 +70,7 @@ export const chatSessionsOf = ({
   onTurnEnd = () => undefined,
   onTurnStart = () => undefined,
   onPersonWrote = () => undefined,
+  onTakenOver = () => undefined,
   addDirsOf = async () => [],
   onTurnDropped = () => undefined,
   onWorkEnded = () => undefined,
@@ -363,6 +364,7 @@ export const chatSessionsOf = ({
       userTurns: 0,
       openTurns: quietTurnsOf(),
       turnChecks: new Set(),
+      starting: null,
       busy: !!retry,
       busyHeld: busyHeldFor(key, productId),
       saveTimer: null,
@@ -507,16 +509,7 @@ export const chatSessionsOf = ({
           if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
           if (event.error) emit({ key, type: 'error', text: event.error });
-          const bound = Promise.withResolvers();
-          session.binding = bound.promise;
-          check.bound = bound.resolve;
-          const checked = afterTurn(key, session, bound.resolve, () => check.ended, check).catch((error) => {
-            if (sessions.get(key) === session && !check.ended)
-              emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
-          });
-          void Promise.allSettled([checked.finally(bound.resolve), session.idSaved, roundsShown]).then(() =>
-            finishCheck(session, check),
-          );
+          checkWork(session, check, roundsShown);
           idle();
           return;
         }
@@ -793,8 +786,7 @@ export const chatSessionsOf = ({
     if (!isRepair && !fanOut?.isRepaired) {
       const isOverUnlanded = [...unlanded].some(({ productId }) => productId === session.productId);
       const isPick = quiet && event;
-      const isPlain =
-        !!session.productId && (!quiet || isPick) && !(fanOut && event) && !isOverUnlanded && messageIds.length > 0;
+      const isPlain = !!session.productId && (!quiet || isPick) && !(fanOut && event) && messageIds.length > 0;
       const isBeside = session.busyHeld && !event && !!roundWorkOf(session).message?.isRound;
       if (!isBeside) session.roundWork = null;
       else if (!session.roundWork) {
@@ -804,7 +796,8 @@ export const chatSessionsOf = ({
       session.said = new Set();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
       session.roundWork?.beside.push(session.writesOfTurn);
-      session.message = isPlain ? { messageIds, round, isPick, isRound: !!fanOut } : null;
+      if (isPlain) noteStart(session);
+      session.message = isPlain ? { messageIds, round, isPick, isRound: !!fanOut, isOverUnlanded } : null;
     }
     session.openTurns.sent(quiet);
     session.unanswered.push(turn);
@@ -820,6 +813,25 @@ export const chatSessionsOf = ({
       ...(isRound ? { isRound } : {}),
       ...(session.roundWork ? { isBeside: true } : {}),
     });
+  };
+  /** Notes how the files stand before the agent gets the message, which `deliver` holds back until then. */
+  const noteStart = (session) => {
+    const { writesOfTurn, roundWork } = session;
+    const folder = productFolderOf(session.productId);
+    const starting = aheadOfShown(folder)
+      .then((ahead) => {
+        const files = [...ahead].map(([path, start]) => [join(folder, path), start]);
+        // What the round wrote goes with it, also where a message beside it wrote after it.
+        writesOfTurn.startedOn(new Map(files.filter(([file]) => !roundWork?.writesOfTurn.names(file))));
+      })
+      .catch((error) => {
+        console.error(`Studio v3: the files before the turn of ${session.key} are not noted: ${error.message}`);
+        if (session.writesOfTurn === writesOfTurn) session.message = null;
+      })
+      .finally(() => {
+        if (session.starting === starting) session.starting = null;
+      });
+    session.starting = starting;
   };
   /** The message a stop would end with what it said and wrote: the one that started the round while that is drawn, also with a later one beside it. */
   const roundWorkOf = (session) => session.roundWork ?? session;
@@ -840,7 +852,12 @@ export const chatSessionsOf = ({
       message,
       sent,
     });
-    session.agent.send(sent, { images });
+    if (!session.starting) session.agent.send(sent, { images });
+    else
+      void session.starting.then(() => {
+        if (sessions.get(session.key) === session && !session.isStopping && !session.exited)
+          session.agent.send(sent, { images });
+      });
   };
 
   /** Puts the levels and colours of the product before `message` when the session was last told others. */
@@ -904,7 +921,10 @@ export const chatSessionsOf = ({
   /** Call it under `serialized(folder)`: it writes the sessions file at once. */
   const workLanded = async (productId) => {
     for (const session of [...unlanded].filter((one) => one.productId === productId)) {
-      if (!session.openTurns.open && !session.turnChecks.size && !session.busyHeld) unlanded.delete(session);
+      if (!session.openTurns.open && !session.turnChecks.size && !session.busyHeld) {
+        unlanded.delete(session);
+        session.looksLeft = null;
+      }
       await knows(session, stateSince(productId, null).now)?.();
     }
   };
@@ -1050,11 +1070,12 @@ export const chatSessionsOf = ({
           sessions.delete(key);
           await onTurnDropped(session, rounds);
           emit({ key, type: 'taken-back', ids: [...gone] });
-          if (hasAnswered) {
+          if (turn.isOverUnlanded && !session.waiting.length) await checkAgain(session);
+          else if (hasAnswered) {
             await Promise.resolve(onWorkEnded(session)).catch((error) => reportSaveFailure(session, error));
           }
           if (session.waiting.length) await sendWaitingOf(session, { isRound });
-          else publishIdle(session);
+          else if (!turn.isOverUnlanded) publishIdle(session);
         }
       }
 
@@ -1086,8 +1107,16 @@ export const chatSessionsOf = ({
     return turns;
   };
   const sendWaitingOf = async (stopped, { isRound }) => {
+    const [first, ...more] = isRound ? await withRoundAgain(stopped, stopped.waiting) : stopped.waiting;
+    await openAgain(stopped, (session) => {
+      dispatch(session, first);
+      addWaiting(session, more);
+    });
+  };
+  /** Checks the work that waited to land when the stopped message went out: that message had ended its checks. */
+  const checkAgain = (stopped) => openAgain(stopped, (session) => checkWork(session, startCheck(session)));
+  const openAgain = async (stopped, begin) => {
     try {
-      const [first, ...more] = isRound ? await withRoundAgain(stopped, stopped.waiting) : stopped.waiting;
       await withSession(
         stopped.key,
         stopped.productId,
@@ -1095,8 +1124,11 @@ export const chatSessionsOf = ({
         { at: stopped.generation, isAfterStop: true },
         (session) => {
           session.busy = true;
-          dispatch(session, first);
-          addWaiting(session, more);
+          if (stopped.message?.isOverUnlanded) {
+            unlanded.add(session);
+            onTakenOver(stopped, session);
+          }
+          begin(session);
         },
       );
     } catch (error) {
@@ -1141,6 +1173,20 @@ export const chatSessionsOf = ({
     check.timer.unref();
 
     return check;
+  };
+  /** Runs the checks after a turn as `check`; `shown` settles once the rounds of the turn show. */
+  const checkWork = (session, check, shown) => {
+    const { key } = session;
+    const bound = Promise.withResolvers();
+    session.binding = bound.promise;
+    check.bound = bound.resolve;
+    const checked = afterTurn(key, session, bound.resolve, () => check.ended, check).catch((error) => {
+      if (sessions.get(key) === session && !check.ended)
+        emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
+    });
+    void Promise.allSettled([checked.finally(bound.resolve), session.idSaved, shown]).then(() =>
+      finishCheck(session, check),
+    );
   };
   const endChecks = (session) => {
     // This check still has to start the drawing of a planned round: ended here, the drawing would wait for another turn.

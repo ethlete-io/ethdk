@@ -91,7 +91,8 @@ const act = (text) => {
     return wait();
   }
   if (text.includes(${JSON.stringify(NOTE)})) {
-    write(path.join(folder, 'assets/notiz.txt'), 'Notiz');
+    const note = path.join(folder, 'assets/notiz.txt');
+    write(note, text.includes('Nochmal') ? fs.readFileSync(note, 'utf8') + ' zwei' : 'Notiz');
     write(path.join(folder, round, 'notiz.txt'), 'Notiz');
     const answer = () => (fs.existsSync(path.join(dir, 'hold')) ? setTimeout(answer, 30) : end('Gut.'));
     return answer();
@@ -353,6 +354,26 @@ for (const one of CASES) {
     const [, first, second] = await drawnAgain(studio, 3, 2);
     assert.ok(first.includes(NOTE) && isPlan(first), first);
     assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+  });
+
+  test(`${one.id}: a stop beside a message without its answer keeps what an answered one wrote in the same file`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    const note = () => studio.read('assets/notiz.txt');
+    await studio.send({ messageId: 'eins' });
+    await studio.twoRun();
+    await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
+    await until(hasSaid(studio, 'Gut.'), 'the answer');
+    await studio.open('hold');
+    const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
+    await until(async () => (await note()) === 'Notiz zwei', 'the half work');
+    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+    await sending;
+    assert.equal(await note(), 'Notiz');
+    await rm(join(studio.userData, 'hold'));
+    const again = (await drawnAgain(studio, 3, 1)).at(-1);
+    assert.ok(again.includes('Nochmal.') && isPlan(again), again);
+    assert.equal(await note(), 'Notiz');
   });
 
   test(`${one.id}: once the round is drawn, the window hears which message still runs`, async (t) => {

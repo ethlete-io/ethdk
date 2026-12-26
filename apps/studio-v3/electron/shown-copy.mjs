@@ -189,6 +189,19 @@ export const pathsAheadOf = async (from, to) => {
   return [...files.filter((_, index) => ahead[index]), ...Object.keys(copied).filter((path) => !standing.has(path))];
 };
 
+/** The files of the product `folder` that its shown copy has not taken: `content` is null for one that is gone, `taken` the hash the copy has of it. */
+export const aheadOfShown = async (folder) => {
+  const to = shownCopyOf(folder);
+  if (!to) return new Map();
+  const [paths, taken] = await Promise.all([pathsAheadOf(folder, to), takenOf(to)]);
+
+  return new Map(
+    await Promise.all(
+      paths.map(async (path) => [path, { content: await orNull(readFile(join(folder, path))), taken: taken[path] }]),
+    ),
+  );
+};
+
 /** The content hash of each product file the copy `to` took; a source that a state read generated in the copy is not among them. */
 export const takenOf = async (to) => {
   const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');

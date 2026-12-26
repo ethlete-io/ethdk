@@ -394,10 +394,22 @@ export function chatLooksOf({
   };
 
   const personWrote = (session) => {
-    const ended = ofSession(session).filter(({ begun }) => begun);
+    const own = ofSession(session);
+    session.looksLeft ??= new Map();
+    for (const look of own) {
+      const { only } = session.looksLeft.get(look.id) ?? look;
+      session.looksLeft.set(look.id, { ...look, only: only && look.only && new Set([...only, ...look.only]) });
+    }
+    const ended = own.filter(({ begun }) => begun);
     if (!ended.length) return;
     end(ended);
     void watch.refresh(session.key, session.productId);
+  };
+
+  /** Starts the looks anew in `session` that the messages of `stopped` ended or held back before their work landed. */
+  const takenOver = (stopped, session) => {
+    for (const look of stopped.looksLeft?.values() ?? [])
+      looks.set(look.id, { ...look, session, variants: new Map(), begun: false, running: false });
   };
 
   const checkTimedOut = (session) => {
@@ -627,6 +639,7 @@ export function chatLooksOf({
     turnStarted,
     turnEnded,
     personWrote,
+    takenOver,
     checkTimedOut,
     run,
     openOf: (folder, state) =>

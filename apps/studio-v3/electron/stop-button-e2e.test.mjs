@@ -401,3 +401,44 @@ for (const [at, pick] of PICKS.entries())
     assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
     if (shotDir) await page.screenshot({ path: join(shotDir, `${pick.name}-pick-stopped.png`) });
   });
+
+for (const one of CASES)
+  test(`${one.id}: a stop keeps the answered message whose work has not landed`, { timeout: 600_000 }, async (t) => {
+    const studio = await studioOf(t, one);
+    const { page, button, read } = studio;
+    const chat = page.locator('et-chat-panel');
+    const input = chat.locator('textarea').last();
+    const [first, second] = ['gate', 'gate-2'].map((name) => join(dirname(studio.project), name));
+    await studio.script([
+      {
+        when: 'Baue um.',
+        steps: [{ starts: [NEW], files: { [NEW]: '<p>neu</p>' } }, { gate: first }],
+        say: 'Umgebaut.',
+      },
+      {
+        when: 'Danach.',
+        steps: [{ starts: [NEW, MORE], files: { [NEW]: 'halb', [MORE]: 'halb' } }, { gate: second }],
+      },
+    ]);
+    await input.fill('Baue um.');
+    await input.press('Enter');
+    await waitFor(() => read(NEW).then(Boolean, () => false), 'the work of the agent', 60_000);
+    await input.fill('Danach.');
+    await button('Senden').click();
+    await button('Zurücknehmen').waitFor();
+    await writeFile(first, '');
+    await waitFor(async () => (await read(MORE).catch(() => '')) === 'halb', 'the later work', 60_000);
+    const stop = button('Stoppen');
+    await stop.waitFor();
+    assert.equal(await stop.isEnabled(), true);
+    await stop.click();
+    await waitFor(async () => (await input.inputValue()) === 'Danach.', 'the text back', 30_000);
+    assert.equal(await read(NEW), '<p>neu</p>');
+    assert.equal(await read(MORE).then(Boolean, () => false), false);
+    await chat.getByText('Umgebaut.', { exact: true }).waitFor();
+    assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+    if (shotDir) {
+      await mkdir(shotDir, { recursive: true });
+      await page.screenshot({ path: join(shotDir, `${one.id}-stop-over-answered.png`) });
+    }
+  });

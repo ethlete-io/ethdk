@@ -28,6 +28,7 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
   const commands = [];
   const began = Date.now();
   let atEnd = null;
+  let standing = new Map();
   const isStill = (file) => {
     const steps = rewrites.get(file);
     const made = steps?.get(null);
@@ -88,6 +89,13 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
     names: (file) => (atEnd ? atEnd.has(file) || (!stamps.has(file) && isStill(file)) : isNamed(file)),
     /** Whether `file` changed while a command ran, which names no file. */
     mayHaveChanged: isDuringCommand,
+    /** Sets what `aheadOfShown` found before the agent got the message, by full path. */
+    startedOn: (files) => {
+      standing = files;
+    },
+    /** How `file` stood when the turn started, if the shown copy did not have it like that. */
+    startOf: (file) => standing.get(file),
+    started: () => [...standing.keys()],
   };
 };
 
@@ -95,6 +103,12 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
 export const anyWritesOf = (turns) => ({
   names: (file) => turns.some((writes) => writes.names(file)),
   mayHaveChanged: (file) => turns.some((writes) => writes.mayHaveChanged(file)),
+  startOf: (file) =>
+    turns
+      .filter((writes) => writes.names(file) || writes.mayHaveChanged(file))
+      .map((writes) => writes.startOf(file))
+      .findLast(Boolean),
+  started: () => [...new Set(turns.flatMap((writes) => writes.started()))],
 });
 
 /** What takes `own`, files of a product, back to its shown copy: those in `taken` are read again, the others go, with each folder that then holds nothing. `ahead` are all files that differ. */
