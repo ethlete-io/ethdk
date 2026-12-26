@@ -1,13 +1,17 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import {
+  createRichTextEditorTrigger,
   provideOverlay,
   provideRichTextEditorAlignmentTool,
   provideRichTextEditorDefaultTools,
   provideRichTextEditorImageTool,
+  provideRichTextEditorTokenRendering,
   RICH_TEXT_EDITOR_IMPORTS,
+  RichTextEditorComponent,
+  RichTextEditorDirective,
   RichTextValueFormat,
   RichTextViewerComponent,
 } from '../index';
@@ -31,6 +35,31 @@ const uploads = { url$: new Subject<string>() };
 class HtmlArticleComponent {
   body = signal('');
   format = signal<RichTextValueFormat>('html');
+}
+
+@Component({
+  selector: 'et-scenario-html-letter',
+  imports: [RICH_TEXT_EDITOR_IMPORTS, RichTextViewerComponent],
+  providers: [
+    provideRichTextEditorTokenRendering([
+      createRichTextEditorTrigger({
+        char: '#',
+        type: 'field',
+        items: [
+          { id: 'firstName', label: 'First name' },
+          { id: 'club', label: 'Club' },
+        ],
+      }),
+    ]),
+  ],
+  template: `
+    <et-rich-text-editor [(value)]="body" valueFormat="html" aria-label="Letter" />
+    <et-rich-text-viewer [value]="body()" valueFormat="html" />
+  `,
+})
+class HtmlLetterComponent {
+  body = signal('');
+  editor = viewChild.required(RichTextEditorComponent, { read: RichTextEditorDirective });
 }
 
 const STORED =
@@ -188,5 +217,125 @@ describe('forms rich-text-editor HTML value scenarios', () => {
     s.flush();
     pick('Align left');
     expect(page.body()).toBe('<p style="text-align: center;">One</p><p>Two</p><p>Three</p>');
+  });
+
+  it('gives the stored string back when every edit is undone', () => {
+    const { s, page, editable, input } = open(STORED);
+    const key = (init: KeyboardEventInit) => {
+      editable.dispatchEvent(new KeyboardEvent('keydown', { ...init, ctrlKey: true, bubbles: true, cancelable: true }));
+      s.tick();
+    };
+    const type = (text: string) => {
+      editable.querySelector('p')?.append(text);
+      input();
+    };
+
+    editable.focus();
+    caretIn(editable.querySelector('p'));
+    type(' first');
+    type(' second');
+
+    const edited = page.body();
+
+    expect(edited).toContain('</strong> first second</p>');
+
+    key({ key: 'z' });
+    key({ key: 'z' });
+    expect(page.body()).toBe(STORED);
+
+    key({ key: 'y' });
+    key({ key: 'y' });
+    expect(page.body()).toBe(edited);
+
+    key({ key: 'z' });
+    key({ key: 'z' });
+    input();
+    expect(page.body()).toBe(STORED);
+
+    type('!');
+    editable.querySelector('p')?.lastChild?.remove();
+    input();
+    expect(page.body()).toBe(STORED);
+    s.flush();
+  });
+
+  it('follows a change of the format, also when the value stays the same', () => {
+    const { s, page, editable, viewer, input } = open('<p>One <strong>bold</strong></p>');
+    const undo = () => {
+      editable.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      s.tick();
+    };
+
+    editable.focus();
+    editable.querySelector('p')?.append('!');
+    input();
+
+    page.format.set('markdown');
+    page.body.set('One **bold**');
+    s.flush();
+    for (const root of [editable, viewer]) expect(root.innerHTML).toBe('<p>One <strong>bold</strong></p>');
+
+    undo();
+    expect(page.body()).toBe('One **bold**');
+
+    editable.querySelector('p')?.append('?');
+    input();
+    expect(page.body()).toBe('One **bold**?');
+
+    page.format.set('html');
+    s.flush();
+    for (const root of [editable, viewer]) expect(root.innerHTML).toBe('One **bold**?');
+    expect(page.body()).toBe('One **bold**?');
+
+    page.body.set('<p style="text-align: center">Two</p>');
+    s.flush();
+    editable.querySelector('p')?.append('!');
+    input();
+    expect(page.body()).toBe('<p style="text-align: center;">Two!</p>');
+    s.flush();
+  });
+
+  it('shows tokens as chips and keeps them in the value through edits, inserts and undo', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(HtmlLetterComponent);
+    const page = fixture.componentInstance;
+    const letter =
+      '<p style="color: red;">Dear <strong>{{field:firstName}}</strong>,</p>' +
+      '<p><a href="https://example.com/?club={{field:club}}">your club</a></p><p>{{field:club}}</p>';
+
+    page.body.set(letter);
+    s.flush();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const editable = host.querySelector('[role="textbox"]') as HTMLElement;
+    const viewer = host.querySelector('et-rich-text-viewer') as HTMLElement;
+    const labels = (root: HTMLElement) =>
+      [...root.querySelectorAll('.et-rte-token-label')].map((label) => label.textContent);
+
+    for (const root of [editable, viewer]) expect(labels(root)).toEqual(['First name', 'Club']);
+
+    editable.focus();
+    editable.querySelector('p')?.append('!');
+    editable.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    s.tick();
+
+    const edited = letter.replace(',</p>', ',!</p>');
+
+    expect(page.body()).toBe(edited);
+
+    caretIn(editable.querySelectorAll('p')[1] ?? null);
+    page.editor().insertToken('field', 'firstName');
+    s.flush();
+    expect(page.body().match(/\{\{field:firstName\}\}/g)).toHaveLength(2);
+    expect(page.body()).not.toContain('et-rte-token');
+    expect(labels(viewer)).toEqual(['First name', 'First name', 'Club']);
+
+    page.editor().undo();
+    page.editor().undo();
+    s.flush();
+    expect(page.body()).toBe(letter);
+    expect(labels(editable)).toEqual(['First name', 'Club']);
   });
 });
