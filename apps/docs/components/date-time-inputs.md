@@ -45,7 +45,9 @@ scalar - see below) shares one design:
   it closes it and leaves focus where it went, on single and range inputs alike.
 - **A commit is an edit, and only an edit.** Typed text commits on blur and on
   <kbd>Enter</kbd>, and while typing as soon as it reads as the field would render it
-  (leading zeros are optional). The text itself is not rewritten before blur. Half-typed text never commits or shows an error before blur. Focusing a field and leaving it again without typing commits
+  (leading zeros are optional) and no further digit could belong to it. A full `dd.MM.yyyy`
+  date commits at its last digit; under `yyyy-M-d`, `2026-7-1` waits for blur or
+  <kbd>Enter</kbd>, as it can still become `2026-7-16`. The text itself is not rewritten before blur. Half-typed text never commits or shows an error before blur. Focusing a field and leaving it again without typing commits
   nothing, so a `displayFormat` that carries fewer units than `valueFormat` (the
   date input's date-only default against a time-bearing wire format, say) can
   never silently drop the rest of the value. Erasing text that didn't parse

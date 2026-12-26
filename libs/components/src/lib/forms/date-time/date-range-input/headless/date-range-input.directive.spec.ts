@@ -28,6 +28,7 @@ import { CalendarPrecision } from '../../../../calendar/headless';
       [disabled]="disabled()"
       [readonly]="readonly()"
       [precision]="precision()"
+      [displayFormat]="displayFormat()"
       [valueFormat]="valueFormat()"
       etDateRangeInput
     >
@@ -66,6 +67,7 @@ class DateRangeInputTestHost {
   disabled = signal(false);
   readonly = signal(false);
   valueFormat = signal('yyyy-MM-dd');
+  displayFormat = signal<string | null>(null);
   precision = signal<CalendarPrecision>('day');
   pickStart = new Date(2026, 6, 8);
   pickEnd = new Date(2026, 6, 23);
@@ -114,6 +116,19 @@ describe('DateRangeInputDirective', () => {
     driver.typeAndBlur('7/8/2026', '.start');
 
     expect(driver.field('.start').value).toBe('07/08/2026');
+  });
+
+  it('waits with a side whose day can still take a digit', () => {
+    driver.host.displayFormat.set('yyyy-M-d');
+    tick();
+
+    driver.type('2026-7-1', '.start');
+
+    expect(driver.host.value()).toEqual({ start: null, end: null });
+
+    driver.type('2026-7-16', '.start');
+
+    expect(driver.host.value()).toEqual({ start: '2026-07-16', end: null });
   });
 
   it('commits each side independently on blur', () => {

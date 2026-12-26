@@ -1,4 +1,6 @@
+import { formatDateValue, parseDateValue } from './date-value';
 import { resolveTypedCommit, resolvePickerCommit } from './picker-input-commit';
+import { parseTimeText } from './time-parse';
 
 const INSTANT = new Date(2026, 7, 22, 14, 30);
 
@@ -64,6 +66,24 @@ describe('resolveTypedCommit', () => {
 
   it('leaves text that only parses leniently to the blur', () => {
     expect(resolveTypedCommit('12', options)).toBeNull();
+  });
+
+  it.each([
+    { format: 'yyyy-M-d', read: parseDateValue, waits: ['2026-7-1', '2026-7-3'], commits: ['2026-7-16', '2026-7-4'] },
+    { format: 'dd.MM.yyyy', read: parseDateValue, waits: ['16.07.202'], commits: ['16.07.2026'] },
+    { format: 'a h:m', read: parseTimeText, waits: ['PM 1:0', 'PM 1:3'], commits: ['PM 1:30', 'PM 1:7'] },
+    { format: 'HHmm', read: parseTimeText, waits: ['123'], commits: ['1230'] },
+  ])('waits under $format while another digit could belong to the text', ({ format, read, waits, commits }) => {
+    const typed = (text: string) =>
+      resolveTypedCommit(text, {
+        displayValue: '',
+        interactive: true,
+        parse: (raw) => read(raw, { format, referenceDate: noon }),
+        format: (date) => formatDateValue(date, { format }),
+      });
+
+    expect(waits.filter((text) => typed(text) !== null)).toEqual([]);
+    expect(commits.filter((text) => typed(text) === null)).toEqual([]);
   });
 
   it('commits nothing while the text is unchanged, unparseable or the control is not interactive', () => {

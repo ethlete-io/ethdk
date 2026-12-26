@@ -641,6 +641,7 @@ describe('forms date-time scenarios', () => {
     expect(field.value).toBe('09:30');
 
     alarm.readonly.set(true);
+    s.flush();
     typeAndBlur(s, field, '10:00');
     expect(alarm.alarm()).toBe('09:30');
   });

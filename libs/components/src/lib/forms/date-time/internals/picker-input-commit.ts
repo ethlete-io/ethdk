@@ -48,12 +48,23 @@ export type TypedCommitOptions = Pick<PickerCommitOptions, 'displayValue' | 'int
   format: (parsed: Date) => string | null;
 };
 
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
 const withoutZeroPadding = (text: string) => text.replace(/\b0(?=\d\D)/g, '');
 
+const withoutLeadingZeros = (text: string) => text.replace(/\b0(?=\d)/g, '');
+
+const canTakeAnotherDigit = (text: string, { parse, format }: Pick<TypedCommitOptions, 'parse' | 'format'>) =>
+  DIGITS.some((digit) => {
+    const grown = parse(text + digit);
+
+    return grown !== null && withoutLeadingZeros(format(grown) ?? '') === withoutLeadingZeros(text + digit);
+  });
+
 /**
- * Decides what one keystroke commits: the parsed date once `raw` reads as the field renders it, else
- * `null`. Only a number with text after it may drop its zero padding (`7/4/2026`): the last one can
- * still grow, so `12:3` does not commit as `12:03`.
+ * Decides what one keystroke commits: the parsed date once `raw` reads as the field renders it and no
+ * further digit could belong to it, else `null`. Under `yyyy-M-d`, `2026-7-1` waits as it can still
+ * become `2026-7-16`. Only a number with text after it may drop its zero padding (`7/4/2026`).
  */
 export const resolveTypedCommit = (raw: string, options: TypedCommitOptions): Date | null => {
   const text = raw.trim();
@@ -64,9 +75,9 @@ export const resolveTypedCommit = (raw: string, options: TypedCommitOptions): Da
 
   const parsed = options.parse(text);
 
-  if (parsed === null) {
+  if (parsed === null || withoutZeroPadding(options.format(parsed) ?? '') !== withoutZeroPadding(text)) {
     return null;
   }
 
-  return withoutZeroPadding(options.format(parsed) ?? '') === withoutZeroPadding(text) ? parsed : null;
+  return canTakeAnotherDigit(text, options) ? null : parsed;
 };

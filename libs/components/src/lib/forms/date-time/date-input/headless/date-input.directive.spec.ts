@@ -82,6 +82,23 @@ describe('DateInputDirective', () => {
     expect(driver.control.parseError()).toBe(false);
   });
 
+  it('waits with a day that can still take a digit', () => {
+    driver.host.displayFormat.set('yyyy-M-d');
+    tick();
+
+    driver.type('2026-7-1');
+
+    expect(driver.host.value()).toBeNull();
+
+    driver.type('2026-7-16');
+
+    expect(driver.host.value()).toBe('2026-07-16');
+
+    driver.typeAndBlur('2026-7-1');
+
+    expect(driver.host.value()).toBe('2026-07-01');
+  });
+
   it('commits a strict displayFormat parse on blur', () => {
     driver.typeAndBlur('07/16/2026');
 
