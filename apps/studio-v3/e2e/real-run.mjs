@@ -15,13 +15,14 @@ const { values: args } = parseArgs({
     agent: { type: 'string', default: 'fake' },
     'turn-timeout-min': { type: 'string', default: '15' },
     record: { type: 'string' },
-    pages: { type: 'string', default: '1' },
+    pages: { type: 'string' },
+    steps: { type: 'string' },
   },
 });
 
 if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent)) {
   console.error(
-    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>] [--pages <n>]',
+    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>] [--pages <n>] [--steps <file.json>]',
   );
   process.exit(2);
 }
@@ -30,11 +31,13 @@ if (args.agent === 'fake') await import('../electron/fixtures/agent-free-path.mj
 const { chromium } = await import('playwright');
 const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
 const { dragIntoView } = await import('../electron/fixtures/drag-into-view.mjs');
+const { NotPossible, recordingFrom, stepActionsOf, stepsOf, stepsSummaryOf } = await import('./real-run-steps.mjs');
 
 const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 const out = resolve(args.out);
-const furtherPages = Number(args.pages);
+const furtherSteps = args.steps ? stepsOf(await readFile(resolve(args.steps), 'utf8')) : [];
+const furtherPages = Number(args.pages ?? (furtherSteps.length ? 0 : 1));
 const turnTimeoutMs = Number(args['turn-timeout-min']) * 60_000;
 const record = resolve(args.record ?? join(homedir(), '.cache', 'studio-runs', `${basename(out)}-${Date.now()}`));
 const work = join(homedir(), '.cache', 'studio-run-work', `${basename(out)}-${Date.now()}`);
@@ -52,6 +55,7 @@ const freePort = () =>
   });
 
 const steps = [];
+const furtherRecords = [];
 const ipcCases = new Set();
 const clock = (ms) => `${(ms / 1000).toFixed(1)}s`;
 let stopReason = null;
@@ -320,6 +324,7 @@ const summaryOf = (recordDir) =>
     '| - | ---- | -------- | ----- |',
     ...steps.map((step, index) => `| ${index + 1} | ${step.name} | ${clock(step.ms)} | ${step.shots.join('<br>')} |`),
     '',
+    ...stepsSummaryOf(furtherRecords),
   ].join('\n');
 
 try {
@@ -385,11 +390,11 @@ try {
   if (args.agent === 'codex') await page.evaluate(() => window.studioV3.setAgentSettings({ cli: 'codex' }));
   const read = () => page.evaluate(() => window.__run);
 
-  const turnEnd = async (endedBefore, what) => {
+  const turnEnd = async (endedBefore, what, { stopsAtError = true } = {}) => {
     const begin = Date.now();
     for (;;) {
       const run = await read();
-      if (run.errors.length) {
+      if (stopsAtError && run.errors.length) {
         stop(`${/ungültig|abgelehnt|refus/iu.test(run.errors[0]) ? 'refusal' : 'error line'}: ${run.errors[0]}`);
 
         return Date.now() - begin;
@@ -397,8 +402,9 @@ try {
       if (!run.busy && run.ended > endedBefore) {
         await sleep(2500);
         const again = await read();
-        if (!again.busy && !again.errors.length) return Date.now() - begin;
+        if (!again.busy && !(stopsAtError && again.errors.length)) return Date.now() - begin;
       }
+      if (!stopsAtError && run.errors.length && !run.busy && Date.now() - begin > 15_000) return Date.now() - begin;
       if (Date.now() - begin > turnTimeoutMs) {
         stop(`timeout: ${what} over ${args['turn-timeout-min']} min`);
 
@@ -436,12 +442,86 @@ try {
   }
 
   const answered = new Set();
+  const productFolder = async () => {
+    const { product, start } = await read();
+
+    return join(project, '.ethlete', 'design', product ?? start?.productId ?? '');
+  };
+
+  /** Answers the questions a further step brought, each as recommended, until the agent asks no more; not the one for the next page. */
+  const answerQuestions = async (record) => {
+    while (!stopReason) {
+      const { questions, ended: before } = await read();
+      const mark = JSON.stringify(questions);
+      if (!questions?.questions.length || answered.has(mark)) return;
+      answered.add(mark);
+      if (questions.questions.some(({ id }) => id === 'next-page')) {
+        record.questions.push(...questions.questions.map(({ text }) => ({ text, answer: null })));
+
+        return;
+      }
+      const { answers } = answersOf(questions);
+      for (const { id, text, options } of questions.questions)
+        record.questions.push({
+          text,
+          answer: answers[id].map((one) => options.find((option) => option.id === one)?.label).join(', '),
+        });
+      await answerByClick(page, { questions, answers });
+      await turnEnd(before, `answer of step ${furtherRecords.length + 1}`, { stopsAtError: false });
+    }
+  };
+
+  const runFurtherSteps = async () => {
+    const studio = stepActionsOf({ page, read, folder: productFolder });
+    answered.add(JSON.stringify((await read()).questions));
+    for (const [at, step] of furtherSteps.entries()) {
+      const name = `Schritt ${at + 1} ${step.do}`;
+      const recorded = recordingFrom(record);
+      const own = { step, questions: [], wishesBefore: await studio.wishes() };
+      const begin = Date.now();
+      let failure = null;
+      await page.evaluate(() => (window.__run.errors = []));
+      const before = (await read()).ended;
+      try {
+        own.done = await studio.act[step.do](step);
+        if (!['undo', 'redo'].includes(step.do)) {
+          await turnEnd(before, name, { stopsAtError: false });
+          await answerQuestions(own);
+        }
+      } catch (error) {
+        failure = error;
+        if (error instanceof NotPossible) own.notPossible = error.message;
+      }
+      const seconds = Math.round((Date.now() - begin) / 100) / 10;
+      index++;
+      const shown = await studio.drawings(join(out, `${String(index).padStart(2, '0')}-step-${at + 1}-${step.do}`));
+      const { errors, ...rest } = recorded();
+      const all = [...new Set([...errors, ...(await read()).errors])];
+      const refusal = await page.locator('et-canvas [role="alert"]').allInnerTexts();
+      furtherRecords.push({
+        ...own,
+        seconds,
+        ...rest,
+        errors: [...all, ...refusal, ...(failure && !own.notPossible ? [failure.message.split('\n')[0]] : [])],
+        wishesAfter: await studio.wishes(),
+        ...shown,
+      });
+      steps.push({ name, ms: seconds * 1000, shots: Object.values(shown.shots) });
+      await writeFile(join(out, 'steps.json'), `${JSON.stringify(furtherRecords, null, 2)}\n`);
+      console.log(`step ${index}: ${name} ${seconds}s${own.notPossible ? ` not possible: ${own.notPossible}` : ''}`);
+      if (failure && !(own.notPossible && step.optional))
+        throw new UiError(`${name}: ${failure.message.split('\n')[0]}`);
+      if (stopReason) return;
+    }
+  };
+
   let pagesBuilt = 0;
   while (!stopReason) {
     const run = await read();
     if (isFinished(run.start)) {
       const open = run.start.openWishes ?? [];
       if (pagesBuilt >= furtherPages || !open.length) {
+        await runFurtherSteps();
         stop('fertig');
         break;
       }

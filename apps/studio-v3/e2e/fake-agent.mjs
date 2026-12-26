@@ -138,7 +138,7 @@ const tool = (id, file, use = { name: 'Write', input: { file_path: file } }, act
   emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
 };
 
-const reply = (text) => {
+const reply = (text, tokens) => {
   const id = `msg_${++counter}`;
   emit({ type: 'stream_event', event: { type: 'message_start', message: { id } } });
   emit({
@@ -150,7 +150,13 @@ const reply = (text) => {
     event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
   });
   emit({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } });
-  emit({ type: 'result', subtype: 'success', is_error: false, result: text });
+  emit({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    result: text,
+    ...(tokens && { usage: { output_tokens: tokens } }),
+  });
 };
 
 /** With `FAKE_AGENT_NAMES_GATE` the names wait until that file exists. */
@@ -161,7 +167,7 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
@@ -192,7 +198,7 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
     );
   writeAll(Object.fromEntries(Object.entries(files).filter(([file]) => !starts.includes(file))), folder);
 
-  return step ? scripted(entry, folder, rest) : reply(entry.say);
+  return step ? scripted(entry, folder, rest) : reply(entry.say, entry.tokens);
 };
 
 const turn = (text) => {
