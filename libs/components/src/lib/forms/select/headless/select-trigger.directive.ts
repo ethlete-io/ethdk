@@ -19,7 +19,7 @@ import { SelectDirective } from './select.directive';
     '[attr.aria-required]': 'hasSearch() ? null : select?.required() || null',
     '[attr.aria-invalid]': 'hasSearch() ? null : select?.shouldDisplayError() || null',
     '[attr.aria-describedby]': 'hasSearch() ? null : select?.describedBy() || null',
-    '[attr.aria-label]': 'isGeneric() ? null : select?.ariaLabel() || staticAriaLabel',
+    '[attr.aria-label]': 'isGeneric() ? null : accessibleLabel()',
     '[attr.aria-labelledby]': 'isGeneric() ? null : labelledBy()',
     '[attr.aria-disabled]': 'isGeneric() ? null : select?.disabled() || null',
     '[attr.data-disabled]': 'select?.disabled() || null',
@@ -36,7 +36,7 @@ export class SelectTriggerDirective {
   /** @internal */
   public select = inject(SelectDirective, { optional: true });
   public elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected staticAriaLabel = inject(new HostAttributeToken('aria-label'), { optional: true });
+  private staticAriaLabel = inject(new HostAttributeToken('aria-label'), { optional: true });
 
   protected hasSearch = computed(() => !!this.select?.registeredSearch());
 
@@ -53,6 +53,9 @@ export class SelectTriggerDirective {
 
   /** @internal Whether the trigger has no role of its own, so ARIA prohibits naming it. */
   public isGeneric = computed(() => this.hasSearch() && !this.IS_NATIVELY_FOCUSABLE);
+
+  /** @internal */
+  public accessibleLabel = computed(() => this.select?.ariaLabel() || this.staticAriaLabel);
 
   protected tabIndex = computed(() => {
     if (this.IS_NATIVELY_FOCUSABLE || this.hasSearch()) {

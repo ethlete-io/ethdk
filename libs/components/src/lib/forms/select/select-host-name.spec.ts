@@ -32,6 +32,14 @@ class TriggerSelectHost {
   options = signal(OPTIONS);
 }
 
+@Component({
+  template: `<et-select [options]="options()" class="select" aria-label="Items per page" />`,
+  imports: [SELECT_IMPORTS],
+})
+class LabelledSelectHost {
+  options = signal(OPTIONS);
+}
+
 describe('et-select accessible name', () => {
   it('names only the search combobox, not the et-select host', () => {
     const driver = mountSelect(SearchSelectHost);
@@ -49,5 +57,16 @@ describe('et-select accessible name', () => {
     expect(driver.trigger().getAttribute('aria-labelledby')?.split(' ')).toContain('caption');
     expect(host.hasAttribute('aria-label')).toBe(false);
     expect(host.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('names the listbox like the combobox', () => {
+    const driver = mountSelect(LabelledSelectHost);
+
+    driver.open();
+
+    const listbox = document.querySelector('[role="listbox"]') as HTMLElement;
+
+    expect(listbox.getAttribute('aria-label')).toBe('Items per page');
+    expect(listbox.hasAttribute('aria-labelledby')).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ import { SelectDirective } from './select.directive';
   exportAs: 'etSelectListbox',
   host: {
     role: 'listbox',
+    '[attr.aria-label]': 'ariaLabel()',
     '[attr.aria-labelledby]': 'labelledBy()',
     '[attr.aria-multiselectable]': 'multiselectable()',
   },
@@ -23,10 +24,21 @@ export class SelectListboxDirective {
 
   public readonly id: string;
 
+  // a name taken from the combobox by reference is its value, not its `aria-label`, so the label is copied
+  protected ariaLabel = computed(() => {
+    const select = this.select;
+
+    if (!select || select.labelId()) {
+      return null;
+    }
+
+    return select.ariaLabel() || select.registeredTrigger()?.accessibleLabel() || null;
+  });
+
   protected labelledBy = computed(() => {
     const select = this.select;
 
-    if (!select) {
+    if (!select || this.ariaLabel()) {
       return null;
     }
 

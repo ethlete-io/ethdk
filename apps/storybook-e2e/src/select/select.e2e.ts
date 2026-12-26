@@ -838,3 +838,11 @@ test.describe('select / ghost variant', () => {
     await expect(control).toHaveCSS('border-top-color', /^rgba\(.*, 0\)$|^transparent$/);
   });
 });
+
+test('select / a select named only by aria-label names its listbox', async ({ page }) => {
+  const root = await openStory(page, DEFAULT_STORY_ID, { args: { label: '' } });
+
+  await root.locator('[role="combobox"]').click();
+
+  await expect(page.getByRole('listbox', { name: 'Fruit', exact: true })).toBeVisible();
+});
