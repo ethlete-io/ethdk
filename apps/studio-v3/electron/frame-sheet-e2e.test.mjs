@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -71,7 +72,7 @@ const send = (canvas, change) =>
     const inks = [...document.querySelectorAll('.inhalt, .inhalt i')].map((element) => getComputedStyle(element).color);
     const kept = (window.keptSheets ??= []);
     const sheets = document.adoptedStyleSheets
-      .filter((sheet) => sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-box='))
+      .filter((sheet) => sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-key='))
       .map((sheet) => {
         if (!kept.includes(sheet)) kept.push(sheet);
 
@@ -81,6 +82,21 @@ const send = (canvas, change) =>
 
     return { ms, sheets, inks };
   }, change);
+
+/** Opens the overlay of the desktop page, again when Studio drew that page anew, which removes an open one. */
+const openOverlay = (canvas) =>
+  waitFor(
+    () =>
+      readInFrame(canvas, '[data-frame-box="page:desktop"] .oeffner', (button) => {
+        if (window.clickedOpener !== button) {
+          window.clickedOpener = button;
+          button.click();
+        }
+
+        return !!document.querySelector('.inhalt')?.checkVisibility();
+      }),
+    'the open overlay',
+  );
 
 const measure = async (browser, page, canvas) => {
   await browser.startTracing(page, {
@@ -138,15 +154,14 @@ for (const id of ['tischlerei']) {
       }, 'the frames on the canvas');
       await new Promise((done) => setTimeout(done, 3000));
       if (trace) console.log(`TRACE ${id} ${JSON.stringify(await measure(page.context().browser(), page, canvas))}`);
-      const opener = canvas.locator('[data-frame-box="page:desktop"] .oeffner');
-      await opener.evaluate((button) => button.click());
-      await waitFor(() => canvas.locator('.inhalt').isVisible(), 'the open overlay');
+      await openOverlay(canvas);
       const { sheets: before, inks: old } = await send(canvas, { mark: false });
       assert.equal(old.length, 2);
       assert.ok(!old.includes(MAGENTA), `the old palette in the overlay: ${old}`);
       assert.ok(before.length >= 2, `a sheet per frame: ${before.length}`);
       const { sheets: marked } = await send(canvas, { mark: true });
       assert.deepEqual(marked, before, 'another mark leaves every frame its sheet');
+      await openOverlay(canvas);
       const { sheets: after, inks } = await send(canvas, { accent: '#ff00aa' });
       assert.deepEqual(
         after.map(({ sheet }) => sheet).toSorted(),

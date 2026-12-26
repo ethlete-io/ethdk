@@ -1332,11 +1332,23 @@ export class CanvasComponent {
       const prototype = swap ? null : this.prototypeFrame();
       const pageIds = prototype && this.linkedPageIds();
       const standing = this.standing();
+      const scope = canvasScopeOf(live.viewTarget, live.step);
+      const content = {
+        selectedId: live.selection?.id ?? null,
+        markedComponent: live.markedComponent,
+        markedElement: live.markedElement,
+        soughtPlaces: live.soughtPlaces,
+        standing,
+        designImageUrls: live.designImageUrls,
+        dataSets: live.dataSets,
+        sdkBase: live.sdkBase,
+      };
       const parts = [
         bridge,
         key,
-        live,
-        standing,
+        scope,
+        live.layoutAt,
+        ...Object.values(content),
         this.hungFrames(),
         next,
         designImageUrls,
@@ -1353,17 +1365,10 @@ export class CanvasComponent {
           view: swap?.view ?? untracked(this.canvasView),
           ...(next && { next: { key: this.viewKey(), frames: next, ...(product && { product }) } }),
           frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
-          selectedId: live.selection?.id ?? null,
-          markedComponent: live.markedComponent,
-          markedElement: live.markedElement,
-          soughtPlaces: live.soughtPlaces,
-          standing,
-          designImageUrls: live.designImageUrls,
-          dataSets: live.dataSets,
-          sdkBase: live.sdkBase,
+          ...content,
           ...(pageIds && { pageIds }),
         },
-        canvasScopeOf(live.viewTarget, live.step),
+        scope,
       );
     });
 
