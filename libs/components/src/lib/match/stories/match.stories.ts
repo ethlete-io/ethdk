@@ -1,10 +1,15 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import { MatchCardStatesStorybookComponent, MatchCardStorybookComponent } from './match-card-storybook.component';
+import { MatchDefaultsStorybookComponent } from './match-defaults-storybook.component';
 
 export default {
   title: 'Components/Sports/Match',
   component: MatchCardStorybookComponent,
-  decorators: [moduleMetadata({ imports: [MatchCardStorybookComponent, MatchCardStatesStorybookComponent] })],
+  decorators: [
+    moduleMetadata({
+      imports: [MatchCardStorybookComponent, MatchCardStatesStorybookComponent, MatchDefaultsStorybookComponent],
+    }),
+  ],
   args: {
     surface: 'dark',
     width: 360,
@@ -268,6 +273,19 @@ export const States: Story = {
         story:
           'Every state at all three layouts, side by side: scheduled, live, finished, a best-of-three, a ' +
           'best-of-seven, table points, W/L outcomes, and a TBD slot.',
+      },
+    },
+  },
+};
+
+export const AppWideDefaults: Story = {
+  render: (args) => ({ props: args, template: '<et-sb-match-defaults [surface]="surface" />' }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`provideMatchDefaults({ emblemFit, flagPlacement })` reaches every component that draws a participant: ' +
+          'bracket cards, pick card, standings and standings pick.',
       },
     },
   },

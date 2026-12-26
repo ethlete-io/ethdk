@@ -41,6 +41,7 @@ export class GroupPicksComponent {
 
 `participants` takes the same [normalized participants](/components/match#any-backend-the-normalized-match)
 the match card and the standings table take, so one adapter feeds all three.
+How their emblems and country flags are drawn is set with [`provideMatchDefaults`](/components/match#once-for-the-whole-app).
 
 ## Where the order starts
 

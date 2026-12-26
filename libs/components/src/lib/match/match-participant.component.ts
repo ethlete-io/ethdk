@@ -56,7 +56,7 @@ import { NormalizedMatchParticipant } from './match.types';
   selector: 'et-match-participant, [et-match-participant]',
   template: `
     <span
-      [attr.data-fit]="emblemFit() === 'contain' ? null : emblemFit()"
+      [attr.data-fit]="resolvedEmblemFit() === 'contain' ? null : resolvedEmblemFit()"
       [attr.data-flag]="emblemFlag() ? '' : null"
       class="et-match-participant-emblem"
     >
@@ -66,9 +66,9 @@ import { NormalizedMatchParticipant } from './match.types';
           [sources]="media.sources ?? []"
           [defaultSrc]="media.defaultSrc ?? null"
           [alt]="emblemAlt()"
-          [fit]="emblemFit() === 'cover' ? 'cover' : 'contain'"
+          [fit]="resolvedEmblemFit() === 'cover' ? 'cover' : 'contain'"
           [style.--_et-match-participant-emblem-ratio]="
-            emblemFit() === 'natural' ? emblemPicture.naturalAspectRatio() : null
+            resolvedEmblemFit() === 'natural' ? emblemPicture.naturalAspectRatio() : null
           "
           class="et-match-participant-picture"
         >
@@ -212,16 +212,16 @@ export class MatchParticipantComponent {
   /**
    * How the emblem fills its frame. `'contain'` letterboxes it, `'cover'` crops it to the frame (a player photo),
    * and `'natural'` keeps the image's own ratio and rounds the image itself (a national flag).
-   * @default 'contain'
+   * `null` (the default) takes the app-wide value from {@link provideMatchDefaults}, `'contain'` unless set.
    */
-  public emblemFit = input<MatchEmblemFit>('contain');
+  public emblemFit = input<MatchEmblemFit | null>(null);
 
   /**
    * Where the country's flag goes. `'line'` draws it with the country name under the participant's name;
    * `'emblem'` draws the flag alone over the bottom edge of the emblem, also with `compact` and `hideNames`.
-   * @default 'line'
+   * `null` (the default) takes the app-wide value from {@link provideMatchDefaults}, `'line'` unless set.
    */
-  public flagPlacement = input<MatchFlagPlacement>('line');
+  public flagPlacement = input<MatchFlagPlacement | null>(null);
 
   /** Which side of the match this participant is on, for the per-side TBD label. The card sets it. */
   public side = input<'home' | 'away' | null>(null);
@@ -236,6 +236,10 @@ export class MatchParticipantComponent {
 
   protected resolvedEmblemFallback = computed(() => this.emblemFallback() ?? this.defaults.emblemFallback);
 
+  protected resolvedEmblemFit = computed(() => this.emblemFit() ?? this.defaults.emblemFit);
+
+  private resolvedFlagPlacement = computed(() => this.flagPlacement() ?? this.defaults.flagPlacement);
+
   protected emblem = computed(() => this.participant()?.emblem ?? null);
 
   /**
@@ -243,11 +247,11 @@ export class MatchParticipantComponent {
    * row fits a bracket column, and a second line is the first thing that stops fitting.
    */
   protected country = computed(
-    () => (this.compact() || this.flagPlacement() === 'emblem' ? null : this.participant()?.country) ?? null,
+    () => (this.compact() || this.resolvedFlagPlacement() === 'emblem' ? null : this.participant()?.country) ?? null,
   );
 
   protected emblemFlag = computed(() =>
-    this.flagPlacement() === 'emblem' ? (this.participant()?.country?.flag ?? null) : null,
+    this.resolvedFlagPlacement() === 'emblem' ? (this.participant()?.country?.flag ?? null) : null,
   );
 
   protected subtitle = computed(() => (this.compact() ? null : this.participant()?.subtitle) ?? null);

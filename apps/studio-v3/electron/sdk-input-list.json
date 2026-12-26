@@ -7755,13 +7755,13 @@
             "emblemFit": {
               "type": "MatchEmblemFit",
               "values": ["contain", "cover", "natural"],
-              "default": "contain",
+              "default": null,
               "doc": "How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`."
             },
             "flagPlacement": {
               "type": "MatchFlagPlacement",
               "values": ["line", "emblem"],
-              "default": "line",
+              "default": null,
               "doc": "Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`."
             },
             "animateScoreChanges": {
@@ -7827,13 +7827,13 @@
             "emblemFit": {
               "type": "MatchEmblemFit",
               "values": ["contain", "cover", "natural"],
-              "default": "contain",
+              "default": null,
               "doc": "How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`."
             },
             "flagPlacement": {
               "type": "MatchFlagPlacement",
               "values": ["line", "emblem"],
-              "default": "line",
+              "default": null,
               "doc": "Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`."
             },
             "labels": {
@@ -7900,13 +7900,13 @@
             "emblemFit": {
               "type": "MatchEmblemFit",
               "values": ["contain", "cover", "natural"],
-              "default": "contain",
+              "default": null,
               "doc": "How the emblem fills its frame."
             },
             "flagPlacement": {
               "type": "MatchFlagPlacement",
               "values": ["line", "emblem"],
-              "default": "line",
+              "default": null,
               "doc": "Where the country's flag goes."
             },
             "side": {

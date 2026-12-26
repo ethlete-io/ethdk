@@ -173,6 +173,9 @@ once it is locked. A slot nobody can ever be picked in gets no mark, so it never
 The two sides always split the card's height evenly, whatever each of them holds - a participant row
 and a row that only words its slot come out the same height.
 
+How the card draws emblems and country flags is set with
+[`provideMatchDefaults`](/components/match#once-for-the-whole-app).
+
 ### Three ways a pick stops
 
 | Input      | What it means                                                      | What the card does                                                                               |

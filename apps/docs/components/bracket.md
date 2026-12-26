@@ -831,6 +831,9 @@ The cards are not told which density they are in: `compact`'s column is narrower
 its minimal row. One consequence worth knowing - set `columnWidth` below 150px at any density and the
 same thing happens.
 
+How the cards draw emblems and country flags is set with
+[`provideMatchDefaults`](/components/match#once-for-the-whole-app).
+
 A density is a **preset, not a mode**: it sits under `provideBracketConfig`, which sits under the
 inputs. `density="compact"` with `[columnWidth]="180"` is a compact bracket with 180px columns.
 

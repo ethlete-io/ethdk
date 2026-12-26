@@ -183,6 +183,9 @@ protected teamLink = (row: NormalizedStandingRow) => ['/teams', row.participant?
   then an `<a et-match-participant>`, like a [linked match participant](/components/match). A TBD slot never
   links.
 
+How the table draws emblems and country flags is set with
+[`provideMatchDefaults`](/components/match#once-for-the-whole-app).
+
 ## Options
 
 | Input              | Type                                                  | Default      | What it does                                                        |

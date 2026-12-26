@@ -194,11 +194,11 @@ export class MatchCardDirective {
   /** What stands in for a missing or failed emblem on both sides - see `MatchParticipantComponent.emblemFallback`. `null` takes the app-wide default. */
   public emblemFallback = input<MatchEmblemFallback | null>(null);
 
-  /** How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`. @default 'contain' */
-  public emblemFit = input<MatchEmblemFit>('contain');
+  /** How both sides' emblems fill their frame - see `MatchParticipantComponent.emblemFit`. `null` takes the app-wide default. */
+  public emblemFit = input<MatchEmblemFit | null>(null);
 
-  /** Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`. @default 'line' */
-  public flagPlacement = input<MatchFlagPlacement>('line');
+  /** Where both sides' country flags go - see `MatchParticipantComponent.flagPlacement`. `null` takes the app-wide default. */
+  public flagPlacement = input<MatchFlagPlacement | null>(null);
 
   /** Override this instance's strings - see {@link provideMatchLabels} for the app-wide version. */
   public labels = input<Partial<MatchLabels> | null>(null);

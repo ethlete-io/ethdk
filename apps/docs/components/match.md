@@ -282,22 +282,22 @@ wired to an [overlay opener](/components/overlay-openers) with its own `role` an
 
 `et-match-card` (element or attribute, `[et-match-card]`), plus the `(scoreChange)` output:
 
-| Input                 | Type                                             | Default     | What it does                                                                                               |
-| --------------------- | ------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `match`               | `NormalizedMatch \| null`                        | `null`      | The match to draw. `null` while it has not arrived (pair it with `loading`).                               |
-| `loading`             | `boolean`                                        | `false`     | Draw the skeleton card; see [Loading](#loading).                                                           |
-| `size`                | `'auto' \| 'compact' \| 'expanded' \| 'wide'`    | `'auto'`    | Layout; see above.                                                                                         |
-| `showSeeds`           | `boolean`                                        | `false`     | Draw each participant's seeding position when they have one.                                               |
-| `hideNames`           | `boolean`                                        | `false`     | Emblems and results only, no names. The names stay in the accessible name.                                 |
-| `startTimeFormat`     | `string \| null`                                 | `null`      | date-fns format for the kick-off. `null` uses `'P p'` - a rail of today's matches usually wants `'p'`.     |
-| `showStartTime`       | `boolean`                                        | `false`     | Keep the kick-off in the dense `compact` row (and the minimal one) - only the time, never label or badges. |
-| `interactive`         | `boolean \| null`                                | `null`      | `null` infers it from the host tag (`<a>` / `<button>`).                                                   |
-| `labels`              | `Partial<MatchLabels> \| null`                   | `null`      | Per-instance string overrides.                                                                             |
-| `emblemFallback`      | `'initial' \| 'shield' \| null`                  | `null`      | What stands in for a missing emblem; see [below](#the-shield-fallback). `null` takes the app-wide default. |
-| `emblemFit`           | `'contain' \| 'cover' \| 'natural'`              | `'contain'` | How both emblems fill their frame; see [below](#photos-flags-and-national-teams).                          |
-| `flagPlacement`       | `'line' \| 'emblem'`                             | `'line'`    | Each side's country as a line under the name, or its flag alone on the emblem.                             |
-| `liveColor`           | `RegisteredColorThemeName \| ColorTheme \| null` | `null`      | The live badge's color theme. `null` uses the app's `type: 'error'` theme.                                 |
-| `animateScoreChanges` | `boolean`                                        | `true`      | Roll a live match's values when they change. Never animates while the match is not live.                   |
+| Input                 | Type                                             | Default  | What it does                                                                                                         |
+| --------------------- | ------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| `match`               | `NormalizedMatch \| null`                        | `null`   | The match to draw. `null` while it has not arrived (pair it with `loading`).                                         |
+| `loading`             | `boolean`                                        | `false`  | Draw the skeleton card; see [Loading](#loading).                                                                     |
+| `size`                | `'auto' \| 'compact' \| 'expanded' \| 'wide'`    | `'auto'` | Layout; see above.                                                                                                   |
+| `showSeeds`           | `boolean`                                        | `false`  | Draw each participant's seeding position when they have one.                                                         |
+| `hideNames`           | `boolean`                                        | `false`  | Emblems and results only, no names. The names stay in the accessible name.                                           |
+| `startTimeFormat`     | `string \| null`                                 | `null`   | date-fns format for the kick-off. `null` uses `'P p'` - a rail of today's matches usually wants `'p'`.               |
+| `showStartTime`       | `boolean`                                        | `false`  | Keep the kick-off in the dense `compact` row (and the minimal one) - only the time, never label or badges.           |
+| `interactive`         | `boolean \| null`                                | `null`   | `null` infers it from the host tag (`<a>` / `<button>`).                                                             |
+| `labels`              | `Partial<MatchLabels> \| null`                   | `null`   | Per-instance string overrides.                                                                                       |
+| `emblemFallback`      | `'initial' \| 'shield' \| null`                  | `null`   | What stands in for a missing emblem; see [below](#the-shield-fallback). `null` takes the app-wide default.           |
+| `emblemFit`           | `'contain' \| 'cover' \| 'natural' \| null`      | `null`   | How both emblems fill their frame; see [below](#photos-flags-and-national-teams). `null` takes the app-wide default. |
+| `flagPlacement`       | `'line' \| 'emblem' \| null`                     | `null`   | Each side's country as a line under the name, or its flag alone on the emblem. `null` takes the app-wide default.    |
+| `liveColor`           | `RegisteredColorThemeName \| ColorTheme \| null` | `null`   | The live badge's color theme. `null` uses the app's `type: 'error'` theme.                                           |
+| `animateScoreChanges` | `boolean`                                        | `true`   | Roll a live match's values when they change. Never animates while the match is not live.                             |
 
 The kick-off is formatted with [date-fns](https://date-fns.org/docs/format) in the app's `DATE_LOCALE` - an app
 that calls `provideLocale('de')` should call `provideDateLocale(de)` next to it, or dates stay en-US.
@@ -323,19 +323,19 @@ link reads "FC Berlin emblem FC Berlin"), takes the shared [focus ring](/compone
 its name on hover, and loses the button chrome. `interactive` forces it for a host that is a click target some
 other way.
 
-| Input            | Type                                 | Default     | What it does                                                                                     |
-| ---------------- | ------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------ |
-| `participant`    | `NormalizedMatchParticipant \| null` | `null`      | `null` renders the `tbd` label against an empty emblem frame.                                    |
-| `side`           | `'home' \| 'away' \| null`           | `null`      | Which side this is; an empty slot then uses `tbdHome` / `tbdAway`.                               |
-| `compact`        | `boolean`                            | `false`     | Prefer the short `code` over the full name, and drop the subtitle.                               |
-| `hideNames`      | `boolean`                            | `false`     | Draw the emblem without the name, country and subtitle; see [below](#the-emblem-alone).          |
-| `showSeed`       | `boolean`                            | `false`     | Show the seeding position beside the name.                                                       |
-| `loading`        | `boolean`                            | `false`     | Draw [skeleton](/components/skeleton) bones instead of an empty slot.                            |
-| `interactive`    | `boolean \| null`                    | `null`      | `null` infers it from the host tag (`<a>` / `<button>`).                                         |
-| `labels`         | `Partial<MatchLabels> \| null`       | `null`      | Per-instance string overrides.                                                                   |
-| `emblemFit`      | `'contain' \| 'cover' \| 'natural'`  | `'contain'` | How the emblem fills its frame; see [below](#photos-flags-and-national-teams).                   |
-| `flagPlacement`  | `'line' \| 'emblem'`                 | `'line'`    | The country as a line under the name, or its flag alone on the emblem.                           |
-| `emblemFallback` | `'initial' \| 'shield' \| null`      | `null`      | `'initial'` or `'shield'`; see [below](#the-shield-fallback). `null` takes the app-wide default. |
+| Input            | Type                                        | Default | What it does                                                                                                      |
+| ---------------- | ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `participant`    | `NormalizedMatchParticipant \| null`        | `null`  | `null` renders the `tbd` label against an empty emblem frame.                                                     |
+| `side`           | `'home' \| 'away' \| null`                  | `null`  | Which side this is; an empty slot then uses `tbdHome` / `tbdAway`.                                                |
+| `compact`        | `boolean`                                   | `false` | Prefer the short `code` over the full name, and drop the subtitle.                                                |
+| `hideNames`      | `boolean`                                   | `false` | Draw the emblem without the name, country and subtitle; see [below](#the-emblem-alone).                           |
+| `showSeed`       | `boolean`                                   | `false` | Show the seeding position beside the name.                                                                        |
+| `loading`        | `boolean`                                   | `false` | Draw [skeleton](/components/skeleton) bones instead of an empty slot.                                             |
+| `interactive`    | `boolean \| null`                           | `null`  | `null` infers it from the host tag (`<a>` / `<button>`).                                                          |
+| `labels`         | `Partial<MatchLabels> \| null`              | `null`  | Per-instance string overrides.                                                                                    |
+| `emblemFit`      | `'contain' \| 'cover' \| 'natural' \| null` | `null`  | How the emblem fills its frame; see [below](#photos-flags-and-national-teams). `null` takes the app-wide default. |
+| `flagPlacement`  | `'line' \| 'emblem' \| null`                | `null`  | The country as a line under the name, or its flag alone on the emblem. `null` takes the app-wide default.         |
+| `emblemFallback` | `'initial' \| 'shield' \| null`             | `null`  | `'initial'` or `'shield'`; see [below](#the-shield-fallback). `null` takes the app-wide default.                  |
 
 ### The emblem alone
 
@@ -389,7 +389,22 @@ leave space for it.
 <et-match-card [match]="match()" emblemFit="natural" />
 ```
 
-In the dense row a flag on the emblem reaches into the row below. Raise `--et-match-card-compact-gap` there.
+In the dense row a flag on the emblem touches the emblem below it. Set `--et-match-participant-flag-size: 10px`
+there to keep them apart; `--et-match-card-compact-gap` does not change the space between the two sides.
+
+#### Once for the whole app
+
+`provideMatchDefaults` sets both values for every component that draws a participant: the match card, the
+[bracket](/components/bracket) cards, the [pick card](/components/bracket-prediction), the
+[standings](/components/standings) and the [standings pick](/components/standings-pick).
+
+```ts
+provideMatchDefaults({ emblemFit: 'natural', flagPlacement: 'emblem' });
+```
+
+An input set on a match card or a participant wins over the provider. Without it, `emblemFit` is `'contain'` and
+`flagPlacement` is `'line'`. A match card narrower than 150px, such as a bracket cell with `density="compact"`,
+hides its emblems, so neither value shows there.
 
 ### An edit slot
 
