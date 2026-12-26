@@ -35,6 +35,7 @@ const layoutAtWith = (named) => {
     sdkFrames: () => null,
     aloneComponent: () => ({ id: 'teil', pickedId: 'teil', name: 'Teil' }),
     aloneFrames: () => ({ desktop: { id: 'x', page, alone: 'studio-component-teil', key: 'k' } }),
+    measureFrame: () => null,
     pageTrial: () => ({ desktop: { use: null, values: { wort: 'neu' } } }),
     heights: () => heights,
     sdkRoom: () => 700,

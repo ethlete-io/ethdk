@@ -42,6 +42,8 @@ const picturesOf = async (page, { act, name, restMs }) => {
   await pause(200);
   const from = Date.now();
   await act();
+  const loading = page.locator('nav[aria-label="Explorer"] .et-tree-node-label et-spinner');
+  await waitFor(async () => (await loading.count()) === 0, 'the end of the tree spinner', 60_000);
   let last = { at: from };
   while (Date.now() - Math.max(from, last.at) < restMs) {
     await pause(250);

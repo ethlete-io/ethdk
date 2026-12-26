@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
 
@@ -178,9 +178,9 @@ for (const one of CASES.slice(0, 1)) {
       const workingName = await studio.workingNameOf(component.id);
       await studio.open();
       await componentRow(workingName).first().click({ timeout: 30_000 });
-      const box = canvas.locator(`[data-frame-box="component-${component.id}:desktop"]`);
+      const box = canvas.locator(`[data-frame-box="${drawingFrameOf(component.id)}"]`);
       await waitFor(
-        () => canvas.locator(`[data-frame-id="component-${component.id}:desktop"][data-ready]`).count(),
+        () => canvas.locator(`[data-frame-id="${drawingFrameOf(component.id)}"][data-ready]`).count(),
         'the component stands alone',
       );
       await page.waitForTimeout(1_000);

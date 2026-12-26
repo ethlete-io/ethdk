@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
@@ -203,7 +203,7 @@ for (const one of PRODUCTS) {
 
       await box('page:desktop').getByText(target, { exact: true }).waitFor({ timeout: 60_000 });
       await componentRowsIn(page, component.name).first().click();
-      const own = box(`component-${component.id}:desktop`);
+      const own = box(drawingFrameOf(component.id));
       await own.getByText(target, { exact: true }).waitFor();
       await say(WISHES.own);
       const alone = await statesOf(1, ({ others, height, use }) => !others && Math.abs(use.bottom - height) <= 3);

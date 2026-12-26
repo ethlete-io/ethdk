@@ -32,6 +32,7 @@ import {
   Chat,
   CommentDraft,
   DataRow,
+  DrawingPlace,
   GuideStep,
   laterStepOf,
   pastedFileOf,
@@ -238,6 +239,16 @@ class StudioBridge {
   public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
     const productId = chat.productId;
     if (productId) this.call(chat, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
+  }
+
+  /** Has the own drawing of a component made from `place`; false when it does not stand there any more, then it is measured again. */
+  public placeDrawing({ key, productId }: Chat, place: DrawingPlace): Observable<boolean> {
+    const api = this.api;
+    if (!api || !productId) return EMPTY;
+
+    return defer(() => api.placeDrawing({ key, productId, ...place })).pipe(
+      mergeMap((answer) => (answer ? of(answer.isDrawn) : EMPTY)),
+    );
   }
 
   /** Removes the principle `text` from the brief; new sessions no longer get it. */

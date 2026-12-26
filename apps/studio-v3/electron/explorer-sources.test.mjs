@@ -98,6 +98,7 @@ const layoutInput = (state = {}) => {
     heights: {},
     aloneComponent: null,
     aloneFrames: null,
+    measureFrame: null,
     pageTrial: {},
     expanded: new Set(),
     markedSection: null,

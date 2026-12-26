@@ -1,14 +1,14 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentTreeRow } from './component-tree';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { PageEntry, StartPage } from './studio-state';
+import type { DrawingPlace, PageEntry, StartPage } from './studio-state';
 
 type SdkUses = NonNullable<ComponentTreeRow['uses']>;
 type SdkPlaces = SdkUses[number]['places'];
 type Device = 'desktop' | 'phone';
 
-/** What a frame found of its use: `settings` are the rendered inputs of its first drawn entry, null when the page draws none, '' when they cannot be compared. `key` names the places it looked for. */
-export type SdkDrawn = { key: string; settings: string | null };
+/** What a frame found of its use: `settings` are the rendered inputs of its first drawn entry, null when the page draws none, '' when they cannot be compared. `key` names the places it looked for. `place` is what a measured page answers: the way to the component there and its width. */
+export type SdkDrawn = { key: string; settings: string | null; place?: Pick<DrawingPlace, 'path' | 'width'> };
 
 export type SdkFrame = { id: string; pageId: string; device: Device; places: SdkPlaces; key: string };
 
@@ -54,13 +54,17 @@ const nextFrameOf = <T extends { id: string; key: string }>(frames: readonly T[]
 export type ComponentFrame = { id: string; key: string; pageId: string; page: StartPage; alone: string };
 export type ComponentFrames = Record<Device, ComponentFrame | null>;
 
-/** The frame that shows the component `id` alone on each device: from the open page, or from the next one that uses it once the canvas found that a page does not show it. The open page stays when none does. */
+/** The frame that shows the component `id` alone on each device: from the page its own drawing was measured on, else from the open page, or from the next one that uses it once the canvas found that a page does not show it. The open page stays when none does. */
 export const componentFramesOf = (
   pages: readonly Pick<PageEntry, 'id' | 'page'>[],
   { id, pickedId, openPageId, drawn }: { id: string; pickedId: string; openPageId: string; drawn: DrawnFrames },
 ): ComponentFrames => {
-  const isOpenPage = (page: { id: string }) => page.id === openPageId;
-  const ordered = [...pages.filter(isOpenPage), ...pages.filter((page) => !isOpenPage(page))];
+  const drawing = pages
+    .flatMap(({ page }) => page?.components ?? [])
+    .find((component) => component.id === id && component.drawings)?.drawings?.[0];
+  const measuredId = drawing?.isPlaceGone ? undefined : drawing?.page;
+  const isFirst = (page: { id: string }) => page.id === (measuredId ?? openPageId);
+  const ordered = [...pages.filter(isFirst), ...pages.filter((page) => !isFirst(page))];
   const frameOn = (device: Device) => {
     const frames = ordered.flatMap(({ id: pageId, page }): ComponentFrame[] => {
       const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
@@ -76,6 +80,33 @@ export const componentFramesOf = (
   return { desktop: frameOn('desktop'), phone: frameOn('phone') };
 };
 
+export type MeasureFrame = ComponentFrame & { device: Device };
+
+/** The page to measure for the place of the component `id`: the first one that shows it or has not answered, on desktop in page order, then on the phone; null when none shows it. `attempt` asks them all again. */
+export const measureFrameOf = (
+  pages: readonly Pick<PageEntry, 'id' | 'page'>[],
+  { id, pickedId, attempt, drawn }: { id: string; pickedId: string; attempt: number; drawn: DrawnFrames },
+): MeasureFrame | null =>
+  (['desktop', 'phone'] as const)
+    .flatMap((device) =>
+      pages.flatMap(({ id: pageId, page }): MeasureFrame[] => {
+        const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
+        if (!page || !alone) return [];
+
+        return [
+          {
+            id: `measure-${pickedId}@${pageId}:${device}`,
+            key: hashOf(JSON.stringify([pageId, alone, attempt])),
+            pageId,
+            page,
+            alone,
+            device,
+          },
+        ];
+      }),
+    )
+    .find((frame) => drawn[frame.id]?.key !== frame.key || drawn[frame.id]?.place) ?? null;
+
 const openerOf = ({ places }: SdkFrame) =>
   places.every(({ openers }) => openers?.length) ? JSON.stringify(places[0]?.openers?.[0]) : null;
 
@@ -85,7 +116,10 @@ export const drawnUsesWith = (
   drawn: Readonly<Record<string, SdkDrawn>>,
 ): Record<string, SdkDrawn> =>
   Object.entries(drawn).every(
-    ([id, { key, settings }]) => current[id]?.key === key && current[id].settings === settings,
+    ([id, { key, settings, place }]) =>
+      current[id]?.key === key &&
+      current[id].settings === settings &&
+      JSON.stringify(current[id].place) === JSON.stringify(place),
   )
     ? current
     : { ...current, ...drawn };

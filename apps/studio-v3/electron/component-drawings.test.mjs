@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { isFreePageFile } from '../design-source-fence.mts';
-import { splitPartsIn } from './bausteine.mjs';
+import { drawComponentsIn, splitPartsIn } from './bausteine.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { sdkCheckOf } from './sdk-rules.mjs';
 
@@ -34,9 +34,13 @@ for (const { id, source, html, drawing } of PRODUCTS) {
     };
     await write(`components/${id}/${id}.html`, html);
     await write(`components/${id}/${id}.component.ts`, source);
-    const read = () =>
-      splitPartsIn(folder, 'start', `<section data-section="eins"><p studio-component-${id}></p></section>`)
-        .components[0].drawings;
+    const read = () => {
+      const html = `<section data-section="eins"><p studio-component-${id}></p></section>`;
+      const { components } = splitPartsIn(folder, 'start', html);
+      drawComponentsIn(folder, components);
+
+      return components[0].drawings;
+    };
 
     return { root, folder, write, read, dir: join(folder, 'components', id) };
   };

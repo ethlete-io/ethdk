@@ -1,4 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SourcePlace } from '../canvas/source-mark';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
@@ -257,10 +259,10 @@ export type StartPage = {
   /** Set on the page of a frame that shows one component alone: the attribute that places it, or the paths of its places, of which the first the page draws shows. */
   alone?: string | SdkPartPlace['path'][];
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
-  /** `own` counts the paths that lead to the element itself, before those of its openers. */
   /** The attribute of the component the page is a drawing of. */
   drawingOf?: string;
-  aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs };
+  /** `own` counts the paths that lead to the element itself, before those of its openers. `isMeasured`: the page is drawn whole and only answers where it shows `alone`. */
+  aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs; isMeasured?: true };
   /** The place whose component stands alone, and the values tried out on it by input. */
   trial?: {
     use: Pick<InputUse, 'sectionId' | 'component' | 'row'> | null;
@@ -283,8 +285,17 @@ export type StartPage = {
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
-    /** The drawings of the component in their order, each with its folder as `id` and a design component of its own. */
-    drawings?: { id: string; name: string; file: string; error?: string }[];
+    /** The drawings of the component in their order, each with its folder as `id` and a design component of its own; one Studio made from a measured place has no `name`, and the `device` and `page` of that place. `isPlaceGone`: nothing stands there any more, so it shows the state before until no page is found to show the component. */
+    drawings?: {
+      id: string;
+      name: string;
+      file: string;
+      device?: 'desktop' | 'phone';
+      page?: string;
+      isPlaceGone?: boolean;
+      row?: RowInputs;
+      error?: string;
+    }[];
   }[];
   sdkParts?: {
     id: string;
@@ -672,6 +683,15 @@ export type KeptState = {
 
 export type Steps = { undo: boolean; redo: boolean };
 
+/** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px. */
+export type DrawingPlace = {
+  component: string;
+  page: string;
+  device: 'desktop' | 'phone';
+  width: number;
+  path: SourcePlace[];
+};
+
 export type StudioApi = {
   canvasUrl: string;
   project: () => Promise<ProjectInfo | null>;
@@ -743,6 +763,8 @@ export type StudioApi = {
   /** Holds pictures that have no path of their own; `bytes` is null for one that cannot be read. */
   holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
+  /** Has the own drawing of a component made from `place`; `isDrawn` is false when nothing stands there any more. */
+  placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };

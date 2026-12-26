@@ -35,4 +35,6 @@ const pageStampOf = async (path) => {
 
 /** True for a file (`path` in its product) Studio writes from the `<id>.drawings.html` of a component. */
 export const isGeneratedDrawing = (path) =>
-  /^components\/[^/]+\/drawings\/([a-z0-9-]+)\/\1\.(?:html|component\.ts)$/u.test(path);
+  /^components\/[^/]+\/drawings\/(?:([a-z0-9-]+)\/\1\.(?:html|component\.ts)|([a-z0-9-]+-level-\d+)\/\2\.css)$/u.test(
+    path,
+  );

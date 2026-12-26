@@ -767,7 +767,9 @@ export class CanvasFramesComponent {
     const marked = this.content().markedElement;
     if (!marked || typeof page?.alone !== 'string' || page.component?.file !== marked.file) return null;
 
-    return (device ?? 'desktop') === marked.device && aloneIdOf(page.alone) === marked.component ? marked.path : null;
+    return (device ?? 'desktop') === marked.device && aloneIdOf(page.drawingOf ?? page.alone) === marked.component
+      ? marked.path
+      : null;
   }
 
   private followLink(event: MouseEvent) {
@@ -994,7 +996,7 @@ export class CanvasFramesComponent {
       const frame = frames.get(frameId);
       const file = site.mountedFile;
       if (!this.outlined || !file || !frame || frame.variant) continue;
-      const attribute = frame.page?.alone;
+      const attribute = frame.page?.drawingOf ?? frame.page?.alone;
       if (attribute) {
         if (typeof attribute !== 'string') continue;
         this.sendOutline(frameId, aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute }));

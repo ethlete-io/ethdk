@@ -164,6 +164,8 @@ export const openCanvas = async (page) => {
 };
 
 /** The text of the desktop variant A brand in `frame`. */
+/** The one frame an opened component is drawn in, from the first place that shows it. */
+export const drawingFrameOf = (id, device = 'desktop') => `drawing-${id}-${id}:${device}`;
 export const brandOf = async (frame) => (await frame.locator(PAINTED).textContent()).trim();
 
 /** Pids of the processes in the process group `pgid` whose command line contains `needle`. */

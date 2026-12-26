@@ -81,6 +81,12 @@ test('„Aufbau“ lists and marks the elements of an open component', { timeout
       }, text);
   const shot = (step) => shotDir && page.screenshot({ path: join(shotDir, `component-outline-${step}.png`) });
 
+  const expectOnlyDevice = async (drawn, other) => {
+    const device = (label) => page.getByRole('radio', { name: label, exact: true });
+    await waitFor(async () => (await device(drawn).getAttribute('aria-checked')) === 'true', `${drawn} is chosen`);
+    assert.ok(await device(other).isDisabled(), `the component is not drawn on ${other}`);
+  };
+
   const components = page.locator('et-tree[aria-label="Komponenten"]');
   await lists(1, ['Werkstatt']);
   const branch = components
@@ -125,21 +131,14 @@ test('„Aufbau“ lists and marks the elements of an open component', { timeout
   await lists(2, ENTRIES);
   await shot('canvas');
 
-  await page.getByRole('radio', { name: 'Mobil', exact: true }).click();
-  await lists(1, ROWS);
-  await page.getByRole('radio', { name: 'Desktop', exact: true }).click();
+  await expectOnlyDevice('Desktop', 'Mobil');
   await row('Brett').click();
   await lists(1, ['Tisch']);
   await shot('opened');
 
   await row('Breit', components).click();
   await lists(1, ['Nur breit']);
-  await page.getByRole('radio', { name: 'Mobil', exact: true }).click();
-  await lists(1, []);
-  await tree.getByText('Nichts anzuzeigen', { exact: true }).waitFor();
-  await shot('empty');
-  await page.getByRole('radio', { name: 'Desktop', exact: true }).click();
-  await lists(1, ['Nur breit']);
+  await expectOnlyDevice('Desktop', 'Mobil');
   await page.keyboard.press('Escape');
   await lists(1, ['Werkstatt']);
 });

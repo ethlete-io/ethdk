@@ -10,10 +10,18 @@ const PATH_ATTRIBUTE = 'data-studio-alone-path';
 const TARGET_ATTRIBUTE = 'data-studio-alone';
 const SEEK_ATTRIBUTE = 'data-studio-alone-seek';
 
-export type AloneBox = { left: number; top: number; width: number; height: number };
+/** `clip` cuts the whole px of the box back to the edges of what it holds. */
+export type AloneBox = { left: number; top: number; width: number; height: number; clip?: string };
 
 export const isSameBox = (a: AloneBox | null, b: AloneBox | null) =>
-  a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.left === b.left &&
+    a.top === b.top &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.clip === b.clip);
 
 type Edges = { left: number; top: number; right: number; bottom: number };
 
@@ -53,6 +61,12 @@ const isSeenIn = (host: HTMLElement, { element, isDrawnOnly }: { element: HTMLEl
 
   return isVisible(boxed) || [...element.querySelectorAll('*')].some(isVisible);
 };
+
+/** The first element with `attribute` to be seen on the page under `host`. */
+export const firstSeenIn = (host: HTMLElement, attribute: string) =>
+  [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) =>
+    isSeenIn(host, { element, isDrawnOnly: false }),
+  ) ?? null;
 
 /** Shows of the page under `host` only the Baustein `alone` places at `place`, or the first element to be seen of `alone`; the rest of the page keeps its room, so the element looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
@@ -174,26 +188,32 @@ const drawnEdgesOf = (
 export const aloneBoxPartsOf = (host: HTMLElement, target: HTMLElement | null) =>
   target ? [host, target, ...target.querySelectorAll('*')] : [host];
 
-/** The box of `target` on the page under `host` in whole px, with all it draws outside its own box; null while it has none. With `isDrawnOnly` the room around what it draws is left out. */
+/** The box of `target` on the page under `host` in whole px, with all it draws outside its own box; null while it has none. With `isDrawnOnly` the room around what it draws is left out. A page cuts what stands out at its sides, a drawing (`isDrawing`) does not. */
 export const aloneBoxOf = (
   host: HTMLElement,
-  { target, isDrawnOnly }: { target: HTMLElement; isDrawnOnly: boolean },
+  { target, isDrawnOnly, isDrawing = false }: { target: HTMLElement; isDrawnOnly: boolean; isDrawing?: boolean },
 ): AloneBox | null => {
   const page = host.getBoundingClientRect();
   const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
   if (!scale) return null;
-  const clip = { left: page.left, right: page.right, top: -Infinity, bottom: Infinity };
+  const [from, to] = isDrawing ? [-Infinity, Infinity] : [page.left, page.right];
+  const clip = { left: from, right: to, top: -Infinity, bottom: Infinity };
   const drawn = drawnEdgesOf(target, { clip, scale, isDrawnOnly });
   const edges =
     isDrawnOnly && drawn.right > drawn.left && drawn.bottom > drawn.top
       ? drawn
       : unionOf(target.getBoundingClientRect(), drawn);
-  const left = Math.floor((edges.left - page.left) / scale + 0.01);
-  const top = Math.floor((edges.top - page.top) / scale + 0.01);
-  const width = Math.ceil((edges.right - page.left) / scale - 0.01) - left;
-  const height = Math.ceil((edges.bottom - page.top) / scale - 0.01) - top;
+  const [x, y] = [(edges.left - page.left) / scale, (edges.top - page.top) / scale];
+  const [right, bottom] = [(edges.right - page.left) / scale, (edges.bottom - page.top) / scale];
+  const left = Math.floor(x + 0.01);
+  const top = Math.floor(y + 0.01);
+  const width = Math.ceil(right - 0.01) - left;
+  const height = Math.ceil(bottom - 0.01) - top;
+  if (width <= 0 || height <= 0) return null;
+  const cuts = [y - top, left + width - right, top + height - bottom, x - left].map((cut) => Math.max(0, cut));
+  if (isDrawnOnly || cuts.every((cut) => cut <= 0.01)) return { left, top, width, height };
 
-  return width > 0 && height > 0 ? { left, top, width, height } : null;
+  return { left, top, width, height, clip: `inset(${cuts.map((cut) => `${cut.toFixed(2)}px`).join(' ')})` };
 };
 
 /** The backgrounds of the page under `host`, continued to where `box` reaches beyond the page's sides, the lowest first; none while it stays within them. */

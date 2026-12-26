@@ -43,13 +43,17 @@ export const designRefOf = (ref: string) => {
 
 const PRODUCT_DIR = /^.*\/\.ethlete\/design\/[^/]+\//u;
 const BAUSTEIN_ATTRIBUTE = /^studio-(element|component)-(.+)$/u;
+const DRAWING_LEVEL_ATTRIBUTE = /^studio-((.+)-level-\d+)$/u;
 
-/** The folder of the Baustein that `attribute` places on a page of `file`'s product; null for any other attribute. */
+/** The folder of the Baustein, or of the level of a component's own drawing, that `attribute` places on a page of `file`'s product; null for any other attribute. */
 export const bausteinFolderOf = (file: string, attribute: string) => {
   const product = PRODUCT_DIR.exec(file)?.[0];
   const [, kind, id] = BAUSTEIN_ATTRIBUTE.exec(attribute) ?? [];
+  if (!product) return null;
+  if (kind && id) return `${product}${kind}s/${id}/`;
+  const [, level, component] = DRAWING_LEVEL_ATTRIBUTE.exec(attribute) ?? [];
 
-  return product && kind && id ? `${product}${kind}s/${id}/` : null;
+  return level && component ? `${product}components/${component}/drawings/${level}/` : null;
 };
 
 /** The product-relative file of the Baustein that threw `stack`; null when the page's own code is nearer to the throw. */

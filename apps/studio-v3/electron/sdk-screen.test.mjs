@@ -84,6 +84,20 @@ test('a component alone comes from the next page once a page does not show it, p
   assert.deepEqual(idsWith(all), ['component-teil:desktop', 'component-teil:phone']);
 });
 
+test('a component alone comes from the page of its drawing, and from the open page once that place is gone', () => {
+  const alone = { desktop: 'studio-component-teil', phone: 'studio-component-teil' };
+  const pagesWith = (drawing) =>
+    ['start', 'zwei'].map((id) => ({
+      id,
+      page: { split: true, components: [{ id: 'teil', alone, drawings: [{ page: 'zwei', ...drawing }] }] },
+    }));
+  const pageIdWith = (drawing) =>
+    componentFramesOf(pagesWith(drawing), { id: 'teil', pickedId: 'teil', openPageId: 'start', drawn: {} }).desktop
+      .pageId;
+  assert.equal(pageIdWith({}), 'zwei');
+  assert.equal(pageIdWith({ isPlaceGone: true }), 'start');
+});
+
 test('an answer that says nothing new changes nothing', () => {
   const current = { a: { key: 'k', settings: 'x' }, b: { key: 'l', settings: null } };
   assert.equal(drawnUsesWith(current, { a: { key: 'k', settings: 'x' } }), current);

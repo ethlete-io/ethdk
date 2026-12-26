@@ -155,7 +155,7 @@ for (const {
       await shot('open');
       const marked = async (tree) => (await tree.locator('[aria-selected="true"]').allInnerTexts()).join();
       const tree = page.locator('et-tree[aria-label="Komponenten"]');
-      const alone = (id) => page.frameLocator('iframe').locator(`[data-frame-box^="component-${id}:"]`).first();
+      const alone = (id) => page.frameLocator('iframe').locator(`[data-frame-box^="drawing-${id}-"]`).first();
       await used.first().click();
       await alone(jump.component).waitFor({ timeout: 30_000 });
       assert.ok((await marked(tree)).includes(jump.name));
@@ -292,7 +292,10 @@ for (const {
       }
       assert.deepEqual(await page.evaluate(() => window.emptySeen), [], '„Aufbau“ says nothing while it loads');
       await open(phoneOnly);
-      await outline.getByText('Nichts anzuzeigen', { exact: true }).waitFor({ timeout: 30_000 });
+      await outline.locator('[role="treeitem"]').first().waitFor({ timeout: 30_000 });
+      const deviceSwitch = (label) => page.getByRole('radio', { name: label, exact: true });
+      assert.equal(await deviceSwitch('Mobil').getAttribute('aria-checked'), 'true', 'it is drawn on the phone');
+      assert.ok(await deviceSwitch('Desktop').isDisabled(), 'there is no drawing on desktop');
       await shot('used-phone-list');
       await usedTree.locator('.et-tree-node-label').first().click();
       await waitFor(async () => (await marked(outline)).includes(phoneOnly.name), 'the phone place is marked', 30_000);
@@ -460,7 +463,7 @@ for (const { name, files, rows, deep, component, changed } of DEEP) {
 
       if (component) {
         await entries.nth(component.at).locator('.et-tree-node-label').click();
-        await canvas().locator(`[data-frame-box^="component-${component.id}:"]`).first().waitFor({ timeout: 30_000 });
+        await canvas().locator(`[data-frame-box^="drawing-${component.id}-"]`).first().waitFor({ timeout: 30_000 });
         assert.deepEqual(await marked(), [component.at]);
 
         const nameFile = join(product, `components/${component.id}/${component.id}.json`);

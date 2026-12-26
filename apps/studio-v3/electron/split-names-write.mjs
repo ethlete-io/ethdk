@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import ts from 'typescript';
 import { isGeneratedPage } from './bausteine.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
@@ -35,12 +35,17 @@ const productFilesOf = async (folder) => {
   const paths = new Set();
   const isPast = (path) =>
     dirname(path) === START_DIR && (path.endsWith('/previous') || layoutRoundNumberOf(path.split('/').at(-1)) !== null);
+  // Without a `<id>.drawings.html` Studio made the drawings itself, and makes them again under the new id.
+  const isOwnDrawings = (dir, name, entries) =>
+    name === 'drawings' &&
+    dirname(dir) === 'components' &&
+    !entries.some((entry) => entry.name === `${basename(dir)}.drawings.html`);
   const walk = async (dir) => {
     const entries = await readdir(join(folder, dir), { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!isPast(path)) await walk(path);
+        if (!isPast(path) && !isOwnDrawings(dir, entry.name, entries)) await walk(path);
       } else {
         paths.add(path);
         const text = TEXT_FILE.test(path) ? await readIfPresent(join(folder, path)) : null;

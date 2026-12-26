@@ -11,6 +11,8 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { catchError, EMPTY, of, switchMap, tap } from 'rxjs';
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
@@ -105,6 +107,7 @@ import {
   CanvasSelection,
   openPinsOf,
   pinsOffCanvasOf,
+  commentNameOf,
   pinLabelOf,
   RoundRef,
   selectionHeldBy,
@@ -174,6 +177,7 @@ import {
   Product,
   ViewZoom,
   Answers,
+  DrawingPlace,
 } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -192,7 +196,14 @@ import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 import { SdkMarkComponent } from './sdk-mark.component';
 import { labelWidthMeterOf } from './label-width';
-import { areFramesAnswered, componentFramesOf, drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
+import {
+  areFramesAnswered,
+  componentFramesOf,
+  drawnUsesWith,
+  measureFrameOf,
+  SdkDrawn,
+  sdkFramesOf,
+} from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   farben: { adopted: 'Farben', option: 'Palette' },
@@ -212,6 +223,8 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 
 /** The room a fit of the canvas leaves at each side: `FIT_PADDING` of canvas.component.ts. */
 const CANVAS_PADDING = 72;
+/** An edit may move the place between measuring and drawing; after these the pages stand as if none showed the component. */
+const MEASURE_ATTEMPTS = 3;
 const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 
 /** A key in an open menu belongs to the menu, not to the canvas behind it. */
@@ -370,14 +383,18 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
                 }
               } @else if (section.id === 'aufbau') {
                 <et-segmented-button-group
-                  [value]="outlineDevice()"
+                  [value]="shownDevice()"
                   (valueChange)="showDevice($event)"
                   class="shrink-0"
                   aria-label="Gerät"
                   size="sm"
                 >
-                  <et-segmented-button value="desktop">Desktop</et-segmented-button>
-                  <et-segmented-button value="phone">Mobil</et-segmented-button>
+                  <et-segmented-button [disabled]="drawingDevice() === 'phone'" value="desktop"
+                    >Desktop</et-segmented-button
+                  >
+                  <et-segmented-button [disabled]="drawingDevice() === 'desktop'" value="phone"
+                    >Mobil</et-segmented-button
+                  >
                 </et-segmented-button-group>
               } @else if (boardGroupOf(section.id); as view) {
                 <button
@@ -556,6 +573,7 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
             [fitKey]="fitKey()"
             [viewKey]="viewKey()"
             [isAwaited]="isPageAwaited()"
+            [isMeasuring]="isMeasuring()"
             [focusRow]="focusRow()"
             [newRound]="newRound()"
             [reveal]="reveal()"
@@ -909,7 +927,7 @@ export class StudioShellComponent {
     return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
   });
   /** The device whose drawing the page tree lists. */
-  protected outlineDevice = signal<FrameOutline['device']>('desktop');
+  private outlineDevice = signal<FrameOutline['device']>('desktop');
   /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
   private outlineRows = computed(() => {
     const outlines = this.outlines();
@@ -1063,8 +1081,15 @@ export class StudioShellComponent {
     return sdkRow ? usedRowsOf(pages, { kind: 'sdk', id: sdkPartIdOf(sdkRow.value) }) : [];
   });
   private aloneSdkValue = computed(() => this.aloneSdkRow()?.value ?? null);
+  /** Whether main has no place to draw the open component from, or none that still stands. */
+  private isPlaceWanted = computed(() => {
+    const id = this.aloneComponent()?.id;
+    const part = id && this.design()?.page?.components?.find((component) => component.id === id);
+
+    return !!part && (!part.drawings || !!part.drawings[0]?.isPlaceGone);
+  });
   private drawnUses = linkedSignal<string | null, Record<string, SdkDrawn>>({
-    source: () => this.aloneSdkValue() ?? this.triedKey(),
+    source: () => this.aloneSdkValue() ?? (this.triedKey() && `${this.triedKey()}:${this.isPlaceWanted()}`),
     computation: () => ({}),
   });
   /** The page each device shows the open component from. */
@@ -1081,6 +1106,58 @@ export class StudioShellComponent {
         })
       : null;
   });
+  private isShownByPage = computed(() =>
+    Object.values(this.aloneFrames() ?? {}).some((frame) => {
+      const drawn = frame && this.drawnUses()[frame.id];
+
+      return !!drawn && drawn.key === frame.key && drawn.settings !== null;
+    }),
+  );
+  private timesShownAgain = linkedSignal<boolean, number>({
+    source: this.isShownByPage,
+    computation: (isShown, previous) => (previous?.value ?? 0) + (isShown ? 1 : 0),
+  });
+  /** What the place of the open component is sought for: a page that shows it again or places it elsewhere is measured anew. */
+  private placeSoughtFor = computed(() => {
+    const isWanted = this.isPlaceWanted();
+    const id = this.aloneComponent()?.id;
+    const places =
+      isWanted && this.design()?.pages.map(({ page }) => page?.components?.find((part) => part.id === id)?.places);
+
+    return JSON.stringify([this.triedKey(), isWanted, isWanted && this.timesShownAgain(), places]);
+  });
+  private measureAttempt = linkedSignal<string, number>({
+    source: this.placeSoughtFor,
+    computation: () => 0,
+  });
+  private measuredPages = linkedSignal<string, Record<string, SdkDrawn>>({
+    source: () => `${this.placeSoughtFor()}:${this.measureAttempt()}`,
+    computation: () => ({}),
+  });
+  /** The page measured now for the place the open component is drawn from; null once it is known or no page shows it. */
+  private measureFrame = computed(() => {
+    const alone = this.aloneComponent();
+    const chat = this.design();
+    if (!alone || !chat || !this.isPlaceWanted() || this.measureAttempt() >= MEASURE_ATTEMPTS) return null;
+
+    return measureFrameOf(chat.pages, {
+      id: alone.id,
+      pickedId: alone.pickedId,
+      attempt: this.measureAttempt(),
+      drawn: this.measuredPages(),
+    });
+  });
+  protected isMeasuring = computed(() => !!this.measureFrame());
+  private measuredPlace = computed<DrawingPlace | null>(
+    () => {
+      const frame = this.measureFrame();
+      const component = this.aloneComponent()?.id;
+      const place = frame && this.measuredPages()[frame.id]?.place;
+
+      return place && component ? { component, page: frame.pageId, device: frame.device, ...place } : null;
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   private askedAt = signal<AskedPlace | null>(null);
   private canvasState = computed(() =>
     canvasOf(this.design(), {
@@ -1191,14 +1268,32 @@ export class StudioShellComponent {
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
+  /** The drawing the open component stands as; null while it has none. */
+  private openDrawing = computed(() => {
+    const frames = this.aloneFrames();
+    const page = (frames?.desktop ?? frames?.phone)?.page;
+
+    const drawing = page?.components?.find(({ id }) => id === this.aloneComponent()?.id)?.drawings?.[0];
+
+    return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
+  });
+  /** The one device the open component is drawn on. */
+  protected drawingDevice = computed(() => {
+    const drawing = this.openDrawing();
+
+    return drawing && (drawing.device ?? 'desktop');
+  });
+  protected shownDevice = computed(() => this.drawingDevice() ?? this.outlineDevice());
   /** What the component standing alone holds on the shown device. */
   private elementOutline = computed(() => {
     const alone = this.aloneComponent();
-    const device = this.outlineDevice();
-    const frame = this.aloneFrames()?.[device];
+    const shown = this.aloneFrames();
+    const drawing = this.openDrawing();
+    const device = this.shownDevice();
+    const frame = drawing ? (shown?.desktop ?? shown?.phone) : shown?.[device];
     const page = frame?.page ?? this.design()?.page;
-    const file = page?.component?.file;
-    if (!alone || !file) return null;
+    const file = drawing?.file ?? page?.component?.file;
+    if (!alone || !page || !file) return null;
     const parent = componentOutlineNodeValueOf(file, alone.id);
     const names = new Map((page.components ?? []).map(({ id, name }) => [id, name]));
     const entries = frame ? componentOutlineOf(this.outlines(), { file, id: alone.id, device }) : [];
@@ -1210,7 +1305,10 @@ export class StudioShellComponent {
     const outline = this.elementOutline();
 
     return (
-      !!alone && !!outline && !!this.aloneFrames()?.[outline.device] && !isComponentOutlined(this.outlines(), outline)
+      !!alone &&
+      !!outline &&
+      !!(this.aloneFrames()?.desktop ?? this.aloneFrames()?.phone) &&
+      !isComponentOutlined(this.outlines(), outline)
     );
   });
   protected elementRow = computed(() => {
@@ -1410,6 +1508,7 @@ export class StudioShellComponent {
       labelWidthOf: this.labelWidthOf,
       aloneComponent: this.aloneComponent,
       aloneFrames: this.aloneFrames,
+      measureFrame: this.measureFrame,
       pageTrial: this.pageTrial,
       expanded: this.expanded,
       markedSection: this.markedSection,
@@ -1426,7 +1525,7 @@ export class StudioShellComponent {
   );
   protected viewKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}${this.isMeasuring() ? ':measured' : ''}`,
   );
   /** A board stays until the view that follows it stands on the canvas. */
   protected shownBoard = linkedSignal<
@@ -1580,6 +1679,21 @@ export class StudioShellComponent {
   private restoredProject: string | null = null;
 
   constructor() {
+    toObservable(this.measuredPlace)
+      .pipe(
+        switchMap((place) => {
+          const chat = untracked(this.chat);
+          if (!place || !chat) return EMPTY;
+
+          return this.bridge.placeDrawing(chat, place).pipe(catchError(() => of(false)));
+        }),
+        tap(() => {
+          // Main sends the new state before it answers: a place still wanted now was not taken.
+          if (this.isPlaceWanted()) this.measureAttempt.update((attempt) => attempt + 1);
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     effect(() => {
       const project = this.project();
       if ((project?.path ?? null) === this.restoredProject) return;
@@ -1844,7 +1958,7 @@ export class StudioShellComponent {
     tree.expand(node);
     this.pickNode(node.value);
     if (this.board()) this.partBoard()?.revealSelected();
-    else if (!this.pendingReveal()) this.canvas()?.revealFrames(this.outlineDevice());
+    else if (!this.pendingReveal()) this.canvas()?.revealFrames(this.shownDevice());
   }
 
   protected pickElement({ path }: { path: readonly number[] | null }) {
@@ -2163,7 +2277,8 @@ export class StudioShellComponent {
   }
 
   protected usesDrawn(drawn: Record<string, SdkDrawn>) {
-    this.drawnUses.update((current) => drawnUsesWith(current, drawn));
+    const answers = this.isMeasuring() ? this.measuredPages : this.drawnUses;
+    answers.update((current) => drawnUsesWith(current, drawn));
   }
 
   protected outlined(outline: FrameOutline) {
@@ -2187,7 +2302,7 @@ export class StudioShellComponent {
       adoptedRound: frame.round === null && !sdk ? frame.adoptedRound : null,
       device: frame.device,
       option: frame.optionId,
-      optionName: frame.selectLabel,
+      optionName: commentNameOf(frame),
       section:
         pinLabelOf({
           frame: '',

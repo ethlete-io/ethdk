@@ -38,7 +38,7 @@ const filesOf = ({ id, name, tag, wide, narrow }) => {
 
 for (const [key, product] of Object.entries(PRODUCTS))
   test(
-    `${key}: a component opened without a round is used in the prototype, on each device from its own place`,
+    `${key}: a component opened without a round is used in the prototype on each device, as it is drawn`,
     { timeout: 280_000 },
     async (t) => {
       const app = await openProduct(t, filesOf(product));
@@ -47,24 +47,17 @@ for (const [key, product] of Object.entries(PRODUCTS))
       await componentRowsIn(page, product.name).first().click();
       const own = (
         await waitFor(async () => {
-          const frames = (await framesOf()).filter(({ id, ready }) => id.startsWith('component') && ready);
+          const frames = (await framesOf()).filter(({ id, ready }) => id.startsWith('drawing-') && ready);
 
-          return frames.length === 2 && frames;
-        }, 'the component stands alone on both devices')
+          return frames.length === 1 && frames;
+        }, 'the drawing of the component')
       ).map(({ id, text }) => [id, text]);
       assert.ok(
         own.every(([id]) => !/:r\d+:/u.test(id)),
         `no round: ${JSON.stringify(own)}`,
       );
 
-      for (const [device, title] of [
-        ['desktop', product.wide],
-        ['phone', product.narrow],
-      ])
-        assert.ok(
-          own.some(([id, text]) => id.endsWith(device) && text.includes(title)),
-          `the canvas shows ${title} on the ${device}: ${JSON.stringify(own)}`,
-        );
+      assert.ok(own[0][1].includes(product.wide), `the canvas shows ${product.wide}: ${JSON.stringify(own)}`);
 
       const seen = async (device, { title, background }) => {
         const screen = await openPrototype({ page, canvas: canvas() }, device);
@@ -79,12 +72,14 @@ for (const [key, product] of Object.entries(PRODUCTS))
         });
         assert.equal(await screen.getByText('Rundherum').filter({ visible: true }).count(), 0, 'nothing around it');
         assert.equal(await one.evaluate((element) => getComputedStyle(element).backgroundColor), background);
+        const count = async () => Number(await one.locator('.mal').innerText());
+        const before = await count();
         await one.getByRole('button', { name: 'Merken' }).click();
-        await waitFor(async () => (await one.locator('.mal').innerText()) === '1', `a click on the ${device} counts`);
+        await waitFor(async () => (await count()) === before + 1, `a click on the ${device} counts`);
         await shot(`${key}-component-${device}`);
       };
       await seen('desktop', { title: product.wide, background: 'rgb(226, 206, 170)' });
-      await seen('phone', { title: product.narrow, background: 'rgb(20, 40, 90)' });
+      await seen('phone', { title: product.wide, background: 'rgb(20, 40, 90)' });
       await leavePrototype({ page, canvas: canvas() });
       assert.deepEqual(errors, []);
     },

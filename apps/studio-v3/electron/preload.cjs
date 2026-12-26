@@ -39,6 +39,7 @@ if (isShellEntry)
     readPictures: (paths) => ipcRenderer.invoke('pictures:read', paths),
     holdPictures: (files) => ipcRenderer.invoke('pictures:hold', files),
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
+    placeDrawing: (request) => ipcRenderer.invoke('component:place', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
     onEvent: (listener) => {
       const handler = (_event, event) => listener(event);

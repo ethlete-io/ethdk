@@ -26,6 +26,10 @@ test('a stack names the Baustein whose code is nearest to the throw, and none wh
 
   assert.equal(folder, `${product}components/karte/`);
   assert.equal(bausteinFolderOf(`${page}page.component.ts`, 'et-button'), null);
+  assert.equal(
+    bausteinFolderOf(`${product}components/karte/drawings/karte/karte.component.ts`, 'studio-karte-level-1'),
+    `${product}components/karte/drawings/karte-level-1/`,
+  );
   assert.equal(bausteinFileOf(`${inBaustein}\n${inPage}`, folders), 'components/karte/karte.component.ts');
   assert.equal(bausteinFileOf(`${inPage}\n${inBaustein}`, folders), null);
   assert.equal(bausteinFileOf('Error: x', folders), null);

@@ -1179,6 +1179,18 @@ export function registerStudioIpc({
 
       return () => emitStart(key, productId);
     },
+    'component:place': async (_event, { key, productId, component, page, device, width, path }) => {
+      const folder = productFolderOf(productId);
+      const shown = join(designRootOf(shownProject()), productId);
+      const { placeDrawingIn } = await import('./bausteine.mjs');
+      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, path });
+
+      return async () => {
+        if (isDrawn) await emitStart(key, productId);
+
+        return { isDrawn };
+      };
+    },
     'comment:update': async (_event, { key, productId, id, text }) => {
       await updateDraft(productFolderOf(productId), { id, text });
 
@@ -1404,7 +1416,7 @@ export function registerStudioIpc({
     handlers[channel] = asMessage(handlers[channel]);
   const inQueueOf = (channels, wrap) =>
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
-  const writesNoState = ['comment:add', 'comment:update', 'comment:delete'];
+  const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
   const writesState = ['section:move', 'section:drop', 'chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];

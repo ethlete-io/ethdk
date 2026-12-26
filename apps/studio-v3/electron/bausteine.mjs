@@ -15,9 +15,11 @@ import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.m
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
-import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
+import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { ownFilesOf, pageFilesOf } from './page.mjs';
+import { isPageId, ownFilesOf, pageFilesOf } from './page.mjs';
+import { drawingPlaceOf, holdDrawingPlace } from './drawing-places.mjs';
+import { AROUND_CSS, elementAt, ownDrawingOf } from './own-drawing.mjs';
 import { rowInputsIn } from './row-inputs.mjs';
 import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
@@ -125,7 +127,76 @@ const drawingIdsOf = (names) => {
   });
 };
 
-/** The drawings of a component in the order of its `<id>.drawings.html`, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
+/** The templates that lead to a place of `baustein`, the page first; null when no element there places the next one. */
+const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
+  if (!isPageId(page) || path[0]?.file !== pageFilesOf(page).html) return null;
+  const levels = [];
+  for (const [depth, { file, offset }] of path.entries()) {
+    const next = path[depth + 1];
+    const placed = next ? bausteine.find((one) => `${one.path}.html` === next.file) : baustein;
+    const markup = textOf(join(folder, file));
+    if (!placed || markup === null) return null;
+    const { nodes } = parseTemplate(markup, file);
+    if (!elementAt(nodes, offset)?.attributes.some(({ name }) => name === placed.attribute)) return null;
+    const own = join(folder, file.replace(/\.html$/u, ''));
+    levels.push({ markup, nodes, offset, sourceFile: `${own}.component.ts`, styleFile: `${own}.css` });
+  }
+
+  return levels;
+};
+
+const bodyFrom = (file) => (dir) =>
+  (textOf(file) ?? 'export class Leer {}').replace(
+    /(\bfrom\s*|\bimport\s*)(['"])(\.\.?\/[^'"]+)\2/gu,
+    (_, start, quote, path) => [start, importPathOf(dir, join(dirname(file), path)), ''].join(quote),
+  );
+
+/** The one drawing of `baustein` as it stands at `place`, as wide as it is there; null when it no longer stands there. */
+const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
+  const levels = levelsAt(folder, baustein, { place, bausteine });
+  if (!levels) return null;
+  const { id } = baustein;
+  const levelIdOf = (depth) => `${id}-level-${depth}`;
+  const own = ownDrawingOf(levels, {
+    placeOf: (depth) => `studio-${levelIdOf(depth + 1)}`,
+    width: place.width,
+    css: textOf(join(baustein.dir, `${id}.css`)) ?? '',
+  });
+  const [first, ...others] = own.templates;
+  const rows = [...rowInputsIn(parseTemplate(own.templates.at(-1), `${id}.html`).nodes).entries()];
+  const row = rows.find(([element]) => element.attributes.some(({ name }) => name === 'data-drawing'))?.[1];
+
+  return {
+    html: `<div style="display: flex; flex-direction: column; width: ${place.width}px">\n${first}</div>\n`,
+    css: `${textOf(levels[0].styleFile) ?? ''}${AROUND_CSS}`,
+    body: bodyFrom(levels[0].sourceFile),
+    levels: others.map((html, index) => {
+      const level = levelIdOf(index + 1);
+
+      return {
+        id: level,
+        dir: join(folder, COMPONENTS_DIR, id, 'drawings', level),
+        attribute: `studio-${level}`,
+        className: designClassOf([basename(folder), 'component', id, 'drawing', level]).className,
+        html,
+        css: `${textOf(levels[index + 1].styleFile) ?? ''}${AROUND_CSS}`,
+        body: bodyFrom(levels[index + 1].sourceFile),
+      };
+    }),
+    ...(row && { row }),
+    ...(own.lost.length && {
+      error: `Diese Zeichnung braucht ${own.lost.map((name) => `„${name}“`).join(', ')} von der Seite. Das gibt es ohne die Seite nicht.`,
+    }),
+  };
+};
+
+const writeTexts = (folder, texts) => {
+  mkdirSync(folder, { recursive: true });
+  for (const [name, text] of Object.entries(texts))
+    if (textOf(join(folder, name)) !== text) writeFileSync(join(folder, name), text);
+};
+
+/** The drawings of a component in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
 const drawingsOf = (baustein, { root, bausteine }) => {
   const file = `${baustein.id}.drawings.html`;
   const text = textOf(join(baustein.dir, file));
@@ -136,24 +207,88 @@ const drawingsOf = (baustein, { root, bausteine }) => {
 
     return name ? [{ name, html: node.sourceSpan.toString() }] : [];
   });
+  const held = drawn.length || errors?.length ? undefined : drawingPlaceOf(root, baustein.id);
+  const own = held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
+  if (own === null)
+    return held.drawn?.every(({ file }) => existsSync(file))
+      ? held.drawn.map((one) => ({ ...one, isPlaceGone: true }))
+      : [];
+  if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
   const written = existsSync(dir) ? readdirSync(dir) : [];
-  const ids = drawingIdsOf(drawn.map(({ name }) => name));
-  const old = written.filter((name) => !ids.includes(name));
+  const ids = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
+  const levels = own?.levels ?? [];
+  const kept = [...ids, ...levels.map(({ id }) => id)];
+  const old = written.filter((name) => !kept.includes(name));
   for (const name of old) rmSync(join(dir, name), { recursive: true });
   if (old.length && old.length === written.length) rmdirSync(dir);
 
-  return drawn.map(({ name, html }, index) => {
-    const id = ids[index];
-    const own = join(dir, id);
-    const template = `${id}.html`;
-    mkdirSync(own, { recursive: true });
-    if (textOf(join(own, template)) !== html) writeFileSync(join(own, template), html);
-    const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-    const { error } = scaffoldDesignComponent(own, [...baustein.names, 'drawing', id], { root, bausteine, files });
-    const failed = errors?.length ? errors.map(String).join('\n') : error;
+  const failedLevel = levels
+    .map(({ id, html, css, body, attribute }) => {
+      const folder = join(dir, id);
+      writeTexts(folder, { [`${id}.html`]: html, [`${id}.css`]: css });
 
-    return { id, name, file: join(own, files.source), ...(failed && { error: failed }) };
+      return scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
+        root,
+        bausteine: [...bausteine, ...levels],
+        selector: `[${attribute}]`,
+        files: { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false },
+        body: body(folder),
+        isCheckedWithPage: true,
+      }).error;
+    })
+    .find(Boolean);
+
+  const drawings = drawn.map(({ name, html, css = '', body, device, page, row, error: ownError }, index) => {
+    const id = ids[index];
+    const folder = join(dir, id);
+    const template = `${id}.html`;
+    const hasStyle = !!css || existsSync(join(folder, `${id}.css`));
+    writeTexts(folder, { [template]: html, ...(hasStyle && { [`${id}.css`]: css }) });
+    const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: !!body };
+    const { error } = scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
+      root,
+      bausteine: [...bausteine, ...levels],
+      files,
+      ...(body && { body: body(folder), isCheckedWithPage: true }),
+    });
+    const failed = errors?.length ? errors.map(String).join('\n') : (ownError ?? failedLevel ?? error);
+
+    return {
+      id,
+      name,
+      file: join(folder, files.source),
+      ...(device && { device, page }),
+      ...(row && { row }),
+      ...(failed && { error: failed }),
+    };
   });
+  if (own) held.drawn = drawings;
+
+  return drawings;
+};
+
+/** Gives each of `components`, the parts of all pages of the product `folder`, its drawings. Ordering: a further page is generated while the pages are read, and a drawing is made from the files of any page, so call it after the last one. */
+export const drawComponentsIn = (folder, components) => {
+  if (!components.length) return;
+  const bausteine = bausteineIn(folder, basename(folder));
+  for (const [id, same] of Map.groupBy(components, (component) => component.id)) {
+    const baustein = bausteine.find((one) => one.kind === 'component' && one.id === id);
+    const drawings = baustein ? drawingsOf(baustein, { root: folder, bausteine }) : [];
+    if (drawings.length) for (const component of same) component.drawings = drawings;
+  }
+};
+
+/** Makes the own drawing of `component` stand for `place` from the next state read on, in each of `folders` (the product and its copies). False when the first of them has no such element there; the place before stays then. */
+export const placeDrawingIn = (folders, component, place) => {
+  if (!DEVICES.includes(place.device) || !(Number.isFinite(place.width) && place.width > 0))
+    throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
+  const [folder] = folders;
+  const bausteine = bausteineIn(folder, basename(folder));
+  const baustein = bausteine.find((one) => one.kind === 'component' && one.id === component);
+  if (!baustein || !levelsAt(folder, baustein, { place, bausteine })) return false;
+  for (const one of folders) holdDrawingPlace(one, component, place);
+
+  return true;
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
@@ -431,7 +566,6 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     .map((baustein) => {
       const placed = places.get(baustein);
       const fields = inputFields.get(baustein);
-      const drawings = drawingsOf(baustein, { root: folder, bausteine });
       const shown = DEVICES.filter((device) => placed.some(({ only }) => !DEVICES.includes(only) || only === device));
 
       return {
@@ -456,7 +590,6 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
         ),
         ...(shown.length === 1 ? { only: shown[0] } : {}),
-        ...(drawings.length && { drawings }),
       };
     });
 

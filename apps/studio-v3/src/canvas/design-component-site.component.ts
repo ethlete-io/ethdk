@@ -89,6 +89,7 @@ import { StandingSections } from '../app/standing-sections';
 import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
+import { drawingPlaceIn } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -187,6 +188,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
       [class.relative]="alone()"
       [style.width.px]="alone() ? (aloneBox()?.width ?? 0) : null"
       [style.height.px]="alone() ? (aloneBox()?.height ?? 0) : null"
+      [style.clip-path]="aloneBox()?.clip"
     >
       @for (ground of grounds(); track $index) {
         <div [style]="ground" class="absolute box-content border-solid border-transparent"></div>
@@ -376,6 +378,7 @@ export class DesignComponentSiteComponent {
   /** What the frame found of the use it shows alone; null until it knows. */
   public aloneDrawn = signal<SdkDrawn | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private notDrawn$ = new Subject<string | null>();
+  private measuredFor$ = new Subject<{ key: string; attribute: string } | null>();
   /** Whether the page mounted last is painted, with all that had to be pressed in it. */
   private isDrawn = false;
   private endless = new EndlessMotions();
@@ -400,6 +403,7 @@ export class DesignComponentSiteComponent {
 
     return {
       ...box,
+      clip: undefined,
       width: Math.max(box.width, this.width()),
       height: Math.max(box.height, DESIGN_DEVICES[this.device()].height),
     };
@@ -585,6 +589,7 @@ export class DesignComponentSiteComponent {
     effect(() => {
       mutations();
       this.alone();
+      this.aloneUse();
       this.trial();
       untracked(() => {
         this.showCurrentPage();
@@ -659,6 +664,21 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.measuredFor$
+      .pipe(
+        distinctUntilChanged((a, b) => a?.key === b?.key),
+        switchMap((sought) => (sought ? this.pageRest$().pipe(map(() => sought)) : EMPTY)),
+        tap(({ key, attribute }) => {
+          const place = this.error() === null ? drawingPlaceIn(this.host().nativeElement, attribute) : null;
+          this.aloneDrawn.set({ key, settings: null, ...(place && { place }) });
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    effect(() => {
+      const use = this.aloneUse();
+      if (use?.isMeasured && this.error() !== null) this.aloneDrawn.set({ key: use.key, settings: null });
+    });
     this.aloneWaits$
       .pipe(
         switchMap((isWaiting) => (isWaiting ? canvasTimer$(ALONE_WAIT) : EMPTY)),
@@ -822,6 +842,12 @@ export class DesignComponentSiteComponent {
   private showAlone() {
     const alone = this.alone();
     if (!alone || !this.ref || !this.type) return;
+    const sought = this.aloneUse();
+    if (sought?.isMeasured && typeof alone === 'string') {
+      this.measuredFor$.next({ key: sought.key, attribute: alone });
+
+      return;
+    }
     // The page with the new name is still on its way: until it mounts, the old page keeps the Baustein on the canvas.
     if (
       typeof alone === 'string' &&
@@ -861,7 +887,14 @@ export class DesignComponentSiteComponent {
     if (target && use) this.showUse(target, { alone, use, values });
     const measure = () => {
       if (target && this.measuredAlone() && this.isScreenUsed()) return;
-      this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
+      this.measuredAlone.set(
+        target &&
+          aloneBoxOf(host, {
+            target,
+            isDrawnOnly: typeof alone !== 'string',
+            isDrawing: !!this.page()?.drawingOf,
+          }),
+      );
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
@@ -924,6 +957,7 @@ export class DesignComponentSiteComponent {
     this.pressed = null;
     this.pressMissing.set(null);
     this.notDrawn$.next(null);
+    this.measuredFor$.next(null);
     this.aloneDrawn.set(null);
     this.aloneMissing.set(false);
     this.componentTrial = componentTrial();

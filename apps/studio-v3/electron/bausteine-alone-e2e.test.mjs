@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, drawingFrameOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { openRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
@@ -136,7 +136,7 @@ const CASES = [
         id: 'ziele',
         row: 'Ziele',
         text: 'StartSpieleTeam',
-        devices: ['phone'],
+        device: 'phone',
         styles: { '.aktiv': ['color', 'rgb(255, 210, 60)'] },
       },
     ],
@@ -199,17 +199,19 @@ const openProduct = async (t, files) => {
           }),
         { id, selectors },
       );
-  const expectAlone = async ({ id, text, devices = BOTH, styles = {} }) => {
+  const expectAlone = async ({ id, text, device = 'desktop', styles = {} }) => {
     const selectors = Object.entries(styles).map(([selector, [name]]) => [selector, name]);
-    const expected = devices.map((device) => ({
-      frame: `component-${id}:${device}`,
-      text,
-      own: text,
-      styles: Object.values(styles).map(([, value]) => value),
-      height: true,
-      fits: true,
-      error: null,
-    }));
+    const expected = [
+      {
+        frame: drawingFrameOf(id, device),
+        text,
+        own: text,
+        styles: Object.values(styles).map(([, value]) => value),
+        height: true,
+        fits: true,
+        error: null,
+      },
+    ];
     let last = null;
     await waitFor(
       async () => {
@@ -270,7 +272,7 @@ const filesIn = async (product) => {
 
 for (const { name, files } of CASES) {
   test(
-    `an input of a component of the ${name} page is tried out on both devices and writes no file`,
+    `an input of a component of the ${name} page is tried out and writes no file`,
     { timeout: 300_000 },
     async (t) => {
       const { row, id, start, field, value, tried } = TRIALS[name];
@@ -320,10 +322,10 @@ for (const { name, files } of CASES) {
               }),
           );
       const expectPicture = async (id) => {
-        const expected = BOTH.map(() => PICTURES[id]);
+        const expected = [PICTURES[id]];
         await waitFor(
           async () => JSON.stringify(await drawnColors()) === JSON.stringify(expected),
-          `the picture ${id} on both devices`,
+          `the picture ${id} in the drawing`,
           30_000,
         ).catch(async () => assert.deepEqual(await drawnColors(), expected));
       };
@@ -342,7 +344,7 @@ for (const { name, files } of CASES) {
       await expectPicture('huila');
       const errors = canvas().locator('[data-design-error]');
       await control.fill('Bruch');
-      await waitFor(async () => (await errors.count()) === 2, 'the error a tried value causes');
+      await waitFor(async () => (await errors.count()) === 1, 'the error a tried value causes');
       const message = page.getByLabel('Nachricht an den Agent');
       const sent = async () => (existsSync(turns) ? await readFile(turns, 'utf8') : '');
       const send = async (text) => {
@@ -357,13 +359,13 @@ for (const { name, files } of CASES) {
       const template = join(product, 'components/sorte/sorte.html');
       const whole = await readFile(template, 'utf8');
       await writeFile(template, whole.replace('preis()', 'preis().riss.tief'));
-      await waitFor(async () => (await errors.count()) === 2, 'the error of the page during a trial');
+      await waitFor(async () => (await errors.count()) === 1, 'the error of the component during a trial');
       await send('Und jetzt?');
       assert.doesNotMatch(await sent(), /tief/u);
       const reset = inputs.getByRole('button', { name: 'Zurücksetzen' });
       await reset.click();
       await waitFor(async () => (await reset.count()) === 0, 'the end of the trial');
-      await waitFor(async () => (await errors.count()) === 2, 'the error of the page after the trial');
+      await waitFor(async () => (await errors.count()) === 1, 'the error of the component after the trial');
       await send('Und danach?');
       assert.match(await sent(), /reading .{0,2}tief/u);
       await writeFile(template, whole);
@@ -434,7 +436,9 @@ test(
       30_000,
     );
     assert.equal(await canvas().locator('[data-design-host]').first().innerText(), '');
-    await edit('elements/regal/regal.html', '.slice(grenze)', '');
+    await edit('elements/regal/regal.html', '.slice(grenze)', '.slice(0)');
+    await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
+    await edit('elements/regal/regal.html', '.slice(0)', '');
     await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit(
       'components/sorte/sorte.component.ts',
@@ -446,7 +450,7 @@ test(
     let shown = null;
     await waitFor(
       async () => {
-        await canvas().locator('[data-studio-alone] .name').first().dispatchEvent('spaet');
+        await canvas().locator('[data-design-host] .name').first().dispatchEvent('spaet');
         shown = await errors.first().textContent({ timeout: 500 });
 
         return shown.endsWith('Sorte lädt nicht');
@@ -484,22 +488,22 @@ test(
           if (seen.at(-1) !== shown()) seen.push(shown());
         });
         observer.observe(document.body, { subtree: true, childList: true });
-        document.querySelector('[data-studio-alone] .name').dispatchEvent(new Event('spaet'));
+        document.querySelector('[data-design-host] .name').dispatchEvent(new Event('spaet'));
         await new Promise((resolve) => setTimeout(resolve, 2_000));
         observer.disconnect();
 
         return seen;
       });
-    assert.deepEqual(await errorsAfterClick(), [2], 'a component drawn once');
+    assert.deepEqual(await errorsAfterClick(), [1], 'a component drawn once');
     await writeFile(template, html.replace('{{ name() }}', '{{ name() }} neu'));
     await expectAlone({ ...sorte, text: 'Huila neu14 Euro' });
     await writeFile(template, html.replace('{{ name() }}', '{{ name() }} alt'));
     await expectAlone({ ...sorte, text: 'Huila alt14 Euro' });
-    assert.deepEqual(await errorsAfterClick(), [2], 'a component whose template was drawn in place');
+    assert.deepEqual(await errorsAfterClick(), [1], 'a component whose template was drawn in place');
     const now = new Date();
     await utimes(template, now, now);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
-    assert.equal(await canvas().locator('[data-design-error]').count(), 2, 'one more event of the drawn template');
+    assert.equal(await canvas().locator('[data-design-error]').count(), 1, 'one more event of the drawn template');
     await writeFile(template, html);
     await expectAlone(sorte);
   },
@@ -648,7 +652,7 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
       );
 
       await pick(component.row);
-      const frames = BOTH.map((device) => `component-${component.id}:${device}`);
+      const frames = [drawingFrameOf(component.id)];
       const alone = await settledFrames(split, frames);
       await shot(`body-overflow-${name}-${component.id}`);
       assert.deepEqual(

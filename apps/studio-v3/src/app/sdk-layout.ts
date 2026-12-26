@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { CanvasFrame, CanvasLayout, CanvasOption } from './canvas-layout';
-import { CHIP_H, labelUnitOf, pageLayoutOf } from './canvas-layout.ts';
+import type { CanvasFrame, CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
+import { CHIP_H, labelUnitOf, pageLayoutOf, withRoundsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
@@ -153,29 +153,33 @@ export const sdkLayoutOf = ({
   return placedLayoutOf(first.layout, { cells, room, labelGap });
 };
 
-/** The drawings of a component beside each other in their order, each under its name; the first one takes the tried `values`. */
+/** The drawings of a component beside each other in their order, each under its name, the `rounds` of the component below them; the first one takes what is `tried`. */
 export const drawingsLayoutOf = ({
   component,
   drawings,
   page,
-  values,
+  tried,
   current,
   heights,
   zoom,
   room,
   labelWidthOf,
+  rounds,
+  expanded,
 }: {
   component: { id: string; name: string; attribute: string };
   drawings: NonNullable<NonNullable<StartPage['components']>[number]['drawings']>;
   page: StartPage & { component: NonNullable<StartPage['component']> };
-  values: SdkTried['values'];
+  tried: { values: SdkTried['values']; entry?: number };
   current: CanvasOption;
   heights: Readonly<Record<string, number>>;
   zoom: number;
   room: number | null;
   labelWidthOf: (label: string) => number;
+  rounds: readonly CanvasRound[];
+  expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
-  const layouts = drawings.map(({ id, name, file, error }, index) => {
+  const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }, index) => {
     const idBase = `drawing-${component.id}-${id}`;
     const { error: _pageError, press: _press, ...own } = page.component;
     const { trial: _trial, ...from } = page;
@@ -184,15 +188,16 @@ export const drawingsLayoutOf = ({
       component: { ...own, file, ...(error && { error }) },
       alone: 'data-drawing',
       drawingOf: component.attribute,
-      ...(index === 0 && { trial: { use: null, values } }),
+      ...(index === 0 && { trial: { use: row ? { sectionId: null, component: null, row } : null, ...tried } }),
     };
 
     return {
       name,
-      idBase,
+      // Without the id of the component: a pin finds its drawing by this and loses it when the component gets its next name.
+      optionId: name ? `drawing-${id}` : 'drawing',
       layout: pageLayoutOf({
-        option: { ...current, id: idBase, name, page: drawn },
-        devicePages: { desktop: drawn },
+        option: { ...current, id: idBase, name: name || component.name, page: drawn },
+        devicePages: { [device]: drawn },
         heights,
         zoom,
         label: component.name,
@@ -204,12 +209,19 @@ export const drawingsLayoutOf = ({
   });
   const [first] = layouts;
   if (!first) return null;
-  const cells = layouts.flatMap(({ name, idBase, layout }) =>
+  const cells = layouts.flatMap(({ name, optionId, layout }) =>
     layout.frames.map((frame) => ({
-      frame: { ...frame, optionId: idBase, label: name, selectLabel: `${name} · ${component.name}` },
+      frame: {
+        ...frame,
+        optionId,
+        label: name,
+        selectLabel: name ? `${name} · ${component.name}` : component.name,
+      },
       width: Math.max(frame.w, Math.ceil(labelWidthOf(name))),
     })),
   );
 
-  return placedLayoutOf(first.layout, { cells, room, labelGap: CHIP_H * labelUnitOf(zoom) });
+  const placed = placedLayoutOf(first.layout, { cells, room, labelGap: CHIP_H * labelUnitOf(zoom) });
+
+  return withRoundsOf(placed, { rounds, heights, expanded, hasKnownWidths: true });
 };

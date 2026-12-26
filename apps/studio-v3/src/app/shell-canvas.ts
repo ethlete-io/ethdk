@@ -13,7 +13,7 @@ import { foundationCanvasOf } from './foundation-canvas.ts';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
 import { drawingsLayoutOf, sdkLayoutOf } from './sdk-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ComponentFrames, SdkFrame } from './sdk-screen';
+import type { ComponentFrames, MeasureFrame, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
@@ -201,6 +201,7 @@ type LayoutInput = Readonly<{
     name: string;
   } | null;
   aloneFrames: () => ComponentFrames | null;
+  measureFrame: () => MeasureFrame | null;
   pageTrial: () => Partial<Record<'desktop' | 'phone', StartPage['trial']>>;
   expanded: () => ReadonlySet<number>;
   markedSection: () => string | null;
@@ -213,6 +214,11 @@ export const layoutAtOf = (input: LayoutInput) => {
 
   return (zoom: number) => withNameRoom(layoutAt(zoom), input.labelWidthOf);
 };
+
+const triedOf = ({ values = {}, entry }: Partial<NonNullable<StartPage['trial']>> = {}) => ({
+  values,
+  ...(entry !== undefined && { entry }),
+});
 
 const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) => {
   const current = input.canvasState().current;
@@ -241,20 +247,39 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   }
   const alone = input.aloneComponent();
   const aloneFrames = input.aloneFrames();
+  const measured = input.measureFrame();
+  if (current && page?.split && alone && measured) {
+    const { id, key, device, page: from, alone: attribute } = measured;
+    const options = {
+      option: { ...current, id: `measure:${alone.pickedId}`, name: alone.name, page },
+      devicePages: {
+        [device]: { ...from, alone: attribute, aloneUse: { key, inputs: [], isMeasured: true as const } },
+      },
+      deviceIds: { [device]: id },
+      heights: input.heights(),
+      label: alone.name,
+      idBase: `measure-${alone.pickedId}`,
+      component: { id: alone.id, name: alone.name },
+    };
+
+    return (zoom: number) => pageLayoutOf({ ...options, zoom });
+  }
   if (current && page?.split && alone && aloneFrames) {
     const trials = input.pageTrial();
     const from = aloneFrames.desktop ?? aloneFrames.phone;
     const drawings = from?.page.components?.find(({ id }) => id === alone.id)?.drawings;
-    if (from?.page.component && drawings) {
+    if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
       const drawn = {
         component: { id: alone.id, name: alone.name, attribute: from.alone },
         drawings,
         page: { ...from.page, component: from.page.component },
-        values: (trials.desktop ?? trials.phone)?.values ?? {},
+        tried: triedOf(trials.desktop ?? trials.phone),
         current,
         heights: input.heights(),
         room: input.sdkRoom(),
         labelWidthOf: input.labelWidthOf,
+        rounds: input.canvasState().rounds,
+        expanded: input.expanded(),
       };
       const base = drawingsLayoutOf({ ...drawn, zoom: 1 });
       if (base) return (zoom: number) => drawingsLayoutOf({ ...drawn, zoom }) ?? base;

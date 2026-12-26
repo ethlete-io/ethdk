@@ -133,6 +133,7 @@ export type CanvasLayout = {
 };
 
 export const ROW_LABEL_H = 32;
+const DEVICE_LABELS = { desktop: 'Desktop', phone: 'Mobil' };
 export const CHIP_H = 28;
 /** The height of a comment pin on screen in pixels: `size-7`. */
 export const PIN_H = 28;
@@ -407,8 +408,8 @@ const pairOf = ({
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)));
   const shown = [
-    { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },
-    { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
+    { suffix: 'desktop' as const, label: DEVICE_LABELS.desktop, w: PAGE_DESKTOP_W },
+    { suffix: 'phone' as const, label: DEVICE_LABELS.phone, w: PAGE_PHONE_W },
   ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
   const phoneMaxH = capPhone && !fit && shown.length > 1 ? contentOf('desktop') : Infinity;
@@ -516,6 +517,78 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
+/** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownWidths` a frame not drawn yet takes the width its device has in `layout`. */
+export const withRoundsOf = (
+  layout: CanvasLayout,
+  {
+    rounds,
+    heights,
+    expanded,
+    hasKnownWidths,
+  }: {
+    rounds: readonly CanvasRound[];
+    heights: Readonly<Record<string, number>>;
+    expanded: ReadonlySet<number>;
+    hasKnownWidths: boolean;
+  },
+): CanvasLayout => {
+  if (!rounds.length) return layout;
+  const { zoom } = layout;
+  const unit = labelUnitOf(zoom);
+  const rows = [...layout.rows];
+  const frames = [...layout.frames];
+  let y = layout.bounds.height;
+  const place = (pair: CanvasFrame[]) => {
+    frames.push(...pair);
+    y += Math.max(...pair.map((frame) => frame.h));
+  };
+  const knownWidths = hasKnownWidths ? Object.fromEntries(frames.map(({ device, w }) => [device, w])) : {};
+  const newest = rounds.at(-1);
+  for (const round of [...rounds].reverse()) {
+    const isNewest = round === newest;
+    const open = isNewest || expanded.has(roundKeyOf(round));
+    y += open ? ROW_GAP : ROW_GAP / 2;
+    rows.push({
+      id: roundRowIdOf(round),
+      label: open ? roundHeadingOf(round) : collapsedRoundLabelOf(round),
+      kind: round.kind ?? null,
+      targetId: round.targetId ?? null,
+      y,
+      toggle: isNewest ? null : { round: roundKeyOf(round), open },
+    });
+    if (!open) {
+      y += ROW_LABEL_H * unit;
+      continue;
+    }
+    y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
+    round.options.forEach((choice, index) => {
+      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
+      y += CHIP_H * unit;
+      place(
+        pairOf({
+          option: choice,
+          ...roundIdsOf(round, choice.id),
+          kind: round.kind ?? null,
+          targetId: round.targetId ?? null,
+          round: round.number,
+          y,
+          heights,
+          marked: null,
+          only: round.only,
+          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages, knownWidths } : {}),
+        }),
+      );
+    });
+  }
+
+  return {
+    rows,
+    frames,
+    bounds: { width: Math.max(layout.bounds.width, ...frames.map((frame) => frame.x + frame.w)), height: y },
+    zoom,
+  };
+};
+
 /** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page, or only the component when the round is `alone`) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
@@ -568,46 +641,10 @@ export const pageLayoutOf = ({
     }),
   );
 
-  const knownWidths = component ? Object.fromEntries(frames.map(({ device, w }) => [device, w])) : {};
-  const newest = rounds.at(-1);
-  for (const round of [...rounds].reverse()) {
-    const isNewest = round === newest;
-    const open = isNewest || expanded.has(roundKeyOf(round));
-    y += open ? ROW_GAP : ROW_GAP / 2;
-    rows.push({
-      id: roundRowIdOf(round),
-      label: open ? roundHeadingOf(round) : collapsedRoundLabelOf(round),
-      kind: round.kind ?? null,
-      targetId: round.targetId ?? null,
-      y,
-      toggle: isNewest ? null : { round: roundKeyOf(round), open },
-    });
-    if (!open) {
-      y += ROW_LABEL_H * unit;
-      continue;
-    }
-    y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
-    round.options.forEach((choice, index) => {
-      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
-      y += CHIP_H * unit;
-      place(
-        pairOf({
-          option: choice,
-          ...roundIdsOf(round, choice.id),
-          kind: round.kind ?? null,
-          targetId: round.targetId ?? null,
-          round: round.number,
-          y,
-          heights,
-          marked: null,
-          only: round.only,
-          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages, knownWidths } : {}),
-        }),
-      );
-    });
-  }
-
-  return { rows, frames, bounds: { width: Math.max(0, ...frames.map((frame) => frame.x + frame.w)), height: y }, zoom };
+  return withRoundsOf(
+    { rows, frames, bounds: { width: Math.max(0, ...frames.map((frame) => frame.x + frame.w)), height: y }, zoom },
+    { rounds, heights, expanded, hasKnownWidths: !!component },
+  );
 };
 
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
@@ -1223,6 +1260,10 @@ export const pinPlaceOf = ({
     width: frame.w,
   };
 };
+
+/** The name a comment on `frame` keeps of it: a drawing of a component that has none is named by its device, the component stands beside it. */
+export const commentNameOf = ({ page, label, device, selectLabel }: CanvasFrame) =>
+  page?.drawingOf ? label || DEVICE_LABELS[device ?? 'desktop'] : selectLabel;
 
 /** The pin form's heading and the "Bereich" of the sent message: the frame and its section, e.g. "Desktop · Bühne". */
 export const pinLabelOf = ({ frame, section }: { frame: string; section: string | null }) =>

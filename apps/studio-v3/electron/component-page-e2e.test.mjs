@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const BOTH = ['desktop', 'phone'];
@@ -87,7 +87,7 @@ const framesShown = (canvas) =>
     .evaluateAll((frames) =>
       frames.map((frame) => ({
         id: frame.dataset.frameBox,
-        text: frame.querySelector('[data-studio-alone]')?.innerText.trim() ?? null,
+        text: frame.querySelector('[data-design-host]')?.innerText.trim() || null,
         note: frame.querySelector('[data-alone-missing]')?.textContent.trim() ?? null,
       })),
     );
@@ -107,19 +107,19 @@ const expectFrames = async (canvas, expected) => {
 for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS) {
   test(`${name}: the component comes from the page that shows it`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, pick, shot } = await openProduct(t, files);
-    const onSecond = (text) => BOTH.map((device) => ({ id: `component-${id}@${pageId}:${device}`, text, note: null }));
+    const drawn = (text) => [{ id: drawingFrameOf(id), text, note: null }];
     await pick(row);
-    await expectFrames(canvas, onSecond(words));
+    await expectFrames(canvas, drawn(words));
     await shot(`component-page-${id}`);
     const input = page.locator(`[data-section-stack="eingaben"] [data-input-field="${field}"] input`);
     assert.equal(await input.inputValue(), words);
     await input.fill('Ausprobiert');
-    await expectFrames(canvas, onSecond('Ausprobiert'));
+    await expectFrames(canvas, drawn('Ausprobiert'));
     await page.getByRole('button', { name: 'Zurücksetzen' }).click();
-    await expectFrames(canvas, onSecond(words));
+    await expectFrames(canvas, drawn(words));
     const template = join(product, `components/${id}/${id}.html`);
     await writeFile(template, `${await readFile(template, 'utf8')}<i> neu</i>`);
-    await expectFrames(canvas, onSecond(`${words} neu`));
+    await expectFrames(canvas, drawn(`${words} neu`));
   });
 
   test(
@@ -128,10 +128,7 @@ for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS
     async (t) => {
       const { page, product, canvas, pick, shot } = await openProduct(t, files);
       await pick(row);
-      await expectFrames(
-        canvas,
-        BOTH.map((device) => ({ id: `component-${id}@${pageId}:${device}`, text: words, note: null })),
-      );
+      await expectFrames(canvas, [{ id: drawingFrameOf(id), text: words, note: null }]);
       const input = page.locator('[data-section-stack="eingaben"] [data-input-field="dauer"] input');
       assert.equal(await input.inputValue(), own);
       const part = join(product, 'components', id, id);

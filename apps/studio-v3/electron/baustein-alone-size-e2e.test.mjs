@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
@@ -49,7 +49,7 @@ const projectOf = async (dir, { id, marks = {}, extraCss = '' }) => {
   return { project: join(dir, 'project'), idOf: (component) => renamed[`components/${component}`] ?? component };
 };
 
-/** The size of the first shown place of each component in the frame `frameId`, null for one the frame does not show; `left`, `above`, `right` and `below` are the room between it and the edges of its frame. */
+/** The size of the first shown place of each component in the frame `frameId`, null for one the frame does not show; `ownHeight` is its height without the one the page gives it, by a stretched row for example; `left`, `above`, `right` and `below` are the room between it and the edges of its frame. */
 const sizesIn = (canvas, frameId, ids) =>
   canvas.locator(`[data-frame-id="${frameId}"][data-ready]`).evaluate(
     (frame, ids) =>
@@ -63,12 +63,21 @@ const sizesIn = (canvas, frameId, ids) =>
           const outer = box.getBoundingClientRect();
           const own = target.getBoundingClientRect();
           const zoom = outer.width / box.offsetWidth;
+          const heightOf = () => target.offsetHeight ?? target.getBoundingClientRect().height / zoom;
+          const height = heightOf();
+          const style = target.getAttribute('style');
+          target.style.setProperty('align-self', 'start', 'important');
+          target.style.setProperty('height', 'auto', 'important');
+          const ownHeight = heightOf();
+          if (style === null) target.removeAttribute('style');
+          else target.setAttribute('style', style);
 
           return [
             id,
             {
               width: target.offsetWidth ?? own.width / zoom,
-              height: target.offsetHeight ?? own.height / zoom,
+              height,
+              ownHeight,
               left: (own.left - outer.left) / zoom - box.clientLeft,
               above: (own.top - outer.top) / zoom - box.clientTop,
               right: (outer.right - own.right) / zoom - box.clientLeft,
@@ -92,22 +101,19 @@ const openStart = async (t, { dir, project, id }) => {
     return (await frame.locator('[data-frame-id="page:phone"][data-ready]').isVisible()) && frame;
   }, 'the page on the canvas');
   await startPageTreeOf(page);
-  const pick = async (component, devices) => {
+  const pick = async (component) => {
     const file = join(project, '.ethlete/design', id, 'components', component, `${component}.json`);
     const { name } = JSON.parse(await readFile(file, 'utf8'));
     const row = componentRowsIn(page, name).first();
     await waitFor(() => row.isVisible(), `the row of ${component}`, 30_000);
     await row.click();
     await canvas
-      .locator(`[data-frame-id="component-${component}:${devices.at(-1)}"][data-ready]`)
+      .locator(`[data-frame-id="${drawingFrameOf(component)}"][data-ready]`)
       .waitFor({ state: 'attached', timeout: 30_000 });
     const frames = await canvas
       .locator('[data-frame-box]')
       .evaluateAll((boxes) => boxes.map((box) => box.dataset.frameBox));
-    assert.deepEqual(
-      frames,
-      devices.map((device) => `component-${component}:${device}`),
-    );
+    assert.deepEqual(frames, [drawingFrameOf(component)]);
   };
 
   return { page, canvas, pick };
@@ -157,13 +163,13 @@ const PRODUCTS = [
   {
     id: 'kaffee-shop',
     marks: { aufklapper: '<details open class="mehr"', kopfnavigation: '<nav class="flex gap-4 max-md:hidden"' },
-    shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation', devices: ['desktop'] }],
+    shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation' }],
   },
 ];
 
 for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   test(
-    `a component of the split ${name} page is alone as large as on its page, in a frame that ends with it on every side`,
+    `a component of the split ${name} page is alone as wide as on its page and as high as it is itself, in a frame that ends with it on every side`,
     {
       timeout: 600_000,
     },
@@ -180,19 +186,17 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
         );
       }
       const differing = [];
-      for (const { id: called, devices = DEVICES, outside = {} } of shown) {
+      for (const { id: called, outside = {} } of shown) {
         const component = idOf(called);
-        await pick(component, devices);
-        for (const device of devices) {
+        await pick(component);
+        {
+          const device = 'desktop';
           const expected = onPage[device][component];
-          const measure = async () =>
-            (await sizesIn(canvas, `component-${component}:${device}`, [component]))[component];
-          // The page cuts what stands out of it on its left and right, not above and below.
-          const roomOf = (side) =>
-            ['left', 'right'].includes(side) ? Math.min(outside[side] ?? 0, expected[side]) : (outside[side] ?? 0);
+          const measure = async () => (await sizesIn(canvas, drawingFrameOf(component), [component]))[component];
+          const roomOf = (side) => outside[side] ?? 0;
           const fits = (alone) =>
             Math.abs(expected.width - alone.width) <= 1 &&
-            Math.abs(expected.height - alone.height) <= 1 &&
+            Math.abs(expected.ownHeight - alone.height) <= 1 &&
             SIDES.every((side) => Math.abs(alone[side] - roomOf(side)) <= 2);
           const alone = await waitFor(
             async () => {
@@ -214,23 +218,29 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   );
 }
 
-test(
-  'a component shown alone takes the height its page gives it once an image beside it arrives',
-  { timeout: 600_000 },
-  async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
-    const { project, idOf } = await projectOf(dir, { id: 'kaffee-shop' });
-    const { canvas, pick } = await openStart(t, { dir, project, id: 'kaffee-shop' });
-    const card = idOf('karte');
-    const frameId = `component-${card}:desktop`;
-    await pick(card, DEVICES);
-    const heightOf = async () => (await sizesIn(canvas, frameId, [card]))[card].height;
-    await waitFor(async () => Math.abs((await heightOf()) - 404) <= 1, 'the height of the page', 5_000);
-    await canvas.locator(`[data-frame-id="${frameId}"]`).evaluate((frame, card) => {
-      const image = frame.querySelectorAll(`[studio-component-${card}] img`)[1];
-      image.style.aspectRatio = 'auto';
-      image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"/>')}`;
-    }, card);
-    await waitFor(async () => (await heightOf()) > 900, 'the height of the row with the tall image', 5_000);
-  },
-);
+test('a component shown alone grows with an image in it that arrives late', { timeout: 600_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
+  const { project, idOf } = await projectOf(dir, { id: 'kaffee-shop' });
+  const { canvas, pick } = await openStart(t, { dir, project, id: 'kaffee-shop' });
+  const card = idOf('karte');
+  const frameId = drawingFrameOf(card);
+  await pick(card);
+  const sizeOf = async () => (await sizesIn(canvas, frameId, [card]))[card];
+  assert.ok((await sizeOf()).height < 900);
+  await canvas.locator(`[data-frame-id="${frameId}"]`).evaluate((frame, card) => {
+    const image = [...frame.querySelectorAll(`[studio-component-${card}] img`)].find(
+      (one) => one.getClientRects().length,
+    );
+    image.style.aspectRatio = 'auto';
+    image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"/>')}`;
+  }, card);
+  await waitFor(
+    async () => {
+      const { height, below } = await sizeOf();
+
+      return height > 900 && Math.abs(below) <= 2;
+    },
+    'the frame ends with the component and its tall image',
+    5_000,
+  );
+});

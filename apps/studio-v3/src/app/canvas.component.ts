@@ -750,6 +750,8 @@ export class CanvasComponent {
   public viewKey = input('');
   /** The view to show is not there yet: the shown one stays, and nothing is prepared until it arrives. */
   public isAwaited = input(false);
+  /** The frames of the view are only measured: they are prepared like the next view and never shown. */
+  public isMeasuring = input(false);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
   public frameDevice = output<FrameDevice>();
@@ -779,7 +781,9 @@ export class CanvasComponent {
   private screenTools = viewChild<ElementRef<HTMLElement>>('screenTools');
   private everyBottomTools = viewChildren<ElementRef<HTMLElement>>('bottomTools');
   private shownKey = signal<string | null>(null);
-  public isPreparing = computed(() => this.shownKey() !== null && this.shownKey() !== this.viewKey());
+  public isPreparing = computed(
+    () => (this.shownKey() !== null || this.isMeasuring()) && this.shownKey() !== this.viewKey(),
+  );
   private nextMeasure = signal<{ key: string; measure: CanvasMeasure } | null>(null);
   private nextFrames = computed(() =>
     this.isPreparing() && !this.isAwaited() ? this.contentFramesOf(this.layoutAt()(1).frames) : null,
@@ -811,7 +815,11 @@ export class CanvasComponent {
 
   private shown = linkedSignal<{ live: LiveView; isHeld: boolean }, LiveView>({
     source: () => ({ live: this.live(), isHeld: this.isPreparing() }),
-    computation: ({ live, isHeld }, previous) => (isHeld && previous ? previous.value : live),
+    computation: ({ live, isHeld }, previous) => {
+      if (!isHeld) return live;
+
+      return previous?.value ?? { ...live, layoutAt: (zoom) => ({ ...live.layoutAt(zoom), frames: [] }) };
+    },
   });
   /** The bar of the shown view and, unseen, that of a next view with a section to reveal, whose place depends on its height. */
   protected toolBars = computed(() => {
@@ -1839,6 +1847,7 @@ export class CanvasComponent {
   }
 
   private isNextFinished(key: string) {
+    if (this.isMeasuring()) return false;
     const next = this.nextMeasure();
     const frames = this.nextFrames() ?? [];
     if (!frames.length) return true;

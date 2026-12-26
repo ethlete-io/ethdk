@@ -720,6 +720,8 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       settled,
     });
   }
+  const components = pages.flatMap(({ page }) => page.components ?? []);
+  if (components.length) (await import('./bausteine.mjs')).drawComponentsIn(folder, components);
   const skippedUpTo = skipsOldRounds
     ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
     : 0;

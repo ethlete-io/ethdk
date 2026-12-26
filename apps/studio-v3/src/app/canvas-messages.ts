@@ -13,6 +13,8 @@ import type { FrameOutline, OutlineEntry } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkDrawn } from './sdk-screen';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SourcePlace } from '../canvas/source-mark';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FoundPlace, SoughtPlaces } from './used-places';
 
 export type CanvasPoint = { x: number; y: number };
@@ -346,12 +348,26 @@ const reachOf = (value: unknown): SectionReach | null => {
   return { top, height, coverTop, coverBottom };
 };
 
+const sourcePlaceOf = (value: unknown): SourcePlace | null => {
+  const place = plainOf(value);
+  const file = textOf(place?.['file']);
+  const offset = revisionOf(place?.['offset']);
+
+  return file === null || offset === null ? null : { file, offset };
+};
+
 const drawnOf = (value: unknown): SdkDrawn | null => {
   const drawn = plainOf(value);
   const key = textOf(drawn?.['key']);
   const settings = nullableOf(drawn?.['settings'], textOf);
 
-  return key === null || settings === undefined ? null : { key, settings };
+  if (key === null || settings === undefined) return null;
+  if (drawn?.['place'] === undefined) return { key, settings };
+  const place = plainOf(drawn['place']);
+  const width = sizeOf(place?.['width']);
+  const path = listOf(place?.['path'], sourcePlaceOf);
+
+  return width === null || !path ? null : { key, settings, place: { path, width } };
 };
 
 const measureOf = (value: unknown): CanvasMeasure | null => {
@@ -721,15 +737,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
 const soughtPlacesOf = (value: unknown): SoughtPlaces | null => {
   const sought = plainOf(value);
   const [key, file, section] = [textOf(sought?.['key']), textOf(sought?.['file']), textOf(sought?.['section'])];
-  const paths = listOf(sought?.['paths'], (path) =>
-    listOf(path, (at) => {
-      const place = plainOf(at);
-      const template = textOf(place?.['file']);
-      const offset = revisionOf(place?.['offset']);
-
-      return template !== null && offset !== null ? { file: template, offset } : null;
-    }),
-  );
+  const paths = listOf(sought?.['paths'], (path) => listOf(path, sourcePlaceOf));
 
   const set = textOf(sought?.['set']);
 

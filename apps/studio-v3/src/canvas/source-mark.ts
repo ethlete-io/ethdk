@@ -4,3 +4,9 @@ export type SourcePlace = { file: string; offset: number };
 export const SOURCE_PLACE_ATTRIBUTE = 'data-studio-at';
 
 export const sourcePlaceTextOf = ({ file, offset }: SourcePlace) => `${file}:${offset}`;
+
+export const sourcePlaceOfText = (text: string): SourcePlace | null => {
+  const [, file, offset] = /^(.+):(\d+)$/u.exec(text) ?? [];
+
+  return file && offset ? { file, offset: Number(offset) } : null;
+};
