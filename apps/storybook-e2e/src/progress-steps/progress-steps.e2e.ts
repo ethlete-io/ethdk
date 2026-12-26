@@ -300,4 +300,15 @@ test.describe('progress-steps / touch', () => {
 
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#account');
   });
+
+  test('steps written as links sit in a group, plain steps in a list', async ({ page }) => {
+    const links = await openStory(page, AS_LINKS_STORY_ID);
+
+    await expect(links.locator('et-progress-steps')).toHaveAttribute('role', 'group');
+    await expect(links.getByRole('listitem')).toHaveCount(0);
+
+    const plain = await openStory(page, DEFAULT_STORY_ID);
+
+    await expect(plain.locator('et-progress-steps')).toHaveAttribute('role', 'list');
+  });
 });

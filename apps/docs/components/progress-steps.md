@@ -214,7 +214,9 @@ the default look. Put the directives on your own markup to keep the list semanti
 ## Accessibility
 
 The group is a `role="list"` and each plain step a `listitem`, so a screen reader announces the count and
-position; a step written as a link or button keeps its native role. There is no live region - a static
+position. Once a step is itself a link or a button, the group is a `role="group"` and no step is a `listitem`:
+a list may only own list items, and the link has to stay a link. Give that group an `aria-label`. To keep the
+count with links, use the headless directives and wrap each link in a `<li>`. There is no live region - a static
 indicator has nothing to announce beyond the labels' own text. If a step's completion should be announced as it
 changes, wrap the group in your own `aria-live` region.
 

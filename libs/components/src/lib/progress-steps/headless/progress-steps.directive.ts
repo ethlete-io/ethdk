@@ -1,4 +1,14 @@
-import { Directive, computed, input, numberAttribute, signal } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  HostAttributeToken,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  numberAttribute,
+  signal,
+} from '@angular/core';
 import { signalHostElementDimensions } from '@ethlete/core';
 import { ProgressStepDirective } from './progress-step.directive';
 import { PROGRESS_STEPS_REGISTRY_TOKEN, ProgressStepsRegistry } from './progress-steps.tokens';
@@ -14,7 +24,7 @@ export type ProgressStepsOrientation = (typeof PROGRESS_STEPS_ORIENTATIONS)[keyo
 export type ResolvedProgressStepsOrientation = Exclude<ProgressStepsOrientation, 'auto'>;
 
 /**
- * The behavior of a group of progress steps, with no look: the `list` role, the step registry, and the
+ * The behavior of a group of progress steps, with no look: the `list` role (`group` once a link or a button is a direct child), the step registry, and the
  * orientation. In `auto` the row turns into a column once a step would get less than `minStepSize` pixels,
  * so the steps never need to scroll sideways. The resolved orientation is on `data-orientation`.
  *
@@ -29,11 +39,13 @@ export type ResolvedProgressStepsOrientation = Exclude<ProgressStepsOrientation,
   exportAs: 'etProgressSteps',
   providers: [{ provide: PROGRESS_STEPS_REGISTRY_TOKEN, useExisting: ProgressStepsDirective }],
   host: {
-    role: 'list',
+    '[attr.role]': 'role()',
     '[attr.data-orientation]': 'resolvedOrientation()',
   },
 })
 export class ProgressStepsDirective implements ProgressStepsRegistry {
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private staticRole = inject(new HostAttributeToken('role'), { optional: true });
   public orientation = input<ProgressStepsOrientation>(PROGRESS_STEPS_ORIENTATIONS.AUTO);
 
   /** In `auto`, the narrowest a step may get, in pixels, before the steps stack into a column. */
@@ -43,6 +55,11 @@ export class ProgressStepsDirective implements ProgressStepsRegistry {
   private registeredSteps = signal<readonly ProgressStepDirective[]>([]);
 
   public steps = this.registeredSteps.asReadonly();
+
+  /** @internal */
+  public hasInteractiveSteps = signal(false);
+
+  protected role = computed(() => this.staticRole ?? (this.hasInteractiveSteps() ? 'group' : 'list'));
 
   public resolvedOrientation = computed<ResolvedProgressStepsOrientation>(() => {
     const orientation = this.orientation();
@@ -61,6 +78,18 @@ export class ProgressStepsDirective implements ProgressStepsRegistry {
       ? PROGRESS_STEPS_ORIENTATIONS.VERTICAL
       : PROGRESS_STEPS_ORIENTATIONS.HORIZONTAL;
   });
+
+  constructor() {
+    afterRenderEffect(() => {
+      const host = this.elementRef.nativeElement;
+
+      this.hasInteractiveSteps.set(
+        this.registeredSteps().some(
+          (step) => step.isInteractive && step.elementRef.nativeElement.parentElement === host,
+        ),
+      );
+    });
+  }
 
   /** @internal */
   public registerStep(step: ProgressStepDirective) {
