@@ -15,7 +15,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   CursorDragScrollVelocity,
   RuntimeError,
@@ -37,7 +37,7 @@ import {
   typedBreakpointTransform,
   mountEasingTokens,
 } from '@ethlete/core';
-import { EMPTY, fromEvent, map, merge, switchMap, take } from 'rxjs';
+import { EMPTY, fromEvent, map, merge, switchMap, take, tap } from 'rxjs';
 import { renderedScale } from './internals/rendered-scale';
 import { projectScrollStep, useScrollStepInFlight } from './internals/scroll-step-in-flight';
 import { ResolvedScrollableChrome, ScrollableChrome } from './scrollable-chrome';
@@ -58,6 +58,8 @@ const isScrollableChildIgnored = (el: HTMLElement) => {
 };
 
 const SCROLL_EDGE_TOLERANCE_PX = 1;
+
+const isSameOffset = (a: number, b: number) => Math.abs(a - b) <= SCROLL_EDGE_TOLERANCE_PX;
 
 const SENTINEL_COUNT = 2;
 
@@ -128,6 +130,9 @@ export class ScrollableDirective {
     ),
     { initialValue: false },
   );
+
+  private pin: { offset: number } | null = null;
+  private hasLeftPinnedOffset = false;
 
   /** @internal */
   public scrollObserverRef = signal<ScrollObserverDirective | null>(null);
@@ -283,6 +288,7 @@ export class ScrollableDirective {
   constructor() {
     mountEasingTokens();
     this.keepActiveChildPinnedOnLayoutChange();
+    this.trackScrollsAwayFromPinnedOffset();
     if (ngDevMode) {
       afterNextRender(() => {
         if (!this.scrollContainerRef()) {
@@ -455,7 +461,18 @@ export class ScrollableDirective {
 
   public scrollToElement(options: Omit<ScrollToElementOptions, 'container'> & { ignoreForcedOrigin?: boolean }) {
     this.stepInFlight.clear();
-    this.scrollContainerRef()?.nativeElement.scroll(this.getElementScrollCoordinates(options));
+
+    const scrollElement = this.scrollContainerRef()?.nativeElement;
+    if (!scrollElement) return;
+
+    const coordinates = this.getElementScrollCoordinates(options);
+    const target = this.direction() === 'horizontal' ? coordinates.left : coordinates.top;
+
+    if (target !== undefined && !isSameOffset(target, this.readScrollOffset(scrollElement))) {
+      this.hasLeftPinnedOffset = true;
+    }
+
+    scrollElement.scroll(coordinates);
   }
 
   public scrollToElementByIndex(
@@ -497,11 +514,45 @@ export class ScrollableDirective {
 
     if (!firstActive) return null;
 
-    const position = this.getElementScrollCoordinates({ element: firstActive.elementRef.nativeElement });
+    const element = firstActive.elementRef.nativeElement;
+    const position =
+      this.scrollOrigin() === 'auto' && !this.hasLeftPinnedOffset
+        ? this.measureNearestFromTrackStart(element)
+        : this.getElementScrollCoordinates({ element });
 
     // `signalElementScrollState` stops watching once it gets a position, and the coordinates come back
     // offsetless while the track cannot scroll yet - handing those over would spend the one shot on nothing.
     return position.left === undefined && position.top === undefined ? null : position;
+  }
+
+  /** Where `nearest` puts the element on a track that has not scrolled yet, whatever its offset is now. */
+  private measureNearestFromTrackStart(element: HTMLElement): ScrollToOptions {
+    const startAligned = this.getElementScrollCoordinates({ element, origin: 'start' });
+    const endAligned = this.getElementScrollCoordinates({ element, origin: 'end' });
+    const isHorizontal = this.direction() === 'horizontal';
+    const side = isHorizontal ? 'left' : 'top';
+    const start = startAligned[side];
+    const end = endAligned[side];
+    const scrollElement = this.scrollContainerRef()?.nativeElement;
+
+    if (start === undefined || end === undefined || !scrollElement) return startAligned;
+
+    const margin = this.scrollMargin();
+    const elementStart = start + margin;
+    const elementEnd = end - margin;
+    const fits = elementStart >= elementEnd;
+    const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
+    const isVisibleAtTrackStart = isRtl
+      ? elementStart >= -SCROLL_EDGE_TOLERANCE_PX
+      : elementEnd <= SCROLL_EDGE_TOLERANCE_PX;
+
+    if (isVisibleAtTrackStart) return { ...startAligned, [side]: 0 };
+
+    return fits === isRtl ? startAligned : endAligned;
+  }
+
+  private readScrollOffset(scrollElement: HTMLElement) {
+    return this.direction() === 'horizontal' ? scrollElement.scrollLeft : scrollElement.scrollTop;
   }
 
   private pinActiveChild() {
@@ -512,6 +563,35 @@ export class ScrollableDirective {
 
     if (position.left !== undefined) scrollElement.scrollLeft = position.left;
     if (position.top !== undefined) scrollElement.scrollTop = position.top;
+
+    this.pin = { offset: untracked(() => this.readScrollOffset(scrollElement)) };
+  }
+
+  private trackScrollsAwayFromPinnedOffset() {
+    toObservable(this.scrollContainerRef)
+      .pipe(
+        // eslint-disable-next-line ethlete/prefer-scroll-state
+        switchMap((ref) => (ref ? fromEvent(ref.nativeElement, 'scroll', { passive: true }) : EMPTY)),
+        tap(() => this.checkPinAfterScroll()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
+
+  private checkPinAfterScroll() {
+    const scrollElement = this.scrollContainerRef()?.nativeElement;
+    const pin = this.pin;
+
+    if (!scrollElement || !pin || this.hasLeftPinnedOffset) return;
+    if (isSameOffset(this.readScrollOffset(scrollElement), pin.offset)) return;
+
+    // A resize makes the browser clamp or re-snap the track, and that scroll event can come before the resize
+    // observer of the same frame. The next frame tells: a scroll the observer did not answer is somebody else's.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (this.pin === pin) this.hasLeftPinnedOffset = true;
+      }),
+    );
   }
 
   private keepActiveChildPinnedOnLayoutChange() {
@@ -561,6 +641,7 @@ export class ScrollableDirective {
       : scrollElement.scrollHeight - scrollElement.clientHeight;
     const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
 
+    this.hasLeftPinnedOffset = true;
     this.stepInFlight.start({
       container: scrollElement,
       direction,

@@ -214,7 +214,7 @@ Mark a child with `[etScrollableActiveChild]` and the track opens scrolled to it
 </et-scrollable>
 ```
 
-The first enabled marker in DOM order wins, and `scrollOrigin` decides where it comes to rest. It is applied the first time the track is actually able to scroll to that child, and re-applied whenever the track or one of its children resizes (a font swap, a late icon, a hidden track that becomes visible) until the user scrolls, clicks, touches or types in the track. Changes to the bindings alone don't re-scroll it - drive those with `scrollToElement(...)` instead.
+The first enabled marker in DOM order wins, and `scrollOrigin` decides where it comes to rest. It is applied the first time the track is actually able to scroll to that child, and re-applied whenever the track or one of its children resizes (a font swap, a late icon, a hidden track that becomes visible) until the user scrolls, clicks, touches or types in the track. Where it rests depends only on the final layout, not on the steps that led there; with `scrollOrigin="auto"` that is the smallest scroll from the start of the track that shows the child. A track your code scrolled elsewhere stays there while the child is visible. Changes to the bindings alone don't re-scroll it - drive those with `scrollToElement(...)` instead.
 
 An `et-segmented-button` inside an `et-scrollable` needs no marker: it registers itself, so the checked segment is the initial position and a later selection scrolls it into view (centered). A marker bound to `false` registers the child but never claims the initial position, so `[etScrollableActiveChild]="false"` on every child means the track opens at the start.
 
