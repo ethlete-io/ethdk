@@ -1,4 +1,16 @@
-import { DestroyRef, Directive, booleanAttribute, computed, effect, inject, input, model, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Directive,
+  booleanAttribute,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  untracked,
+} from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { FormValueControl, ValidationError } from '@angular/forms/signals';
 import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '../../../form-field/headless';
@@ -70,13 +82,16 @@ export class DurationInputDirective
   /** The committed value formatted for display - masked (empty) while mixed. */
   public displayValue = computed(() => (this.mixed() ? '' : formatDuration(this.value(), this.spec())));
 
-  /** The raw text currently in the field (tracked so unparseable input survives). */
-  public inputText = signal('');
-
   /** Set when the last commit could not be parsed - the raw text is kept visible. */
-  public parseError = signal(false);
+  public parseError = linkedSignal({ source: this.value, computation: () => false });
 
   public focused = signal(false);
+
+  /** The raw text currently in the field (tracked so unparseable input survives). */
+  public inputText = linkedSignal<number | null, string>({
+    source: this.value,
+    computation: (_, previous) => (untracked(this.focused) ? (previous?.value ?? '') : ''),
+  });
 
   public shouldDisplayError = computed(() => this.touched() && (this.invalid() || this.parseError()));
   public hasValue = computed(() => this.mixed() || this.value() !== null || this.inputText().trim().length > 0);
@@ -110,6 +125,12 @@ export class DurationInputDirective
 
     this.formField?.registerControl(this);
     this.destroyRef.onDestroy(() => this.formField?.unregisterControl(this));
+
+    effect(() => {
+      if (this.touched()) return;
+
+      untracked(() => this.discardUnparsedText());
+    });
   }
 
   public activate() {
@@ -170,11 +191,13 @@ export class DurationInputDirective
     const parsed = parseDuration(trimmed, this.spec());
 
     if (parsed === null) {
-      this.parseError.set(true);
-
       if (!this.mixed() && this.value() !== null) {
         this.value.set(null);
       }
+
+      // a value change drops the pending text, so the text is written after it
+      this.inputText.set(rawValue);
+      this.parseError.set(true);
 
       return;
     }
@@ -182,5 +205,12 @@ export class DurationInputDirective
     this.parseError.set(false);
     this.value.set(parsed);
     this.mixed.set(false);
+  }
+
+  private discardUnparsedText() {
+    if (!this.parseError()) return;
+
+    this.inputText.set('');
+    this.parseError.set(false);
   }
 }

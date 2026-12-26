@@ -4,6 +4,7 @@ import {
   Signal,
   WritableSignal,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -94,8 +95,8 @@ export abstract class DateRangePickerInputDirective
   });
 
   private sides: Record<DateRangeSide, SideState> = {
-    start: { inputText: signal(''), parseError: signal(false), field: signal(null) },
-    end: { inputText: signal(''), parseError: signal(false), field: signal(null) },
+    start: this.createSideState('start'),
+    end: this.createSideState('end'),
   };
 
   public startDate = computed(() => (this.mixed() ? null : this.parseSide(this.value().start)));
@@ -165,6 +166,16 @@ export abstract class DateRangePickerInputDirective
 
     this.formField?.registerControl(this.formFieldControlView);
     this.destroyRef.onDestroy(() => this.formField?.unregisterControl(this.formFieldControlView));
+
+    effect(() => {
+      if (this.touched()) return;
+
+      untracked(() => {
+        for (const side of DATE_RANGE_SIDES) {
+          if (this.sideParseError(side)) this.clearSideText(side);
+        }
+      });
+    });
   }
 
   public inputText(side: DateRangeSide) {
@@ -269,20 +280,17 @@ export abstract class DateRangePickerInputDirective
 
     this.beforeCommitSide(side);
 
-    const state = this.sides[side];
-
-    state.inputText.set(outcome.text);
-    state.parseError.set(outcome.text.length > 0);
-
     if (outcome.parsed !== null) {
       this.commitSideValue(side, this.formatSide(outcome.parsed));
-
-      return;
-    }
-
-    if (!this.mixed()) {
+    } else if (!this.mixed()) {
       this.writeSide(side, null);
     }
+
+    const state = this.sides[side];
+
+    // a value change drops the pending text, so the text is written after it
+    state.inputText.set(outcome.text);
+    state.parseError.set(outcome.text.length > 0);
   }
 
   /** @internal Runs once a side's commit is known to apply. */
@@ -383,6 +391,19 @@ export abstract class DateRangePickerInputDirective
   /** The date a wire value's missing parts are taken from. Defaults to now. */
   protected valueReferenceDate(): Date | undefined {
     return undefined;
+  }
+
+  private createSideState(side: DateRangeSide): SideState {
+    const source = computed(() => this.value()[side]);
+
+    return {
+      inputText: linkedSignal<string | null, string>({
+        source,
+        computation: (_, previous) => (untracked(this.focusedSide) === side ? (previous?.value ?? '') : ''),
+      }),
+      parseError: linkedSignal({ source, computation: () => false }),
+      field: signal(null),
+    };
   }
 
   private parseSide(value: string | null) {

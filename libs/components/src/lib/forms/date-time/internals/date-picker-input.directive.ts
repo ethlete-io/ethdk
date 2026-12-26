@@ -1,4 +1,16 @@
-import { DestroyRef, Directive, Signal, computed, inject, input, model, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Directive,
+  Signal,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  model,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
 import { FormFieldControl } from '../../form-field/headless';
 import { resolvePickerCommit } from './picker-input-commit';
@@ -35,12 +47,15 @@ export abstract class DatePickerInputDirective
   public placeholder = input('');
   public autocomplete = input('off');
 
-  /** Uncommitted field text - kept visible when it fails to parse. */
-  public inputText = signal('');
   /** `true` while the field holds text that does not parse. */
-  public parseError = signal(false);
-
+  public parseError = linkedSignal({ source: this.value, computation: () => false });
   public focused = signal(false);
+
+  /** Uncommitted field text - kept visible when it fails to parse. */
+  public inputText = linkedSignal<string | null, string>({
+    source: this.value,
+    computation: (_, previous) => (untracked(this.focused) ? (previous?.value ?? '') : ''),
+  });
 
   /** @internal */
   public registeredField = signal<DatePickerInputFieldBase | null>(null);
@@ -57,6 +72,12 @@ export abstract class DatePickerInputDirective
 
     this.formField?.registerControl(this);
     inject(DestroyRef).onDestroy(() => this.formField?.unregisterControl(this));
+
+    effect(() => {
+      if (this.touched()) return;
+
+      untracked(() => this.discardUnparsedText());
+    });
   }
 
   /**
@@ -77,18 +98,15 @@ export abstract class DatePickerInputDirective
 
     this.beforeCommit();
 
-    this.inputText.set(outcome.text);
-    this.parseError.set(outcome.text.length > 0);
-
     if (outcome.parsed !== null) {
       this.writeCommitted(outcome.parsed);
-
-      return;
-    }
-
-    if (!this.mixed() && this.value() !== null) {
+    } else if (!this.mixed() && this.value() !== null) {
       this.value.set(null);
     }
+
+    // a value change drops the pending text, so the text is written after it
+    this.inputText.set(outcome.text);
+    this.parseError.set(outcome.text.length > 0);
   }
 
   /** @internal Runs once a commit is known to apply. */
@@ -119,5 +137,12 @@ export abstract class DatePickerInputDirective
 
   protected anchorField() {
     return this.registeredField();
+  }
+
+  private discardUnparsedText() {
+    if (!this.parseError()) return;
+
+    this.inputText.set('');
+    this.parseError.set(false);
   }
 }

@@ -48,7 +48,8 @@ scalar - see below) shares one design:
   nothing, so a `displayFormat` that carries fewer units than `valueFormat` (the
   date input's date-only default against a time-bearing wire format, say) can
   never silently drop the rest of the value. Erasing text that didn't parse
-  resets `parseError` and clears the value. A `readonly` or `disabled` control
+  resets `parseError` and clears the value. A new value written by code replaces such text,
+  and a `reset()` that marks the control untouched clears it. A `readonly` or `disabled` control
   commits nothing at all - tabbing through one leaves its value untouched.
 - **Opt-in typing mask.** With `mask` set, a fixed-width numeric `displayFormat`
   (`dd.MM.yyyy`, `MM/dd/yyyy`, `HH:mm`, …) drives a live

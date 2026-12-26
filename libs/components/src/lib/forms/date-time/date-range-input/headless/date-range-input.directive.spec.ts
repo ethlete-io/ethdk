@@ -137,6 +137,27 @@ describe('DateRangeInputDirective', () => {
     expect(driver.control.hasValue()).toBe(true);
   });
 
+  it('replaces the unparseable text of the side code writes, and keeps the other side', () => {
+    driver.typeAndBlur('garbage', '.start');
+    driver.typeAndBlur('nonsense', '.end');
+    driver.host.value.set({ start: '2026-07-08', end: null });
+    driver.fixture.detectChanges();
+
+    expect(driver.field('.start').value).toBe('07/08/2026');
+    expect(driver.control.startParseError()).toBe(false);
+    expect(driver.field('.end').value).toBe('nonsense');
+    expect(driver.control.endParseError()).toBe(true);
+  });
+
+  it('clears unparseable text when the control is reset to untouched', () => {
+    driver.typeAndBlur('garbage', '.end');
+    driver.control.touched.set(false);
+    driver.fixture.detectChanges();
+
+    expect(driver.field('.end').value).toBe('');
+    expect(driver.control.parseError()).toBe(false);
+  });
+
   it('clears a side on empty input', () => {
     driver.typeAndBlur('07/08/2026', '.start');
     driver.typeAndBlur('', '.start');

@@ -92,6 +92,26 @@ describe('DateInputDirective', () => {
     expect(driver.control.hasValue()).toBe(true);
   });
 
+  it('replaces unparseable text when code writes a value', () => {
+    driver.typeAndBlur('not a date');
+    driver.host.value.set('2026-07-16');
+    driver.fixture.detectChanges();
+
+    expect(driver.field().value).toBe('07/16/2026');
+    expect(driver.control.parseError()).toBe(false);
+    expect(driver.host.value()).toBe('2026-07-16');
+  });
+
+  it('clears unparseable text when the control is reset to untouched', () => {
+    driver.typeAndBlur('not a date');
+    driver.control.touched.set(false);
+    driver.fixture.detectChanges();
+
+    expect(driver.field().value).toBe('');
+    expect(driver.control.parseError()).toBe(false);
+    expect(driver.control.hasValue()).toBe(false);
+  });
+
   it('raises parseError for a two-digit year instead of committing year 0026', () => {
     driver.typeAndBlur('2/1/26');
 

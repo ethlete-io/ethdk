@@ -143,6 +143,28 @@ describe('DurationInputDirective', () => {
     expect(driver.durationInput.shouldDisplayError()).toBe(true);
   });
 
+  it('replaces unparseable text when code writes a value', () => {
+    driver.focus();
+    driver.type('abc');
+    driver.blur();
+    driver.host.value.set(90_000);
+    driver.fixture.detectChanges();
+
+    expect(driver.fieldValue()).toBe('01:30');
+    expect(driver.durationInput.parseError()).toBe(false);
+  });
+
+  it('clears unparseable text when the control is reset to untouched', () => {
+    driver.focus();
+    driver.type('abc');
+    driver.blur();
+    driver.durationInput.touched.set(false);
+    driver.fixture.detectChanges();
+
+    expect(driver.fieldValue()).toBe('');
+    expect(driver.durationInput.parseError()).toBe(false);
+  });
+
   it('clears the value on an empty commit', () => {
     driver.host.value.set(90_000);
     driver.tick();
