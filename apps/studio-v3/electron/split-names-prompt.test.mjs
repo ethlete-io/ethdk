@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { instructionsOf } from './agent-process.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf } from './split-rename.mjs';
@@ -45,6 +46,12 @@ test('the prompt asks which components are one thing, in the answer the splitter
     prompt,
     /\n\nTwo or more components are the same when [^\n]+never join two with different tags\.[^\n]+ name only its first key;/u,
   );
+});
+
+test('a name follows the rule of the agent prompt', () => {
+  const rule = /short noun for its role in the product, chosen against the names the product has/u;
+  assert.match(namesPromptOf({ files: filesOf('<b></b>') }), rule);
+  assert.match(instructionsOf(true).replace(/\s+/gu, ' '), rule);
 });
 
 test('a long page cuts the markup and keeps every key, a very long one leaves out the last blocks', () => {

@@ -88,6 +88,17 @@ const hasComponentSize = (node, repeats, paintsBox) => {
   return isControl(node) || (pieces.length === 2 && paintsBox(node.at));
 };
 
+/** Whether `node` draws nothing but SDK parts: a part's label and icon belong to it, any other markup in it is the page's own. */
+const holdsOnlySdkParts = (node, isInPart = false) => {
+  if (node.kind === 'text' || node.isForeign) return isInPart;
+  if (node.isSdkPart) return node.children.every((child) => holdsOnlySdkParts(child, true));
+  if (node.kind === 'element' && !node.isTemplate) {
+    if (!node.children.length || isControl(node) || (isInPart && !INLINE_TEXT_TAGS.has(node.tag))) return false;
+  }
+
+  return node.children.every((child) => holdsOnlySdkParts(child, isInPart));
+};
+
 /** Whether what every place draws is of component size by itself: else a joined component would be flags and lists only. */
 export const hasCommonCore = (places, paintsBox) => {
   const { at, parent } = places.at(-1);
@@ -171,7 +182,8 @@ const sharedGroupsOf = (nodes, groups, marked, reused, isBarred) => {
 
 /**
  * The components of the page as groups of places. The mark of the agent names one and says where it stands, once or often.
- * What has no mark is one when it is built and styled alike at least twice (a row of a repeat counts as more than one).
+ * What has no mark is one when it is built and styled alike at least twice (a row of a repeat counts as more than one) and draws
+ * more than SDK parts.
  * `reused` are the groups of the known components: they are no groups again, nor is anything inside them. `claimed` are the
  * places that widen one.
  */
@@ -286,7 +298,12 @@ export const groupsOf = (
     (node) => hasComponentSize(node, node.repeated, paintsBox) && !isList({ places: [node] }),
   );
 
-  return [...sized, ...sharedGroupsOf(inside, own, sized, reused, isSharedBarred)];
+  return [
+    ...sized,
+    ...sharedGroupsOf(inside, own, sized, reused, isSharedBarred).filter(
+      ({ places }) => !places.every((node) => holdsOnlySdkParts(node)),
+    ),
+  ];
 };
 
 /**

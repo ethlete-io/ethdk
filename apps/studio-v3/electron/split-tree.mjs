@@ -13,7 +13,7 @@ import {
   TmplAstTemplate,
   TmplAstText,
 } from '@angular/compiler';
-import { isSdkHost, sdkHoldsContent, sdkHostOf, sdkMatcher, sdkRowsOf } from './sdk-hosts.mjs';
+import { isSdkHost, sdkHoldsContent, sdkHostOf, sdkMatcher, sdkRowsOf, sdkStyles } from './sdk-hosts.mjs';
 import { drawingsOf } from './split-drawings.mjs';
 import { namesOf } from './split-mixed.mjs';
 import { elementsOf } from './tailwind-css.mjs';
@@ -130,6 +130,7 @@ export const treeOf = (html) => {
         isForeign: !isTemplate && node.name.startsWith(':'),
         isHost: isSdkHost(node),
         holdsContent: sdkHoldsContent(node),
+        isSdkPart: !isTemplate && sdkStyles(node),
         sdkClasses: sdkClassNamesOn(node),
         defaults: sdkHostOf(node)?.defaults,
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
