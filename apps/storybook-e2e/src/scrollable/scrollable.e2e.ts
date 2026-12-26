@@ -15,6 +15,8 @@ const MASK_AT_REST_STORY_ID = 'components-layout-scrollable--mask-at-rest';
 const TAB_BAR_STORY_ID = 'components-layout-scrollable--tab-bar';
 const EMPTY_IN_FLEX_ROW_STORY_ID = 'components-layout-scrollable--empty-in-flex-row';
 
+const TEXT_ONLY_STORY_ID = 'components-layout-scrollable--text-only';
+
 const HOST = '.et-scrollable';
 const CONTAINER = '.et-scrollable-container';
 const FOOTER = '.et-scrollable-footer';
@@ -234,6 +236,55 @@ test.describe('scrollable / focus', () => {
 
     await expect(dots.first()).toHaveAttribute('aria-hidden', 'true');
     expect(await dots.evaluateAll((els) => els.map((el) => (el as HTMLElement).tabIndex))).not.toContain(0);
+  });
+});
+
+test.describe('scrollable / track without focusable children', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus order');
+
+  test('Tab reaches the track with a visible ring and arrow keys scroll it', async ({ page }) => {
+    const root = await openStory(page, TEXT_ONLY_STORY_ID);
+    const track = root.locator(CONTAINER);
+
+    await expect(track).toHaveAttribute('tabindex', '0');
+    await root.getByRole('button', { name: 'Open dialog' }).focus();
+    await pressKey(page, 'Tab');
+    await expect(track).toBeFocused();
+    expect(
+      await root.locator('.et-scrollable-wrapper').evaluate((el) => getComputedStyle(el, '::after').outlineStyle),
+    ).toBe('solid');
+
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => readScrollLeft(track)).toBeGreaterThan(0);
+  });
+
+  test('the track leaves the tab order while it holds a link or fits', async ({ page }) => {
+    const root = await openStory(page, TEXT_ONLY_STORY_ID);
+    const track = root.locator(CONTAINER);
+    const toggle = root.getByRole('button', { name: 'Toggle link' });
+
+    await expect(track).toHaveAttribute('tabindex', '0');
+    await toggle.click();
+    await expect(track).not.toHaveAttribute('tabindex');
+    await toggle.click();
+    await expect(track).toHaveAttribute('tabindex', '0');
+
+    await root.locator('.et-scrollable').evaluate((el) => (el.style.width = '4000px'));
+    await expect(track).not.toHaveAttribute('tabindex');
+  });
+
+  test('a dialog still opens on its button, and Tab then reaches the track', async ({ page }) => {
+    const root = await openStory(page, TEXT_ONLY_STORY_ID);
+
+    await root.getByRole('button', { name: 'Open dialog' }).focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog');
+
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    await expect(dialog.locator(CONTAINER)).toHaveAttribute('tabindex', '0');
+    await pressKey(page, 'Tab');
+    await expect(dialog.locator(CONTAINER)).toBeFocused();
   });
 });
 

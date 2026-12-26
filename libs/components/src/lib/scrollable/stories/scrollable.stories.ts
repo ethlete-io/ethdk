@@ -1,8 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { Component, ViewEncapsulation, signal } from '@angular/core';
 import { applicationConfig, Meta, moduleMetadata, StoryObj } from '@storybook/angular';
 import { provideScrollableConfig } from '../headless/scrollable-config';
 import { ScrollableDirection, ScrollableItemSize } from '../headless/scrollable.types';
 import { ScrollablePlaceholderComponent } from '../scrollable-placeholder.component';
+import { BUTTON_IMPORTS } from '../../button';
+import { defineOverlay } from '../../overlay/overlay-definition';
+import { createOverlayOpener } from '../../overlay/overlay-opener';
+import { OVERLAY_CONTENT_IMPORTS, provideOverlay } from '../../overlay/overlay.imports';
+import { dialogOverlayStrategy } from '../../overlay/strategies';
 import { SkeletonItemComponent } from '../../skeleton/skeleton-item.component';
 import { SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../scrollable.imports';
 import { ScrollableStorybookComponent } from './components';
@@ -267,6 +273,64 @@ export const TabBar: Story = {
       </et-scrollable>
     `,
   }),
+};
+
+@Component({
+  selector: 'et-sb-scrollable-text-dialog',
+  template: `
+    <div etOverlayMain>
+      <div et-overlay-body>
+        <et-scrollable class="w-xs">
+          @for (item of ITEMS; track item) {
+            <div class="w-40 p-4">Result {{ item }}</div>
+          }
+        </et-scrollable>
+      </div>
+      <div etOverlayFooter>
+        <button et-button etOverlayClose>Close</button>
+      </div>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [SCROLLABLE_IMPORTS, BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS],
+})
+class ScrollableTextDialogComponent {
+  protected readonly ITEMS = Array.from({ length: 12 }, (_, index) => index + 1);
+}
+
+const textDialog = defineOverlay({ component: ScrollableTextDialogComponent, strategies: dialogOverlayStrategy() });
+
+@Component({
+  selector: 'et-sb-scrollable-text-only',
+  template: `
+    <div class="flex w-md flex-col gap-4">
+      <button (click)="hasLink.set(!hasLink())" et-button>Toggle link</button>
+      <button (click)="dialog.open()" et-button>Open dialog</button>
+      <et-scrollable>
+        @for (item of ITEMS; track item) {
+          <div class="w-40 p-4">Result {{ item }}</div>
+        }
+        @if (hasLink()) {
+          <a href="#details">Details</a>
+        }
+      </et-scrollable>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [SCROLLABLE_IMPORTS, BUTTON_IMPORTS],
+})
+class ScrollableTextOnlyStoryComponent {
+  protected readonly ITEMS = Array.from({ length: 12 }, (_, index) => index + 1);
+  protected hasLink = signal(false);
+  protected dialog = createOverlayOpener(textDialog);
+}
+
+export const TextOnly: Story = {
+  decorators: [
+    applicationConfig({ providers: [provideOverlay()] }),
+    moduleMetadata({ imports: [ScrollableTextOnlyStoryComponent] }),
+  ],
+  render: () => ({ template: `<et-sb-scrollable-text-only />` }),
 };
 
 export const EmptyInFlexRow: Story = {

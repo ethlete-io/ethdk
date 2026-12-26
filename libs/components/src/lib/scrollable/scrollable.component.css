@@ -199,6 +199,20 @@
       grid-column: 1 / 1;
     }
 
+    & .et-scrollable-container:focus-visible {
+      outline: none;
+    }
+
+    & > .et-scrollable-wrapper:has(> .et-scrollable-container:focus-visible)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      outline: 2px solid light-dark(var(--et-tone-text, currentColor), var(--et-tone-fill, currentColor));
+      outline-offset: -2px;
+      pointer-events: none;
+    }
+
     & .et-scroll-observer-first-element,
     & .et-scroll-observer-last-element {
       pointer-events: none;

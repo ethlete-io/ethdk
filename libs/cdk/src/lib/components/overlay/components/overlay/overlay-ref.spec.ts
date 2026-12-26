@@ -12,6 +12,11 @@ class DialogContentComponent {}
 @Component({ template: '<input aria-label="Search" type="search" /><button type="button">Close</button>' })
 class SearchContentComponent {}
 
+@Component({
+  template: '<div data-et-scroll-tab-stop tabindex="0">text</div><button type="button">Close</button>',
+})
+class ScrollTrackContentComponent {}
+
 const open = () => {
   const ref = TestBed.runInInjectionContext(() =>
     injectOverlayManager().open(DialogContentComponent, { strategies: dialogOverlayStrategy() }),
@@ -82,6 +87,21 @@ describe('OverlayRef close handlers', () => {
     expect(focusAfterEnter).toBe(field);
     expect(focusAtOpen).toBe(field);
     expect(focusAfterClose).toBe(trigger);
+  });
+
+  it('opens on its button, not on a scroll track that is only a tab stop', async () => {
+    const layout = vi.spyOn(TestBed.inject(InteractivityChecker), 'isVisible').mockReturnValue(true);
+    const ref = TestBed.runInInjectionContext(() =>
+      injectOverlayManager().open(ScrollTrackContentComponent, { strategies: dialogOverlayStrategy() }),
+    );
+    await settle();
+    const host = ref._containerInstance.elementRef.nativeElement;
+    const focusAfterEnter = document.activeElement;
+    ref.close();
+    layout.mockRestore();
+
+    expect(focusAfterEnter).toBe(host.querySelector('button'));
+    expect(host.querySelector('[data-et-scroll-tab-stop]')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('closes on an Escape pressed right after open', async () => {

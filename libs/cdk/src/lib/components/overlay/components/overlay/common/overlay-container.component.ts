@@ -1,7 +1,7 @@
 import { CdkDialogContainer } from '@angular/cdk/dialog';
 import { OverlayRef as CdkOverlayRef } from '@angular/cdk/overlay';
 import { CdkPortalOutlet } from '@angular/cdk/portal';
-import { Component, DestroyRef, ViewEncapsulation, computed, inject } from '@angular/core';
+import { Component, DestroyRef, Injector, ViewEncapsulation, afterNextRender, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ANIMATED_LIFECYCLE_TOKEN,
@@ -72,6 +72,8 @@ export class OverlayContainerComponent extends CdkDialogContainer<OverlayConfig>
     return parent.elevation() + 1;
   });
 
+  private injector = inject(Injector);
+
   overlayRef: OverlayRef | null = null;
 
   isContentAttached$ = new BehaviorSubject(false);
@@ -104,6 +106,24 @@ export class OverlayContainerComponent extends CdkDialogContainer<OverlayConfig>
         takeUntilDestroyed(),
       )
       .subscribe();
+  }
+
+  protected override _trapFocus(options?: FocusOptions): void {
+    const tracks: HTMLElement[] = [];
+
+    // The CDK picks the first tabbable element in its own render hook, so the tracks leave the tab order
+    // in the hook before it and return in the hook after it.
+    afterNextRender(
+      () => {
+        tracks.push(
+          ...this._elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-et-scroll-tab-stop][tabindex="0"]'),
+        );
+        tracks.forEach((track) => (track.tabIndex = -1));
+      },
+      { injector: this.injector },
+    );
+    super._trapFocus(options);
+    afterNextRender(() => tracks.forEach((track) => (track.tabIndex = 0)), { injector: this.injector });
   }
 
   protected override _contentAttached(): void {

@@ -2,6 +2,8 @@
   <div
     #scrollable
     [attr.role]="scrollableRole() ?? undefined"
+    [attr.tabindex]="trackTabIndex()"
+    [attr.data-et-scroll-tab-stop]="trackTabIndex() === 0 ? '' : null"
     [class]="scrollableClass()"
     class="et-scrollable-container"
     etScrollObserver

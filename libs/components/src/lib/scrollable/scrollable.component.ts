@@ -16,7 +16,9 @@ import {
   ScrollObserverEndDirective,
   ScrollObserverStartDirective,
   createCanAnimateSignal,
+  getFocusableElements,
   signalClasses,
+  signalElementMutations,
 } from '@ethlete/core';
 import { debounceTime, map, tap } from 'rxjs';
 import { ScrollableIgnoreChildDirective } from './headless/scrollable-ignore-child.directive';
@@ -28,6 +30,17 @@ import {
   ScrollableMaskVariant,
   ScrollableScrollState,
 } from './headless/scrollable.types';
+
+const FOCUSABILITY_ATTRIBUTES = [
+  'class',
+  'style',
+  'hidden',
+  'inert',
+  'disabled',
+  'tabindex',
+  'href',
+  'contenteditable',
+];
 
 /**
  * A horizontal or vertical scroll area with edge masks, previous and next buttons and a loading
@@ -105,6 +118,14 @@ export class ScrollableComponent {
   private scrollContainerEl = viewChild<ElementRef<HTMLElement>>('scrollable');
   private scrollObserver = viewChild.required(ScrollObserverDirective);
 
+  private trackMutations = signalElementMutations(this.scrollContainerEl, {
+    childList: true,
+    subtree: true,
+    attributeFilter: FOCUSABILITY_ATTRIBUTES,
+  });
+
+  protected trackTabIndex = computed(() => this.resolveTrackTabIndex());
+
   protected overlayChrome = computed(() => this.scrollableDir.activeChrome().filter((c) => c.slot === 'overlay'));
   protected footerChrome = computed(() => this.scrollableDir.activeChrome().filter((c) => c.slot === 'footer'));
   protected footerHasButtons = computed(() => this.footerChrome().some((c) => c.key === 'buttons'));
@@ -137,5 +158,23 @@ export class ScrollableComponent {
     signalClasses(this.scrollableDir.scrollableChildren, {
       'et-scrollable-item': computed(() => true),
     });
+  }
+
+  private resolveTrackTabIndex() {
+    const canScroll = this.scrollableDir.canScroll();
+    const role = this.scrollableRole();
+    const track = this.scrollContainerEl()?.nativeElement;
+
+    this.trackMutations();
+    this.scrollableDir.scrollableDimensions();
+
+    if (!track) return null;
+
+    const isPresentational = role === 'presentation' || role === 'none';
+
+    if (canScroll && !isPresentational && !getFocusableElements(track, track.ownerDocument).length) return 0;
+
+    // Removing the attribute from the focused track would drop focus to the body.
+    return track.ownerDocument.activeElement === track ? -1 : null;
   }
 }

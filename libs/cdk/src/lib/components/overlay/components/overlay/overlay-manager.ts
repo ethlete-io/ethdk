@@ -85,7 +85,10 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const firstTabbable = (container: HTMLElement) =>
       Array.from(container.querySelectorAll<HTMLElement>('*')).find(
-        (element) => interactivity.isFocusable(element) && interactivity.isTabbable(element),
+        (element) =>
+          !element.hasAttribute('data-et-scroll-tab-stop') &&
+          interactivity.isFocusable(element) &&
+          interactivity.isTabbable(element),
       ) ?? null;
 
     const resolveDialogFocusTarget = (container: HTMLElement, autoFocus: string) => {

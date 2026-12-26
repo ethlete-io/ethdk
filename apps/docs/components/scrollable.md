@@ -228,7 +228,7 @@ An `et-segmented-button` inside an `et-scrollable` needs no marker: it registers
 
 ## Accessibility
 
-The prev/next buttons and dot navigation are pointer conveniences: both are `aria-hidden` and removed from the tab order, since the same content is reachable by scrolling natively. The scroll container itself carries no implicit semantics - describe your content via `scrollableRole` (e.g. `role="list"`) and the children's own markup. The wrapper it sits in is `role="presentation"`, so a composite role on an ancestor (a `tablist`, a `listbox`) still owns the scrolled children - set `scrollableRole="presentation"` on the container too when that is what you need.
+The prev/next buttons and dot navigation are pointer conveniences: both are `aria-hidden` and removed from the tab order, since the same content is reachable by scrolling natively. A track that overflows and holds nothing focusable is a tab stop (`tabindex="0"`) with a focus ring, so the arrow keys scroll it; with a `scrollableRole` of `presentation` or `none` it never is. A dialog does not pick it as its `first-tabbable` focus. The scroll container itself carries no implicit semantics - describe your content via `scrollableRole` (e.g. `role="list"`) and the children's own markup. The wrapper it sits in is `role="presentation"`, so a composite role on an ancestor (a `tablist`, a `listbox`) still owns the scrolled children - set `scrollableRole="presentation"` on the container too when that is what you need.
 
 ## Error codes
 

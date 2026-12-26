@@ -16,6 +16,8 @@ export const FOCUSABLE_SELECTOR = /* @__PURE__ */ [
   '[contenteditable]:not([contenteditable="false"])',
 ].join(',');
 
+const SCROLL_TAB_STOP_ATTRIBUTE = 'data-et-scroll-tab-stop';
+
 export const isHTMLElement = (value: unknown): value is HTMLElement => {
   // `instanceof` is realm-bound: an element adopted by a same-origin pop-up (the `document` mount
   // option) belongs to that window's `HTMLElement`, not to this one's.
@@ -126,7 +128,10 @@ export const resolveInitialFocusTarget = ({
     case 'first-heading':
       return getHeadingElement(paneElement) ?? paneElement;
     case 'first-tabbable':
-      return getFocusableElements(paneElement, document)[0] ?? paneElement;
+      return (
+        getFocusableElements(paneElement, document).find((el) => !el.hasAttribute(SCROLL_TAB_STOP_ATTRIBUTE)) ??
+        paneElement
+      );
     default:
       return paneElement.querySelector<HTMLElement>(autoFocus) ?? paneElement;
   }
