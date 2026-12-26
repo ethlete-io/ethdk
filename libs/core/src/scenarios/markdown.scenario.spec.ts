@@ -355,6 +355,13 @@ describe('markdown scenarios', () => {
     expect(markdownToHtml('https://a.dev/~x ~old~')).toBe('<p>https://a.dev/~x <del>old</del></p>');
   });
 
+  it('nests a list item by the column where the text of the item above starts', () => {
+    scenario();
+
+    expect(markdownToHtml('- A\n   - B\n    - C')).toBe('<ul><li>A<ul><li>B</li><li>C</li></ul></li></ul>');
+    expect(markdownToHtml('- A\n   - B\n     - C')).toBe('<ul><li>A<ul><li>B<ul><li>C</li></ul></li></ul></li></ul>');
+  });
+
   it('keeps the words of two blocks in one list item apart', () => {
     scenario();
 
