@@ -1,5 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { computed, DestroyRef, effect, inject, isDevMode, Signal, signal, untracked } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  isDevMode,
+  linkedSignal,
+  Signal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { describeQueryDevtoolsFeatures } from '../devtools/query-devtools-features';
 import {
   isQueryDevtoolsEnabled,
@@ -21,7 +31,7 @@ import {
   pagedQueryStackPageBiggerThanTotalPages,
   pagedQueryStackPreviousPageCalledButAlreadyAtFirstPage,
 } from './query-errors';
-import { QueryFeature } from './query-features';
+import { isPageOutOfRangeError, QueryFeature } from './query-features';
 import { createQueryStack, transformArrayResponse } from './query-stack';
 
 export const ethletePaginationAdapter = <T>(response: Paginated<T>) => {
@@ -243,7 +253,7 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
   canFetchNextPage: Signal<boolean>;
 
   /**
-   * The items of the paged query.
+   * The items of the paged query. A page at the end that the server reports as out of range on a refresh is left out.
    */
   items: Signal<TNormPagination['items']>;
 
@@ -254,6 +264,7 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
 
   /**
    * The error that occurred during the last execution of the paged query.
+   * A page at the end that no longer exists on the server is not an error while an earlier page is loaded.
    */
   error: Signal<QueryErrorResponse | null>;
 
@@ -349,9 +360,40 @@ export const createPagedQueryStack = <
     });
   });
 
+  const vanishedPageCount = linkedSignal<
+    { query: Query<TArgs>; loading: boolean; error: QueryErrorResponse | null }[],
+    number
+  >({
+    source: () => stack.queries().map((query) => ({ query, loading: query.loading() !== null, error: query.error() })),
+    computation: (pages, previous) => {
+      const vanishedBefore = previous?.value ? previous.source.slice(-previous.value).map(({ query }) => query) : [];
+
+      // A request clears the error when it starts, so a refresh would show the vanished page again until it settles.
+      const isVanished = ({ query, loading, error }: (typeof pages)[number]) =>
+        loading ? vanishedBefore.includes(query) : error !== null && isPageOutOfRangeError(error);
+
+      const fromEnd = [...pages].reverse();
+
+      return Math.max(
+        fromEnd.findIndex((page) => !isVanished(page)),
+        0,
+      );
+    },
+  });
+
+  const existingPages = computed(() => stack.queries().slice(0, stack.queries().length - vanishedPageCount()));
+  const responses = computed(() => transformArrayResponse(existingPages().map((query) => query.response())));
+
+  const error = computed(
+    () =>
+      existingPages()
+        .map((query) => query.error())
+        .find((e) => e !== null) ?? null,
+  );
+
   const maxPagination = computed(() => {
-    const res = stack.lastQuery()?.response();
-    const all = stack.response();
+    const res = existingPages().at(-1)?.response();
+    const all = responses();
 
     if (!res) return null;
 
@@ -360,7 +402,7 @@ export const createPagedQueryStack = <
 
   const minPagination = computed(() => {
     const res = stack.firstQuery()?.response();
-    const all = stack.response();
+    const all = responses();
 
     if (!res) return null;
 
@@ -383,8 +425,9 @@ export const createPagedQueryStack = <
 
   const retryFailedPagesAtEnd = (direction: PagedQueryStackDirection) => {
     const queries = stack.queries();
+    const vanished = queries.slice(existingPages().length);
     const fromEnd = direction === 'next' ? [...queries].reverse() : queries;
-    const firstLoaded = fromEnd.findIndex((query) => !isFailedPage(query));
+    const firstLoaded = fromEnd.findIndex((query) => !isFailedPage(query) && !vanished.includes(query));
     const failed = firstLoaded === -1 ? fromEnd : fromEnd.slice(0, firstLoaded);
 
     if (!failed.length) return null;
@@ -398,7 +441,7 @@ export const createPagedQueryStack = <
 
   const fetchPreviousPage = () => {
     const page = loadedMinPage() - 1;
-    const allResponses = stack.response();
+    const allResponses = responses();
 
     if (!canFetchNewPage(page)) {
       return null;
@@ -436,8 +479,8 @@ export const createPagedQueryStack = <
   };
 
   const latestSettledPagination = () => {
-    const all = stack.response();
-    const queries = stack.queries();
+    const all = responses();
+    const queries = existingPages();
 
     for (let i = queries.length - 1; i >= 0; i--) {
       const res = queries[i]?.response();
@@ -451,9 +494,9 @@ export const createPagedQueryStack = <
   const fetchNextPage = () => {
     const page = loadedMaxPage() + 1;
     const currentPagination = latestSettledPagination();
-    const allResponses = stack.response();
+    const allResponses = responses();
 
-    if (!canFetchNewPage(page)) {
+    if (!canFetchNewPage(page - vanishedPageCount())) {
       return null;
     }
 
@@ -536,7 +579,7 @@ export const createPagedQueryStack = <
   });
 
   const items = computed(() => {
-    const res = stack.response();
+    const res = responses();
     return res.map((r) => responseNormalizer(r, res).items).flat();
   });
 
@@ -552,7 +595,7 @@ export const createPagedQueryStack = <
 
       if (whereFn) {
         const queriesToExecute = new Set<Query<TArgs>>();
-        const all = stack.response();
+        const all = responses();
 
         for (const [index, query] of stack.queries().entries()) {
           const res = query.response();
@@ -603,7 +646,7 @@ export const createPagedQueryStack = <
     items,
     direction: pageDirection.asReadonly(),
     loading: stack.anyLoading,
-    error: stack.anyError,
+    error,
     lastQuery: stack.lastQuery,
     isFirstLoad,
     queries: stack.queries,

@@ -7,7 +7,7 @@ Stacks compose **many queries of the same creator** into one reactive object - f
 `createQueryStack` runs one creator with reactive args that may produce several parallel queries (return an array from `args`) and aggregates their state:
 
 ```ts
-import { createQueryStack, transformArrayResponse } from "@ethlete/query";
+import { createQueryStack, transformArrayResponse } from '@ethlete/query';
 
 const postsStack = createQueryStack({
   queryCreator: getPost,
@@ -35,10 +35,7 @@ The stack exposes aggregate signals (`queries`, `response`, `anyLoading`, `allLo
 `createPagedQueryStack` builds paged/infinite lists on top of a stack. A `responseNormalizer` maps your backend's pagination shape to a normalized one; adapters for common shapes ship with the package: `ethletePaginationAdapter`, `ggLikePaginationAdapter`, `dynLikePaginationAdapter`, `contentfulGqlLikePaginationAdapter` and `fakePaginationAdapter` (testing).
 
 ```ts
-import {
-  createPagedQueryStack,
-  ethletePaginationAdapter,
-} from "@ethlete/query";
+import { createPagedQueryStack, ethletePaginationAdapter } from '@ethlete/query';
 
 const postPages = createPagedQueryStack({
   queryCreator: getPosts,
@@ -59,6 +56,8 @@ const postPages = createPagedQueryStack({
 The paged stack exposes `items`, `loading`, `error`, `isFirstLoad`, `canFetchNextPage` / `canFetchPreviousPage`, `isLastPageLoaded` / `isFirstPageLoaded` and `maxPagination` / `minPagination`, `queries`, `lastQuery` and `direction` (`'next'` or `'previous'`, the direction of the latest fetch).
 
 `canFetchNextPage` / `canFetchPreviousPage` are also `false` while any page is loading - including a refresh of an already loaded page - so a "load more" button bound to them goes quiet until the stack settles. `isLastPageLoaded` is also `true` for an empty result (`totalPages: 0`) and when a refresh reports fewer pages than are loaded. `isFirstPageLoaded` means page 1 is in the stack, which a stack started at a higher `initialPage` only reaches by fetching backwards. `isFirstLoad` is `true` only while the first page loads with nothing to show, so a refresh or a retained response does not bring a skeleton back.
+
+When rows were deleted and the server answers a refresh of the last pages with an [out-of-range error](/query/features#withpageresetonerror) (`416`), the stack leaves those pages out of `items` and `error` as long as an earlier page exists. `queries` still holds them, so a later refresh shows them again once they exist.
 
 The loading gate on those two signals is unconditional; `blockExecutionDuringLoading` governs the **methods** only. So under the default (`false`) a `fetchNextPage()` call mid-flight still runs, while the signals already read `false`: it fetches the page after the one in flight, bounded by the last page count a response reported. Bind the UI to the signals and the two never disagree in practice. Set the option to `true` when a page's args depend on the previous page's response, so an out-of-order call cannot happen at all.
 
