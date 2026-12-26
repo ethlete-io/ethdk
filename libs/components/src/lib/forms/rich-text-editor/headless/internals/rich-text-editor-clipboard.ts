@@ -9,11 +9,15 @@ type EditorCopy = { text: string; html: string };
 
 let lastCopy: EditorCopy | null = null;
 
-const withoutSpace = (text: string) => text.replace(/[\s\u200b]+/g, '');
+const collapseSpace = (text: string) =>
+  text
+    .replace(/\u200b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** The browser still fills the clipboard and deletes the cut text; it only cannot say which colours are the value's. */
 export const rememberEditorCopy = (copy: EditorCopy | null) => {
-  lastCopy = copy && { ...copy, text: withoutSpace(copy.text) };
+  lastCopy = copy && { ...copy, text: collapseSpace(copy.text) };
 };
 
 /** The value's own HTML of a paste that was copied from an editor on this page. */
@@ -23,9 +27,10 @@ export const readEditorCopy = (clipboard: { html: string; text: string }) => {
   const { html, text } = lastCopy;
   const images = [...html.matchAll(/<img src="([^"]*)" alt="([^"]*)"/g)];
   // Safari and Chromium write the alternative text of an image into the plain text.
-  const alts = images.map(([, , alt]) => withoutSpace(alt ?? ''));
-  const rest = alts.reduce((left, alt) => left.replace(alt, ''), withoutSpace(clipboard.text));
-  const isSameText = [withoutSpace(clipboard.text), rest].includes(text);
+  const alts = images.map(([, , alt]) => collapseSpace(alt ?? ''));
+  const pasted = collapseSpace(clipboard.text);
+  const rest = collapseSpace(alts.reduce((left, alt) => left.replace(alt, ''), pasted));
+  const isSameText = [pasted, rest].includes(text);
 
   return isSameText && images.every(([, src]) => clipboard.html.includes(src ?? '')) ? html : null;
 };

@@ -34,3 +34,38 @@ test('rich-text-editor / cut and paste in an HTML value keeps colours, image wid
   await page.keyboard.press('ControlOrMeta+z');
   await expect(value).toHaveText('<p>Start</p><p>End</p>');
 });
+
+test('rich-text-editor / a text copied outside the editor wins over the last copy that differs in a space', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'pointer-only: keyboard');
+
+  const root = await openStory(page, 'components-forms-rich-text-editor--html-value');
+  const content = root.locator('.et-rte-content');
+  const value = root.locator('pre').last();
+
+  await content.evaluate((element) => {
+    element.focus();
+    element.innerHTML = '<p>AB</p><p>Two</p>';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    getSelection()?.selectAllChildren(element.firstChild as Node);
+  });
+  await page.keyboard.press('ControlOrMeta+c');
+
+  await page.evaluate(() => {
+    const outside = document.body.appendChild(document.createElement('p'));
+
+    outside.textContent = 'A B';
+    (document.activeElement as HTMLElement).blur();
+    getSelection()?.selectAllChildren(outside);
+  });
+  await page.keyboard.press('ControlOrMeta+c');
+
+  await content.evaluate((element) => {
+    element.focus();
+    getSelection()?.setPosition(element.lastChild?.firstChild as Node, 3);
+  });
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(value).toContainText('A B');
+});

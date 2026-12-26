@@ -120,6 +120,49 @@ describe('forms rich-text-editor block join scenarios', () => {
     expect(page.body()).toBe('Onetwo\n\n```\nthreeFour red\n```');
   });
 
+  it('keeps every line break of a block that joins a code block', () => {
+    const { page, select, edit, undo } = open(
+      '<pre><code>a</code></pre><p><strong>b<br>c</strong><br>d <em>e<u><br>f</u></em></p>',
+      'html',
+    );
+    const before = page.body();
+
+    select(['code', 1]);
+    expect(edit('deleteContentForward')).toBe(true);
+    expect(page.body()).toBe('<pre><code>ab\nc\nd e\nf</code></pre>');
+
+    undo();
+    expect(page.body()).toBe(before);
+  });
+
+  it('takes a drag inside the editor back with one undo', () => {
+    const { s, page, editable, select, undo } = open('One two three\n\nFour');
+    const change = (inputType: string, run: () => void) => {
+      run();
+      editable.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
+      s.tick();
+    };
+    const drag = (text: string) => {
+      const [source, target] = [...editable.querySelectorAll('p')].map((p) => p.firstChild as Text);
+
+      select(['p', source?.data.indexOf(text) ?? 0]);
+      editable.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+      change('deleteByDrag', () => source?.replaceData(source.data.indexOf(text), text.length, ''));
+      change('insertFromDrop', () => target?.insertData(0, text));
+    };
+
+    drag('two three');
+    expect(page.body()).toBe('One\n\ntwo threeFour');
+
+    undo();
+    expect(page.body()).toBe('One two three\n\nFour');
+
+    change('insertText', () => (editable.querySelector('p')?.firstChild as Text).appendData('x'));
+    drag('two');
+    undo();
+    expect(page.body()).toBe('One two threex\n\nFour');
+  });
+
   it('leaves the edit to the browser inside a block, during a composition and next to a table or rule', () => {
     const { select, edit } = open(
       '<p>One</p><hr><p>Two</p><p>Three</p><table><tr><td>A</td><td>B</td></tr></table><p>Four</p>',

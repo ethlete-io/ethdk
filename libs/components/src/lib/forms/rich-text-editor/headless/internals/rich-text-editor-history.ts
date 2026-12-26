@@ -101,6 +101,19 @@ export const createRichTextEditorHistory = () => {
     syncFlags();
   };
 
+  const current = () => entries[index] ?? null;
+
+  const rewindTo = (entry: RichTextEditorHistoryEntry) => {
+    const target = entries.indexOf(entry);
+
+    if (target < 0) return;
+
+    entries = entries.slice(0, target + 1);
+    index = target;
+    burstOpen = false;
+    syncFlags();
+  };
+
   const step = (delta: number): RichTextEditorHistoryEntry | null => {
     const next = index + delta;
     const entry = next >= 0 && next < entries.length ? entries[next] : null;
@@ -118,5 +131,5 @@ export const createRichTextEditorHistory = () => {
 
   const redo = () => step(1);
 
-  return { canUndo, canRedo, commit, recordSelection, reset, undo, redo };
+  return { canUndo, canRedo, commit, current, recordSelection, reset, rewindTo, undo, redo };
 };

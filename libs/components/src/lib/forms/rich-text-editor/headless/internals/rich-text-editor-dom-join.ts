@@ -21,6 +21,12 @@ const isBlank = (node: Node) => isBlankText(node) && !holdsAtom(node);
 
 const holdsBreak = (node: Node): boolean => node.nodeName === 'BR' || [...node.childNodes].some(holdsBreak);
 
+const textWithBreaks = (node: Node): string => {
+  if (node.nodeName === 'BR') return '\n';
+
+  return node instanceof Text ? node.data : [...node.childNodes].map(textWithBreaks).join('');
+};
+
 const collectLines = (container: HTMLElement): Line[] => {
   const lines: Line[] = [];
   let run: ChildNode[] = [];
@@ -243,7 +249,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     let moved = takeNodes(attached(second));
 
     if (intoCode) {
-      const text = moved.map((node) => (node.nodeName === 'BR' ? '\n' : (node.textContent ?? ''))).join('');
+      const text = moved.map(textWithBreaks).join('');
 
       moved.forEach(remove);
       moved = text ? [renderer.createText(text)] : [];

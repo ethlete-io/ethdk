@@ -129,6 +129,16 @@ describe('forms rich-text-editor paste scenarios', () => {
     expect(page.body()).toContain('<em>other</em>');
   });
 
+  it('pastes a foreign text that differs from the last copy only in a space', () => {
+    const { page, editable, select, paste } = open('<p>AB</p><p>Two</p>');
+
+    select(['p', 0], ['p', 2]);
+    editable.dispatchEvent(new Event('copy', { bubbles: true }));
+    select(['p + p', 3]);
+    paste('<span>A B</span>', 'A B');
+    expect(page.body()).toBe('<p>AB</p><p>TwoA B</p>');
+  });
+
   it('still reduces pasted HTML to Markdown in Markdown mode', () => {
     const { page, select, paste } = open('');
 

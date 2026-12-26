@@ -263,6 +263,7 @@ export class RichTextEditorDirective
   public touch = output<void>();
 
   private history = createRichTextEditorHistory();
+  private beforeDrag: RichTextEditorHistoryEntry | null = null;
 
   /** @internal */
   public toolDefs = ((): ReadonlyMap<string, RichTextEditorToolDefinition> => {
@@ -885,7 +886,7 @@ export class RichTextEditorDirective
   private listenToEditable(element: HTMLElement) {
     const listeners = [
       this.renderer.listen(element, 'input', (event) => {
-        if (!(event as InputEvent).isComposing) this.syncFromDom();
+        if (!(event as InputEvent).isComposing) this.readNativeEdit((event as InputEvent).inputType);
       }),
       this.renderer.listen(element, 'compositionend', (event) =>
         this.finishComposition((event as CompositionEvent).data),
@@ -907,6 +908,26 @@ export class RichTextEditorDirective
     ];
 
     return () => listeners.forEach((off) => off());
+  }
+
+  // The browser reports a drag inside the editor as two edits, `deleteByDrag` and then `insertFromDrop`.
+  private readNativeEdit(inputType: string) {
+    if (inputType === 'deleteByDrag') {
+      this.beforeDrag = this.history.current();
+      this.syncFromDom({ boundary: true });
+
+      return;
+    }
+
+    if (inputType === 'insertFromDrop' && this.beforeDrag) {
+      this.history.rewindTo(this.beforeDrag);
+      this.beforeDrag = null;
+      this.syncFromDom({ boundary: true });
+
+      return;
+    }
+
+    this.syncFromDom();
   }
 
   private interceptKeydown(event: KeyboardEvent) {
@@ -1078,6 +1099,8 @@ export class RichTextEditorDirective
   // Dropping a file on a `contenteditable` has the browser embed it as a `blob:` URL that dies with
   // the tab, so files no tool claims are refused.
   private interceptDrop(event: DragEvent) {
+    this.beforeDrag = null;
+
     for (const tool of this.registeredTools) {
       if (tool.drop?.(this, event)) {
         event.preventDefault();

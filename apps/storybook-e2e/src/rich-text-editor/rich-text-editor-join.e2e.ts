@@ -194,6 +194,19 @@ test.describe('rich-text-editor / joining blocks', () => {
     await expect(value).toHaveText(before);
   });
 
+  test('Delete at the end of a code block keeps a line break inside bold text', async ({ page }) => {
+    const root = await openStory(page, EDITOR_HTML_ID);
+    const content = root.locator('.et-rte-content');
+
+    await write(page, content, {
+      html: '<pre><code>a</code></pre><p><strong>b<br>c</strong></p>',
+      from: ['code', 1],
+    });
+    await pressKey(page, 'Delete');
+
+    expect(await plain(content)).toBe('<pre><code>ab\nc</code></pre>');
+  });
+
   test('joining a coloured block keeps its colour', async ({ page }) => {
     const root = await openStory(page, EDITOR_HTML_ID);
     const content = root.locator('.et-rte-content');
