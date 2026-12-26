@@ -92,6 +92,12 @@ export class PasswordInputComponent {
     this.passwordDir.syncCapsLock(event);
   }
 
+  protected keepFieldFocused(event: MouseEvent) {
+    if (this.passwordDir.focused()) {
+      event.preventDefault();
+    }
+  }
+
   public focus(options?: FocusOptions) {
     this.passwordDir.focus(options);
   }

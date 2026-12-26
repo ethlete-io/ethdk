@@ -270,6 +270,24 @@ test.describe('text-inputs / password input keyboard', () => {
     await expect(reveal).toBeFocused();
   });
 
+  test('a click on the reveal button while typing keeps the focus and the caret in the field', async ({ page }) => {
+    const root = await openStory(page, PASSWORD_DEFAULT_ID);
+    const field = root.locator('.et-password-input-native');
+
+    await field.click();
+    await page.keyboard.type('hunter2');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await root.locator('.et-password-input-reveal').click();
+
+    await expect(field).toHaveAttribute('type', 'text');
+    await expect(field).toBeFocused();
+
+    await page.keyboard.type('X');
+
+    await expect(field).toHaveValue('hXunter2');
+  });
+
   test('Enter on a focused reveal button also toggles it', async ({ page }) => {
     const root = await openStory(page, PASSWORD_DEFAULT_ID);
     const field = root.locator('.et-password-input-native');
@@ -287,6 +305,18 @@ test.describe('text-inputs / password input keyboard', () => {
 
 test.describe('text-inputs / password input touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch-only: tap interaction');
+
+  test('a tap on the reveal button while typing keeps the focus in the field', async ({ page }) => {
+    const root = await openStory(page, PASSWORD_DEFAULT_ID);
+    const field = root.locator('.et-password-input-native');
+
+    await tap(field);
+    await expect(field).toBeFocused();
+    await tap(root.locator('.et-password-input-reveal'));
+
+    await expect(field).toHaveAttribute('type', 'text');
+    await expect(field).toBeFocused();
+  });
 
   test('a tap on the reveal button toggles the input type', async ({ page }) => {
     const root = await openStory(page, PASSWORD_DEFAULT_ID);

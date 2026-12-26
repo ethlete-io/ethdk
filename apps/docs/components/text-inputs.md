@@ -191,7 +191,8 @@ value is a plain `string`; `autocomplete` defaults to `'current-password'` (set
   native `type` between `password`/`text`, exposed as `aria-pressed`. Its
   accessible name is state-aware - `revealLabel` (unset → [`INPUT_LABELS.showPassword`](/components/localization), `'Show password'`)
   while hidden, `hideLabel` (default `'Hide password'`) while shown. The revealed
-  state is also a two-way `revealed` model. It renders in the field's
+  state is also a two-way `revealed` model. A mouse or touch press while typing keeps
+  the focus and the caret in the field. It renders in the field's
   [suffix stack](/components/forms#one-suffix-stack), so a busy spinner or your own `etInputSuffix`
   never displaces it.
 - **Caps Lock warning** (opt-in, `capsLockWarning`): a `role="status"` warning
