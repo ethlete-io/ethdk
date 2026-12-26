@@ -8,6 +8,9 @@ import {
   sortQueryField,
   withArgs,
 } from '../index';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, RouterOutlet } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useScenario } from './harness';
 
@@ -110,6 +113,49 @@ describe('query form persistence scenario', () => {
     const restored = s.run(() => defineQueryForm({ fields: listFields() }).observe({ persistence }));
 
     expect(restored.value()).toEqual({ query: '', sort: null, from: null, wide: false, page: 2 });
+  });
+
+  it('restores a field whose param the previous page also had in its URL', async () => {
+    const s = scenario();
+    const { storage } = createMemoryStorage();
+    storage.setItem('players', JSON.stringify({ query: 'messi', page: '3' }));
+
+    const forms: { value: () => { query: string; page: number } }[] = [];
+
+    @Component({ template: '' })
+    class PlayersPage {
+      qf = defineQueryForm({ fields: listFields() }).observe({ persistence: { key: 'players', storage } });
+
+      constructor() {
+        forms.push(this.qf);
+      }
+    }
+
+    @Component({ template: '' })
+    class TeamsPage {}
+
+    @Component({ template: '<router-outlet />', imports: [RouterOutlet] })
+    class AppRoot {}
+
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'players', component: PlayersPage },
+      { path: 'teams', component: TeamsPage },
+    ]);
+    s.mount(AppRoot, s.consumer().injector);
+
+    for (const url of ['/players', '/teams', '/teams?query=bayern&page=2', '/players']) {
+      await Promise.all([router.navigateByUrl(url), s.settle()]);
+      await s.settle();
+    }
+
+    expect(forms.at(-1)?.value()).toMatchObject({ query: 'messi', page: 3 });
+    expect(router.parseUrl(router.url).queryParams).toEqual({ query: 'messi', page: '3' });
+
+    await Promise.all([router.navigateByUrl('/players?query=kane'), s.settle()]);
+    await s.settle();
+
+    expect(forms.at(-1)?.value()).toMatchObject({ query: 'kane', page: 1 });
   });
 
   it('persists and checks only the listed fields', async () => {

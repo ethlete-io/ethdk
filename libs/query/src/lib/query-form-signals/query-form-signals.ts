@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { FieldTree, form } from '@angular/forms/signals';
 import { ActivatedRoute, NavigationExtras, Router, UrlTree } from '@angular/router';
-import { ET_PROPERTY_REMOVED, clone, equal, injectQueryParamChanges } from '@ethlete/core';
+import { ET_PROPERTY_REMOVED, clone, equal, injectQueryParamChanges, injectQueryParams } from '@ethlete/core';
 import { QueryDevtoolsFormField, QueryDevtoolsFormHandle } from '../devtools/query-devtools-form';
 import { noteQueryFormReads } from '../devtools/query-devtools-form-links';
 import { isQueryDevtoolsEnabled, registerQueryDevtoolsEntry } from '../devtools/query-devtools-hook';
@@ -495,6 +495,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
   const route = inject(ActivatedRoute);
   const injector = inject(Injector);
   const destroyRef = inject(DestroyRef);
+  const queryParams = injectQueryParams();
   const queryParamChanges = injectQueryParamChanges();
 
   const fieldDefs = config.fields;
@@ -527,7 +528,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
   const skipResetsFor = new Set<string>();
   let skipNextResetsFor: ReadonlySet<string> | undefined;
   let urlWriteVersion = 0;
-  let changesSeenAtObserve: unknown;
+  let paramsSeenAtObserve: Dict | null = null;
   const urlNavigationMarker = {};
   const pathOf = (tree: UrlTree) => router.serializeUrl(tree).split(/[?#]/)[0];
 
@@ -878,7 +879,7 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
           }
         }
       }
-      changesSeenAtObserve = untracked(queryParamChanges);
+      paramsSeenAtObserve = route.snapshot.queryParams;
 
       if (options?.persistence) {
         restoreFromStorage(options.persistence, route.snapshot.queryParams as Dict);
@@ -945,13 +946,16 @@ export const defineQueryForm = <TFields extends QueryFormFields>(
   // React to navigation (back/forward, external links): apply URL → form immediately.
   effect(() => {
     const changes = queryParamChanges();
+    const currentParams = queryParams();
 
     untracked(() => {
       if (!observing() || observeOptions?.syncOnNavigation === false) return;
 
-      // The changes are shared app-wide, so the diff present at `observe()` describes a navigation this
-      // form never saw - applying its removals would wipe a restored or seeded value.
-      if (changes === changesSeenAtObserve) return;
+      // The changes are shared app-wide, so until the params move on from those at `observe()` the diff
+      // describes a navigation this form never saw - its removals would wipe a restored or seeded value.
+      if (paramsSeenAtObserve && equal(currentParams, paramsSeenAtObserve)) return;
+
+      paramsSeenAtObserve = null;
 
       const writtenVersion = queryFormWritesOf(router.lastSuccessfulNavigation()?.extras.info)?.get(
         urlNavigationMarker,
