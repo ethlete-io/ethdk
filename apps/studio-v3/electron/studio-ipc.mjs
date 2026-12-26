@@ -1197,11 +1197,11 @@ export function registerStudioIpc({
 
       return () => emitStart(key, productId);
     },
-    'component:place': async (_event, { key, productId, component, page, device, width, path }) => {
+    'component:place': async (_event, { key, productId, component, page, device, width, path, stand }) => {
       const folder = productFolderOf(productId);
       const shown = join(designRootOf(shownProject()), productId);
       const { placeDrawingIn } = await import('./bausteine.mjs');
-      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, path });
+      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, path, stand });
 
       return async () => {
         if (isDrawn) await emitStart(key, productId);

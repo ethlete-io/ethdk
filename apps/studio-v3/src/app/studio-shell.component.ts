@@ -1094,15 +1094,21 @@ export class StudioShellComponent {
     return sdkRow ? usedRowsOf(pages, { kind: 'sdk', id: sdkPartIdOf(sdkRow.value) }) : [];
   });
   private aloneSdkValue = computed(() => this.aloneSdkRow()?.value ?? null);
-  /** Whether main has no place to draw the open component from, or none that still stands. */
-  private isPlaceWanted = computed(() => {
+  private alonePart = computed(() => {
     const id = this.aloneComponent()?.id;
-    const part = id && this.design()?.page?.components?.find((component) => component.id === id);
+
+    return id ? this.design()?.page?.components?.find((component) => component.id === id) : undefined;
+  });
+  /** Whether main has no place to draw the open component from, or none that still stands. */
+  private isPlaceMissing = computed(() => {
+    const part = this.alonePart();
 
     return !!part && (!part.drawings || !!part.drawings[0]?.isPlaceGone);
   });
+  /** Whether the place of the open component has to be measured: it is missing, or older than the design. */
+  private isPlaceWanted = computed(() => this.isPlaceMissing() || !!this.alonePart()?.drawings?.[0]?.isPlaceOld);
   private drawnUses = linkedSignal<string | null, Record<string, SdkDrawn>>({
-    source: () => this.aloneSdkValue() ?? (this.triedKey() && `${this.triedKey()}:${this.isPlaceWanted()}`),
+    source: () => this.aloneSdkValue() ?? (this.triedKey() && `${this.triedKey()}:${this.isPlaceMissing()}`),
     computation: () => ({}),
   });
   /** The page each device shows the open component from. */
@@ -1134,7 +1140,7 @@ export class StudioShellComponent {
     return JSON.stringify([
       this.triedKey(),
       isWanted,
-      isWanted && [this.timesDesignChanged(), design?.dataSets],
+      isWanted && [this.timesDesignChanged(), this.alonePart()?.placeStand, design?.dataSets],
       places,
     ]);
   });
@@ -1155,6 +1161,7 @@ export class StudioShellComponent {
     return measureFrameOf(chat.pages, {
       id: alone.id,
       pickedId: alone.pickedId,
+      stand: this.alonePart()?.placeStand,
       attempt: this.measureAttempt(),
       drawn: this.measuredPages(),
     });
@@ -1163,11 +1170,12 @@ export class StudioShellComponent {
   private placelessFrame = computed(() => {
     const alone = this.aloneComponent();
     const chat = this.design();
-    if (!alone || !chat || !this.isPlaceWanted() || this.measureFrame()) return null;
+    if (!alone || !chat || !this.isPlaceMissing() || this.measureFrame()) return null;
 
     return placelessFrameOf(chat.pages, {
       id: alone.id,
       pickedId: alone.pickedId,
+      stand: this.alonePart()?.placeStand,
       attempt: this.measureAttempt(),
       openPageId: chat.pageId ?? START_PAGE_ID,
       drawn: this.measuredPages(),
@@ -1180,7 +1188,9 @@ export class StudioShellComponent {
       const component = this.aloneComponent()?.id;
       const place = frame && this.measuredPages()[frame.id]?.place;
 
-      return place && component ? { component, page: frame.pageId, device: frame.device, ...place } : null;
+      return place && component
+        ? { component, page: frame.pageId, device: frame.device, stand: this.alonePart()?.placeStand, ...place }
+        : null;
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );

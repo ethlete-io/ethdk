@@ -17,7 +17,7 @@ import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from '.
 import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { isPageId, ownFilesOf, pageFilesOf } from './page.mjs';
-import { drawingPlaceOf, holdDrawingPlace } from './drawing-places.mjs';
+import { drawingPlaceOf, holdDrawingPlace, placeStandOf } from './drawing-places.mjs';
 import { drawingIdsOf, drawingsIn } from './drawings-file.mjs';
 import { AROUND_CSS, elementAt, ownDrawingOf } from './own-drawing.mjs';
 import { rowInputsIn } from './row-inputs.mjs';
@@ -181,7 +181,7 @@ const writeTexts = (folder, texts) => {
 };
 
 /** The drawings of a component in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
-const drawingsOf = (baustein, { root, bausteine }) => {
+const drawingsOf = (baustein, { root, bausteine, stand }) => {
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
   const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, baustein.id);
@@ -218,6 +218,7 @@ const drawingsOf = (baustein, { root, bausteine }) => {
     })
     .find(Boolean);
 
+  const isPlaceOld = !!own && held.place.stand !== stand;
   const drawings = drawn.map(({ name, html, css = '', body, device, page, row, error: ownError }, index) => {
     const id = ids[index];
     const folder = join(dir, id);
@@ -238,6 +239,7 @@ const drawingsOf = (baustein, { root, bausteine }) => {
       name,
       file: join(folder, files.source),
       ...(device && { device, page }),
+      ...(isPlaceOld && { isPlaceOld }),
       ...(row && { row }),
       ...(failed && { error: failed }),
     };
@@ -251,11 +253,13 @@ const drawingsOf = (baustein, { root, bausteine }) => {
 export const drawComponentsIn = (folder, components) => {
   if (!components.length) return [];
   const bausteine = bausteineIn(folder, basename(folder));
+  const stand = placeStandOf(folder);
+  for (const component of components) component.placeStand = stand;
   const lines = [];
   for (const [id, same] of Map.groupBy(components, (component) => component.id)) {
     const baustein = bausteine.find((one) => one.kind === 'component' && one.id === id);
     if (!baustein) continue;
-    const drawings = drawingsOf(baustein, { root: folder, bausteine });
+    const drawings = drawingsOf(baustein, { root: folder, bausteine, stand });
     if (drawings.length) for (const component of same) component.drawings = drawings;
     const file = `${baustein.path}.drawings.html`;
     const refusals = drawings.length

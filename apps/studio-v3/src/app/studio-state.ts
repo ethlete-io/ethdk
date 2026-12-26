@@ -297,13 +297,16 @@ export type StartPage = {
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
-    /** The drawings of the component in their order, each with its folder as `id` and a design component of its own; one Studio made from a measured place has no `name`, and the `device` and `page` of that place. `isPlaceGone`: nothing stands there any more, so it shows the state before until no page is found to show the component. */
+    /** The state of the design a place measured now belongs to. */
+    placeStand?: string;
+    /** The drawings of the component in their order, each with its folder as `id` and a design component of its own; one Studio made from a measured place has no `name`, and the `device` and `page` of that place. `isPlaceOld`: the design changed since the place was measured. `isPlaceGone`: nothing stands there any more, so it shows the state before until no page is found to show the component. */
     drawings?: {
       id: string;
       name: string;
       file: string;
       device?: 'desktop' | 'phone';
       page?: string;
+      isPlaceOld?: boolean;
       isPlaceGone?: boolean;
       row?: RowInputs;
       error?: string;
@@ -704,6 +707,7 @@ export type DrawingPlace = {
   device: 'desktop' | 'phone';
   width: number;
   path: SourcePlace[];
+  stand?: string;
 };
 
 export type StudioApi = {

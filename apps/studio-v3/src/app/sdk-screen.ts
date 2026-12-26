@@ -87,17 +87,17 @@ export const componentFramesOf = (
 
 export type MeasureFrame = ComponentFrame & { device: Device };
 
-type MeasuredFor = { id: string; pickedId: string; attempt: number };
+type MeasuredFor = { id: string; pickedId: string; stand: string | undefined; attempt: number };
 
 const measureFramesOf = (
   pages: readonly Pick<PageEntry, 'id' | 'page'>[],
-  { id, pickedId, attempt }: MeasuredFor,
+  { id, pickedId, stand, attempt }: MeasuredFor,
 ): MeasureFrame[] =>
   (['desktop', 'phone'] as const).flatMap((device) =>
     pages.flatMap(({ id: pageId, page }) => {
       const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
       if (!page || !alone) return [];
-      const key = hashOf(JSON.stringify([pageId, alone, attempt]));
+      const key = hashOf(JSON.stringify([pageId, alone, stand, attempt]));
 
       return [{ id: `measure-${pickedId}@${pageId}:${device}`, key, pageId, page, alone, device }];
     }),

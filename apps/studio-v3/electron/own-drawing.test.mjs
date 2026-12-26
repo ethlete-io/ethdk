@@ -101,11 +101,13 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
         `pages/${page}/page.component.ts`,
         "import { x } from './werte';\nexport class Seite { arbeiten = x; hallen = x; }",
       );
+    let stand;
     const read = async (changes = {}) => {
       Object.assign(pages, changes);
       for (const [page, html] of Object.entries(pages)) await write(`pages/${page}/page.html`, html);
       const components = Object.entries(pages).flatMap(([page, html]) => splitPartsIn(folder, page, html).components);
       drawComponentsIn(folder, components);
+      stand = components[0].placeStand;
 
       return components.filter((component) => component.id === id).map(({ drawings }) => drawings);
     };
@@ -113,6 +115,7 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
       page: 'zwei',
       device,
       width,
+      stand,
       path: await Promise.all(
         way.map(async ([file, tag]) => ({ file, offset: (await readFile(join(folder, file), 'utf8')).indexOf(tag) })),
       ),
@@ -150,6 +153,25 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
     assert.match(source, /from '\.\.\/\.\.\/\.\.\/\.\.\/pages\/zwei\/werte'/u);
     await read({ zwei: second.replace(...one.changed) });
     assert.ok((await written()).join('').includes(one.changed[1]), 'an edit behind the place is drawn');
+  });
+
+  test(`${name}: a place is old once a file changed that decides its size, until it is measured again`, async (t) => {
+    const { folder, write, read, placeNow } = await productOf(t);
+    const isOld = async () => (await read())[0][0].isPlaceOld === true;
+    await read();
+    placeDrawingIn([folder], id, await placeNow());
+    assert.equal(await isOld(), false);
+    await write(`components/${id}/${id}.json`, '{"name":"Anders"}');
+    assert.equal(await isOld(), false, 'a note about the component moves nothing');
+    for (const file of ['pages/eins/page.css', 'foundations/spacing/spacing.css', 'data/werte.json']) {
+      await write(file, '{}');
+      const place = await placeNow();
+      assert.equal(await isOld(), true, file);
+      placeDrawingIn([folder], id, place);
+      assert.equal(await isOld(), true, `${file}: the place was measured before the change`);
+      placeDrawingIn([folder], id, await placeNow());
+      assert.equal(await isOld(), false, file);
+    }
   });
 
   test(`${name}: a place that is gone is refused, and the drawing before stays`, async (t) => {
