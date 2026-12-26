@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, ElementRef, inject, input, output, viewChild, ViewEncapsulation } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 import { IconButtonComponent } from '../../button/icon-button.component';
 import {
@@ -44,7 +44,13 @@ export class DropzoneItemComponent {
   public remove = output<void>();
   public replace = output<void>();
 
+  private removeButton = viewChild<unknown, ElementRef<HTMLButtonElement>>('removeButton', { read: ElementRef });
+
   protected uploadedAt = computed(() => this.formatUploadedAt(this.entry().uploadedAt()));
 
   protected readonly FORMAT_FILE_SIZE = formatFileSize;
+
+  public focusRemoveButton() {
+    this.removeButton()?.nativeElement.focus();
+  }
 }

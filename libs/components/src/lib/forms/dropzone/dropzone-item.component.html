@@ -63,6 +63,7 @@
   }
 
   <button
+    #removeButton
     [disabled]="!interactive()"
     [attr.aria-label]="removeLabel() + ' ' + entry().name()"
     (click)="remove.emit()"

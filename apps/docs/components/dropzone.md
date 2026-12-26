@@ -401,6 +401,7 @@ handle.execute();
 - Label/hint/error wiring comes from the shared form-field chrome: the trigger carries `aria-labelledby` (from `et-label`), `aria-describedby` (hint/error region) and `aria-invalid`.
 - A polite live region announces upload activity ("Uploading 2 files"); rejected files surface as regular validation errors, upload failures render in a `role="alert"` region below the field.
 - Remove, replace and retry buttons are regular [icon buttons](/components/button) carrying per-entry `aria-label`s including the file name; previews and thumbnails are `aria-hidden`/empty-`alt`.
+- Removing a file from the keyboard moves focus to the next file's remove button, or to the drop area once the list is empty. Retrying moves it to the remove button of the same file.
 - In single mode with a preview or a compact row shown, the (visually replaced) trigger is removed from the tab order in favor of the replace/remove actions.
 - The crop frame is a focusable `role="group"` named by the `cropArea` label, which also tells how the arrow keys work. It takes focus when the crop step opens; the drop area, hidden meanwhile, gets it back when the step closes.
 - Entry enter/leave animations (scale/fade plus a FLIP shift of the remaining list items on delete) are disabled under `prefers-reduced-motion`.

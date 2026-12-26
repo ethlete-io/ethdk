@@ -60,7 +60,7 @@
           [removeLabel]="resolvedLabels().remove"
           [replaceLabel]="resolvedLabels().replaceFile"
           [errorMessage]="entry.errorMessage() ?? resolvedLabels().entryUploadFailed"
-          (retry)="dropzoneDir.retryEntry(entry.id)"
+          (retry)="retryEntry(entry)"
           (replace)="openFilePicker()"
           (remove)="removeEntryAnimated(entry, entryEl.elementRef.nativeElement)"
         />
@@ -107,7 +107,7 @@
                 <button
                   [disabled]="!dropzoneDir.interactive()"
                   [attr.aria-label]="resolvedLabels().retry + ' ' + entry.name()"
-                  (click)="dropzoneDir.retryEntry(entry.id)"
+                  (click)="retryEntry(entry)"
                   class="et-dropzone-retry-button"
                   type="button"
                   et-icon-button
@@ -131,6 +131,7 @@
                 </button>
               }
               <button
+                #previewRemoveButton
                 [disabled]="!dropzoneDir.interactive()"
                 [attr.aria-label]="resolvedLabels().remove + ' ' + entry.name()"
                 (click)="removeEntryAnimated(entry, entryEl)"
@@ -171,7 +172,7 @@
         [retryLabel]="resolvedLabels().retry"
         [removeLabel]="resolvedLabels().remove"
         [errorMessage]="entry.errorMessage() ?? resolvedLabels().entryUploadFailed"
-        (retry)="dropzoneDir.retryEntry(entry.id)"
+        (retry)="retryEntry(entry)"
         (remove)="removeEntryAnimated(entry, entryEl.elementRef.nativeElement)"
       />
     }

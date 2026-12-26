@@ -167,6 +167,11 @@ export class DropzoneComponent<TValue = unknown> {
   private fileList = viewChild<ElementRef<HTMLUListElement>>('fileList');
   private entryElements = viewChildren<unknown, ElementRef<HTMLElement>>('entryEl', { read: ElementRef });
 
+  private items = viewChildren(DropzoneItemComponent);
+  private previewRemoveButton = viewChild<unknown, ElementRef<HTMLButtonElement>>('previewRemoveButton', {
+    read: ElementRef,
+  });
+
   public resolvedLabels = computed<DropzoneLabels>(() => ({ ...this.dropzoneLabels(), ...this.labels() }));
 
   private removingEntryIds = new Set<string>();
@@ -308,6 +313,19 @@ export class DropzoneComponent<TValue = unknown> {
     inputElement.value = '';
   }
 
+  protected retryEntry(entry: DropzoneEntry) {
+    // moved before the retry removes the pressed button, or focus falls back to the body
+    const item = this.items().find((candidate) => candidate.entry() === entry);
+
+    if (item) {
+      item.focusRemoveButton();
+    } else {
+      this.previewRemoveButton()?.nativeElement.focus();
+    }
+
+    this.dropzoneDir.retryEntry(entry.id);
+  }
+
   protected removeEntryAnimated(entry: DropzoneEntry, entryElement: HTMLElement) {
     if (this.removingEntryIds.has(entry.id)) {
       return;
@@ -317,7 +335,7 @@ export class DropzoneComponent<TValue = unknown> {
       typeof entryElement.animate === 'function' && this.canAnimate.state() && !this.prefersReducedMotion();
 
     if (!shouldAnimate) {
-      this.dropzoneDir.removeEntry(entry.id);
+      this.removeEntryKeepingFocus(entry, entryElement);
 
       return;
     }
@@ -353,7 +371,7 @@ export class DropzoneComponent<TValue = unknown> {
           .filter((element) => element !== entryElement);
         const flip = siblings.length ? createFlipAnimationGroup({ elements: siblings, duration: 200 }) : null;
 
-        this.dropzoneDir.removeEntry(entry.id);
+        this.removeEntryKeepingFocus(entry, entryElement);
 
         if (flip) {
           afterNextRender(() => flip.play(), { injector: this.injector });
@@ -363,6 +381,31 @@ export class DropzoneComponent<TValue = unknown> {
 
   public focus(options?: FocusOptions) {
     this.dropzoneDir.focus(options);
+  }
+
+  private removeEntryKeepingFocus(entry: DropzoneEntry, entryElement: HTMLElement) {
+    const hadFocus = entryElement.contains(this.hostElement.ownerDocument.activeElement);
+    const index = this.items().findIndex((item) => item.entry() === entry);
+
+    this.dropzoneDir.removeEntry(entry.id);
+
+    if (!hadFocus) {
+      return;
+    }
+
+    afterNextRender(
+      () => {
+        const items = this.items();
+        const neighbor = items[index] ?? items.at(-1);
+
+        if (neighbor) {
+          neighbor.focusRemoveButton();
+        } else {
+          this.dropzoneDir.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   private restoreFocusAfterCrop() {

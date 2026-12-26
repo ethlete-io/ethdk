@@ -95,6 +95,28 @@ test.describe('dropzone / error state', () => {
 });
 
 test.describe('dropzone / keyboard', () => {
+  test('removing files from the keyboard moves focus to the next remove button, then to the trigger', async ({
+    page,
+  }) => {
+    const root = await openStory(page, MULTIPLE_ID);
+    const file = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+
+    await root.locator(NATIVE_INPUT).setInputFiles([file('a.txt'), file('b.txt')]);
+    await root.getByRole('button', { name: 'Remove a.txt' }).press('Enter');
+    await expect(root.getByRole('button', { name: 'Remove b.txt' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(root.locator(TRIGGER)).toBeFocused();
+  });
+
+  test('a retry from the keyboard keeps focus on the entry', async ({ page }) => {
+    const root = await openStory(page, 'components-forms-dropzone--failing-uploads');
+
+    await root.locator(NATIVE_INPUT).setInputFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('a') });
+    await root.getByRole('button', { name: 'Retry a.txt' }).press('Enter');
+    await expect(root.getByRole('button', { name: 'Remove a.txt' })).toBeFocused();
+  });
+
   test.skip(({ isMobile }) => isMobile, 'pointer-only: file chooser activation');
 
   test('Enter on the focused trigger opens the file chooser', async ({ page }) => {
