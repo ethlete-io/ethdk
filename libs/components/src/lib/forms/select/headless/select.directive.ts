@@ -5,6 +5,7 @@ import {
   Signal,
   WritableSignal,
   afterNextRender,
+  afterRenderEffect,
   booleanAttribute,
   computed,
   effect,
@@ -499,6 +500,9 @@ export class SelectDirective<TValue = unknown>
     },
   });
 
+  // `loading` is an input: until the consumer renders again it still describes the query before this one
+  private renderedQuery = signal('');
+
   /** Whether an external source still searches for the typed query, so the options answer an older one. */
   private hasOutdatedOptions = computed(() => {
     if (this.filterMode() !== SELECT_FILTER_MODES.EXTERNAL) {
@@ -508,6 +512,7 @@ export class SelectDirective<TValue = unknown>
     const { answered } = this.optionsQuery();
 
     return (
+      this.query() !== this.renderedQuery() ||
       !!this.asyncOptions()?.queryPending?.() ||
       (this.loading() && !this.loadingMore() && answered !== this.searchState().query)
     );
@@ -747,6 +752,8 @@ export class SelectDirective<TValue = unknown>
 
     // unobserved, a request that starts and settles between two reads would be missed
     effect(() => void this.optionsQuery());
+
+    afterRenderEffect(() => this.renderedQuery.set(this.query()));
 
     const styleManager = injectStyleManager();
     let hasMountedExtrasStyles = false;

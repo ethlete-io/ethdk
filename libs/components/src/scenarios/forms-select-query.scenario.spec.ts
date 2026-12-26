@@ -57,7 +57,13 @@ type TeamMember = { id: string; name: string };
   selector: 'et-scenario-team-member-picker',
   imports: [SelectComponent, SelectOptionComponent, SelectSearchDirective],
   template: `
-    <et-select [(value)]="memberId" [loading]="loading()" [filterMode]="externalFilter" aria-label="Team member">
+    <et-select
+      [(value)]="memberId"
+      [loading]="loading()"
+      [filterMode]="externalFilter"
+      (queryChange)="search($event)"
+      aria-label="Team member"
+    >
       <input etSelectSearch />
       @for (member of members(); track member.id) {
         <et-select-option [value]="member.id">{{ member.name }}</et-select-option>
@@ -70,6 +76,10 @@ class TeamMemberPickerComponent {
   memberId = signal<string | null>(null);
   loading = signal(false);
   members = signal<TeamMember[]>([{ id: 'old-team-alex', name: 'Alex' }]);
+
+  search(query: string) {
+    this.loading.set(!!query);
+  }
 }
 
 type LegacyArgs = { queryParams: { q: string } };
@@ -382,6 +392,42 @@ describe('forms select query scenarios', () => {
       expect(input.getAttribute('aria-expanded')).toBe('false');
 
       http.verify();
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
+
+    it('picks nothing when Enter follows the text before a hand-wired list has rendered its loading state', () => {
+      const s = scenario();
+      const fixture = TestBed.createComponent(TeamMemberPickerComponent);
+      const app = fixture.componentInstance;
+
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      input.focus();
+      s.keydown('ArrowDown', input);
+      s.tick();
+      s.frame(4);
+      expect(optionLabels()).toEqual(['Alex']);
+
+      input.value = 'don';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.memberId()).toBeNull();
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(input.value).toBe('don');
+
+      app.members.set([{ id: 'don', name: 'Donald' }]);
+      app.loading.set(false);
+      s.tick();
+      s.frame(2);
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.memberId()).toBe('don');
+
       fixture.destroy();
       s.tick(1000);
       s.frame(4);
