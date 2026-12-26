@@ -1300,6 +1300,19 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - Order: (1) the view with button, sizes and one working page; (2) links to other pages, variants; (3) the interactive mode and
   hover on the canvas go.
 
+## A new component shows its states unasked (Tom 27.12., Q1 ok, "wenn er denn daran denkt"; test 15, H100)
+
+- After the person took a page, the agent draws the states of each new component of its own, in the background. It derives them from
+  the component; Studio has no list of states and names none. A component without any gets none.
+- Two independent sources (Tom 27.12. 00:3x): what it can stand for (its inputs and data give it another look, also when nothing in
+  it can be operated) and what a person does to it (only when it, or something in it, can be operated). A component can have none,
+  one or both; when it becomes a link or a button later, the second kind is added. His example, not the rule: a timeline with
+  finished, running and upcoming points is static, and gets hover and focus only when the points are links or buttons.
+- States stand at the component whose look changes, not again at each one around it. The two kinds are not multiplied: a
+  combination is drawn only where it looks different from what the single states already show.
+- It must not depend on the agent's memory: Studio names the new components in the request and asks again, once and unseen, for
+  each one the answer leaves out. "None" is an answer. The person gets no message, question or gate.
+
 ## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
 
 - A page has any number of named states ("Zustände"). Each is the same real page drawn under other conditions, never a copy, so a
