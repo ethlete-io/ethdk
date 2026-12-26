@@ -541,6 +541,8 @@ export type Chat = {
   running: string[];
   /** The id of the pick the agent follows up on; its line in `items` has another one. */
   runningPick: string | null;
+  /** Whether the running message started the page round that is drawn. */
+  runningRound: boolean;
   /** The last press on stop: the message it meant, and whether that message cannot be stopped. */
   stop: { id: string; isRefused: boolean } | null;
   /** The messages the agent does not have yet, by id: `sent` until the main process says that it `waits`, `taking` while it is taken back. */
@@ -608,7 +610,7 @@ export type StudioEvent =
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
   | { key: string; type: 'stands'; stands: Record<string, Stand>; states: KeptState[] }
-  | { key: string; type: 'delivered'; ids: string[]; isPick?: boolean }
+  | { key: string; type: 'delivered'; ids: string[]; isPick?: boolean; isRound?: boolean }
   | { key: string; type: 'waiting'; ids: string[] }
   | { key: string; type: 'taken-back'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }

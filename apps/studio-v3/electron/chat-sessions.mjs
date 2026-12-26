@@ -357,6 +357,7 @@ export const chatSessionsOf = ({
       writesOfTurn: null,
       message: null,
       isStopping: false,
+      isRoundClosed: false,
       userTurns: 0,
       openTurns: quietTurnsOf(),
       turnChecks: new Set(),
@@ -764,21 +765,29 @@ export const chatSessionsOf = ({
       session.status = null;
     }
     onTurnStart(session, { isRepair });
-    if (!isRepair) {
+    // The second try of a brief belongs to the message that asked for the round.
+    if (!isRepair && !fanOut?.isRepaired) {
       const isOverUnlanded = [...unlanded].some(({ productId }) => productId === session.productId);
       const isPick = quiet && event;
-      const isPlain = !!session.productId && (!quiet || isPick) && !fanOut && !isOverUnlanded && messageIds.length > 0;
+      const isPlain =
+        !!session.productId && (!quiet || isPick) && !(fanOut && event) && !isOverUnlanded && messageIds.length > 0;
       session.said.clear();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
-      session.message = isPlain ? { messageIds, round, isPick } : null;
+      session.message = isPlain ? { messageIds, round, isPick, isRound: !!fanOut } : null;
     }
     session.openTurns.sent(quiet);
     session.unanswered.push({ message, messageIds, quiet, isRepair, before, round, images, fanOut });
     deliver(session, message, { silent, quiet, event }, images);
     if (!messageIds.length) return;
     recordInBackground(session, (items) => withDelivered(items, messageIds));
-    const isPick = !!session.message?.isPick;
-    emit({ key: session.key, type: 'delivered', ids: messageIds, ...(isPick ? { isPick } : {}) });
+    const { isPick = false, isRound = false } = session.message ?? {};
+    emit({
+      key: session.key,
+      type: 'delivered',
+      ids: messageIds,
+      ...(isPick ? { isPick } : {}),
+      ...(isRound ? { isRound } : {}),
+    });
   };
 
   const deliver = (session, message, flags, images = []) => {
@@ -911,21 +920,22 @@ export const chatSessionsOf = ({
     !!session.message &&
     !session.isStopping &&
     !session.exited &&
-    !session.busyHeld &&
+    (!session.busyHeld || session.message.isRound) &&
     session.message.messageIds.every((id) =>
       session.items.some((item) => item.id === id && item.kind === (session.message.isPick ? 'event' : 'user')),
     );
   /** Whether the work of the last message is through its checks: Studio takes it over, or has done so. */
   const isLanding = (session) =>
     !session.openTurns.open &&
-    !session.busyHeld &&
-    (!session.turnChecks.size || [...session.turnChecks].some(({ isTaking }) => isTaking));
+    (session.busyHeld
+      ? session.isRoundClosed
+      : !session.turnChecks.size || [...session.turnChecks].some(({ isTaking }) => isTaking));
   /**
    * Ends the running message of the chat `key` with its checks and repair turns and takes it out of the chat; a pick and its line stay. `drop(session, messages)` takes back what the agent wrote,
-   * once its process has ended; it resolves with the state the agent still believes in, or null. `messageId` names the message meant.
+   * once its process has ended; `endRound(session)` ends the drawers of a page round the message started, and `drop` gets what it returns. It resolves with the state the agent still believes in, or null. `messageId` names the message meant.
    * Resolves with `isStopped`, and with `isRefused` when the chat is in a phase that cannot be stopped.
    */
-  const stopMessage = async (key, { messageId = null, drop }) => {
+  const stopMessage = async (key, { messageId = null, drop, endRound = () => null }) => {
     const session = sessions.get(key);
     const isComing = sendQueues.has(key) && !sendQueues.get(key).isRepair;
     const turn = session?.message ?? session?.unanswered[0];
@@ -938,6 +948,9 @@ export const chatSessionsOf = ({
     const stopped = Promise.withResolvers();
     stops.set(key, stopped.promise);
     session.isStopping = true;
+    // A planned drawing that is left here would start after the stop.
+    session.layoutBrief = null;
+    const drawn = session.message.isRound ? endRound(session) : null;
     // A message of another step may wait for these: it has to wait for the stop from here on.
     for (const check of session.turnChecks) check.bound();
     for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -948,6 +961,7 @@ export const chatSessionsOf = ({
       session.clock.end();
       session.writesOfTurn.ending();
       if (!(await session.agent.stop())) console.error(`Studio v3: the stopped agent of ${key} may still run`);
+      await drawn?.ended;
       await session.idSaved;
       if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
       const givenBack = turn.isPick ? [] : turn.messageIds;
@@ -956,6 +970,7 @@ export const chatSessionsOf = ({
       const rounds = roundsOf({ unanswered: [turn], waiting: [] });
       try {
         await drop(session, messages, {
+          drawn,
           forget: (known) => {
             session.pendingQuestions.clear();
             for (const waiting of session.waiting)
@@ -969,7 +984,9 @@ export const chatSessionsOf = ({
           },
         });
       } finally {
+        await drawn?.leave();
         if (isCurrent(session.generation)) {
+          session.busyHeld = false;
           unlanded.delete(session);
           session.turnChecks.delete(stopping);
           session.unanswered = [];
@@ -1070,6 +1087,7 @@ export const chatSessionsOf = ({
   };
   const releaseBusy = (session) => {
     session.busyHeld = false;
+    session.isRoundClosed = false;
     if (!session.openTurns.open) {
       session.clock.end();
       session.status = null;

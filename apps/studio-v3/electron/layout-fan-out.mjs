@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
@@ -17,12 +17,13 @@ import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
-import { copyWritten } from './shown-copy.mjs';
+import { copyWritten, takenOfProduct } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
 import { markFindingsOf, roundFindingsOf } from './round-check.mjs';
+import { turnWritesOf } from './turn-writes.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 
@@ -286,6 +287,7 @@ export function layoutFanOutOf({
     const at = session.generation;
     const dir = pageFilesOf(START_PAGE_ID).dir;
     const existing = await hasStartPageOf(folder);
+    if (session.isStopping) return;
     const { brief, errors } = layoutBriefOf(result, { looks });
     if (!brief && holdsJson(result) && !isRepaired && !existing && !rounds.has(folder) && isCurrent(at)) {
       return chat.send(key, session.productId, briefRepairOf(errors), {
@@ -301,7 +303,7 @@ export function layoutFanOutOf({
 
     const settings = readAgentSettingsSync(agentSettingsPath);
     const sdkBase = (await baseOf(session.root, session.productId)) === 'sdk';
-    if (!isCurrent(at)) return;
+    if (!isCurrent(at) || session.isStopping) return;
     const round = {
       key,
       session,
@@ -312,18 +314,34 @@ export function layoutFanOutOf({
       recommended: brief.find(({ recommended }) => recommended).id,
       workers: [],
       closed: false,
+      shownBefore: [],
+      writing: new Set(),
     };
     rounds.set(folder, round);
+    round.shownBefore = Object.keys(await takenOfProduct(folder));
+    if (!live(round)) return;
     openRender?.();
     if (renderCheck) round.shotDir = await shotDirOf(round);
     if (!live(round)) return void dropShots(round);
-    await mkdir(join(folder, round.dir), { recursive: true });
+    await writing(round, mkdir(join(folder, round.dir), { recursive: true }));
     if (!live(round)) return void dropShots(round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
     round.startedAt = now();
     starts?.end(session.productId, 'layout');
     chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
+  };
+
+  /** Counts `work`, a write into the product, as one a stop of `round` waits for. */
+  const writing = (round, work) => {
+    round.writing.add(work);
+
+    return work.finally(() => round.writing.delete(work));
+  };
+
+  const writeText = async (round, worker, text) => {
+    await writing(round, writeAtomic(fileOf(round, worker), text));
+    worker.writes.wrote(fileOf(round, worker));
   };
 
   const refreshSoon = (round) => {
@@ -365,6 +383,8 @@ export function layoutFanOutOf({
       published: false,
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
+      writes: turnWritesOf({ cwd: round.folder }),
+      ended: null,
     };
     const message = workerPromptOf(variant, brief, round.folder, request, sdkBase);
     worker.agent = spawnAgent({
@@ -379,6 +399,7 @@ export function layoutFanOutOf({
       onEvent: (event) => {
         const status = worker.steps.status();
         worker.steps.handle(event);
+        worker.writes.event(event);
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') {
@@ -439,6 +460,7 @@ export function layoutFanOutOf({
     );
 
   const renderFailedOf = (round, worker) => (error) => {
+    if (!live(round)) return;
     console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
     worker.renderError = error.message;
     recorder?.verdict({ key: worker.key, type: 'round-render-failed', variant: worker.id, text: error.message });
@@ -474,7 +496,7 @@ export function layoutFanOutOf({
       ]);
     }
     if (!active(round, worker)) return;
-    await writeAtomic(fileOf(round, worker), text);
+    await writeText(round, worker, text);
     if (!active(round, worker)) return;
     worker.published = true;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
@@ -568,11 +590,13 @@ export function layoutFanOutOf({
     };
     const next = Object.fromEntries(Object.entries(texts).filter(([, content]) => content !== null));
     const remove = Object.keys(texts).filter((path) => texts[path] === null);
-    await serialized(round.folder, async () => {
+    const restored = serialized(round.folder, async () => {
       if (!live(round)) return;
       await finishReplaceFiles(round.folder);
       await replaceFiles(round.folder, { next, remove });
+      for (const path of Object.keys(texts)) worker.writes.wrote(join(round.folder, path));
     });
+    await writing(round, restored);
     worker.variant = variant;
   };
 
@@ -585,7 +609,7 @@ export function layoutFanOutOf({
     worker.endedAt = now();
     clearTimeout(worker.timer);
     worker.steps.stop();
-    worker.agent.stop();
+    worker.ended = worker.agent.stop();
     // The state changes only after the restore: a round closes as soon as every worker is settled or dropped, and it reads the files then.
     if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
     if (state === 'settled' && live(round)) {
@@ -634,16 +658,15 @@ export function layoutFanOutOf({
     const recommended =
       survivors.find(({ worker }) => worker.id === round.recommended) ?? (survivors.length > 1 ? survivors[0] : null);
     if (recommended && recommended.worker.id !== round.recommended) {
-      const path = fileOf(round, recommended.worker);
-      await writeAtomic(
-        path,
-        `${JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), recommended: true }, null, 2)}\n`,
-      );
+      const head = JSON.parse(await readFile(fileOf(round, recommended.worker), 'utf8'));
+      if (!live(round)) return;
+      await writeText(round, recommended.worker, `${JSON.stringify({ ...head, recommended: true }, null, 2)}\n`);
     }
     if (!live(round)) return;
     const leftovers = await releaseLeftoversOf(round);
     if (!live(round)) return;
     round.closed = true;
+    round.session.isRoundClosed = true;
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);
@@ -685,19 +708,48 @@ export function layoutFanOutOf({
     };
   };
 
-  const stop = () => {
-    for (const round of rounds.values()) {
-      round.closed = true;
-      clearTimeout(round.refreshTimer);
-      dropShots(round);
-      for (const worker of round.workers) {
-        clearTimeout(worker.timer);
-        worker.steps.stop();
-        worker.agent.stop();
-      }
+  const endRound = (round) => {
+    round.closed = true;
+    clearTimeout(round.refreshTimer);
+    dropShots(round);
+    for (const worker of round.workers) {
+      clearTimeout(worker.timer);
+      worker.steps.stop();
+      worker.ended ??= worker.agent.stop();
     }
+  };
+
+  const stop = () => {
+    for (const round of rounds.values()) endRound(round);
     rounds.clear();
   };
 
-  return { start, firstRoundOf, activeRoundOf, owns, blocks, marked, stop };
+  /**
+   * Ends the round of the product `folder` alone, null when none runs. `ended` resolves once no drawer can write any more; `names` says which files the drawers wrote,
+   * `isNew` which shown ones the round brought. The round holds its place until `leave`.
+   */
+  const stopIn = (folder) => {
+    const round = rounds.get(folder);
+    if (!round) return null;
+    for (const worker of round.workers) if (!worker.ending) worker.writes.ending();
+    endRound(round);
+    const before = round.shownBefore.length ? new Set(round.shownBefore) : null;
+    const ended = Promise.all(round.workers.map((worker) => worker.ended)).then(async (ends) => {
+      if (ends.includes(false)) console.error(`Studio v3: a stopped drawer of ${round.key} may still run`);
+      await Promise.allSettled(round.writing);
+    });
+
+    return {
+      ended,
+      names: (file) => round.workers.some((worker) => worker.writes.names(file)),
+      isNew: (path) => path.startsWith(`${round.dir}/`) || (!!before && !before.has(path)),
+      leave: async () => {
+        // An empty folder of the round would count as a start page that stands.
+        await rmdir(join(folder, round.dir)).catch(() => undefined);
+        if (rounds.get(folder) === round) rounds.delete(folder);
+      },
+    };
+  };
+
+  return { start, stopIn, firstRoundOf, activeRoundOf, owns, blocks, marked, stop };
 }

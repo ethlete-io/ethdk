@@ -43,6 +43,7 @@ import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
+  copyWritten,
   inCopyQueue,
   landsLater,
   setShownCopyOf,
@@ -730,7 +731,7 @@ export function registerStudioIpc({
     };
 
   /** Takes back what the agent of `session` wrote in its turn. Files that differ from the shown copy for another reason stay. */
-  const dropTurn = (session, messages, { forget }) => {
+  const dropTurn = (session, messages, { forget, drawn }) => {
     const { productId, writesOfTurn: writes } = session;
     const folder = productFolderOf(productId);
     const shown = join(designRootOf(shownProject()), productId);
@@ -739,13 +740,17 @@ export function registerStudioIpc({
       if (/^(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path)) return false;
       const file = join(folder, path);
 
-      return writes.names(file) || (isKept(folder, path) && writes.mayHaveChanged(file));
+      return writes.names(file) || !!drawn?.names(file) || (isKept(folder, path) && writes.mayHaveChanged(file));
     };
 
     return serialized(folder, async () => {
       if (!isCurrent(session.generation)) return;
       const { restore, remove, next } = await inCopyQueue(folder, async () => {
-        const [ahead, taken] = await Promise.all([pathsAheadOf(folder, shown), takenOf(shown)]);
+        const [differing, copied] = await Promise.all([pathsAheadOf(folder, shown), takenOf(shown)]);
+        // The shown copy has taken each finished drawing of a round already: it no longer is the state before the message.
+        const brought = drawn ? Object.keys(copied).filter((path) => drawn.isNew(path) && isOwn(path)) : [];
+        const taken = Object.fromEntries(Object.entries(copied).filter(([path]) => !brought.includes(path)));
+        const ahead = [...new Set([...differing, ...brought])];
         const back = takenBackOf({ own: ahead.filter(isOwn), ahead, taken });
         const contents = await Promise.all(back.restore.map((path) => readFile(join(shown, path))));
 
@@ -762,6 +767,7 @@ export function registerStudioIpc({
       const hasWork = restore.length + remove.length > 0;
       const known = hasWork ? await keepDropped(dir, folder) : null;
       if (hasWork) await writeProduct(folder, { next, remove });
+      if (drawn && remove.length) await copyWritten(folder, remove);
       await draftsAgain(
         folder,
         messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
@@ -833,7 +839,11 @@ export function registerStudioIpc({
         (session) => session.key !== key && (session.openTurns.open || session.busyHeld || session.turnChecks.size),
       );
       if (isBesideOther) return { isStopped: false, isRefused: true };
-      const { messages = [], ...result } = await chat.stopMessage(key, { messageId, drop: dropTurn });
+      const { messages = [], ...result } = await chat.stopMessage(key, {
+        messageId,
+        drop: dropTurn,
+        endRound: () => fanOut.stopIn(productFolderOf(productId)),
+      });
       if (!result.isStopped) return result;
       await emitStart(key, productId);
 

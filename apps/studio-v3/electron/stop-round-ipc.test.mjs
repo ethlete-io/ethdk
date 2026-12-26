@@ -1,0 +1,204 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { ROUND_BRIEF } from './fixtures/round-brief.mjs';
+import { shownProjectOf } from './shown-copy.mjs';
+
+const ROUND = 'pages/start/layouts-round-1';
+const OTHER = 'zweites';
+const MESSAGE = 'Zeichne die Seite.';
+/** The drawer `a` ends its page at once, the others leave a half page and wait for the file `go`; ended before it, each writes once more. */
+const FAKE = (cli, dir) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const { cli, dir, round, brief } = ${JSON.stringify({ cli, dir, round: ROUND, brief: ROUND_BRIEF })};
+const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+const folder = fs.existsSync('product.json') ? process.cwd() : null;
+let count = 0;
+let last = null;
+const put = (file, text) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const write = (file, text) => {
+  const id = 'w' + process.pid + '-' + ++count;
+  if (cli === 'claude') {
+    line({ type: 'assistant', message: { id: 'm' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: file, content: text } }] } });
+    put(file, text);
+    return line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  }
+  const item = { id, type: 'file_change', changes: [{ path: file, kind: 'update' }] };
+  line({ type: 'item.started', item });
+  put(file, text);
+  line({ type: 'item.completed', item: { ...item, status: 'completed' } });
+};
+const end = (text) => {
+  if (cli === 'claude') {
+    line({ type: 'assistant', message: { id: 'a' + process.pid + '-' + ++count, content: [{ type: 'text', text }] } });
+    return line({ type: 'result', is_error: false, duration_ms: 1, result: text });
+  }
+  line({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text } });
+  line({ type: 'turn.completed' });
+  process.exit(0);
+};
+const page = (id) => '<main><section data-section="' + id + '" data-name="Teil"><h1>Seite ' + id + '</h1><p>Text</p></section></main>';
+process.on('SIGTERM', () => {
+  if (last) setTimeout(() => { put(last, 'late'); process.exit(0); }, 400);
+  else process.exit(0);
+});
+const act = (text) => {
+  if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
+  const id = /Your variant: id .([a-z]+)./.exec(text)?.[1];
+  if (id) {
+    const file = path.join(folder, round, id + '.html');
+    if (id === 'a') {
+      write(path.join(folder, 'assets/images/neu.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+      write(file, page(id));
+      return end('Fertig.');
+    }
+    last = file;
+    write(file, '<main>');
+    const wait = () => {
+      if (!fs.existsSync(path.join(dir, 'go'))) return setTimeout(wait, 30);
+      last = null;
+      write(file, page(id));
+      end('Fertig.');
+    };
+    return wait();
+  }
+  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
+  if (cli === 'claude' && text.includes('answer with only this JSON')) {
+    const plan = () => (fs.existsSync(path.join(dir, 'hold')) ? setTimeout(plan, 30) : end(brief));
+    return plan();
+  }
+  if (cli === 'codex' && text.includes(${JSON.stringify(MESSAGE)})) {
+    const own = path.join(process.cwd(), folder ? '' : 'tomflix', round);
+    write(path.join(own, 'a.html'), page('a'));
+    last = path.join(own, 'b.html');
+    write(last, '<main>');
+    const wait = () => {
+      if (!fs.existsSync(path.join(dir, 'go'))) return setTimeout(wait, 30);
+      last = null;
+      write(path.join(own, 'b.html'), page('b'));
+      end('Fertig.');
+    };
+    return wait();
+  }
+  end('Gut.');
+};
+if (cli === 'claude') {
+  process.stdin.setEncoding('utf8').on('data', (chunk) => {
+    for (const one of chunk.split('\\n').filter(Boolean)) {
+      const content = JSON.parse(one).message.content;
+      act(typeof content === 'string' ? content : content.map(({ text }) => text ?? '').join('\\n'));
+    }
+  });
+  setInterval(() => undefined, 1000);
+} else {
+  let text = '';
+  process.stdin.setEncoding('utf8').on('data', (chunk) => (text += chunk)).on('end', () => act(text || process.argv.at(-1)));
+}
+`;
+const filesOf = async (folder) => {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const paths = entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
+  const own = paths.filter((path) => !/\/start\/(?:chat|agent-sessions)\.json$/u.test(path)).sort();
+
+  return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
+};
+
+const begun = async (t, one, cli) => {
+  const studio = await studioWith(t, {
+    ...one,
+    prepare: async (folder) => {
+      await rm(join(folder, 'pages/start'), { recursive: true, force: true });
+      await cp(folder, join(dirname(folder), OTHER), { recursive: true });
+    },
+  });
+  await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, studio.userData), { mode: 0o755 });
+  await writeFile(join(studio.userData, 'studio-v3-agent.json'), JSON.stringify({ cli }));
+  const other = join(dirname(studio.folder), OTHER);
+  const shown = join(shownProjectOf(studio.userData, studio.project), '.ethlete', 'design', 'tomflix');
+  const copied = () => readFile(`${shown}.copied.json`, 'utf8').then(JSON.parse, () => ({}));
+  await until(async () => 'product.json' in (await copied()), 'the shown copy');
+  const isBusy = (key) => studio.events.findLast((event) => event.type === 'busy' && event.key === key)?.busy;
+
+  return {
+    ...studio,
+    other,
+    copied,
+    isBusy,
+    before: await filesOf(studio.folder),
+    send: (more = {}) => studio.call('chat:send', { text: MESSAGE, step: 'startseite', ...more }),
+    read: (path) => readFile(join(studio.folder, path), 'utf8').catch(() => null),
+    twoRun: async () => {
+      await until(() => existsSync(join(studio.folder, ROUND, 'b.html')), 'the running drawers');
+      if (cli === 'codex') return;
+      await until(() => existsSync(join(studio.folder, ROUND, 'c.html')), 'the last drawer');
+      await until(async () => `${ROUND}/a.html` in (await copied()), 'the finished variant');
+    },
+  };
+};
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    test(`${one.id}, ${cli}: a stop with one variant finished takes the whole round back, the next message draws`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await studio.send();
+      await studio.twoRun();
+      await writeFile(join(studio.folder, 'assets', 'fremd.txt'), 'von aussen');
+      const stopped = await studio.call('chat:stop');
+      assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
+      const after = { ...studio.before, [join(studio.folder, 'assets', 'fremd.txt')]: 'von aussen' };
+      assert.deepEqual(await filesOf(studio.folder), after);
+      assert.equal(existsSync(join(studio.folder, ROUND)), false);
+      await delay(700);
+      assert.deepEqual(await filesOf(studio.folder), after, 'a late write of a drawer came through');
+      const left = Object.keys(await studio.copied()).filter((path) => /layouts-round|neu\.svg/u.test(path));
+      assert.deepEqual(left, []);
+      assert.equal(studio.isBusy('tomflix'), false);
+      assert.deepEqual(
+        studio.events.filter(({ type }) => type === 'error'),
+        [],
+      );
+
+      await studio.open('go');
+      await studio.send();
+      await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
+      assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
+    });
+
+for (const one of CASES) {
+  test(`${one.id}: a stop while the round is planned starts no drawer`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    await studio.open('hold');
+    await studio.send();
+    await until(async () => (await studio.chats()).length > 0, 'the plan');
+    const stopped = await studio.call('chat:stop');
+    assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
+    await rm(join(studio.userData, 'hold'));
+    await delay(700);
+    assert.deepEqual(await filesOf(studio.folder), studio.before);
+  });
+
+  test(`${one.id}: the round of another product goes on`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    const second = { key: OTHER, productId: OTHER };
+    await studio.call('product:watch', second);
+    await Promise.all([studio.send(), studio.send(second)]);
+    await studio.twoRun();
+    await until(() => existsSync(join(studio.other, ROUND, 'c.html')), 'the other round');
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    assert.equal(studio.isBusy(OTHER), true);
+    await studio.open('go');
+    await until(() => studio.isBusy(OTHER) === false, 'the end of the other round');
+    for (const id of ['a', 'b', 'c'])
+      assert.match(await readFile(join(studio.other, ROUND, `${id}.html`), 'utf8'), new RegExp(`Seite ${id}`, 'u'));
+    assert.equal(existsSync(join(studio.folder, ROUND)), false);
+  });
+}

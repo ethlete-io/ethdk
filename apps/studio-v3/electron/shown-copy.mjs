@@ -338,6 +338,13 @@ const copyNow = async (from, to, named, newOutside) => {
   }
 };
 
+/** `takenOf` for the shown copy of the product `folder`, nothing without one. */
+export const takenOfProduct = async (folder) => {
+  const to = shownCopyOf(folder);
+
+  return to ? takenOf(to) : {};
+};
+
 /** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out; `newOutside` names a folder and adds every file the copy lacks beside it. A failure is left to the next `syncShown`. */
 export const copyWritten = async (folder, paths, { newOutside = null } = {}) => {
   const to = shownCopyOf(folder);
