@@ -303,6 +303,68 @@ describe('forms select query scenarios', () => {
       s.tick(1000);
       s.frame(4);
     });
+
+    it('keeps the panel and the text while the request runs without options, then picks the match', () => {
+      const s = scenario();
+      const http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(AssigneePickerComponent);
+      const app = fixture.componentInstance;
+
+      s.tick();
+      http.expectOne(() => true).flush({ items: [member(1), member(2)], page: 1, totalPages: 1 });
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      type(s, input, '4');
+      s.tick(200);
+      s.frame(4);
+      expect(optionLabels()).toEqual([]);
+
+      s.keydown('Enter', input);
+      s.tick(1000);
+      s.frame(4);
+      expect(input.getAttribute('aria-expanded')).toBe('true');
+      expect(input.value).toBe('4');
+
+      http.expectOne((request) => param(request, 'q') === '4').flush({ items: [member(4)], page: 1, totalPages: 1 });
+      s.tick();
+      s.frame(2);
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.model().assignee).toBe(4);
+
+      http.verify();
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
+
+    it('closes the panel once the search is answered without a match', () => {
+      const s = scenario();
+      const http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(AssigneePickerComponent);
+
+      s.tick();
+      http.expectOne(() => true).flush({ items: [member(1)], page: 1, totalPages: 1 });
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      type(s, input, 'x');
+      s.tick(200);
+      http.expectOne((request) => param(request, 'q') === 'x').flush({ items: [], page: 1, totalPages: 1 });
+      s.tick();
+      s.frame(2);
+      s.keydown('Enter', input);
+      s.tick();
+      expect(input.getAttribute('aria-expanded')).toBe('false');
+
+      http.verify();
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
   });
 
   describe('with the legacy query client', () => {

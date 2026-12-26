@@ -1640,6 +1640,10 @@ export class SelectDirective<TValue = unknown>
       return;
     }
 
+    if (this.hasOutdatedOptions()) {
+      return;
+    }
+
     this.hide();
   }
 
