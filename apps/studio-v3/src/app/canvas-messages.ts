@@ -431,6 +431,7 @@ const outlineEntryAt =
     const group = entry['group'];
     const loop = textOf(entry['loop']);
     const set = textOf(entry['set']);
+    const drawing = textOf(entry['drawing']);
     if (component === null || places === null || path === null || children === null || image === null) return null;
 
     return {
@@ -443,6 +444,7 @@ const outlineEntryAt =
       ...(group === 'pictures' && loop !== null && { loop }),
       ...(image !== undefined && { image }),
       ...(set !== null && { set }),
+      ...(drawing !== null && { drawing }),
       ...(children && { children }),
     };
   };
@@ -481,6 +483,9 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
     outline?.['decorativeImages'] === undefined
       ? undefined
       : recordOf(outline['decorativeImages'], (item) => listOf(item, textOf));
+  const sectionDrawings =
+    outline?.['sectionDrawings'] === undefined ? undefined : recordOf(outline['sectionDrawings'], textOf);
+  if (sectionDrawings === null) return null;
   const component = plainOf(outline?.['component']);
   const id = textOf(component?.['id']);
   const entries = listOf(component?.['entries'], outlineEntryAt(0));
@@ -497,6 +502,7 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
     device,
     ...(drawing && { drawing }),
     sections,
+    ...(sectionDrawings && { sectionDrawings }),
     ...(decorativeImages && { decorativeImages }),
     ...(id && entries && { component: { id, entries } }),
     ...(found && { found }),

@@ -393,7 +393,15 @@ const pathFrom = (root: Element, element: Element): number[] => {
   return path.reverse();
 };
 
-const outlineIn = (section: Element, { name = '', alone = false, paths = false } = {}): OutlineEntry[] => {
+const outlineIn = (
+  section: Element,
+  {
+    name = '',
+    alone = false,
+    paths = false,
+    only,
+  }: { name?: string; alone?: boolean; paths?: boolean; only?: readonly Element[] } = {},
+): OutlineEntry[] => {
   if (!isDrawn(section) || section.closest(DECORATION)) return [];
   shapes = new WeakMap();
   const groups = new Map<OutlineEntry, Found[]>();
@@ -602,6 +610,22 @@ const outlineIn = (section: Element, { name = '', alone = false, paths = false }
   )
     return read(section).map(({ entry }) => entry);
 
+  if (only) {
+    const inside = only.flatMap(read);
+    const [first, ...others] = inside;
+    if (!first) return [];
+    const loudest = others.length ? loudestOf(inside) : first;
+    const { group, ...entry } = others.length
+      ? { name: loudest?.entry.name ?? '', group: undefined, ...childrenOf(flattened(inside, { groups, name: '' })) }
+      : first.entry;
+
+    const isName = ({ name, children, component, image }: OutlineEntry) =>
+      name === entry.name && !children && !component && !image;
+    const children = entry.children?.filter((child) => !isName(child));
+
+    return [{ ...entry, children: children?.length ? children : undefined, ...(group === 'pictures' && { group }) }];
+  }
+
   const own = hasOwnWords(section) ? [{ name: cut(wordsOf(section)), ...(alone && { path: [] }) }] : [];
   let found = readChildren(section).flatMap(({ found }) => found);
   for (let before: Found[] = []; before.length !== found.length;) {
@@ -616,6 +640,10 @@ export const outlineOf = (section: Element, name = '') => outlineIn(section, { n
 
 /** `outlineOf` with the path of each element, for the canvas only. */
 export const inspectOutlineOf = (section: Element, name = '') => outlineIn(section, { name, paths: true });
+
+/** One entry, with paths from their parent, for `elements` that stand beside each other; none when they show nothing. */
+export const inspectThingOf = ([first, ...others]: readonly Element[]) =>
+  first?.parentElement ? outlineIn(first.parentElement, { paths: true, only: [first, ...others] }) : [];
 
 export const componentFrameOutlineOf = (
   element: Element | null,

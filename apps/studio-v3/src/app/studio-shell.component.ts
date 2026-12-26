@@ -80,6 +80,7 @@ import {
   PageOutlines,
   sectionDecorativeImagesOf,
   sectionOutlineOf,
+  withDrawingsOf,
   withFrameOutline,
   componentOutlineNodeValueOf,
   componentOutlineOf,
@@ -952,9 +953,10 @@ export class StudioShellComponent {
 
         const file = page?.component?.file;
         const isDrawn = file !== undefined && !!outlines[file];
+        const drawings = new Set(page?.drawings?.map(({ id }) => drawingFrameOf(id)));
         const sections = (page?.sections ?? []).map(({ id }) => ({
           id,
-          entries: sectionOutlineOf(outlines, { file, id, device }),
+          entries: withDrawingsOf(sectionOutlineOf(outlines, { file, id, device }), drawings),
           drawn: [
             ...sectionOutlineOf(outlines, { file, id, device: 'desktop' }),
             ...sectionOutlineOf(outlines, { file, id, device: 'phone' }),
@@ -963,11 +965,14 @@ export class StudioShellComponent {
         }));
         const imagesAt = (isAt: (sectionId: string) => boolean) =>
           isDrawn ? images.filter(({ uses }) => uses.some((use) => use.pageId === pageId && isAt(use.sectionId))) : [];
-        const besideSections = withUndrawnImages([], {
-          images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
-          drawn: sections.flatMap(({ drawn }) => drawn),
-          decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
-        });
+        const besideSections = withUndrawnImages(
+          withDrawingsOf(sectionOutlineOf(outlines, { file, id: '', device }), drawings),
+          {
+            images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
+            drawn: sections.flatMap(({ drawn }) => drawn),
+            decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
+          },
+        );
         const pageRow = outlineNodeValueOf(pageId);
 
         return [
@@ -2120,12 +2125,20 @@ export class StudioShellComponent {
       const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
       const only = page?.sections.find(({ id }) => id === target.section)?.only;
       if (only) this.outlineDevice.set(only);
+      const selection = this.drawingSelectionOf(
+        page?.component &&
+          this.outlines()[page.component.file]?.[this.outlineDevice()]?.sectionDrawings?.[target.section],
+      );
       this.mark({
         type: 'placeOpened',
         place: { key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section },
         node: { key, current: this.reached(), step: 'startseite' },
+        selection,
       });
-      this.requestReveal({ section: target.section, onlyIfHidden: true, readable: true }, target.pageId);
+      this.requestReveal(
+        selection ? { row: selection.id } : { section: target.section, onlyIfHidden: true, readable: true },
+        target.pageId,
+      );
 
       return;
     }
@@ -2600,15 +2613,21 @@ export class StudioShellComponent {
     for (const [section, rows] of this.outlineRows()) {
       const row = outlineRowIn(rows, value);
       if (!row) continue;
-      const { pageId } = nodeTargetOf(section);
-      if (row.component) {
+      const { pageId, section: marked } = nodeTargetOf(section);
+      if (row.component && !row.drawing) {
         this.openComponent(pageId, row.component);
 
         return;
       }
       const image = this.chat()?.images.find(({ id }) => id === row.image);
-      this.pickNode(image ? boardValueOf({ view: 'bilder', id: image.id }) : section);
-      this.mark({ type: 'outlineRowMarked', row: { section, value, ...(row.image && { image: row.image }) } });
+      if (row.drawing && !marked) this.mark({ type: 'pageOpened' });
+      else this.pickNode(image && !row.drawing ? boardValueOf({ view: 'bilder', id: image.id }) : section);
+      this.mark({
+        type: 'outlineRowMarked',
+        row: { section, value, ...(row.image && { image: row.image }) },
+        selection: this.drawingSelectionOf(row.drawing),
+      });
+      if (row.drawing) this.requestReveal({ row: row.drawing }, pageId);
 
       return;
     }
@@ -2718,6 +2737,12 @@ export class StudioShellComponent {
 
   private frameErrors() {
     return this.board() ? [] : errorsBesideTrial(this.canvas()?.frameErrors() ?? [], this.inputTrial());
+  }
+
+  private drawingSelectionOf(id: string | undefined): CanvasSelection | null {
+    const drawing = id ? this.drawingOf({ id, label: '' }) : null;
+
+    return id && drawing ? { id, label: drawing.name, step: 'startseite' } : null;
   }
 
   private drawingOf(selection: CanvasSelection | null) {

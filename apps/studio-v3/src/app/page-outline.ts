@@ -17,6 +17,8 @@ export type OutlineEntry = {
   /** The id of the product's image it shows. */
   image?: string;
   path?: number[];
+  /** The select id of the frames that show it, when only a condition of the page does. */
+  drawing?: string;
   children?: OutlineEntry[];
 };
 
@@ -27,6 +29,8 @@ export type FrameOutline = {
   /** The select id of the frames that show the page in a condition; absent for the page itself. */
   drawing?: string;
   sections: Record<string, OutlineEntry[]>;
+  /** The select id of the frames that show a section, by the id of one that only a condition draws. */
+  sectionDrawings?: Record<string, string>;
   decorativeImages?: Record<string, string[]>;
   component?: { id: string; entries: OutlineEntry[] };
   found?: FoundPlace;
@@ -48,6 +52,8 @@ export type OutlineRow = {
   set?: string;
   /** The data set the row is one entry of. */
   entryOf?: string;
+  /** The select id of the frames that show it, when only a condition of the page does. */
+  drawing?: string;
   children: OutlineRow[];
 };
 
@@ -83,12 +89,13 @@ export const isComponentOutlined = (
   { file, id, device }: { file: string; id: string; device: FrameOutline['device'] },
 ) => !!outlines[componentOutlineNodeValueOf(file, id)]?.[device];
 
-const identityOf = ({ name, component, image, group, loop }: OutlineEntry) =>
-  group === 'pictures'
+const identityOf = ({ name, component, image, group, loop, drawing }: OutlineEntry) =>
+  (drawing ? `${drawing}|` : '') +
+  (group === 'pictures'
     ? `bilder:${loop ?? ''}`
     : group === 'uses'
       ? `mehrmals:${component ?? ''}`
-      : `${component ?? ''}|${image ?? ''}|${name}`;
+      : `${component ?? ''}|${image ?? ''}|${name}`);
 
 /** Each entry with an identity unique among its siblings: equal ones are counted. */
 const identified = (entries: readonly OutlineEntry[]) => {
@@ -176,14 +183,26 @@ const withRepeats = (entries: readonly OutlineEntry[], names: ComponentNames) =>
   const runs: OutlineEntry[][] = [];
   for (const entry of entries) {
     const run = runs.at(-1);
-    if (run && componentNameOf(entry, names) && run[0]?.component === entry.component) run.push(entry);
+    if (
+      run &&
+      componentNameOf(entry, names) &&
+      run[0]?.component === entry.component &&
+      run[0]?.drawing === entry.drawing
+    )
+      run.push(entry);
     else runs.push([entry]);
   }
 
   return runs.flatMap((run): OutlineEntry[] =>
-    run.length > 1 ? [{ name: '', group: 'uses', component: run[0]?.component, children: run }] : run,
+    run.length > 1
+      ? [{ name: '', group: 'uses', component: run[0]?.component, drawing: run[0]?.drawing, children: run }]
+      : run,
   );
 };
+
+/** The outermost of `entries` and what they hold that only a condition shows. */
+const openedIn = (entries: readonly OutlineEntry[]): OutlineEntry[] =>
+  entries.flatMap((entry) => (entry.drawing ? [entry] : openedIn(entry.children ?? [])));
 
 /** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`. */
 export const outlineRowsOf = (
@@ -191,7 +210,11 @@ export const outlineRowsOf = (
   { parent, names, inside = false }: { parent: string; names: ComponentNames; inside?: boolean },
 ): OutlineRow[] => {
   const insideOf = (use: OutlineEntry, value: string) =>
-    inside ? outlineRowsOf(use.children ?? [], { parent: value, names, inside }) : [];
+    outlineRowsOf(inside ? (use.children ?? []) : use.drawing ? [] : openedIn(use.children ?? []), {
+      parent: value,
+      names,
+      inside,
+    });
   const root = parent.startsWith(OUTLINE_VALUE_PREFIX) ? parent : `${OUTLINE_VALUE_PREFIX}${parent}`;
   const rowValue = (above: string, id: string) =>
     `${above}>${root.startsWith(COMPONENT_OUTLINE_PREFIX) ? id.replaceAll('%', '%25').replaceAll('>', '%3E') : id}`;
@@ -211,6 +234,7 @@ export const outlineRowsOf = (
         ...(entry.path && { path: entry.path }),
         ...(uses.length && { count: uses.length }),
         ...(set && { set }),
+        ...(entry.drawing && { drawing: entry.drawing }),
         children: uses.length
           ? identified(uses).map(({ id, entry: use }) => ({
               value: rowValue(value, id),
@@ -218,6 +242,7 @@ export const outlineRowsOf = (
               component: use.component,
               ...(use.places && { places: use.places }),
               ...(use.path && { path: use.path }),
+              ...(use.drawing && { drawing: use.drawing }),
               children: insideOf(use, rowValue(value, id)),
             }))
           : insideOf(entry, value),
@@ -231,13 +256,14 @@ export const outlineRowsOf = (
       !!only?.name &&
       !others.length &&
       !only.children &&
+      !(only.drawing && !entry.drawing) &&
       !only.component &&
       !only.image &&
       label.includes(only.name);
 
     const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names, inside });
     const isPictures = entry.group === 'pictures';
-    const set = isPictures ? sharedSetOf(entry.children ?? []) : looseSetOf(children);
+    const set = isPictures ? sharedSetOf(entry.children ?? []) : looseSetOf(children.filter(({ drawing }) => !drawing));
 
     return {
       value,
@@ -246,6 +272,7 @@ export const outlineRowsOf = (
       ...(entry.path && { path: entry.path }),
       ...(set && { set }),
       ...(!isPictures && entry.set && { entryOf: entry.set }),
+      ...(entry.drawing && { drawing: entry.drawing }),
       children,
     };
   });
@@ -260,6 +287,14 @@ const placedIn = (rows: readonly OutlineRow[]): { path: number[]; name: string }
 /** The elements of `entries` that have a row in „Aufbau“, also those inside a component, with the label of the row. */
 export const namedElementsOf = (entries: readonly OutlineEntry[], names: ComponentNames) =>
   placedIn(outlineRowsOf(entries, { parent: '', names, inside: true }));
+
+/** `entries` without what only a condition outside `drawings` shows. */
+export const withDrawingsOf = (entries: readonly OutlineEntry[], drawings: ReadonlySet<string>): OutlineEntry[] =>
+  entries.flatMap((entry) =>
+    entry.drawing && !drawings.has(entry.drawing)
+      ? []
+      : [{ ...entry, ...(entry.children && { children: withDrawingsOf(entry.children, drawings) }) }],
+  );
 
 type Nested = { value: string; children: readonly Nested[] };
 

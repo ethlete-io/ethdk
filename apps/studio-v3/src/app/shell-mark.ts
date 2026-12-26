@@ -31,9 +31,9 @@ export type MarkEvent =
   | { type: 'deviceShown'; place?: Place; keepsOutlinePick: boolean }
   | { type: 'rowPicked' }
   | { type: 'boardShown'; board: BoardSelection | null }
-  | { type: 'placeOpened'; place: Place; node: NodePick }
+  | { type: 'placeOpened'; place: Place; node: NodePick; selection?: CanvasSelection | null }
   | { type: 'pageOpened'; node?: NodePick }
-  | { type: 'outlineRowMarked'; row: OutlinePick }
+  | { type: 'outlineRowMarked'; row: OutlinePick; selection?: CanvasSelection | null }
   | { type: 'componentRowPicked'; value: string }
   | { type: 'usesMarked'; used: MarkedUse | null }
   | { type: 'sectionPicked'; place: Place; selection?: CanvasSelection | null }
@@ -74,7 +74,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
       return { canvas, picks: { ...picks, board: event.board } };
     case 'placeOpened':
       return {
-        canvas: { ...unselected, ...placedAt(event.place) },
+        canvas: { ...canvas, ...placedAt(event.place), selection: event.selection ?? null },
         picks: { ...picks, board: null, nodePick: event.node },
       };
     case 'pageOpened':
@@ -83,7 +83,10 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
         picks: { ...picks, board: null, nodePick: event.node ?? picks.nodePick },
       };
     case 'outlineRowMarked':
-      return { canvas, picks: { ...picks, outlinePick: event.row } };
+      return {
+        canvas: event.selection ? { ...canvas, selection: event.selection } : canvas,
+        picks: { ...picks, outlinePick: event.row },
+      };
     case 'componentRowPicked':
       return { canvas, picks: { ...picks, componentRowPick: event.value } };
     case 'usesMarked':

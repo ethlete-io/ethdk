@@ -75,6 +75,7 @@ import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
+import { OpenedMemory, openedOutlineOf } from './opened-outline';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
@@ -446,6 +447,7 @@ export class CanvasFramesComponent {
   });
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
+  private openedMemories = new Map<string, OpenedMemory>();
   private input: ((input: CanvasInput) => void) | null = null;
   /** Who got the last press; it keeps the release and its click too, wherever the pointer is by then. */
   private press: 'frame' | 'studio' | null = null;
@@ -687,6 +689,10 @@ export class CanvasFramesComponent {
     });
     effect(() => {
       if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
+    });
+    effect(() => {
+      for (const { site } of this.pageSites()) site.isFinished();
+      untracked(() => this.outlineChanges$.next());
     });
     effect((onCleanup) => onCleanup(keepAtRest(this.layer().nativeElement)));
 
@@ -1014,24 +1020,56 @@ export class CanvasFramesComponent {
       const sought = frameId.startsWith(NEXT) ? next?.soughtPlaces : this.content().soughtPlaces;
       const elements = site.sectionDom.sectionElementsOf();
       const sections = new Map(elements.map((section) => [freeSectionIdOf(section) ?? '', section]));
+      for (const [id, section] of sections) {
+        const images = decorativeImagesIn(section);
+        if (images.length) decorativeImages[id] = images;
+      }
+      const isCondition = !!frame.page?.component?.condition;
       const outline: FrameOutline = {
         file,
         device: frame.device ?? 'desktop',
-        ...(frame.page?.component?.condition && { drawing: frame.selectId }),
-        sections: Object.fromEntries(
-          elements.map((section) => {
-            const id = freeSectionIdOf(section) ?? '';
-            const images = decorativeImagesIn(section);
-            if (images.length) decorativeImages[id] = images;
-
-            return [id, outlineOf(section, section.getAttribute('data-name')?.trim())];
-          }),
-        ),
+        ...(isCondition && { drawing: frame.selectId }),
+        ...(isCondition
+          ? {
+              sections: Object.fromEntries(
+                [...sections].map(([id, section]) => [
+                  id,
+                  outlineOf(section, section.getAttribute('data-name')?.trim()),
+                ]),
+              ),
+            }
+          : openedOutlineOf(element, {
+              sections,
+              ...this.conditionsOf({ file, frame, isNext: frameId.startsWith(NEXT) }),
+            })),
         decorativeImages,
         ...(sought?.file === file && { found: foundPlaceOf(sought, { root: element, sections }) }),
       };
       this.sendOutline(frameId, outline);
     }
+  }
+
+  /** The conditions of the page in `file` on the device of `frame`, in page order. */
+  private conditionsOf({ file, frame, isNext }: { file: string; frame: CanvasFrame; isNext: boolean }) {
+    const { frames, next } = this.content();
+    const key = JSON.stringify([file, frame.device]);
+    const memory: OpenedMemory = this.openedMemories.get(key) ?? new Map();
+    this.openedMemories.set(key, memory);
+    const conditions = ((isNext && next?.frames) || frames).flatMap(({ id, device, page, selectId }) => {
+      const condition = page?.component?.condition;
+      if (!condition || device !== frame.device || page.component?.file !== file) return [];
+      const shown = this.pageSites().find(
+        ({ site, element }) => element.dataset['frameId'] === `${isNext ? NEXT : ''}${id}` && site.isFinished(),
+      );
+
+      return [{ drawing: selectId, press: condition.press ?? [], element: shown?.element ?? null }];
+    });
+    const shown = new Set(conditions.map(({ drawing }) => drawing));
+    const kept = [...memory.keys()]
+      .filter((drawing) => !shown.has(drawing))
+      .map((drawing) => ({ drawing, press: [], element: null }));
+
+    return { memory, conditions: [...conditions, ...kept] };
   }
 
   private sendOutline(frameId: string, outline: FrameOutline | null) {

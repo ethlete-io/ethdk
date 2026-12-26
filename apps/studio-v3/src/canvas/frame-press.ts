@@ -58,6 +58,14 @@ const contentsAround = (host: HTMLElement, element: HTMLElement | undefined) => 
   return contents;
 };
 
+const openers = new WeakMap<Element, string>();
+
+/** The id of the pressed element that brought `element` into view. */
+export const openerIdOf = (element: Element) => openers.get(element);
+
+const shownIn = (box: HTMLElement) =>
+  [...box.querySelectorAll('*')].filter((element) => element.checkVisibility({ visibilityProperty: true }));
+
 export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer, draw }: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
@@ -73,6 +81,7 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
         .pipe(
           concatMap((id) => {
             const element = elementOf(host, id);
+            const before = new Set(shownIn(box));
             if (element) element.click();
             else missing.push(id);
             if (skipsMotion) {
@@ -81,7 +90,11 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
               finishMotionIn(box);
             }
 
-            return still$(box, skipsMotion);
+            return still$(box, skipsMotion).pipe(
+              tap(() => {
+                for (const shown of shownIn(box)) if (!before.has(shown)) openers.set(shown, id);
+              }),
+            );
           }),
           last(),
           tap(() => keepOpened?.()),

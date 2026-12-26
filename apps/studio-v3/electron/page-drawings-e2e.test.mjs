@@ -39,7 +39,16 @@ const PRODUCTS = {
     names: ['Gesendet', 'Esche, offen'],
     outlined: {
       last: ['Holz nach Maß Werkstatt: Esche', 'Möbel nach Maß Werkstatt: Esche'],
-      rows: ['Kopf', 'Holz nach Maß', 'Anfrage', 'Werkstatt: Eiche', 'Angaben', 'Dank'],
+      rows: [
+        'Kopf',
+        'Holz nach Maß',
+        'Anfrage',
+        'Werkstatt: Eiche',
+        'Angaben',
+        'Tiefe in cm',
+        'Dank',
+        'Danke, bis bald',
+      ],
       changed: ['Holz nach Maß', 'Möbel nach Maß'],
     },
     markup: ['Holz nach', 'Möbel nach', 'Holz nach', 'Möbel nach'],
@@ -72,7 +81,7 @@ const PRODUCTS = {
     names: ['Nichts frei', 'Süd, nachts'],
     outlined: {
       last: ['Halle Süd', 'Lager Süd'],
-      rows: ['Halle', 'Halle Nord', 'Tor 1', 'Tor 2', 'Schicht', 'Schicht früh'],
+      rows: ['Halle', 'Halle Nord', 'Tor 1', 'Tor 2', 'Kein Tor frei', 'Schicht', 'Schicht früh'],
       changed: ['Halle Nord', 'Lager Nord'],
     },
     markup: ['Halle {{', 'Lager {{', 'Halle', 'Lager'],
@@ -257,7 +266,7 @@ for (const [name, { files, drawn, names, outlined, markup, source, broken }] of 
     await runs(drawn.page, 'the prototype starts as the page');
   });
 
-  test(`${name}: „Aufbau“ lists the page itself, whichever condition was drawn last`, async (t) => {
+  test(`${name}: „Aufbau“ lists the page itself and what its conditions add, whichever was drawn last`, async (t) => {
     const { page, product, canvas, shot } = await openProduct(t, files);
     const { are } = pagesOf({ page, canvas });
     const outline = page.locator('et-tree[aria-label="Aufbau"]');
