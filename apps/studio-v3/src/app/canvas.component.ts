@@ -103,7 +103,6 @@ import {
   draftAtOf,
   draftHeldBy,
   labelledYOf,
-  isWiderThanView,
   layoutGeometryKey,
   revealShiftOf,
   rowPanOf,
@@ -896,8 +895,8 @@ export class CanvasComponent {
   private pressed = false;
   private pressedOn: PressedOn | null = null;
   private viewMoved = false;
-  /** Whether a round landed on a view that still fitted, until the widths of its frames are measured or the person moves the view. */
-  private isFitAwaited = false;
+  /** Whether a round landed in the open view, whose zoom then stays until the person changes it. */
+  private isZoomKept = false;
   /** False once the pointer went into the canvas frame, whose moves arrive untrusted: Chromium keeps `:hover` on the label it left. */
   protected pointerOnShell = false;
   private fitRun = 0;
@@ -1203,7 +1202,7 @@ export class CanvasComponent {
         this.pageKey = key;
         this.wantedReveal.update((wanted) => (wanted && 'row' in wanted && wanted !== this.reveal() ? null : wanted));
         this.viewMoved = false;
-        this.isFitAwaited = false;
+        this.isZoomKept = false;
         this.stepViews = null;
         this.seenRoundsKey = this.held.newRound()?.key ?? null;
         const target = this.held.viewTarget();
@@ -1233,6 +1232,7 @@ export class CanvasComponent {
       const awaitsWidth = this.awaitsWidth();
       const geometry = `${layoutGeometryKey(layoutAt(1))}|${awaitsWidth}`;
       untracked(() => {
+        this.keepZoomOnLanding();
         if (!this.takeStep(layoutAt)) this.holdInPlace(layoutAt);
         if (geometry === this.fitGeometry) return;
         this.fitGeometry = geometry;
@@ -1246,13 +1246,10 @@ export class CanvasComponent {
         };
         const layout = layoutAt(view.scale);
         const { heights } = this.measure();
-        const moved = this.viewMoved && !(this.isFitAwaited && isWiderThanView(layout, { ...view, heights }));
-        const wanted = this.wantedReveal();
-        const row = this.isFitAwaited && wanted && 'row' in wanted ? wanted.row : this.held.focusRow();
-        this.isFitAwaited = awaitsWidth && (this.isFitAwaited || !this.viewMoved);
+        const moved = this.viewMoved || this.isZoomKept;
         if (!layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
-        if (this.stepViews) this.panToPage();
-        else this.fit('width', row);
+        if (this.stepViews || this.isZoomKept) this.panToPage();
+        else this.fit('width');
       });
     });
 
@@ -1272,6 +1269,7 @@ export class CanvasComponent {
       const next = this.held.newRound();
       if (!next) return;
       untracked(() => {
+        this.keepZoomOnLanding();
         this.takeStep(this.held.layoutAt());
         const row = newRoundPanOf({
           previous: this.seenRounds,
@@ -2239,6 +2237,12 @@ export class CanvasComponent {
     if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
   }
 
+  private keepZoomOnLanding() {
+    const next = this.held.newRound();
+    if (!next || next.isStep || this.seenRounds === null || next.key === this.seenRoundsKey) return;
+    if (next.count > this.seenRounds) this.isZoomKept = true;
+  }
+
   /** Shows the open rounds undo or redo led to at the zoom of the view; false when the rounds are still the seen ones or the agent changed them. */
   private takeStep(layoutAt: LiveView['layoutAt']) {
     const next = this.held.newRound();
@@ -2253,19 +2257,18 @@ export class CanvasComponent {
     this.settledReveal = this.wantedReveal();
     this.placeAwaited = null;
     this.placedRow = null;
-    this.isFitAwaited = false;
     this.viewMoved = true;
     if (back) {
       this.scale.set(back.scale);
       this.tx.set(back.tx);
       this.ty.set(back.ty);
-    } else if (next.row && known.every(({ id }) => id !== next.row)) this.panToStepRound(next.row, next.device);
+    } else if (next.row && known.every(({ id }) => id !== next.row)) this.panToHiddenRound(next.row, next.device);
     this.stepViews = views;
 
     return true;
   }
 
-  private panToStepRound(rowId: string, device: FrameDevice) {
+  private panToHiddenRound(rowId: string, device: FrameDevice) {
     const layout = this.layout();
     const { clientWidth: width, clientHeight } = this.viewport().nativeElement;
     const from = layout.rows.find(({ id }) => id === rowId)?.y;
@@ -2313,6 +2316,7 @@ export class CanvasComponent {
 
   private revealRound(request: RoundReveal) {
     this.panToRow(request.row);
+    this.panToHiddenRound(request.row, request.device);
     this.headedReveal = request;
     this.wantedReveal.set(request);
   }
@@ -2328,7 +2332,6 @@ export class CanvasComponent {
 
   private viewMovedByHand() {
     this.stepViews = null;
-    this.isFitAwaited = false;
     this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
     this.placeAwaited = null;
@@ -2515,7 +2518,6 @@ export class CanvasComponent {
     if (this.restoredKey === key) return false;
 
     this.restoredKey = key;
-    this.isFitAwaited = false;
     this.viewMoved = true;
     this.scale.set(saved.scale);
     this.tx.set(saved.tx);

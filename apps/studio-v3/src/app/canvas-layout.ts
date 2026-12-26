@@ -1397,7 +1397,7 @@ const awaitsWidth = ({ id, pageW }: CanvasFrame, heights: Readonly<Record<string
 export const layoutAwaitsWidth = (layout: CanvasLayout, heights: Readonly<Record<string, number>>) =>
   layout.frames.some((frame) => awaitsWidth(frame, heights));
 
-export const isWiderThanView = (
+const isWiderThanView = (
   layout: CanvasLayout,
   { scale, width, heights }: { scale: number; width: number; heights: Readonly<Record<string, number>> },
 ) => {

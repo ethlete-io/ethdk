@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -402,7 +402,9 @@ for (const { id, files, section, component } of SPLIT) {
       for (const { kind, when, gate, first, round, isMovedByHand } of turns) {
         await pick(titleOf(kind === 'component' ? component : section));
         if (kind === 'component') {
-          await canvas().locator(`[data-frame-box^="component-${component}:"]`).first().waitFor({ timeout: 30_000 });
+          await canvas()
+            .locator(`[data-frame-box="${drawingFrameOf(component)}"]`)
+            .waitFor({ timeout: 30_000 });
         }
         const before = await settled(page);
         const input = page.getByLabel('Nachricht an den Agent');
@@ -441,7 +443,9 @@ for (const { id, files, section, component } of SPLIT) {
 /** Opens the component again after the page: its first view fits the page's width, only the next one its own. */
 const reopen = async ({ page, pick, canvas }, { component, title }) => {
   const stands = () =>
-    canvas().locator(`[data-frame-box^="component-${component}:"]`).first().waitFor({ timeout: 30_000 });
+    canvas()
+      .locator(`[data-frame-box="${drawingFrameOf(component)}"]`)
+      .waitFor({ timeout: 30_000 });
   await pick(title);
   await stands();
   await settled(page);
@@ -482,7 +486,7 @@ const drawnIn = async ({ page, canvas }, { id, component }) => {
 for (const { id, files, component } of SPLIT) {
   for (const isWider of [false, true]) {
     test(
-      `${id}: a component round ${isWider ? 'wider than the view fits it' : 'as wide as its component keeps the zoom'} when it lands`,
+      `${id}: a component round ${isWider ? 'with a variant wider than the view' : 'as wide as its component'} keeps the zoom when it lands`,
       { timeout: 300_000 },
       async (t) => {
         const dir = await mkdtemp(join(tmpdir(), 'studio-v3-component-zoom-'));
@@ -520,15 +524,33 @@ for (const { id, files, component } of SPLIT) {
         const after = await settled(page);
         await shot(page, `${name}-2-after`);
         const widths = ofRound(after).map(({ w }) => w);
-        const { width, height } = await page.locator('et-canvas').boundingBox();
+        const { x: left, y: upper, width, height } = await page.locator('et-canvas').boundingBox();
         t.diagnostic(JSON.stringify({ before, after: cameraOf(after), widths, width }));
         const reach = Math.max(...ofRound(after).map(({ x, w }) => x + w));
-        assert.equal(reach * before.scale > width, isWider, 'only the wider round is wider than the view');
-        if (isWider) assert.ok(after.scale < before.scale, 'the view fits the wider round');
-        else assert.equal(after.scale, before.scale, 'the zoom stays');
-        await wholeInWidth(page, after, ofRound(after));
+        assert.ok(reach * before.scale > width, 'the round is wider than the view');
+        assert.equal(
+          ofRound(after).some(({ w }) => w * before.scale > width),
+          isWider,
+          'only the wider round has a variant wider than the view',
+        );
+        assert.equal(after.scale, before.scale, 'the zoom stays');
+        await wholeInWidth(page, after, ofRound(after).slice(0, 1));
         const top = after.ty + ofRound(after)[0].y * after.scale;
         assert.ok(top >= 0 && top < height / 2, `the round starts in the upper half of the view, at ${top}`);
+
+        await page.mouse.move(left + width / 2, upper + height / 2);
+        await page.mouse.wheel(Math.ceil(after.tx + reach * after.scale - width + 20), 0);
+        const moved = await settled(page);
+        await shot(page, `${name}-3-moved`);
+        assert.equal(moved.scale, before.scale, 'the zoom stays while the canvas is moved');
+        const end = moved.tx + reach * moved.scale;
+        assert.ok(end > 0 && end <= width, `the right end of the round is reached by moving the canvas, at ${end}`);
+
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        const fitted = await settled(page);
+        await shot(page, `${name}-4-fitted`);
+        assert.ok(fitted.scale < before.scale, 'the fit a person asks for shows the whole round');
+        await wholeInWidth(page, fitted, ofRound(fitted));
         for (const { id: frameId } of ofRound(after)) {
           const { box, drawing, last, emptyShare } = await drawnIn({ page, canvas }, { id: frameId, component });
           t.diagnostic(JSON.stringify({ frameId, box, drawing, last, emptyShare }));
