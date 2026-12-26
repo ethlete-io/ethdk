@@ -10,7 +10,7 @@ import {
   templateImportsOf,
   writeIfUnchanged,
 } from './design-component.mjs';
-import { designRefusalsOf } from './design-refusals.mjs';
+import { designRefusalsOf, passedInputRefusalsOf } from './design-refusals.mjs';
 import { sourceRefusalsIn } from './source-refusals.mjs';
 import { contentOffsetOf, firstPlaceOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
@@ -51,6 +51,17 @@ const placedIn = (html, { bausteine }) => {
 };
 
 const htmlOf = ({ dir, id }) => textOf(join(dir, `${id}.html`));
+/** `passedInputRefusalsOf` for the template `<id>.html` of a variant. */
+const placedRefusalsOf = ({ id, free }, context) =>
+  passedInputRefusalsOf(
+    free.html,
+    `${id}.html`,
+    (templateImportsOf(free.html, 'page.html', context).used ?? []).map((baustein) => ({
+      ...baustein,
+      path: `${baustein.kind}s/${baustein.id}`,
+      source: textOf(join(baustein.dir, `${baustein.id}.component.ts`)),
+    })),
+  );
 const cssOf = ({ dir, id }) => textOf(join(dir, `${id}.css`));
 
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('{', '&#123;');
@@ -244,6 +255,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   const own = scaffold();
   const ownRefusals = [
     ...designRefusalsOf(free.html, files.template, context),
+    ...placedRefusalsOf(alternative, context),
     ...sourceRefusalsIn(join(dir, files.source), folder),
   ];
   if (own.error) return refused([`${id}: ${own.error}`, ...ownRefusals]);
@@ -400,6 +412,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
   const own = scaffold();
   const ownRefusals = [
     ...designRefusalsOf(free.html, files.template, context),
+    ...placedRefusalsOf(alternative, context),
     ...sourceRefusalsIn(join(dir, files.source), folder),
   ];
   if (own.error) return refused([`${id}: ${own.error}`, ...ownRefusals]);

@@ -9,6 +9,7 @@ import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { onceByContent } from './by-content.mjs';
 import { isSdkHost, sdkClasses, sdkHostOf, sdkRowTemplateOf } from './sdk-hosts.mjs';
+import { classOf, inputsOf, membersOf } from './section-contract.mjs';
 
 const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
 
@@ -277,3 +278,90 @@ const refusalsIn = onceByContent((html, file, bausteine) => {
 export function designRefusalsOf(html, file, { bausteine = null } = {}) {
   return refusalsIn(html, file, bausteine && bausteine.map(({ attribute, tag }) => ({ attribute, tag })));
 }
+
+/** Properties of an element in lower case that are no attribute: written on a component they are its input. */
+const NO_ATTRIBUTE = new Set(['text', 'hash', 'host', 'hostname', 'pathname', 'port', 'protocol', 'search']);
+/** Attributes the property list of `@angular/compiler` lacks. */
+const MORE_ATTRIBUTES = new Set(
+  'role for is form list popovertarget playsinline itemid itemprop itemref itemscope itemtype exportparts xmlns i18n'.split(
+    ' ',
+  ),
+);
+const ROUTER_INPUT = /^(?:router[A-Z]|(?:queryParams|fragment|state|relativeTo)$)/u;
+
+/** @param {string} tag @param {string} name */
+const isNativeName = (tag, name) =>
+  !NO_ATTRIBUTE.has(name.toLowerCase()) &&
+  (MORE_ATTRIBUTES.has(name.toLowerCase()) ||
+    DOM.hasProperty(tag, DOM.getMappedPropName(name), []) ||
+    DOM.allKnownAttributesOfElement(tag).some((known) => known.toLowerCase() === name.toLowerCase()));
+
+const sdkSelectorAttributesOf = () =>
+  new Set(
+    sdkClasses().flatMap(({ selector }) => [...selector.matchAll(/\[([\w-]+)/gu)].map((match) => match[1] ?? '')),
+  );
+
+/** The inputs of a component's class, null when its file does not show all of them. @param {string} source @param {string} className */
+const ownInputsOf = (source, className) => {
+  if (!source.trim()) return new Map();
+  const declaration = classOf(source, className);
+  if (!declaration || declaration.heritageClauses?.length || source.includes('@Input(')) return null;
+
+  return inputsOf(membersOf(declaration));
+};
+
+const passedInputRefusalsIn = onceByContent((html, file, bausteine) => {
+  const nodes = nodesOf(html, file);
+  if (!nodes) return [];
+  const lines = new Set();
+  const selectorAttributes = sdkSelectorAttributesOf();
+  walk(nodes, (element) => {
+    const baustein = bausteine.find(({ attribute }) => staticAttributeOf(element, attribute));
+    const host = sdkHostOf(element);
+    const own = baustein ? ownInputsOf(baustein.source, baustein.className) : null;
+    if (baustein ? !own : !host) return;
+    const inputs = [...(own?.keys() ?? []), ...(host?.inputs ?? [])];
+    const bound = element.inputs.filter(({ type }) => type === BindingType.Property || type === BindingType.TwoWay);
+    // `designRefusalsOf` names a bound input an SDK component does not have.
+    const passed = [...element.attributes, ...(baustein ? bound : [])].map(({ name }) => name);
+    const others = passed.filter(
+      (name) =>
+        !inputs.includes(name) &&
+        !name.includes('-') &&
+        !name.includes(':') &&
+        !SDK_ATTRIBUTE.test(name) &&
+        !ANGULAR_INPUT.test(name) &&
+        !ROUTER_INPUT.test(name) &&
+        !selectorAttributes.has(name),
+    );
+    const title = baustein ? `der Baustein ${baustein.path}` : host?.name;
+    const known = inputs.length ? `; es gibt ${inputs.join(', ')}` : '; es gibt keine';
+    const unknown = others.filter((name) => !isNativeName(element.name, name));
+    for (const name of unknown) {
+      if (!baustein && nearestOf(name, inputs)) continue;
+      lines.add(`${file}: ${title} hat die Eingabe "${name}" nicht${known}`);
+    }
+    if (unknown.length) return;
+    const missing = [...(own ?? [])].flatMap(([name, { required }]) =>
+      required && !element.attributes.some((one) => one.name === name) && !bound.some((one) => one.name === name)
+        ? [name]
+        : [],
+    );
+    const natives = others.filter((name) => !['class', 'style', 'id'].includes(name));
+    for (const name of missing) {
+      lines.add(
+        `${file}: ${title} braucht die Eingabe "${name}"${natives.length ? `; hier steht ${natives.join(', ')}` : ''}`,
+      );
+    }
+  });
+
+  return [...lines];
+});
+
+/** The inputs `html`, the template of a variant, passes to a component of the product (`bausteine`, each `{ attribute, path, className, source }`) or of the SDK that does not have them, and those a component of the product needs and does not get: one line each. */
+export const passedInputRefusalsOf = (html, file, bausteine) =>
+  passedInputRefusalsIn(
+    html,
+    file,
+    bausteine.map(({ attribute, path, className, source }) => ({ attribute, path, className, source })),
+  );
