@@ -1,13 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
 import { CLUB, element, openProduct, SHOP } from './fixtures/split-canvas.mjs';
-import { UNDO_DIR } from './undo.mjs';
+import { JOURNAL } from './start-page-replace.mjs';
 
 const CASES = [
   { id: 'the shop', files: SHOP, row: 'Filter', section: 'filter', next: 'regal' },
@@ -70,9 +70,7 @@ for (const { id, files, row, section, next } of CASES)
       await page.waitForTimeout(1500);
       assert.deepEqual(await painted(), [before, after, before]);
 
-      const blocked = join(product, UNDO_DIR);
-      await rm(blocked, { recursive: true, force: true });
-      await writeFile(blocked, '');
+      await mkdir(join(product, JOURNAL), { recursive: true });
       await inMain(inspect, holdWrites('section:move'));
       await inMain(inspect, holdWrites('section:drop'));
       await button('Nach unten').click();

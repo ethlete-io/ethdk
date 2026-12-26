@@ -144,13 +144,13 @@ for (const one of PICKS) {
       assert.ok(pageIn(after));
     });
 
-    await part('the undo in the chat line', async () => {
+    await part('the way back in the chat line', async () => {
       const before = await settled('chat-before');
-      const inChat = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-      const back = await step(inChat, 'chat-undo');
+      const back = await step(undo, 'chat-undo');
       assert.ok(roundIn(back));
       assert.equal(back.view[0], before.view[0]);
-      const after = await step(undo, 'chat-undo-back');
+      const way = page.locator('et-chat-panel').getByRole('button', { name: 'Zurück zu diesem Stand', exact: true });
+      const after = await step(way.last(), 'chat-way-back');
       assert.deepEqual(after.view, before.view);
     });
 

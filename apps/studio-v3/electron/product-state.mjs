@@ -42,7 +42,6 @@ import { THEMES_FILE } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
-import { undoIdOf } from './undo.mjs';
 import { variantFilesOf } from './variant-page-files.mjs';
 
 export const readJson = (path) =>
@@ -995,7 +994,6 @@ export async function startStateOf(
     settled,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
-    undoId: await undoIdOf(folder, requestedPageId ?? START_PAGE_ID),
     errors: [...new Set(errors)],
     quietErrors: [...new Set(quietErrors)],
   };

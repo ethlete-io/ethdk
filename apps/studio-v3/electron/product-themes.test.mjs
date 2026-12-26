@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { productThemesOf } from '../src/app/direction-theme.ts';
-import { adoptOption, undoChange } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { stepFactsOf } from './agent-session.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { startStateOf } from './product-state.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { sdkCheckOf } from './sdk-rules.mjs';
@@ -113,6 +114,7 @@ for (const base of ['sdk', null]) {
     const before = [await textOf(file), await textOf('colors.json')];
     const adopted = await readFile(join(folder, 'start', 'adopted.json'), 'utf8');
     await writeFile(join(folder, 'start', 'colors-round-2.json'), JSON.stringify(glass));
+    const back = await keptIn(t, folder);
     await adoptOption(folder, {
       step: 'farben',
       round: 2,
@@ -120,9 +122,8 @@ for (const base of ['sdk', null]) {
       change: { id: 'c1', text: 'Farben', pageId: 'start', pick: true },
     });
     assert.notEqual(await textOf(file), before[0]);
-    assert.equal((await startStateOf(folder)).undoId, 'c1');
 
-    await undoChange(folder, 'c1');
+    await back();
     assert.deepEqual([await textOf(file), await textOf('colors.json')], before);
     assert.equal(await readFile(join(folder, 'start', 'adopted.json'), 'utf8'), adopted);
     assert.equal(has(base ? 'colors.css' : 'themes.ts'), false);
@@ -148,23 +149,16 @@ test('a palette of the other type renames the levels every template names, and t
   }
   const textsOf = () => Promise.all(paths.map((path) => readFile(join(folder, path), 'utf8')));
 
+  const back = await keptIn(t, folder);
   await pick(second.id, { id: 'c1', text: 'Farben', pageId: 'startseite' });
   assert.deepEqual(
     await textsOf(),
     paths.map(() => markup('light', 'light-elevated', 'light-elevated-2')),
   );
-  const later = 'components/spaet/spaet.html';
-  await mkdir(join(folder, later, '..'), { recursive: true });
-  await writeFile(join(folder, later), markup('light', 'light-elevated', 'light-elevated-2'));
-  await undoChange(folder, 'c1');
+  await back();
   assert.deepEqual(
     await textsOf(),
     paths.map(() => old),
-  );
-  assert.equal(
-    await readFile(join(folder, later), 'utf8'),
-    old,
-    'what was drawn since names the levels that stand now',
   );
   assert.deepEqual(
     (await startStateOf(folder)).colors.colors.themes.surfaceThemes.map(({ name }) => name),

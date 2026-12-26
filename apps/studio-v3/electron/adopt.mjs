@@ -44,7 +44,6 @@ import {
 } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { serialized } from './queue.mjs';
-import { ADOPTED_JSON, UNDO_DIR, undoEntryOf, undoneFilesOf } from './undo.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
@@ -88,6 +87,9 @@ const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts)$/u;
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 
+/** The newest round of each step the person took a pick of. */
+const ADOPTED_JSON = join('start', 'adopted.json');
+
 const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 const adoptedJsonOf = async (folder, state, step) => {
@@ -96,17 +98,9 @@ const adoptedJsonOf = async (folder, state, step) => {
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
 };
 
-/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a further page, there is no undo of it. */
-const writeChange = async (folder, change, { into, next, remove, keepsUndo = true, draws = true }) => {
-  const undo =
-    change && keepsUndo ? await undoEntryOf(folder, change, { into, next, remove }) : { next: {}, remove: [] };
-  await replaceFiles(folder, {
-    into,
-    next: { ...next, ...undo.next },
-    remove: [...remove, ...undo.remove],
-    line: lineOf(change),
-    draws,
-  });
+/** Writes the files of the change the person made; its line in the chat stands with them or not at all. */
+const writeChange = async (folder, change, { into, next, remove, draws = true }) => {
+  await replaceFiles(folder, { into, next, remove, line: lineOf(change), draws });
 };
 
 const lineOf = (change) => (change ? { id: change.id, text: change.text, forAgent: change.forAgent } : null);
@@ -269,7 +263,7 @@ async function adoptSectionAlternative(
       ...changesOf(older),
     },
   });
-  await writeChange(folder, change && shown.direct ? { ...change, direct: roundDir } : change, {
+  await writeChange(folder, change, {
     into,
     next,
     // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
@@ -442,8 +436,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
   ];
   await (stands
     ? replacePage(folder, pageId, entries, removed, { into, line: lineOf(change) })
-    : // The new page may use a component or a data set that an undo of an earlier pick would take away.
-      writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [UNDO_DIR], keepsUndo: false }));
+    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [] }));
 
   return { written: Object.keys(split) };
 };
@@ -545,20 +538,11 @@ async function adoptLayoutVariant(
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { into, line: lineOf(change), undoOf: change })
+    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { into, line: lineOf(change) })
     : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: look.remove }));
 
   return { split, round: newest };
 }
-
-/** Takes back the newest change, which has to be `id`, and puts the line `lineOf(change)` into the chat: the files it wrote or removed stand as before it, what others wrote since stays. Refuses once one of its files was written again. Resolves that `change`. */
-export const undoChange = async (folder, id, lineOf = () => null) => {
-  await finishReplaceFiles(folder);
-  const { change, next, remove } = await undoneFilesOf(folder, id);
-  await replaceFiles(folder, { next, remove, line: lineOf(change) });
-
-  return change;
-};
 
 /** The folder of the section or component round `round` shown on page `pageId`. */
 export const roundPathOf = (folder, { pageId, round: { section, number, component = false } }) =>

@@ -4,7 +4,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, dropSection, undoChange } from './adopt.mjs';
+import { adoptOption, dropSection } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { splitOf } from './split-start-page.mjs';
@@ -106,6 +107,7 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     const { product, textOf, stateOf } = app;
     await stateOf();
     const start = await app.filesNow();
+    const back = await keptIn(t, product);
     const round = 'pages/start/oben-round-1/a';
     await writeFiles(product, {
       [`${round}.json`]: JSON.stringify({
@@ -137,6 +139,7 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     return {
       ...app,
       start,
+      back,
       ids: idsIn(await textOf('elements/oben/oben.html')),
       isThere,
       isSame: isThere && (await textOf(`components/${id}/${id}.html`)) === before,
@@ -235,9 +238,9 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     ['a direct', true],
   ])
     test(`${name}: a component no page uses any more goes with ${how} change, and comes back with its undo`, async (t) => {
-      const { product, ids, isThere, start, filesNow } = await pickOf(t, '<h2>Ganz anders</h2>', { isDirect });
+      const { ids, isThere, start, back, filesNow } = await pickOf(t, '<h2>Ganz anders</h2>', { isDirect });
       assert.deepEqual([ids, isThere], [[], false]);
-      await undoChange(product, 'c1');
+      await back();
       const now = await filesNow();
       assert.deepEqual(Object.fromEntries(Object.keys(start).map((path) => [path, now[path]])), start);
     });
@@ -246,10 +249,11 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     const { product, filesNow, stateOf } = await openOf(t);
     await stateOf();
     const start = await filesNow();
+    const back = await keptIn(t, product);
     await dropSection(product, 'oben', 'start', { id: 'c1' });
     await stateOf();
     assert.ok(!existsSync(join(product, `components/${id}`)));
-    await undoChange(product, 'c1');
+    await back();
     assert.deepEqual(await filesNow(), start);
   });
 }

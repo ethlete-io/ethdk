@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, copyOf, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
@@ -81,7 +82,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       ]);
       const app = await openProduct(t, files);
       const { page, product, canvas, pick, shot, framesOf } = app;
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
+      const { undo, undoOnce } = stepButtonsOf(page);
       const canUndo = async (what, ms) => {
         let seen;
         await waitFor(
@@ -151,8 +152,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       await isStillSelected();
       await shot(`direct-${name}-2-after`);
 
-      await undo.click();
-      await page.getByText('Rückgängig gemacht:').waitFor();
+      await undoOnce();
       await waitFor(async () => (await pageText()).includes(goneText), 'the page is back');
       const { 'pages/start/changes.json': asked, ...restored } = await pageFilesIn(product);
       const { 'pages/start/changes.json': askedBefore, ...original } = before;

@@ -3,7 +3,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptDirect, adoptOption, undoChange } from './adopt.mjs';
+import { adoptDirect, adoptOption } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { openDirectPathsOf } from './picks-in-turn.mjs';
 import { newestRoundIn, startStateOf } from './product-state.mjs';
@@ -87,6 +88,7 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
     const before = await filesOf(folder);
     assert.deepEqual(await openIn(folder), [1]);
 
+    const beforeSecond = await keptIn(t, folder);
     assert.ok(await adoptDirect(folder, await drawDirect(folder, 2)));
     assert.deepEqual(await openIn(folder), [1]);
     assert.deepEqual(openDirectPathsOf(folder), []);
@@ -94,22 +96,24 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
     assert.equal(newestRoundIn(state, 'startseite', { kind, id }), 2);
     assert.match((await filesOf(folder))[html], /Direkt 2/u);
 
+    const beforeThird = await keptIn(t, folder);
     assert.ok(await adoptDirect(folder, await drawDirect(folder, 3)));
     assert.deepEqual(await openIn(folder), [1]);
     const changed = await filesOf(folder);
 
     const pick = { step: 'startseite', section: id, component, round: 1, id: alternative, pageId: 'start' };
+    const beforePick = await keptIn(t, folder);
     await adoptOption(folder, { ...pick, change: changeOf('gewaehlt') });
     assert.deepEqual(await openIn(folder), []);
     assert.deepEqual(openDirectPathsOf(folder), []);
 
-    await undoChange(folder, 'gewaehlt');
+    await beforePick();
     await startStateOf(folder);
     assert.deepEqual(await filesOf(folder), changed);
     assert.deepEqual(await openIn(folder), [1]);
 
-    await undoChange(folder, 'direkt-3');
-    await undoChange(folder, 'direkt-2');
+    await beforeThird();
+    await beforeSecond();
     await startStateOf(folder);
     assert.deepEqual(await filesOf(folder), before);
     assert.deepEqual(await openIn(folder), [1]);

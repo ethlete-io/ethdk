@@ -8,7 +8,8 @@ import { JSDOM } from 'jsdom';
 import postcss from 'postcss';
 import { designCssOf } from '../src/app/design-css.ts';
 import { DESIGN_DEVICES } from '../src/app/design-devices.ts';
-import { adoptOption, dropSection, moveSection, undoChange } from './adopt.mjs';
+import { adoptOption, dropSection, moveSection } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { OVERLAP, SECTION_CSS, SPACING_PAGES, spacingPageOf } from './fixtures/section-spacing.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -83,8 +84,9 @@ for (const product of SPACING_PAGES) {
       'pages/start/page.html': html,
       'pages/start/page.css': css,
     });
+    const back = await keptIn(t, folder);
     await move();
-    await undoChange(folder, 'hin');
+    await back();
     await writeFiles(folder, {
       'pages/start/page.css': `${css}\nsection + section:nth-child(${moveAt + 1}) { color: red; }`,
     });
@@ -142,29 +144,33 @@ for (const product of SPACING_PAGES) {
       const { moveAt, delta } = product;
       const to = moveAt + delta;
       const moved = ids.with(moveAt, ids[to]).with(to, ids[moveAt]);
+      const beforeMove = await keptIn(t, folder);
       await moveSection(folder, ids[moveAt], delta, pageId, change('hin', pageId));
       await current(moved, []);
-      await undoChange(folder, 'hin');
+      await beforeMove();
       await current(ids, [right]);
       await moveSection(folder, ids[moveAt], delta, pageId);
       await current(moved, []);
       await moveSection(folder, ids[moveAt], -delta, pageId);
       await current(ids, [right]);
 
+      const beforeAdded = await keptIn(t, folder);
       await pick({ section: 'new-sections', after: true, change: change('ein', pageId) });
       await current([ids[0], left, 'dazu', right, ids[3]], []);
+      const beforeDrop = await keptIn(t, folder);
       await dropSection(folder, 'dazu', pageId, change('weg', pageId));
       await current(ids, [right]);
-      await undoChange(folder, 'weg');
+      await beforeDrop();
       await current([ids[0], left, 'dazu', right, ids[3]], []);
-      await undoChange(folder, 'ein');
+      await beforeAdded();
       await current(ids, [right]);
+      const beforePairDrop = await keptIn(t, folder);
       await dropSection(folder, right, pageId, change('paar-weg', pageId));
       await current(
         ids.filter((id) => id !== right),
         [],
       );
-      await undoChange(folder, 'paar-weg');
+      await beforePairDrop();
       await current(ids, [right]);
     });
   }

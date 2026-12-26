@@ -64,7 +64,7 @@ const studioOf = async (t) => {
     send: async (request) => void calls.push(request),
     answer: async (request) => void calls.push(request),
     adopt: () => held('adopt'),
-    undoChange: () => held('undoChange'),
+    goToState: () => held('goToState'),
     moveSection: () => held('moveSection'),
   });
   t.after(close);
@@ -220,32 +220,41 @@ test('a message holds its place from the click on and lets it go when its chat i
 
 for (const [what, ask] of [
   ['pick', ({ bridge, chat }) => bridge.adopt(chat(), { step: 'startseite', round: 1, id: 'a', text: 'Gewählt.' })],
-  ['undo', ({ bridge, chat }) => bridge.undoChange(chat(), 'c1')],
+  ['way back', ({ bridge, chat }) => bridge.goToState(chat(), 's1')],
   ['move', ({ bridge, chat }) => bridge.moveSection(chat(), { section: 's', delta: 1, text: 'Verschoben.' })],
 ]) {
   const workOf = ({ chat }) => ({ busy: chat().busy, status: chat().status });
 
-  test(`a ${what} beside a working agent keeps it shown as working, also when it is refused`, async (t) => {
-    const studio = await studioOf(t);
-    const working = { busy: true, status: 'Agent zeichnet' };
-    studio.emit({ type: 'busy', busy: true });
-    studio.emit({ type: 'status', text: working.status });
+  if (what === 'way back')
+    test('a way back beside a working agent is not asked for', async (t) => {
+      const studio = await studioOf(t);
+      studio.emit({ type: 'busy', busy: true });
+      ask(studio);
+      await settle();
+      assert.equal(studio.reads.length, 0);
+    });
+  else
+    test(`a ${what} beside a working agent keeps it shown as working, also when it is refused`, async (t) => {
+      const studio = await studioOf(t);
+      const working = { busy: true, status: 'Agent zeichnet' };
+      studio.emit({ type: 'busy', busy: true });
+      studio.emit({ type: 'status', text: working.status });
 
-    ask(studio);
-    assert.deepEqual(workOf(studio), working);
-    studio.emit({ type: 'busy', busy: true });
-    assert.deepEqual(workOf(studio), working);
-    studio.reads.at(-1).reject(new Error('Warte.'));
-    await settle();
-    assert.deepEqual(workOf(studio), working);
-    assert.equal(studio.chat().items.at(-1).text, 'Warte.');
+      ask(studio);
+      assert.deepEqual(workOf(studio), working);
+      studio.emit({ type: 'busy', busy: true });
+      assert.deepEqual(workOf(studio), working);
+      studio.reads.at(-1).reject(new Error('Warte.'));
+      await settle();
+      assert.deepEqual(workOf(studio), working);
+      assert.equal(studio.chat().items.at(-1).text, 'Warte.');
 
-    ask(studio);
-    studio.emit({ type: 'busy', busy: false });
-    studio.reads.at(-1).reject(new Error('Warte.'));
-    await settle();
-    assert.deepEqual(workOf(studio), { busy: false, status: null });
-  });
+      ask(studio);
+      studio.emit({ type: 'busy', busy: false });
+      studio.reads.at(-1).reject(new Error('Warte.'));
+      await settle();
+      assert.deepEqual(workOf(studio), { busy: false, status: null });
+    });
 
   test(`a ${what} that fails without a working agent leaves the chat free`, async (t) => {
     const studio = await studioOf(t);

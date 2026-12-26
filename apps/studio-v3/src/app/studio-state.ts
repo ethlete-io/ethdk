@@ -442,7 +442,6 @@ export type StartState = {
   settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
-  undoId?: string | null;
   steps?: Steps;
 };
 
@@ -582,7 +581,6 @@ export type Chat = {
   settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
-  undoId: string | null;
   steps: Steps;
   stands: Record<string, Stand>;
   stepping: boolean;
@@ -677,7 +675,6 @@ export type StudioApi = {
   undoState: (request: { key: string; productId: string }) => Promise<Steps>;
   redoState: (request: { key: string; productId: string }) => Promise<Steps>;
   goToState: (request: { key: string; productId: string; state: string }) => Promise<Steps>;
-  undoChange: (request: { key: string; productId: string; id: string }) => Promise<void>;
   addComment: (request: {
     key: string;
     productId: string;

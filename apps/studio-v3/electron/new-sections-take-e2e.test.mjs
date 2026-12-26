@@ -11,6 +11,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { BOTH, chipSettled, openProduct, writeRound } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const WISH = 'Entwirf neue Abschnitte für die Startseite.';
 const ROUND_DIR = 'pages/start/new-sections-round-1';
@@ -260,8 +261,8 @@ for (const one of PICKS) {
       await select('b');
       await waitFor(() => takeButton.isEnabled(), 'the third can still be taken');
 
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
+      const { undo } = stepButtonsOf(page);
+      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
       await undo.click();
       await standsAs(['a'], ['b', 'c'], '3-undone');
       await select('c');

@@ -3,7 +3,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptDirect, undoChange } from './adopt.mjs';
+import { adoptDirect } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { CLUB, SHOP } from './fixtures/split-canvas.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -41,7 +42,7 @@ const filesOf = async (folder) =>
       (await readdir(folder, { recursive: true, withFileTypes: true }))
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-        .filter((path) => path !== 'start/chat.json' && !path.startsWith('start/undo/') && !path.includes('-round-'))
+        .filter((path) => path !== 'start/chat.json' && !path.includes('-round-'))
         .sort()
         .map(async (path) => [path, await readFile(join(folder, path), 'utf8')]),
     ),
@@ -54,7 +55,10 @@ for (const id of ['angebot', 'stoerungen']) {
   const change = { id: 'eins', text: `${id}: Button entfernt.`, pageId: 'start', pick: true };
 
   test(`${id}: a direct change goes into the page and its undo brings every file back, without its round`, async (t) => {
-    const folder = await folderOf(t, productOf(id, DIRECT));
+    const folder = await folderOf(t, productOf(id, {}));
+    const back = await keptIn(t, folder);
+    const round1 = Object.entries(productOf(id, DIRECT)).filter(([path]) => path.includes('-round-'));
+    await writeFiles(folder, Object.fromEntries(round1));
     const before = await filesOf(folder);
     const state = await startStateOf(folder);
     const [round] = state.sectionRounds;
@@ -66,7 +70,7 @@ for (const id of ['angebot', 'stoerungen']) {
     assert.equal(await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8'), '<h1>Eins</h1>');
     assert.deepEqual((await startStateOf(folder)).directPages, []);
 
-    assert.equal((await undoChange(folder, 'eins')).text, change.text);
+    await back();
     const after = await startStateOf(folder);
     assert.deepEqual(await filesOf(folder), before);
     assert.deepEqual(after.sectionRounds, [], 'the change would be taken over again');
@@ -85,7 +89,7 @@ for (const id of ['angebot', 'stoerungen']) {
       assert.equal(await adoptDirect(folder, { pageId: 'start', round, change, isOpen }), null);
       const after = await startStateOf(folder);
       assert.deepEqual(await filesOf(folder), before);
-      assert.deepEqual([after.sectionRounds, after.undoId], [[], null]);
+      assert.deepEqual(after.sectionRounds, []);
     }
   });
 }
@@ -122,6 +126,7 @@ for (const { what, files, id, part, dir = 'pages/start' } of EMPTIED) {
     assert.deepEqual([state.errors, roundFindingsOf({ state })], [[], []]);
     const change = { id: 'eins', text: 'Inhalt entfernt.', pageId: 'start', pick: true };
     const [round] = state.sectionRounds;
+    const back = await keptIn(t, folder);
     assert.ok(await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false }));
 
     const after = await startStateOf(folder);
@@ -133,7 +138,7 @@ for (const { what, files, id, part, dir = 'pages/start' } of EMPTIED) {
     for (const path of Object.keys(before).filter((one) => one.startsWith('elements/') && !one.startsWith(part)))
       assert.equal(now[path], before[path], path);
 
-    await undoChange(folder, 'eins');
+    await back();
     await startStateOf(folder);
     assert.deepEqual(await filesOf(folder), before);
   });

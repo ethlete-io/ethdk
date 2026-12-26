@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const WISHES = {
   component: 'Zeig mir zwei andere Fassungen.',
@@ -230,10 +231,9 @@ for (const product of PRODUCTS) {
       });
 
       await step('3-undone', async () => {
-        const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-        await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
-        await undo.click();
-        await page.getByText('Rückgängig gemacht:').first().waitFor();
+        const { undo, undoOnce } = stepButtonsOf(page);
+        await waitFor(() => undo.isEnabled(), 'the pick can be undone');
+        await undoOnce();
         await usesAre(false);
         await chip('Weiter an „Erste“').waitFor();
         await context([component.label]);

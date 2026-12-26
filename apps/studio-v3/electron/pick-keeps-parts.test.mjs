@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { adoptOption, pickErrorOf, undoChange } from './adopt.mjs';
+import { adoptOption, pickErrorOf } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -57,11 +58,12 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
     const moved = html.replace(first.tag, '').replace(second.tag, () => second.tag + first.tag);
     await writeFiles(folder, variant(2, 'a', moved));
     assert.equal(await pickErrorOf(folder, { round: 2, id: 'a' }), null);
+    const back = await keptIn(t, folder);
     await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
     const after = await partsOf(folder);
     assert.deepEqual(onlyBausteine(after), onlyBausteine(before));
     assert.notEqual(after['pages/start/page.html'], html);
-    await undoChange(folder, 'wahl');
+    await back();
     assert.deepEqual(await partsOf(folder), before);
   });
 
@@ -77,6 +79,7 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
         html.replace(tag, () => drawn),
       ),
     );
+    const back = await keptIn(t, folder);
     await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
     const after = await partsOf(folder);
     assert.match(after[`elements/${id}/${id}.html`], /^\s*<p>Ganz neu<\/p>\s*$/u);
@@ -84,7 +87,7 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
       for (const path of under(before, place.id)) assert.equal(after[path], before[path], path);
     const kept = Object.keys(after).filter((path) => path.startsWith('components/'));
     for (const path of kept) assert.equal(after[path], before[path], path);
-    await undoChange(folder, 'wahl');
+    await back();
     assert.deepEqual(await partsOf(folder), before);
   });
 

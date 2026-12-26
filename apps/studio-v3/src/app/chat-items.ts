@@ -42,12 +42,6 @@ export const withHistory = <T extends Line>(live: readonly T[], history: readonl
   ...live.filter((line) => !history.some((known) => isSameLine(known, line))),
 ];
 
-/** The chat with the event `line` at its end. The change `undoId` named is not known to be the newest any more, so none is offered until the next state of the product names one. */
-export const withNoted = <TChat extends { items: readonly Line[]; undoId: string | null }>(
-  chat: TChat,
-  line: TChat['items'][number],
-): TChat => ({ ...chat, items: [...chat.items, line], undoId: null });
-
 /** The chat line of a pick of the option `name` of `what`: "erneut" once `items` hold a pick of it. */
 export const pickLineOf = (items: readonly Line[], { what, name }: { what: string; name: string }) => {
   const first = `${what} „${name}“ übernommen.`;

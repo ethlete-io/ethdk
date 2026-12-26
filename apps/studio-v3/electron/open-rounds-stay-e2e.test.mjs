@@ -13,6 +13,7 @@ import {
   SHOP,
   writeRound,
 } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const SECOND_PAGE = {
   'pages/zweite/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite' }),
@@ -138,7 +139,7 @@ for (const { name, files, id, label, other } of PRODUCTS) {
     await roundsGone('one is picked');
     await clickVoid();
     await isMarked('');
-    await page.locator('et-chat-panel').locator(button('Rückgängig')).click();
+    await stepButtonsOf(page).undo.click();
     await shown();
     await isMarked(label);
     assert.deepEqual(

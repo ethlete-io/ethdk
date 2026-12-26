@@ -28,7 +28,6 @@ if (isShellEntry)
     undoState: (request) => ipcRenderer.invoke('state:undo', request),
     redoState: (request) => ipcRenderer.invoke('state:redo', request),
     goToState: (request) => ipcRenderer.invoke('state:go', request),
-    undoChange: (request) => ipcRenderer.invoke('change:undo', request),
     addComment: (request) => ipcRenderer.invoke('comment:add', request),
     updateComment: (request) => ipcRenderer.invoke('comment:update', request),
     deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),

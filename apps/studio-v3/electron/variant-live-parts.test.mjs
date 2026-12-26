@@ -115,7 +115,7 @@ for (const name of ['tischlerei', 'lagerleitstand']) {
           (await readdir(folder, { recursive: true, withFileTypes: true }))
             .filter((entry) => entry.isFile())
             .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-            .filter((path) => !path.startsWith('start/undo') && !HEAD_ONLY.has(path))
+            .filter((path) => !HEAD_ONLY.has(path))
             .sort()
             .map(async (path) => [path, await read(path)]),
         ),

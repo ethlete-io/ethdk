@@ -11,7 +11,6 @@ import { adoptOption } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
-import { undoIdOf } from './undo.mjs';
 
 const SOURCE = fileURLToPath(new URL('./fixtures/split-pages/tischlerei', import.meta.url));
 const COLORS = 'foundations/colors';
@@ -64,7 +63,7 @@ const productIn = async (root) => {
 
 const studioWith = async (t) => {
   const project = await mkdtemp(join(tmpdir(), 'studio-v3-themes-told-'));
-  const folder = await productIn(join(project, '.ethlete', 'design'));
+  await productIn(join(project, '.ethlete', 'design'));
   const bin = join(project, 'bin');
   const log = join(project, 'messages.jsonl');
   await mkdir(bin);
@@ -122,15 +121,15 @@ const studioWith = async (t) => {
     return JSON.stringify(JSON.parse(found()).message.content);
   };
 
-  return { folder, open, stops, told };
+  return { open, stops, told };
 };
 
 const factsIn = (message) => message.match(/surface levels for `etProvideSurface`: `[\w-]+`/gu) ?? [];
 const DARK = ['surface levels for `etProvideSurface`: `dark`'];
 const LIT = ['surface levels for `etProvideSurface`: `light`'];
 
-test('an open session is told once that the levels have other names, after a pick, its undo and a restart', async (t) => {
-  const { folder, open, stops, told } = await studioWith(t);
+test('an open session is told once that the levels have other names, after a pick, a restart and the way back', async (t) => {
+  const { open, stops, told } = await studioWith(t);
   let call = await open();
   const send = (text) => told(text, () => call('chat:send', { text }));
 
@@ -145,10 +144,9 @@ test('an open session is told once that the levels have other names, after a pic
   assert.deepEqual(factsIn(await send('Nach der Palette.')), LIT);
   assert.deepEqual(factsIn(await send('Noch eine.')), []);
 
-  const undone = () => call('change:undo', { id });
-  const id = await undoIdOf(folder, 'start');
-  assert.deepEqual(factsIn(await told('Rückgängig gemacht: Palette gewählt.', undone)), DARK);
-  assert.deepEqual(factsIn(await send('Danach.')), []);
+  await call('state:undo');
+  assert.deepEqual(factsIn(await send('Danach.')), DARK);
+  assert.deepEqual(factsIn(await send('Zuletzt.')), []);
 });
 
 test('a step back over a palette names the file of the levels once, with the levels of now', async (t) => {

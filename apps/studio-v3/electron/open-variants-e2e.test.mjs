@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { chipSettled, CLUB, copyOf, openProduct, SHOP, writeRound } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const SECOND = {
   'pages/zweite/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite' }),
@@ -159,7 +160,7 @@ for (const { name, files, id, label, piece } of PRODUCTS) {
     await variantRow('3 Varianten').waitFor({ state: 'detached', timeout: 30_000 });
     await noteIs('Startseite', false);
 
-    await page.locator('et-chat-panel').locator(button('Rückgängig')).click();
+    await stepButtonsOf(page).undo.click();
     await variantRow('3 Varianten').waitFor({ timeout: 30_000 });
     await noteIs('Startseite', true);
 

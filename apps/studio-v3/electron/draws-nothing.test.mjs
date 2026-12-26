@@ -3,7 +3,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, dropSection, undoChange } from './adopt.mjs';
+import { adoptOption, dropSection } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { emptyPiecesOf } from './fixtures/empty-pieces.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -62,6 +63,7 @@ for (const one of PICKS) {
   for (const kind of Object.keys(changes))
     test(`${name}: a component that draws nothing at any place goes with a ${kind}, its tags keep their look, and undo brings it back`, async (t) => {
       const product = await opened(t);
+      const back = await keptIn(t, product);
       const { before, now } = await changed(product, kind);
       assert.equal(isLeft(now), false);
       assert.ok(now['pages/start/page.html'].includes('<span class="schleier"></span>'));
@@ -69,7 +71,7 @@ for (const one of PICKS) {
       assert.ok(now['pages/start/page.html'].includes('<div studio-component-huelle [bilder]="[]"></div>'));
       for (const [path, text] of Object.entries(now))
         if (!/-round-\d+\//u.test(path)) assert.doesNotMatch(text, /component-leer|ComponentLeer/u, path);
-      await undoChange(product, 'c1');
+      await back();
       await startStateOf(product);
       assert.deepEqual(await textsUnder(product), before);
     });

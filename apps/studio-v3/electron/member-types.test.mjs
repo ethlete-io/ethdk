@@ -3,9 +3,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { undoChange } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { designSourceOf } from './design-component.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { memberTypesOf } from './member-types.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -13,7 +13,6 @@ import { productWatchOf } from './product-watch.mjs';
 import { SET_TYPES_FILE } from './set-types.mjs';
 import { splitSectionsOf } from './split-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
-import { undoEntryOf } from './undo.mjs';
 
 test('a member has its written type, one of an unknown class is unknown', () => {
   const types = memberTypesOf(`import { Thing } from '@ethlete/components';
@@ -133,24 +132,22 @@ test('a state read that ends after its watch writes no list', async (t) => {
   assert.equal(await listOf(folder), null);
 });
 
-test('a change that brings a data set writes the list with it, and its undo takes only that set back', async (t) => {
-  const folder = await folderWith(t, { 'pages/start/page.css': '' });
-  const change = { next: { 'data/stock.json': SET }, remove: [] };
-  const undo = await undoEntryOf(folder, { id: 'picked', text: '' }, change);
+test('a change that brings a data set writes the list with it, and going back takes only that set out of it', async (t) => {
+  const folder = await folderWith(t, { 'data/earlier.json': SET });
+  const back = await keptIn(t, folder);
   const stop = useTextWriter(async (path, text) => {
     if (path.includes(SET_TYPES_FILE)) throw new Error('stopped');
     await writeFile(path, text);
   });
   try {
-    await assert.rejects(replaceFiles(folder, { next: { ...change.next, ...undo.next }, remove: [] }), /stopped/u);
+    await assert.rejects(replaceFiles(folder, { next: { 'data/stock.json': SET }, remove: [] }), /stopped/u);
   } finally {
     stop();
   }
   await finishReplaceFiles(folder);
   assert.match(await listOf(folder), / stock: /u);
 
-  await writeFiles(folder, { 'data/later.json': SET });
-  await undoChange(folder, 'picked');
-  assert.match(await listOf(folder), / later: /u);
+  await back();
+  assert.match(await listOf(folder), / earlier: /u);
   assert.doesNotMatch(await listOf(folder), / stock: /u);
 });

@@ -1,10 +1,4 @@
-import {
-  withDeliveredLines,
-  withHistory,
-  withNoted,
-  withoutActivityLines,
-  withoutOpenQuestions,
-} from './chat-items.ts';
+import { withDeliveredLines, withHistory, withoutActivityLines, withoutOpenQuestions } from './chat-items.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   Answers,
@@ -232,7 +226,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         settled: action.settled ?? [],
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
-        undoId: action.undoId ?? null,
         steps: action.steps ?? { undo: false, redo: false },
       };
     case 'pictures-arriving':
@@ -287,7 +280,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ],
       };
     case 'noted':
-      return withNoted(chat, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId });
+      return {
+        ...chat,
+        items: [...chat.items, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId }],
+      };
     case 'next-page-answered':
       return {
         ...chat,
@@ -363,7 +359,6 @@ export const reduce = (state: State, action: Action): State => {
       settled: [],
       comments: [],
       adoptedUpTo: {},
-      undoId: null,
       steps: { undo: false, redo: false },
       stands: {},
       stepping: false,

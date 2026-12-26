@@ -109,10 +109,8 @@ for (const one of CASES) {
       'image:swap': () => studio.call('image:swap', { id: 'platz', name: 'foto.png', bytes }),
       'data:rows': () => studio.call('data:rows', { id: 'liste', rows: [{ titel: 'Zwei' }] }),
       'principle:remove': () => studio.call('principle:remove', { text: PRINCIPLE }),
-      'change:undo': async () => studio.call('change:undo', { id: (await startStateOf(studio.folder)).undoId }),
     };
     for (const [channel, write] of Object.entries(writers)) {
-      if (channel === 'change:undo') await move();
       const base = await studio.settled();
       await editOutside(studio.folder, channel.replace(':', '-'));
       const edited = await studio.settled();
@@ -122,6 +120,20 @@ for (const one of CASES) {
       assert.deepEqual(await studio.settled(), edited, channel);
       await studio.call('state:undo');
       assert.deepEqual(await studio.settled(), base, channel);
+    }
+
+    const unmoved = await studio.settled();
+    await move();
+    const base = await studio.settled();
+    await editOutside(studio.folder, 'state-undo');
+    const edited = await studio.settled();
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), base, 'state:undo');
+    await studio.call('state:redo');
+    assert.deepEqual(await studio.settled(), edited, 'state:undo');
+    for (const files of [base, unmoved]) {
+      await studio.call('state:undo');
+      assert.deepEqual(await studio.settled(), files, 'state:undo');
     }
   });
 }

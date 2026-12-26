@@ -9,6 +9,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const WISH = 'Ergänze die Zeile.';
@@ -99,7 +100,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       ]);
       const app = await openProduct(t, files);
       const { page, product, canvas, shot } = app;
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
+      const { undo, undoOnce } = stepButtonsOf(page);
       const htmlNow = () => readFile(join(product, `${own}.html`), 'utf8');
       const chip = `${kind}:${id}:r1:${alternative}:desktop`;
       const variant = () => canvas().locator(`[data-frame-box="${chip}"] [data-ready]`);
@@ -109,13 +110,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
         page.locator('et-chat-panel').getByRole('button', { name: label, exact: true }),
       );
       const answersShown = async () => Promise.all(answers.map((button) => button.count()));
-      const canUndo = () =>
-        waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the undo is ready', 60_000);
-      const undoOnce = async (times) => {
-        await canUndo();
-        await undo.click();
-        await waitFor(async () => (await page.getByText('Rückgängig gemacht:').count()) === times, 'it is undone');
-      };
+      const canUndo = () => waitFor(() => undo.isEnabled(), 'the undo is ready', 60_000);
       await waitFor(async () => (await pageBox().locator('[data-section]').count()) > 1, 'the page paints', 90_000);
       const before = await htmlNow();
       const { name } = JSON.parse(files[`${own}.json`]);
@@ -145,10 +140,10 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       assert.deepEqual(await answersShown(), [0, 0]);
       await shot(`keeps-${kind}-3-picked`);
 
-      await undoOnce(1);
+      await undoOnce();
       assert.equal(await htmlNow(), changed);
       await waitFor(async () => (await variant().count()) > 0 && (await lineShown()) > 0, 'both are back');
-      await undoOnce(2);
+      await undoOnce();
       assert.equal(await htmlNow(), before);
       await waitFor(async () => (await variant().count()) > 0 && (await lineShown()) === 0, 'only the change goes');
       await shot(`keeps-${kind}-4-undone`);

@@ -16,7 +16,6 @@ import { isUnnamed } from './split-components.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { finishedSplitOf, isStandIn } from './split-start-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
-import { joinedUndoOf } from './undo.mjs';
 
 const { dir: START_DIR, html: START_HTML, changes: CHANGES } = pageFilesOf(START_PAGE_ID);
 /** The folders of a product whose files can name a Baustein. */
@@ -304,22 +303,16 @@ const labelWritesOf = (folder, texts, { split, finished, only = null }) => {
  * beside the split names keeps its id and its inputs and gets only the visible name, and once somebody changed a file of the split
  * that holds for all of them (`labels`); `renamed`, as `finishedSplitOf` returns it, is what got another id. Nothing is written once
  * the start page has a newer round or pick than `round`, its number in `start/adopted.json` when the split was written (`dropped`);
- * without a `round` that does not count. `isDropped` is asked once the write has its turn. `changeId` is the pick the names follow:
- * its undo takes them back too, see `joinedUndoOf`.
+ * without a `round` that does not count. `isDropped` is asked once the write has its turn.
  */
 export const writeNames = async (
   folder,
-  { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false, changeId = null },
+  { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false },
 ) => {
   if (isDropped()) return { state: 'dropped', renamed: {} };
   await finishReplaceFiles(folder);
   if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {} };
-  const write = async (next, { remove = [], draws = true }) =>
-    replaceFiles(folder, {
-      next: { ...next, ...(await joinedUndoOf(folder, changeId, { next, remove })) },
-      remove,
-      draws,
-    });
+  const write = (next, { remove = [], draws = true }) => replaceFiles(folder, { next, remove, draws });
   const product = await productFilesOf(folder);
   if (!isStanding(product.texts, split)) {
     const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;

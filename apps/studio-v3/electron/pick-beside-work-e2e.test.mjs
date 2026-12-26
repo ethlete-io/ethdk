@@ -16,6 +16,7 @@ import {
   SHOP,
   writeRound,
 } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const LONG = 'Zeichne lange weiter';
@@ -147,7 +148,7 @@ for (const one of PRODUCTS) {
   const htmlOf = (text) => files[`elements/${id}/${id}.html`].replace(from, text);
 
   test(
-    `${name}: a variant picked beside a working agent stands at once and after the turn, one undo takes it back`,
+    `${name}: a variant picked beside a working agent stands at once and after the turn, the undo after that of the turn takes it back`,
     { timeout: 240_000 },
     async (t) => {
       const app = await besideWork(t, one, {
@@ -178,9 +179,10 @@ for (const one of PRODUCTS) {
       assert.equal(await page.getByText('nicht übernommen').count(), 0, 'Studio refuses nothing of the turn');
       await shot(`${name}-3-after-turn`);
 
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
-      await undo.click();
+      const { undoOnce } = stepButtonsOf(page);
+      await undoOnce();
+      assert.match(await read(), new RegExp(to, 'u'), 'the work of the turn goes first, the pick stands');
+      await undoOnce();
       await waitFor(async () => !(await textOnPage()).includes(to), 'the page is back');
       assert.equal(await read(), before);
     },

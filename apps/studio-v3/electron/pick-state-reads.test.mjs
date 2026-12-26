@@ -4,7 +4,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { adoptOption, undoChange } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
+import { goToState } from './state-steps.mjs';
+import { keepState } from './states.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
@@ -57,16 +59,19 @@ const pickOf = (section) => ({
   pageId: 'start',
 });
 
-test('a pick reads the whole state once and its undo never, and both leave every source a full read writes', async (t) => {
+test('a pick reads the whole state once and the way back never, and both leave every source a full read writes', async (t) => {
   const { folder, section } = await productOf(t);
   await startStateOf(folder);
+  const states = join(folder, '../../../states');
+  const { id } = await keepState(states, folder);
 
   assert.equal(await stateReadsIn(t, () => adoptOption(folder, pickOf(section))), 1);
   const picked = await filesOf(folder);
   await startStateOf(folder);
   assert.deepEqual(await filesOf(folder), picked);
 
-  assert.equal(await stateReadsIn(t, () => undoChange(folder, 'pick', () => ({ id: 'undo', text: 'Zurück' }))), 0);
+  await keepState(states, folder);
+  assert.equal(await stateReadsIn(t, () => goToState(states, folder, id)), 0);
   const undone = await filesOf(folder);
   await startStateOf(folder);
   assert.deepEqual(await filesOf(folder), undone);

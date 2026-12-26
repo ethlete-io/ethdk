@@ -244,20 +244,18 @@ for (const section of ['angebot', 'stoerungen']) {
     const { call, drawRound, events, pageCss, pageHtml } = studio;
     const before = await pageHtml();
     await call('section:move', { section, delta: 1, text: 'Verschoben', pageId: 'start' });
-    const { changeId } = events.find(({ type }) => type === 'noted');
     const moved = await pageHtml();
     assert.notEqual(moved, before);
     await drawRound();
     await call('chat:send', { text: 'Mehr Platz am Handy' });
     await until(() => held.isRechecked, 'the change is checked');
-    await assert.rejects(call('change:undo', { id: changeId }), /Rückgängig geht wieder, sobald der Agent fertig ist/u);
+    await assert.rejects(call('state:undo'), /Rückgängig geht wieder, sobald der Agent fertig ist/u);
     assert.equal(await pageHtml(), moved);
 
     held.release();
     await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the work is over');
     assert.ok((await pageCss()).includes('92px'));
-    const last = events.findLast(({ type }) => type === 'noted');
-    await call('change:undo', { id: last.changeId });
+    await call('state:undo');
     assert.ok(!(await pageCss()).includes('92px'), 'undone once the check is through');
   });
 
@@ -274,8 +272,7 @@ for (const section of ['angebot', 'stoerungen']) {
     await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the chat is free');
     assert.ok((await pageCss()).includes('92px'), 'taken over as if the check were through');
     assert.equal(events.filter(({ type }) => type === 'error').length, 1);
-    const last = events.findLast(({ type }) => type === 'noted');
-    await call('change:undo', { id: last.changeId });
+    await call('state:undo');
     const undone = await pageCss();
     assert.ok(!undone.includes('92px'));
 

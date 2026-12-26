@@ -12,6 +12,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
 import { readFirstInFrame } from './fixtures/read-in-frame.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const ID = 'tischlerei';
 const SOURCE = fileURLToPath(new URL(`./fixtures/split-pages/${ID}`, import.meta.url));
@@ -211,20 +212,23 @@ for (const hasBase of [true, false]) {
       await page.waitForTimeout(1_500);
       await chip.click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
+      const { undo, undoOnce } = stepButtonsOf(page);
+      await waitFor(async () => (await read()).every((text, at) => text !== before[at]), 'the pick is written');
+      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
       if (shotDir) await page.screenshot({ path: join(shotDir, `product-themes-${name}-chat.png`) });
       for (const [at, text] of (await read()).entries()) assert.notEqual(text, before[at], files[at]);
       await openPage();
       assert.notEqual(frameDiffOf(seen, await looks(`${name}-2-picked`)), null, 'the second pick is on the page');
 
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the button is ready');
-      await undo.click();
-      await waitFor(async () => (await page.getByText('Rückgängig gemacht:').count()) === 1, 'the line says so');
-      await waitFor(async () => (await undo.count()) === 0, 'nothing is left to undo');
+      await waitFor(() => undo.isEnabled(), 'the button is ready');
+      await undoOnce();
       assert.deepEqual(await read(), before);
       await openPage();
       assert.equal(frameDiffOf(seen, await looks(`${name}-3-undone`)), null, 'no pixel differs by more than 1 of 255');
+      // The round the test wrote is a step of its own when Studio read it before the pick.
+      if (await undo.isEnabled()) await undoOnce();
+      assert.deepEqual(await read(), before);
+      assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
     },
   );
 }

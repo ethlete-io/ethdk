@@ -637,17 +637,13 @@ test(
   'another logo, once the logo before it was taken back, starts the first start page round',
   { timeout: 60_000 },
   async () => {
-    const studio = await studioWith({
-      prepare: (folder) => pickedBefore(folder, [logoPickOf('b')]),
-    });
+    const studio = await studioWith();
     try {
       await studio.call('product:watch', studio.request);
-      await studio.open('parent-1');
-      await studio.call('change:undo', { ...studio.request, id: 'vorher-logo' });
-      await until(async () => (await studio.turns()).length === 1, 'the turn of the undo');
-      await until(() => busyEnds(studio.events) > 0, 'the end of that turn');
+      await pickedBefore(join(studio.roundDir, '../../..'), [logoPickOf('b')]);
+      assert.deepEqual(await studio.call('state:undo', studio.request), { undo: false, redo: true });
       await studio.call('option:adopt', { ...studio.request, ...logoPickOf('c') });
-      await studio.open('parent-2');
+      await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
     } finally {
       await studio.close();

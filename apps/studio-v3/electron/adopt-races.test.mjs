@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { adoptOption, undoChange } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
+import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { writeHeaderRound, writeSplitHeaderPage } from './fixtures/split-header.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-races-'));
@@ -34,7 +35,7 @@ test('a round of a section nobody marked can be adopted and is settled', async (
 const changeOf = (id) => ({ id, text: `${id}.`, pageId: 'start', pick: true, forAgent: {} });
 
 for (const one of PICKS) {
-  test(`${one.name}: a pick and its undo keep the mark the product got after the last copy`, async () => {
+  test(`${one.name}: a pick and its undo keep the mark the product got after the last copy`, async (t) => {
     const folder = join(project, `${one.name}-behind`, one.name);
     const copy = join(project, `${one.name}-behind-copy`, one.name);
     await writeSectionPick(folder, one, { replaces: true });
@@ -42,9 +43,7 @@ for (const one of PICKS) {
     const changes = join(pageDir(folder), 'changes.json');
     const late = { settledAt: { spaeter: 2 } };
     writeFileSync(changes, JSON.stringify(late));
-    await writeFiles(folder, {
-      'start/undo/1_frueher.json': JSON.stringify({ id: 'frueher', files: {}, folders: [] }),
-    });
+    const back = await keptIn(t, folder);
     await adoptOption(copy, {
       into: folder,
       change: changeOf('wahl'),
@@ -54,9 +53,8 @@ for (const one of PICKS) {
       id: 'like',
     });
     assert.deepEqual(json(changes).settledAt, { spaeter: 2, [one.section]: 1 });
-    assert.deepEqual(readdirSync(join(folder, 'start/undo')).sort(), ['1_frueher.json', '2_wahl.json']);
 
-    await undoChange(folder, 'wahl');
+    await back();
     assert.deepEqual(json(changes), late);
   });
 

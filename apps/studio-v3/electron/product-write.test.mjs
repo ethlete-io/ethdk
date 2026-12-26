@@ -20,7 +20,6 @@ const OWN_WRITES = {
   'electron/atomic-write.mjs': '',
   'electron/start-page-replace.mjs': '',
   'electron/shown-copy.mjs': '',
-  'electron/undo.mjs': 'writeAtomic 1',
   // Not design: the chat and its session ids, written while an answer streams.
   'electron/agent-session.mjs': 'mkdir 1, writeAtomic 1',
   'electron/chat-log.mjs': 'mkdirSync 1, renameSync 1, rmSync 1, writeFileSync 1',

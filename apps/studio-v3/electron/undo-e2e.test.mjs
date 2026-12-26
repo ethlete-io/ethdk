@@ -1,8 +1,8 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
@@ -10,7 +10,9 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
+import { writeSources } from './product-state.mjs';
 
 const TYPE_ROUND = await readFile(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
 const OTHER_TYPE = JSON.parse(TYPE_ROUND).pairings.find(({ id }) => id === 'b').name;
@@ -28,10 +30,10 @@ const readAll = async (dir, wanted, encoding = 'utf8') =>
     ),
   );
 
-/** A `claude` that answers every turn with one sentence and logs it. */
+/** A `claude` that answers every turn with one sentence. */
 const agentOf = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-undo-agent-'));
-  const [bin, scriptPath, turns] = ['bin', 'script.json', 'turns.log'].map((name) => join(dir, name));
+  const [bin, scriptPath] = ['bin', 'script.json'].map((name) => join(dir, name));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
@@ -41,15 +43,13 @@ const agentOf = async () => {
     PATH: [bin, process.env.PATH].join(delimiter),
     FAKE_AGENT_PROJECT: dir,
     FAKE_AGENT_SCRIPT: scriptPath,
-    FAKE_AGENT_TURN_LOG: turns,
     STUDIO_V3_RECORD: '',
   });
-  const clear = async () => {
+
+  return async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
   };
-
-  return { turns: () => readFile(turns, 'utf8').catch(() => ''), clear };
 };
 
 const productOf = async (t, one) => {
@@ -76,24 +76,34 @@ const diffOf = (one, other) => frameDiffOf(...[one, other].map((png) => PNG.sync
 const studioOf = async (t, one) => {
   const { name, section } = one;
   const files = await productOf(t, one);
-  const { turns, clear } = await agentOf();
+  const clear = await agentOf();
   const app = await openProduct(t, files, { exactPixels: true }).finally(() => t.after(clear));
   const { page, product, canvas } = app;
-  const read = () =>
+  const read = (folder = product) =>
     readAll(
-      product,
+      folder,
       /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^(?:parts|start\/adopted)\.json$/u,
       'latin1',
     );
-  // Studio writes the generated page source again after each change.
-  const stand = async () => {
-    for (let last = await read(); ;) {
-      await page.waitForTimeout(1000);
-      const next = await read();
-      if (JSON.stringify(next) === JSON.stringify(last)) return next;
-      last = next;
-    }
-  };
+  /** The files once Studio has written every page source that follows from them: the same as a fresh write in a copy gives. */
+  const stand = () =>
+    waitFor(
+      async () => {
+        const copy = await mkdtemp(join(tmpdir(), 'studio-undo-copy-'));
+        try {
+          const now = await read();
+          const folder = join(copy, '.ethlete/design/produkt-a');
+          await cp(dirname(product), dirname(folder), { recursive: true });
+          await writeSources(folder, { setsChange: true });
+
+          return JSON.stringify(await read(folder)) === JSON.stringify(now) && now;
+        } finally {
+          await rm(copy, { recursive: true, force: true });
+        }
+      },
+      'Studio wrote the page sources',
+      60_000,
+    );
   const namesWritten = (count, after) =>
     waitFor(
       async () => (app.output().match(/names of produkt-a after \d+ ms: \w+/gu) ?? []).length === count,
@@ -101,8 +111,7 @@ const studioOf = async (t, one) => {
     );
   const labelOf = (path) => JSON.parse(files[path]).name;
   const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
-  const undoButton = page.getByRole('button', { name: 'Rückgängig', exact: true });
-  const undo = page.locator('et-chat-panel').locator(undoButton);
+  const { undo, undoOnce } = stepButtonsOf(page);
   const looks = async () => {
     await row('Startseite').first().click();
     await canvas().locator('[data-frame-box="page:desktop"]').first().waitFor();
@@ -131,13 +140,8 @@ const studioOf = async (t, one) => {
     await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
     await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   };
-  const undoOnce = async (left) => {
-    await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the button is ready');
-    await undo.click();
-    await waitFor(async () => (await page.getByText('Rückgängig gemacht:').count()) === left, 'the line says so');
-  };
 
-  const lineOfUndo = () => page.locator('et-chat-panel div').filter({ has: undoButton }).last().innerText();
+  const lastChange = () => page.locator('et-chat-panel div.self-center').last().innerText();
   const move = async () => {
     const down = page.getByRole('button', { name: /nach unten/iu });
     const up = page.getByRole('button', { name: /nach oben/iu });
@@ -145,7 +149,7 @@ const studioOf = async (t, one) => {
       .first()
       .click();
     await ((await down.isEnabled()) ? down : up).click();
-    await waitFor(async () => (await lineOfUndo()).includes('verschoben.'), 'it moved');
+    await waitFor(async () => (await lastChange()).includes('verschoben.'), 'it moved');
   };
 
   await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
@@ -166,7 +170,6 @@ const studioOf = async (t, one) => {
     app,
     page,
     product,
-    turns,
     stand,
     namesWritten,
     labelOf,
@@ -175,7 +178,7 @@ const studioOf = async (t, one) => {
     looks,
     take,
     undoOnce,
-    lineOfUndo,
+    lastChange,
     move,
   };
 };
@@ -183,13 +186,10 @@ const studioOf = async (t, one) => {
 for (const one of PICKS) {
   const { name, section, piece } = one;
   test(
-    `${name}: a section pick, its move and a component pick are undone from the chat, byte for byte and pixel for pixel`,
+    `${name}: a section pick, its move and a component pick are undone, byte for byte and pixel for pixel`,
     { timeout: 240_000 },
     async (t) => {
-      const { app, page, turns, stand, namesWritten, labelOf, row, undo, looks, take, undoOnce, move } = await studioOf(
-        t,
-        one,
-      );
+      const { app, page, stand, namesWritten, labelOf, undo, looks, take, undoOnce, move } = await studioOf(t, one);
       const before = await stand();
       const chip = await page
         .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
@@ -199,15 +199,10 @@ for (const one of PICKS) {
         .first()
         .click();
       await take(chip);
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
+      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
       await namesWritten(2, 'the section pick');
       const picked = await stand();
       await app.shot(`undo-${name}-1-button`);
-      await row('Zweite').first().click();
-      await waitFor(async () => (await undo.count()) === 0, 'the other page offers no undo');
-      await app.shot(`undo-${name}-1-other-page`);
-      await row('Startseite').first().click();
-      await waitFor(async () => (await undo.count()) === 1, 'the page of the pick offers it again');
 
       await move();
       const moved = await stand();
@@ -222,33 +217,32 @@ for (const one of PICKS) {
         async () => /marke/u.test((await stand())[`components/${piece}/${piece}.html`]),
         'the piece is new',
       );
+      await app.shot(`undo-${name}-1-three-changes`);
 
-      await undoOnce(1);
+      await undoOnce();
       assert.deepEqual(await stand(), moved);
       await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
       await app.shot(`undo-${name}-2-after-one`);
-      await undoOnce(2);
+      await undoOnce();
       assert.deepEqual(await stand(), picked);
-      await undoOnce(3);
+      await undoOnce();
       assert.deepEqual(await stand(), before);
-      // The line arrives before the state that takes the button away.
-      await waitFor(async () => (await undo.count()) === 0, 'nothing is left to undo');
+      assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
       await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
       await page.locator(`[data-chip="${chip}"]`).waitFor();
       await app.shot(`undo-${name}-3-round-open`);
       assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');
-      assert.match(await turns(), /Rückgängig gemacht: .*übernommen/u);
       assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
     },
   );
 
   test(
-    `${name}: a change of the type is undone from the chat, and the move before it can still be undone`,
+    `${name}: a change of the type is undone, and the move before it can still be undone`,
     { timeout: 240_000 },
     async (t) => {
-      const { app, page, product, stand, row, undo, looks, undoOnce, lineOfUndo, move } = await studioOf(t, one);
+      const { app, page, product, stand, row, undo, looks, undoOnce, lastChange, move } = await studioOf(t, one);
       const before = await stand();
       await move();
       const moved = await stand();
@@ -261,19 +255,24 @@ for (const one of PICKS) {
       await page.waitForTimeout(1500);
       await chip.click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      await waitFor(async () => (await lineOfUndo()).includes(OTHER_TYPE), 'the change of the type can be undone');
+      await waitFor(async () => (await lastChange()).includes(OTHER_TYPE), 'the change of the type can be undone');
       assert.notDeepEqual(await stand(), moved);
-      assert.notEqual(diffOf(seen, await looks()), null, 'the page shows the other type');
+      await waitFor(async () => diffOf(seen, await looks()) !== null, 'the page shows the other type', 60_000);
       await app.shot(`undo-${name}-4-type-changed`);
 
-      await undoOnce(1);
+      await undoOnce();
       assert.deepEqual(await stand(), moved);
       assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');
-      await waitFor(async () => (await lineOfUndo()).includes('verschoben.'), 'the move can still be undone');
+      assert.ok(await undo.isEnabled(), 'the move can still be undone');
       await app.shot(`undo-${name}-5-type-undone`);
-      await undoOnce(2);
+      await undoOnce();
+      // The round the test wrote is a step of its own when Studio read it before the pick.
+      if (await undo.isEnabled()) {
+        assert.deepEqual(await stand(), moved);
+        await undoOnce();
+      }
       assert.deepEqual(await stand(), before);
-      await waitFor(async () => (await undo.count()) === 0, 'nothing is left to undo');
+      assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
     },
   );
 }

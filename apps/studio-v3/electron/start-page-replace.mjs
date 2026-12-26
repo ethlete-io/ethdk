@@ -20,7 +20,6 @@ import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, writeSources } from './product-state.mjs';
 import { SET_TYPES_FILE, withSetTypes } from './set-types.mjs';
 import { copyWritten } from './shown-copy.mjs';
-import { sealUndo, UNDO_DIR, undoEntryOf } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 export const JOURNAL = join('start', 'replacing.json');
@@ -100,8 +99,6 @@ const writeReplaced = async (folder, journal) => {
   // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then, and nothing of a class that went.
   if (removesDrawn || (journal.draws !== false && Object.keys(journal.next).some((path) => isDrawn(path))))
     await generateSources();
-  const undo = Object.keys(journal.next).find((path) => dirname(path) === UNDO_DIR);
-  if (undo) await sealUndo(folder, undo);
   if (journal.line) await recordChange(folder, journal.line);
   await rm(join(folder, JOURNAL), { force: true });
 };
@@ -206,7 +203,7 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
   const owner = dirname(previous);
   const isOwn = (path) => !relative(owner, path).startsWith('..');
   const old = [
-    ...(await Promise.all(remove.filter((path) => path !== UNDO_DIR).map((path) => filesUnder(folder, path)))).flat(),
+    ...(await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat(),
     ...(
       await Promise.all(
         Object.keys(next)
@@ -369,25 +366,18 @@ const settledChangesOf = async (folder, pageId) => {
   return Object.keys(settledAt).length ? { [changes]: `${JSON.stringify({ settledAt }, null, 2)}\n` } : {};
 };
 
-/** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`. The change `undoOf` can be taken back; without it no older change can either; call it under `serialized(folder)`. */
-export async function replacePage(
-  folder,
-  pageId,
-  entries,
-  removed,
-  { into = folder, line = null, undoOf = null } = {},
-) {
+/** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`. Call it under `serialized(folder)`. */
+export async function replacePage(folder, pageId, entries, removed, { into = folder, line = null } = {}) {
   const { dir, page, changes } = pageFilesOf(pageId);
   const next = {
     ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
     ...(await settledChangesOf(folder, pageId)),
   };
   const remove = [page, ...Object.values(ownFilesOf(pageId)), changes, ...removed];
-  const undo = undoOf ? await undoEntryOf(folder, undoOf, { next, remove }) : { next: {}, remove: [UNDO_DIR] };
   await replaceFiles(folder, {
     into,
-    next: { ...next, ...undo.next },
-    remove: [...remove, ...undo.remove],
+    next,
+    remove,
     previous: join(dir, PREVIOUS),
     line,
   });

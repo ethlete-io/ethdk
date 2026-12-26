@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, copyOf, openProduct } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_V3_FLOW_SHOTS'];
@@ -80,8 +81,8 @@ const opened = async (t, { files, label, clear }) => {
     await input.fill(text);
     await input.press('Enter');
   };
-  const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
-  const isTaken = async () => (await undo.count()) === 1 && (await undo.isEnabled());
+  const { undo } = stepButtonsOf(page);
+  const isTaken = () => undo.isEnabled();
 
   return { ...app, send, isTaken };
 };

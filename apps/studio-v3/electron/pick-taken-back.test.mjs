@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { adoptOption, undoChange } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { goToState } from './state-steps.mjs';
@@ -22,7 +22,7 @@ const treeOf = async (folder) => {
   const paths = files
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-    .filter((path) => !path.startsWith('start/undo/') && path !== 'start/chat.json')
+    .filter((path) => path !== 'start/chat.json')
     .sort();
 
   return Object.fromEntries(
@@ -119,18 +119,6 @@ for (const [name, other] of [
       assert.equal((await historyOf(states)).redo, picked);
       await stepTo(picked);
       assert.deepEqual(changedIn(await treeOf(folder), after), []);
-      if (pageId !== 'start') return;
-      await stepTo(old);
-      await pick(2, 'a', { change: { ...CHANGE, pageId } });
-      await undoChange(folder, CHANGE.id);
-      await startStateOf(folder, { pageId });
-      // The archive of the pick stays, and the empty class Studio writes beside a variant of a settled round.
-      const isLeft = (path) =>
-        path.startsWith('pages/start/previous/') || path === 'pages/start/layouts-round-2/a.component.ts';
-      assert.deepEqual(
-        changedIn(await treeOf(folder), before).filter((path) => !isLeft(path)),
-        [],
-      );
     });
 
     test(`${at}: the variant beside the picked one keeps every part it places, and is picked after an undo`, async (t) => {

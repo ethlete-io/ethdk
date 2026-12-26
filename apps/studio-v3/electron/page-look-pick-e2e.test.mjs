@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const FAKE_AGENT = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -205,8 +206,7 @@ for (const one of PRODUCTS) {
     { timeout: 480_000 },
     async (t) => {
       const { page, folder, root } = await studioOf(t, one);
-      const chat = page.locator('et-chat-panel');
-      const undo = chat.getByRole('button', { name: 'Rückgängig', exact: true });
+      const { undo, undoOnce } = stepButtonsOf(page);
       const row = (name) =>
         page
           .locator('nav[aria-label="Explorer"] .et-tree-node-label')
@@ -270,8 +270,7 @@ for (const one of PRODUCTS) {
       await take('a');
       await viewsShow(one.looks.a, one.looks.b);
       await waitFor(() => undo.isEnabled(), 'the pick can be undone');
-      await undo.click();
-      await chat.getByText('Rückgängig gemacht:').first().waitFor();
+      await undoOnce();
       await row('Startseite').click();
       await roundStands();
       await shot('a-3-undone');

@@ -21,6 +21,7 @@ import {
   STUDIO_CHROME_OFF,
   writeRound,
 } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { splitOf } from './split-start-page.mjs';
 
 const BROKEN_FRAME_SENTENCE =
@@ -126,7 +127,7 @@ for (const product of SPACING_PAGES) {
       const to = moveAt + delta;
       await pageBoxes(ids.with(moveAt, ids[to]).with(to, ids[moveAt]), [0, 0, 0]);
       await shot('moved');
-      await app.page.locator('et-chat-panel').locator(button('Rückgängig')).click();
+      await stepButtonsOf(app.page).undo.click();
       await pageBoxes(ids, [0, OVERLAP, 0]);
       await shot('undone');
 

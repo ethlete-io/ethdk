@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const TYPE_ROUND = await readFile(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
 const { name: NAME } = JSON.parse(TYPE_ROUND).pairings.find(({ id }) => id === 'b');
@@ -42,7 +43,7 @@ for (const [product, files] of Object.entries({ club: CLUB, shop: SHOP }))
       const app = await openProduct(t, files);
       const { page } = app;
       const chat = page.locator('et-chat-panel');
-      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
+      const { undo, undoOnce } = stepButtonsOf(page);
       const lines = async () =>
         (await chat.innerText()).split('\n').filter((line) => line.startsWith(`Schrift „${NAME}“`));
       const pick = async () => {
@@ -57,29 +58,19 @@ for (const [product, files] of Object.entries({ club: CLUB, shop: SHOP }))
       await app.pick('Schrift');
       await pick();
       await waitFor(async () => (await lines()).length === 1, 'the chat names the pick');
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
+      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
       await app.shot(`pick-again-${product}-1-first`);
       assert.deepEqual(await lines(), [`Schrift „${NAME}“ übernommen.`]);
 
-      await undo.click();
-      await chat.getByText('Rückgängig gemacht:').waitFor();
+      await undoOnce();
       await pick();
       await waitFor(async () => (await lines()).length === 2, 'the chat names the second pick');
       await app.shot(`pick-again-${product}-2-again`);
       assert.deepEqual(await lines(), [`Schrift „${NAME}“ übernommen.`, `Schrift „${NAME}“ erneut übernommen.`]);
 
-      await waitFor(
-        async () => (await undo.count()) === 1 && (await undo.isEnabled()),
-        'the second pick can be undone',
-      );
-      await undo.click();
-      const undone = chat.getByText('Rückgängig gemacht:');
-      await waitFor(async () => (await undone.count()) === 2, 'the chat names the second undo');
+      await waitFor(() => undo.isEnabled(), 'the second pick can be undone');
+      await undoOnce();
       await app.shot(`pick-again-${product}-3-undone`);
-      const line = `Rückgängig gemacht: Schrift „${NAME}“ übernommen.`;
-      assert.deepEqual(
-        (await undone.allInnerTexts()).map((text) => text.trim()),
-        [line, line],
-      );
+      assert.deepEqual(await lines(), [`Schrift „${NAME}“ übernommen.`, `Schrift „${NAME}“ erneut übernommen.`]);
     },
   );

@@ -207,22 +207,6 @@ class StudioBridge {
     this.takeStep(chat, { change: { kind: 'go' }, step: (api) => api.goToState({ key, productId, state }) });
   }
 
-  /** Takes back the newest change of the page, `id`. */
-  public undoChange(chat: Chat, id: string) {
-    const productId = chat.productId;
-    if (!productId) return;
-
-    const { key } = chat;
-    this.local$.next({ key, type: 'busy', busy: true });
-    this.local$.next({ key, type: 'stepping', stepping: true });
-    this.call(chat, (api) =>
-      this.arranged(key, {
-        change: { kind: 'takeBack' },
-        request: () => api.undoChange({ key, productId, id }),
-      }).finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
-    );
-  }
-
   /** `ended` runs once the page is shown or the request failed. */
   public showPage(chat: Chat, { pageId, ended }: { pageId: string; ended: () => void }) {
     const productId = chat.productId;

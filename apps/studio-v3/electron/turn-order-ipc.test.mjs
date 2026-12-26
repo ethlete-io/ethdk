@@ -3,16 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, relative } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { useTextWriter } from './atomic-write.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { ownFilesOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
-import { UNDO_DIR, undoIdOf } from './undo.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
 
 const LONG = 'Lange Aufgabe.';
 const TYPED = 'Direkt danach getippt.';
@@ -89,8 +88,6 @@ const studioWith = async (t) => {
   const messages = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
   const isIdle = () => events.findLast(({ type }) => type === 'busy')?.busy === false;
 
-  const shownUndoId = () => events.findLast(({ type }) => type === 'start')?.undoId;
-
   const giveNames = async () => {
     const names = { [`elements/${pick.section}`]: 'Neuer Bereich' };
     await writeFile(`${answer}.tmp`, JSON.stringify({ names, same: [] }));
@@ -103,7 +100,7 @@ const studioWith = async (t) => {
     await call('product:watch');
   };
 
-  return { call, closeAndOpen, giveNames, project, folder, section: pick.section, messages, isIdle, shownUndoId };
+  return { call, closeAndOpen, giveNames, project, folder, section: pick.section, messages, isIdle };
 };
 
 const orderIn = (messages, texts) =>
@@ -114,7 +111,7 @@ const orderIn = (messages, texts) =>
 const pickOf = (section) => ({ step: 'startseite', round: 1, id: 'fresh', section, text: PICKED });
 
 test('a section is neither moved nor dropped while the turn of the agent is open', async (t) => {
-  const { call, folder, section, messages } = await studioWith(t);
+  const { call, project, folder, section, messages } = await studioWith(t);
   const page = join(folder, ownFilesOf('start').html);
   const before = await readFile(page, 'utf8');
   await call('chat:send', { text: LONG });
@@ -126,7 +123,7 @@ test('a section is neither moved nor dropped while the turn of the agent is open
   );
   await assert.rejects(call('section:drop', { section, text: 'Weggelassen.' }), /sobald der Agent fertig ist/u);
   assert.equal(await readFile(page, 'utf8'), before);
-  assert.equal(await undoIdOf(folder, 'start'), null);
+  assert.equal((await historyOf(statesDirOf(project, project, 'a'))).undo, null);
 });
 
 test('a message typed right after a pick reaches the agent after it', async (t) => {
@@ -178,74 +175,6 @@ test('a pick made while a message waits for its files reaches the agent once, in
   assert.deepEqual(inTurns(messages(), [NOTED, PICKED]), [[NOTED], [PICKED]]);
 });
 
-test('the undo of a pick made while a message waits for its files reaches the agent once, in a turn after it', async (t) => {
-  const { call, folder, section, messages, isIdle } = await studioWith(t);
-  await call('option:adopt', pickOf(section));
-  await until(() => messages().length && isIdle(), 'the turn of the pick');
-  const seen = messages().length;
-  const undone = `Rückgängig gemacht: ${PICKED}`;
-  await call('chat:hold-place', { messageId: 'held' });
-  await Promise.all([
-    call('change:undo', { id: await undoIdOf(folder, 'start') }),
-    call('chat:send', { text: NOTED, messageId: 'held' }),
-  ]);
-  const since = () => messages().slice(seen);
-  await until(() => isIdle() && orderIn(since(), [NOTED, undone]).length > 1, 'the message and the undo');
-
-  assert.deepEqual(inTurns(since(), [NOTED, undone]), [[NOTED], [undone]]);
-});
-
-/** Holds the next write of names where their files are new and what its undo knows of them is not. */
-const holdSealing = (t, folder) => {
-  const reached = Promise.withResolvers();
-  const released = Promise.withResolvers();
-  const textIn = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
-  const restore = useTextWriter(async (path, text) => {
-    const file = relative(folder, path).replace(/\.\d+\.\d+\.tmp$/u, '');
-    const written = JSON.parse(textIn(join(folder, 'start/replacing.json')) ?? 'null')?.next[file];
-    if (dirname(file) === UNDO_DIR && written === textIn(join(folder, file))) {
-      reached.resolve();
-      await released.promise;
-    }
-    await writeFile(path, text);
-  });
-  t.after(restore);
-
-  return { reached: reached.promise, release: released.resolve };
-};
-
-test(
-  'the undo of a pick stays while its names are written, and a message typed after it comes second',
-  { timeout: 60_000 },
-  async (t) => {
-    const { call, giveNames, folder, section, messages, shownUndoId } = await studioWith(t);
-    await call('option:adopt', pickOf(section));
-    const id = shownUndoId();
-    assert.ok(id);
-    const names = holdSealing(t, folder);
-    await giveNames();
-    await names.reached;
-    const seen = messages().length;
-
-    // A failed check must let the write go: the stop of Studio waits for it.
-    try {
-      await call('page:show', { pageId: 'start' });
-      assert.equal(shownUndoId(), id);
-      assert.equal((await startStateOf(folder, { pageId: 'start' })).undoId, id);
-    } catch (error) {
-      names.release();
-      throw error;
-    }
-    const sent = Promise.all([call('change:undo', { id }), call('chat:send', { text: TYPED })]);
-    names.release();
-    await sent;
-    const undone = `Rückgängig gemacht: ${PICKED}`;
-    const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
-    await until(() => order().length === 2, 'the undo and the message');
-    assert.deepEqual(order(), [undone, TYPED]);
-  },
-);
-
 test('a component a pick removes while its name is asked for is not asked for again', async (t) => {
   const { call, giveNames, section, messages, isIdle } = await studioWith(t);
   const asked = () => messages().filter((message) => message.includes('Give names to the building blocks')).length;
@@ -256,19 +185,6 @@ test('a component a pick removes while its name is asked for is not asked for ag
   await delay(2000);
 
   assert.equal(asked(), 2);
-});
-
-test('a message typed right after the undo of a pick reaches the agent after it', async (t) => {
-  const { call, folder, section, messages, isIdle } = await studioWith(t);
-  await call('option:adopt', pickOf(section));
-  await until(() => messages().length && isIdle(), 'the turn of the pick');
-  const seen = messages().length;
-  const undone = `Rückgängig gemacht: ${PICKED}`;
-  await Promise.all([call('change:undo', { id: await undoIdOf(folder, 'start') }), call('chat:send', { text: TYPED })]);
-  const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
-  await until(() => order().length === 2, 'the undo and the message');
-
-  assert.deepEqual(order(), [undone, TYPED]);
 });
 
 test('a pick that lands while Studio closes reaches the agent once, before the next message', async (t) => {
@@ -286,13 +202,13 @@ test('a pick that lands while Studio closes reaches the agent once, before the n
   assert.deepEqual(orderIn(messages(), [PICKED, TYPED]), [PICKED, TYPED]);
 });
 
-test('an undo of a pick that lands while Studio closes reaches the agent before the next message', async (t) => {
-  const { call, closeAndOpen, folder, section, messages, isIdle } = await studioWith(t);
+test('a way back that lands while Studio closes is told with the next message', async (t) => {
+  const { call, closeAndOpen, section, messages, isIdle } = await studioWith(t);
   await call('option:adopt', pickOf(section));
   await until(() => messages().length && isIdle(), 'the turn of the pick');
   const seen = messages().length;
-  const undone = `Rückgängig gemacht: ${PICKED}`;
-  const undo = call('change:undo', { id: await undoIdOf(folder, 'start') });
+  const undone = 'Studio hat den Stand gewechselt.';
+  const undo = call('state:undo');
   await closeAndOpen();
   await undo;
 

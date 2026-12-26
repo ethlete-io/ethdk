@@ -98,8 +98,10 @@ const linesOf = (questions: Question[], answers: Answers) =>
       }
     </ng-template>
     <ng-template #wayBack let-state>
-      <div class="flex min-h-7">
-        @if (state) {
+      @if (state) {
+        <div
+          class="absolute inset-e-0 bottom-0 z-1 flex rounded-md transition-colors duration-120 group-focus-within/line:bg-et-surface-background group-hover/line:bg-et-surface-background [@media(hover:none)]:static"
+        >
           <button
             [disabled]="chat().busy || chat().stepping"
             (click)="goToState.emit(state)"
@@ -112,8 +114,8 @@ const linesOf = (questions: Question[], answers: Answers) =>
           >
             Zurück zu diesem Stand
           </button>
-        }
-      </div>
+        </div>
+      }
     </ng-template>
     @if (isDropTarget()) {
       <div class="pointer-events-none absolute inset-0 z-10 flex bg-et-surface-background p-2" data-drop-target>
@@ -132,7 +134,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
           @let stand = stands().get(item.id);
           @switch (item.kind) {
             @case ('user') {
-              <div class="group/line ml-8 flex flex-col items-end gap-1 self-end">
+              <div class="group/line relative ml-8 flex flex-col items-end gap-1 self-end">
                 <div
                   [class]="
                     stand?.undone
@@ -167,24 +169,11 @@ const linesOf = (questions: Question[], answers: Answers) =>
             }
             @case ('event') {
               <div
-                class="group/line flex flex-wrap items-center justify-center gap-x-1 self-center px-4 text-center text-xs text-et-surface-text-muted"
+                class="group/line relative flex w-full flex-col items-center self-center px-4 text-center text-xs text-et-surface-text-muted"
               >
                 {{ item.text }}
-                @if (item.changeId && item.changeId === chat().undoId) {
-                  <button
-                    [disabled]="chat().busy"
-                    (click)="undo.emit(item.changeId)"
-                    et-button
-                    type="button"
-                    variant="transparent"
-                    size="xs"
-                  >
-                    Rückgängig
-                  </button>
-                } @else if (item.changeId) {
-                  <div class="flex basis-full justify-center">
-                    <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
-                  </div>
+                @if (item.changeId) {
+                  <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
                 }
               </div>
             }
@@ -205,7 +194,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
               @if (item.answered) {
                 <div
                   [class.text-et-surface-text-muted]="stand?.undone"
-                  class="group/line flex flex-col items-start gap-1 text-sm"
+                  class="group/line relative flex flex-col items-start gap-1 text-sm"
                 >
                   @for (line of answerLines(item); track $index) {
                     <span>{{ line }}</span>
@@ -511,7 +500,6 @@ export class ChatPanelComponent {
   public draftDelete = output<string>();
   public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
-  public undo = output<string>();
   public goToState = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 

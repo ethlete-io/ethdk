@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { PICKS } from './fixtures/section-pick.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const ROUND = 'pages/start/layouts-round-2';
 const WISH = 'Zeig mir die Startseite ruhiger.';
@@ -175,7 +176,7 @@ for (const one of CASES.slice(1)) {
         else process.env.FAKE_AGENT_NAMES = previous;
       });
       const studio = await studioOf(t, one);
-      const { page, product, box, button } = studio;
+      const { page, product, box } = studio;
       const group = (name) => page.getByRole('button', { name }).first();
       const stored = async () => (await readdir(join(product, 'data'))).sort();
       const drawnRows = (id) =>
@@ -257,7 +258,7 @@ for (const one of CASES.slice(1)) {
       assert.deepEqual(await listedRows(), ['Zeile vom zweiten Weg'], 'only the set the page reads is listed');
       await studio.row('Startseite').first().click();
 
-      await page.locator('et-chat-panel').locator(button('Rückgängig')).click();
+      await stepButtonsOf(page).undo.click();
       await roundDraws();
       await listsNoSet('5-undone-section');
     },

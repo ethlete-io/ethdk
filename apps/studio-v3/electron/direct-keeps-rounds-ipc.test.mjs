@@ -7,6 +7,7 @@ import { studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { productWritesSettled } from './queue.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
 
 const ADDED = '\n<p class="direkt">Direkt</p>';
 
@@ -16,7 +17,7 @@ for (const one of PICKS)
     const own = `${component ? 'components' : 'elements'}/${id}`;
     const rounds = component ? own : 'pages/start';
 
-    test(`${one.name}: undo and redo of a direct change of a ${component ? 'component' : 'section'} take what it wrote into the open options along`, async (t) => {
+    test(`${one.name}: undo, redo and the way back to a message of a direct change of a ${component ? 'component' : 'section'} take what it wrote into the open options along`, async (t) => {
       const studio = await studioWith(t, {
         id: one.name,
         answer: 'Das kann ich nicht.',
@@ -61,6 +62,13 @@ for (const one of PICKS)
       await studio.call('state:undo');
       assert.deepEqual(await shown(), before);
       await studio.call('state:redo');
+      assert.deepEqual(await shown(), changed);
+
+      const { states, current, undo } = await historyOf(statesDirOf(studio.userData, studio.project, 'tomflix'));
+      assert.equal(states.at(-1).id, current);
+      await studio.call('state:go', { state: undo });
+      assert.deepEqual(await shown(), before);
+      await studio.call('state:go', { state: current });
       assert.deepEqual(await shown(), changed);
     });
   }

@@ -32,7 +32,6 @@ import {
   PickRefusal,
   adoptPrinciple,
   checkedPageIdOf,
-  undoChange,
   markComponentAsked,
   settleNewSections,
   moveSection,
@@ -77,8 +76,6 @@ const questionSetIn = async (start) => {
 
 const CHECK_TIMED_OUT = 'Die Prüfung hat zu lange gedauert, Studio hat sie beendet. Die letzte Änderung ist ungeprüft.';
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const undoneInstructionOf = ({ direct }) =>
-  `Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor${direct ? '' : ', und die Alternativen ihrer Runde sind wieder offen'}. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.`;
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
@@ -437,12 +434,11 @@ export function registerStudioIpc({
   const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
 
   /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and nobody works on it. */
-  const namesRequestOf = (key, productId, { changeId, handed = Promise.resolve() } = {}) => {
+  const namesRequestOf = (key, productId, { handed = Promise.resolve() } = {}) => {
     const at = run.generation;
 
     return {
       productId,
-      changeId,
       handed,
       isTurnOpen: async () => (await isWorkedOnOnceBound(productId)) || landings.has(productId),
       isStale: () => !isCurrent(at),
@@ -566,12 +562,12 @@ export function registerStudioIpc({
           continue;
         }
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
-        const change = { ...changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId), pick: true };
+        const change = changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId);
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
           addAtLanding(productId, change.id);
-          nameParts(key, productId, taken.picked, { changeId: change.id });
+          nameParts(key, productId, taken.picked);
           tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
         } else
           tellAtLanding(() =>
@@ -806,45 +802,6 @@ export function registerStudioIpc({
 
       return () => emitStart(key, productId);
     },
-    'change:undo': async (_event, { key, productId, id }, place) => {
-      const { at } = place;
-      const folder = productFolderOf(productId);
-      await refuseDuringTurn(productId, 'Rückgängig');
-      const line = randomUUID();
-      const undoneTextOf = (change) => `Rückgängig gemacht: ${change.text}`;
-      const change = await undoChange(folder, id, (undone) => ({
-        id: line,
-        text: undoneTextOf(undone),
-        forAgent: undone.pick ? { instruction: undoneInstructionOf(undone) } : null,
-      }));
-      const { pageId, pick, direct } = change;
-      const text = undoneTextOf(change);
-      if (isCurrent(at)) {
-        chat.holdLine(line);
-        emit({ key, type: 'noted', text });
-      }
-      watch.showPage(key, productId, pageId);
-      await keepShown(productId, { page: pageId, ids: [line], isFollowed: !!pick });
-
-      return async () => {
-        try {
-          await emitStart(key, productId);
-          if (pick)
-            await send(key, productId, text, {
-              event: true,
-              quiet: true,
-              changeId: line,
-              instruction: undoneInstructionOf({ direct }),
-              place,
-              at,
-            });
-          else if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
-        } catch (error) {
-          chat.letLineGo(line);
-          throw error;
-        }
-      };
-    },
     'option:adopt': async (
       _event,
       {
@@ -879,7 +836,7 @@ export function registerStudioIpc({
       const shown = seenRounds
         ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
-      const change = { ...changeOf(text, pageId), pick: true, forAgent: {} };
+      const change = { ...changeOf(text, pageId), forAgent: {} };
       const isPlace = step === 'startseite' && !after;
       const turnsOnPick = isPlace ? sessionsOn(productId).filter(({ openTurns }) => openTurns.open) : [];
       const pickSettled = picksInTurn.begun(
@@ -925,7 +882,7 @@ export function registerStudioIpc({
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage && !(picked && isCurrent(at))) names.stop(folder);
       const handed = Promise.withResolvers();
-      if (picked && isCurrent(at)) nameParts(key, productId, picked, { changeId: change.id, handed: handed.promise });
+      if (picked && isCurrent(at)) nameParts(key, productId, picked, { handed: handed.promise });
 
       return async () => {
         try {
@@ -951,7 +908,7 @@ export function registerStudioIpc({
             place,
             at,
           });
-          if (!picked && isCurrent(at)) nameLeft('left', key, productId, { changeId: change.id });
+          if (!picked && isCurrent(at)) nameLeft('left', key, productId);
         } catch (error) {
           chat.letLineGo(change.id);
           throw error;
@@ -1228,7 +1185,7 @@ export function registerStudioIpc({
   const writesNoState = ['comment:add', 'comment:update', 'comment:delete'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
   const writesState = ['section:move', 'section:drop', 'chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
-  const writesInOrder = ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'];
+  const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];
   const queued = {
     ...handlers,
     ...inQueueOf([...writesNoState, ...looksItself], inQueue),
@@ -1251,7 +1208,6 @@ export function registerStudioIpc({
     'state:redo',
     'state:go',
     'option:adopt',
-    'change:undo',
     'section:move',
     'section:drop',
     'image:swap',

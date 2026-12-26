@@ -11,7 +11,7 @@ const WAITS = Symbol('waits');
 /**
  * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
  * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`; `keepBefore` and `keep` run right before and after the write, in its queue. `picked` is what `adoptOption` returned.
- * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone, but its undo takes the names of that turn back too.
+ * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone.
  * What an answer calls one thing but cannot become one is asked for once more.
  * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
  * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
@@ -22,21 +22,12 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
   const stop = (folder) => turns.get(folder)?.stop();
 
   const begin = (folder, { split, round = null, open }, request) => {
-    const {
-      productId,
-      changeId,
-      handed,
-      isTurnOpen,
-      onWritten,
-      keepBefore = () => undefined,
-      keep = () => undefined,
-    } = request;
+    const { productId, handed, isTurnOpen, onWritten, keepBefore = () => undefined, keep = () => undefined } = request;
     const asked = namesTurnOf(split, { spawn: spawnOf() });
     let isStopped = false;
     const own = askedIn(split);
     const later = new Map([...open].filter(([key]) => !own.has(key)));
     const turn = {
-      changeId,
       round,
       split,
       open: new Map([...later, ...own]),
@@ -72,7 +63,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
         if (isRenaming) onRenamed(productId, finished.renamed);
         let result = null;
         try {
-          result = await writeNames(folder, { split, round, answer, finished, isDropped, changeId: turn.changeId });
+          result = await writeNames(folder, { split, round, answer, finished, isDropped });
         } finally {
           if (isRenaming && result?.state !== 'named') {
             onRenamed(productId, {});
@@ -127,11 +118,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
         live: live && !live.written ? live.split : null,
       });
       if (isStopped) return;
-      if (!split) {
-        if (live && request.changeId) live.changeId = request.changeId;
-
-        return;
-      }
+      if (!split) return;
       const current = turns.get(folder);
       const still = current === live ? left : new Map([...left, ...(current?.open ?? [])]);
       const paths = Object.keys(split.plain.files);

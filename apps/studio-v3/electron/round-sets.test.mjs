@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { boardGroupsOf } from '../src/app/explorer-tree.ts';
-import { adoptDirect, adoptOption, pickRefusalOf, undoChange } from './adopt.mjs';
+import { adoptDirect, adoptOption, pickRefusalOf } from './adopt.mjs';
 import { dataReadsOf, dataSetIdsIn } from './data-loops.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { standingSplitOf, writeNames } from './split-names-write.mjs';
@@ -229,12 +230,13 @@ for (const one of PICKS) {
     const left = between.sectionRounds.flatMap(({ alternatives }) => alternatives).find(({ id }) => id === 'b');
     assert.equal(left.component.error, undefined);
 
+    const back = await keptIn(t, folder);
     await take(folder, { section: 'new-sections', id: 'b', after: true, change: { id: 'zweite', text: 'Wahl' } });
     assert.deepEqual(await stored(), ['reihe-2.json', 'reihe-3.json']);
     assert.deepEqual(await rowsIn('reihe-3'), ['Zwei']);
     assert.deepEqual((await startStateOf(folder)).errors, []);
 
-    await undoChange(folder, 'zweite');
+    await back();
     assert.deepEqual(await stored(), ['reihe-2.json']);
     assert.deepEqual(alternativeRowsOf(await startStateOf(folder), 'b', 'reihe'), ['Zwei']);
   });
@@ -255,6 +257,7 @@ for (const one of PICKS) {
     assert.deepEqual(alternativeRowsOf(open, 'fresh', 'reihe'), ['Neu']);
     const page = await readFile(join(folder, 'pages/start/page.html'), 'utf8');
 
+    const back = await keptIn(t, folder);
     const isTaken = await adoptDirect(folder, {
       pageId: 'start',
       round: { section: one.section, number: 1, alternatives: [{ id: 'fresh' }] },
@@ -268,7 +271,7 @@ for (const one of PICKS) {
     assert.deepEqual(picked.errors, []);
     assert.deepEqual(listedIn(picked), ['reihe-2']);
 
-    await undoChange(folder, 'direkt');
+    await back();
     assert.deepEqual(await stored(), ['reihe.json']);
     assert.equal(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), page);
   });
@@ -303,6 +306,7 @@ for (const one of PICKS) {
         [`${dir}/fresh.html`]: `<h2>Ablauf</h2>${listWith('Schritt')}${listWith('Weg')}`,
         [`${dir}/data/fresh.json`]: JSON.stringify({ sets: { reihe: setOf('Neu', 'Auch neu') } }),
       });
+      const back = await keptIn(t, folder);
       const { picked } = await take(folder, {
         section: replaces ? one.section : 'new-sections',
         id: 'fresh',
@@ -320,7 +324,7 @@ for (const one of PICKS) {
 
       const split = await standingSplitOf(folder, { open: new Map(), ...picked });
       const names = Object.fromEntries([...split.asked.keys()].map((key, at) => [key, `Name ${'ABCDEFGH'[at]}`]));
-      const { state, renamed } = await writeNames(folder, { split, answer: { names, same: [] }, changeId: 'wahl' });
+      const { state, renamed } = await writeNames(folder, { split, answer: { names, same: [] } });
       assert.equal(state, 'named');
 
       const html = await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8');
@@ -334,7 +338,7 @@ for (const one of PICKS) {
       assert.deepEqual(await usesOf(), uses);
       assert.deepEqual([await rowsIn('reihe'), await rowsIn('reihe-2')], [['Alt'], ['Neu', 'Auch neu']]);
 
-      await undoChange(folder, 'wahl');
+      await back();
       assert.deepEqual(await stored(), ['reihe.json']);
       const undone = await startStateOf(folder);
       assert.deepEqual(undone.errors, []);

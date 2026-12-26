@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, dropSection, moveSection, settleNewSections, undoChange } from './adopt.mjs';
+import { adoptOption, dropSection, moveSection, settleNewSections } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -76,11 +77,12 @@ for (const pick of PICKS) {
       ['c', third],
     ]);
     const afterFirst = await ids();
+    const back = await keptIn(t, product);
     await take('c');
     assert.deepEqual(await ids(), [first, 'neu-a', second, third, 'neu-c', ...rest]);
     assert.deepEqual(await open(), [['b', second]]);
 
-    await undoChange(product, 'c');
+    await back();
     assert.deepEqual(await ids(), afterFirst);
     assert.deepEqual(await open(), [
       ['b', second],
@@ -210,11 +212,12 @@ for (const pick of PICKS) {
 
       const change = changeOf('a');
       const target = { step: 'startseite', section: 'new-sections', after: true, round: 1, id: 'a', pageId, change };
+      const back = await keptIn(t, product);
       await adoptOption(product, target);
       assert.deepEqual(await read(), { ids: expected, open: [] });
       if (pageId === 'mehr')
         assert.match(await readFile(join(product, 'pages/mehr/content.html'), 'utf8'), /^<div><section[^>]*"neu"/u);
-      await undoChange(product, 'a');
+      await back();
       const undone = await read();
       assert.deepEqual(undone.ids, ids);
       assert.deepEqual(
@@ -234,6 +237,7 @@ for (const pick of PICKS) {
       await writeFiles(product, proposal(dir, key, { id: `neu-${index}`, after }));
       const { sectionRounds } = await startStateOf(product, { pageId: 'mehr' });
       const { section } = sectionRounds.flatMap(({ alternatives }) => alternatives).find(({ id }) => id === key);
+      const back = await keptIn(t, product);
       await adoptOption(product, {
         step: 'startseite',
         section: 'new-sections',
@@ -245,7 +249,7 @@ for (const pick of PICKS) {
       });
       const ids = await pageOf();
       assert.equal(section.standsAfter, ids[ids.indexOf(`neu-${index}`) - 1], after);
-      await undoChange(product, key);
+      await back();
     }
   });
 

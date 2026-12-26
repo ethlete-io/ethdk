@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { chatLogPathOf, readChatLog, writeChatLog } from './chat-log.mjs';
 import { writeSplitHeaderPage } from './fixtures/split-header.mjs';
 import { adoptedScaleOf, spacingCssOf } from './spacing.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
-import { undoIdOf } from './undo.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -50,6 +50,7 @@ const studioWith = async (t, productIds) => {
   });
 
   return {
+    project,
     folderOf,
     call: (channel, productId, more) => handlers.get(channel)({}, { key: productId, productId, ...more }),
   };
@@ -69,15 +70,18 @@ test('two foundation picks at once leave the files of one of them', async (t) =>
   }
 });
 
-test('a section moved while a pick lands keeps its undo', async (t) => {
+test('a section moved while a pick lands is a step of its own to go back', async (t) => {
   const products = Array.from({ length: 12 }, (_, index) => `p${index}`);
-  const { folderOf, call } = await studioWith(t, products);
+  const { project, call } = await studioWith(t, products);
   for (const [index, productId] of products.entries()) {
     const pick = call('option:adopt', productId, spacingPick(scaleIds[0]));
     await delay(index);
     await Promise.all([pick, call('section:move', productId, moved)]);
 
-    assert.ok(await undoIdOf(folderOf(productId), 'start'), `the undo of ${productId}`);
+    const { states, current } = await historyOf(statesDirOf(project, project, productId));
+    const last = states.find(({ id }) => id === current);
+    const one = states.find(({ id }) => id === last.parent);
+    assert.deepEqual([last.ids.length, one?.ids.length, !!one?.parent], [1, 1, true], `the steps of ${productId}`);
   }
 });
 

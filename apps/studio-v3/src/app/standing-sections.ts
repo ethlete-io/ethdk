@@ -19,7 +19,6 @@ export type SectionChange =
   | { kind: 'drop'; section: string }
   | { kind: 'undo' }
   | { kind: 'redo' }
-  | { kind: 'takeBack' }
   | { kind: 'go' };
 
 const arrangementOf = ({ order, left }: Arrangement): Arrangement => ({ order, left });
@@ -66,11 +65,6 @@ export const begunSteps = (
   const now = stepsFor(steps, { page, mark });
   if (!now || change.kind === 'go') return null;
   const begun = { ...now, held: true, open: now.open + 1 };
-  if (change.kind === 'takeBack') {
-    const target = now.past.at(-1);
-
-    return target ? { ...begun, ...target, past: [], future: [] } : null;
-  }
   if (change.kind === 'undo' || change.kind === 'redo') {
     const [from, to] = change.kind === 'undo' ? (['past', 'future'] as const) : (['future', 'past'] as const);
     const target = now[from].at(-1);

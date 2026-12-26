@@ -3,7 +3,8 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, undoChange } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
+import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
@@ -71,7 +72,7 @@ const bytesOf = async (folder) =>
       (await readdir(folder, { recursive: true, withFileTypes: true }))
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-        .filter((path) => !/^start\/(?:chat\.json|adopted\.json|undo\/)|\/previous\//u.test(path))
+        .filter((path) => !/^start\/(?:chat\.json|adopted\.json)|\/previous\//u.test(path))
         .sort()
         .map(async (path) => [path, await readFile(join(folder, path), 'base64')]),
     ),
@@ -106,7 +107,6 @@ const standsAs = async (folder, { colors, typography, spacing, icons }) => {
     background: colors.background,
     text: colors.text,
   });
-  assert.equal(state.undoId?.startsWith('wahl-'), true);
 
   return state;
 };
@@ -115,11 +115,12 @@ for (const name of Object.keys(PRODUCTS)) {
   test(`${name}: the first page brings its look, one undo takes both back, the other page can be picked then`, async (t) => {
     const folder = await folderOf(t, name);
     const before = await bytesOf(folder);
+    const back = await keptIn(t, folder);
     const shown = (await startStateOf(folder)).layoutRounds;
     await pick(folder, 'a');
     const paper = await standsAs(folder, PAPER);
     assert.match(paper.iconSvgs.adopted.search, /M4 12h16/u);
-    await undoChange(folder, 'wahl-a');
+    await back();
     const state = await startStateOf(folder);
     assert.deepEqual(await bytesOf(folder), before);
     assert.deepEqual(
@@ -136,15 +137,15 @@ for (const name of Object.keys(PRODUCTS)) {
   test(`${name}: the names written after the pick go with its undo, and none are written after it`, async (t) => {
     const folder = await folderOf(t, name);
     const before = await bytesOf(folder);
+    const back = await keptIn(t, folder);
     const answer = { names: { 'elements/inhalt': 'Neuer Name' }, same: [] };
     const naming = ({ split, round }) =>
-      writeNames(folder, { split, round, answer, finished: finishedSplitOf(split, answer), changeId: 'wahl-a' });
+      writeNames(folder, { split, round, answer, finished: finishedSplitOf(split, answer) });
     const { picked } = await pick(folder, 'a');
     await startStateOf(folder);
     assert.equal((await naming(picked)).state, 'named');
     assert.match(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), /studio-element-neuer-name/u);
-    assert.equal((await startStateOf(folder)).undoId, 'wahl-a');
-    await undoChange(folder, 'wahl-a');
+    await back();
     assert.equal((await naming(picked)).state, 'dropped');
     await startStateOf(folder);
     assert.deepEqual(await bytesOf(folder), before);
@@ -163,6 +164,7 @@ for (const name of Object.keys(PRODUCTS)) {
     });
     await startStateOf(folder);
     const before = await bytesOf(folder);
+    const back = await keptIn(t, folder);
     await pick(folder, 'b', 2);
     const after = await bytesOf(folder);
     assert.equal(JSON.parse(await readFile(spacing, 'utf8')).base, 4);
@@ -174,7 +176,7 @@ for (const name of Object.keys(PRODUCTS)) {
     assert.doesNotMatch(html, /light|nach Maß a|wartet a/u);
     const level = PRODUCTS[name].config.base ? 'dark-elevated' : 'light-elevated';
     assert.match(await readFile(join(folder, further), 'utf8'), new RegExp(`"${level}"`, 'u'));
-    await undoChange(folder, 'wahl-b');
+    await back();
     await startStateOf(folder);
     assert.deepEqual(await bytesOf(folder), before);
   });
