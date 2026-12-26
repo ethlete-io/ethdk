@@ -268,6 +268,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
               steps: [brokenTurn(3, drawingsNow.replaceAll('data-drawing="', '$&Neu '))],
             },
           ]);
+          const withoutCases = await casesNow();
           await studio.say(HEALED);
           await waitFor(
             async () => (await source()).includes(`${caseInput.split(' ')[0]} = input(`),
@@ -288,6 +289,8 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
           const { redo, undoOnce } = stepButtonsOf(page);
           await undoOnce();
           assert.equal((await source()).includes('data-drawing'), false, 'one undo takes the healed change');
+          // The canvas follows the files later: until then it still shows the cases that redo has to bring back.
+          await shows(withoutCases, 'the undo takes the cases from the canvas');
           await redo.click();
           await shows(Object.values(drawn), 'redo brings the cases back');
           assert.equal(await source(), landed, 'redo brings the healed change back');
