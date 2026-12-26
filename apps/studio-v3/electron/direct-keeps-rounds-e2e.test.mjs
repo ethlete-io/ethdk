@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
@@ -34,7 +34,7 @@ const CASES = [
     recommended: 'nested',
     rowsIn: componentRowsIn,
     word: 'Komponente',
-    shownIn: `component-${JOINERY.piece}:desktop`,
+    shownIn: drawingFrameOf(JOINERY.piece),
   },
 ];
 
