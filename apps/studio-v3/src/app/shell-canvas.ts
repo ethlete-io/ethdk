@@ -202,6 +202,7 @@ type LayoutInput = Readonly<{
   } | null;
   aloneFrames: () => ComponentFrames | null;
   measureFrame: () => MeasureFrame | null;
+  placelessFrame: () => MeasureFrame | null;
   pageTrial: () => Partial<Record<'desktop' | 'phone', StartPage['trial']>>;
   expanded: () => ReadonlySet<number>;
   markedSection: () => string | null;
@@ -284,21 +285,19 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
       const base = drawingsLayoutOf({ ...drawn, zoom: 1 });
       if (base) return (zoom: number) => drawingsLayoutOf({ ...drawn, zoom }) ?? base;
     }
-    const shown = (['desktop', 'phone'] as const).flatMap((device) => {
-      const frame = aloneFrames[device];
-
-      return frame ? [{ ...frame, device }] : [];
-    });
-    const devicePages = Object.fromEntries(
-      shown.map(({ device, page: from, alone: attribute, key }) => [
-        device,
-        { ...from, alone: attribute, aloneUse: { key, inputs: [] }, trial: trials[device] },
-      ]),
-    );
+    const placeless = input.placelessFrame();
     const options = {
       option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
-      devicePages,
-      deviceIds: Object.fromEntries(shown.map(({ device, id }) => [device, id])),
+      ...(placeless && {
+        devicePages: {
+          [placeless.device]: {
+            ...placeless.page,
+            alone: placeless.alone,
+            aloneUse: { key: placeless.key, inputs: [] },
+          },
+        },
+        deviceIds: { [placeless.device]: placeless.id },
+      }),
       heights: input.heights(),
       label: alone.name,
       idBase: `component-${alone.pickedId}`,

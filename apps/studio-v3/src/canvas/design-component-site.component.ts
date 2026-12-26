@@ -669,7 +669,8 @@ export class DesignComponentSiteComponent {
         distinctUntilChanged((a, b) => a?.key === b?.key),
         switchMap((sought) => (sought ? this.pageRest$().pipe(map(() => sought)) : EMPTY)),
         tap(({ key, attribute }) => {
-          const place = this.error() === null ? drawingPlaceIn(this.host().nativeElement, attribute) : null;
+          if (this.error() !== null) return;
+          const place = drawingPlaceIn(this.host().nativeElement, attribute);
           this.aloneDrawn.set({ key, settings: null, ...(place && { place }) });
         }),
         takeUntilDestroyed(),
@@ -677,7 +678,8 @@ export class DesignComponentSiteComponent {
       .subscribe();
     effect(() => {
       const use = this.aloneUse();
-      if (use?.isMeasured && this.error() !== null) this.aloneDrawn.set({ key: use.key, settings: null });
+      if (use?.isMeasured && this.error() !== null)
+        this.aloneDrawn.set({ key: use.key, settings: null, isFailed: true });
     });
     this.aloneWaits$
       .pipe(

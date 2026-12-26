@@ -99,6 +99,7 @@ const layoutInput = (state = {}) => {
     aloneComponent: null,
     aloneFrames: null,
     measureFrame: null,
+    placelessFrame: null,
     pageTrial: {},
     expanded: new Set(),
     markedSection: null,
@@ -144,7 +145,7 @@ test('the canvas shows the page, the open component alone, or the rounds of a st
   const [{ id, name }] = page.components;
 
   assert.deepEqual(framesOf(), ['page:desktop', 'page:phone']);
-  const aloneFrames = componentFramesOf(design.pages, { id, pickedId: id, openPageId: 'start', drawn: {} });
+  const aloneFrames = componentFramesOf(design.pages, { id, pickedId: id, openPageId: 'start' });
   assert.deepEqual(framesOf({ aloneComponent: { id, pickedId: id, name }, aloneFrames }), [
     'component-karte:desktop',
     'component-karte:phone',

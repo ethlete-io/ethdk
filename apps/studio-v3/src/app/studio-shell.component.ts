@@ -201,6 +201,7 @@ import {
   componentFramesOf,
   drawnUsesWith,
   measureFrameOf,
+  placelessFrameOf,
   SdkDrawn,
   sdkFramesOf,
 } from './sdk-screen';
@@ -600,6 +601,7 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
             (pickSection)="pickSection($event)"
             (pickElement)="pickElement($event)"
             (drawnUses)="usesDrawn($event)"
+            (designChange)="designChanged()"
             (sectionMove)="moveSection(current, $event)"
             (sectionDrop)="dropSection(current)"
             (sectionReplace)="replaceSection(current)"
@@ -1104,29 +1106,28 @@ export class StudioShellComponent {
           id: alone.id,
           pickedId: alone.pickedId,
           openPageId: chat.pageId ?? START_PAGE_ID,
-          drawn: this.drawnUses(),
         })
       : null;
   });
-  private isShownByPage = computed(() =>
-    Object.values(this.aloneFrames() ?? {}).some((frame) => {
-      const drawn = frame && this.drawnUses()[frame.id];
-
-      return !!drawn && drawn.key === frame.key && drawn.settings !== null;
-    }),
-  );
-  private timesShownAgain = linkedSignal<boolean, number>({
-    source: this.isShownByPage,
-    computation: (isShown, previous) => (previous?.value ?? 0) + (isShown ? 1 : 0),
-  });
-  /** What the place of the open component is sought for: a page that shows it again or places it elsewhere is measured anew. */
+  private timesDesignChanged = signal(0);
+  /** What the place of the open component is sought for: after an edit of the design, its data or its places the pages are measured anew. */
   private placeSoughtFor = computed(() => {
     const isWanted = this.isPlaceWanted();
     const id = this.aloneComponent()?.id;
+    const design = this.design();
     const places =
-      isWanted && this.design()?.pages.map(({ page }) => page?.components?.find((part) => part.id === id)?.places);
+      isWanted &&
+      design?.pages.map(({ page }) => [
+        page?.components?.find((part) => part.id === id)?.places,
+        page?.component?.error,
+      ]);
 
-    return JSON.stringify([this.triedKey(), isWanted, isWanted && this.timesShownAgain(), places]);
+    return JSON.stringify([
+      this.triedKey(),
+      isWanted,
+      isWanted && [this.timesDesignChanged(), design?.dataSets],
+      places,
+    ]);
   });
   private measureAttempt = linkedSignal<string, number>({
     source: this.placeSoughtFor,
@@ -1146,6 +1147,20 @@ export class StudioShellComponent {
       id: alone.id,
       pickedId: alone.pickedId,
       attempt: this.measureAttempt(),
+      drawn: this.measuredPages(),
+    });
+  });
+  /** The frame that says why the open component has no place, once every page is measured. */
+  private placelessFrame = computed(() => {
+    const alone = this.aloneComponent();
+    const chat = this.design();
+    if (!alone || !chat || !this.isPlaceWanted() || this.measureFrame()) return null;
+
+    return placelessFrameOf(chat.pages, {
+      id: alone.id,
+      pickedId: alone.pickedId,
+      attempt: this.measureAttempt(),
+      openPageId: chat.pageId ?? START_PAGE_ID,
       drawn: this.measuredPages(),
     });
   });
@@ -1279,11 +1294,11 @@ export class StudioShellComponent {
 
     return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
   });
-  /** The one device the open component is drawn on. */
+  /** The one device the open component, or the note that it has no place, is drawn on. */
   protected drawingDevice = computed(() => {
     const drawing = this.openDrawing();
 
-    return drawing && (drawing.device ?? 'desktop');
+    return drawing ? (drawing.device ?? 'desktop') : (this.placelessFrame()?.device ?? null);
   });
   protected shownDevice = computed(() => this.drawingDevice() ?? this.outlineDevice());
   /** What the component standing alone holds on the shown device. */
@@ -1309,6 +1324,7 @@ export class StudioShellComponent {
     return (
       !!alone &&
       !!outline &&
+      !this.placelessFrame() &&
       !!(this.aloneFrames()?.desktop ?? this.aloneFrames()?.phone) &&
       !isComponentOutlined(this.outlines(), outline)
     );
@@ -1516,6 +1532,7 @@ export class StudioShellComponent {
       aloneComponent: this.aloneComponent,
       aloneFrames: this.aloneFrames,
       measureFrame: this.measureFrame,
+      placelessFrame: this.placelessFrame,
       pageTrial: this.pageTrial,
       expanded: this.expanded,
       markedSection: this.markedSection,
@@ -2281,6 +2298,10 @@ export class StudioShellComponent {
   protected resetInputs() {
     this.triedValues.set({});
     this.triedEntry.set(null);
+  }
+
+  protected designChanged() {
+    this.timesDesignChanged.update((times) => times + 1);
   }
 
   protected usesDrawn(drawn: Record<string, SdkDrawn>) {

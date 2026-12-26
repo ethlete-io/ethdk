@@ -762,6 +762,7 @@ export class CanvasComponent {
   public adopt = output();
   /** What the frames of an SDK component found of its uses, by frame id. */
   public drawnUses = output<Record<string, SdkDrawn>>();
+  public designChange = output();
   /** A click in a component standing alone, with the path of the listed element there. */
   public pickElement = output<{ device: 'desktop' | 'phone'; path: readonly number[] | null }>();
   public pickSection = output<{ section: string; components: readonly ComponentPlace[] }>();
@@ -1335,7 +1336,10 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
-          designChanged: (paths) => this.readmitChangedFrames(paths),
+          designChanged: (paths) => {
+            this.readmitChangedFrames(paths);
+            this.designChange.emit();
+          },
           outline: (outline) => this.outlineChange.emit(outline),
           inputs: (inputs) => this.inputsShown.emit(inputs),
           measure: (measure, scope) => {

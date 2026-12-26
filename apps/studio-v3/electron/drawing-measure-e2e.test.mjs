@@ -239,6 +239,15 @@ const openDrawing = async ({ page, canvas, pick, shot }, { id, row, device, text
   return shown;
 };
 
+const openRepaired = async ({ canvas, shot }, { id, device, text }) => {
+  await until(
+    () => shownIn(canvas, id),
+    (found) => found.length === 1 && found[0].frame === `drawing-${id}-${id}:${device}` && found[0].text === text,
+    'the drawing after the repair, without picking it again',
+  );
+  await shot(`measure-repaired-${id}`);
+};
+
 for (const { name, files, parts, nowhere } of PRODUCTS) {
   test(
     `${name}: a component is drawn from the first place seen on a page, in its size there`,
@@ -280,7 +289,7 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
       await pick(nowhere);
       const frames = await until(
         () => shownIn(canvas, nowhere.toLowerCase()),
-        (found) => found.length === 2 && found.every(({ missing }) => missing),
+        (found) => found.length === 1 && found[0].missing && !found[0].error,
         'the note that no page shows it',
       );
       assert.ok(frames.every(({ text }) => !text));
@@ -288,13 +297,21 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
     },
   );
 
-  test(`${name}: a page that fails ends the measuring too`, { timeout: 300_000 }, async (t) => {
-    const { canvas, pick } = await openProduct(t, { ...files, 'pages/start/page.component.ts': FAILS });
-    await pick(parts[0].row);
-    await until(
-      () => shownIn(canvas, parts[0].id),
-      (found) => found.length === 2 && found.every(({ frame, error }) => frame.startsWith('component-') && !!error),
-      'the frames with the error of the page',
-    );
-  });
+  test(
+    `${name}: a page that fails shows its error once, and the drawing after its repair`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, { ...files, 'pages/start/page.component.ts': FAILS });
+      const { canvas, pick, shot, product } = app;
+      await pick(parts[0].row);
+      await until(
+        () => shownIn(canvas, parts[0].id),
+        (found) => found.length === 1 && !!found[0].error && !found[0].missing,
+        'the one frame with the error of the page',
+      );
+      await shot(`measure-fails-${parts[0].id}`);
+      await writeFile(join(product, 'pages/start/page.component.ts'), files['pages/start/page.component.ts']);
+      await openRepaired(app, parts[0]);
+    },
+  );
 }

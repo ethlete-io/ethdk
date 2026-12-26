@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areFramesAnswered, componentFramesOf, drawnUsesWith, sdkFramesOf } from '../src/app/sdk-screen.ts';
+import {
+  areFramesAnswered,
+  componentFramesOf,
+  drawnUsesWith,
+  measureFrameOf,
+  placelessFrameOf,
+  sdkFramesOf,
+} from '../src/app/sdk-screen.ts';
 
 const place = (pageId, { only = null, offset = 0, openers } = {}) => ({
   pageId,
@@ -67,21 +74,19 @@ test('after an edit a use stays at the size it was drawn at, and is asked anew o
   assert.equal(sdkFramesOf(uses, { part: 'teil', drawn })[0].id, 'sdk-teil-0-0:desktop');
 });
 
-test('a component alone comes from the next page once a page does not show it, per device', () => {
+test('a component without a place has one frame: of the page that failed, else of the open one', () => {
   const alone = { desktop: 'studio-component-teil', phone: 'studio-component-teil' };
-  const pageOf = (id, over = {}) => ({ id, page: { split: true, components: [{ id: 'teil', alone, ...over }] } });
-  const pages = [pageOf('zwei'), pageOf('start'), pageOf('drei', { alone: { ...alone, phone: null } })];
-  const framesWith = (drawn) => componentFramesOf(pages, { id: 'teil', pickedId: 'teil', openPageId: 'start', drawn });
-  const idsWith = (drawn) => Object.values(framesWith(drawn)).map((frame) => frame?.id);
-  const closed = (...frames) => Object.fromEntries(frames.map(({ id, key }) => [id, { key, settings: null }]));
-  assert.deepEqual(idsWith({}), ['component-teil:desktop', 'component-teil:phone']);
-  const first = framesWith({});
-  const one = closed(first.desktop);
-  assert.deepEqual(idsWith(one), ['component-teil@zwei:desktop', 'component-teil:phone']);
-  const two = { ...one, ...closed(framesWith(one).desktop, first.phone) };
-  assert.deepEqual(idsWith(two), ['component-teil@drei:desktop', 'component-teil@zwei:phone']);
-  const all = { ...two, ...closed(framesWith(two).desktop, framesWith(two).phone) };
-  assert.deepEqual(idsWith(all), ['component-teil:desktop', 'component-teil:phone']);
+  const pages = ['zwei', 'start'].map((id) => ({ id, page: { split: true, components: [{ id: 'teil', alone }] } }));
+  const sought = { id: 'teil', pickedId: 'teil', attempt: 0 };
+  const settle = (failing) => {
+    const drawn = {};
+    for (let frame; (frame = measureFrameOf(pages, { ...sought, drawn }));)
+      drawn[frame.id] = { key: frame.key, settings: null, ...(frame.pageId === failing && { isFailed: true }) };
+
+    return placelessFrameOf(pages, { ...sought, openPageId: 'start', drawn }).id;
+  };
+  assert.equal(settle(null), 'placeless-teil@start:desktop');
+  assert.equal(settle('zwei'), 'placeless-teil@zwei:desktop');
 });
 
 test('a component alone comes from the page of its drawing, and from the open page once that place is gone', () => {
@@ -92,8 +97,7 @@ test('a component alone comes from the page of its drawing, and from the open pa
       page: { split: true, components: [{ id: 'teil', alone, drawings: [{ page: 'zwei', ...drawing }] }] },
     }));
   const pageIdWith = (drawing) =>
-    componentFramesOf(pagesWith(drawing), { id: 'teil', pickedId: 'teil', openPageId: 'start', drawn: {} }).desktop
-      .pageId;
+    componentFramesOf(pagesWith(drawing), { id: 'teil', pickedId: 'teil', openPageId: 'start' }).desktop.pageId;
   assert.equal(pageIdWith({}), 'zwei');
   assert.equal(pageIdWith({ isPlaceGone: true }), 'start');
 });

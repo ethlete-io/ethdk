@@ -189,7 +189,7 @@ for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS
       [`pages/${pageId}/content.css`]: '.halt { height: 0; overflow: hidden; }',
     });
     await pick(row);
-    const noted = BOTH.map((device) => ({ id: `component-${id}:${device}`, text: null, note: NOTE }));
+    const noted = [{ id: `placeless-${id}@start:desktop`, text: null, note: NOTE }];
     await expectFrames(canvas, noted);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     assert.deepEqual(await framesShown(canvas), noted);

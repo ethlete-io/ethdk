@@ -362,6 +362,7 @@ const drawnOf = (value: unknown): SdkDrawn | null => {
   const settings = nullableOf(drawn?.['settings'], textOf);
 
   if (key === null || settings === undefined) return null;
+  if (drawn?.['isFailed'] === true) return { key, settings, isFailed: true };
   if (drawn?.['place'] === undefined) return { key, settings };
   const place = plainOf(drawn['place']);
   const width = sizeOf(place?.['width']);

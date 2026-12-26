@@ -431,7 +431,7 @@ test(
     await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit('elements/regal/regal.html', 'of sorten;', 'of sorten.slice(grenze);');
     await waitFor(
-      async () => (await canvas().locator('[data-alone-missing]').count()) === 2,
+      async () => (await canvas().locator('[data-alone-missing]').count()) === 1,
       'the note of a component the page does not show',
       30_000,
     );
