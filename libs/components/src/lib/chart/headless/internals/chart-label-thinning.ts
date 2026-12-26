@@ -1,4 +1,5 @@
 const LABEL_CHAR_WIDTH = 7;
+const TIGHT_LABEL_CHAR_WIDTH = 6.2;
 const LABEL_PADDING = 12;
 const VALUE_LABEL_PADDING = 4;
 const EDGE_LABEL_ROOM = 18;
@@ -43,17 +44,20 @@ export type ValueLabelThinningOptions = {
 };
 
 export const createValueLabelFilter = ({ texts, step, zeroIndex, scale = 1 }: ValueLabelThinningOptions) => {
-  const charWidth = LABEL_CHAR_WIDTH * scale;
   const edgeRoom = EDGE_LABEL_ROOM * scale;
   const plotWidth = step * (texts.length - 1);
   const farthest = Math.max(1, zeroIndex, texts.length - 1 - zeroIndex);
 
-  const boxes = texts.map((text, index) => {
-    const width = [...text].length * charWidth;
-    const start = Math.max(-edgeRoom, Math.min(index * step - width / 2, plotWidth + edgeRoom - width));
+  const boxesFor = (charWidth: number) =>
+    texts.map((text, index) => {
+      const width = [...text].length * charWidth * scale;
+      const start = Math.max(-edgeRoom, Math.min(index * step - width / 2, plotWidth + edgeRoom - width));
 
-    return { start, end: start + width };
-  });
+      return { start, end: start + width };
+    });
+
+  const boxes = boxesFor(LABEL_CHAR_WIDTH);
+  const tightBoxes = boxesFor(TIGHT_LABEL_CHAR_WIDTH);
 
   const isShownAt = (index: number, stride: number) => (index - zeroIndex) % stride === 0;
 
@@ -67,10 +71,17 @@ export const createValueLabelFilter = ({ texts, step, zeroIndex, scale = 1 }: Va
     });
   };
 
-  const spacing = longestLength(texts) * charWidth + VALUE_LABEL_PADDING;
+  const spacing = longestLength(texts) * LABEL_CHAR_WIDTH * scale + VALUE_LABEL_PADDING;
   let stride = Math.min(farthest, createCategoryLabelStride(step, spacing));
 
   while (stride < farthest && !isClearAt(stride)) stride++;
 
-  return (index: number) => isShownAt(index, stride);
+  const zeroBox = tightBoxes[zeroIndex];
+  const overlapsZero = (index: number) => {
+    const box = tightBoxes[index];
+
+    return !!box && !!zeroBox && index !== zeroIndex && box.start < zeroBox.end && zeroBox.start < box.end;
+  };
+
+  return (index: number) => isShownAt(index, stride) && !overlapsZero(index);
 };

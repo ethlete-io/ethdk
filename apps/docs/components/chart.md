@@ -58,7 +58,7 @@ Every category gets an equal band of the plot, and the bar is centered in it, ca
 
 When the bands get narrower than `categoryLabelSpacing`, only every nth category label is shown - the first, then every nth after it - so each shown label gets at least that many px and never collides with its neighbour. Every bar is still drawn. `'auto'` estimates the room from the longest label (about 7px per character plus padding, between 24px and 96px), or one line height when the chart is horizontal. Pass a number to set it for one chart, or `0` to show every label.
 
-In a horizontal chart, value labels without room for each are thinned too, counted from `0`; the grid keeps every line. The first and last label move inwards when they would reach past the chart. Both estimates grow with `--et-bar-chart-font-size`.
+In a horizontal chart, value labels without room for each are thinned too, counted from `0`; the grid keeps every line. The first and last label move inwards when they would reach past the chart, and are left out when that puts them over the `0`. Both estimates grow with `--et-bar-chart-font-size`.
 
 @example chart/chart-dense-labels 440px
 

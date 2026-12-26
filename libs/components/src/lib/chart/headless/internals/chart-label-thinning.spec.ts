@@ -63,6 +63,12 @@ describe('createValueLabelFilter', () => {
     expect(shownOf({ texts, step: 110, zeroIndex: 0 })).toEqual(texts);
   });
 
+  it('drops an end label that would be moved over the zero label in a narrow plot', () => {
+    expect(shownOf({ texts: ['€ 000,000.00', '€ 100,000.00'], step: 100, zeroIndex: 0 })).toEqual(['€ 000,000.00']);
+    expect(shownOf({ texts: ['-€ 100,000.00', '€ 0.00'], step: 60, zeroIndex: 1 })).toEqual(['€ 0.00']);
+    expect(shownOf({ texts: ['-$200.00', '$0.00', '$200.00'], step: 42, zeroIndex: 1 })).toEqual(['$0.00', '$200.00']);
+  });
+
   it('shows fewer labels when the font is larger', () => {
     const texts = ['0', '500', '1,000', '1,500', '2,000'];
 

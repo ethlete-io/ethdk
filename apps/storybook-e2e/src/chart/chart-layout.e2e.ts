@@ -120,6 +120,20 @@ test.describe('bar chart / horizontal layout', () => {
     }
   }
 
+  for (const { dataset, width, shown } of [
+    { dataset: 'revenue', width: 120, shown: ['$0.00'] },
+    { dataset: 'budget', width: 120, shown: ['$0.00'] },
+    { dataset: 'budget', width: 140, shown: ['-$200.00', '$0.00', '$200.00'] },
+  ]) {
+    test(`${dataset} at ${width}px, narrow plot: only end labels that would cover the zero label are left out`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, LARGE_VALUES_STORY_ID, { args: { width, currency: 'USD', dataset } });
+
+      await expect(valueLabels(root)).toHaveText(shown);
+    });
+  }
+
   test('at twice the font size the value labels stay inside the chart, uncut and apart', async ({ page }) => {
     const root = await openStory(page, LARGE_VALUES_STORY_ID, { args: { dataset: 'sign-ups', width: 400 } });
 
