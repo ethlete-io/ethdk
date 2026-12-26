@@ -1,0 +1,4 @@
+export const SORTABLE_ERROR_CODES = {
+  ITEM_OUTSIDE_LIST: 5300,
+  HANDLE_OUTSIDE_ITEM: 5301,
+} as const;

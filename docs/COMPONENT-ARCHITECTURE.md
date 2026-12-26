@@ -195,8 +195,10 @@ To avoid collisions, each component domain owns a fixed numeric range:
 | 4900 – 4999 | Scrollbar                       |
 | 5000 – 5099 | Rating                          |
 | 5100 – 5199 | Chart                           |
+| 5200 – 5299 | Selection lists                 |
+| 5300 – 5399 | Sortable                        |
 
-Add new domains by claiming the next free hundred block (next free: **5200**
+Add new domains by claiming the next free hundred block (next free: **5400**
 onward). The 1100 block was pre-allocated for a standalone combobox that never
 shipped - the unified select covers it and owns 1000 – 1099 - so the chip domain
 reclaimed it. **3900 – 4299** is an unclaimed gap - it's free, but new domains

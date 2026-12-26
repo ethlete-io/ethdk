@@ -1,0 +1,201 @@
+import { Component, signal, ViewEncapsulation } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { moveItem, SORTABLE_ERROR_CODES, SORTABLE_IMPORTS, SortableSortChangeEvent } from '../index';
+import { fakeLayout } from '../lib/testing/fake-layout';
+import '../test-helpers';
+import { Scenario, useScenario } from './harness';
+
+const ROW_HEIGHT = 50;
+
+type Team = { id: string; players: string[] };
+
+const teamsOf = (...ids: string[]): Team[] => ids.map((id) => ({ id, players: [`${id}-1`, `${id}-2`] }));
+
+@Component({
+  selector: 'et-scenario-seeding',
+  encapsulation: ViewEncapsulation.None,
+  imports: [SORTABLE_IMPORTS],
+  template: `
+    <ol #seeds="etSortableList" [sortableDisabled]="locked()" (sortChange)="sortTeams($event)" etSortableList>
+      @for (team of teams(); track team.id) {
+        <li [id]="team.id" etSortableItem>
+          <ul (sortChange)="sortPlayers(team.id, $event)" etSortableList>
+            @for (player of team.players; track player) {
+              <li [id]="player" etSortableItem></li>
+            }
+          </ul>
+        </li>
+      }
+    </ol>
+    <output>{{ seeds.isDragging() }}</output>
+  `,
+})
+class SeedingComponent {
+  teams = signal(teamsOf('team-a', 'team-b', 'team-c'));
+  locked = signal(false);
+  events: SortableSortChangeEvent[] = [];
+
+  sortTeams(event: SortableSortChangeEvent) {
+    this.events.push(event);
+    this.teams.update((teams) => moveItem(teams, event));
+  }
+
+  sortPlayers(id: string, event: SortableSortChangeEvent) {
+    this.teams.update((teams) =>
+      teams.map((team) => (team.id === id ? { ...team, players: moveItem(team.players, event) } : team)),
+    );
+  }
+}
+
+@Component({
+  selector: 'et-scenario-stray-item',
+  imports: [SORTABLE_IMPORTS],
+  template: `<div etSortableItem></div>`,
+})
+class StrayItemComponent {}
+
+@Component({
+  selector: 'et-scenario-stray-handle',
+  imports: [SORTABLE_IMPORTS],
+  template: `<div etSortableHandle></div>`,
+})
+class StrayHandleComponent {}
+
+const elementOf = (id: string) => {
+  const element = document.getElementById(id);
+
+  if (!element) throw new Error(`No #${id}`);
+
+  return element;
+};
+
+const stackRows = () =>
+  fakeLayout([
+    {
+      match: '[etSortableItem]',
+      rect: (element) => ({
+        top:
+          [...(element.parentElement?.children ?? [])].indexOf(element) * ROW_HEIGHT +
+          Number.parseFloat((element as HTMLElement).style.translate?.split(' ')[1] ?? '0'),
+        height: ROW_HEIGHT,
+      }),
+    },
+  ]);
+
+const pointer = (type: string, target: EventTarget, clientY: number) =>
+  target.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: 10, clientY, bubbles: true }));
+
+const lift = (s: Scenario, id: string, options: { from: number; to: number }) => {
+  pointer('pointerdown', elementOf(id), options.from);
+  pointer('pointermove', document, options.to);
+  s.tick();
+};
+
+const drop = (s: Scenario, clientY: number) => {
+  pointer('pointerup', document, clientY);
+  s.tick(500);
+};
+
+const takeError = (s: Scenario, code: number) => {
+  s.tick(1);
+
+  const index = s.errors.findIndex((entry) => String((entry.error as Error | undefined)?.message).includes(`${code}`));
+
+  const error = index === -1 ? undefined : s.errors.splice(index, 1)[0]?.error;
+  const context = s.errors.findIndex((entry) => entry.source === 'console.error' && typeof entry.error === 'object');
+
+  if (context !== -1) s.errors.splice(context, 1);
+
+  return error;
+};
+
+describe('sortable scenarios', () => {
+  const scenario = useScenario();
+
+  const render = () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(SeedingComponent);
+
+    document.body.append(fixture.nativeElement as HTMLElement);
+    stackRows();
+    s.tick();
+
+    const app = fixture.componentInstance;
+
+    return {
+      s,
+      app,
+      order: () => app.teams().map((team) => team.id),
+      dragging: () => (fixture.nativeElement as HTMLElement).querySelector('output')?.textContent,
+    };
+  };
+
+  it('hands the app the two places of a drop, which moveItem takes as they are', () => {
+    const { s, app, order, dragging } = render();
+
+    lift(s, 'team-a', { from: 25, to: 125 });
+    expect(dragging()).toBe('true');
+    expect(order()).toEqual(['team-a', 'team-b', 'team-c']);
+
+    drop(s, 125);
+    expect(app.events).toEqual([{ previousIndex: 0, currentIndex: 2 }]);
+    expect(order()).toEqual(['team-b', 'team-c', 'team-a']);
+    expect(dragging()).toBe('false');
+    expect(elementOf('team-a').style.translate || '').toBe('');
+  });
+
+  it('stays silent when the item lands where it was', () => {
+    const { s, app } = render();
+
+    lift(s, 'team-b', { from: 75, to: 125 });
+    drop(s, 75);
+
+    expect(app.events).toEqual([]);
+  });
+
+  it('ends the drag without an event when the app locks the list meanwhile', () => {
+    const { s, app, dragging } = render();
+
+    lift(s, 'team-a', { from: 25, to: 125 });
+    app.locked.set(true);
+    s.tick();
+    expect(dragging()).toBe('false');
+
+    drop(s, 125);
+    expect(app.events).toEqual([]);
+  });
+
+  it('ends the drag when the dragged item leaves the data', () => {
+    const { s, app, order, dragging } = render();
+
+    lift(s, 'team-a', { from: 25, to: 125 });
+    app.teams.update((teams) => teams.slice(1));
+    s.tick();
+    expect(dragging()).toBe('false');
+
+    drop(s, 125);
+    expect(app.events).toEqual([]);
+    expect(order()).toEqual(['team-b', 'team-c']);
+  });
+
+  it('sorts the inner list of nested lists and leaves the outer one alone', () => {
+    const { s, app, dragging } = render();
+
+    lift(s, 'team-b-1', { from: 25, to: 75 });
+    expect(dragging()).toBe('false');
+    drop(s, 75);
+
+    expect(app.events).toEqual([]);
+    expect(app.teams()[1]?.players).toEqual(['team-b-2', 'team-b-1']);
+  });
+
+  it('reports an item outside a list and a handle outside an item', () => {
+    const s = scenario();
+
+    TestBed.createComponent(StrayItemComponent);
+    expect(takeError(s, SORTABLE_ERROR_CODES.ITEM_OUTSIDE_LIST)).toBeDefined();
+
+    TestBed.createComponent(StrayHandleComponent);
+    expect(takeError(s, SORTABLE_ERROR_CODES.HANDLE_OUTSIDE_ITEM)).toBeDefined();
+  });
+});

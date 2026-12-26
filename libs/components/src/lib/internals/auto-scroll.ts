@@ -7,7 +7,9 @@ export type AutoScroller = {
   stop: () => void;
 };
 
-export const findScrollableAncestor = (start: Element | null): HTMLElement | null => {
+export type AutoScrollAxis = 'x' | 'y';
+
+export const findScrollableAncestor = (start: Element | null, axis?: AutoScrollAxis): HTMLElement | null => {
   let current = start?.parentElement ?? null;
 
   while (current) {
@@ -15,7 +17,7 @@ export const findScrollableAncestor = (start: Element | null): HTMLElement | nul
     const scrollsY = /(auto|scroll|overlay)/.test(style.overflowY) && current.scrollHeight > current.clientHeight;
     const scrollsX = /(auto|scroll|overlay)/.test(style.overflowX) && current.scrollWidth > current.clientWidth;
 
-    if (scrollsY || scrollsX) return current;
+    if ((scrollsY && axis !== 'x') || (scrollsX && axis !== 'y')) return current;
 
     current = current.parentElement;
   }
@@ -28,6 +30,10 @@ export const createAutoScroller = (options: {
   getScrollElement: () => HTMLElement | null;
   threshold?: number;
   maxSpeed?: number;
+  /** Scrolls this axis only. Left out, both. */
+  axis?: AutoScrollAxis;
+  /** Runs in the frame of each scroll step, before it paints. */
+  onScroll?: () => void;
 }): AutoScroller => {
   const doc = options.document;
   const threshold = options.threshold ?? 48;
@@ -66,8 +72,12 @@ export const createAutoScroller = (options: {
       dx = speed(rect.right - pointer.clientX);
     }
 
+    if (options.axis === 'x') dy = 0;
+    if (options.axis === 'y') dx = 0;
+
     if (dx !== 0 || dy !== 0) {
       el.scrollBy(dx, dy);
+      options.onScroll?.();
     }
 
     frame = win.requestAnimationFrame(step);

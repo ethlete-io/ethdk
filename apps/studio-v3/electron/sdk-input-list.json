@@ -9929,6 +9929,29 @@
         "--et-skeleton-size"
       ]
     },
+    "sortable": {
+      "classes": {
+        "SortableHandleDirective": {
+          "selector": "[etSortableHandle]",
+          "hasLook": true,
+          "doc": "Drags its `[etSortableItem]`.",
+          "inputs": {}
+        },
+        "SortableItemDirective": {
+          "selector": "[etSortableItem]",
+          "hasLook": true,
+          "doc": "One item of an `[etSortableList]`.",
+          "inputs": {}
+        },
+        "SortableListDirective": {
+          "selector": "[etSortableList]",
+          "hasLook": true,
+          "doc": "A vertical list whose `[etSortableItem]` elements the user sorts by dragging.",
+          "inputs": { "sortableDisabled": { "type": "boolean", "default": false, "doc": "Turns sorting off." } }
+        }
+      },
+      "variables": []
+    },
     "standings": {
       "classes": {
         "StandingsComponent": {

@@ -70,6 +70,7 @@ Each domain owns a 100-code block. The codes are exported per domain (e.g. `MENU
 | 5000–5099 | Rating                                 | [Choice & rating](/components/choice-inputs)       |
 | 5100–5199 | Chart                                  | [Chart](/components/chart)                         |
 | 5200–5299 | Selection lists                        | [Choice & rating](/components/choice-inputs)       |
+| 5300–5399 | Sortable                               | -                                                  |
 | 9000–9099 | Core animations (`@ethlete/core`)      | [Animations](/core/animations)                     |
 | 9100–9199 | Core unsaved changes (`@ethlete/core`) | [Utilities](/core/utilities#unsaved-changes)       |
 
@@ -543,6 +544,15 @@ Checked in dev mode only, while the option is constructed.
 | `ET5200` | An `et-radio` is not inside an `et-radio-group`.                       | Wrap the radios in an `et-radio-group`.             |
 | `ET5201` | An `et-checkbox-option` is not inside an `et-checkbox-group`.          | Wrap the options in an `et-checkbox-group`.         |
 | `ET5202` | An `et-segmented-button` is not inside an `et-segmented-button-group`. | Wrap the buttons in an `et-segmented-button-group`. |
+
+## Sortable (ET53xx)
+
+Checked in dev mode only, after the first render.
+
+| Code     | Cause                                                               | Fix                                    |
+| -------- | ------------------------------------------------------------------- | -------------------------------------- |
+| `ET5300` | An `[etSortableItem]` sits outside an `[etSortableList]` element.   | Move it inside the list it belongs to. |
+| `ET5301` | An `[etSortableHandle]` sits outside an `[etSortableItem]` element. | Move it inside the item it drags.      |
 
 ## Rating (ET50xx)
 
