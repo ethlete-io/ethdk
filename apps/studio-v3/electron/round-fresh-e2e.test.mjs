@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { canvasProductOf, launchCanvasApp, openCanvas, paintedCanvasOf, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
+import { openPrototype } from './fixtures/prototype.mjs';
 import { startHeadlessElectron } from './headless-electron.mjs';
 
 const run = fileURLToPath(new URL('./fixtures/round-fresh-run.mjs', import.meta.url));
@@ -99,22 +101,25 @@ test('the canvas shows css that was written while its page was not open', { time
     file,
     `${css}\n@keyframes steigt { to { translate: 0 -8px; } }\n.marke { animation: steigt 3s infinite; transition: opacity 2s; }`,
   );
-  const motionIn = async () =>
-    (await paintedCanvasOf(page))?.locator('[data-design-host="r1:variante-a:desktop"] .marke').evaluate((element) => ({
-      running: element.getAnimations().filter(({ playState }) => playState === 'running').length,
+  const canvas = await paintedCanvasOf(page);
+  const motionIn = (host) =>
+    host.locator('.marke').evaluate((element) => ({
+      plays: element.getAnimations().map(({ playState }) => playState),
       transition: getComputedStyle(element).transitionDuration,
     }));
-  const motionIs = (running, transition, what) =>
-    waitFor(
-      async () => {
-        const motion = await motionIn();
-
-        return motion?.running === running && motion.transition === transition;
-      },
-      what,
-      20_000,
-    );
-  await motionIs(1, '2s', 'the animation of the css runs');
+  const motionIs = (host, expected, what) =>
+    waitFor(async () => isDeepStrictEqual(await motionIn(host), expected), what, 20_000);
+  await motionIs(
+    canvas.locator('[data-design-host="r1:variante-a:desktop"]'),
+    { plays: ['paused'], transition: '2s' },
+    'the animation of the css rests on the canvas',
+  );
+  const screen = await openPrototype({ page, canvas });
+  await motionIs(screen, { plays: ['running'], transition: '2s' }, 'the animation of the css runs in the prototype');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await motionIs(0, '1e-05s', 'nothing moves on for a person who wants less motion');
+  await motionIs(
+    screen,
+    { plays: [], transition: '1e-05s' },
+    'nothing moves on in the prototype for a person who wants less motion',
+  );
 });
