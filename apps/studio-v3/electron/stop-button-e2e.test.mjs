@@ -198,3 +198,98 @@ for (const one of CASES)
     assert.equal(await has(LAST), true);
     assert.equal(await errors(), 0);
   });
+
+for (const one of CASES)
+  test(`${one.id}: a message that waits can be taken back`, { timeout: 600_000 }, async (t) => {
+    const studio = await studioOf(t, one);
+    const { page, product, button, read } = studio;
+    const gate = join(dirname(studio.project), 'gate');
+    const chat = page.locator('et-chat-panel');
+    const input = chat.locator('textarea').last();
+    const previews = chat.locator('ul[aria-label="Eingefügte Bilder"] img');
+    const takeBack = button('Zurücknehmen');
+    const working = chat.getByText(/· \d+ (?:s|min)|Arbeitet/u);
+    const line = (text) => chat.locator('span').getByText(text, { exact: true });
+    const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+    const shot = async (name) => {
+      if (!shotDir) return;
+      await mkdir(shotDir, { recursive: true });
+      await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
+    };
+    const chatFile = () => read('start/chat.json');
+    await studio.script([
+      { when: 'Baue um.', steps: [{ starts: [NEW], files: { [NEW]: '<p>neu</p>' } }, { gate }], say: 'Umgebaut.' },
+      { when: 'Danach.', files: { [MORE]: '<p>mehr</p>' }, say: 'Mehr ist da.' },
+    ]);
+    await waitFor(async () => (await canvas().locator('[data-ready]').count()) > 0, 'the canvas', 60_000);
+    await studio.fit();
+    await input.fill('Baue um.');
+    await input.press('Enter');
+    await waitFor(() => read(NEW).then(Boolean, () => false), 'the work of the agent', 60_000);
+    assert.equal(await takeBack.count(), 0, 'the agent has it');
+
+    const at = await canvas().locator('[data-ready]').first().boundingBox();
+    await button('Kommentar (C)').click();
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
+    const note = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+    await note.fill('Mehr Luft.');
+    await note.press('Enter');
+    const sendNote = button('1 Kommentar senden');
+    await sendNote.waitFor();
+    const image = (await drawnPng(page, [400, 300, 20])).toString('base64');
+    await chat.evaluate((panel, data) => {
+      const transfer = new DataTransfer();
+      const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+      transfer.items.add(new File([bytes], 'bild.png', { type: 'image/png' }));
+      panel.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, image);
+    await waitFor(async () => (await previews.count()) === 1, 'the preview');
+    await input.fill('Und das.');
+    await chat.evaluate((panel) => {
+      const tops = new Set();
+      window.topsOfWaiting = tops;
+      const look = () => {
+        const text = [...panel.querySelectorAll('span')].find((span) => span.textContent.trim() === 'Baue um.');
+        const isSent = [...panel.querySelectorAll('span')].some((span) => span.textContent.trim() === 'Und das.');
+        const picture = panel.querySelector('ul[aria-label="Bilder"] img');
+        if (isSent && picture?.naturalWidth && text) tops.add(Math.round(text.getBoundingClientRect().top));
+        if (panel.querySelectorAll('button').length) window.requestAnimationFrame(look);
+      };
+      look();
+    });
+    await sendNote.click();
+    await takeBack.waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.topsOfWaiting.size), 1, 'nothing moves when the offer appears');
+    await shot('waiting');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.waitForTimeout(500);
+    await shot('waiting-1024');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await input.fill('Schon getippt.');
+    await takeBack.click();
+    await waitFor(async () => (await input.inputValue()) === 'Und das.\n\nSchon getippt.', 'both texts');
+    await waitFor(async () => (await previews.count()) === 1, 'the picture');
+    await sendNote.waitFor();
+    assert.equal(await takeBack.count(), 0);
+    assert.equal(await line('Und das.').count(), 0);
+    assert.equal(await line('Baue um.').count(), 1);
+    assert.equal(await working.count(), 1, 'the work goes on');
+    assert.ok(!(await chatFile()).includes('Und das.'));
+    await shot('taken-back');
+
+    await input.fill('Danach.');
+    await sendNote.click();
+    await takeBack.waitFor();
+    await Promise.all([writeFile(gate, ''), takeBack.click({ timeout: 3_000 }).catch(() => undefined)]);
+    await waitFor(async () => (await working.count()) === 0, 'the end', 60_000);
+    await page.waitForTimeout(1_000);
+    const isBack = (await input.inputValue()) === 'Danach.';
+    t.diagnostic(isBack ? 'taken back' : 'delivered');
+    assert.equal(await takeBack.count(), 0, 'the offer is gone');
+    assert.equal((await chatFile()).includes('Danach.'), !isBack);
+    assert.equal(await line('Danach.').count(), isBack ? 0 : 1);
+    assert.equal((await chatFile()).includes('Mehr ist da.'), !isBack);
+    assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+    assert.equal((await readdir(join(product, 'start/pictures'))).length, 1, 'one picture, kept once');
+  });

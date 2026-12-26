@@ -241,6 +241,19 @@ test('a stop takes its lines out and gives text and pictures back before what is
   assert.equal(chat.stop, null);
 });
 
+test('a waiting message can be taken back until the agent has it, and the running one goes on', () => {
+  const works = [{ type: 'product', productId: 'x' }, sent(), { type: 'delivered', ids: ['m'] }];
+  const waits = [...works, sent({ id: 'n' }), { type: 'waiting', ids: ['n'] }];
+  assert.deepEqual(chatAfter(...works).waiting, {});
+  assert.deepEqual(chatAfter(...works, sent({ id: 'n' })).waiting, { n: 'sent' });
+  assert.deepEqual(chatAfter(...waits).waiting, { n: 'waits' });
+  assert.deepEqual(chatAfter(...waits, { type: 'delivered', ids: ['n'] }).waiting, {});
+  assert.deepEqual(chatAfter(...waits, { type: 'taking', id: 'n' }, { type: 'not-taken', id: 'n' }).waiting, {});
+  const back = chatAfter(...waits, { type: 'taking', id: 'n' }, { type: 'taken-back', ids: ['n'] });
+  assert.deepEqual([back.waiting, back.running, back.busy], [{}, ['m'], true]);
+  assert.equal(stoppableIdOf(back), 'm');
+});
+
 test('a refused stop holds until the work ends', () => {
   const refused = [sent(), { type: 'stopping', id: 'm' }, { type: 'not-stopped', id: 'm' }];
   assert.deepEqual(chatAfter(...refused).stop, { id: 'm', isRefused: true });

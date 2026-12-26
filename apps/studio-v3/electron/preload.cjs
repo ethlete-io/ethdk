@@ -14,6 +14,7 @@ if (isShellEntry)
     startChat: (request) => ipcRenderer.invoke('chat:start', request),
     send: (request) => ipcRenderer.invoke('chat:send', request),
     stop: (request) => ipcRenderer.invoke('chat:stop', request),
+    takeBack: (request) => ipcRenderer.invoke('chat:take-back', request),
     holdPlace: (request) => ipcRenderer.invoke('chat:hold-place', request),
     letPlaceGo: (request) => ipcRenderer.invoke('chat:let-place-go', request),
     answer: (request) => ipcRenderer.invoke('chat:answer', request),

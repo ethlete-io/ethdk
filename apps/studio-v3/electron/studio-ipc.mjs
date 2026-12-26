@@ -759,16 +759,67 @@ export function registerStudioIpc({
         folder,
         messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
       );
-      const ids = new Set(messages.map(({ id }) => id));
-      idsAtLanding.set(
+      leaveOutOfLanding(
         productId,
-        (idsAtLanding.get(productId) ?? []).filter((id) => !ids.has(id)),
+        messages.map(({ id }) => id),
       );
       await forget(known);
     });
   };
 
+  /** The parts of `messages` in the form the window sends them from: their text, pictures and comments. */
+  const givenBackOf = (messages, pathOf) => ({
+    text: messages
+      .map(({ text }) => text)
+      .filter(Boolean)
+      .join('\n\n'),
+    pictures: messages.flatMap(({ pictures = [] }) =>
+      pictures.map(({ file, name, pasted, isText }) => ({
+        path: pathOf({ file, name }),
+        name,
+        ...(pasted ? { pasted } : {}),
+        ...(isText ? { isText } : {}),
+      })),
+    ),
+    commentIds: messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
+  });
+  const leaveOutOfLanding = (productId, ids) =>
+    idsAtLanding.set(
+      productId,
+      (idsAtLanding.get(productId) ?? []).filter((id) => !ids.includes(id)),
+    );
+
   const handlers = {
+    'chat:take-back': async (_event, { key, productId: shownId, messageId }) => {
+      const at = run.generation;
+      const productId = shownId ?? chat.liveSession(key)?.productId ?? null;
+      const folder = productId ? productFolderOf(productId) : null;
+      const turn = chat.takeWaiting(key, messageId);
+      if (!turn) return { isTaken: false };
+      leaveOutOfLanding(productId ?? key, [messageId]);
+      if (turn.round) starts.close(key, productId, turn.round);
+      if (turn.fanOut) starts.end(productId, 'layout');
+      const message = await serialized(folder ?? key, async () => {
+        if (!isCurrent(at)) return null;
+        const taken = await chat.forgetMessage(key, productId, messageId);
+        if (folder && taken?.comments) {
+          await draftsAgain(
+            folder,
+            taken.comments.map(({ id }) => id),
+          );
+        }
+
+        return taken;
+      });
+      if (!message) return { isTaken: false };
+      if (folder) await emitStart(key, productId);
+      const pasteDir = folder ? null : await held.dir();
+
+      return {
+        isTaken: true,
+        ...givenBackOf([message], ({ file, name }) => (folder ? join(folder, file) : join(pasteDir, name))),
+      };
+    },
     'chat:stop': async (_event, { key, productId, messageId = null }) => {
       const isBesideOther = sessionsOn(productId).some(
         (session) => session.key !== key && (session.openTurns.open || session.busyHeld || session.turnChecks.size),
@@ -781,19 +832,7 @@ export function registerStudioIpc({
       return {
         ...result,
         ids: messages.map(({ id }) => id),
-        text: messages
-          .map(({ text }) => text)
-          .filter(Boolean)
-          .join('\n\n'),
-        pictures: messages.flatMap(({ pictures = [] }) =>
-          pictures.map(({ file, name, pasted, isText }) => ({
-            path: join(productFolderOf(productId), file),
-            name,
-            ...(pasted ? { pasted } : {}),
-            ...(isText ? { isText } : {}),
-          })),
-        ),
-        commentIds: messages.flatMap(({ comments = [] }) => comments.map(({ id }) => id)),
+        ...givenBackOf(messages, ({ file }) => join(productFolderOf(productId), file)),
       };
     },
     'state:undo': stepOfState('undo', 'Rückgängig'),

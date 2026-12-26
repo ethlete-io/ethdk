@@ -253,8 +253,12 @@ export const chatSessionsOf = ({
       }),
     );
     if (!running) return;
-    await new Promise((resolve) => (running.openTurns.open ? running.idleWaiters.push(resolve) : resolve()));
-    await running.binding;
+    const idle = new Promise((resolve) => (running.openTurns.open ? running.idleWaiters.push(resolve) : resolve()));
+    const free = idle.then(() => running.binding);
+    const { coming } = options;
+    coming?.waits();
+    await (coming ? Promise.race([free, coming.taken]) : free);
+    if (coming && !coming.leaves()) return;
     await withSession(key, running.productId ?? productId, requested, options, use);
   };
 
@@ -521,6 +525,86 @@ export const chatSessionsOf = ({
     return session;
   };
 
+  /** The messages that wait outside of a session, by id: for the end of a turn of another step, or behind such a message. */
+  const comingMessages = new Map();
+  /** The messages whose place in their chat has not come yet. */
+  const queuedMessages = new Set();
+  const comingOf = (key, { id, round, fanOut }) => {
+    const { promise: taken, resolve } = Promise.withResolvers();
+    let isTaken = false;
+    const coming = {
+      key,
+      round,
+      fanOut,
+      taken,
+      offer: () => {
+        if (isTaken || comingMessages.has(id)) return;
+        comingMessages.set(id, coming);
+        emit({ key, type: 'waiting', ids: [id] });
+      },
+      waits: () => {
+        coming.offer();
+        for (const behind of queuedMessages) if (behind.key === key) behind.offer();
+      },
+      /** Ends the wait; false when the person took the message back. */
+      leaves: () => {
+        queuedMessages.delete(coming);
+        comingMessages.delete(id);
+
+        return !isTaken;
+      },
+      take: () => {
+        isTaken = true;
+        comingMessages.delete(id);
+        resolve();
+      },
+    };
+    queuedMessages.add(coming);
+    if ([...comingMessages.values()].some((other) => other.key === key)) coming.offer();
+
+    return coming;
+  };
+  const addWaiting = (session, turns) => {
+    session.waiting.push(...turns);
+    const ids = session.waiting.flatMap(({ id }) => id ?? []);
+    if (ids.length) emit({ key: session.key, type: 'waiting', ids });
+  };
+  /** Takes the message `id` of the person out of what waits for the agent, at once, and returns its turn; null when the agent has it. */
+  const takeWaiting = (key, id) => {
+    const coming = comingMessages.get(id);
+    if (coming?.key === key) {
+      coming.take();
+
+      return coming;
+    }
+    const waiting = sessions.get(key)?.waiting ?? [];
+    const index = waiting.findIndex((turn) => turn.id === id);
+    if (index < 0) return null;
+    const [turn] = waiting.splice(index, 1);
+    // What an earlier agent never got went along with it: it goes with the next message again.
+    for (const other of turn.messageIds) if (other !== id) keptIds.delete(other);
+
+    return turn;
+  };
+  /** Takes the message `id` out of the chat and returns it. Call it under `serialized(folder)`, after `takeWaiting`. */
+  const forgetMessage = async (key, productId, id) => {
+    let message = null;
+    const without = (items) => {
+      message = items.find((item) => item.id === id) ?? null;
+
+      return items.filter((item) => item !== message);
+    };
+    try {
+      if (productId) await recordIn(key, productId, without);
+      else if (sessions.has(key)) record(sessions.get(key), without);
+    } finally {
+      keptIds.delete(id);
+    }
+    emit({ key, type: 'taken-back', ids: [id] });
+
+    return message;
+  };
+
   const sendQueues = new Map();
   /** The next place among the messages of the chat `key`, in the project open now: a later one waits until `leave` is called. */
   const placeOf = (key) => {
@@ -578,7 +662,9 @@ export const chatSessionsOf = ({
       at = run.generation,
     } = {},
   ) => {
+    const coming = waits && kept ? comingOf(key, { id: kept.id, round, fanOut }) : null;
     await inPlace(place, async () => {
+      if (coming && !coming.leaves()) return;
       const running = sessions.get(key);
       let isOpened = false;
       const begin = (session) => {
@@ -638,6 +724,7 @@ export const chatSessionsOf = ({
         const lent = step && session.busyHeld && !event ? lentInstructionsOf(session.sdkBase, session.step, step) : '';
         const message = [lent, shown, instruction].filter(Boolean).join('\n\n');
         const turn = {
+          id: kept?.id ?? null,
           message,
           messageIds,
           silent,
@@ -649,10 +736,10 @@ export const chatSessionsOf = ({
           fanOut: fanOut && { request: shown, ...fanOut },
         };
         // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
-        if (session.openTurns.open) session.waiting.push(turn);
+        if (session.openTurns.open) addWaiting(session, [turn]);
         else dispatch(session, turn);
       };
-      await withSession(key, productId, step, { only, waits, at }, begin).catch((error) => {
+      await withSession(key, productId, step, { only, waits, at, coming }, begin).catch((error) => {
         if (!isOpened && running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running);
         throw error;
       });
@@ -790,7 +877,7 @@ export const chatSessionsOf = ({
           session.unanswered.push({ message, messageIds, quiet, before, round, images, fanOut });
           deliver(session, message, { quiet, retried: true }, images);
         }
-        session.waiting.push(...failed.waiting);
+        addWaiting(session, failed.waiting);
       });
     } catch (error) {
       onTurnEnd(failed, roundsOf(failed));
@@ -879,7 +966,7 @@ export const chatSessionsOf = ({
       session.busy = true;
       const [first, ...more] = stopped.waiting;
       dispatch(session, first);
-      session.waiting.push(...more);
+      addWaiting(session, more);
     }).catch((error) => {
       reportSaveFailure(stopped, error);
       if (isCurrent(stopped.generation)) publishIdle(stopped);
@@ -896,6 +983,8 @@ export const chatSessionsOf = ({
   const clear = () => {
     sessions.clear();
     keptIds.clear();
+    comingMessages.clear();
+    queuedMessages.clear();
     knownStates.clear();
     unlanded.clear();
     draftSessionIds.clear();
@@ -981,6 +1070,8 @@ export const chatSessionsOf = ({
   return {
     send,
     stopMessage,
+    takeWaiting,
+    forgetMessage,
     placeOf,
     keepMessage,
     holdLine,

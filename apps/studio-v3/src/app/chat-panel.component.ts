@@ -174,6 +174,20 @@ const checkedOptionsOf = (
                     <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
                   }
                 </div>
+                @if (chat().waiting[item.id]; as waiting) {
+                  <button
+                    [class.invisible]="waiting === 'sent'"
+                    [disabled]="waiting !== 'waits'"
+                    (click)="bridge.takeBack(chat(), item.id)"
+                    et-button
+                    type="button"
+                    size="xs"
+                    variant="transparent"
+                    color="surface"
+                  >
+                    Zurücknehmen
+                  </button>
+                }
                 <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state, isBefore: true }" />
               </div>
             }

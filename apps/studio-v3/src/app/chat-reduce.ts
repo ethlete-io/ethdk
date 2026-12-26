@@ -35,6 +35,8 @@ export type Action =
     }
   | { key: string; type: 'stopping'; id: string }
   | { key: string; type: 'not-stopped'; id: string }
+  | { key: string; type: 'taking'; id: string }
+  | { key: string; type: 'not-taken'; id: string }
   | { key: string; type: 'given-back'; text: string; pictures: PickedPicture[] }
   | { key: string; type: 'given-back-taken' }
   | { key: string; type: 'pictures-arriving'; id: string }
@@ -136,6 +138,9 @@ export const stoppableIdOf = ({ busy, productId, round, running, items }: Chat) 
   return busy && productId && !round && last && running.includes(last.id) ? last.id : null;
 };
 
+const withoutWaiting = ({ waiting }: Chat, ids: readonly string[]): Chat['waiting'] =>
+  Object.fromEntries(Object.entries(waiting).filter(([id]) => !ids.includes(id)));
+
 const withBeginning = (chat: Chat): Chat => ({ ...chat, begun: ++begun });
 
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
@@ -167,6 +172,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             ...chat,
             busy: false,
             running: [],
+            waiting: {},
             stop: null,
             status: null,
             round: null,
@@ -179,9 +185,28 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'adopting':
       return withBeginning(withWork(chat));
     case 'delivered':
-      return { ...chat, running: action.ids, items: withDeliveredLines(chat.items, action.ids) };
+      return {
+        ...chat,
+        running: action.ids,
+        waiting: withoutWaiting(chat, action.ids),
+        items: withDeliveredLines(chat.items, action.ids),
+      };
+    case 'waiting':
+      return {
+        ...chat,
+        waiting: { ...chat.waiting, ...Object.fromEntries(action.ids.map((id) => [id, 'waits' as const])) },
+      };
+    case 'taking':
+      return { ...chat, waiting: { ...chat.waiting, [action.id]: 'taking' } };
+    case 'not-taken':
+      return { ...chat, waiting: withoutWaiting(chat, [action.id]) };
     case 'taken-back':
-      return { ...chat, running: [], items: chat.items.filter(({ id }) => !action.ids.includes(id)) };
+      return {
+        ...chat,
+        running: chat.running.filter((id) => !action.ids.includes(id)),
+        waiting: withoutWaiting(chat, action.ids),
+        items: chat.items.filter(({ id }) => !action.ids.includes(id)),
+      };
     case 'stopping':
       return { ...chat, stop: { id: action.id, isRefused: false } };
     case 'not-stopped':
@@ -294,6 +319,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'sent':
       return {
         ...withBeginning(action.held ? chat : withWork(chat)),
+        ...(chat.busy && action.id && !action.held ? { waiting: { ...chat.waiting, [action.id]: 'sent' } } : {}),
         items: [
           ...(action.settles
             ? withoutOpenQuestions(chat.items)
@@ -353,6 +379,7 @@ export const reduce = (state: State, action: Action): State => {
       productStep: null,
       busy: false,
       running: [],
+      waiting: {},
       stop: null,
       givenBack: null,
       begun: 0,

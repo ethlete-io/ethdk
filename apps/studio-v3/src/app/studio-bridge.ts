@@ -409,6 +409,25 @@ class StudioBridge {
     );
   }
 
+  /** Takes the message `id` of `chat` back while it waits for the agent; its text and pictures go back to the chat. */
+  public takeBack({ key }: Chat, id: string) {
+    const api = this.api;
+    const chat = this.chats()[key];
+    if (!api || chat?.waiting[id] !== 'waits') return;
+
+    this.local$.next({ key, type: 'taking', id });
+    this.requests$.next(
+      from(api.takeBack({ key, productId: chat.productId, messageId: id })).pipe(
+        map((result): Action =>
+          result.isTaken
+            ? { key, type: 'given-back', text: result.text, pictures: result.pictures }
+            : { key, type: 'not-taken', id },
+        ),
+        catchError((error: unknown) => from<Action[]>([errorOf(key, error), { key, type: 'not-taken', id }])),
+      ),
+    );
+  }
+
   public givenBackTaken({ key }: Chat) {
     this.local$.next({ key, type: 'given-back-taken' });
   }

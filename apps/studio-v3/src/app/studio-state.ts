@@ -537,7 +537,9 @@ export type Chat = {
   running: string[];
   /** The last press on stop: the message it meant, and whether that message cannot be stopped. */
   stop: { id: string; isRefused: boolean } | null;
-  /** The text of a stopped message until the input field has it. */
+  /** The messages the agent does not have yet, by id: `sent` until the main process says that it `waits`, `taking` while it is taken back. */
+  waiting: Record<string, 'sent' | 'waits' | 'taking'>;
+  /** The text of a stopped or taken back message until the input field has it. */
   givenBack: string | null;
   /** Which beginning of all chats, counted since Studio started, the newest message, answer or pick of the person is; 0 before the first. */
   begun: number;
@@ -601,6 +603,7 @@ export type StudioEvent =
   | { key: string; type: 'settled' }
   | { key: string; type: 'stands'; stands: Record<string, Stand>; states: KeptState[] }
   | { key: string; type: 'delivered'; ids: string[] }
+  | { key: string; type: 'waiting'; ids: string[] }
   | { key: string; type: 'taken-back'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
@@ -643,6 +646,9 @@ export type StopResult =
       commentIds: string[];
     }
   | { isStopped: false; isRefused: boolean };
+/** A waiting message that was taken back; not `isTaken` when the agent has it. */
+export type TakeBackResult =
+  { isTaken: true; text: string; pictures: PickedPicture[]; commentIds: string[] } | { isTaken: false };
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
 export type Stand = { state: string | null; undone: boolean };
@@ -682,6 +688,7 @@ export type StudioApi = {
     messageId: string;
   }) => Promise<void>;
   stop: (request: { key: string; productId: string; messageId: string }) => Promise<StopResult>;
+  takeBack: (request: { key: string; productId: string | null; messageId: string }) => Promise<TakeBackResult>;
   answer: (request: {
     key: string;
     productId: string | null;
