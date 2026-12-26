@@ -229,6 +229,17 @@ describe('PagedQueryTriggerDirective', () => {
     expect(trigger.hasAttribute('style')).toBe(false);
   });
 
+  it('mounts its rail styles only inside a scrollable', () => {
+    const styles = () => document.querySelector('et-paged-query-trigger-scrollable-styles');
+    render();
+
+    expect(styles()).toBeNull();
+
+    TestBed.createComponent(ScrollableTriggerHost);
+
+    expect(styles()).not.toBeNull();
+  });
+
   it('does not fetch while a page loads', () => {
     const stack = createFakeStack({ totalPages: 5 });
     host.stack.set(stack);

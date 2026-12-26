@@ -1,8 +1,9 @@
 import { booleanAttribute, computed, Directive, effect, ElementRef, inject, input, untracked } from '@angular/core';
-import { injectHostElement, injectRenderer, signalElementIntersection } from '@ethlete/core';
+import { injectHostElement, injectRenderer, injectStyleManager, signalElementIntersection } from '@ethlete/core';
 import { AnyPagedQueryStack, PagedQueryStackDirection } from '@ethlete/query';
 import { SCROLLABLE_SCROLL_CONTAINER } from '../scrollable/headless/scrollable-scroll-container';
 import { keepOnTrackBefore } from '../scrollable/headless/scrollable-trigger-track';
+import { PagedQueryTriggerScrollableStylesComponent } from './paged-query-trigger-scrollable-styles.component';
 
 /**
  * Fetches the next (or previous) page of a paged query stack when the host element scrolls into view.
@@ -22,6 +23,7 @@ import { keepOnTrackBefore } from '../scrollable/headless/scrollable-trigger-tra
 export class PagedQueryTriggerDirective {
   private hostElement = injectHostElement();
   private renderer = injectRenderer();
+  private styleManager = injectStyleManager();
   private scrollContainer = inject(SCROLLABLE_SCROLL_CONTAINER, { optional: true });
 
   public stack = input.required<AnyPagedQueryStack | null>({ alias: 'etPagedQueryTrigger' });
@@ -69,6 +71,8 @@ export class PagedQueryTriggerDirective {
   });
 
   constructor() {
+    if (this.scrollContainer) this.styleManager.mount(PagedQueryTriggerScrollableStylesComponent);
+
     effect((onCleanup) => {
       const container = this.scrollContainer?.()?.nativeElement;
 
