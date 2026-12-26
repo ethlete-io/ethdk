@@ -244,7 +244,7 @@ features: [withDefaultRetry({ maxAttempts: 5, maxDelayMs: 10_000 })];
 | `retryableStatusCodes` | `0`, `408`, `425`, `429`, `501`+ | A list replaces the retryable statuses. A function `(status, byDefault) => boolean` decides per status, so `byDefault \|\| status === 500` adds one. |
 | `retryNonIdempotent`   | `false`                          | Also retries a `POST`, a `PATCH` and a GraphQL mutation.                                                                                             |
 
-That option bag is a `DefaultRetryOptions`. A hand-written policy is a `ShouldRetryRequestFn`: it takes `ShouldRetryRequestOptions` (`{ retryCount, error, method, idempotent }`) and returns a `ShouldRetryRequestResult` - either `{ retry: false }` or `{ retry: true }` with the delay to wait.
+That option bag is a `DefaultRetryOptions`. A hand-written policy is a `ShouldRetryRequestFn`: it takes `ShouldRetryRequestOptions` (`{ retryCount, error, method, idempotent, manual }`) and returns a `ShouldRetryRequestResult` - either `{ retry: false }` or `{ retry: true }` with the delay to wait.
 
 `method` is the request's HTTP method (`null` for an error built outside a request, e.g. by `createQueryErrorResponse`). `idempotent` is `false` for a `POST`, a `PATCH` and a GraphQL mutation, `true` otherwise - check it before retrying, as the default policy does:
 
@@ -270,6 +270,17 @@ const getFlakyReport = myApiGet<GetReportArgs>('/report').clone({
 ```
 
 A `retryFn` belongs to the request, and a request is shared by every query with the same [cache key](/query/caching). When two creators for the same URL disagree, the `retryFn` of whichever consumer created the entry first governs it - a consumer binding to the existing entry later cannot change it.
+
+### A different answer for the manual retry
+
+The policy is asked with `manual: true` for `retryState`, and with `manual: false` before it repeats a request on its own. A `retryFn` that ignores `manual` gives both the same answer. Read it to never repeat a `POST` or `PATCH` automatically and still offer the Retry button:
+
+```ts
+const defaultRetry = createDefaultRetryFn();
+
+const retryFn: ShouldRetryRequestFn = (options) =>
+  defaultRetry(options.manual ? { ...options, idempotent: true } : options);
+```
 
 ### A retry nobody is waiting for is dropped
 

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { ShouldRetryRequestFn, withDefaultRetry } from '../index';
+import { createDefaultRetryFn, ShouldRetryRequestFn, withDefaultRetry } from '../index';
 import { useScenario } from './harness';
 
 const isStatus = (status: number) => (entry: { error: unknown }) =>
@@ -213,6 +213,50 @@ describe('retryState with a configured policy', () => {
       expect(query.error()?.retryState).toEqual({ retry: false });
 
       s.expectError(isStatus(503));
+      c.destroy();
+    });
+  });
+
+  describe('on a client whose retryFn answers a manual retry differently', () => {
+    const defaultRetry = createDefaultRetryFn({ maxAttempts: 2, baseDelayMs: 100, jitter: 0 });
+    const retryFn: ShouldRetryRequestFn = (options) =>
+      defaultRetry(options.manual ? { ...options, idempotent: true } : options);
+
+    const scenario = useScenario({ clientOptions: { keepUnusedFor: 0, retryFn } });
+
+    it('sends a failing POST once and still offers the manual retry', () => {
+      const s = scenario();
+      s.api.on('POST', '/orders', () => ({ status: 503, body: { message: 'down' } }));
+
+      const createOrder = s.post<{ response: unknown; body: { id: string } }>('/orders');
+      const c = s.consumer();
+      const query = c.run(() => createOrder());
+
+      c.run(() => query.execute({ args: { body: { id: '1' } } }));
+      s.flush();
+
+      expect(s.api.requestCount('POST', '/orders')).toBe(1);
+      expect(query.error()?.retryState.retry).toBe(true);
+
+      s.expectError(isStatus(503));
+      c.destroy();
+    });
+
+    it('offers no manual retry for a POST that a retry cannot fix', () => {
+      const s = scenario();
+      s.api.on('POST', '/orders', () => ({ status: 422, body: { message: 'invalid' } }));
+
+      const createOrder = s.post<{ response: unknown; body: { id: string } }>('/orders');
+      const c = s.consumer();
+      const query = c.run(() => createOrder());
+
+      c.run(() => query.execute({ args: { body: { id: '1' } } }));
+      s.flush();
+
+      expect(s.api.requestCount('POST', '/orders')).toBe(1);
+      expect(query.error()?.retryState).toEqual({ retry: false });
+
+      s.expectError(isStatus(422));
       c.destroy();
     });
   });

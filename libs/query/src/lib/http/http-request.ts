@@ -520,7 +520,13 @@ export const createHttpRequest = <TArgs extends QueryArgs>(options: CreateHttpRe
       tap((event) => updateState(event)),
       retry({
         delay: (error, retryCount) => {
-          const retryOptions: ShouldRetryRequestOptions = { error, retryCount, method: options.method, idempotent };
+          const retryOptions: ShouldRetryRequestOptions = {
+            error,
+            retryCount,
+            method: options.method,
+            idempotent,
+            manual: false,
+          };
 
           const retryResult = options.retryFn?.(retryOptions) || runDefaultQueryRetry(retryOptions);
 
@@ -655,7 +661,7 @@ export const createHttpRequest = <TArgs extends QueryArgs>(options: CreateHttpRe
   const manualRetryVerdict = (errorResponse: unknown, retryOptions: ShouldRetryRequestOptions) => {
     if (!(errorResponse instanceof HttpErrorResponse)) return { retry: false } as const;
 
-    const firstRetry = { ...retryOptions, retryCount: 1 };
+    const firstRetry = { ...retryOptions, retryCount: 1, manual: true };
     const hasRetryPolicy = options.hasRetryPolicy ?? (!!options.retryFn || hasDefaultQueryRetry());
 
     if (!hasRetryPolicy) return shouldRetryRequest(firstRetry);

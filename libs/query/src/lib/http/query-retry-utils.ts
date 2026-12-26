@@ -15,6 +15,13 @@ export type ShouldRetryRequestOptions = {
    * mutation whatever its transport; `true` for everything else, a GraphQL query sent via `POST` included.
    */
   idempotent: boolean;
+
+  /**
+   * `true` when the result only decides whether the UI offers a manual retry (`error.retryState`), not
+   * whether the request is sent again automatically. Return `retry: true` for it to keep the Retry
+   * button on a request the policy never repeats on its own.
+   */
+  manual?: boolean;
 };
 
 export type ShouldRetryRequestResult =
