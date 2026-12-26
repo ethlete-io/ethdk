@@ -328,6 +328,26 @@ const rewriteOf = (ids, gate) => ({
 
 const startsSince = (studio, from) => studio.events.slice(from).filter(({ type }) => type === 'start');
 
+const landingsSince = (studio, from) => startsSince(studio, from).filter(({ changing }) => !changing);
+
+const markedIn = (studio, from) => startsSince(studio, from).at(-1)?.changing?.length;
+
+const assertOnlyMarked = (studio, from, ids, what) => {
+  const before = studio.events.slice(0, from).findLast(({ type }) => type === 'start');
+  const starts = startsSince(studio, from);
+  assert.ok(starts.length, `${what}: the variants in work are marked`);
+  for (const start of starts)
+    assert.deepEqual({ ...start, changing: undefined }, { ...before, changing: undefined }, what);
+  assert.deepEqual(
+    starts
+      .at(-1)
+      .changing?.map(({ drawn }) => drawn)
+      .sort((a, b) => a.option.localeCompare(b.option)),
+    ids.map((option) => ({ kind: null, round: 1, option })),
+    `${what}: the mark names the variants in work`,
+  );
+};
+
 const gateFileOf = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -353,12 +373,13 @@ for (const one of CASES) {
     const from = studio.events.length;
     await studio.say(REWRITE);
     await until(async () => (await studio.css('zweite')) === FAULTY, 'the round is rewritten');
+    await until(() => markedIn(studio, from) === 3, 'the marks');
     await delay(500);
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still during the turn');
+    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the turn');
     await writeFile(gate, '');
     await until(async () => (await studio.looks()).length === 2, 'the look and the look after the repair');
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still during the looks');
-    await until(() => startsSince(studio, from).length, 'the rewritten round');
+    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the looks');
+    await until(() => landingsSince(studio, from).length, 'the rewritten round');
     await studio.opened();
     await delay(1_000);
     const [first, second, ...more] = await studio.looks();
@@ -371,7 +392,7 @@ for (const one of CASES) {
       studio.variants().map(({ id, name }) => [id, name]),
       names,
     );
-    const seen = startsSince(studio, from);
+    const seen = landingsSince(studio, from);
     assert.equal(seen.length, 1, 'the rewrite lands once');
     assert.equal(seen[0].layoutRounds.length, 1);
     assert.ok(seen[0].layoutRounds[0].variants.every(({ inWork }) => !inWork));
@@ -398,7 +419,8 @@ for (const one of CASES) {
     await writeFile(gate, '');
     await until(() => studio.rendered.length, 'the look runs');
     assert.deepEqual(studio.rendered, ['dritte']);
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still while its agent looks');
+    await until(() => markedIn(studio, from) === 1, 'the mark');
+    assertOnlyMarked(studio, from, ['dritte'], 'the open round stands still while its agent looks');
     await studio.pick('dritte').catch(() => null);
     assert.equal(studio.picked(), false, 'the variant under the look is locked');
     assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);
