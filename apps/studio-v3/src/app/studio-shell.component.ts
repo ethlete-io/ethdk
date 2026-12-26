@@ -184,6 +184,7 @@ import {
   ViewZoom,
   Answers,
   DrawingPlace,
+  StartPage,
 } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -237,6 +238,8 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 /** A key in an open menu belongs to the menu, not to the canvas behind it. */
 const isTakenByMenu = ({ target }: KeyboardEvent) =>
   target instanceof HTMLElement && target.matches('[role^="menu"], [aria-haspopup="menu"][aria-expanded="true"]');
+
+type DrawingFile = { file: string; device: 'desktop' | 'phone' };
 
 @Component({
   selector: 'et-studio-shell',
@@ -445,7 +448,7 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
                         (group.id === 'komponenten' ||
                           markedPlace()?.value === node.value ||
                           rowSets().has(node.value) ||
-                          elementRow()?.value === node.value)
+                          elementRowValue() === node.value)
                       "
                       class="flex w-full min-w-0 items-baseline gap-x-2"
                     >
@@ -996,7 +999,7 @@ export class StudioShellComponent {
       }),
     );
   });
-  private elementPick = signal<{ value: string; image?: string } | null>(null);
+  private elementPick = signal<{ value: string; image?: string; drawing?: DrawingFile } | null>(null);
   /** The click on „Verwendet“ whose place is not in view yet. */
   private soughtKey = signal<string | null>(null);
   private soughtSet = computed(() => {
@@ -1352,11 +1355,14 @@ export class StudioShellComponent {
     const page = frame?.page ?? this.design()?.page;
     const file = drawing?.file ?? page?.component?.file;
     if (!alone || !page || !file) return null;
-    const parent = componentOutlineNodeValueOf(file, alone.id);
-    const names = new Map((page.components ?? []).map(({ id, name }) => [id, name]));
-    const entries = frame ? componentOutlineOf(this.outlines(), { file, id: alone.id, device }) : [];
 
-    return { id: alone.id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
+    return this.drawingOutlineOf({ file, device }, { id: alone.id, page, isDrawn: !!frame });
+  });
+  /** What the drawing holds that carries the mark: the first one, or the one that was clicked. */
+  private pickedOutline = computed(() => {
+    const drawing = this.elementPick()?.drawing;
+
+    return drawing ? this.furtherOutlineOf(drawing) : this.elementOutline();
   });
   private outlinePending = computed(() => {
     const alone = this.aloneComponent();
@@ -1373,11 +1379,20 @@ export class StudioShellComponent {
   private elementWay = computed(() => {
     const picked = this.elementPick();
 
-    return picked ? outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked) : [];
+    return picked ? outlineSelectionWayOf(this.pickedOutline()?.rows ?? [], picked) : [];
   });
-  protected elementRow = computed(() => this.elementWay().at(-1) ?? null);
+  private elementRow = computed(() => this.elementWay().at(-1) ?? null);
+  /** The row of „Aufbau“ for the marked element; null when only a further drawing holds it. */
+  protected elementRowValue = computed(() => {
+    const value = this.elementRow()?.value;
+    const first = this.elementOutline();
+    const picked = this.pickedOutline();
+    if (!value || !first || !picked) return null;
+
+    return outlineRowIn(first.rows, `${first.parent}${value.slice(picked.parent.length)}`)?.value ?? null;
+  });
   protected markedElement = computed(() => {
-    const outline = this.elementOutline();
+    const outline = this.pickedOutline();
     const path = markedPathOf(this.elementRow());
 
     return outline && path ? { file: outline.file, device: outline.device, component: outline.id, path } : null;
@@ -1482,7 +1497,7 @@ export class StudioShellComponent {
   });
   /** The marked row of „Aufbau“; a mark without a row of its own stands on the nearest one above it. */
   private outlineValue = computed(() => {
-    if (this.elementOutline()) return this.elementRow()?.value ?? null;
+    if (this.elementOutline()) return this.elementRowValue();
     const picked = this.outlinePick();
     const rows = picked ? (this.outlineRows().get(picked.section) ?? []) : [];
     const pickedValue = (picked && outlineSelectionWayOf(rows, picked).at(-1)?.value) ?? null;
@@ -2072,11 +2087,22 @@ export class StudioShellComponent {
       .subscribe();
   }
 
-  protected pickElement({ path }: { path: readonly number[] | null }) {
+  protected pickElement({
+    device,
+    file,
+    path,
+  }: Omit<DrawingFile, 'file'> & { file: string | null; path: readonly number[] | null }) {
+    const further = file ? this.furtherOutlineOf({ file, device }) : null;
     const rows = this.outlineTree();
-    const row = path && elementRowAt(rows, path);
-    this.openRows.update((state) => markOpenRows(state, { rows, value: row?.value ?? null }));
-    this.elementPick.set(row);
+    const row = path && elementRowAt(further?.rows ?? rows, path);
+    this.elementPick.set(
+      row && {
+        value: row.value,
+        ...(row.image && { image: row.image }),
+        ...(further && { drawing: { file: further.file, device } }),
+      },
+    );
+    this.openRows.update((state) => markOpenRows(state, { rows, value: this.elementRowValue() }));
   }
 
   protected pickNode(value: unknown) {
@@ -2095,7 +2121,7 @@ export class StudioShellComponent {
     if (elementRow) {
       const image = this.chat()?.images.find(({ id }) => id === elementRow.image);
       this.mark({ type: 'boardShown', board: image ? { view: 'bilder', id: image.id } : null });
-      this.elementPick.set(elementRow);
+      this.elementPick.set({ value: elementRow.value, ...(elementRow.image && { image: elementRow.image }) });
 
       return;
     }
@@ -2795,6 +2821,29 @@ export class StudioShellComponent {
         };
       }),
     ];
+  }
+
+  private drawingOutlineOf(
+    { file, device }: DrawingFile,
+    { id, page, isDrawn }: { id: string; page: Pick<StartPage, 'components'>; isDrawn: boolean },
+  ) {
+    const parent = componentOutlineNodeValueOf(file, id);
+    const names = new Map((page.components ?? []).map((component) => [component.id, component.name]));
+    const entries = isDrawn ? componentOutlineOf(this.outlines(), { file, id, device }) : [];
+
+    return { id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
+  }
+
+  /** What a drawing of the open component holds that „Aufbau“ does not list; null for any other file. */
+  private furtherOutlineOf({ file, device }: DrawingFile) {
+    const first = this.elementOutline();
+    const frames = this.aloneFrames();
+    const page = (frames?.desktop ?? frames?.phone)?.page;
+    const part = pagePartsOf(page).find(({ id }) => id === first?.id);
+    if (!first || !page || file === first.file || !part?.drawings?.some((drawing) => drawing.file === file))
+      return null;
+
+    return this.drawingOutlineOf({ file, device }, { id: first.id, page, isDrawn: true });
   }
 
   private keepAskedPlace({ key }: Chat) {

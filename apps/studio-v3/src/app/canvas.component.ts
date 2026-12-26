@@ -778,7 +778,11 @@ export class CanvasComponent {
   public drawnUses = output<Record<string, SdkDrawn>>();
   public designChange = output();
   /** A click in a component standing alone, with the path of the listed element there. */
-  public pickElement = output<{ device: 'desktop' | 'phone'; path: readonly number[] | null }>();
+  public pickElement = output<{
+    device: 'desktop' | 'phone';
+    file: string | null;
+    path: readonly number[] | null;
+  }>();
   public pickSection = output<{
     section: string;
     components: readonly ComponentPlace[];
@@ -1745,7 +1749,12 @@ export class CanvasComponent {
       .pipe(
         filter(isShown),
         tap(({ sectionId, components, element }) => {
-          if (frame.page?.alone) this.pickElement.emit({ device: frame.device ?? 'desktop', path: element ?? null });
+          if (frame.page?.alone)
+            this.pickElement.emit({
+              device: frame.device ?? 'desktop',
+              file: frame.page.component?.file ?? null,
+              path: element ?? null,
+            });
           else this.pickFrame(frame, { section: sectionId, components, changeMode });
         }),
         takeUntil(this.clickDropped$),
