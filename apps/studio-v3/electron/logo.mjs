@@ -288,6 +288,12 @@ const suffixOf = (drawing) => (drawing ? `-${drawing}` : '');
 /** The file below `assets/` of one drawing of the adopted logo; without `drawing` the main one. */
 export const logoAssetOf = (drawing) => `logo${suffixOf(drawing)}.svg`;
 
+/** The file below `assets/` that keeps the picture an own logo was uploaded as, for the agent to look at. */
+export const LOGO_ORIGINAL = 'logo-original.png';
+
+/** The id of the logo the person uploaded. */
+export const OWN_LOGO_ID = 'eigenes-logo';
+
 /** The SVG file one logo of a round is drawn in, below `start/`; without `drawing` the main one. */
 export const logoFileOf = (number, id, drawing) => `logo-round-${number}-${id}${suffixOf(drawing)}.svg`;
 
@@ -352,6 +358,8 @@ export function adoptedLogoOf(text) {
   });
 
   return {
+    ...(data.own === true ? { own: true } : {}),
+    ...(data.original === LOGO_ORIGINAL ? { original: LOGO_ORIGINAL } : {}),
     round: data.round,
     id: data.id,
     name: textOf(data.name, '"name"'),

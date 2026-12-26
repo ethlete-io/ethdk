@@ -223,6 +223,27 @@ const compactOf = (file, text) => {
   }
 };
 
+const LOGO_FILE = 'assets/logo.svg';
+
+const ownLogoOf = (folder) => {
+  try {
+    const logo = JSON.parse(textAt(folder, 'foundations/logo/logo.json'));
+
+    return logo?.own ? logo : null;
+  } catch {
+    return null;
+  }
+};
+
+/** An own logo can be as large as a whole message, so its text stays out. */
+const ownLogoFactOf = (folder) => {
+  const { original } = ownLogoOf(folder);
+
+  return original
+    ? `das eigene Logo der Person; sieh es dir mit Read an: assets/${original}`
+    : 'das eigene Logo der Person; sein SVG steht in der Datei';
+};
+
 const COLORS_FILE = 'foundations/colors/colors.json';
 
 const themesLineIn = (themes) => `${THEMES_FILE}: ${themesFactOf(themes)}`;
@@ -312,6 +333,10 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;
+    if (file === LOGO_FILE && ownLogoOf(folder)) {
+      facts.push(`- ${file}: ${ownLogoFactOf(folder)}`);
+      continue;
+    }
     if (file === DIRECTION_FILE) {
       facts.push(`- ${file}: ${jsonWithoutOf(text, themed ? ['colors'] : [])}`);
       continue;

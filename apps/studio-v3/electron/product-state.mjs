@@ -10,6 +10,7 @@ import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { takeUsedPasted } from './pasted-use.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
+import { cleanSvgOf } from '../src/app/clean-svg.ts';
 import { adoptedLogoOf, LOGO_DRAWINGS, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   layoutRoundNumberOf,
@@ -87,6 +88,11 @@ export const stepAfter = ({ isDrawn, hasStarted, logo }) => {
   return hasStarted ? 'logo' : null;
 };
 
+/** An own logo can come before the questions are done; the steps after it wait for them. */
+const isAskingBesideOwnLogo = async (folder, questions) =>
+  (questions?.step === 'start' || questions?.step === 'fragen') &&
+  (await readJson(join(logoFolderOf(folder), 'logo.json')))?.own === true;
+
 /** Only a file counts: the watch creates the folder of the start page before anything is drawn. */
 const isStartPageDrawn = (folder) => {
   const dir = join(folder, pageFilesOf(START_PAGE_ID).dir);
@@ -121,6 +127,9 @@ export async function stepOf(folder) {
     ),
     logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
   });
+
+  if (after === 'startseite' && !isStartPageDrawn(folder) && (await isAskingBesideOwnLogo(folder, questions)))
+    return questions.step;
 
   // The questions file still names a later step once a pick is taken back.
   return after ?? questions?.step ?? (start ? 'start' : null);
@@ -900,7 +909,7 @@ export async function startStateOf(
     const source = await readText(path);
     if (source === null) return required && errors.push(`${label} fehlt`);
     try {
-      logoSvgs[key] = await logoSvgOf(source);
+      logoSvgs[key] = logo?.own && key === 'adopted' ? cleanSvgOf(source) : await logoSvgOf(source);
     } catch (error) {
       errors.push(`${label} ist ungültig: ${error.message}`);
     }
@@ -951,12 +960,14 @@ export async function startStateOf(
     errors,
   );
 
+  const isDrawn = isStartPageDrawn(folder);
+  const isAsking =
+    !isDrawn && (await isAskingBesideOwnLogo(folder, await readJson(join(start, 'questions.json')).catch(() => null)));
+
   return {
-    step: stepAfter({
-      isDrawn: isStartPageDrawn(folder),
-      hasStarted: !!adopted || rounds.length > 0 || logoRounds.length > 0,
-      logo,
-    }),
+    step: isAsking
+      ? null
+      : stepAfter({ isDrawn, hasStarted: !!adopted || rounds.length > 0 || logoRounds.length > 0, logo }),
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),

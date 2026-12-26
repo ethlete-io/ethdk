@@ -23,6 +23,8 @@ const OWN_WRITES = {
   // Not design: the chat and its session ids, written while an answer streams.
   'electron/agent-session.mjs': 'mkdir 1, writeAtomic 1',
   'electron/chat-log.mjs': 'mkdirSync 1, renameSync 1, rmSync 1, writeFileSync 1',
+  // Not design: the request file of the agent; the logo itself goes through replaceFiles.
+  'electron/own-logo-take.mjs': 'rm 1',
   // Not yet: what an agent drew is published, repaired or taken back during its turn.
   'electron/layout-fan-out.mjs': 'mkdir 2, rm 5, rmdir 1, writeAtomic 1',
   'electron/round-look.mjs': 'mkdir 1, mkdirSync 1, rmSync 2, writeAtomic 1',

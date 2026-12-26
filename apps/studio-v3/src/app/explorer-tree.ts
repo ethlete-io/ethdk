@@ -1,5 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
+  Chat,
   GuideStep,
   PageEntry,
   PageSection,
@@ -274,6 +275,15 @@ const sectionsOf = ({ page }: Pick<ExplorerResults, 'page'>): ExplorerSection[] 
     state: 'done' as const,
     ...(section.only ? { only: section.only } : {}),
   }));
+
+/** The node the canvas shows while none is picked: an own logo while the questions run and until the start page has a round to show. */
+export const waitingNodeOf = ({
+  step,
+  logo,
+  layoutRounds,
+  page,
+}: Pick<Chat, 'step' | 'logo' | 'layoutRounds' | 'page'>): GuideStep | null =>
+  ['start', 'fragen', 'startseite'].includes(step) && logo?.own && !page && !layoutRounds.length ? 'logo' : null;
 
 /** The selected node: `requested` when it is done or running, else the running node, else the last done one. */
 export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | null): GuideStep => {

@@ -84,14 +84,18 @@ unchanged when you rewrite `start/brief.json`; Studio writes it.
 ## Steps
 
 1. `start`: after the product folder exists, ask with a `multiple` question what the person already has: „Noch
-   nichts“ (`alone`), „Ein Logo“, „Eine Figma-Datei“, „Eine bestehende Website“. Studio supports only "nothing yet" so far:
-   on any other answer, say that Studio starts from scratch for now and continue.
+   nichts“ (`alone`), „Ein Logo“, „Eine Figma-Datei“, „Eine bestehende Website“. Studio supports "nothing yet"
+   and an own logo so far: on any other answer, say that Studio starts from scratch for now and continue.
+   On „Ein Logo“ ask only for the file, in one sentence and without a question round: the person adds it here in the chat
+   as SVG or PNG. Once it is there, take it (see „The person's own logo“) and continue with `fragen` in the same turn.
+   When they have no file at hand, continue as with "nothing yet".
 2. `fragen`: find out who the product is for and how it should feel, then what else you need for its look
    (at most two more rounds).
 3. `logo`: once you know enough, write `start/questions.json` with `"step": "logo"` and no questions,
    write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "pages" }`, short German
    strings; `notes` holds every other answer, also hell, dunkel or beides; `pages` is a list of the readable names of the
    further pages the brief asks for, the start page left out, or `[]` when it names none), and in the same turn write the first round of logos (below).
+   When the logo is the person's own, write no round of logos: Studio then goes on to the first page by itself.
 
 ## Comments
 
@@ -188,6 +192,13 @@ answers. The canvas shows it large, on its `colors`, at header height and at fav
   without units, and optionally `text-anchor` as `start`, `middle` or `end`.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
+
+### The person's own logo
+
+When the person gives a file as their logo, at the start or in any later step, write `start/own-logo.json` with
+`{ "file": "<its path as the message names it>" }`. After your turn Studio makes it the logo, with its colours, and removes the
+file. Never copy, redraw or change the logo yourself. When Studio tells you that it cannot take the file, tell the person why in
+plain words and ask for another one. A `foundations/logo/logo.json` with `"own": true` is such a logo: draw others only when asked.
 
 ## Foundations
 

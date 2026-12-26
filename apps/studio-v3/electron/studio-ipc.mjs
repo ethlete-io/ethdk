@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { storeFiles } from './chat-files.mjs';
+import { asksForOwnLogo, hasOwnLogo, logoFaultMessageOf, OWN_LOGO_LINE, takeOwnLogo } from './own-logo-take.mjs';
 import {
   heldPicturesOf,
   keepPasted,
@@ -101,6 +102,7 @@ export function registerStudioIpc({
   layoutFanOut = {},
   renderBitmaps = null,
   stillsOf = undefined,
+  logoPixels = undefined,
   savePng = null,
   checkLimitMs = undefined,
   namesLimitMs = undefined,
@@ -201,9 +203,11 @@ export function registerStudioIpc({
         let isTaking = false;
         try {
           const wasDraft = !session.productId;
+          const logoFault = session.productId ? await takeLogo(session) : null;
           await turn.afterTurn(key, session, bound, isEnded);
           if (wasDraft && session.productId) await keepDraftPictures(key, session);
           if (chat.liveSession(key) !== session || isEnded()) return;
+          if (logoFault) return await askForLogo(session, logoFault);
           await repairs.turnEnded(key, check);
           isTaking = true;
           if (session.productId) await takeDirect(key, session.productId, turnEnd, check);
@@ -255,7 +259,16 @@ export function registerStudioIpc({
 
       return starts.turnEnded(session, ended);
     },
-    onWorkEnded: (session) => workEnded(session),
+    onWorkEnded: (session) => {
+      const landing = workEnded(session);
+      Promise.resolve(landing)
+        // The chat counts as busy until this landing is through.
+        .then(() => new Promise((resolve) => setImmediate(resolve)))
+        .then(() => startPageAfterLogo(session))
+        .catch((error) => console.error(`Studio v3: the first page after the own logo: ${error.message}`));
+
+      return landing;
+    },
     onCheckTimedOut: (session) => checkTimedOut(session),
     checkLimitMs,
   });
@@ -527,6 +540,39 @@ export function registerStudioIpc({
     tellLanded(productId);
     // Not awaited, but queued before the chat is free: the next message writes only after it.
     void keepLanded(productId).finally(landed);
+  };
+  const takeLogo = (session) => {
+    const folder = productFolderOf(session.productId);
+    if (!asksForOwnLogo(folder)) return null;
+
+    return serialized(folder, async () => {
+      const { written = [], fault = null } = await takeOwnLogo(folder, { pixelsOf: logoPixels });
+      for (const path of written) session.writesOfTurn?.wrote(join(folder, path));
+
+      return fault;
+    });
+  };
+  const askForLogo = (session, fault) =>
+    send(session.key, session.productId, logoFaultMessageOf(fault), {
+      silent: true,
+      step: session.step,
+      only: session,
+      at: session.generation,
+    });
+  /** Goes on with the first page once the questions are done and the logo is the person's own: no pick does it. */
+  const startPageAfterLogo = async (session) => {
+    const { key, productId, generation: at } = session;
+    const isIdle = () => isCurrent(at) && chat.liveSession(key) === session && !session.busy && !session.waiting.length;
+    if (!productId || session.step === 'startseite' || session.isStopping || !isIdle()) return;
+    const folder = productFolderOf(productId);
+    if (!hasOwnLogo(folder) || (await stepOf(folder)) !== 'startseite') return;
+    const { page, layoutRounds } = await startStateOf(folder);
+    if (page || layoutRounds.length || !isIdle()) return;
+    const firstRound = await fanOut.firstRoundOf(folder, null);
+    if (!isIdle()) return;
+    opened(key, productId, firstRound);
+    emit({ key, type: 'noted', text: OWN_LOGO_LINE });
+    await send(key, productId, OWN_LOGO_LINE, { event: true, settles: true, at, ...firstRound });
   };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;

@@ -24,6 +24,7 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
 import { setLoadsEnded } from './start-page-replace.mjs';
 import { videoStillsOf } from './video-stills.mjs';
+import { logoPixelsOf } from './own-logo-pixels.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
@@ -175,6 +176,7 @@ async function openWindow(url) {
     layoutFanOut: { renderCheck: roundRender.render, openRender: roundRender.open },
     renderBitmaps: roundRender.renderBitmaps,
     stillsOf: videoStillsOf({ BrowserWindow }),
+    logoPixels: logoPixelsOf({ BrowserWindow }),
     savePng: roundRender.savePng,
     onProject: (root) => {
       project = root;

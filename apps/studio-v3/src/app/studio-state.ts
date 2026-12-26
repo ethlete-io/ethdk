@@ -188,7 +188,7 @@ export type LogoChoice = {
 
 type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
 
-type AdoptedLogo = LogoChoice & { round: number; file: string };
+type AdoptedLogo = LogoChoice & { round: number; file: string; own?: true };
 
 type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
 

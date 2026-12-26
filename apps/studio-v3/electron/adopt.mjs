@@ -10,7 +10,8 @@ import { DIRECTION_ROUND } from './page-look.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
-import { adoptedLogoJsonOf, LOGO_DRAWINGS, logoAssetOf } from './logo.mjs';
+import { adoptedLogoJsonOf, LOGO_DRAWINGS, LOGO_ORIGINAL, logoAssetOf, OWN_LOGO_ID } from './logo.mjs';
+import { ownLogoSvgOf } from '../src/app/own-logo.ts';
 import {
   isPageId,
   freePageOf,
@@ -760,7 +761,9 @@ const directionFilesOf = async (folder, state, { round, id }) => {
 /** The files `{ next, remove }` that make the `look` a page brings the direction and the foundations of the product. */
 const lookFilesOf = async (folder, state, { direction, foundations }) => {
   const brand =
-    state.adopted?.sample.brand ?? state.logo?.name ?? (await readJson(join(folder, 'product.json')))?.name?.trim();
+    state.adopted?.sample.brand ??
+    (state.logo?.own ? null : state.logo?.name) ??
+    (await readJson(join(folder, 'product.json')))?.name?.trim();
 
   return foundationFilesOf(folder, state, {
     direction: { round: DIRECTION_ROUND, ...direction, sample: { brand: brand || basename(folder) } },
@@ -787,8 +790,34 @@ const foundationFilesOf = async (folder, state, { direction, foundations, svgKey
   };
 };
 
-/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one. */
-async function adoptedFilesOf(folder, state, { step, round, id }) {
+const ownLogoFilesOf = (folder, { round, own: { bytes, colors } }) => {
+  const data = Buffer.from(bytes);
+  let read;
+  try {
+    read = ownLogoSvgOf(data);
+  } catch (error) {
+    throw pickNotTaken(error.message);
+  }
+  const { svg, type } = read;
+  const original = type === 'png' ? { original: LOGO_ORIGINAL } : {};
+  const choice = { id: OWN_LOGO_ID, name: 'Eigenes Logo', why: '', colors, own: true, ...original };
+
+  return {
+    next: {
+      [`assets/${logoAssetOf()}`]: `${svg}\n`,
+      ...(type === 'png' ? { [`assets/${LOGO_ORIGINAL}`]: data } : {}),
+      [relative(folder, join(logoFolderOf(folder), 'logo.json'))]: jsonOf(adoptedLogoJsonOf({ number: round }, choice)),
+    },
+    remove: [
+      ...LOGO_DRAWINGS.map((drawing) => `assets/${logoAssetOf(drawing)}`),
+      ...(type === 'png' ? [] : [`assets/${LOGO_ORIGINAL}`]),
+    ],
+  };
+};
+
+/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one; `own` is the logo the person uploaded instead of an option. */
+async function adoptedFilesOf(folder, state, { step, round, id, own }) {
+  if (step === 'logo' && own) return ownLogoFilesOf(folder, { round, own });
   if (step === 'richtung') return directionFilesOf(folder, state, { round, id });
   const optionIn = (rounds, key, label) => {
     const option = rounds.find(({ number }) => number === round)?.[key].find((candidate) => candidate.id === id);
@@ -818,7 +847,10 @@ async function adoptedFilesOf(folder, state, { step, round, id }) {
         ...Object.fromEntries(drawings.map((drawing) => [`assets/${logoAssetOf(drawing)}`, `${svgOf(drawing)}\n`])),
         [relative(folder, join(logo, 'logo.json'))]: json,
       },
-      remove: LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
+      remove: [
+        ...LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
+        `assets/${LOGO_ORIGINAL}`,
+      ],
     };
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

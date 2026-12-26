@@ -145,6 +145,7 @@ import {
   roundKindOf,
   sectionToolsOf,
   selectedNodeOf,
+  waitingNodeOf,
   nodeTargetOf,
   nodeValueOf,
   pageEventOf,
@@ -759,14 +760,19 @@ export class StudioShellComponent {
 
     return chat ? explorerOf(chat.step, chat) : [];
   });
+  private waitingNode = computed(() => {
+    const chat = this.chat();
+
+    return chat ? waitingNodeOf(chat) : null;
+  });
   private selectedNode = computed(() => {
     const picked = this.nodePick();
     const requested = picked?.key === this.chat()?.key && picked?.current === this.reached() ? picked.step : null;
 
-    return selectedNodeOf(this.explorer(), requested);
+    return selectedNodeOf(this.explorer(), requested ?? this.waitingNode());
   });
   protected step = computed<GuideStep>(() =>
-    nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
+    nodeStepOf(this.reached()) === this.selectedNode() && !this.waitingNode() ? this.reached() : this.selectedNode(),
   );
   private shownPageName = computed(() => {
     const chat = this.chat();
@@ -2058,7 +2064,7 @@ export class StudioShellComponent {
       this.keepAskedPlace(chat);
       this.bridge.send(chat, {
         ...message,
-        step: this.step(),
+        step: this.waitingNode() ? this.reached() : this.step(),
         context: chip.context,
         contextSection: chip.contextSection,
         contextComponent: chip.contextComponent,
