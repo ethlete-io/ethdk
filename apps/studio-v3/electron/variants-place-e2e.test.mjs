@@ -50,7 +50,10 @@ const studioOf = async (t, { id, name, variants }) => {
   await rename(join(design, 'tomflix'), product);
   await storeBase(design, basename(product), 'sdk');
   await writeFile(join(product, 'product.json'), JSON.stringify({ name }));
-  await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: name, pages: ['Kontakt'] }));
+  await writeFile(
+    join(product, 'start/brief.json'),
+    JSON.stringify({ idea: name, wishes: [{ text: 'Kontakt', met: false }] }),
+  );
   await rm(join(product, 'data'), { recursive: true, force: true });
   await rm(join(product, 'start/direction.json'));
   await rm(join(product, 'start/adopted.json'));

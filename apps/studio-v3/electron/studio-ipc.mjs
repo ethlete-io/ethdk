@@ -20,7 +20,7 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { isRoundOf, START_PAGE_ID } from './page.mjs';
+import { isRoundOf, openWishesOf, START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -94,6 +94,14 @@ const questionSetIn = async (start) => {
 
 const CHECK_TIMED_OUT = 'Die Prüfung hat zu lange gedauert, Studio hat sie beendet. Die letzte Änderung ist ungeprüft.';
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
+
+const openWishesIn = (folder) => {
+  try {
+    return openWishesOf(JSON.parse(readFileSync(join(folder, 'start/brief.json'), 'utf8')));
+  } catch {
+    return [];
+  }
+};
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
@@ -1120,7 +1128,7 @@ export function registerStudioIpc({
           opened(key, productId, firstRound);
           const finishedPage = step === 'startseite' && !section && !component;
           await send(key, productId, text, {
-            asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
+            asks: finishedPage ? () => nextPagesSetOf(openWishesIn(folder)) : null,
             event: true,
             changeId: change.id,
             settles: true,

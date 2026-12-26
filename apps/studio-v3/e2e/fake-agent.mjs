@@ -92,7 +92,10 @@ const NEXT = [
     done: (folder) => existsSync(join(folder, 'start', 'logo-round-1.json')),
     run: (folder) => {
       writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'logo', questions: [] }));
-      writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ idea: 'Fake', pages: ['Kontakt'] }));
+      writeFileSync(
+        join(folder, 'start', 'brief.json'),
+        JSON.stringify({ idea: 'Fake', wishes: [{ text: 'Kontakt', met: false }] }),
+      );
       write(folder, 'start/logo-round-1.json', 'logo-round-1.json');
       for (const id of ['a', 'b', 'c']) {
         write(folder, `start/logo-round-1-${id}.svg`, 'logo-round-1-a.svg');
@@ -225,6 +228,10 @@ const turn = (text) => {
   if (further && folder) {
     const id = further[1].toLowerCase();
     drawWholeVariants(folder, id, further[1]);
+    const file = join(folder, 'start', 'brief.json');
+    const brief = JSON.parse(readFileSync(file, 'utf8'));
+    const wishes = brief.wishes.map((wish) => (wish.text === further[1] ? { ...wish, met: true } : wish));
+    writeFileSync(file, JSON.stringify({ ...brief, wishes }));
 
     return reply('Zwei Aufbauten gezeichnet.');
   }

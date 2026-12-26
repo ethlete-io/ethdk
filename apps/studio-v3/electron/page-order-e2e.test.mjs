@@ -30,16 +30,20 @@ for (const one of CASES)
         }),
       );
       const [first, second] = one.pages;
-      const planned = ({ name }) => `${name} im Überblick`;
-      const chip = (page) => studio.button(`${planned(page)} bauen`);
+      const planned = ({ text }) => text;
       const chat = studio.page.locator('et-chat-panel');
+      const chip = (page) => chat.getByRole('button', { name: planned(page), exact: true });
       const brief = JSON.parse(await studio.read('start/brief.json'));
-      await writeFile(
-        join(studio.product, 'start/brief.json'),
-        JSON.stringify({ ...brief, pages: one.pages.map(planned) }),
-      );
+      const briefWith = (met) =>
+        JSON.stringify({ ...brief, wishes: one.pages.map((page, at) => ({ text: planned(page), met: at < met })) });
+      const firstTurn = pageTurnOf(first);
+      await writeFile(join(studio.product, 'start/brief.json'), briefWith(0));
       await studio.script([
-        { ...pageTurnOf(first), when: 'Bau die Seite' },
+        {
+          ...firstTurn,
+          when: 'Bau die Seite',
+          files: { ...firstTurn.files, 'start/brief.json': briefWith(1) },
+        },
         { when: 'Kurz warten.', files: {}, say: 'Gut.' },
       ]);
       await studio.shows('r1:seite:desktop', '');

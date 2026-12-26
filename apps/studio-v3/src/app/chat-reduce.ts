@@ -291,7 +291,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         page: action.page ?? null,
         pageId: action.pageId ?? null,
         pages: action.pages ?? [],
-        missingPages: action.missingPages ?? [],
+        openWishes: action.openWishes ?? [],
         principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
         isRoundStep:
@@ -436,7 +436,7 @@ export const reduce = (state: State, action: Action): State => {
       page: null,
       pageId: null,
       pages: [],
-      missingPages: [],
+      openWishes: [],
       principles: [],
       sectionRounds: [],
       base: null,

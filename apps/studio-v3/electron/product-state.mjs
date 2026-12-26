@@ -34,7 +34,7 @@ import {
   newSectionRoundDirOf,
   sectionRoundOf,
   START_PAGE_ID,
-  missingPagesOf,
+  openWishesOf,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
 import { lookIconsOf } from './page-look.mjs';
@@ -1004,7 +1004,7 @@ export async function startStateOf(
       page: pageOfId,
       openRounds: openRoundsOf(id),
     })),
-    missingPages: missingPagesOf(brief, await pageFolderNamesOf(folder)),
+    openWishes: openWishesOf(brief),
     principles: principlesOf(brief),
     sectionRounds,
     directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),

@@ -133,9 +133,9 @@ export function withAnswers(items, answers, pictures = [], id = null) {
       );
 }
 
-/** Studio's own question after a finished page: which of the pages the brief still names comes next. */
-export const nextPagesSetOf = (pages) =>
-  pages.length
+/** Studio's own question after a finished page: which of the open wishes comes next. */
+export const nextPagesSetOf = (wishes) =>
+  wishes.length
     ? {
         step: 'startseite',
         questions: [
@@ -143,7 +143,7 @@ export const nextPagesSetOf = (pages) =>
             id: 'next-page',
             text: 'Womit wollen wir weitermachen?',
             options: [
-              ...pages.map((name) => ({ id: `page:${name}`, label: name })),
+              ...wishes.map((wish) => ({ id: `page:${wish}`, label: wish })),
               { id: 'pause', label: 'Erstmal Pause machen' },
             ],
             recommended: [],

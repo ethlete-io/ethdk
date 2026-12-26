@@ -352,13 +352,13 @@ export const orderedPageNameOf = (text: string) => PAGE_ORDER.exec(text.trim())?
 
 export const withPageChipsOf = (
   replies: ChangeReplies,
-  { missingPages, turn }: { missingPages: string[]; turn: number },
+  { openWishes, turn }: { openWishes: string[]; turn: number },
 ): ChangeReplies => {
-  if (!missingPages.length) return replies;
-  const sends = Object.fromEntries(missingPages.map((name) => [`${name} bauen`, buildPageMessageOf(name)]));
+  if (!openWishes.length) return replies;
+  const sends = Object.fromEntries(openWishes.map((wish) => [wish, buildPageMessageOf(wish)]));
 
   return {
-    key: `${replies.key}:pages:${missingPages.join('|')}:${turn}`,
+    key: `${replies.key}:pages:${openWishes.join('|')}:${turn}`,
     texts: [...replies.texts, ...Object.keys(sends)],
     ...(replies.notes ? { notes: replies.notes } : {}),
     sends,

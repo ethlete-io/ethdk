@@ -80,7 +80,10 @@ const foundationStudioOf = async (t, { brand }) => {
   await rm(product, { recursive: true });
   await mkdir(join(product, 'start'), { recursive: true });
   await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
-  await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: brand, pages: ['Kontakt'] }));
+  await writeFile(
+    join(product, 'start/brief.json'),
+    JSON.stringify({ idea: brand, wishes: [{ text: 'Kontakt', met: false }] }),
+  );
   const question = {
     id: 'ton',
     text: 'Welcher Ton passt?',

@@ -125,7 +125,7 @@ test('a layout round of an unpicked further page is checked per variant and name
   );
 });
 
-test('a drawn start page without a shared mark is named only when further pages are planned', () => {
+test('a drawn start page without a shared mark is named only when the product has another page', () => {
   const page = (html) => ({ free: { html, css: '' } });
   const variant = (id, html) => ({ id, name: id, recommended: id === 'a', page: page(html) });
   const state = (html, more) => ({
@@ -137,10 +137,10 @@ test('a drawn start page without a shared mark is named only when further pages 
   const bare = '<header data-section="kopf"></header><main data-section="liste"></main>';
   const marked = '<div data-section="wege" data-shared></div><main data-section="liste"></main>';
 
-  assert.deepEqual(rulesOf(state(bare, { missingPages: ['Kontakt'] })), ['no-shared', 'no-shared']);
-  assert.deepEqual(rulesOf(state(bare, { pages: [{ id: 'start' }, { id: 'kontakt' }] })), ['no-shared', 'no-shared']);
-  assert.deepEqual(rulesOf(state(bare, { missingPages: [], pages: [{ id: 'start' }] })), []);
-  assert.deepEqual(rulesOf(state(marked, { missingPages: ['Kontakt'] })), []);
+  const pages = [{ id: 'start' }, { id: 'kontakt' }];
+  assert.deepEqual(rulesOf(state(bare, { pages })), ['no-shared', 'no-shared']);
+  assert.deepEqual(rulesOf(state(bare, { openWishes: ['Kontakt'], pages: [{ id: 'start' }] })), []);
+  assert.deepEqual(rulesOf(state(marked, { pages })), []);
 });
 
 test('a picked page is not checked again, its open section round is', () => {
@@ -409,7 +409,7 @@ test('the chat names what the person sees wrong in a variant, once each, and sta
   const linesOf = (html) => {
     const variant = (id) => ({ id, name: id.toUpperCase(), recommended: id === 'a', page: { free: { html } } });
     const state = {
-      missingPages: ['Kontakt'],
+      pages: [{ id: 'start' }, { id: 'kontakt' }],
       icons: { svgKey: 'set' },
       iconSvgs: { set: {} },
       dataSets: [{ id: 'termine', fields: { tag: 'Tag' }, images: [] }],

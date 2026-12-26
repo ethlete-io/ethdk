@@ -137,12 +137,15 @@ export const chatSessionsOf = ({
   };
 
   const queueQuestions = (session, set, next = false) => {
-    if (set.questions.length || !session.pendingQuestions.has(next)) session.pendingQuestions.set(next, set);
+    if (next || set.questions.length || !session.pendingQuestions.has(next)) session.pendingQuestions.set(next, set);
   };
   const saveQuestions = (session) => {
     let items = session.items;
     const questions = [];
-    for (const [next, set] of session.pendingQuestions) {
+    for (const [next, waiting] of session.pendingQuestions) {
+      // The work before the question can meet a wish: it is read only now.
+      const set = next ? waiting() : waiting;
+      if (!set) continue;
       const updated = next ? withNextPages(items, set) : withQuestions(items, set);
       if (updated !== items || !set.questions.length) {
         questions.push({ key: session.key, type: 'questions', set, ...(next ? { next } : {}) });

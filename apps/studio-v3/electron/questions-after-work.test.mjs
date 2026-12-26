@@ -21,7 +21,7 @@ const QUESTION = {
   step: 'startseite',
   questions: [{ id: 'weiter', text: 'Wie geht es weiter?', choice: 'single', options: [{ id: 'ja', label: ANSWER }] }],
 };
-const nextPages = nextPagesSetOf(['Weiter']);
+const nextPages = () => nextPagesSetOf(['Weiter']);
 
 const until = async (check) => {
   for (let tries = 0; tries < 200; tries++) {
@@ -295,6 +295,19 @@ test('the chat is idle when the session that replaces a checked one does not sta
 
   assert.equal(studio.idleEvents().length, 1);
 });
+
+for (const id of ['tischlerei', 'lagerleitstand'])
+  test(`${id}: a wish that the work before the question meets is not asked for`, async (t) => {
+    const studio = await setup(t, id, { next: true });
+    let open = ['Weiter', 'Direkt anrufen'];
+    await studio.send(REQUEST, { asks: () => nextPagesSetOf(open), event: true });
+    await studio.repairStarted();
+    open = ['Direkt anrufen'];
+    await studio.releaseFix();
+    await until(() => studio.cardEvents().length);
+    const labels = studio.cardEvents()[0].set.questions[0].options.map(({ label }) => label);
+    assert.deepEqual(labels, ['Direkt anrufen', 'Erstmal Pause machen']);
+  });
 
 test('a message during repair answers the pending next-page question', async (t) => {
   const studio = await setup(t, 'lagerleitstand', { next: true });

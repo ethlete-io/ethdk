@@ -87,10 +87,16 @@ export const alternativeOf = (dir, key, { html, css, source, more = {} }) => ({
   [`${dir}/${key}.json`]: JSON.stringify({ name: `Weg ${key}`, why: 'Weil.', recommended: key === 'a', ...more }),
 });
 
+const briefOf = (pages, met = 0) => ({
+  idea: 'Produkt A',
+  wishes: pages.map(({ name }, at) => ({ text: name, met: at < met })),
+});
+
 /** The turn that draws `page` as two whole variants; b has a line of its own. */
 export const pageTurnOf = ({ name, id, html, source }) => {
   const dir = `pages/${id}/layouts-round-1`;
   const more = { page: { name } };
+  const pages = CASES.map((one) => one.pages).find((all) => all.some((page) => page.id === id));
 
   return {
     when: `Bau die Seite „${name}“.`,
@@ -102,6 +108,9 @@ export const pageTurnOf = ({ name, id, html, source }) => {
         css: SECTION_CSS,
         source,
         more,
+      }),
+      ...(pages && {
+        'start/brief.json': JSON.stringify(briefOf(pages, pages.findIndex((page) => page.id === id) + 1)),
       }),
     },
   };
@@ -117,11 +126,7 @@ export const productOf = async (dir, { id, pages }) => {
   for (const file of ['adopted.json', 'agent-sessions.json']) await rm(join(product, 'start', file), { force: true });
   await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
   await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
-  const brief = JSON.parse(await readFile(join(product, 'start/brief.json'), 'utf8'));
-  await writeFile(
-    join(product, 'start/brief.json'),
-    JSON.stringify({ ...brief, pages: pages.map(({ name }) => name) }),
-  );
+  await writeFile(join(product, 'start/brief.json'), JSON.stringify(briefOf(pages)));
   const round = join(product, 'pages/start/layouts-round-1');
   const why = JSON.parse(await readFile(join(round, 'seite.json'), 'utf8'));
   for (const type of ['html', 'css', 'component.ts'])
@@ -250,14 +255,15 @@ export const studioOf = async (t, one, { args, prepare } = {}) => {
     },
     /** Asks for the further page `name`: by the open next-page question, else by its chip. */
     build: async (name) => {
+      const chip = page.locator('et-chat-panel').getByRole('button', { name, exact: true });
       const option = page.locator('et-chat-panel').getByRole('radio', { name, exact: true }).last();
       await waitFor(
         async () =>
-          ((await option.count()) > 0 && (await option.isEnabled())) || (await button(`${name} bauen`).isVisible()),
+          ((await option.count()) > 0 && (await option.isEnabled())) || (await chip.isVisible()),
         `the offer of ${name}`,
         60_000,
       );
-      if (await button(`${name} bauen`).isVisible()) return button(`${name} bauen`).click();
+      if (await chip.isVisible()) return chip.click();
       await option.click();
       await button('Antworten').last().click();
     },

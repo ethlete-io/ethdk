@@ -67,7 +67,7 @@ for (const one of CASES.slice(0, 1)) {
       const [first, second] = one.pages;
       const chat = page.locator('et-chat-panel');
       const option = (name) => chat.getByRole('radio', { name, exact: true });
-      const chip = (name) => button(`${name} bauen`);
+      const chip = (name) => chat.getByRole('button', { name, exact: true });
       const items = async () => JSON.parse(await read('start/chat.json'));
       const openQuestions = async () => (await items()).filter((item) => item.next && !item.answered);
       const asks = (names) =>

@@ -92,9 +92,10 @@ unchanged when you rewrite `start/brief.json`; Studio writes it.
 2. `fragen`: find out who the product is for and how it should feel, then what else you need for its look
    (at most two more rounds).
 3. `logo`: once you know enough, write `start/questions.json` with `"step": "logo"` and no questions,
-   write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "pages" }`, short German
-   strings; `notes` holds every other answer, also hell, dunkel or beides; `pages` is a list of the readable names of the
-   further pages the brief asks for, the start page left out, or `[]` when it names none), and in the same turn write the first round of logos (below).
+   write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "wishes" }`, short German
+   strings; `notes` holds every other answer, also hell, dunkel or beides; `wishes` holds one
+   `{ "text": "<wish>", "met": false }` for each thing the person wants to be able to do in the product, in their words and
+   without a form or place you chose for it, or `[]` when they named none), and in the same turn write the first round of logos (below).
    When the logo is the person's own, write no round of logos: Studio then goes on to the first page by itself.
 
 ## Comments
@@ -278,8 +279,9 @@ digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 - The look of one page with the layout of another is a new round; its page carries the other's values unchanged.
 
 Unless Studio's message names other files, write only files in `pages/start/` (or the folder of a further
-page, see Further pages), data sets, new icons in `assets/icons/`, and the round files of a component a message
-names in this step. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
+page, see Further pages), data sets, new icons in `assets/icons/`, the round files of a component a message
+names in this step, and `met` in `start/brief.json`: `true` in the same turn that meets a wish, wherever in the product it is met,
+or that answers the pick of a page that meets it. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
 
 Reply which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". Reply in one sentence

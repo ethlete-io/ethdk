@@ -15,11 +15,12 @@ import {
   pageOf,
   sectionRoundOf,
   shownPageIdOf,
-  missingPagesOf,
+  openWishesOf,
   onlyNodesOf,
 } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
+import { changeTo, keepState } from './states.mjs';
 import { VOCABULARY_BLOCKS } from './vocabulary-prompt.mjs';
 
 const PAGE_JSON = JSON.stringify({ free: true, split: true });
@@ -286,46 +287,38 @@ test('a new-section round needs a free section id and a named section it follows
   assert.match(leftOut(newRound(['neu-a', 'neu-b'], { area: 'top' })), /ändert "area"/);
 });
 
-test('missingPagesOf lists the brief pages without a folder, without the start page or duplicates', () => {
-  const brief = { pages: ['Sammlung', ' Bibliothek ', 'start', 'Sammlung', '', 7] };
-  assert.deepEqual(missingPagesOf(brief, ['start', 'bibliothek']), ['Sammlung']);
-  assert.deepEqual(missingPagesOf(brief, ['start']), ['Sammlung', 'Bibliothek']);
-  assert.deepEqual(missingPagesOf({ idea: 'x' }, ['start']), []);
-  assert.deepEqual(missingPagesOf(null, []), []);
-});
-
-for (const [product, { pages, folder, left }] of Object.entries({
-  collection: {
-    pages: ['Ganze Sammlung mit Filtern', 'Seite zu einem Titel', 'Suche'],
-    folder: 'ganze-sammlung',
-    left: ['Seite zu einem Titel', 'Suche'],
-  },
-  workshop: { pages: ['Team und Ausbildung', 'Anfahrt'], folder: 'team', left: ['Anfahrt'] },
+for (const [product, { met, open, folder }] of Object.entries({
+  collection: { met: 'Alles sehen, was ich habe', open: 'Abends ohne grelles Licht schauen', folder: 'sammlung' },
+  workshop: { met: 'Wissen, wer bei euch arbeitet', open: 'Direkt anrufen können', folder: 'team' },
 }))
-  test(`${product}: a page built under a shorter name than the brief's is not missing`, () => {
-    assert.deepEqual(missingPagesOf({ pages }, ['start', folder]), left);
+  test(`${product}: a met wish is not offered, whatever its page is called, and an undone one is again`, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'brief-wishes-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const [design, states] = ['product', 'states'].map((name) => join(dir, name));
+    const write = (isMet) =>
+      writeFileSync(
+        join(design, 'start/brief.json'),
+        JSON.stringify({ wishes: [{ text: met, met: isMet }, { text: ` ${open} `, met: false }, { text: open }, 7] }),
+      );
+    const offered = async () => (await startStateOf(design)).openWishes;
+    mkdirSync(join(design, 'start'), { recursive: true });
+    write(false);
+    const before = await keepState(states, design);
+    assert.deepEqual(await offered(), [met, open]);
+
+    mkdirSync(join(design, 'pages', folder), { recursive: true });
+    assert.deepEqual(await offered(), [met, open], 'a folder alone meets nothing');
+    write(true);
+    await keepState(states, design);
+    assert.deepEqual(await offered(), [open]);
+
+    const { next } = await changeTo(states, design, before.id);
+    writeFileSync(join(design, 'start/brief.json'), next['start/brief.json']);
+    assert.deepEqual(await offered(), [met, open]);
   });
 
-test('a page folder stands for one page of the brief only, and for none when two fit', () => {
-  const pages = ['Kurse', 'Kurse buchen', 'Kurse absagen'];
-
-  assert.deepEqual(missingPagesOf({ pages }, ['kurse']), ['Kurse buchen', 'Kurse absagen']);
-  assert.deepEqual(missingPagesOf({ pages: pages.slice(1) }, ['kurse']), ['Kurse buchen', 'Kurse absagen']);
-  assert.deepEqual(missingPagesOf({ pages: ['Kurse'] }, ['kurse-archiv']), ['Kurse']);
-});
-
-test('startStateOf reports the brief pages that have no folder yet', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'brief-pages-'));
-  try {
-    mkdirSync(join(folder, 'start'), { recursive: true });
-    mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-    writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ pages: ['Sammlung', 'Filter'] }));
-    assert.deepEqual((await startStateOf(folder)).missingPages, ['Sammlung', 'Filter']);
-    mkdirSync(join(folder, 'pages', 'sammlung'), { recursive: true });
-    assert.deepEqual((await startStateOf(folder)).missingPages, ['Filter']);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
+test('a brief without wishes offers nothing', () => {
+  for (const brief of [null, { idea: 'x' }, { wishes: 'alles' }]) assert.deepEqual(openWishesOf(brief), []);
 });
 
 test('a free page section declares the device it exists on with data-only, phone or desktop only', () => {

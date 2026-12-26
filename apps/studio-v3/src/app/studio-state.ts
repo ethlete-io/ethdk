@@ -454,7 +454,7 @@ export type StartState = {
   page: StartPage | null;
   pageId: string | null;
   pages: PageEntry[];
-  missingPages: string[];
+  openWishes: string[];
   principles: string[];
   sectionRounds: SectionRound[];
   changing?: ChangingTarget[];
@@ -605,7 +605,7 @@ export type Chat = {
   page: StartPage | null;
   pageId: string | null;
   pages: PageEntry[];
-  missingPages: string[];
+  openWishes: string[];
   principles: string[];
   sectionRounds: SectionRound[];
   changing?: ChangingTarget[];

@@ -120,7 +120,7 @@ export const roundFindingsOf = ({ state }) => {
   const refused = [];
   const roundFindings = [];
   const unshared = [];
-  const plansPages = state.missingPages?.length > 0 || state.pages?.some(({ id }) => id !== START_PAGE_ID) === true;
+  const hasFurtherPage = state.pages?.some(({ id }) => id !== START_PAGE_ID) === true;
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
       const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
@@ -145,7 +145,7 @@ export const roundFindingsOf = ({ state }) => {
           variant,
           iconsDir: variant.look ? lookIconsDirOf(round.number, variant.id) : undefined,
         });
-        if (pageId === START_PAGE_ID && plansPages && !hasSharedMark(variant.page)) {
+        if (pageId === START_PAGE_ID && hasFurtherPage && !hasSharedMark(variant.page)) {
           unshared.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         }
         const component = variant.page.component;
@@ -242,7 +242,7 @@ export const roundFindingsOf = ({ state }) => {
       key: `round:${file}:${variant.id}:no-shared`,
       round: tag,
       variant: variant.name,
-      text: `${file}, Variante „${variant.name}“: die Seite hat keinen Abschnitt mit "data-shared". Weitere Seiten sind geplant: markiere jeden Abschnitt, den jede Seite teilt.`,
+      text: `${file}, Variante „${variant.name}“: die Seite hat keinen Abschnitt mit "data-shared". Das Produkt hat weitere Seiten: markiere jeden Abschnitt, den jede Seite teilt.`,
     })),
     ...refused.flatMap(({ tag, file, variant, direct, lines, blocksPick }) =>
       lines.map((line) => ({

@@ -440,18 +440,18 @@ try {
   while (!stopReason) {
     const run = await read();
     if (isFinished(run.start)) {
-      const missing = run.start.missingPages ?? [];
-      if (pagesBuilt >= furtherPages || !missing.length) {
+      const open = run.start.openWishes ?? [];
+      if (pagesBuilt >= furtherPages || !open.length) {
         stop('fertig');
         break;
       }
       const asked = run.questions?.questions.find((question) => question.id === 'next-page');
-      if (!asked) throw new UiError(`no question for the next page, "${missing[0]}" is missing`);
+      if (!asked) throw new UiError(`no question for the next wish, "${open[0]}" is open`);
       answered.add(JSON.stringify(run.questions));
       ended = run.ended;
       await answerByClick(page, {
         questions: run.questions,
-        answers: { [asked.id]: [`page:${missing[0]}`] },
+        answers: { [asked.id]: [`page:${open[0]}`] },
       });
       pagesBuilt++;
       const started = await waitFor(
@@ -463,9 +463,9 @@ try {
         'turn start',
         15_000,
       ).catch(() => false);
-      if (!started) throw new UiError(`next page "${missing[0]}" answered, no turn started`);
-      ms = await turnEnd(ended, `Seite ${missing[0]}`);
-      await finishStep(`Seite ${missing[0]} bauen`, ms);
+      if (!started) throw new UiError(`next page "${open[0]}" answered, no turn started`);
+      ms = await turnEnd(ended, `Seite ${open[0]}`);
+      await finishStep(`Seite ${open[0]} bauen`, ms);
       continue;
     }
     const action =

@@ -1625,9 +1625,9 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
     const marked = this.markedPageSection();
-    // The open question already offers these pages.
+    // The open question already offers these wishes.
     const asked = this.chat()?.items.some((item) => item.kind === 'questions' && item.next && !item.answered);
-    const missing = asked ? [] : (this.chat()?.missingPages ?? []);
+    const open = asked ? [] : (this.chat()?.openWishes ?? []);
     const turn = this.chat()?.items.length ?? 0;
     const placeId = this.markedComponentId();
     const placed = placeId && page?.components?.find(({ id }) => id === placeId);
@@ -1642,7 +1642,7 @@ export class StudioShellComponent {
           selected: null,
           marked: { context: this.plainContext() ?? '', section: marked.id },
         }),
-        { missingPages: missing, turn },
+        { openWishes: open, turn },
       );
     }
     if (key && page && marked && !isSdkUse && this.changeMode()) {
@@ -1654,7 +1654,7 @@ export class StudioShellComponent {
           rounds: this.chat()?.sectionRounds ?? [],
           selected: this.selection()?.variant ?? null,
         }),
-        { missingPages: missing, turn },
+        { openWishes: open, turn },
       );
     }
     const component = this.aloneComponent();
@@ -1667,13 +1667,13 @@ export class StudioShellComponent {
           rounds: this.chat()?.sectionRounds ?? [],
           selected: this.selection()?.variant ?? null,
         }),
-        { missingPages: missing, turn },
+        { openWishes: open, turn },
       );
     }
     if (key && page && this.changeMode())
-      return withPageChipsOf(pageRepliesOf({ key, page }), { missingPages: missing, turn });
+      return withPageChipsOf(pageRepliesOf({ key, page }), { openWishes: open, turn });
     if (key && page)
-      return withPageChipsOf({ key: `${key}:${this.step()}:page`, texts: [] }, { missingPages: missing, turn });
+      return withPageChipsOf({ key: `${key}:${this.step()}:page`, texts: [] }, { openWishes: open, turn });
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
 
