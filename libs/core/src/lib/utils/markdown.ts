@@ -241,7 +241,7 @@ const processInline = (text: string): string => {
   text = text.replace(/~~([^\s~](?:.*?[^\s~])?)~~/g, '<del>$1</del>');
   // Not inside a word or a bare URL and not before a slash, so `10~20 or 30~40` and `~/a:~/b` stay text.
   text = text.replace(
-    /(?<![\p{L}\p{N}_~]|(?:https?:\/\/|www\.)\S*)~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu,
+    /(?<![\p{L}\p{N}_~]|(?:https?:\/\/|www\.)(?:[^\s<\]]|\](?!\())*)~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu,
     '<del>$1</del>',
   );
 

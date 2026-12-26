@@ -379,6 +379,22 @@ describe('markdown scenarios', () => {
     for (const [markdown, html] of stored) expect(markdownToHtml(markdown)).toBe(html);
   });
 
+  it('strikes text right after a marked-up or linked URL', () => {
+    scenario();
+
+    const stored: [markdown: string, html: string][] = [
+      ['**https://a.dev**~old~', '<p><strong>https://a.dev</strong><del>old</del></p>'],
+      ['<u>https://a.dev</u>~old~', '<p><u>https://a.dev</u><del>old</del></p>'],
+      ['[https://a.dev](/x)~old~', '<p><a href="/x">https://a.dev</a><del>old</del></p>'],
+      ['**https://a.dev/~x~/y**', '<p><strong>https://a.dev/~x~/y</strong></p>'],
+    ];
+
+    for (const [markdown, html] of stored) {
+      expect(markdownToHtml(markdown)).toBe(html);
+      expect(roundTrip(html)).toBe(html);
+    }
+  });
+
   it('keeps tildes in an image description and in a bare URL literal', () => {
     scenario();
 
