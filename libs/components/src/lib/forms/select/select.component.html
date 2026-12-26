@@ -178,6 +178,7 @@
           <button
             [disabled]="select.loading()"
             (click)="select.requestLoadMore()"
+            (mousedown)="$event.preventDefault()"
             class="et-select-load-more"
             tabindex="-1"
             type="button"
@@ -189,7 +190,13 @@
       }
 
       @if (select.allowAddNew() && !showLoadingRow()) {
-        <button (click)="select.requestAddNew()" class="et-select-add-new" tabindex="-1" type="button">
+        <button
+          (click)="select.requestAddNew()"
+          (mousedown)="$event.preventDefault()"
+          class="et-select-add-new"
+          tabindex="-1"
+          type="button"
+        >
           <i class="et-select-add-new-icon" etIcon="et-plus" aria-hidden="true"></i>
           {{ resolvedAddNewLabel() }}
         </button>

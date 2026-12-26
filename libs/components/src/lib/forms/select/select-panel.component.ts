@@ -1,7 +1,7 @@
 import { Component, ElementRef, ViewEncapsulation, inject, viewChild } from '@angular/core';
 import { AutoSurfaceDirective, ProvideColorDirective, injectAnimatedListItems } from '@ethlete/core';
 import { ScrollbarComponent } from '../../scrollbar';
-import { injectOverlaySurfaceContext } from '../form-field/headless';
+import { hitsInteractiveElement, injectOverlaySurfaceContext } from '../form-field/headless';
 import { SelectDirective, SelectListboxDirective, SelectViewportDirective } from './headless';
 import { SELECT_SPRING } from './select-spring';
 
@@ -15,7 +15,7 @@ import { SELECT_SPRING } from './select-spring';
   // The host must not scroll: macOS rubber-band overscroll drags a scroller's own background along.
   template: `
     <div #scroller class="et-select-panel-scroller" etSelectViewport>
-      <div #panelBody class="et-select-panel-body">
+      <div #panelBody (mousedown)="keepTriggerFocus($event)" class="et-select-panel-body">
         <div class="et-select-listbox" etSelectListbox>
           <ng-content />
         </div>
@@ -66,6 +66,15 @@ export class SelectPanelComponent {
       leaveDuration: 60,
       animateChange: () => !this.isScrollStep(),
     });
+  }
+
+  protected keepTriggerFocus(event: MouseEvent) {
+    const element = event.composedPath().find((target) => target instanceof HTMLElement);
+    const body = this.panelBody()?.nativeElement;
+
+    if (body && element && !hitsInteractiveElement(element, body)) {
+      event.preventDefault();
+    }
   }
 
   private isScrollStep() {
