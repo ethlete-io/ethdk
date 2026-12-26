@@ -91,7 +91,7 @@ import { arrangeSections } from './standing-sections-dom';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import { drawingPlaceIn } from './drawing-place';
+import { drawingPlaceIn, drawingWidthOf } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -203,8 +203,9 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
         [attr.data-design-host]="frameId()"
         [attr.data-free-root]="freePage() ? '' : null"
         [style]="hostStyle()"
-        [attr.data-studio-page-width]="alone() ? width() : null"
-        [style.width.px]="alone() ? width() : null"
+        [attr.data-studio-page-width]="alone() ? (ownWidth() ?? width()) : null"
+        [style.width.px]="alone() ? (ownWidth() ?? width()) : null"
+        [style.--studio-screen-vw.px]="vwOfOwnWidth()"
         [style.min-height.px]="screenBottom()"
         [style.transform]="pageShift()"
         [style.--studio-shift-left.px]="alone() ? -(aloneBox()?.left ?? 0) : null"
@@ -390,6 +391,13 @@ export class DesignComponentSiteComponent {
   public showsNote = computed(() => this.error() !== null || this.aloneMissing());
   /** What a note is multiplied by to stand as large as the names of the frames. */
   protected labelUnit = computed(() => labelUnitOf(this.isNext() ? this.zoom.next() : this.zoom.shown()));
+  /** The width the shown drawing gives itself, which its media queries and `vw` follow; null while it takes that of the device. */
+  protected ownWidth = signal<number | null>(null);
+  protected vwOfOwnWidth = computed(() => {
+    const width = this.alone() ? this.ownWidth() : null;
+
+    return width === null ? null : width / 100;
+  });
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -900,6 +908,7 @@ export class DesignComponentSiteComponent {
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
+    this.takeOwnWidth(host, target);
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();
     const entry = this.trial()?.entry;
@@ -934,6 +943,21 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+  }
+
+  private takeOwnWidth(host: HTMLElement, target: HTMLElement | null) {
+    const isNamed = !!this.page()?.drawingOf && !!target?.dataset['drawing'];
+    const layOutAt = (width: number, isOwn: boolean) => {
+      this.renderer.setStyle(host, { width: `${width}px` });
+      this.renderer.setCssProperty(host, '--studio-screen-vw', isOwn ? `${width / 100}px` : null);
+    };
+    // Read at the width of the device: a width that itself follows the media would swing between two states.
+    if (isNamed || this.ownWidth() !== null) layOutAt(this.width(), false);
+    const own = isNamed && target ? drawingWidthOf(target) : null;
+    if (own !== null) layOutAt(own, true);
+    const isKept = own !== null && target?.offsetWidth === own;
+    if (own !== null && !isKept) layOutAt(this.width(), false);
+    this.ownWidth.set(isKept ? own : null);
   }
 
   private showUse(

@@ -162,3 +162,58 @@ for (const [name, { files, drawn, broken, fields, change, tried, height }] of Ob
     await shot(`${name}-1024`);
   });
 }
+
+const WIDTHS = {
+  'craftsman, its own markup': {
+    html: '<b>{{ titel() }}</b><i>breit</i>',
+    css: ':host { display: block; padding-left: 10vw; } i { display: none; } @media (min-width: 700px) { i { display: inline; } }',
+  },
+  'control room, with SDK components': {
+    html: '<button et-button type="button">{{ titel() }}</button><i>breit</i>',
+    css: ':host { display: flex; padding-left: 10vw; } i { display: none; } @media (min-width: 700px) { i { display: block; } }',
+  },
+};
+
+for (const [name, { html, css }] of Object.entries(WIDTHS)) {
+  test(`${name}: a drawing follows the width its own element has`, async (t) => {
+    const files = {
+      ...productOf({
+        markup: '<div studio-component-zeile titel="Platz"></div>',
+        html,
+        inputs: "titel = input('');",
+        drawings: `<div data-drawing="Eng" style="width: 320px"><div studio-component-zeile titel="Eng"></div></div>
+<div data-drawing="Weit" style="max-width: 800px"><div studio-component-zeile titel="Weit"></div></div>
+<div data-drawing="Passend" style="display: inline-block"><div studio-component-zeile titel="Passend"></div></div>
+<div data-drawing="Frei"><div studio-component-zeile titel="Frei"></div></div>`,
+      }),
+      'components/zeile/zeile.css': css,
+    };
+    const { canvas, pick, shot } = await openProduct(t, files);
+    await pick('Zeile');
+    const read = () =>
+      canvas()
+        .locator('et-design-component-site[data-frame-id^="drawing-"] [data-studio-alone]')
+        .evaluateAll((all) =>
+          all.map((one) => {
+            const component = one.querySelector('[studio-component-zeile]');
+
+            return [
+              one.dataset.drawing,
+              getComputedStyle(component.querySelector('i')).display !== 'none',
+              Math.round(parseFloat(getComputedStyle(component).paddingLeft)),
+            ];
+          }),
+        );
+    const wanted = [
+      ['Eng', false, 32],
+      ['Weit', true, 80],
+      ['Passend', true, 128],
+      ['Frei', true, 128],
+    ];
+    let last;
+    await waitFor(async () => JSON.stringify((last = await read())) === JSON.stringify(wanted), 'the widths').catch(
+      () => assert.deepEqual(last, wanted),
+    );
+    await shot(`widths-${name.split(',')[0].replace(' ', '-')}`);
+  });
+}

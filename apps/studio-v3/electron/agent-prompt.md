@@ -438,6 +438,7 @@ when the person asks to see one, and keep them in step with what you change.
 
 - A component: `components/<id>/<id>.drawings.html`, one top tag with `data-drawing="<name>"` per drawing. It is markup
   around the tag that places the component, with other values in its inputs.
+  A drawing is as wide as its own element: a width in px there also sets what its media queries and vw see.
 - A page: `pages/start/page.drawings.html`, on a further page `content.drawings.html` in its folder. One tag
   `<page data-drawing="<name>" [<member>]="<value>"></page>` per drawing sets members of the page's class; a tag inside with
   the attribute of a part (`studio-element-<id>`, `studio-component-<id>`) sets those of that part. What opens without a
