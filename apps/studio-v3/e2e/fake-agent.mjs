@@ -126,11 +126,12 @@ const drawWholeVariants = (folder, id, name) => {
   }
 };
 
-const tool = (id, file, use = { name: 'Write', input: { file_path: file } }) => {
+const tool = (id, file, use = { name: 'Write', input: { file_path: file } }, act = () => undefined) => {
   emit({
     type: 'assistant',
     message: { id: `msg_tool_${id}`, content: [{ type: 'tool_use', id, ...use }] },
   });
+  act();
   emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
 };
 
@@ -180,8 +181,11 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
   for (const text of notes)
     emit({ type: 'assistant', message: { id: `msg_${++counter}`, content: [{ type: 'text', text }] } });
   for (const url of visits) tool(`tool_${++counter}`, null, { name: 'WebFetch', input: { url } });
-  for (const file of starts) tool(`tool_${++counter}`, join(folder, file));
-  writeAll(files, folder);
+  for (const file of starts)
+    tool(`tool_${++counter}`, join(folder, file), undefined, () =>
+      writeAll(file in files ? { [file]: files[file] } : {}, folder),
+    );
+  writeAll(Object.fromEntries(Object.entries(files).filter(([file]) => !starts.includes(file))), folder);
 
   return step ? scripted(entry, folder, rest) : reply(entry.say);
 };

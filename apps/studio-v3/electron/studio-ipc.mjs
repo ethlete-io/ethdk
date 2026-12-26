@@ -206,7 +206,7 @@ export function registerStudioIpc({
           isTaking = true;
           if (session.productId) await takeDirect(key, session.productId, turnEnd, check);
         } finally {
-          if (!isTaking && isCurrent(session.generation)) {
+          if (!isTaking && !session.isStopping && isCurrent(session.generation)) {
             if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
             const isCutOff = isEnded() || chat.liveSession(key) !== session;
             if (isCutOff && session.productId) leftToLaterTurn.add(productFolderOf(session.productId));
@@ -216,7 +216,8 @@ export function registerStudioIpc({
       }),
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
-    onTurnStart: (session) => {
+    onTurnStart: (session, { isRepair }) => {
+      if (!isRepair) session.findingsBack = session.productId ? watch.notedFindings(session.productId) : null;
       looks.turnStarted(session);
       starts.turnStarted(session);
     },
@@ -231,7 +232,11 @@ export function registerStudioIpc({
       const settled = [...drawn].map(([productId, rounds]) =>
         watch.tracked(async () => {
           const folder = productFolderOf(productId);
-          await serialized(folder, () => landsLater(folder, () => settleNewSections(folder, rounds)));
+          await serialized(folder, async () => {
+            if (session.isStopping) return;
+            const written = await landsLater(folder, () => settleNewSections(folder, rounds));
+            for (const path of written) session.writesOfTurn?.wrote(join(folder, path));
+          });
           await watch.refresh(session.key, productId);
         }),
       );
@@ -581,11 +586,13 @@ export function registerStudioIpc({
         const dir = roundPathOf(folder, { pageId, round });
         const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
         if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable) {
+          check.isTaking = true;
           await offerDirect(folder, dir);
           continue;
         }
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId);
+        check.isTaking = true;
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
@@ -763,6 +770,7 @@ export function registerStudioIpc({
         productId,
         messages.map(({ id }) => id),
       );
+      session.findingsBack?.();
       await forget(known);
     });
   };

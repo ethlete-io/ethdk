@@ -347,6 +347,24 @@ export const productWatchOf = ({
     }
   };
   const splitFindings = new Map();
+  /** Notes what the checks found on `productId` so far; the result goes back to it once the files are back too. */
+  const notedFindings = (productId) => {
+    const folder = productFolderOf(productId);
+    const found = [sizeFindings, splitFindings].map((findings) => {
+      const own = () => [...findings].filter(([key]) => key.startsWith(`${folder}/`) || key.startsWith(`${folder}|`));
+
+      return { findings, own, before: own() };
+    });
+    const released = new Set(releasedFindings.get(folder));
+
+    return () => {
+      for (const { findings, own, before } of found) {
+        for (const [key] of own()) findings.delete(key);
+        for (const [key, value] of before) findings.set(key, value);
+      }
+      releasedFindings.set(folder, released);
+    };
+  };
   const splitKeyOf = (folder, { pageId }) => `${folder}|${pageId ?? START_PAGE_ID}`;
   const heldSplitFindingsOf = (folder, state) =>
     state.page ? [] : (splitFindings.get(splitKeyOf(folder, state)) ?? []);
@@ -547,6 +565,7 @@ export const productWatchOf = ({
     checkSizes,
     openRoundFindingsOf,
     checkSplits,
+    notedFindings,
     releaseRoundFindings,
     workEnded,
     keysOn,

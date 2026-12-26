@@ -307,6 +307,7 @@ export const turnAfterOf = ({
     await send(key, session.productId, message, {
       silent: true,
       quiet: true,
+      isRepair: true,
       step: session.step,
       only: session,
       at: session.generation,

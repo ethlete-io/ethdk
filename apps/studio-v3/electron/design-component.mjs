@@ -16,6 +16,7 @@ import { hostClassEntryOf, hostClassesOf } from './host-class.mjs';
 import { dataReadsOf, dataSetIdsIn, ownSetsFileOf, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
+import { rewriting } from './turn-writes.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -320,7 +321,7 @@ const insideOf = (root, path) => path === root || path.startsWith(root + sep);
 export function writeIfUnchanged(file, expected, next) {
   const current = lstatSync(file, { throwIfNoEntry: false }) ? readFileSync(file, 'utf8') : null;
   if (current !== expected) return false;
-  writeFileSync(file, next);
+  rewriting(file, () => writeFileSync(file, next));
 
   return true;
 }

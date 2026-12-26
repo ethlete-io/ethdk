@@ -436,9 +436,11 @@ export function chatLooksOf({
     const paths = filesOf(look, id);
     for (const ext of VARIANT_FILES) {
       if (best.files[ext] === content.files[ext]) continue;
+      if (look.session.isStopping) return;
       const path = join(look.folder, paths[ext]);
       if (best.missing.includes(ext)) rmSync(path, { force: true });
       else await writeAtomic(path, best.files[ext]);
+      look.session.writesOfTurn?.wrote(path);
     }
   };
 
@@ -611,6 +613,7 @@ export function chatLooksOf({
       {
         silent: true,
         quiet: true,
+        isRepair: true,
         step: session.step,
         only: session,
         images: wanted.flatMap(({ shots }) => shots.map(({ path }) => path)),

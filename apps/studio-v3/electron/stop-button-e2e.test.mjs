@@ -13,6 +13,8 @@ const PAGE = 'pages/start/layouts-round-1/seite.html';
 const NEW = 'elements/neues/element.html';
 const MORE = 'elements/weiteres/element.html';
 const LAST = 'elements/letztes/element.html';
+const CHECKED = 'elements/geprueft/element.html';
+const REPAIRED = 'elements/nachgebessert/element.html';
 
 for (const one of CASES)
   test(`${one.id}: the send button stops the agent and gives the message back`, { timeout: 600_000 }, async (t) => {
@@ -48,6 +50,16 @@ for (const one of CASES)
       },
       { when: 'Mehr davon.', files: { [MORE]: '<p>mehr</p>' }, say: 'Mehr ist da.' },
       { when: 'Zuletzt.', steps: [{ starts: [LAST], files: { [LAST]: '<p>halb</p>' } }, { gate }], say: 'Fertig.' },
+      {
+        when: 'Mit Fehler.',
+        starts: [CHECKED, 'start/questions.json'],
+        files: { [CHECKED]: '<p>da</p>', 'start/questions.json': '{ kaputt' },
+        say: 'Steht da.',
+      },
+      {
+        when: 'Antworte nicht darauf',
+        steps: [{ starts: [REPAIRED], files: { [REPAIRED]: '<p>halb</p>' } }, { gate }],
+      },
     ]);
     const errors = () => chat.locator('.text-et-tone-danger-text').count();
     const working = chat.getByText(/Arbeitet/u);
@@ -174,6 +186,20 @@ for (const one of CASES)
     await waitFor(async () => !(await has(MORE)), 'the state before the last landed message');
     assert.equal(await read(PAGE), kept);
     assert.deepEqual(await states(), landed);
+
+    const questions = await read('start/questions.json').catch(() => null);
+    await input.fill('Mit Fehler.');
+    await input.press('Enter');
+    await works('Mit Fehler.', REPAIRED);
+    await stop.click();
+    await waitFor(async () => (await input.inputValue()) === 'Mit Fehler.', 'the text of a checked message', 30_000);
+    await waitFor(async () => (await working.count()) === 0, 'the end of the checks');
+    assert.equal(await chat.getByText('Steht da.').count(), 0);
+    for (const path of [CHECKED, REPAIRED]) assert.equal(await has(path), false, path);
+    assert.equal(await read('start/questions.json').catch(() => null), questions);
+    assert.deepEqual(await states(), landed);
+    assert.equal(await errors(), 0);
+    await input.fill('Zuletzt.');
 
     await inMain(
       inspect,

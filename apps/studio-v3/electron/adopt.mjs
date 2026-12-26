@@ -620,9 +620,10 @@ export const markComponentAsked = async (folder, id) => {
   });
 };
 
-/** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. */
+/** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. Resolves with the files it wrote. */
 export const settleNewSections = async (folder, drawn) => {
   const key = settleKeyOf(NEW_SECTIONS, true);
+  const written = [];
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     const files = pageFilesOf(id);
     const names = await readdir(join(folder, files.dir)).catch(() => []);
@@ -636,7 +637,10 @@ export const settleNewSections = async (folder, drawn) => {
     await writeProduct(folder, {
       next: { [files.changes]: jsonTextOf({ ...stored, settledAt: { ...settledAt, [key]: last } }) },
     });
+    written.push(files.changes);
   }
+
+  return written;
 };
 
 /** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */

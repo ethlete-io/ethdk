@@ -11,14 +11,38 @@ const stampOf = (path) => {
   return stats ? `${stats.size}:${stats.mtimeNs}` : null;
 };
 
-/** Follows the events of one turn and says which files of a folder the agent wrote in it; `cwd` is the folder it works in. */
+/** By file, what Studio's own rewrites made of each stamp; `null` stands for a file that was not there. */
+const rewrites = new Map();
+/** Runs `write`, with which Studio brings the source `file` in line with its page: the file stays with whoever wrote it last. */
+export const rewriting = (file, write) => {
+  const from = stampOf(file);
+  write();
+  if (!rewrites.has(file)) rewrites.set(file, new Map());
+  rewrites.get(file).set(from, { to: stampOf(file), at: Date.now() });
+};
+
+/** Follows the events of a turn and its repair turns and says which files of a folder the agent wrote in them; `cwd` is the folder it works in. */
 export const turnWritesOf = ({ cwd, now = Date.now }) => {
   const calls = new Map();
   const stamps = new Map();
   const commands = [];
+  const began = Date.now();
   let atEnd = null;
-  const isNamed = (file) =>
-    [...calls.values()].some(({ path }) => path === file) || (stamps.has(file) && stamps.get(file) === stampOf(file));
+  const isStill = (file) => {
+    const steps = rewrites.get(file);
+    const made = steps?.get(null);
+    const isMade = !stamps.has(file) && made?.at >= began;
+    if (!stamps.has(file) && !isMade) return false;
+    const seen = new Set();
+    let stamp = isMade ? made.to : stamps.get(file);
+    while (stamp !== stampOf(file) && steps?.has(stamp) && !seen.has(stamp)) {
+      seen.add(stamp);
+      stamp = steps.get(stamp).to;
+    }
+
+    return stamp === stampOf(file);
+  };
+  const isNamed = (file) => [...calls.values()].some(({ path }) => path === file) || isStill(file);
   const isDuringCommand = (path) => {
     let at = path;
     // A deleted file leaves its time only in the folder that held it.
@@ -28,9 +52,18 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
     return commands.some(({ from, to }) => changed >= from - EVENT_DELAY_MS && changed <= (to ?? Infinity));
   };
 
+  const wrote = (path) => stamps.set(path, stampOf(path));
+
   return {
     event: ({ type, id, name, path, error }) => {
-      if (type === 'tool' && WRITING_TOOLS.has(name) && path) calls.set(id, { path: resolve(cwd, path) });
+      // A call without a result would claim every later change of its file, a command every later change at all.
+      if (type === 'turn-end') {
+        for (const { path: written, command } of calls.values()) {
+          if (command) command.to = now();
+          else wrote(written);
+        }
+        calls.clear();
+      } else if (type === 'tool' && WRITING_TOOLS.has(name) && path) calls.set(id, { path: resolve(cwd, path) });
       else if (type === 'tool' && name === 'Bash') {
         const command = { from: now(), to: null };
         commands.push(command);
@@ -39,15 +72,20 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
         const { path: written, command } = calls.get(id);
         calls.delete(id);
         if (command) command.to = now();
-        else if (!error) stamps.set(written, stampOf(written));
+        else if (!error) wrote(written);
       }
+    },
+    /** Counts the file `path` as the agent's: Studio wrote it for the work of this turn. */
+    wrote: (path) => {
+      wrote(path);
+      atEnd?.add(path);
     },
     /** Call it right before the agent is ended: its last write comes without an event and would look like an edit from outside. */
     ending: () => {
       atEnd = new Set([...stamps.keys(), ...[...calls.values()].flatMap(({ path }) => path ?? [])].filter(isNamed));
     },
     /** Whether a tool that names its file wrote `file` last. */
-    names: (file) => (atEnd ? atEnd.has(file) : isNamed(file)),
+    names: (file) => (atEnd ? atEnd.has(file) || (!stamps.has(file) && isStill(file)) : isNamed(file)),
     /** Whether `file` changed while a command ran, which names no file. */
     mayHaveChanged: isDuringCommand,
   };

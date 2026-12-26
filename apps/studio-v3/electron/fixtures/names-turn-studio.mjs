@@ -72,7 +72,7 @@ export const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-export const studioWith = async (t, { id, component, section, answer, prepare = () => undefined }) => {
+export const studioWith = async (t, { id, component, section, answer, prepare = () => undefined, more = {} }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-names-turn-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-names-turn-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -108,6 +108,7 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     dialog: {},
     app: { getPath: () => dir },
     namesLimitMs: NO_LIMIT_MS,
+    ...more,
     window: {
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },

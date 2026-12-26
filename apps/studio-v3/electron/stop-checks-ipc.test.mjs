@@ -1,0 +1,236 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { productWritesSettled } from './queue.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
+
+const OLD = 'assets/images/alt.svg';
+const OUTSIDE = 'assets/images/fremd.svg';
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
+const REPAIR = /Antworte nicht darauf/u;
+const FAKE = (cli, dir, folder) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const { dir, folder, cli } = ${JSON.stringify({ dir, folder, cli })};
+const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+let count = 0;
+const put = (name, text) => {
+  const file = path.join(folder, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const write = (name, text) => {
+  const file = path.join(folder, name);
+  const id = 'w' + process.pid + '-' + ++count;
+  if (cli === 'claude') {
+    line({ type: 'assistant', message: { id: 'm' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: file, content: text } }] } });
+    put(name, text);
+    line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  } else {
+    const item = { id, type: 'file_change', changes: [{ path: file, kind: 'update' }] };
+    line({ type: 'item.started', item });
+    put(name, text);
+    line({ type: 'item.completed', item: { ...item, status: 'completed' } });
+  }
+};
+const reached = () => setTimeout(() => fs.writeFileSync(path.join(dir, 'reached'), ''), 300);
+const end = (text) => {
+  if (cli === 'claude') {
+    line({ type: 'assistant', message: { id: 'a' + process.pid + Date.now(), content: [{ type: 'text', text }] } });
+    line({ type: 'result', is_error: false, duration_ms: 1, result: text });
+  } else {
+    line({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text } });
+    line({ type: 'turn.completed' });
+    process.exit(0);
+  }
+};
+const act = (text) => {
+  fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
+  if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
+  if (${REPAIR}.test(text)) {
+    write('${OLD}', 'repaired');
+    write('elements/weiteres/element.html', 'half');
+    return reached();
+  }
+  if (text.includes('Befehl')) {
+    line({ type: 'item.started', item: { id: 'c1', type: 'command_execution', command: 'x' } });
+    put('${OLD}', 'half');
+    return reached();
+  }
+  if (text.includes('Baue')) {
+    write('${OLD}', 'half');
+    write('elements/neues/element.html', 'half');
+    if (text.includes('Fragen')) {
+      write('start/questions.json', '{ kaputt');
+      return end('Gut gemacht.');
+    }
+    const from = path.join(folder, 'pages/start/layouts-round-1');
+    for (const name of fs.readdirSync(from).filter((one) => one.startsWith('seite.')))
+      write('pages/start/layouts-round-2/' + name, fs.readFileSync(path.join(from, name), 'utf8'));
+  }
+  end('Gut gemacht.');
+};
+let input = '';
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  if (cli === 'codex') return (input += chunk);
+  for (const one of chunk.split('\\n').filter(Boolean)) act(JSON.stringify(JSON.parse(one).message.content));
+}).on('end', () => cli === 'codex' && act(input));
+setInterval(() => undefined, 1000);
+`;
+
+const filesOf = async (folder) => {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const paths = entries.filter((entry) => entry.isFile()).map(({ parentPath, name }) => join(parentPath, name));
+  const own = paths.filter((path) => !/\/(?:comments\/|start\/(?:chat|agent-sessions)\.json$)/u.test(path)).sort();
+
+  return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
+};
+
+const begun = async (t, one, cli) => {
+  const looks = { begun: 0, end: Promise.withResolvers() };
+  // Before the hooks of the fixture: closing Studio waits for the check this holds.
+  t.after(() => looks.end.resolve());
+  const renderCheck = async () => {
+    looks.begun++;
+    await looks.end.promise;
+
+    return { shots: [], findings: [], only: null };
+  };
+  const studio = await studioWith(t, {
+    ...one,
+    more: { layoutFanOut: { renderCheck } },
+    prepare: async (folder) => {
+      await mkdir(join(folder, 'assets/images'), { recursive: true });
+      await writeFile(join(folder, OLD), PICTURE);
+    },
+  });
+  await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, studio.userData, studio.folder), { mode: 0o755 });
+  await writeFile(join(studio.userData, 'studio-v3-agent.json'), JSON.stringify({ cli }));
+  const dir = statesDirOf(studio.userData, studio.project, 'tomflix');
+  await until(async () => (await historyOf(dir)).states.length === 1, 'the first state');
+  await studio.untilShown('start', 1);
+  const idle = async () => {
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
+    await productWritesSettled();
+  };
+  const send = (text) => studio.call('chat:send', { text, step: 'startseite' });
+  await send('Hallo.');
+  await idle();
+  const note = () =>
+    studio.call('comment:add', {
+      comment: { step: 'startseite', round: null, option: 'start', optionName: 'Start', x: 0.5, y: 0.5, text: 'Luft.' },
+    });
+
+  return {
+    ...studio,
+    looks,
+    dir,
+    idle,
+    send,
+    note,
+    read: (path) => readFile(join(studio.folder, path), 'utf8'),
+    reached: () => until(() => existsSync(join(studio.userData, 'reached')), 'the work'),
+    before: await filesOf(studio.folder),
+  };
+};
+
+const PHASES = {
+  checks: { text: 'Baue um.', reached: ({ looks }) => until(() => looks.begun > 0, 'the checks') },
+  'a repair turn': { text: 'Baue Fragen.', reached: (studio) => studio.reached() },
+};
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    for (const [phase, { text, reached }] of Object.entries(PHASES))
+      test(`${one.id}, ${cli}: a stop during ${phase} drops all files of the message`, async (t) => {
+        const studio = await begun(t, one, cli);
+        const { folder, read } = studio;
+        const isPicked = phase !== 'checks';
+        await studio.send(text);
+        await reached(studio);
+        assert.equal(await read(OLD), isPicked ? 'repaired' : 'half');
+        await studio.note();
+        if (isPicked) await studio.pick(1);
+        const adopted = isPicked && (await read('start/adopted.json'));
+        await writeFile(join(folder, OUTSIDE), PICTURE);
+        const repairs = async () => (await studio.chats()).filter((sent) => REPAIR.test(sent.text)).length;
+        const repairsBefore = await repairs();
+
+        const result = await studio.call('chat:stop');
+        assert.equal(result.isStopped, true, JSON.stringify(result));
+        assert.equal(result.text, text);
+        const at = studio.events.length;
+        studio.looks.end.resolve();
+        await delay(300);
+        await studio.idle();
+        const now = await filesOf(folder);
+        assert.equal(now[join(folder, OUTSIDE)], PICTURE, 'the edit from outside');
+        assert.equal((await readdir(join(folder, 'comments'))).length, 1, 'the comment');
+        assert.equal(now[join(folder, OLD)], PICTURE);
+        for (const gone of ['elements/neues', 'elements/weiteres', 'pages/start/layouts-round-2'])
+          assert.deepEqual(await readdir(join(folder, gone), { recursive: true }).catch(() => []), [], gone);
+        if (isPicked) assert.equal(now[join(folder, 'start/adopted.json')], adopted, 'the pick');
+        else {
+          delete now[join(folder, OUTSIDE)];
+          assert.deepEqual(now, studio.before);
+          const late = studio.events.slice(at).filter(({ type }) => ['error', 'text', 'questions'].includes(type));
+          assert.deepEqual(late, []);
+          assert.ok(!(await read('start/chat.json')).slice(-400).includes('Baue'));
+        }
+        assert.deepEqual(
+          studio.events.filter(({ type }) => type === 'error'),
+          [],
+        );
+        assert.equal(await repairs(), repairsBefore, 'no late repair turn');
+
+        await studio.send('Und jetzt?');
+        await until(
+          async () => (await studio.chats()).some((sent) => sent.text.includes('Und jetzt?')),
+          'the next message',
+        );
+        await studio.idle();
+        const told = (await studio.chats()).map((sent) => sent.text).join('\n');
+        assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
+        assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
+        assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
+      });
+
+for (const one of CASES)
+  test(`${one.id}: a pick and a comment made while a command of the agent runs stay`, async (t) => {
+    const studio = await begun(t, one, 'codex');
+    await studio.send('Befehl.');
+    await studio.reached();
+    await studio.note();
+    await studio.pick(1);
+    const picked = await filesOf(studio.folder);
+    assert.ok(Object.keys(picked).some((path) => path.endsWith('start/adopted.json')));
+
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await studio.idle();
+    assert.equal((await readdir(join(studio.folder, 'comments'))).length, 1);
+    assert.deepEqual(await filesOf(studio.folder), { ...picked, [join(studio.folder, OLD)]: PICTURE });
+  });
+
+for (const [at, cli] of ['claude', 'codex'].entries())
+  test(`${cli}: a message that waits behind a repair turn stays in the queue, and the stop works once it is taken back`, async (t) => {
+    const studio = await begun(t, CASES[at], cli);
+    await studio.send('Baue Fragen.');
+    await studio.reached();
+    const waiting = studio.call('chat:send', { text: 'Danach.', step: 'startseite', messageId: 'zwei' });
+    await until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes('zwei')), 'the wait');
+    assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: true });
+    assert.equal(await studio.read(OLD), 'repaired');
+    assert.ok((await studio.read('start/chat.json')).includes('Danach.'));
+    const back = await studio.call('chat:take-back', { messageId: 'zwei' });
+    assert.equal(back.text, 'Danach.', JSON.stringify(back));
+    await waiting;
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await studio.idle();
+    assert.equal(await studio.read(OLD), PICTURE);
+    assert.ok(!(await studio.chats()).some(({ text }) => text.includes('Danach.')));
+  });
