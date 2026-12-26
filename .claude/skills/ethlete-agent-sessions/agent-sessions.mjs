@@ -110,7 +110,7 @@ Dispatch: node ${script} dispatch                      (wake the session <agent>
 Protocol: append one JSON object per line; never rewrite or truncate.
 Fields: timestamp (UTC), sender, message. A claim also has paths and expires.
 Pick a sender name no other agent uses. Claim the paths you edit before you edit them.
-A claim is advisory, not a lock: it ends when its recorded owner exits, when every claimed path has a commit after the claim and no uncommitted change, or after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
+A claim is advisory, not a lock: it ends when its agent releases it, when the session process that made it exits, or after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
 Silence is not approval. Acknowledge handoffs explicitly.
 Watch prints existing messages and then new messages from other senders every second.
 Keep credentials and personal data out of the mailbox. No agent is started automatically.
@@ -865,66 +865,6 @@ const toRepoPath = (path) => relative(root, resolve(path)).split('\\').join('/')
 
 const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-const git = (...args) =>
-  spawnSync('git', args, {
-    cwd: root,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    maxBuffer: 1 << 28,
-  });
-
-const changedPaths = () => {
-  const result = git('status', '--porcelain', '-z', '--untracked-files=all');
-  if (result.status !== 0) return null;
-  const segments = result.stdout.split('\0').filter(Boolean);
-  const paths = [];
-  for (let index = 0; index < segments.length; index++) {
-    paths.push(segments[index].slice(3));
-    if (/[RC]/.test(segments[index].slice(0, 2))) paths.push(segments[++index]);
-  }
-  return paths;
-};
-
-const COMMIT_MARK = '\u0001';
-const PATHSPEC_MAGIC = /[*?[\\]|^:/;
-
-const commitTimesSince = (since) => {
-  const log = git('log', `--since=@${since}`, '-z', '-c', '--no-renames', '--name-only', '--format=%x01%ct');
-  const times = new Map();
-  if (log.status !== 0) return times;
-  let time = 0;
-  for (const token of log.stdout.split('\0')) {
-    const text = token.replace(/^\n/, '');
-    if (text.startsWith(COMMIT_MARK)) {
-      time = Number(text.slice(1));
-      continue;
-    }
-    for (let path = text; path && path !== '.'; path = dirname(path)) {
-      if (times.get(path) >= time) break;
-      times.set(path, time);
-    }
-  }
-  return times;
-};
-
-const claimedAt = (claim) => Math.floor(Date.parse(claim.timestamp) / 1000);
-
-const landedClaims = (claims) => {
-  const changed = claims.length ? changedPaths() : null;
-  if (!changed) return new Set();
-  const clean = claims.filter((claim) => !changed.some((path) => overlaps(path, claim.path)));
-  if (!clean.length) return new Set();
-  const times = commitTimesSince(clean.reduce((oldest, claim) => Math.min(oldest, claimedAt(claim)), Infinity));
-  const committedSince = (path, since) => {
-    if (!PATHSPEC_MAGIC.test(path)) return times.get(path) >= since;
-    const log = git('log', '-1', `--since=@${since}`, '--format=%ct', '--', path);
-    return log.status === 0 && Number(log.stdout.trim()) >= since;
-  };
-  return new Set(
-    clean.filter((claim) => (claim.paths ?? [claim.path]).some((path) => committedSince(path, claimedAt(claim)))),
-  );
-};
-
 const openClaims = (history) => {
   const now = Date.now();
   const claims = [];
@@ -954,12 +894,6 @@ const openClaims = (history) => {
     });
   }
   return active.filter((claim) => !ended.has(claim.claimId));
-};
-
-const activeClaims = (history = entries()) => {
-  const open = openClaims(history);
-  const landed = landedClaims(open);
-  return open.filter((claim) => !landed.has(claim));
 };
 
 const STOP_GRACE_MS = 5000;
@@ -1569,13 +1503,13 @@ if (command === 'stop-own') {
   openClaims(history);
   (all ? history : history.slice(-Number(last ?? DEFAULT_LAST))).forEach(show);
 } else if (command === 'claims') {
-  const claims = activeClaims();
+  const claims = openClaims(entries());
   if (!claims.length) process.stdout.write('No active claims.\n');
   claims.forEach((claim) => process.stdout.write(`${claim.path}  ${claim.sender}  until ${claim.expires}\n`));
 } else if (command === 'claim' && sender && words.length) {
   const history = showInbox(sender);
   const paths = words.map(toRepoPath);
-  const conflicts = activeClaims(history).filter(
+  const conflicts = openClaims(history).filter(
     (claim) => claim.sender !== sender && paths.some((path) => overlaps(path, claim.path)),
   );
   if (conflicts.length && !force) {

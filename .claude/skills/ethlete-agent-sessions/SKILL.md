@@ -90,7 +90,7 @@ If the prompt of the agent holds typed text, the dispatcher waits until that tex
 2. Before you edit a file, run `claim` with the exact paths. A directory path claims everything below it. `claim` also prints the messages you have not seen yet.
 3. If `claim` reports a conflict, do not edit. Run `send` to ask the holder for a handoff, then wait.
 4. After each larger step, run `inbox` again. Most agents cannot wake on new output, so you must pull messages yourself.
-5. When you finish, run `release`. Reading or making a claim automatically releases reservations whose recorded owner process has exited, and a path of a claim that is clean while another path of the same claim has a commit after it (a path the agent never touched is free once its work is committed). A claim also expires after 4 hours, or after `--ttl` hours.
+5. When you finish, run `release`: a commit does not end a claim. A subagent does this before it hands back, since its session process lives on. A claim also ends when the session process that made it exits, and after 4 hours, or `--ttl` hours. If a subagent handed back without a release, its coordinator runs `release <its name>`.
 
 In this repo commit with `yarn commit -m "..." -- <paths>`: it adds untracked paths and waits for `.git/index.lock`. The hook lints staged files; typecheck and most specs run later.
 
