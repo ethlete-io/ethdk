@@ -277,14 +277,28 @@ describe('auth refresh with several requests in flight', () => {
   describe.each(['http', 'gql'] as const)('a %s query while a token refresh retries an outage', (transport) => {
     const FIRST_ANSWER_MS = 100;
 
-    const setup = async (options: { refresh: { status: number }[]; accessTokenExpiresInMs?: number }) => {
+    const setup = async (options: {
+      refresh: { status: number }[];
+      accessTokenExpiresInMs?: number;
+      revokeLoginToken?: boolean;
+      onRefreshFailure?: () => void;
+    }) => {
       const s = scenario();
-      const auth = s.auth({ accessTokenExpiresInMs: options.accessTokenExpiresInMs, refreshStrategy: 1 });
+      const auth = s.auth({
+        accessTokenExpiresInMs: options.accessTokenExpiresInMs,
+        refreshStrategy: 1,
+        autoRetryOn401: options.revokeLoginToken,
+        onRefreshFailure: options.onRefreshFailure,
+      });
       const path = transport === 'http' ? '/secure/item' : '/';
       const method = transport === 'http' ? 'GET' : 'POST';
 
       s.api.protect(path);
-      s.api.on(method, path, () => ({ body: transport === 'http' ? { id: 'a' } : { data: { id: 'a' } } }));
+      s.api.on(method, path, ({ headers }) =>
+        options.revokeLoginToken && headers.get('Authorization') === `Bearer ${tokenAtLogin}`
+          ? { status: 401, body: { message: 'revoked' } }
+          : { body: transport === 'http' ? { id: 'a' } : { data: { id: 'a' } } },
+      );
 
       const getItem =
         transport === 'http'
@@ -390,6 +404,63 @@ describe('auth refresh with several requests in flight', () => {
 
       c.destroy();
     });
+
+    it('repeats once with the new token after a 401 for a token the server revoked', async () => {
+      const { s, auth, c, sentTokens, tokenAtLogin, runItem } = await setup({
+        refresh: [{ status: 503 }, { status: 503 }, { status: 200 }],
+        revokeLoginToken: true,
+      });
+      const query = runItem();
+      await s.settle(FIRST_ANSWER_MS);
+      await s.settle(1);
+      expect(sentTokens()).toEqual([tokenAtLogin]);
+      expect(query.error()?.code).toBe(401);
+      expect(s.api.requestCount('POST', '/auth/refresh')).toBe(1);
+
+      for (let i = 0; i < 10; i++) await s.settle(1000);
+      expect(auth.accessToken()).not.toBe(tokenAtLogin);
+      expect(sentTokens()).toEqual([tokenAtLogin, auth.accessToken()]);
+      expect(query.response()).toEqual({ id: 'a' });
+      expect(query.error()).toBeNull();
+      expect(query.loading()).toBeNull();
+      expect(auth.isAuthenticated()).toBe(true);
+      expect(auth.sessionEndCause()).toBeNull();
+      expect(s.api.requestCount('POST', '/auth/refresh')).toBe(3);
+
+      s.expectError(isStatus(401));
+      c.destroy();
+    });
+
+    it.each([
+      { session: 'kept by onRefreshFailure', onRefreshFailure: () => undefined, errorCode: 401, endCause: null },
+      { session: 'ended by default', onRefreshFailure: undefined, errorCode: undefined, endCause: 'expired' },
+    ])(
+      'settles after a 401 for a revoked token when the refresh is then rejected, session $session',
+      async ({ onRefreshFailure, errorCode, endCause }) => {
+        const { s, auth, c, sentTokens, tokenAtLogin, runItem } = await setup({
+          refresh: [{ status: 503 }, { status: 400 }],
+          revokeLoginToken: true,
+          onRefreshFailure,
+        });
+        const query = runItem();
+        await s.settle(FIRST_ANSWER_MS);
+        await s.settle(1);
+        expect(query.error()?.code).toBe(401);
+
+        for (let i = 0; i < 10; i++) await s.settle(1000);
+        expect(sentTokens()).toEqual([tokenAtLogin]);
+        expect(query.error()?.code).toBe(errorCode);
+        expect(query.response()).toBeNull();
+        expect(query.loading()).toBeNull();
+        expect(auth.sessionEndCause()).toBe(endCause);
+        expect(s.api.requestCount('POST', '/auth/refresh')).toBe(2);
+        expect(s.api.pending()).toEqual([]);
+
+        s.expectError(isStatus(401));
+        s.expectError(isStatus(400));
+        c.destroy();
+      },
+    );
 
     it('leaves no watcher on the auth provider behind after it was sent', async () => {
       const { s, auth, c, sentTokens, runItem } = await setup({ refresh: [{ status: 503 }, { status: 200 }] });
