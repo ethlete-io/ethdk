@@ -13,6 +13,7 @@ import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, ownSetsFileOf, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
+import { hostClassTextOf } from './split-host-look.mjs';
 import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
 
 const CORE_NAMES = [
@@ -283,6 +284,7 @@ export function designSourceOf({
     ...(new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : []),
     ...(isNamed(ROW_TYPE) ? [`type ${ROW_TYPE}`] : []),
   ];
+  const look = isBaustein ? hostClassTextOf(source) : null;
   const generated = [...studioImports, ...helpers].filter((name) => !authored.has(localNameOf(name)));
 
   return [
@@ -300,7 +302,7 @@ export function designSourceOf({
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
     // Angular's component id skips styles: equal Bausteine of two products would paint each other's css.
-    ...(isBaustein ? [`  host: { 'data-studio-class': '${className}' },`] : []),
+    ...(isBaustein ? [`  host: { 'data-studio-class': '${className}'${look ? `, ${look}` : ''} },`] : []),
     `  imports: [${[...imports, ...studioImports, ...bausteine.map(({ className: name }) => name)].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,

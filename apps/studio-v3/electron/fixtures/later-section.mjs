@@ -49,13 +49,14 @@ export const laterSectionOf = ({ html, css, source }, name, options) => {
     html,
   );
   const first = splitComponentFilesOf({ html: without, css, source }, options);
-  const known = first.components.map(({ id, key, name, tag, html, css, slots, classes }) => ({
+  const known = first.components.map(({ id, key, name, tag, html, css, source: own, slots, classes }) => ({
     id,
     key,
     name,
     tag,
     html,
     css,
+    source: own,
     slots,
     classes,
   }));

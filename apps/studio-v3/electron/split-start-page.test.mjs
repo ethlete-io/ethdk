@@ -140,7 +140,7 @@ test('an input keeps its name through a join that calls it something else, or it
     },
     same: [PAIR],
   });
-  assert.deepEqual(components[0].inputs, ['zustand', 'ueberschrift', 'menge']);
+  assert.deepEqual(components[0].inputs, ['aussehen', 'zustand', 'ueberschrift', 'menge']);
   assert.match(files['elements/two/two.html'], /ueberschrift="box a"[^>]* menge="One"/u);
   assert.equal(renamed[`components/tile.${inputsOf('tile')[0]}`], 'ueberschrift');
   assert.deepEqual(skipped, [{ key: 'components/box.gone', reason: 'the joined component has no such input' }]);

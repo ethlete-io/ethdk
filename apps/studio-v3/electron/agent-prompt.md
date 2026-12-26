@@ -475,6 +475,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 Asked for a further page, draw it as a round of whole variants, under every rule for a start page round,
 in `pages/<page id>/layouts-round-1/` (a further round: the next number).
 
+- A component carries its look in its own decorator, on one line: `host: { class: "…" }`. On its tag in a page stand only classes that place it.
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's `data-shared` parts around it. Write no `data-shared`
   and none of their `data-section` ids.

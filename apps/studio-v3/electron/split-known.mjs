@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { declaredIn } from './baustein-inputs.mjs';
 import { pickedKnownOf, slotsOfClass } from './split-components.mjs';
+import { hostLookOf } from './split-host-look.mjs';
 import { bausteineOf } from './split-rename.mjs';
 import { elementsOf } from './tailwind-css.mjs';
 
@@ -67,9 +68,12 @@ export const knownOf = (files) => {
   return records.flatMap(([id, { key, slots, classes, elementClasses }]) => {
     const { name, tag, html, base, inputs } = byId.get(id) ?? {};
     if (html === undefined || !tag) return [];
-    if (String(slots.map((slot) => slot.name).sort()) !== String([...inputs].sort())) return [];
+    const source = files[`${base}.component.ts`];
+    const look = hostLookOf(source)?.input;
+    const own = inputs.filter((input) => input !== look);
+    if (String(slots.map((slot) => slot.name).sort()) !== String(own.sort())) return [];
 
-    return [{ id, key, name, tag, html, css: files[`${base}.css`] ?? '', slots, classes, elementClasses }];
+    return [{ id, key, name, tag, html, css: files[`${base}.css`] ?? '', source, slots, classes, elementClasses }];
   });
 };
 
@@ -138,11 +142,13 @@ export const pickedKnownFilesOf = (old, { cut, source, known }) => {
   const declared = old && declaredIn(source);
   if (!declared) return {};
   const { html, css } = cut;
+  const look = hostLookOf(source)?.input;
+  const own = declared.filter(({ name }) => name !== look);
   const labels = known.map(({ id, name, tag }) => [`components/${id}/${id}.json`, JSON.stringify({ name, tag })]);
   const inside = [...known, ...knownOf({ ...Object.fromEntries(labels), ...cut.files })];
   const picked = pickedKnownOf(
     old,
-    { html, css, slots: slotsOfClass(declared, old.slots), names: namesLeftOf(cut) },
+    { html, css, slots: slotsOfClass(own, old.slots), names: namesLeftOf(cut) },
     inside,
   );
 

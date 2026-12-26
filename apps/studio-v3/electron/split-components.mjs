@@ -25,6 +25,7 @@ import {
   withoutHosts,
 } from './split-look.mjs';
 import { canBeKnown, depth, groupsOf, hasCommonCore, reuseOf, sharedKey, widerOf } from './split-groups.mjs';
+import { placingTestOf, taggedOf, withHostLooksOf } from './split-host-look.mjs';
 import { isTagName } from './tag-name.mjs';
 
 export { pickedKnownOf } from './split-merge.mjs';
@@ -52,7 +53,7 @@ const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
 export function splitComponentsOf(page, { same, known: standing = [], ...more } = {}) {
-  const known = flaggedOf(standing);
+  const known = flaggedOf(taggedOf(standing));
   const options = { ...more, known };
   const banned = new Map();
   const unlike = new Map();
@@ -63,7 +64,7 @@ export function splitComponentsOf(page, { same, known: standing = [], ...more } 
         ? joinedOf(split, made, same, (plan) => cutOf(page, { ...options, plan }, banned, unlike))
         : split;
       const packed = packedSplitOf(whole, known);
-      if (!packed.unfit.length) return packed.split;
+      if (!packed.unfit.length) return withHostLooksOf(packed.split, standing, placingTestOf(page));
       for (const id of packed.unfit) unlike.set(id, `not one with ${id}: two looks of one state`);
     }
     for (const [place, reason] of others) unlike.set(place, reason);
@@ -558,6 +559,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     files[`components/${id}/${id}.css`] = css;
     files[`components/${id}/${id}.component.ts`] = code;
   }
+  for (const { id, source: code } of split.looked) files[`components/${id}/${id}.component.ts`] = code;
   for (const { id, name, tag, html, css, source: code } of split.components) {
     files[`components/${id}/${id}.json`] = JSON.stringify({ name, tag });
     files[`components/${id}/${id}.html`] = html;

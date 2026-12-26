@@ -293,6 +293,8 @@ const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf, wor
       const folder = posix.dirname(path);
       const beside = posix.join(folder, old);
       let next = old.replace(MARK, (_, kind, id) => `studio-${kind}-${idOf(kind, id)}`);
+      if (ts.isNoSubstitutionTemplateLiteral(node))
+        for (const [input, name] of inputs) next = next.replaceAll(`${input}() === '`, () => `${name}() === '`);
       if (old.startsWith('.') && nextPathOf(beside) !== beside) {
         next = posix.relative(posix.dirname(nextPathOf(path)), nextPathOf(beside));
         if (!next.startsWith('.')) next = `./${next}`;

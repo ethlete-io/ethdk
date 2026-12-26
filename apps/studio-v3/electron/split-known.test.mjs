@@ -36,6 +36,7 @@ test('what a later section needs goes through a rename to disk and back', async 
       tag,
       html: files['components/angebot/angebot.html'],
       css,
+      source: files['components/angebot/angebot.component.ts'],
       slots: slots.map((slot) => ({ ...slot, name: slot.name === 'titel' ? 'ueberschrift' : slot.name })),
       classes,
       elementClasses,

@@ -41,13 +41,13 @@ const PLACES = {
       '<li studio-component-angebot>, Eingaben bezeichnung: string | number, text: string | number, ab: string | number, dauer: string | number, wert: boolean',
     flex: '<a studio-component-flex>, Eingaben text',
     frage: '<details studio-component-frage>, Eingaben text, text2',
-    knopf: '<button studio-component-knopf>, Eingaben text',
-    'knopf-2': '<a studio-component-knopf-2>, Eingaben text',
+    knopf: "<button studio-component-knopf>, Eingaben aussehen: 'aussehen-2', text",
+    'knopf-2': "<a studio-component-knopf-2>, Eingaben aussehen: 'aussehen-2', text",
     werk: '<figure studio-component-werk>, Eingaben bild: string, titel: string, titel2: string | number, ort: string | number, holz: string | number',
   },
   lagerleitstand: {
     dichte: '<label studio-component-dichte>, Eingaben zustand, checkedwert: string, text',
-    kennzahl: '<div studio-component-kennzahl>, Eingaben text, titel: string | number',
+    kennzahl: "<div studio-component-kennzahl>, Eingaben aussehen: 'aussehen-2', text, titel: string | number",
     nav: '<button studio-component-nav>, Eingaben bezeichnung: string | number, bedingung: boolean, marker: string | number',
     tbody:
       "<tr studio-component-tbody>, Eingaben nr: string | number, kunde: string | number, positionen: string | number, termin: string | number, zustand: 'spaet' | 'arbeit', status: string | number",

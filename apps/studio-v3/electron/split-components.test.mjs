@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
+import { hostLookOf, taggedOf } from './split-host-look.mjs';
 import { tailwindPageOf } from './split-tailwind.mjs';
 
 const pageOf = (body) => `<section data-section="list" data-name="List">${body}</section>`;
@@ -20,8 +21,9 @@ test('places built alike become one component, their differences inputs, a missi
   assert.match(css, /:host\(\.cell\) h3 \{ margin: 0 \}/u);
   assert.match(
     split.elements[0].html,
-    /<li studio-component-cell titel="Two" text="Text Two" \[mitmark\]="false" class="cell"><\/li>/u,
+    /<li studio-component-cell titel="Two" text="Text Two" \[mitmark\]="false"><\/li>/u,
   );
+  assert.deepEqual(hostLookOf(split.components[0].source), { looks: [{ classes: 'cell' }] });
   assert.doesNotMatch(split.elements[0].css, /h3/u);
 });
 
@@ -131,8 +133,9 @@ test('what differs between two pictures of a component reaches the picture, one 
   );
   assert.match(
     split.elements[0].html,
-    /<li studio-component-tile medium="image" zweck="Plan" seitenverhaeltnis="1:2" einpassung="contain" class="tile"><\/li><li studio-component-tile einpassung="cover" class="tile">/u,
+    /<li studio-component-tile medium="image" zweck="Plan" seitenverhaeltnis="1:2" einpassung="contain"><\/li><li studio-component-tile einpassung="cover">/u,
   );
+  assert.deepEqual(hostLookOf(split.components[0].source), { looks: [{ classes: 'tile' }] });
 });
 
 test('a picture whose asset is bound in the page is cut into a component with an input', () => {
@@ -207,8 +210,9 @@ test('an area is a component where the agent marks it, under the name it gives; 
   );
   assert.match(
     elements[0].html,
-    /<div studio-component-offene-auftraege data-component="Offene Aufträge" class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
+    /<div studio-component-offene-auftraege data-component="Offene Aufträge"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
   );
+  assert.deepEqual(hostLookOf(components[0].source), { looks: [{ classes: 'stage' }] });
   assert.match(components[0].css, /:host\(\.stage\) p/u);
 });
 
@@ -472,8 +476,12 @@ test('a place with a state of its own is the same component, a state inside it a
   );
   assert.match(
     on.elements[0].html,
-    /<li studio-component-index [^>]*class="on"><\/li><li studio-component-index [^>]*[^n]"><\/li>/u,
+    /<li studio-component-index bild[^>]*><\/li><li studio-component-index aussehen="aussehen-2" [^>]*><\/li>/u,
   );
+  assert.deepEqual(hostLookOf(on.components[0].source), {
+    input: 'aussehen',
+    looks: [{ classes: 'on' }, { word: 'aussehen-2', classes: '' }],
+  });
   assert.match(on.components[0].css, /:host\(li\.on\) b \{ color: red \}/u);
   const first = splitComponentsOf({
     html: pageOf(list(entry('One', ' class="now cell"') + entry('Two', ' class="cell"'))),
@@ -624,8 +632,9 @@ for (const [tag, body, classes] of [
       assert.match(shared.css, /\.a \{ opacity: \.8 \}/u);
       assert.equal(shared.slots.filter(({ type }) => type === 'flag').length, 1);
     }
+    const drawn = taggedOf([...split.components, ...split.elements]);
     assert.equal(
-      expandPlaced(split.elements[0].html, split.components).replaceAll(/\n */gu, ''),
+      expandPlaced(drawn.at(-1).html, drawn.slice(0, -1)).replaceAll(/\n */gu, ''),
       html.replace(/^<section[^>]*>|<\/section>$| data-component="[^"]*"/gu, ''),
     );
 
@@ -749,7 +758,7 @@ test('a component in a loop of a component reads the item of that loop', () => {
   const { components } = splitComponentsOf({ html: pageOf(box('A', 'news()') + box('B', 'olds()')), css: '' });
   assert.match(
     components.find(({ id }) => id === 'box').html,
-    /@for \(one of news\(\); track one\.id\) \{\n\s+<div studio-component-row class="row" \[\w+\]="one\.name"><\/div>\n\}$/u,
+    /@for \(one of news\(\); track one\.id\) \{\n\s+<div studio-component-row \[\w+\]="one\.name"><\/div>\n\}$/u,
   );
 });
 
@@ -770,7 +779,7 @@ test('the state readers follow the branches and loops of a component', () => {
 });
 
 const knownOf = ({ components }) =>
-  components.map(({ id, name, tag, html, css, slots }) => ({ id, name, tag, html, css, slots }));
+  components.map(({ id, name, tag, html, css, source, slots }) => ({ id, name, tag, html, css, source, slots }));
 const secondOf = (first, body, css = '') =>
   splitComponentsOf({ html: `<section data-section="more">${body}</section>`, css }, { known: knownOf(first) });
 
@@ -782,7 +791,7 @@ test('a new section takes a known component: one place, a missing piece and an o
   assert.deepEqual(split.reused, [{ id: 'cell', uses: 1 }]);
   assert.equal(
     split.elements[0].html,
-    '<ul><li studio-component-cell titel="Six" text="Text Six" [mitmark]="false" class="cell"></li></ul><p>Else</p>',
+    '<ul><li studio-component-cell titel="Six" text="Text Six" [mitmark]="false"></li></ul><p>Else</p>',
   );
   assert.doesNotMatch(split.elements[0].css, /h3/u);
   assert.match(
@@ -860,12 +869,13 @@ const widenedOf = (first, body, css = '') =>
   splitComponentsOf(
     { html: `<section data-section="more">${body}</section>`, css },
     {
-      known: first.components.map(({ id, key, tag, html, css: own, slots, classes }) => ({
+      known: first.components.map(({ id, key, tag, html, css: own, source, slots, classes }) => ({
         id,
         key,
         tag,
         html,
         css: own,
+        source,
         slots,
         classes,
       })),
@@ -874,7 +884,7 @@ const widenedOf = (first, body, css = '') =>
 const shownOf = ({ components, widened, elements }) => [
   components.map(({ id }) => id),
   widened.map(({ id, uses, slots }) => [id, uses, slots.map((slot) => [slot.name, slot.type, slot.default])]),
-  [...elements[0].html.matchAll(/ studio-component-([^>]*?) class=/gu)].map(([, given]) => given),
+  [...elements[0].html.matchAll(/ studio-component-([^>]*?)>/gu)].map(([, given]) => given),
 ];
 
 test('a piece a known component has not makes it wider, its old inputs stay and the new one is off by itself', () => {
@@ -917,7 +927,10 @@ test('what was the same in every place becomes an input with that as its default
     ['hinweis', 'text', 'Buy'],
     ['mitzusatz', 'flag', true],
   ]);
-  assert.equal(given, 'cell [zustand]="true" head="Six" text="Six it" hinweis="Lend" [mitzusatz]="false"');
+  assert.equal(
+    given,
+    'cell aussehen="aussehen-2" [zustand]="true" head="Six" text="Six it" hinweis="Lend" [mitzusatz]="false"',
+  );
   assert.match(split.widened[0].source, /mitzusatz = input<boolean>\(true\)/u);
   const back = widenedOf({ components: split.widened }, place('Ten'));
   assert.deepEqual(shownOf(back), [[], [], ['cell head="Ten" text="Ten it"']]);
@@ -1094,7 +1107,11 @@ test('components that an agent calls one thing become one, under the id of the f
     split.components[0].css,
     ':host(.box) { color: blue }\n:host(.box) p { margin: 0 }\n:host(.tile) { color: red }',
   );
-  assert.match(split.elements[0].html, /<li studio-component-box titel="tile a" text="tile a it" class="tile">/u);
+  assert.match(split.elements[0].html, /<li studio-component-box titel="tile a" text="tile a it">/u);
+  assert.deepEqual(hostLookOf(split.components[0].source).looks, [
+    { classes: 'tile' },
+    { word: 'aussehen-2', classes: 'box' },
+  ]);
 });
 
 test('three in one entry, two entries that share a component, and the ids of all others stay', () => {
