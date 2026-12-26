@@ -103,6 +103,9 @@ export type CanvasPointInfo = {
   element?: readonly number[];
 };
 
+/** The words of each frame of `CanvasContent.checked` that name a browser state nothing in it can have. */
+export type CheckedStates = { key: string; missing: Record<string, string> };
+
 export type CanvasQuery =
   { kind: 'point'; frameId: string; point: CanvasPoint } | { kind: 'section-rects'; sectionId: string };
 
@@ -132,6 +135,8 @@ export type CanvasContent = CanvasProduct & {
   key?: string;
   /** The place of the view, applied together with the frames. */
   view?: CanvasView;
+  /** Drawings a check asks about, drawn unseen; the canvas answers once with `states-checked`. */
+  checked?: { key: string; frames: readonly CanvasFrame[]; product: CanvasProduct };
   /** The frames of the next view, drawn unseen; `product` is there when it differs from that of the shown view. */
   next?: {
     key: string;
@@ -176,6 +181,7 @@ export type CanvasMessage =
   | { kind: 'beat'; revision: number; unsettled: string[] }
   | { kind: 'design-changed'; revision: number; paths: string[] }
   | { kind: 'states-marked'; revision: number }
+  | { kind: 'states-checked'; revision: number; checked: CheckedStates }
   | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
@@ -599,6 +605,15 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     return paths && revision !== null ? { kind: 'design-changed', revision, paths } : null;
   }
   if (message['kind'] === 'states-marked') return revision !== null ? { kind: 'states-marked', revision } : null;
+  if (message['kind'] === 'states-checked') {
+    const checked = plainOf(message['checked']);
+    const key = stringOf(checked?.['key']);
+    const missing = contentRecordOf(checked?.['missing'], stringOf);
+
+    return key !== null && missing && revision !== null
+      ? { kind: 'states-checked', revision, checked: { key, missing } }
+      : null;
+  }
   if (message['kind'] === 'ready') {
     const document = documentIdOf(message['document']);
 
@@ -834,6 +849,13 @@ const contentOf = (value: unknown): CanvasContent | null => {
     ...(nextSought && { soughtPlaces: nextSought }),
     ...(nextPlain['scale'] !== undefined && { scale: finiteOf(nextPlain['scale']) }),
   };
+  const checkedPlain = plainOf(content?.['checked']);
+  const checked = checkedPlain && {
+    key: stringOf(checkedPlain['key']),
+    frames: contentListOf(checkedPlain['frames'], frameOf),
+    product: productOf(plainOf(checkedPlain['product'])),
+  };
+  if (checked && (hasNull(checked) || hasNull(checked.product))) return null;
   if (key === null || view === undefined || (next && hasNull(next)) || (nextProduct && hasNull(nextProduct)))
     return null;
   if (
@@ -854,6 +876,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     ...(key && { key }),
     ...(view && { view }),
     ...(next && { next: next as NonNullable<CanvasContent['next']> }),
+    ...(checked && { checked: checked as NonNullable<CanvasContent['checked']> }),
     ...(markedElement && { markedElement }),
     ...(soughtPlaces && { soughtPlaces }),
     ...(standing && { standing }),

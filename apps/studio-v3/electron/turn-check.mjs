@@ -176,6 +176,7 @@ export const turnAfterOf = ({
   chat,
   fanOut = null,
   looks = null,
+  namedStates = async () => [],
   pagesDrawnBesides = () => [],
 }) => {
   const { emitStart, checkSizes, checkSplits, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPage } =
@@ -279,13 +280,14 @@ export const turnAfterOf = ({
     }).catch(() => []);
     await checkSizes(session.productId, [state, ...hidden]);
     const isUncut = await checkSplits(session.productId, [state, ...hidden]);
+    const unnamed = session.openTurns.open ? [] : await namedStates({ ...state, productId: session.productId });
     if (!active() || isEnded()) return;
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
       questionErrors,
-      refusals: state.errors.filter(agentOwnsFileOf),
-      quietRefusals: state.quietErrors,
+      refusals: [...state.errors.filter(agentOwnsFileOf), ...unnamed],
+      quietRefusals: [...state.quietErrors, ...unnamed],
       findings,
       roundFindings: [
         ...openRoundFindingsOf(session.productId, state),

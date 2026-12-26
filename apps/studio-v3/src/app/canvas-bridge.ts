@@ -33,7 +33,7 @@ import {
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AloneInputs } from './canvas-messages';
+import type { AloneInputs, CheckedStates } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   CanvasContent,
@@ -88,6 +88,8 @@ export type CanvasBridge = {
   onDesignChange(callback: (paths: string[]) => void): () => void;
   /** Calls `callback` each time a drawing marked elements for a state of the browser. */
   onStatesMarked(callback: () => void): () => void;
+  /** Calls `callback` once all drawings of `CanvasContent.checked` show their state or cannot. */
+  onStatesChecked(callback: (checked: CheckedStates) => void): () => void;
 };
 
 /**
@@ -203,6 +205,7 @@ type CanvasListeners = {
   hung: (unsettled: string[]) => void;
   designChanged: (paths: string[]) => void;
   statesMarked: () => void;
+  statesChecked: (checked: CheckedStates) => void;
 };
 
 /** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
@@ -274,6 +277,7 @@ const connectedRemote$ = (
       if (message?.kind === 'inputs') listeners.inputs(message.inputs);
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'states-marked') listeners.statesMarked();
+      if (message?.kind === 'states-checked') listeners.statesChecked(message.checked);
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {
         unsettled = message.unsettled;
@@ -371,6 +375,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const stopUnsettled = bridge.onUnsettled(sendBeat);
   const stopDesignChange = bridge.onDesignChange((paths) => send({ kind: 'design-changed', revision, paths }));
   const stopStates = bridge.onStatesMarked(() => send({ kind: 'states-marked', revision }));
+  const stopChecked = bridge.onStatesChecked((checked) => send({ kind: 'states-checked', revision, checked }));
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
@@ -410,6 +415,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     stopUnsettled();
     stopDesignChange();
     stopStates();
+    stopChecked();
     port.onmessage = null;
   };
 };

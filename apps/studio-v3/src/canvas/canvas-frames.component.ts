@@ -27,7 +27,7 @@ import {
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { injectCanvasZoom } from './canvas-zoom';
-import { AloneInputs, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
+import { AloneInputs, CheckedStates, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -215,6 +215,49 @@ const FRAME_BORDER_TOP = 1;
   selector: 'et-canvas-frames',
   template: `
     <div #layer class="absolute top-0 left-0 origin-top-left">
+      @for (frame of content().checked?.frames ?? []; track content().checked?.key + '|' + frame.id) {
+        @let checked = content().checked;
+        @if (checked && frame.page?.component; as component) {
+          <div
+            [style.width.px]="frame.w"
+            [style.height.px]="frame.h"
+            [style.--studio-device]="frame.device ?? 'desktop'"
+            [style.--studio-vh.px]="designVhOf(frame.device)"
+            [style.--studio-vw.px]="designVwOf(frame.device)"
+            class="@container pointer-events-none absolute top-0 left-0 overflow-hidden opacity-0 contain-layout"
+            inert
+            etFrameViewport
+          >
+            <form (submit)="holdSubmit($event)" class="h-full" etFrameScope>
+              <button type="submit" disabled hidden></button>
+              <et-design-component-site
+                #checkedSite
+                [frameKey]="checked.key + '|' + frame.id"
+                [file]="component.file"
+                [templateError]="component.error ?? null"
+                [frameId]="frame.id"
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [page]="frame.page"
+                [alone]="frame.page?.alone ?? null"
+                [trial]="frame.page?.trial ?? null"
+                [dataSets]="checked.product.dataSets"
+                [sdkBase]="checked.product.sdkBase"
+                [imageUrls]="checked.product.designImageUrls"
+                [icons]="frame.icons"
+                [logo]="frame.logo"
+                [logoInverse]="frame.logoInverse"
+                [device]="frame.device ?? 'desktop'"
+                [width]="frame.pageW ?? frame.w"
+                isNext
+                isChecked
+              />
+            </form>
+          </div>
+        }
+      }
       @for (one of shownFrames(); track one.key) {
         @let frame = one.frame;
         @let isNext = one.isNext;
@@ -397,6 +440,9 @@ export class CanvasFramesComponent {
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
   private sites = viewChildren<FrameSite>('site');
+  private checkedSites = viewChildren<DesignComponentSiteComponent>('checkedSite');
+  private statesChecked: ((checked: CheckedStates) => void) | null = null;
+  private lastChecked: string | null = null;
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected shownFrames = computed(() => {
@@ -555,11 +601,19 @@ export class CanvasFramesComponent {
     },
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
     onStatesMarked: (callback) => this.designFrames.watchStates(callback),
+    onStatesChecked: (callback) => {
+      this.statesChecked = callback;
+
+      return () => {
+        if (this.statesChecked === callback) this.statesChecked = null;
+      };
+    },
     onDesignChange: (callback) => this.designFrames.watchChanges(callback),
   };
 
   public constructor() {
     effect(() => this.sendInputs());
+    effect(() => this.sendCheckedStates());
     const document = inject(DOCUMENT);
     const platform = inject(KBD_PLATFORM);
     const win = document.defaultView;
@@ -783,6 +837,19 @@ export class CanvasFramesComponent {
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.drawingOf ?? page.alone) === marked.component
       ? marked.path
       : null;
+  }
+
+  private sendCheckedStates() {
+    const checked = this.content().checked;
+    if (!checked || checked.key === this.lastChecked) return;
+    const sites = this.checkedSites().filter((site) => site.frameKey().startsWith(`${checked.key}|`));
+    const answers = sites.map((site) => [site.frameId(), site.missingState()] as const);
+    if (sites.length < checked.frames.length || answers.some(([, words]) => words === undefined)) return;
+    this.lastChecked = checked.key;
+    this.statesChecked?.({
+      key: checked.key,
+      missing: Object.fromEntries(answers.flatMap(([id, words]) => (words ? [[id, words]] : []))),
+    });
   }
 
   private followLink(event: MouseEvent) {

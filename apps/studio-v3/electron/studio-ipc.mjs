@@ -54,6 +54,7 @@ import {
   pathsAheadOf,
   takenOf,
 } from './shown-copy.mjs';
+import { drawingStatesOf } from './drawing-states.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
@@ -320,6 +321,7 @@ export function registerStudioIpc({
     chat,
     fanOut,
     looks,
+    namedStates: drawingStatesOf({ ipcMain, emit }),
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
   });
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;

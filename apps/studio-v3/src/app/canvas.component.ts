@@ -64,7 +64,8 @@ import {
   StepView,
   stepViewsOn,
 } from './canvas-hold';
-import { ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
+import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
+import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
 import { AloneInputs, finishedKeyOf } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
@@ -83,7 +84,7 @@ import {
 } from './canvas-bridge';
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
-import { GuideStep, PageEntry, ProductDataSet, ViewZoom } from './studio-state';
+import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -851,6 +852,7 @@ export class CanvasComponent {
   private swapping = signal<{ key: string; live: LiveView; view: CanvasView; reveal: NextReveal | null } | null>(null);
   /** Ends before the swap: a spinner that leaves in the swap would delay the frame of the new names. */
   public isDrawingNext = computed(() => this.isPreparing() && !this.swapping());
+  private checked = signal<NonNullable<CanvasContent['checked']> | null>(null);
   private sentContent: readonly unknown[] = [];
   /** The inputs as the shown view has them. */
   private held = {
@@ -1350,6 +1352,13 @@ export class CanvasComponent {
       });
     });
 
+    this.studio.askedStates$
+      .pipe(
+        tap((event) => this.checkStates(event)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     const shell = this.document.defaultView;
     if (shell) {
       canvasRemotes$({
@@ -1360,6 +1369,9 @@ export class CanvasComponent {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           statesMarked: () => this.studio.showBrowserStates(),
+          statesChecked: ({ key, missing }) => {
+            if (this.checked()?.key === key) this.endCheck(missing);
+          },
           designChanged: (paths) => {
             this.readmitChangedFrames(paths);
             this.designChange.emit();
@@ -1447,6 +1459,7 @@ export class CanvasComponent {
         sdkBase,
         prototype,
         pageIds,
+        this.checked(),
       ];
       if (parts.every((part, index) => part === this.sentContent[index])) return;
       this.sentContent = parts;
@@ -1467,6 +1480,7 @@ export class CanvasComponent {
           frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
           ...content,
           ...(pageIds && { pageIds }),
+          ...(this.checked() && { checked: this.checked() ?? undefined }),
         },
         scope,
       );
@@ -1776,6 +1790,25 @@ export class CanvasComponent {
   /** Whether the view named `key` stands on the canvas, not one that is still prepared. */
   public shows(key: string) {
     return this.shownKey() === key;
+  }
+
+  private checkStates({ id, asked }: StatesAsked) {
+    const frames = asked ? checkedFramesOf(this.layout().frames, asked) : [];
+    const { designImageUrls, sdkBase } = this.shown();
+    const isAsked = !!asked && !!frames.length && !!this.bridge();
+    this.checked.set(
+      isAsked ? { key: `${id}`, frames, product: { designImageUrls, sdkBase, dataSets: asked.dataSets } } : null,
+    );
+    if (asked && !isAsked) this.studio.answerNamedStates(id, []);
+  }
+
+  private endCheck(missing: Record<string, string>) {
+    const key = this.checked()?.key;
+    this.checked.set(null);
+    this.studio.answerNamedStates(
+      Number(key),
+      Object.entries(missing).map(([id, words]) => ({ component: checkedComponentOf(id), words })),
+    );
   }
 
   private follow({ pageId, fragment }: { pageId: string | null; fragment: string | null }) {

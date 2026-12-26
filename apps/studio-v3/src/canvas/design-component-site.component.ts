@@ -1,6 +1,7 @@
 import {
   afterRenderEffect,
   ApplicationRef,
+  booleanAttribute,
   Component,
   computed,
   ComponentRef,
@@ -31,6 +32,7 @@ import {
   catchError,
   EMPTY,
   filter,
+  finalize,
   fromEvent,
   map,
   merge,
@@ -39,6 +41,7 @@ import {
   Subject,
   switchMap,
   take,
+  takeWhile,
   tap,
   throwError,
 } from 'rxjs';
@@ -317,9 +320,11 @@ export class DesignComponentSiteComponent {
   public templateError = input<string | null>(null);
   public frameId = input.required<string>();
   /** Whether the frame is drawn unseen for the next view. */
-  public isNext = input(false);
+  public isNext = input(false, { transform: booleanAttribute });
   /** Stays the same when a frame drawn unseen becomes a shown one and takes another `frameId`. */
   public frameKey = input.required<string>();
+  /** A drawing nobody sees, mounted to learn its `missingState`. */
+  public isChecked = input(false, { transform: booleanAttribute });
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
   public typography = input<Pairing | null>(null);
@@ -351,12 +356,17 @@ export class DesignComponentSiteComponent {
   private firstHost = viewChild.required<ElementRef<HTMLElement>>('host');
   private spareHost = viewChild.required<ElementRef<HTMLElement>>('spare');
   private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
+  /** The words that name a browser state nothing in the drawing can have; null when there are none or it is not known, undefined until then. */
+  public missingState = signal<string | null | undefined>(undefined);
   protected layer = signal<0 | 1>(0);
   private host = computed(() => (this.layer() === 0 ? this.firstHost() : this.spareHost()));
   /** The picture that stays to be seen while the next one takes its state of the browser. */
   private kept: { ref: ComponentRef<unknown> | null; endClock: (() => void) | null } | null = null;
   private isUnseen = false;
   private namedState: NamedState | null = null;
+  private isAwaitingStates = false;
+  /** `error` says that the state was not shown, which a late answer of the window can still change. */
+  private isStateNote = false;
   private rebuilt$ = new Subject<void>();
   /** The values the page gives the component shown alone, without those tried out on it. */
   public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
@@ -645,8 +655,10 @@ export class DesignComponentSiteComponent {
       if (this.standing()?.held) this.arrange();
       this.holdCondition();
       this.showAlone();
-      if (this.isDrawn && changes.some(({ target }) => this.host().nativeElement.contains(target)))
-        this.rebuilt$.next();
+      if (changes.some(({ target }) => this.host().nativeElement.contains(target))) {
+        if (this.isDrawn) this.rebuilt$.next();
+        else if (this.isAwaitingStates) this.markStates();
+      }
       if (!this.pressed?.isRebuilt()) return;
       this.pressed.finishMotion();
       this.pressed = null;
@@ -931,9 +943,11 @@ export class DesignComponentSiteComponent {
   private showStates$() {
     const component = this.page()?.drawingOf;
     if (!component || !this.ref || this.error() !== null) return of(null);
+    this.missingState.set(undefined);
     const hadState = !!this.namedState;
     this.markStates();
     if (!this.namedState) {
+      this.missingState.set(null);
       this.reveal();
       this.otherHost().replaceChildren();
       if (hadState) this.frames.tellStates();
@@ -941,9 +955,15 @@ export class DesignComponentSiteComponent {
       return of(null);
     }
     const host = this.host().nativeElement;
+    const limitMs = this.isChecked() ? STATES_WAIT : NOT_DRAWN_LIMIT;
+    const startedAt = performance.now();
+    let isAtRest = true;
+    this.isAwaitingStates = true;
     const found$ = this.namedState.element
       ? of(undefined)
-      : pageRest$(() => host, { limitMs: NOT_DRAWN_LIMIT, isDrawn: () => true, isStable$: this.appRef.isStable });
+      : pageRest$(() => host, { limitMs, isDrawn: () => true, isStable$: this.appRef.isStable }).pipe(
+          tap(() => (isAtRest = performance.now() - startedAt < limitMs)),
+        );
 
     return found$.pipe(
       tap(() => this.markStates()),
@@ -954,17 +974,35 @@ export class DesignComponentSiteComponent {
             map(() => true),
           ),
           canvasTimer$(STATES_WAIT).pipe(map(() => false)),
-        ).pipe(take(1)),
+        ).pipe(takeWhile((isForced) => !isForced, true)),
       ),
       tap((isForced) => {
+        this.isAwaitingStates = false;
         this.reveal();
         const named = this.namedState;
+        if (!named) this.frames.tellStates();
         const { values = {}, entry } = this.trial() ?? {};
-        if (!named || entry !== undefined || Object.keys(values).length) return;
-        if (isForced && isShownAsNamed(named, component)) return this.makeTwin();
+        if (!named || entry !== undefined || Object.keys(values).length) return this.missingState.set(null);
+        if (isForced && isShownAsNamed(named, component)) {
+          this.missingState.set(null);
+          if (this.isStateNote) this.takeNoteAway();
+
+          return this.makeTwin();
+        }
+        this.missingState.set(isForced && isAtRest ? named.words : null);
         this.fail(new Error(`Nicht zu zeigen: ${named.words}`), false);
+        this.isStateNote = true;
       }),
+      finalize(() => (this.isAwaitingStates = false)),
     );
+  }
+
+  private takeNoteAway() {
+    this.isStateNote = false;
+    this.error.set(null);
+    this.placings$.next(null);
+    this.hasRuntimeError = false;
+    this.showAlone();
   }
 
   private keepShown() {
@@ -1010,6 +1048,8 @@ export class DesignComponentSiteComponent {
   }
 
   private fail(error: unknown, inChangeDetection: boolean) {
+    this.isStateNote = false;
+    this.missingState.update((words) => words ?? null);
     this.reveal();
     this.otherHost().replaceChildren();
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);

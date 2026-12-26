@@ -45,6 +45,8 @@ import {
   Steps,
   StudioEvent,
   ViewChange,
+  MissingState,
+  StatesAsked,
   ViewState,
 } from './studio-state';
 import { begunSteps, endedSteps, SectionChange, SectionSteps, StandingSections } from './standing-sections';
@@ -75,9 +77,21 @@ class StudioBridge {
     ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
     : EMPTY;
 
+  private asks$ = new Subject<StatesAsked>();
+  /** What a check asks the canvas about its drawings; `asked` is null once the check waits no more. */
+  public readonly askedStates$ = this.asks$.asObservable();
+
   private state = toSignal(
     merge(
-      this.events$,
+      this.events$.pipe(
+        filter((event): event is Exclude<StudioEvent, StatesAsked> => {
+          if (event.type !== 'states-asked') return true;
+          if (this.asks$.observed) this.asks$.next(event);
+          else if (event.asked) this.answerNamedStates(event.id, []);
+
+          return false;
+        }),
+      ),
       this.local$,
       this.requests$.pipe(mergeMap((request) => request)),
       this.api ? this.projectRequest(this.api.project()) : of<Action>({ type: 'project', project: null }),
@@ -249,6 +263,11 @@ class StudioBridge {
     return defer(() => api.placeDrawing({ key, productId, ...place })).pipe(
       mergeMap((answer) => (answer ? of(answer.isDrawn) : EMPTY)),
     );
+  }
+
+  /** The answer to `asked`, once per `id`. */
+  public answerNamedStates(id: number, missing: MissingState[]) {
+    void this.api?.answerNamedStates({ id, missing });
   }
 
   /** Has the drawings on the canvas shown in the browser states they are marked with. */

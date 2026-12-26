@@ -189,6 +189,7 @@ const shellOf = (t, beat) => {
       hung: (ids) => hangs.push(ids),
       designChanged: (paths) => designChanges.push(paths),
       statesMarked: () => undefined,
+      statesChecked: () => undefined,
     },
     beat,
   }).subscribe((remote) => remotes.push(remote));
@@ -263,6 +264,7 @@ const canvasOf = (t) => {
       return () => (unsettled.changed = () => undefined);
     },
     onStatesMarked: () => () => undefined,
+    onStatesChecked: () => () => undefined,
     onDesignChange: (callback) => {
       designChange.changed = callback;
 

@@ -13,12 +13,13 @@ import type {
   SectionRound,
   Stand,
   StudioComment,
+  StatesAsked,
   StudioEvent,
 } from './studio-state';
 import { laterStepOf, pastedFileOf } from './studio-state.ts';
 
 export type Action =
-  | StudioEvent
+  | Exclude<StudioEvent, StatesAsked>
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'adopting' }
   | { key: string; type: 'stepping'; stepping: boolean }

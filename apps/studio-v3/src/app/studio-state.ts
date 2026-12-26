@@ -633,7 +633,16 @@ export type Chat = {
   isRoundStep: boolean;
 };
 
+/** The state of a product a check is about to end on, before the canvas shows it. */
+export type AskedStates = { productId: string; page: StartPage; dataSets: ProductDataSet[] };
+
+export type StatesAsked = { type: 'states-asked'; id: number; asked: AskedStates | null };
+
+/** A drawing of `component` that names a browser state nothing in it can have. */
+export type MissingState = { component: string; words: string };
+
 export type StudioEvent =
+  | StatesAsked
   | { type: 'project'; project: ProjectInfo | null }
   | { key: string; type: 'text'; id: string; text: string }
   | { key: string; type: 'history'; items: ChatItem[] }
@@ -787,6 +796,7 @@ export type StudioApi = {
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */
   showBrowserStates: () => Promise<void>;
+  answerNamedStates: (answer: { id: number; missing: MissingState[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
