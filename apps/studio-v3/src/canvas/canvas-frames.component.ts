@@ -1016,6 +1016,7 @@ export class CanvasFramesComponent {
       const outline: FrameOutline = {
         file,
         device: frame.device ?? 'desktop',
+        ...(frame.page?.component?.condition && { drawing: frame.selectId }),
         sections: Object.fromEntries(
           elements.map((section) => {
             const id = freeSectionIdOf(section) ?? '';

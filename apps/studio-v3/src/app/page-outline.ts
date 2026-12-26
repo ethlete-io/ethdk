@@ -24,13 +24,15 @@ export type OutlineEntry = {
 export type FrameOutline = {
   file: string;
   device: 'desktop' | 'phone';
+  /** The select id of the frames that show the page in a condition; absent for the page itself. */
+  drawing?: string;
   sections: Record<string, OutlineEntry[]>;
   decorativeImages?: Record<string, string[]>;
   component?: { id: string; entries: OutlineEntry[] };
   found?: FoundPlace;
 };
 
-/** The outlines of the drawn pages, by page file and device. */
+/** The outlines of the drawn pages, by page file and device; that of a condition has a key of its own. */
 export type PageOutlines = Readonly<Record<string, Partial<Record<FrameOutline['device'], FrameOutline>>>>;
 
 export type OutlineRow = {
@@ -61,7 +63,11 @@ export const componentOutlineNodeValueOf = (file: string, id: string) =>
   `${COMPONENT_OUTLINE_PREFIX}${JSON.stringify([file, id])}`;
 
 export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): PageOutlines => {
-  const key = frame.component ? componentOutlineNodeValueOf(frame.file, frame.component.id) : frame.file;
+  const key = frame.component
+    ? componentOutlineNodeValueOf(frame.file, frame.component.id)
+    : frame.drawing
+      ? JSON.stringify([frame.file, frame.drawing])
+      : frame.file;
 
   return { ...outlines, [key]: { ...outlines[key], [frame.device]: frame } };
 };

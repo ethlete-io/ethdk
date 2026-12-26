@@ -486,12 +486,15 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
   if (outline?.['component'] !== undefined && (!id || !entries)) return null;
   const found = outline?.['found'] === undefined ? undefined : foundPlaceOf(outline['found']);
   if (found === null) return null;
+  const drawing = outline?.['drawing'] === undefined ? undefined : textOf(outline['drawing']);
+  if (drawing === null) return null;
   if (file === null || !sections || decorativeImages === null || (device !== 'desktop' && device !== 'phone'))
     return null;
 
   return {
     file,
     device,
+    ...(drawing && { drawing }),
     sections,
     ...(decorativeImages && { decorativeImages }),
     ...(id && entries && { component: { id, entries } }),

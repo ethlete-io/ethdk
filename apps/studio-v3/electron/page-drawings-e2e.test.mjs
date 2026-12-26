@@ -36,6 +36,11 @@ const PRODUCTS = {
       'esche-offen': 'Holz nach Maß Werkstatt: Esche Tiefe in cm Angaben',
     },
     names: ['Gesendet', 'Esche, offen'],
+    outlined: {
+      last: ['Holz nach Maß Werkstatt: Esche', 'Möbel nach Maß Werkstatt: Esche'],
+      rows: ['Kopf', 'Holz nach Maß', 'Anfrage', 'Werkstatt: Eiche', 'Angaben', 'Dank'],
+      changed: ['Holz nach Maß', 'Möbel nach Maß'],
+    },
     markup: ['Holz nach', 'Möbel nach', 'Holz nach', 'Möbel nach'],
     source: ['elements/anfrage/anfrage.component.ts', "signal('Eiche')", "signal('Buche')", 'Eiche', 'Buche'],
     broken: ['[gesendet]="true"', '[verschickt]="true"', 'gesendet', 'verschickt'],
@@ -64,6 +69,11 @@ const PRODUCTS = {
       'sued-nachts': 'Halle Süd Tor 1 Tor 2 Schicht nachts',
     },
     names: ['Nichts frei', 'Süd, nachts'],
+    outlined: {
+      last: ['Halle Süd', 'Lager Süd'],
+      rows: ['Halle', 'Halle Nord', 'Tor 1', 'Tor 2', 'Schicht', 'Schicht früh'],
+      changed: ['Halle Nord', 'Lager Nord'],
+    },
     markup: ['Halle {{', 'Lager {{', 'Halle', 'Lager'],
     source: [`${PAGE}.component.ts`, 'signal([1, 2])', 'signal([1, 3])', 'Tor 2', 'Tor 3'],
     broken: ['[tore]="[]"', '[rampen]="[]"', 'nichts-frei', 'rampen'],
@@ -129,7 +139,7 @@ const isInView = async ({ page, canvas }, frameId) => {
   return !!chip && !!shown && chip.y >= shown.y && chip.y < shown.y + shown.height / 4;
 };
 
-for (const [name, { files, drawn, names, markup, source, broken }] of Object.entries(PRODUCTS)) {
+for (const [name, { files, drawn, names, outlined, markup, source, broken }] of Object.entries(PRODUCTS)) {
   test(`${name}: the page stands in each of its conditions below itself and takes every change`, async (t) => {
     const { page, product, canvas, shot } = await openProduct(t, files);
     const idOf = (id, device) => (id === 'page' ? `page:${device}` : `page-drawing-${id}:${device}`);
@@ -244,6 +254,39 @@ for (const [name, { files, drawn, names, markup, source, broken }] of Object.ent
     await waitFor(isMarked(before), 'the page is marked', 20_000);
     await button.click();
     await runs(drawn.page, 'the prototype starts as the page');
+  });
+
+  test(`${name}: „Aufbau“ lists the page itself, whichever condition was drawn last`, async (t) => {
+    const { page, product, canvas, shot } = await openProduct(t, files);
+    const { are } = pagesOf({ page, canvas });
+    const outline = page.locator('et-tree[aria-label="Aufbau"]');
+    const closed = outline.locator('.et-tree-node[aria-expanded="false"] .et-tree-node-chevron');
+    const rows = async () => {
+      // The tree may open a row by itself between the count and the click; the next read tries again.
+      if (await closed.count())
+        await closed
+          .first()
+          .click({ timeout: 1_000 })
+          .catch(() => null);
+
+      return (await outline.locator('.et-tree-node-label').allInnerTexts()).map(squeezed);
+    };
+    const last = canvas().locator(`[data-frame-id="page-drawing-${Object.keys(drawn)[2]}:phone"] [data-design-host]`);
+    const isDrawn = (text) => async () =>
+      (await last.count()) === 1 && squeezed(await last.innerText()).startsWith(text);
+    await waitFor(isDrawn(outlined.last[0]), 'the last condition', 60_000);
+    await page.waitForTimeout(1_500);
+    await are(rows, outlined.rows, 'the rows of the page');
+    await shot(`page-drawings-outline-${name}`);
+
+    const [from, to] = markup;
+    const [before, after] = outlined.changed;
+    const text = await readFile(join(product, `${PAGE}.html`), 'utf8');
+    await writeFile(join(product, `${PAGE}.html`), text.replace(from, to));
+    await waitFor(isDrawn(outlined.last[1]), 'the change in the last condition', 60_000);
+    await page.waitForTimeout(1_500);
+    const changed = outlined.rows.map((row) => (row === before ? after : row));
+    await are(rows, changed, 'the rows of the changed page');
   });
 
   test(`${name}: a condition of another page opens that page and stands in view`, async (t) => {
