@@ -7,6 +7,13 @@
     --_et-overlay-drag-handle-radius: var(--et-radius-sm, 5px);
   }
 
+  .et-overlay-runtime-root:not(body > *)
+    > .et-overlay-runtime-entry:has(
+      > :is(.et-overlay--bottom-sheet, .et-overlay--top-sheet, .et-overlay--left-sheet, .et-overlay--right-sheet)
+    ) {
+    overflow: clip;
+  }
+
   .et-overlay.et-with-default-animation {
     --_et-overlay-overshoot-fill: var(--et-surface-background, transparent);
 
