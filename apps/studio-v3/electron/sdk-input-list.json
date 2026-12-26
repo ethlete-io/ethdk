@@ -4730,6 +4730,7 @@
         }
       },
       "variables": [
+        "--et-dropzone-border-color",
         "--et-dropzone-border-radius",
         "--et-dropzone-border-width",
         "--et-dropzone-crop-handle-size",
@@ -4992,7 +4993,7 @@
           "inputs": {
             "type": {
               "type": "InputType",
-              "values": ["url", "search", "text", "email", "password", "tel"],
+              "values": ["text", "url", "search", "email", "password", "tel"],
               "default": "text"
             },
             "placeholder": { "type": "string", "default": "" },
@@ -5008,7 +5009,7 @@
             "value": { "type": "string", "default": "" },
             "type": {
               "type": "InputType",
-              "values": ["url", "search", "text", "email", "password", "tel"],
+              "values": ["text", "url", "search", "email", "password", "tel"],
               "default": "text"
             },
             "placeholder": { "type": "string", "default": "" },
@@ -6468,6 +6469,11 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
+            "keepUnrenderedValues": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
+            },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -6539,6 +6545,11 @@
             "compareWith": {
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
+            },
+            "keepUnrenderedValues": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
@@ -6655,6 +6666,11 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
+            "keepUnrenderedValues": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
+            },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
         }
@@ -6737,6 +6753,11 @@
             "compareWith": {
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
+            },
+            "keepUnrenderedValues": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           }
@@ -7761,6 +7782,11 @@
               "default": false,
               "doc": "Prefer the short `code` over the full name, for a narrow column."
             },
+            "hideNames": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Draw the emblem without the name, country and subtitle."
+            },
             "showSeed": {
               "type": "boolean",
               "default": false,
@@ -7782,6 +7808,18 @@
               "values": ["initial", "shield"],
               "default": null,
               "doc": "What stands in for a missing or failed emblem: the participant's initial in a circle (`'initial'`), or a neutral shield outline with the initial inside it (`'shield'`)."
+            },
+            "emblemFit": {
+              "type": "MatchEmblemFit",
+              "values": ["contain", "cover", "natural"],
+              "default": "contain",
+              "doc": "How the emblem fills its frame."
+            },
+            "flagPlacement": {
+              "type": "MatchFlagPlacement",
+              "values": ["line", "emblem"],
+              "default": "line",
+              "doc": "Where the country's flag goes."
             },
             "side": {
               "type": "\"home\" | \"away\"",
@@ -7855,8 +7893,10 @@
         "--et-match-card-status-font-weight",
         "--et-match-card-versus-font-size",
         "--et-match-card-winner-name-font-weight",
+        "--et-match-participant-emblem-background",
         "--et-match-participant-emblem-border-color",
         "--et-match-participant-emblem-border-width",
+        "--et-match-participant-emblem-natural-radius",
         "--et-match-participant-emblem-radius",
         "--et-match-participant-emblem-size",
         "--et-match-participant-flag-size",
@@ -11618,7 +11658,7 @@
               "doc": "Options to configure how to determine if the router link is active."
             },
             "ariaCurrentWhenActive": {
-              "type": "boolean | \"time\" | \"page\" | \"step\" | \"location\" | \"date\"",
+              "type": "boolean | \"step\" | \"time\" | \"page\" | \"location\" | \"date\"",
               "doc": "Aria-current attribute to apply when the router link is active."
             },
             "disabled": { "type": "boolean", "default": false }
