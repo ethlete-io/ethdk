@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { angular } from '@oxc-angular/vite';
@@ -208,6 +208,48 @@ const drawnStudioOf = async (t, morePlugins = []) => {
     told: (count) => until(() => drawn.length >= count, `the frames are told ${count} times`),
   };
 };
+
+const RUNS_IN_WINDOW = {
+  'before the update, whose text it then draws': { order: ['class', 'update'], remounts: 0 },
+  'after the update, which only the class before it got': { order: ['update', 'class'], remounts: 1 },
+};
+for (const [when, { order, remounts }] of Object.entries(RUNS_IN_WINDOW)) {
+  test(`a failed frame of a class compiled before an update and run ${when}, mounts again ${remounts} times`, async (t) => {
+    const listeners = new Map();
+    const listening = {
+      name: 'test-listening',
+      configureServer: ({ environments }) => {
+        const { hot } = environments.client;
+        const on = hot.on.bind(hot);
+        hot.on = (event, listener) => {
+          listeners.set(event, listener);
+          on(event, listener);
+        };
+      },
+    };
+    const { server, file, html, sent, drawn, ask } = await drawnStudioOf(t, [listening]);
+    t.after(() => delete globalThis.studioDrawnVersions);
+    const mountedAt = Date.now();
+    const compiled = await server.transformRequest(`/@fs${file}`);
+    await pauseOf(5);
+    await writeFile(html, '<p>second</p>');
+    server.watcher.emit('change', html);
+    await until(() => sent.length > 0, 'the update of the template');
+    const update = await ask(sent.at(-1).timestamp);
+    assert.match(update, /second/u);
+    await pauseOf(SETTLED_MS);
+
+    const codes = { class: compiled.code, update };
+    for (const name of order) {
+      const [note] = /\(\(drawn, file\) =>[^]*?studioDrawnVersions[^]*?\);/u.exec(codes[name]);
+      new Function(note)();
+    }
+    drawn.length = 0;
+    const version = globalThis.studioDrawnVersions[file];
+    listeners.get('studio:design-failed')({ file, drawn: [{ folder: dirname(file), version }], mountedAt });
+    assert.deepEqual(drawn, Array(remounts).fill(file));
+  });
+}
 
 const ONE_WRITE = {
   'compile between the two events': async ({ changed, mount, told, empty, fill }) => {

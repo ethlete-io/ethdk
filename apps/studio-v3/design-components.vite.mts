@@ -7,8 +7,8 @@ import { isHeadOpen } from './electron/component-class.mjs';
 import { isClassBehind } from './electron/data-loops.mjs';
 import {
   componentUpdatesForEveryWindow,
+  withClassVersion,
   withCompileTime,
-  withDrawnVersion,
   withInterpolationLists,
   withUpdatesForEveryClass,
 } from './component-updates.mts';
@@ -598,7 +598,7 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
 
     const updated = withUpdatesForEveryClass(withCompileTime(compiled, compiledAt));
 
-    return { ...result, code: version === null ? updated : withDrawnVersion(updated, { file, version }) };
+    return { ...result, code: version === null ? updated : withClassVersion(updated, { file, version }) };
   };
   hook.handler = handler as unknown as typeof hook.handler;
 };

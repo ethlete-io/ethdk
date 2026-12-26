@@ -48,12 +48,21 @@ const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
 export const withCompileTime = (code: string, compiledAt: number) =>
   code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
 
+const notingDrawn = (code: string, { file, version }: { file: string; version: string }) =>
+  `${code}\n((drawn, file) => { drawn[file] = ${version}; })(globalThis.studioDrawnVersions ??= {}, ${JSON.stringify(file)});`;
+
+type DrawnFile = { file: string; version: number };
+
 /**
- * Makes `code` of the component source `file` note in the window which `version` of its files it draws, at the moment it
- * runs there; `src/canvas/design-frames.ts` reads it.
+ * Makes the update `code` of the component source `file` note in the window which `version` of its files it draws, at
+ * the moment it runs there; `src/canvas/design-frames.ts` reads it.
  */
-export const withDrawnVersion = (code: string, { file, version }: { file: string; version: number }) =>
-  `${code}\n((drawn, file) => { drawn[file] = Math.max(drawn[file] ?? 0, ${version}); })(globalThis.studioDrawnVersions ??= {}, ${JSON.stringify(file)});`;
+export const withDrawnVersion = (code: string, { file, version }: DrawnFile) =>
+  notingDrawn(code, { file, version: `Math.max(drawn[file] ?? 0, ${version})` });
+
+/** `withDrawnVersion` for a compiled class. It can run after a newer update that only the classes before it got, and the next frame draws the class: its own version counts, also a lower one. */
+export const withClassVersion = (code: string, { file, version }: DrawnFile) =>
+  notingDrawn(code, { file, version: String(version) });
 
 const INTERPOLATION_OF_MANY = /\bi0\.(ɵɵ(?:textInterpolateV|interpolateV))\(/gu;
 
