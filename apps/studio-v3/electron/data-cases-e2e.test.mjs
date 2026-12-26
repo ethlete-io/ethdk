@@ -1,0 +1,206 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { adoptOption } from './adopt.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { alternativeOf, BOTH, CASES, studioOf } from './fixtures/further-studio.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+
+const [lager, tischlerei] = CASES;
+const shotDir = process.env['STUDIO_SHOT_DIR'];
+const PICKED = 'Startseite „';
+
+/** `caseInput` holds the loaded case unless a drawing says otherwise. */
+const PRODUCTS = [
+  {
+    one: lager,
+    part: 'elements/auftraege',
+    round: 'pages/start/auftraege-round-1',
+    names: {},
+    row: 'Aufträge',
+    caseInput: "lage = input('da');",
+    html: (loaded) =>
+      `@switch (lage()) { @case ('kommt') {<p>Aufträge kommen</p>} @case ('fehlt') {<p>Keine Verbindung zum Lager</p>} @default {${loaded}} }`,
+    drawings: ['Kommt', 'Fehlt']
+      .map(
+        (name) =>
+          `<div data-drawing="${name}" style="width: 480px"><section studio-element-auftraege lage="${name.toLowerCase()}" filter="" [sichtbar]="[]" [auswahl]="null" [statusTextIn]="$any(null)"></section></div>`,
+      )
+      .join('\n'),
+    drawn: { Kommt: 'Aufträge kommen', Fehlt: 'Keine Verbindung zum Lager' },
+  },
+  {
+    one: tischlerei,
+    part: 'components/angebot',
+    round: 'components/angebot/angebot-round-1',
+    names: { 'components/angebot': 'Bauweise' },
+    row: 'Bauweise',
+    caseInput: 'offen = input(false); alt = input(false);',
+    html: (loaded) => `@if (offen()) {<p>Wird geholt</p>} @else {${loaded}@if (alt()) {<p>Stand von gestern</p>}}`,
+    drawings: `<ul data-drawing="Unterwegs" style="width: 300px"><li studio-component-angebot [offen]="true"></li></ul>
+<ul data-drawing="Veraltet" style="width: 300px"><li studio-component-angebot [alt]="true" bezeichnung="Treppen" text="Aus einem Stamm" ab="4.000 Euro" dauer="6 Wochen"></li></ul>`,
+    drawn: {
+      Unterwegs: 'Wird geholt',
+      Veraltet: 'TreppenAus einem Stammab 4.000 Euro · 6 WochenDafür anfragenStand von gestern',
+    },
+  },
+];
+
+const lookOf = (box) =>
+  box.evaluate((frame) =>
+    [...frame.querySelectorAll('[data-ready] *')].map((one) => {
+      const { color, backgroundColor } = getComputedStyle(one);
+      const words = one.childElementCount ? '' : one.textContent.trim();
+
+      return `${one.tagName} ${one.offsetWidth}x${one.offsetHeight} ${color} ${backgroundColor} ${words}`;
+    }),
+  );
+
+for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of PRODUCTS)
+  for (const isStopped of [false, true])
+    test(
+      `${one.id}: ${isStopped ? 'a stop in the turn after the pick leaves the page as it was, and no frame breaks' : 'after the pick the cases of the data stand side by side in the opened part, the page stays'}`,
+      { timeout: 420_000 },
+      async (t) => {
+        process.env.FAKE_AGENT_NAMES = JSON.stringify({ names, same: [] });
+        t.after(() => delete process.env.FAKE_AGENT_NAMES);
+        const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-cases-'));
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const id = part.split('/')[1];
+        const split = {};
+        const prepare = async (product) => {
+          const copy = join(dir, 'produkt-a');
+          await cp(product, copy, { recursive: true });
+          await adoptOption(copy, { change: { id: 'x', text: 'x' }, step: 'startseite', round: 1, id: 'seite' });
+          for (const ending of ['html', 'css', 'component.ts'])
+            split[ending] = await readFile(join(copy, part, `${id}.${ending}`), 'utf8').catch(() => '');
+        };
+        const studio = await studioOf(t, one, { prepare });
+        const { page, product, box, button } = studio;
+        const shot = async (name) => {
+          if (!shotDir) return;
+          await mkdir(shotDir, { recursive: true });
+          await page.screenshot({ path: join(shotDir, `${one.id}${isStopped ? '-stop' : ''}-${name}.png`) });
+        };
+        const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+        const casesNow = () =>
+          canvas()
+            .locator('et-design-component-site[data-frame-id^="drawing-"]')
+            .evaluateAll((all) =>
+              all.map((site) => {
+                const text = (selector) => site.querySelector(selector)?.textContent.replace(/\s+/gu, ' ').trim();
+
+                return text('[data-design-error]') ?? text('[data-studio-alone]') ?? '';
+              }),
+            );
+        const shows = async (texts, what) => {
+          let last = null;
+          await waitFor(
+            async () => {
+              last = await casesNow().catch(() => null);
+
+              return JSON.stringify(last) === JSON.stringify(texts);
+            },
+            what,
+            60_000,
+          ).catch(async () => {
+            await shot('error');
+            assert.deepEqual(last, texts, what);
+          });
+        };
+        const pageLook = async () => {
+          const looks = [];
+          for (const device of BOTH) looks.push(await lookOf(box(`page:${device}`)));
+
+          return looks;
+        };
+        const fileOf = (path) => readFile(join(product, path), 'utf8').catch(() => '');
+        const kept = async () =>
+          (await fileOf(`${part}/${id}.component.ts`)) + (await fileOf(`${part}/${id}.drawings.html`));
+
+        const change = alternativeOf(round, 'a', {
+          html: html(split.html),
+          css: split.css,
+          source: split['component.ts'].replace(/export class \w+ \{/u, `$& ${caseInput}`),
+          more: { recommended: undefined, meets: [], direct: true },
+        });
+        const caseFile = { [`${part}/${id}.drawings.html`]: drawings };
+        const gate = join(dir, 'draw');
+        const before = Object.fromEntries(Object.entries(change).filter(([path]) => !path.endsWith('.json')));
+        await studio.script([
+          {
+            when: PICKED,
+            say: 'Übernommen.',
+            steps: isStopped
+              ? [{ gate, files: { ...before, ...caseFile } }]
+              : [{ gate, files: { ...change, ...caseFile } }],
+            files: {},
+            ...(isStopped && { gate: join(dir, 'never') }),
+          },
+        ]);
+        await studio.take('r1:seite');
+        await studio.shows('page:phone', '');
+        await studio.shows('page:desktop', '');
+        await button('Stoppen').waitFor();
+        await page.waitForTimeout(1_500);
+        const look = await pageLook();
+        assert.ok(look[0].length > 20, 'the page is drawn');
+        await shot('1-picked');
+        await writeFile(gate, '');
+        const open = async () => {
+          const isSection = part.startsWith('elements/');
+          const of = () => (isSection ? sectionRowsIn(page, row) : componentRowsIn(page, row)).first();
+          await of().click({ timeout: 60_000 });
+          if (!isSection) return;
+          await page.waitForTimeout(500);
+          await of().click();
+        };
+        if (isStopped) {
+          await waitFor(async () => (await kept()).includes('data-drawing'), 'the drawings are written');
+          await button('Stoppen').click();
+          await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn is stopped');
+          await page.waitForTimeout(4_000);
+          assert.deepEqual(await pageLook(), look, 'the page looks as after the pick');
+          await open();
+          await waitFor(async () => (await casesNow()).length === Object.keys(drawn).length, 'the part opens', 60_000);
+          await page.waitForTimeout(2_000);
+          assert.equal(await canvas().locator('[data-design-error]').count(), 0, 'no frame shows an error');
+          await shot('2-opened');
+
+          return;
+        }
+        await waitFor(
+          async () => (await kept()).includes(caseInput.split(' ')[0]),
+          'the change stands in the part',
+          60_000,
+        );
+        await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn is over', 60_000);
+        await page.waitForTimeout(2_000);
+        assert.deepEqual(await pageLook(), look, 'the page looks as before');
+        await shot('2-page');
+        await open();
+        await shows(Object.values(drawn), 'the cases stand side by side');
+        for (const name of Object.keys(drawn))
+          await waitFor(async () => (await page.getByText(name, { exact: true }).count()) > 0, `the name ${name}`);
+        await page.waitForTimeout(1_000);
+        await shot('3-cases');
+        const { redo, undoOnce } = stepButtonsOf(page);
+        await undoOnce();
+        assert.equal((await kept()).includes('data-drawing'), false, 'undo takes the drawings');
+        await waitFor(
+          async () => (await casesNow()).every((text) => !Object.values(drawn).includes(text)),
+          'undo takes the cases from the opened part',
+          60_000,
+        ).catch(async (error) => {
+          await shot('error');
+          throw error;
+        });
+        await shot('4-undone');
+        await redo.click();
+        await shows(Object.values(drawn), 'redo brings the cases back');
+      },
+    );

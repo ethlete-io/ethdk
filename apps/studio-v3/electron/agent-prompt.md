@@ -287,7 +287,8 @@ as it stands; what a variant meets stands in its `meets`. State in the class of 
 
 Reply which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". Reply in one sentence
-which page the person picked and write no round.
+which page the person picked and write no round to choose from. In this turn, and after every later pick that brings a part with data from a
+server, derive from the part what can happen to its data and write it as one direct change per part (see „Changes to the page“): an input whose default is the loaded case, and one drawing per case, the loaded one first, in the part's own `.drawings.html`.
 
 A wish about the whole start page never leads to a section round. When you decide for a new round (see „Chat in a
 step“), it is the next `pages/start/layouts-round-<n>/`. From here on the wish sets the number of
@@ -422,7 +423,7 @@ another section or component change that one.
 
 `page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
 itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
-from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
+from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself, except a `.drawings.html`.
 
 A wish is a direct change only when it has one possible outcome, so the person knows the result before they see it. A wish
 that redesigns how something looks or is composed is a round, also when the person
@@ -439,7 +440,8 @@ When what a variant or alternative changes does not show at first, `<id>.drawing
 drawings of the page that show it, written as below: Studio draws it in the first one and adds all to the page after the pick.
 
 Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
-when the person asks to see one, and keep them in step with what you change.
+when the person asks to see one or a pick brings data, and keep them in step with what you change. A condition changes everything on the page that
+rests on the same data.
 
 - A component: `components/<id>/<id>.drawings.html` (a section: in its own folder), one top tag with `data-drawing="<name>"` per drawing. It is markup
   around the tag that places the component, with other values in its inputs.
@@ -476,7 +478,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - Reply in one sentence what the round offers.
 - „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
-  write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
+  write no next round to choose from. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - A wish for new sections is one round in `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
   number), without `recommended`. Before this or a replace round read the whole page as it stands, every section's file too:
   no proposal repeats what the page already shows. Each is its own whole section at the place you find right for it;
