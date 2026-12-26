@@ -30,8 +30,6 @@ export const RESULT_STEPS = GUIDE_STEPS.filter(({ id }) => id !== 'start' && id 
 export const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
   b && GUIDE_STEPS.findIndex((step) => step.id === b) > GUIDE_STEPS.findIndex((step) => step.id === a) ? b : a;
 
-export const UNSURE_ID = 'unsure';
-
 export type Product = { id: string; name: string; step: GuideStep | null };
 
 export type ViewZoom = { scale: number; tx: number; ty: number };
@@ -583,6 +581,7 @@ export type Chat = {
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   steps: Steps;
   stands: Record<string, Stand>;
+  states: KeptState[];
   stepping: boolean;
   /** Whether undo or redo brought the last change of `sectionRounds`, not the agent. */
   isRoundStep: boolean;
@@ -594,7 +593,7 @@ export type StudioEvent =
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
-  | { key: string; type: 'stands'; stands: Record<string, Stand> }
+  | { key: string; type: 'stands'; stands: Record<string, Stand>; states: KeptState[] }
   | { key: string; type: 'delivered'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
@@ -629,6 +628,15 @@ export type AgentSettingsView = {
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
 export type Stand = { state: string | null; undone: boolean };
+
+export type KeptState = {
+  id: string;
+  ids: string[];
+  isFirst: boolean;
+  isOutside: boolean;
+  isCurrent: boolean;
+  undone: boolean;
+};
 
 export type Steps = { undo: boolean; redo: boolean };
 

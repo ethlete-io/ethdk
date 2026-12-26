@@ -4,6 +4,7 @@ import { after, test } from 'node:test';
 import { compileFunction } from 'node:vm';
 import * as angular from '@angular/core';
 import ts from 'typescript';
+import * as chatLines from '../src/app/chat-lines.ts';
 import * as commentDrafts from '../src/app/comment-drafts.ts';
 import { questionSetOf } from './questions.mjs';
 
@@ -18,9 +19,10 @@ const panelImports = {
   '@angular/core': angular,
   '@ethlete/components': { CLOCK_ICON: { name: 'et-clock' }, provideIcons: () => [] },
   '@ethlete/core': { injectCanHover: () => angular.signal(true) },
+  './chat-lines': chatLines,
   './comment-drafts': commentDrafts,
   './studio-bridge': { injectStudioBridge: () => ({}) },
-  './studio-state': { UNSURE_ID: 'unsure' },
+  './studio-state': {},
 };
 compileFunction(outputText, ['require', 'exports'])((id) => panelImports[id], panelExports);
 const injector = angular.createEnvironmentInjector([]);

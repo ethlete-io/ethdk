@@ -16,21 +16,12 @@ import {
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
 import { injectCanHover } from '@ethlete/core';
+import { linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
 import { goesAlong, lineStandsOf } from './chat-reduce';
 import { injectStudioBridge } from './studio-bridge';
-import {
-  Answers,
-  Chat,
-  ChatItem,
-  ChatPicture,
-  GuideStep,
-  pastedFileOf,
-  Question,
-  StudioComment,
-  UNSURE_ID,
-} from './studio-state';
+import { Answers, Chat, ChatItem, ChatPicture, GuideStep, pastedFileOf, Question, StudioComment } from './studio-state';
 import { isVideoFile } from './studio-image';
 
 const WAY_BACK = 'Zurück zu diesem Stand';
@@ -38,8 +29,6 @@ const WAY_BACK = 'Zurück zu diesem Stand';
 const REJECT_REPLY = 'Nichts davon';
 
 export type ChatReplies = ChangeReplies;
-
-const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
 const OWN_ID = '__own';
 
@@ -64,14 +53,6 @@ const checkedOptionsOf = (
 
   return [...current.filter((id) => !alone.includes(id)), option];
 };
-
-const labelOf = (question: Question, id: string) =>
-  id === UNSURE_ID ? UNSURE_LABEL : (question.options.find((option) => option.id === id)?.label ?? id);
-
-const linesOf = (questions: Question[], answers: Answers) =>
-  questions.map(
-    (question) => question.text + ' ' + (answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', '),
-  );
 
 @Component({
   selector: 'et-chat-panel',

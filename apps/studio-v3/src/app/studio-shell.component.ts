@@ -160,6 +160,7 @@ import {
   withRenderedSectionsOf,
 } from './explorer-tree';
 import { heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
+import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
@@ -211,6 +212,9 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 /** The room a fit of the canvas leaves at each side: `FIT_PADDING` of canvas.component.ts. */
 const CANVAS_PADDING = 72;
 const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
+
+/** A key in an open menu belongs to the menu, not to the canvas behind it. */
+const isTakenByMenu = ({ target }: KeyboardEvent) => target instanceof HTMLElement && target.matches('[role^="menu"]');
 
 @Component({
   selector: 'et-studio-shell',
@@ -489,6 +493,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                 <i [etIcon]="one.icon"></i>
               </button>
             }
+            <et-state-list [chat]="current" (goToState)="bridge.goToState(current, $event)" />
           </div>
           <span class="truncate text-et-surface-text-muted">{{ productName() }} /</span>
           @if (shownBoard()) {
@@ -639,6 +644,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     SectionStackComponent,
     SectionBodyDirective,
     SectionActionsDirective,
+    StateListComponent,
   ],
   providers: [provideIcons(UNDO_ICON, REDO_ICON)],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
@@ -2218,12 +2224,12 @@ export class StudioShellComponent {
     const target = event.target;
     const typing =
       target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName));
-    if (event.key === 'Escape' && this.agentOpen() && !event.metaKey && !event.ctrlKey) {
+    if (event.key === 'Escape' && !isTakenByMenu(event) && this.agentOpen() && !event.metaKey && !event.ctrlKey) {
       this.toggleAgentSettings();
 
       return;
     }
-    if (event.metaKey || event.ctrlKey || typing) return;
+    if (event.metaKey || event.ctrlKey || typing || isTakenByMenu(event)) return;
 
     if (event.key === 'Escape') {
       const closesList = target instanceof HTMLElement && target.matches('[role="combobox"][aria-expanded="true"]');

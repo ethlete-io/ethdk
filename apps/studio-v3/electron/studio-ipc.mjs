@@ -57,7 +57,17 @@ import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
 import { takenBackOf } from './turn-writes.mjs';
-import { historyOf, isKept, keepDropped, keepState, standsOf, statesDirOf, stepsOf, stateSince } from './states.mjs';
+import {
+  historyOf,
+  isKept,
+  keepDropped,
+  keepState,
+  keptStatesOf,
+  standsIn,
+  statesDirOf,
+  stepsOf,
+  stateSince,
+} from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -292,11 +302,12 @@ export function registerStudioIpc({
     const { generation, project } = run;
 
     return watch.tracked(async () => {
-      const stands = await standsOf(statesDirOf(app.getPath('userData'), project, productId)).catch((error) => {
+      const states = await keptStatesOf(statesDirOf(app.getPath('userData'), project, productId)).catch((error) => {
         console.error(`Studio v3: the states of ${productId} cannot be read: ${error.message}`);
       });
-      if (!stands || !isCurrent(generation)) return;
-      for (const key of watch.keysOn(productId)) emit({ key, type: 'stands', stands });
+      if (!states || !isCurrent(generation)) return;
+      const stands = standsIn(states);
+      for (const key of watch.keysOn(productId)) emit({ key, type: 'stands', stands, states });
     });
   };
   /** Keeps what the person sees of `productId` as a state. Call it under `serialized`: a write beside it would be kept by half. A failure is only logged. */

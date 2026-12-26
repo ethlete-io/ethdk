@@ -154,7 +154,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ? withWork(chat)
         : { ...chat, busy: false, status: null, round: null, items: withoutActivityLines(chat.items) };
     case 'stands':
-      return { ...chat, stands: action.stands };
+      return { ...chat, stands: action.stands, states: action.states };
     case 'stepping':
       return { ...chat, stepping: action.stepping };
     case 'adopting':
@@ -361,6 +361,7 @@ export const reduce = (state: State, action: Action): State => {
       adoptedUpTo: {},
       steps: { undo: false, redo: false },
       stands: {},
+      states: [],
       stepping: false,
       isRoundStep: false,
     };

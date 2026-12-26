@@ -426,23 +426,37 @@ export const stepsOf = (dir, { folder = null, shown = null } = {}) =>
     return { undo: true, redo: false };
   });
 
-/** Per message or change id of the chat: the `state` that came out of it, null for the current one and for a line that changed no file, and whether it is `undone`. */
-export const standsOf = (dir) =>
+/** Every state, oldest first: the message and change `ids` it came out of, those that only found it `unchanged`, and where it stands to the current one. */
+export const keptStatesOf = (dir) =>
   queued(dir, async () => {
     const { states = [], current = null } = (await readHistory(dir)) ?? {};
     const byId = new Map(states.map((state) => [state.id, state]));
     const standing = new Set();
     for (let state = byId.get(current); state; state = byId.get(state.parent)) standing.add(state.id);
 
-    return Object.fromEntries(
-      states.flatMap(({ id, ids, unchanged = [] }) =>
-        ids.map((line) => [
-          line,
-          { state: id === current || unchanged.includes(line) ? null : id, undone: !standing.has(id) },
-        ]),
-      ),
-    );
+    return states
+      .filter(({ isDropped }) => !isDropped)
+      .map(({ id, parent, ids, unchanged = [], isOutside }) => ({
+        id,
+        ids: ids.filter((line) => !unchanged.includes(line)),
+        unchanged,
+        isFirst: parent === null,
+        isOutside,
+        isCurrent: id === current,
+        undone: !standing.has(id),
+      }));
   });
+
+/** Per message or change id of the chat: the `state` that came out of it, null for the current one and for a line that changed no file, and whether it is `undone`. */
+export const standsIn = (states) =>
+  Object.fromEntries(
+    states.flatMap(({ id, ids, unchanged, isCurrent, undone }) => [
+      ...ids.map((line) => [line, { state: isCurrent ? null : id, undone }]),
+      ...unchanged.map((line) => [line, { state: null, undone }]),
+    ]),
+  );
+
+export const standsOf = async (dir) => standsIn(await keptStatesOf(dir));
 
 const parentsOf = (paths) => {
   const folders = new Set();
