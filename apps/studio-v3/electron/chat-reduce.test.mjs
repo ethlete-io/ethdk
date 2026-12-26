@@ -209,7 +209,7 @@ test('only the message the agent works on can be stopped, as the last of the per
   const stoppable = (...actions) => stoppableIdOf(chatAfter(...actions));
   assert.equal(stoppable(works[0], sent()), null, 'not at the agent yet');
   assert.equal(stoppable(...works), 'm');
-  assert.equal(stoppable(...works, sent({ id: 'n' })), null, 'one waits');
+  assert.equal(stoppable(...works, sent({ id: 'n' })), 'm', 'one waits');
   assert.equal(stoppable(...works, sent({ id: 'n' }), { type: 'delivered', ids: ['n'] }), 'n');
   assert.equal(stoppable(...works, { type: 'delivered', ids: ['answer'] }), null);
   assert.equal(stoppable(...works, { type: 'status', text: '', round: { variants: [] } }), null, 'a round is drawn');

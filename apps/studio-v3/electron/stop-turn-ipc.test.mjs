@@ -212,17 +212,45 @@ for (const one of CASES)
     });
   }
 
-test('a stop in a phase it cannot end refuses and leaves the turn alone', async (t) => {
-  const studio = await begun(t, CASES[0], 'claude');
-  await studio.send('Baue um.', { messageId: 'eins' });
-  await studio.built();
-  const waiting = studio.send('Danach.', { messageId: 'zwei' });
-  assert.deepEqual(await studio.call('chat:stop', { messageId: 'eins' }), { isStopped: false, isRefused: true });
-  assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), 'half');
-  assert.ok((await readFile(join(studio.folder, 'start/chat.json'), 'utf8')).includes('Baue um.'));
-  await studio.stop();
-  await waiting.catch(() => undefined);
-});
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    test(`${one.id}, ${cli}: a stop while messages wait ends only the running one, the others go out in order`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await studio.send('Baue um.', { messageId: 'eins' });
+      await studio.built();
+      const heardOf = async () => (await studio.chats()).map(({ text }) => text);
+      const waits = (id) =>
+        until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id)), `the wait of ${id}`);
+      const waiting = [];
+      for (const [id, text, step] of [
+        ['zwei', 'Danach.', 'startseite'],
+        ['drei', 'Zuletzt.', 'startseite'],
+        ['vier', 'Woanders.', 'logo'],
+      ]) {
+        waiting.push(studio.send(text, { messageId: id, step }));
+        await waits(id);
+      }
+      const before = (await heardOf()).length;
+
+      const result = await studio.call('chat:stop', { messageId: 'eins' });
+      assert.equal(result.isStopped, true, JSON.stringify(result));
+      assert.equal(result.text, 'Baue um.');
+      await Promise.all(waiting);
+      await until(async () => (await heardOf()).some((text) => text.includes('Woanders.')), 'the last message');
+      await studio.idle();
+      assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), PICTURE);
+      assert.equal(existsSync(join(studio.folder, 'elements/neues/element.html')), false);
+      const heard = (await heardOf()).slice(before);
+      const placeOf = (text) => heard.findIndex((sent) => sent.includes(text));
+      assert.ok(heard[0].includes('Studio hat den Stand gewechselt.') && heard[0].includes('Danach.'), heard[0]);
+      assert.ok(
+        placeOf('Danach.') < placeOf('Zuletzt.') && placeOf('Zuletzt.') < placeOf('Woanders.'),
+        heard.join('\n'),
+      );
+      const log = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
+      assert.ok(!log.includes('Baue um.') && ['Danach.', 'Zuletzt.', 'Woanders.'].every((text) => log.includes(text)));
+      assert.ok(!studio.events.some(({ type }) => type === 'error'));
+    });
 
 test('a file edited from outside after the last write of the agent stays', async (t) => {
   const studio = await begun(t, CASES[1], 'claude');

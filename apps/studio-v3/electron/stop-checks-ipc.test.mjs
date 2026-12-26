@@ -217,20 +217,32 @@ for (const one of CASES)
   });
 
 for (const [at, cli] of ['claude', 'codex'].entries())
-  test(`${cli}: a message that waits behind a repair turn stays in the queue, and the stop works once it is taken back`, async (t) => {
+  test(`${cli}: a message that waits behind a repair turn goes out after a stop`, async (t) => {
     const studio = await begun(t, CASES[at], cli);
     await studio.send('Baue Fragen.');
     await studio.reached();
     const waiting = studio.call('chat:send', { text: 'Danach.', step: 'startseite', messageId: 'zwei' });
     await until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes('zwei')), 'the wait');
-    assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: true });
-    assert.equal(await studio.read(OLD), 'repaired');
-    assert.ok((await studio.read('start/chat.json')).includes('Danach.'));
-    const back = await studio.call('chat:take-back', { messageId: 'zwei' });
-    assert.equal(back.text, 'Danach.', JSON.stringify(back));
+    const result = await studio.call('chat:stop');
+    assert.equal(result.isStopped, true, JSON.stringify(result));
+    assert.equal(result.text, 'Baue Fragen.');
     await waiting;
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await until(async () => (await studio.chats()).some(({ text }) => text.includes('Danach.')), 'the waiting message');
     await studio.idle();
     assert.equal(await studio.read(OLD), PICTURE);
-    assert.ok(!(await studio.chats()).some(({ text }) => text.includes('Danach.')));
+  });
+
+for (const [at, cli] of ['claude', 'codex'].entries())
+  test(`${cli}: a message for another step sent during the checks goes out after a stop`, async (t) => {
+    const studio = await begun(t, CASES[at], cli);
+    await studio.send('Baue um.');
+    await until(() => studio.looks.begun > 0, 'the checks');
+    const waiting = studio.call('chat:send', { text: 'Woanders.', step: 'logo', messageId: 'zwei' });
+    const result = await studio.call('chat:stop');
+    assert.equal(result.isStopped, true, JSON.stringify(result));
+    studio.looks.end.resolve();
+    await waiting;
+    await until(async () => (await studio.chats()).some(({ text }) => text.includes('Woanders.')), 'the message');
+    await studio.idle();
+    assert.equal(await studio.read(OLD), PICTURE);
   });

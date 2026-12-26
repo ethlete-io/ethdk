@@ -131,11 +131,11 @@ export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) 
   );
 };
 
-/** The message a stop would end, or null: only one the agent works on, that is no answer, with none waiting behind it. */
+/** The message a stop would end, or null: only one the agent works on, that is no answer. */
 export const stoppableIdOf = ({ busy, productId, round, running, items }: Chat) => {
-  const last = items.filter(({ kind }) => kind === 'user').at(-1);
+  const worked = items.filter(({ kind, id }) => kind === 'user' && running.includes(id)).at(-1);
 
-  return busy && productId && !round && last && running.includes(last.id) ? last.id : null;
+  return busy && productId && !round && worked ? worked.id : null;
 };
 
 const withoutWaiting = ({ waiting }: Chat, ids: readonly string[]): Chat['waiting'] =>

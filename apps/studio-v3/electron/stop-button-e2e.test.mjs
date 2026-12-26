@@ -319,3 +319,40 @@ for (const one of CASES)
     assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
     assert.equal((await readdir(join(product, 'start/pictures'))).length, 1, 'one picture, kept once');
   });
+
+for (const one of CASES)
+  test(`${one.id}: the send button stops the agent while a message waits`, { timeout: 600_000 }, async (t) => {
+    const studio = await studioOf(t, one);
+    const { page, button, read } = studio;
+    const chat = page.locator('et-chat-panel');
+    const input = chat.locator('textarea').last();
+    const line = (text) => chat.locator('span').getByText(text, { exact: true });
+    const gate = join(dirname(studio.project), 'gate');
+    await studio.script([
+      { when: 'Baue um.', steps: [{ starts: [NEW], files: { [NEW]: '<p>neu</p>' } }, { gate }], say: 'Umgebaut.' },
+      { when: 'Danach.', files: { [MORE]: '<p>mehr</p>' }, say: 'Mehr ist da.' },
+    ]);
+    await input.fill('Baue um.');
+    await input.press('Enter');
+    await waitFor(() => read(NEW).then(Boolean, () => false), 'the work of the agent', 60_000);
+    await input.fill('Danach.');
+    await button('Senden').click();
+    await button('Zurücknehmen').waitFor();
+    const stop = button('Stoppen');
+    await stop.waitFor();
+    assert.equal(await stop.isEnabled(), true);
+    if (shotDir) {
+      await mkdir(shotDir, { recursive: true });
+      await page.screenshot({ path: join(shotDir, `${one.id}-waiting-stop.png`) });
+    }
+    await input.fill('Schon getippt.');
+    await button('Senden').waitFor();
+    await input.fill('');
+    await stop.click();
+    await input.fill('Schon getippt.');
+    await waitFor(async () => (await input.inputValue()) === 'Baue um.\n\nSchon getippt.', 'both texts');
+    await chat.getByText('Mehr ist da.', { exact: true }).waitFor({ timeout: 60_000 });
+    assert.equal(await line('Baue um.').count(), 0);
+    assert.equal(await read(NEW).then(Boolean, () => false), false);
+    assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0);
+  });

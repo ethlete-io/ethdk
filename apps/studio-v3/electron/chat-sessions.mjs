@@ -83,6 +83,8 @@ export const chatSessionsOf = ({
   const toldNamings = new Map();
   const knownStates = new Map();
   const unlanded = new Set();
+  /** By chat, the end of a stop that still takes files back: no message may reach an agent before it. */
+  const stops = new Map();
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -245,16 +247,19 @@ export const chatSessionsOf = ({
     const folder = productId ? join(root, productId) : root;
     const running = await serialized(folder, () =>
       inCopyQueue(folder, async () => {
+        if (stops.has(key) && !options.isAfterStop) return { ended: stops.get(key) };
         const opened = await sessionOf(key, productId, requested, options);
         if (opened?.waitsFor) return opened.waitsFor;
+        if (opened?.isStopping) return { ended: stops.get(key) };
         if (opened) use(opened);
 
         return null;
       }),
     );
     if (!running) return;
-    const idle = new Promise((resolve) => (running.openTurns.open ? running.idleWaiters.push(resolve) : resolve()));
-    const free = idle.then(() => running.binding);
+    const idle = () =>
+      new Promise((resolve) => (running.openTurns.open ? running.idleWaiters.push(resolve) : resolve()));
+    const free = running.ended ?? idle().then(() => running.binding);
     const { coming } = options;
     coming?.waits();
     await (coming ? Promise.race([free, coming.taken]) : free);
@@ -277,6 +282,7 @@ export const chatSessionsOf = ({
     });
     if (!isCurrent(at)) return null;
     const running = sessions.get(key);
+    if (running?.isStopping) return running;
     const settings = readAgentSettingsSync(agentSettingsPath);
     const settingsKey = JSON.stringify(settings);
     const reuse = sessionReuseOf({ running: liveSession(key), step, only });
@@ -899,15 +905,12 @@ export const chatSessionsOf = ({
     }
   };
 
-  const isPersons = (session, { messageIds }) =>
-    messageIds.some((id) => session.items.some((item) => item.id === id && item.kind === 'user'));
   const isStoppable = (session) =>
     !!session.message &&
     !session.isStopping &&
     !session.exited &&
     !session.busyHeld &&
-    session.message.messageIds.every((id) => session.items.some((item) => item.id === id && item.kind === 'user')) &&
-    !session.waiting.some((waiting) => isPersons(session, waiting));
+    session.message.messageIds.every((id) => session.items.some((item) => item.id === id && item.kind === 'user'));
   /** Whether the work of the last message is through its checks: Studio takes it over, or has done so. */
   const isLanding = (session) =>
     !session.openTurns.open &&
@@ -923,13 +926,17 @@ export const chatSessionsOf = ({
     const isComing = sendQueues.has(key) && !sendQueues.get(key).isRepair;
     const turn = session?.message ?? session?.unanswered[0];
     const isMeant = !messageId || turn?.messageIds.includes(messageId);
-    if (!isComing && (!session?.busy || isLanding(session) || (turn && !isMeant)))
-      return { isStopped: false, isRefused: false };
-    if (isComing || !isMeant || !isStoppable(session)) return { isStopped: false, isRefused: true };
+    if (!session?.busy || isLanding(session) || (turn && !isMeant)) return { isStopped: false, isRefused: isComing };
+    if (!isMeant || !isStoppable(session)) return { isStopped: false, isRefused: true };
     const place = placeOf(key);
     // Without a check of its own the product would count as free while the files of the message still stand in it.
     const stopping = { ended: true };
+    const stopped = Promise.withResolvers();
+    stops.set(key, stopped.promise);
     session.isStopping = true;
+    // A message of another step may wait for these: it has to wait for the stop from here on.
+    for (const check of session.turnChecks) check.bound();
+    for (const resolve of session.idleWaiters.splice(0)) resolve();
     endChecks(session);
     session.turnChecks.add(stopping);
     try {
@@ -937,7 +944,6 @@ export const chatSessionsOf = ({
       session.clock.end();
       session.writesOfTurn.ending();
       if (!(await session.agent.stop())) console.error(`Studio v3: the stopped agent of ${key} may still run`);
-      await place.reached;
       await session.idSaved;
       if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
       const messages = session.items.filter(({ id }) => turn.messageIds.includes(id));
@@ -947,6 +953,8 @@ export const chatSessionsOf = ({
         await drop(session, messages, {
           forget: (known) => {
             session.pendingQuestions.clear();
+            for (const waiting of session.waiting)
+              waiting.before -= session.items.slice(0, waiting.before).filter(({ id }) => gone.has(id)).length;
             record(session, (items) => items.filter(({ id }) => !gone.has(id)));
             for (const id of turn.messageIds) keptIds.delete(id);
             if (!known) return undefined;
@@ -964,6 +972,7 @@ export const chatSessionsOf = ({
           sessions.delete(key);
           await onTurnDropped(session, rounds);
           emit({ key, type: 'taken-back', ids: [...gone] });
+          session.waiting = session.waiting.filter(({ isRepair }) => !isRepair);
           if (session.waiting.length) await sendWaitingOf(session);
           else publishIdle(session);
         }
@@ -971,16 +980,24 @@ export const chatSessionsOf = ({
 
       return { isStopped: true, isRefused: false, messages };
     } finally {
+      stops.delete(key);
+      stopped.resolve();
       place.leave();
     }
   };
   const sendWaitingOf = (stopped) =>
-    withSession(stopped.key, stopped.productId, stopped.step, { at: stopped.generation }, (session) => {
-      session.busy = true;
-      const [first, ...more] = stopped.waiting;
-      dispatch(session, first);
-      addWaiting(session, more);
-    }).catch((error) => {
+    withSession(
+      stopped.key,
+      stopped.productId,
+      stopped.step,
+      { at: stopped.generation, isAfterStop: true },
+      (session) => {
+        session.busy = true;
+        const [first, ...more] = stopped.waiting;
+        dispatch(session, first);
+        addWaiting(session, more);
+      },
+    ).catch((error) => {
       reportSaveFailure(stopped, error);
       if (isCurrent(stopped.generation)) publishIdle(stopped);
     });
