@@ -9,6 +9,7 @@ import {
   formatQueryDevtoolsDuration,
   QueryDevtoolsFeatureDescriber,
   queryDevtoolsFnDetail,
+  queryDevtoolsLazyDetail,
 } from '../devtools/query-devtools-features';
 import { HttpErrorEvent, RequestHttpEvent } from './http-request';
 import { QueryArgs, RequestArgs, ResponseType } from './query';
@@ -199,6 +200,9 @@ export type WithPollingFeatureOptions = {
 const readPollingInterval = (interval: WithPollingFeatureOptions['interval']) =>
   typeof interval === 'function' ? interval() : interval;
 
+const enabledDetail = (enabled: (() => boolean) | undefined) =>
+  enabled ? [queryDevtoolsLazyDetail('enabled', () => (enabled() ? 'yes' : 'no'))] : [];
+
 /**
  * A query feature that will automatically execute the query at a given interval.
  * The interval will be cleared when the query is destroyed.
@@ -216,10 +220,10 @@ export const withPolling = <TArgs extends QueryArgs>(options: WithPollingFeature
   return createQueryFeature<TArgs>({
     type: QueryFeatureType.WITH_POLLING,
     devtools: () => [
-      { label: 'interval', value: formatQueryDevtoolsDuration(untracked(() => readPollingInterval(options.interval))) },
+      queryDevtoolsLazyDetail('interval', () => formatQueryDevtoolsDuration(readPollingInterval(options.interval))),
       { label: 'execute initially', value: options.executeInitially ? 'yes' : 'no' },
       ...(options.pauseWhileHidden ? [{ label: 'pause while hidden', value: 'yes' }] : []),
-      ...(options.enabled ? [{ label: 'enabled', value: untracked(options.enabled) ? 'yes' : 'no' }] : []),
+      ...enabledDetail(options.enabled),
       ...(options.refetchOnFocus ? [{ label: 'refetch on focus', value: 'yes' }] : []),
       ...(options.refetchOnReconnect ? [{ label: 'refetch on reconnect', value: 'yes' }] : []),
     ],
@@ -500,7 +504,7 @@ export const withLongPolling = <TArgs extends QueryArgs>(options: WithLongPollin
     type: QueryFeatureType.WITH_LONG_POLLING,
     devtools: () => [
       { label: 'delay', value: formatQueryDevtoolsDuration(options.delay ?? DEFAULT_LONG_POLLING_DELAY) },
-      ...(options.enabled ? [{ label: 'enabled', value: untracked(options.enabled) ? 'yes' : 'no' }] : []),
+      ...enabledDetail(options.enabled),
       ...queryDevtoolsFnDetail(options.nextArgs, 'nextArgs'),
     ],
     fn: (context) => {
@@ -731,7 +735,7 @@ export const withAutoRefresh = <TArgs extends QueryArgs>(options: WithAutoRefres
     devtools: () => [
       { label: 'signals', value: String(options.onSignalChanges.length) },
       ...(options.ignoreOnlyManualExecution ? [{ label: 'ignores manual only', value: 'yes' }] : []),
-      ...(options.enabled ? [{ label: 'enabled', value: untracked(options.enabled) ? 'yes' : 'no' }] : []),
+      ...enabledDetail(options.enabled),
     ],
     fn: (context) => {
       if (!context.flags.shouldAutoExecuteMethod) {

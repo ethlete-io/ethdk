@@ -1,3 +1,4 @@
+import { snapshotQueryDevtoolsFeatures } from './query-devtools-features';
 import { QueryDevtoolsEntry } from './query-devtools-hook';
 
 /**
@@ -149,6 +150,8 @@ export const snapshotQueryDevtoolsHandle = (handle: unknown): unknown => {
 export const tombstoneOf = (entry: QueryDevtoolsEntry, destroyedAt: number): QueryDevtoolsEntry => {
   const { element: _element, queryConfig, ...rest } = entry.meta;
   const meta = rest as QueryDevtoolsEntry['meta'];
+
+  if (meta.features) meta.features = snapshotQueryDevtoolsFeatures(meta.features);
 
   if (queryConfig) {
     const { injector: _injector, ...safeQueryConfig } = queryConfig;

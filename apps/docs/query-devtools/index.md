@@ -672,6 +672,8 @@ polling             interval 10s   execute initially no
 error handling      handler reportPostError
 ```
 
+An `enabled` or a function `interval` shows its current value.
+
 Defaults are resolved rather than left blank - an omitted
 `withPolling({ executeInitially })` reads `no`, and a
 [`withQueryPersistence()`](/query/persistence) with no config spells out the

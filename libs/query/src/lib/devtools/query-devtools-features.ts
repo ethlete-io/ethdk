@@ -1,3 +1,5 @@
+import { untracked } from '@angular/core';
+
 /**
  * One configured option of a feature, as the devtools render it (`interval · 5s`). Values are
  * pre-rendered strings so the panel never has to know a feature's option shape.
@@ -73,3 +75,26 @@ export const queryDevtoolsFnDetail = (fn: unknown, key: string): QueryDevtoolsFe
 
   return name ? [{ label: key, value: name }] : [];
 };
+
+/**
+ * A detail whose value is read when the panel renders it. A query is created in a constructor, where an
+ * option that reads a required input throws `NG0950`.
+ * @internal
+ */
+export const queryDevtoolsLazyDetail = (label: string, read: () => string): QueryDevtoolsFeatureDetail => ({
+  label,
+  get value() {
+    try {
+      return untracked(read);
+    } catch {
+      return 'not available yet';
+    }
+  },
+});
+
+/**
+ * Copies the features with their current values, so the copy no longer references the feature options.
+ * @internal
+ */
+export const snapshotQueryDevtoolsFeatures = (features: readonly QueryDevtoolsFeature[]): QueryDevtoolsFeature[] =>
+  features.map(({ type, details }) => ({ type, details: details.map(({ label, value }) => ({ label, value })) }));

@@ -1,11 +1,15 @@
-import { createEnvironmentInjector, EnvironmentInjector, inject, VERSION } from '@angular/core';
+import { Component, createEnvironmentInjector, EnvironmentInjector, inject, input, VERSION } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createBearerAuthProvider,
   createPostQuery,
   createQueryClient,
   provideQueryDevtools,
+  withArgs,
   withAuthenticationQuery,
+  withAutoRefresh,
+  withLongPolling,
+  withPolling,
   withRefreshQuery,
 } from '../index';
 import {
@@ -20,6 +24,7 @@ import {
   queryDevtoolsApiEnvScope,
   queryDevtoolsAuthAccountsFor,
   queryDevtoolsAuthSessionsFor,
+  queryDevtoolsEntries,
   registerEthleteVersion,
   removeQueryDevtoolsAuthAccount,
   setQueryDevtoolsApiEnv,
@@ -238,6 +243,53 @@ describe('the devtools contract the panel reads', () => {
     logoutQueryDevtoolsAuthSession('devtools-panel-contract-unknown-provider');
 
     tab.destroy();
+  });
+
+  it('describes features that read a required input without reading it in the constructor', () => {
+    const s = scenario();
+    s.api.on('GET', '/stage/:kind', () => ({ body: { ok: true } }));
+
+    const getPolled = s.get<{ response: unknown }>('/stage/polled');
+    const getLongPolled = s.get<{ response: unknown; queryParams: { every: number } }>('/stage/long-polled');
+    const getRefreshed = s.get<{ response: unknown }>('/stage/refreshed');
+
+    @Component({ selector: 'et-test-stage', template: '' })
+    class StageComponent {
+      live = input.required<boolean>();
+      every = input.required<number>();
+
+      polled = getPolled(withPolling({ interval: () => this.every(), enabled: () => this.live() }));
+      longPolled = getLongPolled(
+        withArgs(() => ({ queryParams: { every: this.every() } })),
+        withLongPolling({ nextArgs: () => null, enabled: () => this.live() }),
+      );
+      refreshed = getRefreshed(withAutoRefresh({ onSignalChanges: [this.every], enabled: () => this.live() }));
+    }
+
+    const ref = s.mount(StageComponent, undefined, { inputs: { live: false, every: 5000 } });
+    const { polled, longPolled, refreshed } = ref.instance;
+
+    const entryIds = [polled, longPolled, refreshed].map(
+      (query) => queryDevtoolsEntries().find((entry) => entry.handle === query)?.id,
+    );
+    const detailsOf = (id: string | undefined) =>
+      queryDevtoolsEntries()
+        .find((entry) => entry.id === id)
+        ?.meta.features?.flatMap((feature) => feature.details);
+
+    s.tick();
+
+    expect(detailsOf(entryIds[0])).toContainEqual({ label: 'interval', value: '5s' });
+    for (const id of entryIds) expect(detailsOf(id)).toContainEqual({ label: 'enabled', value: 'no' });
+
+    ref.setInput('every', 2000);
+    s.tick();
+
+    expect(detailsOf(entryIds[0])).toContainEqual({ label: 'interval', value: '2s' });
+
+    ref.destroy();
+
+    expect(detailsOf(entryIds[0])).toContainEqual({ label: 'interval', value: '2s' });
   });
 
   it('local auth sessions are allowed in a development build only', () => {
