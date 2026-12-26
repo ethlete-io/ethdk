@@ -37,7 +37,7 @@
 
   .et-description-list {
     display: grid;
-    grid-template-columns: minmax(var(--et-description-list-term-min-width), max-content) minmax(0, 1fr);
+    grid-template-columns: minmax(var(--et-description-list-term-min-width), max-content) minmax(0, auto);
     row-gap: var(--et-description-list-row-gap);
     column-gap: var(--et-description-list-column-gap);
     margin: 0;

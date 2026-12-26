@@ -1,5 +1,5 @@
 import { Locator, expect, test } from '@playwright/test';
-import { at, expectTouchMode, focusedDescriptor, openStory, tabSequence, tap } from '../support';
+import { at, boxOf, expectTouchMode, focusedDescriptor, openStory, tabSequence, tap } from '../support';
 
 const DEFAULT_STORY_ID = 'components-data-display-description-list--default';
 const STACKED_STORY_ID = 'components-data-display-description-list--stacked';
@@ -285,5 +285,21 @@ test.describe('description-list / touch', () => {
 
     expect((await focusedDescriptor(page)).tag).toBe('BODY');
     await expect(term).toBeVisible();
+  });
+});
+
+test.describe('description-list / long term', () => {
+  test('a long term wraps instead of squeezing the details to a letter per line', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const root = await openStory(page, 'components-data-display-description-list--long-term');
+    const list = root.locator(LIST);
+    const { termMinWidth, columnGap } = await readTokens(list);
+    const { width } = await boxOf(list);
+    const detail = await boxOf(list.locator('dd').first());
+
+    expect(detail.width).toBeGreaterThanOrEqual(
+      Math.floor((width - Number.parseFloat(termMinWidth) - Number.parseFloat(columnGap)) / 2),
+    );
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 });

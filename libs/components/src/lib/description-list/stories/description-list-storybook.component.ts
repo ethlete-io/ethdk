@@ -7,7 +7,7 @@ import { DESCRIPTION_LIST_IMPORTS } from '../description-list.imports';
   template: `
     <div [style.max-inline-size.px]="420" class="p-8 font-sans">
       <dl [variant]="variant()" et-description-list>
-        <dt>Name</dt>
+        <dt>{{ firstTerm() }}</dt>
         <dd>Jane Doe</dd>
         <dt>Email</dt>
         <dd>jane&#64;example.com</dd>
@@ -23,4 +23,5 @@ import { DESCRIPTION_LIST_IMPORTS } from '../description-list.imports';
 })
 export class DescriptionListStorybookComponent {
   public variant = input<DescriptionListVariant>('inline');
+  public firstTerm = input('Name');
 }

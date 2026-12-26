@@ -21,7 +21,7 @@ import { DESCRIPTION_LIST_IMPORTS } from '@ethlete/components';
 
 ## Variants
 
-`variant="inline"` (the default) keeps the term beside its detail in two columns - the term column is as wide as its longest term, but never narrower than `--et-description-list-term-min-width`. `variant="stacked"` drops to one column and puts each term above its detail, which is what you want when the details are long, the layout is narrow, or the terms are too varied in length for a shared column to look intentional.
+`variant="inline"` (the default) keeps the term beside its detail in two columns - the term column is as wide as its longest term, but never narrower than `--et-description-list-term-min-width`. When a long term and its detail do not both fit, they share the free width and the term wraps. `variant="stacked"` drops to one column and puts each term above its detail, which is what you want when the details are long, the layout is narrow, or the terms are too varied in length for a shared column to look intentional.
 
 ```html
 <dl et-description-list variant="stacked">
