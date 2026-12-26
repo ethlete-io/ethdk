@@ -291,6 +291,8 @@ The factory debounces the query (`debounceTime`, default 300ms), skips requests 
 Take it from a field that states the end (`res.nextPage !== null`, `res.currentPage < res.totalPageCount`), not from a heuristic like "a full page means there is more" - with the latter, a last page that happens to be full leaves the load-more control up for one page too many. The factory has a backstop for when that happens anyway: a page that comes back **empty**, or that repeats the previous page (which is what an API asked for a page past the end usually serves), is dropped instead of appended and ends the pagination - so the trail of options never duplicates and the control disappears.
 :::
 
+<kbd>Enter</kbd> never picks an option of an older search: while the shown options still answer the previous text (the debounce and the request), it does nothing and the panel stays open. Wired by hand, the select knows this from `loading`, so set it as soon as the search starts.
+
 #### How a wait is reported
 
 `loading` is one input, but the select reports four different waits - the point being that a request

@@ -259,6 +259,52 @@ describe('forms select query scenarios', () => {
     });
   });
 
+  describe('Enter before the results of a new search arrive', () => {
+    const scenario = useScenario({
+      providers: [
+        provideOverlay(),
+        provideColorThemesWithTailwind4(TEST_COLOR_THEMES),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+
+    it('picks nothing during the debounce, and the match once it is there', () => {
+      const s = scenario();
+      const http = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(AssigneePickerComponent);
+      const app = fixture.componentInstance;
+
+      s.tick();
+      http.expectOne(() => true).flush({ items: [member(1), member(2)], page: 1, totalPages: 1 });
+      s.tick();
+
+      const input = query<HTMLInputElement>('input[etSelectSearch]', fixture.nativeElement);
+
+      type(s, input, '4');
+      s.frame(4);
+      expect(optionLabels()).toEqual(['Member 1', 'Member 2']);
+
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.model().assignee).toBeNull();
+      expect(input.value).toBe('4');
+
+      s.tick(200);
+      http.expectOne((request) => param(request, 'q') === '4').flush({ items: [member(4)], page: 1, totalPages: 1 });
+      s.tick();
+      s.frame(2);
+      s.keydown('Enter', input);
+      s.tick();
+      expect(app.model().assignee).toBe(4);
+
+      http.verify();
+      fixture.destroy();
+      s.tick(1000);
+      s.frame(4);
+    });
+  });
+
   describe('with the legacy query client', () => {
     const scenario = useScenario({
       providers: [

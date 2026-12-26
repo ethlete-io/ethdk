@@ -98,6 +98,10 @@ export type SelectAsyncOptions = {
   loading: Signal<boolean>;
   error: Signal<string | null>;
   hasMore: Signal<boolean>;
+  /** @internal */
+  query?: Signal<string>;
+  /** @internal */
+  queryPending?: Signal<boolean>;
 };
 
 const referenceEquality: SelectCompareWith = (a, b) => a === b;
@@ -473,6 +477,42 @@ export class SelectDirective<TValue = unknown>
       source.loading && source.query === previous?.source.query && (previous?.value ?? false),
   });
 
+  private searchState = computed(() => ({
+    loading: this.loading(),
+    query: this.asyncOptions()?.query?.() ?? this.query(),
+  }));
+
+  private optionsQuery = linkedSignal<{ loading: boolean; query: string }, { answered: string; requested: string }>({
+    source: this.searchState,
+    computation: ({ loading, query }, previous) => {
+      if (!previous) {
+        return { answered: query, requested: query };
+      }
+
+      const { answered, requested } = previous.value;
+
+      if (!loading) {
+        return { answered: previous.source.loading ? requested : answered, requested };
+      }
+
+      return { answered, requested: previous.source.loading && !this.asyncOptions() ? requested : query };
+    },
+  });
+
+  /** Whether an external source still searches for the typed query, so the options answer an older one. */
+  private hasOutdatedOptions = computed(() => {
+    if (this.filterMode() !== SELECT_FILTER_MODES.EXTERNAL) {
+      return false;
+    }
+
+    const { answered } = this.optionsQuery();
+
+    return (
+      !!this.asyncOptions()?.queryPending?.() ||
+      (this.loading() && !this.loadingMore() && answered !== this.searchState().query)
+    );
+  });
+
   /**
    * @internal The query the panel filters by. Live while open; frozen at its last value
    * otherwise.
@@ -704,6 +744,9 @@ export class SelectDirective<TValue = unknown>
       source: 'SelectDirective',
       modeInput: '`multiple`',
     });
+
+    // unobserved, a request that starts and settles between two reads would be missed
+    effect(() => void this.optionsQuery());
 
     const styleManager = injectStyleManager();
     let hasMountedExtrasStyles = false;
@@ -1584,6 +1627,10 @@ export class SelectDirective<TValue = unknown>
     const isCreateRow = !!item?.custom?.() && !this.isValueSelected(item.value());
 
     if (item && !isCreateRow) {
+      if (this.hasOutdatedOptions()) {
+        return;
+      }
+
       this.commitOption(item);
 
       return;

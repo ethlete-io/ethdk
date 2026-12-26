@@ -256,6 +256,38 @@ test.describe('select / keyboard', () => {
     await pressKey(page, 'ArrowDown');
     await expect(options.nth(4)).toHaveAttribute('data-active', 'true');
   });
+
+  test('Enter picks nothing while the options still answer an older search, then picks the match', async ({ page }) => {
+    const root = await openStory(page, ASYNC_OPTIONS_STORY_ID);
+    const options = page.getByRole('option');
+    const search = root.locator('input[etSelectSearch]');
+
+    await search.click();
+    await expect(options).toHaveCount(4);
+    await search.pressSequentially('don');
+    await page.keyboard.press('Enter');
+
+    await expect(options).toHaveText(['Donald Knuth']);
+    await expect(root.getByText('Form value: null')).toBeVisible();
+
+    await page.keyboard.press('Enter');
+    await expect(root.getByText('Form value: "Donald Knuth"')).toBeVisible();
+  });
+
+  test('Enter picks an option of the current search while the next page loads', async ({ page }) => {
+    const root = await openStory(page, ASYNC_OPTIONS_STORY_ID);
+    const options = page.getByRole('option');
+    const search = root.locator('input[etSelectSearch]');
+
+    await search.click();
+    await expect(options).toHaveCount(4);
+    await search.pressSequentially('a');
+    await settle(page, 900);
+    await pressArrowDown(page, 4);
+    await page.keyboard.press('Enter');
+
+    await expect(root.getByText('Form value: null')).toBeHidden();
+  });
 });
 
 test.describe('select / multi keyboard', () => {

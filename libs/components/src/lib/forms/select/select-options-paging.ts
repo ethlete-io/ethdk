@@ -52,7 +52,9 @@ export const createSelectOptionsSearch = (config: SelectOptionsSearchConfig) => 
   const minQueryLength = config.minQueryLength ?? 0;
   const skipped = computed(() => query().trim().length < minQueryLength);
 
-  return { query, skipped, setQuery: (value: string) => rawQuery.set(value) };
+  const queryPending = computed(() => rawQuery() !== query());
+
+  return { query, queryPending, skipped, setQuery: (value: string) => rawQuery.set(value) };
 };
 
 /**
@@ -64,7 +66,7 @@ export const createSelectOptionsSearch = (config: SelectOptionsSearchConfig) => 
  */
 export const createSelectOptionsPaging = (config: SelectOptionsPagingConfig) => {
   const labels = injectSelectLabels();
-  const { query, skipped, setQuery } = createSelectOptionsSearch(config);
+  const { query, queryPending, skipped, setQuery } = createSelectOptionsSearch(config);
 
   const initialPage = config.initialPage ?? 1;
   // keyed off the debounced query, so the reset lands in the same tick the request re-runs
@@ -118,6 +120,7 @@ export const createSelectOptionsPaging = (config: SelectOptionsPagingConfig) => 
       }),
       hasMore,
       query,
+      queryPending,
       setQuery,
       loadMore: () => {
         if (skipped() || source.loading() || !hasMore()) {

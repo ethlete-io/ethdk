@@ -11,6 +11,8 @@ export type SelectOptionsFromQuery<TOption> = {
   hasMore: Signal<boolean>;
   /** The debounced query currently driving the request. */
   query: Signal<string>;
+  /** @internal Whether a typed query still waits for the debounce, so `options` answer an older one. */
+  queryPending?: Signal<boolean>;
   /** Wire to the select's `(queryChange)` output. */
   setQuery: (query: string) => void;
   /**

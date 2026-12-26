@@ -144,6 +144,7 @@ export const selectOptionsFromQuery = <TCreator extends AnyQueryCreator, TOption
     }),
     hasMore,
     query: search.query,
+    queryPending: search.queryPending,
     setQuery: search.setQuery,
     loadMore: () => {
       if (search.skipped() || !hasMore() || !stack.canFetchNextPage()) {
