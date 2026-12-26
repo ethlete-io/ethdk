@@ -1313,6 +1313,18 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - It must not depend on the agent's memory: Studio names the new components in the request and asks again, once and unseen, for
   each one the answer leaves out. "None" is an answer. The person gets no message, question or gate.
 
+## No bar for a marked section (Tom 27.12., test 15, H102)
+
+- "Nach oben", "Nach unten", "Weglassen" and "Durch etwas anderes ersetzen" leave the canvas. The person marks the section and writes
+  what they want; the agent moves, drops or replaces it. No other button takes their place.
+- Moving and dropping by hand belong to a later edit mode, designed as a whole; nothing is built ahead for it.
+- Edit mode, later, open (Tom 27.12. 00:4x): it must feel as good as a design tool (drag, move and more), on a real web page and not
+  on an own renderer; Figma has it easier, everything there is absolute by default and auto layout came on top. Idea of the doc, not
+  decided: the browser is the renderer, so a drag reads the real layout of the parent and changes order, gap or size in it;
+  free placing only on purpose. To settle in a round of its own: rows that come from data, one component in many places, desktop
+  and phone, who writes the source.
+- Way (Tom 27.12.): step by step, the basics first, then more; the hard cases above are not all of them.
+
 ## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
 
 - A page has any number of named states ("Zustände"). Each is the same real page drawn under other conditions, never a copy, so a
