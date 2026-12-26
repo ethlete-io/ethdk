@@ -66,6 +66,9 @@ never loses typing to it. Dirtiness is read from the
 [unsaved-changes coordinator](/core/utilities#unsaved-changes-coordinator), so any `createUnsavedChangesTracker`
 in the app counts automatically.
 
+While the browser is offline nothing reloads either: that would swap a running app for the browser's
+error page. `isRequired` is still set, and the next failed chunk with a connection reloads.
+
 When something _is_ dirty, the reload is left to the app. Offer it, and call `updates.reload()` when
 the user accepts:
 

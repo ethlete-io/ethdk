@@ -59,7 +59,8 @@ export type AppUpdatesConfig = {
    *
    * `'when-safe'` reloads on its own, but only when no tracked form holds unsaved changes - so the
    * user gets the route they clicked instead of an error, and never loses typing to it. When
-   * something is dirty the reload is left to the app to offer (read {@link AppUpdates.isRequired}).
+   * something is dirty or the browser is offline, the reload is left to the app to offer (read
+   * {@link AppUpdates.isRequired}).
    *
    * `'never'` only reports, and every reload is the app's call.
    * @default 'when-safe'
@@ -177,7 +178,9 @@ const APP_UPDATES_DEF = /* @__PURE__ */ defineRootProvider(
         return;
       }
 
-      if (untracked(coordinator.hasUnsavedChanges) || isWithinReloadCooldown()) {
+      const isOffline = document.defaultView?.navigator.onLine === false;
+
+      if (isOffline || untracked(coordinator.hasUnsavedChanges) || isWithinReloadCooldown()) {
         return;
       }
 

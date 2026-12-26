@@ -65,4 +65,34 @@ describe('app-update scenarios', () => {
 
     expect(updates.isAvailable()).toBe(true);
   });
+
+  it('does not reload into an offline error page when a chunk fails without a connection', async () => {
+    const s = scenario();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const reloadedAt = () => sessionStorage.getItem('et-app-update-reloaded-at');
+    const failChunk = () =>
+      window.dispatchEvent(
+        Object.assign(new Event('unhandledrejection'), {
+          reason: new TypeError('Failed to fetch dynamically imported module: /page-AAA.js'),
+        }),
+      );
+
+    sessionStorage.clear();
+    const updates = s.run(() => injectAppUpdates());
+
+    failChunk();
+    await s.settle();
+
+    expect(updates.isRequired()).toBe(true);
+    expect(reloadedAt()).toBeNull();
+
+    onLine.mockReturnValue(true);
+    failChunk();
+    await s.settle();
+
+    expect(reloadedAt()).not.toBeNull();
+
+    sessionStorage.clear();
+    onLine.mockRestore();
+  });
 });
