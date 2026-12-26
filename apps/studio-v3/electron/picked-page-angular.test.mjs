@@ -126,9 +126,13 @@ for (const { title, roundNumber, variant, write } of CASES) {
           'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;border:0;margin:0;padding:0';
       });
 
-      await canvas().addStyleTag({ content: ':has(> [data-frame-box]) { transform: none !important; }' });
+      await canvas().addStyleTag({
+        content: `:has(> [data-frame-box]) { transform: none !important; }
+[data-frame-scroll] { clip-path: none !important; }`,
+      });
 
-      // Both frames are drawn at scale 1 in the same place: a different canvas zoom or offset would change the anti-aliasing.
+      // Both frames are drawn at scale 1 in the same place: a different canvas zoom or offset would change the
+      // anti-aliasing, and Studio cuts the lower edge of a frame by up to one screen pixel of the real zoom.
       const shotOf = async (frameId, name) => {
         const site = canvas().locator(`[data-frame-id="${frameId}"][data-ready]`);
         await waitFor(() => site.count(), `${frameId} on the canvas`);
