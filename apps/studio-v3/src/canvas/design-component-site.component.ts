@@ -73,6 +73,7 @@ import {
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, STUDIO_OWN_SETS, StudioData } from './design-data';
+import { frameConditionOf } from './frame-condition';
 import { Pressed, pressInFrame$ } from './frame-press';
 import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
@@ -350,6 +351,10 @@ export class DesignComponentSiteComponent {
   private press = computed(() => this.page()?.component?.press ?? [], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
+  private condition = computed(() => this.page()?.component?.condition ?? null, {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  private held: ReturnType<typeof frameConditionOf> | null = null;
   private pressed: Pressed | null = null;
   private pressedFile: string | null = null;
   protected pressMissing = signal<string | null>(null);
@@ -551,6 +556,7 @@ export class DesignComponentSiteComponent {
     });
     effect(() => {
       this.press();
+      this.condition();
       untracked(() => {
         if (this.ref) this.remount();
       });
@@ -578,6 +584,7 @@ export class DesignComponentSiteComponent {
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
     const rebuilds = new MutationObserver(() => {
       if (this.standing()?.held) this.arrange();
+      this.holdCondition();
       this.showAlone();
       if (!this.pressed?.isRebuilt()) return;
       this.pressed.finishMotion();
@@ -798,8 +805,19 @@ export class DesignComponentSiteComponent {
         this.pressed = pressed;
         this.pressedFile = file;
         this.pressMissing.set(pressed.missing.join(' ') || null);
+        this.held?.renew();
+        this.holdCondition();
       }),
     );
+  }
+
+  /** Gives the page and its parts the members of the condition; a part drawn since the last call gets its own. */
+  private holdCondition() {
+    if (!this.held || !this.ref || this.error() !== null) return;
+    const host = this.host().nativeElement;
+    if (this.held.apply(host, this.ref.instance as object)) inClockOf(host, () => this.appRef.tick());
+    const missing = this.held.missing();
+    if (missing.length) this.fail(new Error(`Nicht zu setzen: ${missing.join(', ')}`), false);
   }
 
   private fail(error: unknown, inChangeDetection: boolean) {
@@ -1092,8 +1110,13 @@ export class DesignComponentSiteComponent {
     const element = ref.location.nativeElement as HTMLElement;
     this.freePage.set(element.hasAttribute('data-free-body'));
     this.host().nativeElement.replaceChildren(element);
+    const condition = this.condition();
+    this.held = condition && frameConditionOf(condition);
     ref.changeDetectorRef.detectChanges();
+    // Ordering: the parts exist after the first pass only, and nothing is painted before the second.
+    if (this.held?.apply(this.host().nativeElement, ref.instance as object)) ref.changeDetectorRef.detectChanges();
     this.appRef.attachView(ref.hostView);
+    this.holdCondition();
     this.showCurrentPage();
     this.showAlone();
     this.shownFile.set(file);

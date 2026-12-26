@@ -318,6 +318,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
       heights,
       label: 'Aktuell',
       marked,
+      drawings: page.drawings,
       rounds: input.canvasState().rounds,
       expanded: input.expanded(),
     };

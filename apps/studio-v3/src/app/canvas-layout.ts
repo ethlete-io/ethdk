@@ -603,8 +603,11 @@ export const pageLayoutOf = ({
   devicePages,
   deviceIds,
   component,
+  drawings = [],
 }: {
   option: CanvasOption & { page: StartPage };
+  /** The page in further conditions, each a pair below it under its name. */
+  drawings?: NonNullable<StartPage['drawings']>;
   idBase?: string;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
@@ -640,6 +643,39 @@ export const pageLayoutOf = ({
       component,
     }),
   );
+  for (const { id, name, condition, press, error } of drawings) {
+    const { component: own } = option.page;
+    if (!own) continue;
+    y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit) + CHIP_H * unit;
+    const drawn: StartPage = {
+      ...option.page,
+      component: { ...own, condition, ...(press && { press }), ...(error && !own.error && { error }) },
+    };
+    const drawingBase = `${idBase}-drawing-${id}`;
+    const expected = Object.fromEntries(
+      (['desktop', 'phone'] as const).map((device) => [
+        `${drawingBase}:${device}`,
+        heights[`${idBase}:${device}`] ?? FRAME_MIN_H,
+      ]),
+    );
+    const pair = pairOf({
+      option: { ...option, page: drawn },
+      idBase: drawingBase,
+      selectId: drawingBase,
+      round: null,
+      y,
+      heights: { ...expected, ...heights },
+      marked,
+    });
+    place(
+      pair.map((frame, index) => ({
+        ...frame,
+        optionId: `drawing-${id}:${frame.optionId}`,
+        label: index ? frame.label : name,
+        selectLabel: `${name} · ${frame.label}`,
+      })),
+    );
+  }
 
   return withRoundsOf(
     { rows, frames, bounds: { width: Math.max(0, ...frames.map((frame) => frame.x + frame.w)), height: y }, zoom },
