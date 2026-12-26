@@ -64,8 +64,35 @@ The loading gate on those two signals is unconditional; `blockExecutionDuringLoa
 The methods:
 
 - `fetchNextPage()` / `fetchPreviousPage()` - return the new page's query, or `null` when no page was added: there is no page in that direction, or the page's args repeat a loaded page. In dev mode, a call with no page in that direction throws instead. When the page at that end failed, the call retries it and returns its query, so no page is skipped.
+- `retryFailed()` - fetches every page again whose last fetch failed, wherever it sits in the list, and does nothing when none failed. See [Retrying a failed page](#retrying-a-failed-page).
 - `reset({ initialPage? })` - clears the list and loads one page again. Without an argument that is the `initialPage` the stack was created with. An `initialPage` passed here holds for this reset only: a later args change (a filter, for example) or a plain `reset()` starts at the created one.
 - `execute({ where?, allowCache? })` - `where: (item) => boolean` selectively re-executes the pages containing matching items (plus their neighbors), e.g. after editing one row.
+
+### Retrying a failed page
+
+After a page failed, `canFetchNextPage` (or `canFetchPreviousPage`) stays `false`, so an infinite scroll does not
+hammer a failing server. A "load more" button bound to it stays disabled too. Show a retry button while `error()` is
+set:
+
+```html
+@if (postPages.error()) {
+<p>Not everything could be loaded.</p>
+<button (click)="postPages.retryFailed()" et-button type="button">Try again</button>
+} @else {
+<button
+  [disabled]="!postPages.canFetchNextPage()"
+  [etQueryButton]="postPages"
+  (click)="postPages.fetchNextPage()"
+  et-button
+  type="button"
+>
+  Load more
+</button>
+}
+```
+
+`error()` clears when the retry starts and is set again if it fails. Once the page is in, `canFetchNextPage` is `true`
+again and the list goes on after it.
 
 ## Types
 

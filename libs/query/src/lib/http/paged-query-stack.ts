@@ -295,6 +295,12 @@ export type PagedQueryStack<TQuery extends AnyNewQuery, TNormPagination extends 
   execute: (options?: PagedQueryStackExecuteOptions<TNormPagination>) => void;
 
   /**
+   * Fetches every page again whose last fetch failed. Does nothing while `error` is `null`.
+   * Use it for a retry button, since `canFetchNextPage` and `canFetchPreviousPage` stay false after a page failed.
+   */
+  retryFailed: () => void;
+
+  /**
    * The current direction of the paged query.
    */
   direction: Signal<PagedQueryStackDirection>;
@@ -438,6 +444,18 @@ export const createPagedQueryStack = <
     for (const query of failed) query.execute();
 
     return failed[0] ?? null;
+  };
+
+  const retryFailed = () => {
+    const queries = stack.queries();
+    const failed = existingPages().filter((query) => query.error() !== null && !query.loading());
+    const [first, last] = [queries[0], queries.at(-1)];
+    const isFirstFailed = !!first && isFailedPage(first);
+    const isLastFailed = !!last && isFailedPage(last);
+
+    if (isFirstFailed !== isLastFailed) pageDirection.set(isFirstFailed ? 'previous' : 'next');
+
+    for (const query of failed) query.execute();
   };
 
   const fetchPreviousPage = () => {
@@ -655,6 +673,7 @@ export const createPagedQueryStack = <
     isFirstPageLoaded,
     reset,
     execute,
+    retryFailed: () => untracked(retryFailed),
   };
 
   if (isQueryDevtoolsEnabled()) {

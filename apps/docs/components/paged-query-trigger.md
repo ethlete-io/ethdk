@@ -58,6 +58,9 @@ never fire again. The trigger observes again each time the stack can fetch, and 
 measurement taken after the new items rendered. So a short page fills the rail until the trigger is past
 `rootMargin`, and stops there.
 
+After a page failed the trigger stops, so it does not hammer a failing server. Offer a button that calls the
+stack's [`retryFailed()`](/query/stacks#retrying-a-failed-page); the trigger goes on once the page is in.
+
 ## Inside a scrollable
 
 Inside an `et-scrollable` the trigger measures against the scrollable's track, not the viewport. That is what

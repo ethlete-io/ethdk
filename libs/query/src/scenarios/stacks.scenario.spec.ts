@@ -1998,6 +1998,222 @@ describe('paged stack edge cases', () => {
     c.destroy();
   });
 
+  it('retryFailed() loads a failed next page again, and the list goes on without a gap', () => {
+    const s = scenario();
+    const failing = new Set([2]);
+    const { c, pages } = failingPagedStack(s, '/retry-next', failing);
+
+    s.tick();
+    pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+    expect(pages.canFetchNextPage()).toBe(false);
+
+    pages.retryFailed();
+    s.tick();
+    expectServerError(s);
+    expect(pages.error()?.code).toBe(500);
+    expect(pages.canFetchNextPage()).toBe(false);
+
+    failing.clear();
+    pages.retryFailed();
+    s.tick();
+    expect(pages.error()).toBeNull();
+
+    while (pages.canFetchNextPage()) {
+      pages.fetchNextPage();
+      s.tick();
+    }
+
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(s.api.requests.map((r) => r.query['page'])).toEqual(['1', '2', '2', '2', '3', '4']);
+
+    c.destroy();
+  });
+
+  it('retryFailed() loads a failed previous page again, also after a next page was fetched', () => {
+    const s = scenario();
+    const failing = new Set([2]);
+    const { c, pages } = failingPagedStack(s, '/retry-previous', failing, 3);
+
+    s.tick();
+    pages.fetchPreviousPage();
+    s.tick();
+    expectServerError(s);
+    expect(pages.canFetchPreviousPage()).toBe(false);
+
+    pages.fetchNextPage();
+    s.tick();
+
+    failing.clear();
+    pages.retryFailed();
+    expect(pages.direction()).toBe('previous');
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 2 }, { id: 3 }, { id: 4 }]);
+
+    pages.fetchPreviousPage();
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+
+    c.destroy();
+  });
+
+  it('retryFailed() loads a failed first page again', () => {
+    const s = scenario();
+    const failing = new Set([1]);
+    const { c, pages } = failingPagedStack(s, '/retry-first', failing);
+
+    s.tick();
+    expectServerError(s);
+
+    failing.clear();
+    pages.retryFailed();
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 1 }]);
+
+    pages.fetchNextPage();
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }]);
+
+    c.destroy();
+  });
+
+  it('retryFailed() fills a gap that a failed page left between loaded pages', () => {
+    const s = scenario();
+    const failing = new Set([2]);
+    const { c, pages } = failingPagedStack(s, '/retry-gap', failing);
+
+    s.tick();
+    pages.fetchNextPage();
+    pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 3 }]);
+
+    failing.clear();
+    pages.retryFailed();
+    s.tick();
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+
+    c.destroy();
+  });
+
+  it('retryFailed() loads a page again whose refresh failed, and keeps the direction', () => {
+    const s = scenario();
+    const failing = new Set<number>();
+    const { c, pages } = failingPagedStack(s, '/retry-refresh', failing);
+
+    s.tick();
+    pages.fetchNextPage();
+    s.tick();
+
+    failing.add(1);
+    pages.execute();
+    s.tick();
+    expectServerError(s);
+    expect(pages.error()?.code).toBe(500);
+
+    failing.clear();
+    pages.retryFailed();
+    s.tick();
+    expect(pages.error()).toBeNull();
+    expect(pages.direction()).toBe('next');
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(s.api.requests.map((r) => r.query['page'])).toEqual(['1', '2', '1', '2', '1']);
+
+    c.destroy();
+  });
+
+  it('retryFailed() does nothing before the first page settles, and while no page failed', () => {
+    const s = scenario();
+    const { c, pages } = failingPagedStack(s, '/retry-nothing', new Set());
+
+    pages.retryFailed();
+    s.tick();
+    pages.retryFailed();
+    s.tick();
+
+    expect(s.api.requestCount('GET', '/retry-nothing')).toBe(1);
+    expect(pages.items()).toEqual([{ id: 1 }]);
+
+    c.destroy();
+  });
+
+  it('retryFailed() called twice sends one request', () => {
+    const s = scenario();
+    const failing = new Set([2]);
+    const { c, pages } = failingPagedStack(s, '/retry-twice', failing);
+
+    s.tick();
+    pages.fetchNextPage();
+    s.tick();
+    expectServerError(s);
+
+    failing.clear();
+    pages.retryFailed();
+    pages.retryFailed();
+    s.tick();
+
+    expect(s.api.requests.map((r) => r.query['page'])).toEqual(['1', '2', '2']);
+    expect(pages.items()).toEqual([{ id: 1 }, { id: 2 }]);
+
+    c.destroy();
+  });
+
+  it('retryFailed() leaves nothing of the old filter behind when the filter changes around it', () => {
+    const s = scenario();
+    const failing = new Set(['a', 'b']);
+    s.api.on('GET', '/retry-filter', ({ query }) => {
+      const page = Number(query['page']);
+
+      return page === 2 && failing.has(String(query['filter']))
+        ? { status: 500, body: { message: 'boom' }, delay: 20 }
+        : { body: ethletePage(page, 3), delay: 20 };
+    });
+
+    const getPage = s.get<{
+      response: Paginated<{ id: number }>;
+      queryParams: { page: number; filter: string };
+    }>('/retry-filter');
+    const filter = signal('a');
+    const c = s.consumer();
+    const pages = c.run(() =>
+      createPagedQueryStack({
+        queryCreator: getPage,
+        responseNormalizer: ethletePaginationAdapter,
+        args: (page) => ({ queryParams: { page, filter: filter() } }),
+      }),
+    );
+    const sent = () => s.api.requests.map((r) => `${r.query['filter']}${r.query['page']}`);
+
+    s.tick(20);
+    pages.fetchNextPage();
+    s.tick(20);
+    expectServerError(s);
+
+    pages.retryFailed();
+    s.tick(10);
+    filter.set('b');
+    s.tick(20);
+    expect(pages.error()).toBeNull();
+    expect(pages.items()).toEqual([{ id: 1 }]);
+
+    pages.fetchNextPage();
+    s.tick(20);
+    expectServerError(s);
+
+    filter.set('c');
+    s.tick(20);
+    pages.retryFailed();
+    s.tick(20);
+
+    expect(sent()).toEqual(['a1', 'a2', 'a2', 'b1', 'b2', 'c1']);
+    expect(pages.error()).toBeNull();
+    expect(pages.canFetchNextPage()).toBe(true);
+
+    c.destroy();
+  });
+
   const deletablePagedStack = (s: Scenario, initialIds: number[], initialPage = 1) => {
     const server = { ids: initialIds };
     const pageSize = 2;
@@ -2122,6 +2338,8 @@ describe('paged stack edge cases', () => {
     expect(pages.error()).toBeNull();
     expect(pages.maxPagination()?.totalPages).toBe(5);
     expect(pages.canFetchNextPage()).toBe(false);
+
+    pages.retryFailed();
 
     c.run(() =>
       effect(() => {

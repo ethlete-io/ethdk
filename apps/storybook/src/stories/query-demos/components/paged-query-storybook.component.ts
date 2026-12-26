@@ -34,6 +34,9 @@ const getPosts = demoGetQuery<GetPostsQueryArgs>('/posts');
           fetchNextPage()
         </button>
         <button (click)="postPages.reset()" et-button type="button">reset()</button>
+        @if (postPages.error()) {
+          <button (click)="postPages.retryFailed()" et-button type="button" color="danger">retryFailed()</button>
+        }
       </div>
 
       <p class="et-sb-paged-demo-hint">

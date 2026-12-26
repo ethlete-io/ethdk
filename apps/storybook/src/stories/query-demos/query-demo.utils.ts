@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpHeaders, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { inject, InjectionToken } from '@angular/core';
 import { createGetQuery, createQueryClient } from '@ethlete/query';
 import { Paginated } from '@ethlete/types';
 import { delay, mergeMap, of, throwError } from 'rxjs';
@@ -122,6 +123,23 @@ export const queryDemoApiInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   return next(req);
+};
+
+const PAGE_5_REQUEST = new InjectionToken('PAGE_5_REQUEST', {
+  providedIn: 'root',
+  factory: () => ({ hasFailed: false }),
+});
+
+export const failFirstPage5Interceptor: HttpInterceptorFn = (req, next) => {
+  const page5Request = inject(PAGE_5_REQUEST);
+  const url = new URL(req.url, QUERY_DEMO_API_URL);
+
+  if (page5Request.hasFailed || url.pathname !== '/posts' || url.searchParams.get('page') !== '5') return next(req);
+
+  page5Request.hasFailed = true;
+  url.searchParams.set('fail', '');
+
+  return next(req.clone({ url: url.href }));
 };
 
 export const queryDemoClient = createQueryClient({
