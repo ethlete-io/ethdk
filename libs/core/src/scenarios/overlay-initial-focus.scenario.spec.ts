@@ -24,6 +24,34 @@ class ScenarioSearchOverlayComponent {}
 describe('overlay initial focus scenarios', () => {
   const scenario = useScenario();
 
+  it('swallows Enter and Space on the trigger while a modal overlay enters, not after it closed', () => {
+    const s = scenario();
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    trigger.focus();
+    const press = (type: 'keydown' | 'keyup', key: string) => {
+      const event = new KeyboardEvent(type, { key, cancelable: true, bubbles: true });
+      trigger.dispatchEvent(event);
+
+      return event.defaultPrevented;
+    };
+
+    const overlay = s.run(() =>
+      injectOverlayRuntime().mount({ id: 'entering', component: ScenarioInitialFocusOverlayComponent }),
+    );
+    const whileEntering = [press('keydown', 'Enter'), press('keydown', ' '), press('keyup', ' ')];
+    const otherKey = press('keydown', 'a');
+    s.flush();
+    overlay.close();
+    s.flush();
+    const afterClose = press('keydown', 'Enter');
+    trigger.remove();
+
+    expect(whileEntering).toEqual([true, true, true]);
+    expect(otherKey).toBe(false);
+    expect(afterClose).toBe(false);
+  });
+
   it('focuses a first-tabbable search field before mount returns, traps Tab and restores focus', () => {
     const s = scenario();
     const trigger = document.createElement('button');

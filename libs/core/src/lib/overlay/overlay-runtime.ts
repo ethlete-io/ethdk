@@ -492,6 +492,29 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       targetDocument.addEventListener('pointerdown', onBackdropPress, true);
       cleanupFns.push(() => targetDocument.removeEventListener('pointerdown', onBackdropPress, true));
 
+      if (config.modal !== false) {
+        const onEnteringActivation = (event: KeyboardEvent) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (overlayRef.state() !== 'mounting' || !isTopMost(overlayRef as OverlayRuntimeRef<object, unknown>)) return;
+
+          const target = event.target;
+          if (!isElement(target) || overlayContains(paneElement, target)) return;
+          if (isOnHigherOverlayLayer(target, layer)) return;
+
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        };
+
+        // Focus moves into the pane only once it has entered. Until then a repeated Enter or Space still
+        // targets the trigger and would open a second overlay.
+        targetDocument.addEventListener('keydown', onEnteringActivation, true);
+        targetDocument.addEventListener('keyup', onEnteringActivation, true);
+        cleanupFns.push(() => {
+          targetDocument.removeEventListener('keydown', onEnteringActivation, true);
+          targetDocument.removeEventListener('keyup', onEnteringActivation, true);
+        });
+      }
+
       const closeOnOutsidePointer = config.closeOnOutsidePointer ?? config.modal === false;
       if (closeOnOutsidePointer) {
         let pressClickClosesOrigin = false;

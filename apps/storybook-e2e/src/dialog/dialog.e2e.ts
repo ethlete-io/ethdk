@@ -75,6 +75,26 @@ test.describe('dialog / focus', () => {
     await expect(page.locator(PANE).getByRole('button', { name: 'Cancel' })).toBeFocused();
   });
 
+  for (const key of ['Enter', 'Space']) {
+    test(`a second ${key} while the dialog enters does not open another one`, async ({ page }) => {
+      const root = await openStory(page, STORY_ID);
+      const trigger = root.getByRole('button', { name: 'Dialog', exact: true });
+
+      await trigger.focus();
+      await page.keyboard.press(key);
+      await expect(page.locator(DIALOG_ROOT)).toHaveCount(1);
+      await page.keyboard.press(key);
+      await waitForEntered(page);
+
+      await expect(page.locator(DIALOG_ROOT)).toHaveCount(1);
+
+      await page.keyboard.press('Escape');
+
+      await expect(page.locator(DIALOG_ROOT)).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+  }
+
   test('a click on the backdrop closes the dialog', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
     await root.getByRole('button', { name: 'Dialog', exact: true }).click();
