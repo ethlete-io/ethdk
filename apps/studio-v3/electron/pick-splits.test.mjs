@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,8 +11,8 @@ import { writeNames } from './split-names-write.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const CASES = [
-  { id: 'lagerleitstand', component: 'kennzahl', section: 'kennzahlen' },
-  { id: 'tischlerei', component: 'frage', section: 'fragen' },
+  { id: 'lagerleitstand', component: 'kennzahl', section: 'kennzahlen', others: ['Schichtplan', 'Störung'] },
+  { id: 'tischlerei', component: 'frage', section: 'fragen', others: ['Holzart', 'Termin'] },
 ];
 const ROUND = 'pages/start/layouts-round-';
 
@@ -40,7 +40,7 @@ const productOf = async (t, id) => {
   };
 };
 
-for (const { id, component, section } of CASES) {
+for (const { id, component, section, others } of CASES) {
   test(`${id}: the pick writes the page and its Bausteine at once`, async (t) => {
     const made = await productOf(t, id);
     const { split, round } = await made.pick(1);
@@ -59,6 +59,22 @@ for (const { id, component, section } of CASES) {
     const picked = await sourcesNow();
     assert.deepEqual(await made.errors(), []);
     assert.deepEqual(await sourcesNow(), picked, 'the pick already wrote the sources Studio generates');
+  });
+
+  test(`${id}: the names prompt of the picked page holds the names of all components of the product`, async (t) => {
+    const made = await productOf(t, id);
+    for (const [index, name] of [...others, 'Baustein 7'].entries()) {
+      const own = `components/other-${index}`;
+      await mkdir(join(made.folder, own), { recursive: true });
+      await made.write(`${own}/other-${index}.json`, JSON.stringify({ name, tag: 'div', description: 'Lang erklärt' }));
+      await made.write(`${own}/other-${index}.html`, `<i>${index}</i>`);
+    }
+    const { prompt } = (await made.pick(1)).split;
+
+    const [, names] = /\n\nThese names stand already, use none of them: ([^\n]+)\.\n/u.exec(prompt) ?? [];
+    assert.deepEqual(names?.split(', ').sort(), others);
+    assert.doesNotMatch(prompt, /Lang erklärt/u);
+    assert.ok(prompt.includes(`## components/${component}\n`));
   });
 
   test(`${id}: late names land whole after Studio opened the picked page`, async (t) => {

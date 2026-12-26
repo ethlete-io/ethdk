@@ -71,6 +71,15 @@ test('a long page cuts the markup and keeps every key, a very long one leaves ou
   assert.equal(namesPromptOf({ files: { 'pages/start/page.html': '<p></p>' } }), null);
 });
 
+test('the names of the product stand once and take no room from the blocks', () => {
+  const files = filesOf('<b></b>');
+  const takenNames = Array.from({ length: 600 }, (_, index) => `Role ${index}`);
+  const plain = namesPromptOf({ files, marked: new Set(['elements/top']) });
+  const prompt = namesPromptOf({ files, marked: new Set(['elements/top']), takenNames: [...takenNames, 'Top'] });
+  const listOf = (names) => `use none of them: ${names.join(', ')}.\n`;
+  assert.equal(prompt.replace(listOf([...takenNames, 'Top']), listOf(['Top'])), plain);
+});
+
 test('the prompt of every fixture page holds each block and stays within 8000 characters', (t) => {
   for (const id of readdirSync(PAGES)) {
     const read = (type) => readFileSync(join(PAGES, id, `pages/start/layouts-round-1/seite.${type}`), 'utf8');

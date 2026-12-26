@@ -192,7 +192,7 @@ export function splitOf(page, options = {}) {
     files,
     marked,
     ...listsOf(files),
-    prompt: namesPromptOf({ files: plain.files, marked }),
+    prompt: namesPromptOf({ files: plain.files, marked, takenNames: options.takenNames }),
   };
 }
 

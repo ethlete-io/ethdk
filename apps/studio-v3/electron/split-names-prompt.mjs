@@ -1,5 +1,5 @@
 import { BindingType, parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
-import { UNNAMED } from './split-components.mjs';
+import { isUnnamed, UNNAMED } from './split-components.mjs';
 import { bausteineOf, editedOf, givenOn, spanTextOf } from './split-rename.mjs';
 
 const PROMPT_LENGTH = 8000;
@@ -89,20 +89,21 @@ const sharesOf = (lengths, budget) => {
 
 /**
  * The prompt that asks an agent for the names of a split (see `splitComponentFilesOf`) and for its components that are one thing: `{ names, same }`.
- * It stays within 8000 characters: long markup is cut first, then the last blocks are left out, which keep Studio's names.
+ * It stays within 8000 characters, the list of standing names not counted: long markup is cut first, then the last blocks are left out, which keep Studio's names.
  * The components in `marked` (their keys) have the agent's own name: only their inputs are asked for. Null when the split has nothing to name, or when all its components are marked and have no input.
- * `asked` are the keys to ask for, all by default.
+ * `asked` are the keys to ask for, all by default; `takenNames` the names of the components the product has beside `files`.
  */
-export function namesPromptOf({ files, marked = new Set(), asked = null }) {
+export function namesPromptOf({ files, marked = new Set(), asked = null, takenNames = [] }) {
   const all = bausteineOf(files).sort((a, b) => a.kind.localeCompare(b.kind));
   const bausteine = all.filter(({ key, inputs }) => (!marked.has(key) || inputs.length) && (!asked || asked.has(key)));
   if (!bausteine.length || (marked.size && !bausteine.some(({ kind }) => kind === 'component'))) return null;
-  const standing = all.filter(({ key }) => marked.has(key)).map(({ name }) => name);
+  const own = all.filter(({ key }) => marked.has(key)).map(({ name }) => name);
+  const standing = [...new Set([...takenNames.filter((name) => !isUnnamed(name)), ...own])];
   const rules = standing.length
     ? `${RULES}\n\nThese names stand already, use none of them: ${standing.join(', ')}.`
     : RULES;
   const blocks = [];
-  let left = PROMPT_LENGTH - rules.length;
+  let left = PROMPT_LENGTH - RULES.length;
   for (const baustein of bausteine) {
     const head = [
       `## ${baustein.key}`,
