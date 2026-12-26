@@ -193,6 +193,12 @@ const processInline = (text: string): string => {
     isSafeLinkUrl(withoutEscapes(url)) ? `](${makePlaceholder('URL', urls.push(url) - 1)})` : match,
   );
 
+  // Before the emphasis passes, or they would put tags into the `alt` attribute.
+  const images: string[] = [];
+  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt: string, src: string) =>
+    isSafeUrl(withoutEscapes(src)) ? makePlaceholder('IMG', images.push(`<img src="${src}" alt="${alt}">`) - 1) : match,
+  );
+
   // Bold + italic - *** before ** before *. A delimiter flanking whitespace doesn't open/close a
   // run (CommonMark's flanking rule), so literal asterisks as in `2 * 3 * 4` stay text.
   text = text.replace(/\*\*\*([^\s*](?:.*?[^\s*])?)\*\*\*/g, '<strong><em>$1</em></strong>');
@@ -202,13 +208,12 @@ const processInline = (text: string): string => {
   // Single-underscore emphasis must not fire inside a word (snake_case identifiers).
   text = text.replace(/(?<![\w*_])_([^\s_](?:.*?[^\s_])?)_(?![\w_])/g, '<em>$1</em>');
   text = text.replace(/~~([^\s~](?:.*?[^\s~])?)~~/g, '<del>$1</del>');
-  // Not inside a word and not before a slash, so `10~20 or 30~40` and `~/a:~/b` stay text.
-  text = text.replace(/(?<![\p{L}\p{N}_~])~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu, '<del>$1</del>');
-
-  // Images before links (order matters); URLs with script-running schemes stay literal text
-  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt: string, src: string) =>
-    isSafeUrl(withoutEscapes(src)) ? `<img src="${src}" alt="${alt}">` : match,
+  // Not inside a word or a bare URL and not before a slash, so `10~20 or 30~40` and `~/a:~/b` stay text.
+  text = text.replace(
+    /(?<![\p{L}\p{N}_~]|(?:https?:\/\/|www\.)\S*)~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu,
+    '<del>$1</del>',
   );
+
   text = text.replace(/(?<!!)\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, href: string) =>
     isSafeLinkUrl(withoutEscapes(href)) ? `<a href="${href}">${label}</a>` : label,
   );
@@ -216,6 +221,7 @@ const processInline = (text: string): string => {
   // New-tab links first: their inner markup still holds this call's code and escape placeholders.
   return text
     .replace(placeholderRe('NTLINK'), (_, i) => newTabLinks[+i] ?? '')
+    .replace(placeholderRe('IMG'), (match, i) => images[+i] ?? match)
     .replace(placeholderRe('URL'), (match, i) => urls[+i] ?? match)
     .replace(placeholderRe('IC'), (match, i) => inlineCodes[+i] ?? match)
     .replace(placeholderRe('ESC'), (match, i) => escapes[+i] ?? match);

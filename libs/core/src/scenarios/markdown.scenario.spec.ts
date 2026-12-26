@@ -338,6 +338,23 @@ describe('markdown scenarios', () => {
     expect(htmlToMarkdown(markdownToHtml('~old~'))).toBe('~~old~~');
   });
 
+  it('keeps tildes in an image description and in a bare URL literal', () => {
+    scenario();
+
+    expect(markdownToHtml('![~x~](foo) ~y~')).toBe('<p><img src="foo" alt="~x~"> <del>y</del></p>');
+    expect(markdownToHtml('![~~x~~ **y**](foo)')).toBe('<p><img src="foo" alt="~~x~~ **y**"></p>');
+    expect(markdownToHtml('**![a](foo_b_c)**')).toBe('<p><strong><img src="foo_b_c" alt="a"></strong></p>');
+    expect(markdownToHtml('[![~x~](foo)](https://a.dev)')).toBe(
+      '<p><a href="https://a.dev"><img src="foo" alt="~x~"></a></p>',
+    );
+
+    for (const text of ['https://a.dev/~x~/p', 'https://a.dev/b?c=~x~', 'www.a.dev/~x~']) {
+      expect(markdownToHtml(text)).toBe(`<p>${text}</p>`);
+    }
+
+    expect(markdownToHtml('https://a.dev/~x ~old~')).toBe('<p>https://a.dev/~x <del>old</del></p>');
+  });
+
   it('keeps the words of two blocks in one list item apart', () => {
     scenario();
 
