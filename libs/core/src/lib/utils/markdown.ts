@@ -202,6 +202,8 @@ const processInline = (text: string): string => {
   // Single-underscore emphasis must not fire inside a word (snake_case identifiers).
   text = text.replace(/(?<![\w*_])_([^\s_](?:.*?[^\s_])?)_(?![\w_])/g, '<em>$1</em>');
   text = text.replace(/~~([^\s~](?:.*?[^\s~])?)~~/g, '<del>$1</del>');
+  // Not inside a word and not before a slash, so `10~20 or 30~40` and `~/a:~/b` stay text.
+  text = text.replace(/(?<![\p{L}\p{N}_~])~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu, '<del>$1</del>');
 
   // Images before links (order matters); URLs with script-running schemes stay literal text
   text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt: string, src: string) =>
@@ -409,6 +411,36 @@ type ParsedListItem = { level: number; ordered: boolean; number: number; text: s
 const LIST_ITEM_RE = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
 const RULE_IN_LIST_RE = /^((?:---|\*\*\*|___)[ \t]*)$/m;
 
+const SETEXT_UNDERLINE_RE = /^ {0,3}(?:={3,}|-{3,})[ \t]*$/;
+const NOT_A_SETEXT_TITLE_RE =
+  /^\s*(?:$|>|(?:#{1,6}|[-*+]|\d+\.)\s|\u{E000}CODE|<(?:p|h[1-6]|div)\b|(?:---|\*\*\*|___)[ \t]*$)/iu;
+
+const isTable = (lines: string[]) =>
+  lines.length >= 2 && /\|/.test(lines[0] ?? '') && isTableSeparatorLine(lines[1] ?? '');
+
+/** Splits a block at its setext headings (text underlined with `===` or `---`), each rewritten as a `#` line. */
+const isolateSetextHeadings = (block: string): string[] => {
+  const lines = block.trim().split('\n');
+
+  if (isTable(lines) || !lines.some((line) => SETEXT_UNDERLINE_RE.test(line))) return [block];
+
+  const blocks: string[] = [];
+  let open: string[] = [];
+
+  for (const line of lines) {
+    if (SETEXT_UNDERLINE_RE.test(line) && open.length > 0 && !open.some((title) => NOT_A_SETEXT_TITLE_RE.test(title))) {
+      const title = open.map((titleLine) => titleLine.trim()).join(' ');
+
+      blocks.push(`${line.includes('=') ? '#' : '##'} ${title}`);
+      open = [];
+    } else {
+      open.push(line);
+    }
+  }
+
+  return [...blocks, open.join('\n')];
+};
+
 const isEmptyListMarker = (line: string, items: ParsedListItem[]) => {
   const marker = /^([-*+]|(\d+)\.)$/.exec(line);
 
@@ -491,9 +523,9 @@ const escapeMarkdownText = (text: string) =>
         ? run
         : run.replace(/_/g, '\\_'),
     )
-    .replace(/~{2,}/g, (run) => run.replace(/~/g, '\\~'))
+    .replace(/(?<!\s)~|~(?!\s)/g, '\\~')
     .replace(/&lt;(?=\/?(?:u|a|p|h[1-6]|div)\b)/gi, '\\&lt;')
-    .replace(/(^|\n)([ \t]*)(?=[-+*#|:]|&gt;|\d+\.)/g, '$1$2\u{E002}');
+    .replace(/(^|\n)((?:[ \t]|&nbsp;)*)(?=[-+*#|:=]|&gt;|\d+\.)/g, '$1$2\u{E002}');
 
 const escapeMarkdownAlt = (alt: string) => alt.replace(/[\\[\]]/g, '\\$&');
 
@@ -516,9 +548,9 @@ const escapeTextNodes = (html: string) => {
 const escapeLineStarts = (md: string) =>
   md
     .replace(
-      /^([ \t]*(?:>[ \t]?)*)\u{E002}(?:([-+*])(?=[ \t]|$|--[ \t]*$)|(#{1,6})(?=[ \t]|$)|([>|])|(\d+)\.(?=[ \t]|$)|(?=[-:| \t]*\|[-:| \t]*$)(?=.*-))/gmu,
-      (_, prefix: string, bullet?: string, hashes?: string, marker?: string, digits?: string) =>
-        digits !== undefined ? `${prefix}${digits}\\.` : `${prefix}\\${bullet ?? hashes ?? marker ?? ''}`,
+      /^([ \t]*(?:>[ \t]?)*)\u{E002}(?:([-+*])(?=[ \t]|$|--+[ \t]*$)|(=)(?===+[ \t]*$)|(#{1,6})(?=[ \t]|$)|([>|])|(\d+)\.(?=[ \t]|$)|(?=[-:| \t]*\|[-:| \t]*$)(?=.*-))/gmu,
+      (_, prefix: string, bullet?: string, underline?: string, hashes?: string, marker?: string, digits?: string) =>
+        digits !== undefined ? `${prefix}${digits}\\.` : `${prefix}\\${bullet ?? underline ?? hashes ?? marker ?? ''}`,
     )
     .replace(/\u{E002}/gu, '');
 
@@ -564,6 +596,7 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
     .flatMap((block) =>
       LIST_ITEM_RE.test(block.trim().split('\n', 1)[0] ?? '') ? block.split(RULE_IN_LIST_RE) : block,
     )
+    .flatMap(isolateSetextHeadings)
     .map((block) => {
       const trimmed = block.trim();
       if (!trimmed) return '';
@@ -596,7 +629,7 @@ export const markdownToHtml = (markdown: string, options: { verbatim?: RegExp } 
 
       // Table (GFM) - column alignment from the separator line lands as text-align on every cell
       const tableLines = trimmed.split('\n');
-      if (tableLines.length >= 2 && /\|/.test(tableLines[0] ?? '') && isTableSeparatorLine(tableLines[1] ?? '')) {
+      if (isTable(tableLines)) {
         const aligns = parseSeparatorAligns(tableLines[1] ?? '');
         const headers = parseTableRow(tableLines[0] ?? '');
         const thead = `<thead><tr>${headers
@@ -803,7 +836,7 @@ export const htmlToMarkdown = (html: string) => {
   // paragraphs, and silently stripping them would merge adjacent blocks into one.
   md = md.replace(/<\/div\s*>/gi, '\n\n').replace(/<div[^>]*>/gi, '\n\n');
   md = md.replace(/<br\s*\/?>/gi, '\n');
-  md = md.replace(/<hr\s*\/?>/gi, '\n---\n');
+  md = md.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
 
   md = unescapeHtml(stripTags(md)).replace(placeholderRe('U'), (_, i) => `<u>${underlines[+i] ?? ''}</u>`);
   // new-tab links survive the tag-strip as raw HTML (restored after it, like underline)

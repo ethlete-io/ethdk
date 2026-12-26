@@ -288,6 +288,56 @@ describe('markdown scenarios', () => {
     }
   });
 
+  it('reads a title underlined with === or --- as a heading', () => {
+    scenario();
+
+    const stored: [markdown: string, html: string][] = [
+      ['Title\n===', '<h1>Title</h1>'],
+      ['Title\n---\ntext\n\nmore', '<h2>Title</h2>\n<p>text</p>\n<p>more</p>'],
+      [
+        'A **b**\n=====\ntext\nand on\n-------- \n- c',
+        '<h1>A <strong>b</strong></h1>\n<h2>text and on</h2>\n<ul><li>c</li></ul>',
+      ],
+      ['- a\n---\nTitle\n===', '<ul><li>a</li></ul>\n<hr>\n<h1>Title</h1>'],
+      ['- a\n---', '<ul><li>a</li></ul>\n<hr>'],
+      ['text\n\n---\n\ntext', '<p>text</p>\n<hr>\n<p>text</p>'],
+      ['> a\n---', '<blockquote>a<br>---</blockquote>'],
+      ['| a |\n| --- |\n| b |', '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>'],
+      ['```\nTitle\n===\n```', '<pre><code>Title\n===</code></pre>'],
+      ['Tom\n--', '<p>Tom<br>--</p>'],
+      ['Title\n\\===', '<p>Title<br>===</p>'],
+    ];
+
+    for (const [markdown, html] of stored) expect(markdownToHtml(markdown)).toBe(html);
+  });
+
+  it('keeps typed underlines and a rule after bare text what they are', () => {
+    scenario();
+
+    for (const html of ['<p>Title<br>===</p>', '<p>Title<br>-----</p>', '<p>a = b<br>== c</p>']) {
+      expect(roundTrip(html)).toBe(html);
+    }
+
+    expect(roundTrip('<p>Title<br>&nbsp;---</p>')).toBe('<p>Title<br> ---</p>');
+    expect(htmlToMarkdown('<p>===</p>')).toBe('\\===');
+    expect(htmlToMarkdown('<p>a = b</p>')).toBe('a = b');
+    expect(roundTrip('a<hr>b')).toBe('<p>a</p>\n<hr>\n<p>b</p>');
+  });
+
+  it('reads text between single tildes as struck, and stores a typed tilde as text', () => {
+    scenario();
+
+    expect(markdownToHtml('~old~ (~a b~), ~~both~~')).toBe('<p><del>old</del> (<del>a b</del>), <del>both</del></p>');
+
+    for (const text of ['~5 km and ~10 km', '10~20 or 30~40', 'ä~b~ö', '~/a:~/b', 'a ~ b ~ c', '~~~']) {
+      expect(markdownToHtml(text)).toBe(`<p>${text}</p>`);
+    }
+
+    expect(htmlToMarkdown('<p>~old~ and a ~ b</p>')).toBe('\\~old\\~ and a ~ b');
+    expect(roundTrip('<p>~old~ and a ~ b</p>')).toBe('<p>~old~ and a ~ b</p>');
+    expect(htmlToMarkdown(markdownToHtml('~old~'))).toBe('~~old~~');
+  });
+
   it('keeps the words of two blocks in one list item apart', () => {
     scenario();
 
