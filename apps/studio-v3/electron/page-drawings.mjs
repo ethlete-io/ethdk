@@ -46,12 +46,14 @@ const partsOf = (nodes, { folder, own, errors }) =>
 
 const pressOf = ({ attributes }) => attributes.find(({ name }) => name === 'data-press')?.value.match(/\S+/gu) ?? [];
 
+const whenOf = ({ attributes }) => attributes.find(({ name }) => name === 'data-when')?.value.trim() ?? '';
+
 const conditionOf = (node, { folder, own = [], errors = [] }) => ({
   members: membersOf(node, errors),
   parts: partsOf(node.children ?? [], { folder, own, errors }),
 });
 
-/** The drawings of the page that `file` of the product `folder` holds, in their order, each the page in one `condition`: the values of members of its class and of its parts, and the ids it `press`es. `parts` are the ids of parts that only a round has yet. `errors` are those of a file that holds no drawing for them. */
+/** The drawings of the page that `file` of the product `folder` holds, in their order, each the page in one `condition`: the values of members of its class and of its parts, the ids it `press`es and the state of the browser it names (`when`). `parts` are the ids of parts that only a round has yet. `errors` are those of a file that holds no drawing for them. */
 export const pageDrawingsIn = (folder, file, { parts: roundParts = [] } = {}) => {
   const { drawn, errors } = drawingsIn(join(folder, file));
   const ids = drawingIdsOf(drawn.map(({ name }) => name));
@@ -65,11 +67,12 @@ export const pageDrawingsIn = (folder, file, { parts: roundParts = [] } = {}) =>
     const own = errors.filter((error) => holderOf(error) === index).map(String);
     const condition = conditionOf(node, { folder, own: roundParts, errors: own });
     const press = pressOf(node);
+    const when = whenOf(node);
 
     return {
       id: ids[index],
       name,
-      condition: { ...condition, ...(press.length && { press }) },
+      condition: { ...condition, ...(press.length && { press }), ...(when && { when }) },
       ...(own.length && { error: own.join('\n') }),
     };
   });

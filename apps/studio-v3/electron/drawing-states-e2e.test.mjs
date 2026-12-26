@@ -94,8 +94,8 @@ const studioWith = async (t, product, { when = 'button:focus', args = [] } = {})
         .evaluate(look)
         .catch(() => ({})),
     dir,
-    ask: async (first, repair, waitsFor) => {
-      const file = join(opened.product, DRAWINGS);
+    ask: async (first, repair, waitsFor, drawings = DRAWINGS) => {
+      const file = join(opened.product, drawings);
       await writeFile(join(dir, 'next.json'), JSON.stringify({ file, first, repair, waitsFor }));
       const field = opened.page.locator('textarea').last();
       await field.fill(`Zeig die Maus.`);
@@ -176,3 +176,29 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     await waitFor(async () => (await read()).error === null && (await read()).hover, 'the new state');
   });
 }
+
+const PAGE_DRAWINGS = 'pages/start/page.drawings.html';
+const pageDrawing = (when) => `<page data-drawing="Am Knopf" data-when="${when}"></page>`;
+
+/** Runs in the canvas: the shown drawing of the page. */
+const pageLook = () => {
+  const site = document.querySelector('[data-frame-box*="drawing-am-knopf"] et-design-component-site');
+
+  return {
+    error: site?.querySelector('[data-design-error]')?.textContent ?? null,
+    hover: !!site?.querySelector('button')?.matches(':hover'),
+  };
+};
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(`${name}: the agent repairs a state that matches nothing on a drawing of the page`, async (t) => {
+    const { ask, messages, canvas, shot } = await studioWith(t, product);
+    await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] button').count(), 'the page');
+    await ask(pageDrawing(product.wrong), pageDrawing('button:hover'), undefined, PAGE_DRAWINGS);
+    await waitFor(async () => (await canvas().evaluate(pageLook)).hover, 'the repaired drawing');
+    const repairs = (await messages()).filter((text) => text.includes(REPAIR));
+    assert.equal(repairs.length, 1);
+    assert.ok(repairs[0].includes(`${PAGE_DRAWINGS} ist ungültig: Nicht zu zeigen: ${product.wrong}`), repairs[0]);
+    assert.equal((await canvas().evaluate(pageLook)).error, null);
+    await shot(`${name}-page-repaired`);
+  });

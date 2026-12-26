@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { browserStatesOf } from './browser-states.mjs';
 
 const RENDER_TIMEOUT_MS = 30_000;
 const LOAD_TIMEOUT_MS = 120_000;
@@ -69,6 +70,17 @@ export const renderedFindingLinesOf = (findings) =>
     return `${DEVICE_TEXT[finding.device] ?? finding.device}, Abschnitt „${finding.sectionId ?? 'Seite'}“, ${finding.element}: ${KIND_TEXT[finding.kind](finding)}${finding.text ? ` – „${finding.text}“` : ''}${count}`;
   });
 
+/** Forces the browser states the canvas in `contents` marks, for as long as the window lives. */
+const keepBrowserStates = async (contents) => {
+  let force = null;
+  while (!contents.isDestroyed?.()) {
+    const answer = await contents.executeJavaScript('window.studioRoundRender.statesMarked()').catch(() => null);
+    if (answer !== 'marked') return;
+    force ??= browserStatesOf(contents, { isCanvas: true });
+    await force();
+  }
+};
+
 const withTimeout = (promise, ms, what) => {
   let timer;
 
@@ -122,7 +134,11 @@ export function roundRenderOf({
           `new Promise((resolve) => { const check = () => (window.studioRoundRender ? resolve(true) : setTimeout(check, 20)); check(); })`,
         ),
       )
-      .then(() => opened);
+      .then(() => {
+        void keepBrowserStates(opened.webContents);
+
+        return opened;
+      });
     ready = loading;
     loading.catch(() => {
       if (ready === loading) ready = null;

@@ -19,11 +19,11 @@ const matches = (element: Element, selector: string) => {
   }
 };
 
-const partsOf = (words: string, component: string) => {
+const partsOf = (words: string, component: string | null) => {
   const states = STATES_AT_END.exec(words)?.[0] ?? '';
 
   return {
-    place: words.slice(0, words.length - states.length).trim() || `[${component}]`,
+    place: words.slice(0, words.length - states.length).trim() || (component === null ? '' : `[${component}]`),
     states: states.split(':').filter(Boolean),
   };
 };
@@ -36,18 +36,20 @@ const statesOnElement = (states: readonly string[]) => {
   return [...all];
 };
 
-/** Marks what the drawing under `host` wants to be shown in a state of the browser, with all around it; null when it names none. */
+/** Marks what the drawing under `host` wants to be shown in a state of the browser, with all around it; null when it names none. Without a `component` the drawing is the page itself and `when` names it. */
 export const markStates = (
   host: HTMLElement,
-  { component, renderer }: { component: string; renderer: AngularRenderer },
+  { component, when, renderer }: { component: string | null; when?: string; renderer: AngularRenderer },
 ): NamedState | null => {
-  const drawing = host.querySelector(`[data-studio-alone][${WHEN_ATTRIBUTE}]`);
-  const words = drawing?.getAttribute(WHEN_ATTRIBUTE)?.trim();
+  const drawing = component === null ? host : host.querySelector(`[data-studio-alone][${WHEN_ATTRIBUTE}]`);
+  const words = component === null ? when : drawing?.getAttribute(WHEN_ATTRIBUTE)?.trim();
   const wanted = new Map<Element, string>();
   let element: Element | null = null;
   if (drawing && words) {
     const { place, states } = partsOf(words, component);
-    const named = [drawing, ...drawing.querySelectorAll('*')].filter((one) => matches(one, place));
+    const found = [drawing, ...drawing.querySelectorAll('*')].filter((one) => one !== host && matches(one, place));
+    const seen = component === null ? found.filter((one) => one.checkVisibility()) : [];
+    const named = seen.length ? seen : found;
     const ownStatesOf = (one: Element) => states.filter((state) => matches(one, `:${state}`)).length;
     element = named.reduce<Element | null>(
       (best, one) => (best && ownStatesOf(best) >= ownStatesOf(one) ? best : one),
@@ -81,5 +83,5 @@ export const stillCopyOf = (host: HTMLElement, renderer: AngularRenderer) => {
   return copy.children;
 };
 
-export const isShownAsNamed = ({ words, element }: NamedState, component: string) =>
+export const isShownAsNamed = ({ words, element }: NamedState, component: string | null) =>
   !!element && matches(element, words.startsWith(':') ? `[${component}]${words}` : words);

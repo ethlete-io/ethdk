@@ -907,9 +907,17 @@ export class DesignComponentSiteComponent {
     if (missing.length) this.fail(new Error(`Nicht zu setzen: ${missing.join(', ')}`), false);
   }
 
+  /** What a drawing shown here takes its state of the browser from; null for a frame that is no drawing. */
+  private stateSource() {
+    const component = this.page()?.drawingOf ?? null;
+    const when = this.condition()?.when;
+
+    return component || when ? { component, when } : null;
+  }
+
   private markStates() {
-    const component = this.page()?.drawingOf;
-    this.namedState = component ? markStates(this.host().nativeElement, { component, renderer: this.renderer }) : null;
+    const source = this.stateSource();
+    this.namedState = source ? markStates(this.host().nativeElement, { ...source, renderer: this.renderer }) : null;
     if (areStatesForced(this.host().nativeElement)) return;
     this.showTwin();
     this.frames.tellStates();
@@ -941,8 +949,9 @@ export class DesignComponentSiteComponent {
 
   /** Emits once the drawing shows the state of the browser it names; one that names none is shown at once. */
   private showStates$() {
-    const component = this.page()?.drawingOf;
-    if (!component || !this.ref || this.error() !== null) return of(null);
+    const source = this.stateSource();
+    if (!source || !this.ref || this.error() !== null) return of(null);
+    const { component } = source;
     this.missingState.set(undefined);
     const hadState = !!this.namedState;
     this.markStates();
@@ -987,7 +996,8 @@ export class DesignComponentSiteComponent {
           this.missingState.set(null);
           if (this.isStateNote) this.takeNoteAway();
 
-          return this.makeTwin();
+          // A second picture of a page would double its sections for all that reads them in the frame.
+          return component ? this.makeTwin() : undefined;
         }
         this.missingState.set(isForced && isAtRest ? named.words : null);
         this.fail(new Error(`Nicht zu zeigen: ${named.words}`), false);

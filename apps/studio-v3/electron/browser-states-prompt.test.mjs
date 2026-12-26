@@ -42,7 +42,17 @@ test('the canvas takes every state of the browser the prompt names for the drawi
     }
 });
 
-test('the prompt promises no state of the browser on the drawing of a page', () => {
+test('the canvas takes the same states on the drawing of a page, which has no tag of its own', () => {
   assert.ok(ofPage.length);
-  assert.doesNotMatch(ofPage, /data-when/u);
+  assert.match(
+    ofComponent,
+    /`<page>` tag of a page's drawing takes the same, with the element's `id` as the selector/u,
+  );
+  const { document } = new JSDOM('<main><section><button>b</button></section></main>').window;
+  const host = document.querySelector('main');
+  for (const one of host.querySelectorAll('*')) one.checkVisibility = () => true;
+  const renderer = { setAttribute: (element, name, value) => element.setAttribute(name, value) };
+  const marked = (when) => markStates(host, { component: null, when, renderer }).element;
+  assert.equal(marked('button:hover')?.localName, 'button');
+  assert.equal(marked(':hover'), null);
 });

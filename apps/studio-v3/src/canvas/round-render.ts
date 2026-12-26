@@ -78,7 +78,11 @@ type RoundRenderInput = {
   device?: FrameDevice;
 };
 
-type RoundRender = { render(input: RoundRenderInput): Promise<RenderedVariant> };
+type RoundRender = {
+  render(input: RoundRenderInput): Promise<RenderedVariant>;
+  /** Resolves once a frame marked elements for a state of the browser, at once when one did since the last call. */
+  statesMarked(): Promise<string>;
+};
 
 const ROUND_RENDER_KEY = 'studioRoundRender';
 
@@ -766,5 +770,20 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         };
       });
   };
-  (win as Window & { [ROUND_RENDER_KEY]?: RoundRender })[ROUND_RENDER_KEY] = { render };
+  let isMarked = false;
+  let wake = () => undefined as void;
+  bridge.onStatesMarked(() => {
+    isMarked = true;
+    wake();
+  });
+  const statesMarked = () =>
+    new Promise<string>((resolve) => {
+      wake = () => {
+        if (!isMarked) return;
+        isMarked = false;
+        resolve('marked');
+      };
+      wake();
+    });
+  (win as Window & { [ROUND_RENDER_KEY]?: RoundRender })[ROUND_RENDER_KEY] = { render, statesMarked };
 };

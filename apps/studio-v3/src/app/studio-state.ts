@@ -241,6 +241,8 @@ export type FrameCondition = {
   parts: readonly { attribute: string; members: FrameMembers }[];
   /** The ids of the elements the frame presses in this order once the page is drawn. */
   press?: string[];
+  /** The element shown in states of the browser, in the browser's own words: `<selector>:hover`. */
+  when?: string;
 };
 
 export type StartPage = {
@@ -638,8 +640,8 @@ export type AskedStates = { productId: string; page: StartPage; dataSets: Produc
 
 export type StatesAsked = { type: 'states-asked'; id: number; asked: AskedStates | null };
 
-/** A drawing of `component` that names a browser state nothing in it can have. */
-export type MissingState = { component: string; words: string };
+/** A drawing of `component`, or of the page itself without one, that names a browser state nothing in it can have. */
+export type MissingState = { component: string | null; words: string };
 
 export type StudioEvent =
   | StatesAsked
