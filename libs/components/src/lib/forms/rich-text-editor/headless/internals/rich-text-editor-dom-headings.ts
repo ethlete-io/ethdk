@@ -1,6 +1,6 @@
 import {
-  alignClassOf,
   BLOCK_SELECTOR,
+  copyBlockStyle,
   HEADING_SELECTOR,
   RichTextEditorDomCore,
   HeadingTag,
@@ -24,10 +24,7 @@ export const createRichTextEditorHeadings = (core: RichTextEditorDomCore) => {
   const replaceBlockTag = (block: HTMLElement, tag: HeadingTag | 'p'): HTMLElement => {
     const replacement = renderer.createElement(tag);
 
-    const align = alignClassOf(block);
-
-    // Alignment is the one presentation the editor persists on blocks, so it has to survive the re-tag.
-    if (align) renderer.addClass(replacement, align);
+    copyBlockStyle(block, replacement);
 
     while (block.firstChild) {
       renderer.appendChild(replacement, block.firstChild);

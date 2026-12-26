@@ -1,6 +1,7 @@
 import { Component, input, linkedSignal, ViewEncapsulation } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { FORM_FIELD_IMPORTS } from '../../form-field';
+import { RichTextValueFormat } from '../headless';
 import { RICH_TEXT_EDITOR_IMPORTS } from '../rich-text-editor.imports';
 import { RichTextEditorTrigger } from '../rich-text-editor-trigger';
 import { provideRichTextEditorTokenRendering } from '../rich-text-editor-token-providers';
@@ -21,7 +22,7 @@ const MERGE_FIELDS: RichTextEditorTrigger = {
   selector: 'et-sb-rich-text-viewer',
   template: `
     <div class="flex flex-col gap-4 p-8 font-sans" style="max-width: 640px; font-size: 1.4rem">
-      <et-rich-text-viewer [value]="value()" />
+      <et-rich-text-viewer [value]="value()" [valueFormat]="valueFormat()" />
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -30,6 +31,7 @@ const MERGE_FIELDS: RichTextEditorTrigger = {
 })
 export class RichTextViewerStorybookComponent {
   public value = input('');
+  public valueFormat = input<RichTextValueFormat>('markdown');
 }
 
 @Component({

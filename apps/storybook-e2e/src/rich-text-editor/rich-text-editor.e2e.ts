@@ -13,6 +13,7 @@ import {
 } from '../support';
 
 const EDITOR_DEFAULT_ID = 'components-forms-rich-text-editor--default';
+const EDITOR_HTML_ID = 'components-forms-rich-text-editor--html-value';
 const TRIGGERS_DEFAULT_ID = 'components-forms-rich-text-editor-triggers--default';
 const TRIGGERS_LONG_LIST_ID = 'components-forms-rich-text-editor-triggers--long-list';
 const ML_WITH_TRANSLATIONS_ID = 'components-forms-rich-text-editor-multi-language--with-existing-translations';
@@ -924,5 +925,26 @@ test.describe('rich-text-editor / table caret navigation', () => {
     await pressKey(page, 'Shift+ArrowDown');
 
     expect(await page.evaluate(() => document.getSelection()?.isCollapsed)).toBe(false);
+  });
+});
+
+test.describe('rich-text-editor / HTML value', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard');
+
+  test('joining two blocks saves the text without the styles the browser adds', async ({ page }) => {
+    const root = await openStory(page, EDITOR_HTML_ID);
+    const value = root.locator('pre');
+
+    await root.locator('.et-rte-content h2 + p').evaluate((line) => {
+      (line.parentElement as HTMLElement).focus();
+      getSelection()?.collapse(line.firstChild, 0);
+    });
+    await pressKey(page, 'Backspace');
+
+    await expect(value).toContainText(
+      '<h2 style="text-align: center;">Season reportWritten by the <span style="color: rgb(194, 65, 12);">home team</span> with',
+    );
+    await expect(value).not.toContainText('inherit');
+    await expect(value).not.toContainText('rgba(0, 0, 0, 0)');
   });
 });

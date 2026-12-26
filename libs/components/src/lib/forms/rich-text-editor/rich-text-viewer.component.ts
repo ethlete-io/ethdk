@@ -1,14 +1,16 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
-import { injectRenderer, injectStyleManager, markdownToHtml } from '@ethlete/core';
+import { injectRenderer, injectStyleManager, markdownToHtml, sanitizeRichTextHtml } from '@ethlete/core';
+import { RichTextValueFormat, writeStyledHtml } from './headless/internals/rich-text-editor-html-value';
 import { mountRichTextContentStyles } from './rich-text-content-styles.component';
 import { RICH_TEXT_EDITOR_TOKEN_CODEC } from './rich-text-editor-token-codec.token';
 import { RichTextEditorImageStylesComponent } from './tools/rich-text-editor-image-styles.component';
 import { RichTextEditorTableStylesComponent } from './tools/rich-text-editor-table-styles.component';
 
 /**
- * Renders a stored `et-rich-text-editor` value (its Markdown) read-only, styled like the editor's
- * content area, without loading the editor. Raw HTML in the value is escaped and unsafe link and
- * image URLs are dropped. Provide `provideRichTextEditorTokenRendering(triggers)` to show `{{type:id}}`
+ * Renders a stored `et-rich-text-editor` value read-only, styled like the editor's content area,
+ * without loading the editor. Raw HTML in a Markdown value is escaped, an HTML value is sanitized,
+ * and unsafe link and image URLs are dropped. Provide `provideRichTextEditorTokenRendering(triggers)` to show `{{type:id}}`
  * tokens as chips.
  *
  * ```html
@@ -26,15 +28,23 @@ import { RichTextEditorTableStylesComponent } from './tools/rich-text-editor-tab
 })
 export class RichTextViewerComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private document = inject(DOCUMENT);
   private renderer = injectRenderer();
   private styleManager = injectStyleManager();
   private tokenCodec = inject(RICH_TEXT_EDITOR_TOKEN_CODEC, { optional: true });
 
-  /** The Markdown value an `et-rich-text-editor` produced. */
+  /** The value an `et-rich-text-editor` produced. */
   public value = input<string | null | undefined>('');
 
+  /** The format of `value`, the same as on the editor that produced it. */
+  public valueFormat = input<RichTextValueFormat>('markdown');
+
   private html = computed(() => {
-    const html = markdownToHtml(this.value() ?? '', { verbatim: this.tokenCodec?.markdownPattern });
+    const value = this.value() ?? '';
+    const html =
+      this.valueFormat() === 'html'
+        ? sanitizeRichTextHtml(value, { document: this.document })
+        : markdownToHtml(value, { verbatim: this.tokenCodec?.markdownPattern });
 
     return this.tokenCodec ? this.tokenCodec.render(html) : html;
   });
@@ -49,7 +59,7 @@ export class RichTextViewerComponent {
       if (html.includes('<table')) this.styleManager.mount(RichTextEditorTableStylesComponent);
       if (html.includes('<img')) this.styleManager.mount(RichTextEditorImageStylesComponent);
 
-      this.renderer.setProperty(host, 'innerHTML', html);
+      writeStyledHtml(host, { html, renderer: this.renderer });
       const teardown = this.tokenCodec?.hydrate(host);
 
       if (teardown) onCleanup(teardown);

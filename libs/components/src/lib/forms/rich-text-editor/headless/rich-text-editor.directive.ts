@@ -23,6 +23,7 @@ import {
   markdownToHtml,
   mountEasingTokens,
   RuntimeError,
+  sanitizeRichTextHtml,
 } from '@ethlete/core';
 import { fromEvent, tap } from 'rxjs';
 import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '../../form-field/headless';
@@ -52,6 +53,20 @@ import {
 } from './internals/rich-text-editor-dom-core';
 import { injectRegisteredRichTextEditorTools } from './internals/rich-text-editor-registered-tools';
 import { clipboardPlainText } from './internals/rich-text-editor-dom-paste';
+import {
+  alignStylesToClasses,
+  cloneContent,
+  hasOwnLineShape,
+  INERT_STYLE_ATTRIBUTE,
+  isBlankHtml,
+  readHtmlValue,
+  readOwnColors,
+  renameStyleAttributes,
+  restoreStyleAttributes,
+  RichTextValueFormat,
+  withEditorMarks,
+  writeStyledHtml,
+} from './internals/rich-text-editor-html-value';
 import { createRichTextEditorHistory, RichTextEditorHistoryEntry } from './internals/rich-text-editor-history';
 import {
   assertValidToken,
@@ -64,7 +79,7 @@ import { mountTextFieldShellStyles } from '../../form-field/form-field-text-shel
 import { FormFieldRichTextStylesComponent } from '../../form-field/form-field-rich-text-styles.component';
 import { FieldStateControlDirective } from '../../form-field/headless/field-state-control.directive';
 
-export type { RichTextEditorHeadingLevel };
+export type { RichTextEditorHeadingLevel, RichTextValueFormat };
 
 const NAVIGATION_KEYS = /* @__PURE__ */ new Set([
   'ArrowLeft',
@@ -81,8 +96,6 @@ const NAVIGATION_KEYS = /* @__PURE__ */ new Set([
 ]);
 
 const EMPTY_INLINE_SWEEP_SELECTOR = 'strong, em, del, u, code, a';
-
-const INERT_STYLE_ATTRIBUTE = 'data-et-paste-style';
 
 const INLINE_RUN_BOUNDARY = /^(?:P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|TABLE|FIGURE|HR)$/;
 
@@ -104,17 +117,6 @@ const wrapLineBeforeNativeDiv = (root: HTMLElement, renderer: EditorRenderer) =>
   renderer.insertBefore(root, paragraph, first);
   for (const node of run) renderer.appendChild(paragraph, node);
 };
-
-const HTML_START_TAG = /<[a-z][^\s/>]*(?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*\s*\/?>/gi;
-const HTML_ATTRIBUTE = /(\s+)([^\s/>=]+)((?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)/g;
-
-const renameStyleAttribute = (attribute: string, ...[space, name, value]: string[]) =>
-  name?.toLowerCase() === 'style' ? `${space}${INERT_STYLE_ATTRIBUTE}${value}` : attribute;
-
-const renameStyleAttributes = (html: string) =>
-  html.replace(HTML_START_TAG, (tag) => tag.replace(HTML_ATTRIBUTE, renameStyleAttribute));
-
-const restoreStyleAttributes = (html: string) => html.replaceAll(` ${INERT_STYLE_ATTRIBUTE}="`, ' style="');
 
 const stripPastedAlignment = (body: HTMLElement, renderer: EditorRenderer) => {
   // eslint-disable-next-line ethlete/no-dom-query -- parsed clipboard document, not the editor's DOM
@@ -226,6 +228,12 @@ export class RichTextEditorDirective
   public name = input('');
   public placeholder = input('');
 
+  /**
+   * How `value` is read and written. With `'html'` the value is sanitized HTML: blank paragraphs, alignment,
+   * colours, tables and image sizes stay, and a value the user does not edit is never rewritten.
+   */
+  public valueFormat = input<RichTextValueFormat>('markdown');
+
   /** Which formatting tools the toolbar renders, and in what order. Falls back to the value from
    *  `provideRichTextEditorTools` (or the full default set). */
   public tools = input<readonly RichTextEditorTool[] | null>(null);
@@ -288,7 +296,11 @@ export class RichTextEditorDirective
   public tokenCodec = signal<RichTextEditorTokenCodec | null>(inject(RICH_TEXT_EDITOR_TOKEN_CODEC, { optional: true }));
 
   public shouldDisplayError = computed(() => this.touched() && this.invalid());
-  public hasValue = computed(() => (this.value() ?? '').trim().length > 0);
+  public hasValue = computed(() => {
+    const value = this.value() ?? '';
+
+    return this.valueFormat() === 'html' ? !isBlankHtml(value) : value.trim().length > 0;
+  });
 
   /** Whether {@link undo} would do anything: there is an edit left to take back, and the editor
    *  can currently be edited at all. */
@@ -369,6 +381,11 @@ export class RichTextEditorDirective
   /** @internal */
   public linkEditorOpen = signal(false);
 
+  private renderedFormat: RichTextValueFormat = 'markdown';
+  private keepLineShape = false;
+  private ownColors: ReadonlySet<string> = new Set();
+  private unedited: { value: string; html: string } | null = null;
+
   private detachEditableListeners: (() => void) | null = null;
 
   constructor() {
@@ -402,7 +419,7 @@ export class RichTextEditorDirective
     effect(() => {
       const markdown = this.value() ?? '';
 
-      if (markdown === this.lastEmittedMarkdown) return;
+      if (this.valueFormat() === this.renderedFormat && markdown === this.lastEmittedMarkdown) return;
 
       untracked(() => this.renderExternalValue(markdown));
     });
@@ -460,7 +477,8 @@ export class RichTextEditorDirective
       this.editorDom.blockquote?.repairEmptyQuotes();
     }
 
-    const markdown = htmlToMarkdown(this.serializeCleanHtml(root));
+    const markdown =
+      this.valueFormat() === 'html' ? this.readHtml(root) : htmlToMarkdown(this.serializeCleanHtml(root));
 
     // Applied after reading, so it can never change what was read.
     this.normalizeContent(root);
@@ -1200,6 +1218,20 @@ export class RichTextEditorDirective
     }
   }
 
+  private readHtml(root: HTMLElement) {
+    const clone = cloneContent(root);
+
+    this.serializeTokens(clone);
+
+    const html = readHtmlValue(clone, {
+      renderer: this.renderer,
+      keepLineShape: this.keepLineShape,
+      ownColors: this.ownColors,
+    });
+
+    return html === this.unedited?.html ? this.unedited.value : html;
+  }
+
   private serializeCleanHtml(root: HTMLElement) {
     const clone = root.cloneNode(true) as HTMLElement;
 
@@ -1302,9 +1334,25 @@ export class RichTextEditorDirective
     if (!root) return false;
 
     const codec = this.tokenCodec();
-    const html = markdownToHtml(markdown, { verbatim: codec?.markdownPattern });
+    const isHtml = this.valueFormat() === 'html';
+    const html = isHtml
+      ? withEditorMarks(sanitizeRichTextHtml(markdown))
+      : markdownToHtml(markdown, { verbatim: codec?.markdownPattern });
+    const rendered = codec ? codec.render(html) : html;
 
-    root.innerHTML = codec ? codec.render(html) : html;
+    this.unedited = null;
+    this.renderedFormat = this.valueFormat();
+
+    if (isHtml) {
+      writeStyledHtml(root, { html: rendered, renderer: this.renderer });
+      alignStylesToClasses(root, this.renderer);
+      this.keepLineShape = hasOwnLineShape(root);
+      this.ownColors = readOwnColors(root);
+      this.unedited = { value: markdown, html: this.readHtml(root) };
+    } else {
+      root.innerHTML = rendered;
+    }
+
     codec?.hydrate(root);
     this.normalizeContent(root);
     // the DOM now matches this value, so the render effect skips it as "already emitted"

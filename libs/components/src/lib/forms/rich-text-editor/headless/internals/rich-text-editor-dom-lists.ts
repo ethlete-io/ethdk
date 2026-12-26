@@ -1,4 +1,4 @@
-import { RichTextEditorDomCore, ListTag } from './rich-text-editor-dom-core';
+import { copyBlockStyle, RichTextEditorDomCore, ListTag } from './rich-text-editor-dom-core';
 
 export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
   const {
@@ -20,6 +20,7 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
       const paragraphs: Node[] = [];
       let paragraph = renderer.createElement('p') as HTMLElement;
 
+      copyBlockStyle(li, paragraph);
       paragraphs.push(paragraph);
 
       while (li.firstChild) {
@@ -77,6 +78,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
 
     const paragraph = renderer.createElement('p');
     const refAfterList = list.nextSibling;
+
+    copyBlockStyle(li, paragraph);
 
     // Carry over the <br> a browser inserts in an empty item: without one a bare <p> gets no line
     // box, and the caret falls through to the next focusable position.
@@ -164,6 +167,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
     if (otherList) {
       const converted = renderer.createElement(listTag);
 
+      copyBlockStyle(otherList, converted);
+
       while (otherList.firstChild) {
         renderer.appendChild(converted, otherList.firstChild);
       }
@@ -208,6 +213,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
       if (block.nodeType === Node.TEXT_NODE) {
         renderer.appendChild(li, block.cloneNode(true));
       } else {
+        copyBlockStyle(block, li);
+
         while (block.firstChild) {
           renderer.appendChild(li, block.firstChild);
         }

@@ -88,6 +88,7 @@ const provideRichTextEditorIcons = () =>
       directive: RichTextEditorDirective,
       inputs: [
         'value',
+        'valueFormat',
         'touched',
         'disabled',
         'readonly',

@@ -5747,6 +5747,12 @@
           "doc": "A rich text editor with a toolbar for formatting, lists and links.",
           "inputs": {
             "value": { "type": "string", "default": "", "doc": "The control's current value." },
+            "valueFormat": {
+              "type": "RichTextValueFormat",
+              "values": ["html", "markdown"],
+              "default": "markdown",
+              "doc": "How `value` is read and written."
+            },
             "touched": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
@@ -5781,6 +5787,12 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "placeholder": { "type": "string", "default": "" },
+            "valueFormat": {
+              "type": "RichTextValueFormat",
+              "values": ["html", "markdown"],
+              "default": "markdown",
+              "doc": "How `value` is read and written."
+            },
             "tools": {
               "type": "readonly RichTextEditorTool[]",
               "default": null,
@@ -5932,9 +5944,15 @@
           "selector": "et-rich-text-viewer",
           "holdsContent": true,
           "hasLook": true,
-          "doc": "Renders a stored `et-rich-text-editor` value (its Markdown) read-only, styled like the editor's content area, without loading the editor.",
+          "doc": "Renders a stored `et-rich-text-editor` value read-only, styled like the editor's content area, without loading the editor.",
           "inputs": {
-            "value": { "type": "string", "default": "", "doc": "The Markdown value an `et-rich-text-editor` produced." }
+            "value": { "type": "string", "default": "", "doc": "The value an `et-rich-text-editor` produced." },
+            "valueFormat": {
+              "type": "RichTextValueFormat",
+              "values": ["html", "markdown"],
+              "default": "markdown",
+              "doc": "The format of `value`, the same as on the editor that produced it."
+            }
           }
         }
       },

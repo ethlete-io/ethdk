@@ -1,5 +1,6 @@
 import { injectRenderer } from '@ethlete/core';
 import { RichTextEditorDom } from '../headless/internals/rich-text-editor-dom';
+import { TRANSIENT_ELEMENTS } from '../headless/internals/rich-text-editor-dom-core';
 
 /** The Ethlete renderer wrapper returned by `injectRenderer()`. */
 type EditorRenderer = NonNullable<ReturnType<typeof injectRenderer>>;
@@ -91,6 +92,7 @@ export const createImageOps = (renderer: EditorRenderer) => {
     const placeholder = renderer.createElement('span') as HTMLElement;
 
     renderer.addClass(placeholder, RICH_TEXT_EDITOR_IMAGE_PLACEHOLDER_CLASS);
+    TRANSIENT_ELEMENTS.add(placeholder);
     renderer.setAttribute(placeholder, 'contenteditable', 'false');
     renderer.setAttribute(placeholder, 'role', 'img');
     renderer.setAttribute(placeholder, 'aria-label', label);
@@ -161,6 +163,8 @@ export const createImageOps = (renderer: EditorRenderer) => {
     }
 
     const paragraph = renderer.createElement('p') as HTMLElement;
+
+    TRANSIENT_ELEMENTS.add(paragraph);
 
     // The line break gives the empty paragraph a line box, so the caret has somewhere to sit.
     renderer.appendChild(paragraph, renderer.createElement('br'));

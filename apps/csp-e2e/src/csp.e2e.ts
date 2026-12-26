@@ -62,6 +62,20 @@ test.describe('SDK under a strict nonce-based CSP', () => {
     await expectNoCspViolations(csp);
   });
 
+  test('rich-text editor and viewer with an HTML value keep its styles', async ({ page }) => {
+    const csp = await watchCsp(page);
+    await page.goto('/rich-text');
+
+    for (const id of ['html-editor', 'html-viewer']) {
+      const root = page.getByTestId(id);
+
+      await expect(root.locator('p', { hasText: 'Centred' })).toHaveCSS('text-align', 'center');
+      await expect(root.locator('span', { hasText: 'Red' })).toHaveCSS('color', 'rgb(255, 0, 0)');
+    }
+
+    await expectNoCspViolations(csp);
+  });
+
   test('rich-text editor with pasted HTML', async ({ page }) => {
     const csp = await watchCsp(page);
     await page.goto('/rich-text');

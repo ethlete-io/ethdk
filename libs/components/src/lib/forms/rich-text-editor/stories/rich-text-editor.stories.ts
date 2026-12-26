@@ -11,6 +11,15 @@ import {
   FormFieldRichTextEditorStorybookComponent,
 } from './rich-text-editor-storybook.component';
 
+const STORED_HTML =
+  '<h2 style="text-align: center">Season report</h2>' +
+  '<p>Written by the <span style="color: #c2410c">home team</span> with <b>bold</b>, <i>italic</i> and <span style="background-color: #fde68a; color: #1f2937">marked</span> words.</p>' +
+  '<p><br></p>' +
+  '<blockquote>A quoted line from the coach.</blockquote>' +
+  '<table style="width: 100%"><tbody><tr><th style="text-align: left">Team</th><th style="text-align: right">Points</th></tr>' +
+  '<tr><td>Berlin</td><td style="text-align: right">42</td></tr><tr><td colspan="2" style="text-align: center">More teams follow</td></tr></tbody></table>' +
+  '<p style="text-align: right">The last line is right-aligned.</p>';
+
 export default {
   title: 'Components/Forms/Rich Text Editor',
   component: FormFieldRichTextEditorStorybookComponent,
@@ -28,6 +37,7 @@ export default {
     placeholder: { control: 'text' },
     hint: { control: 'text' },
     value: { control: 'text' },
+    valueFormat: { control: 'select', options: ['markdown', 'html'] },
     disabled: { control: 'boolean' },
     required: { control: 'boolean' },
     color: { control: 'select', options: ['brand', 'danger', 'success', 'warning', 'neutral'] },
@@ -41,6 +51,7 @@ export default {
     placeholder: 'Write something…',
     hint: '',
     value: '',
+    valueFormat: 'markdown',
     disabled: false,
     required: false,
     color: 'brand',
@@ -77,6 +88,11 @@ export const WithTableAndAlignment: Story = {
     value:
       '<h2 style="text-align: center">Standings</h2>\n\n| Team | Points |\n| --- | --- |\n| Berlin | 42 |\n| Hamburg | 39 |\n\n<p style="text-align: right">A right-aligned paragraph after the table.</p>',
   },
+};
+
+/** The value is HTML: what an app has stored for years stays as it is, also through an edit. */
+export const HtmlValue: Story = {
+  args: { ...WithTableAndAlignment.args, valueFormat: 'html', value: STORED_HTML },
 };
 
 /** The opt-in image tool: pick, paste or drop an image, uploaded through a query with live progress. */

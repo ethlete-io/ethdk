@@ -18,6 +18,7 @@ import { provideRichTextEditorLinkEditor } from '../rich-text-editor-link-editor
 import { provideRichTextEditorAlignmentTool } from '../tools/rich-text-editor-align.provider';
 import { provideRichTextEditorDefaultTools } from '../tools/rich-text-editor-default-tools.provider';
 import { provideRichTextEditorTableTool } from '../tools/rich-text-editor-table.provider';
+import { RichTextValueFormat } from '../headless';
 import { RichTextEditorTool } from '../rich-text-editor-tools';
 import { RICH_TEXT_EDITOR_IMPORTS } from '../rich-text-editor.imports';
 
@@ -31,7 +32,12 @@ import { RICH_TEXT_EDITOR_IMPORTS } from '../rich-text-editor.imports';
     >
       <et-form-field [appearance]="appearance()" [fill]="fill()" [size]="size()" [labelMode]="labelMode()">
         <et-label>{{ label() }}</et-label>
-        <et-rich-text-editor [formField]="demoForm.value" [placeholder]="placeholder()" [tools]="tools()" />
+        <et-rich-text-editor
+          [formField]="demoForm.value"
+          [placeholder]="placeholder()"
+          [tools]="tools()"
+          [valueFormat]="valueFormat()"
+        />
         @if (hint()) {
           <et-hint>{{ hint() }}</et-hint>
         }
@@ -64,6 +70,7 @@ export class FormFieldRichTextEditorStorybookComponent {
   public placeholder = input('Write something…');
   public hint = input('');
   public value = input('');
+  public valueFormat = input<RichTextValueFormat>('markdown');
   public disabled = input(false);
   public readonly = input(false);
   public required = input(false);

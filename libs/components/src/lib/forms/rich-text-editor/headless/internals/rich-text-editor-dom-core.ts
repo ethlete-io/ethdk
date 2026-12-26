@@ -15,8 +15,8 @@ export const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
  *  bare `<strong>` under the root has to be wrapped by the heading rather than turned into one. */
 export const BLOCK_SELECTOR = 'p, div, blockquote, pre, li, figure, section, article';
 
-const ROOT_BLOCK_SELECTOR = `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, table, hr, br`;
-const INLINE_SLICE_BLOCK_SELECTOR = `li, p, td, th, div, blockquote, ${HEADING_SELECTOR}`;
+const ROOT_BLOCK_SELECTOR = `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, dl, table, hr, br`;
+const INLINE_SLICE_BLOCK_SELECTOR = `li, dt, dd, p, td, th, div, blockquote, ${HEADING_SELECTOR}`;
 
 const isInlineRunNode = (node: Node) =>
   node.nodeType === Node.TEXT_NODE || (node instanceof HTMLElement && !node.matches(ROOT_BLOCK_SELECTOR));
@@ -28,6 +28,24 @@ export const ALIGN_CLASS_PREFIX = 'et-rte-align-';
 
 export const alignClassOf = (el: Element) =>
   [...el.classList].find((cls) => cls.startsWith(ALIGN_CLASS_PREFIX)) ?? null;
+
+/** Elements the editor adds for itself; while they are empty, they are left out of an HTML value. */
+export const TRANSIENT_ELEMENTS = /* @__PURE__ */ new WeakSet<Element>();
+
+export const setCssText = (element: HTMLElement, cssText: string) => {
+  // eslint-disable-next-line ethlete/no-direct-dom-manipulation -- the renderer has no way to write a whole style
+  element.style.cssText = cssText;
+};
+
+/** Alignment, and in an HTML value also colours and borders, must survive when a command changes a block's tag. */
+export const copyBlockStyle = (from: Node, to: HTMLElement) => {
+  if (!(from instanceof HTMLElement)) return;
+
+  const align = alignClassOf(from);
+
+  if (align) to.className = `${to.className} ${align}`.trim();
+  if (from.style.cssText) setCssText(to, from.style.cssText);
+};
 
 export type EditableSelection = {
   selection: Selection;
@@ -380,7 +398,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
         return;
       }
 
-      if (child instanceof HTMLElement && (child.tagName === 'UL' || child.tagName === 'OL')) {
+      if (child instanceof HTMLElement && /^(?:UL|OL|DL)$/.test(child.tagName)) {
         child.childNodes.forEach((item) => {
           if (range.intersectsNode(item)) {
             leaves.push(item);
