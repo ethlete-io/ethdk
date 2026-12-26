@@ -271,6 +271,7 @@ shown: when it lands at another place than the one on the canvas, the canvas goe
 ## Open variants have a place (Tom 25.12. 23:49, Q3 ok; test 14, H31 and H47)
 
 - A click on the empty canvas clears only the mark. The variants on the canvas stay until the person opens something else.
+- Marking a section, also one of "Aktuell", is no opening: the open variants of the page stay (Tom 26.12., Q1 ok; H73).
 - In "Aufbau" the open variants are a row of their own under the part they are for; a click on it shows them.
 - In "Seiten" a page shows that variants are open on it, also while another page is open.
 - The row and the sign go when the variants are picked or discarded. The link in the chat (above) comes as well.
@@ -1226,6 +1227,7 @@ Built with B2032, after the slice on the number of variants.
 - Q4 ok (B2038): while the agent works, the send button is a stop button, Escape in the chat does the same. Studio then drops what the
   agent wrote for this message, the text goes back into the input field; a waiting message can be taken back the same way.
   Picks, comments and outside edits made meanwhile stay; the agent learns that its work was dropped.
+  Exception (Tom 26.12., Q3 ok; H64): an outside edit saved while a shell command of the agent runs goes with the stop.
 - Q5 ok (B2038, together with the stop): Studio keeps the whole state of the product after every finished message and every pick. Undo
   and redo (two buttons, Ctrl+Z and Ctrl+Shift+Z) step state by state, foundations too, and Studio goes to the page concerned. The
   history is the chat, no list of its own: each message of the person offers "Zurück zu diesem Stand". Going back and then
@@ -1285,6 +1287,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - Nothing moves by itself on the canvas either (Tom 26.12. 00:32, his own words: entry animations play "nur noch im proto. da können
   sie dann ja auch richtig funktionieren"): every frame shows the finished picture, also of what appears only on scrolling. In the
   prototype all motion runs as designed, from the start each time it is opened.
+- That holds for motion a page makes with its own timers too, a number that counts up for example: the canvas skips it (Tom 26.12.,
+  Q2, against the proposal to accept it; H74). How is measured first, it must not need to know what the code does.
 - **Prototype:** a button "Prototyp" at the top of the canvas opens the page or variant that is open now, in place of the canvas.
   The chat stays beside it, the left column folds in. The same button or Esc leads back. One page at real size with a real screen
   edge: hover, clicks, scrolling and fixed parts work as in a browser, links lead to the other pages. When it does not fit, it is
