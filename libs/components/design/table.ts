@@ -178,7 +178,9 @@ const leadHeaderCells = (options: TableMockOptions) =>
     options.selection
       ? `<div class="et-table-select-cell et-table-header-cell" role="columnheader"><et-table-select-all-cell>${checkbox(options.selection, { label: 'Select all rows', attributes: options.selectAllAttributes })}</et-table-select-all-cell></div>`
       : '',
-    options.expandable ? `<div class="et-table-expander-cell et-table-header-cell" role="columnheader"></div>` : '',
+    options.expandable
+      ? `<div class="et-table-expander-cell et-table-header-cell" role="columnheader"><et-table-expander-header><span class="et-visually-hidden">Details</span></et-table-expander-header></div>`
+      : '',
   ].join('');
 
 const leadBodyCells = (row: TableRowMock, options: TableMockOptions) => {

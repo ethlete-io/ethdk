@@ -22,6 +22,8 @@ export type TableLabels = {
   expandRow: string;
   /** Accessible label for a row's expander while the row is expanded. */
   collapseRow: string;
+  /** Visually hidden heading of the expander column. */
+  rowDetailColumn: string;
 
   /**
    * Accessible name for a sortable column's header button. It announces what the *next* activation
@@ -83,6 +85,7 @@ export const DEFAULT_TABLE_LABELS: TableLabels = {
 
   expandRow: 'Expand row',
   collapseRow: 'Collapse row',
+  rowDetailColumn: 'Details',
 
   sortAction: (header, next) => {
     if (next === 'asc') return `Sort ${header} ascending`;
@@ -131,6 +134,7 @@ export const GERMAN_TABLE_LABELS: TableLabels = {
   error: 'Daten konnten nicht geladen werden',
   expandRow: 'Zeile aufklappen',
   collapseRow: 'Zeile zuklappen',
+  rowDetailColumn: 'Details',
   sortAction: (header, next) => {
     if (next === 'asc') return `${header} aufsteigend sortieren`;
     if (next === 'desc') return `${header} absteigend sortieren`;

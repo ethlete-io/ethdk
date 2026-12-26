@@ -2195,6 +2195,7 @@ export class UsersComponent {
 
 Every string the table and its features render or announce lives in one **label set**
 (`TableLabels`) - the empty and error text, the expander and selection `aria-label`s, the
+expander column's visually hidden heading (`rowDetailColumn`), the
 sort announcement, the filter menu's search placeholder / "no options" / "Load more", the
 column menu's entries, the resize grip's name, and the column chooser's trigger. No feature carries wording of its
 own, so localizing the table localizes all of it.

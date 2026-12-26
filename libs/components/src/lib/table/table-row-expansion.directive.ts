@@ -5,6 +5,7 @@ import { Subscription, tap, timer } from 'rxjs';
 import { injectTableFeatureHost, TableFeatureConfig, tableFeatureConfig } from './headless/table-features';
 import { TableDetailStylesComponent } from './table-detail-styles.component';
 import { TableExpanderCellComponent } from './table-expander-cell.component';
+import { TableExpanderHeaderComponent } from './table-expander-header.component';
 import { TableRowDetailComponent } from './table-row-detail.component';
 import { TABLE_ROW_EXPANSION_TOKEN } from './table-feature.tokens';
 
@@ -80,6 +81,7 @@ export class TableRowExpansionDirective<T> {
       // after any other feature column, so a select checkbox stays leftmost
       order: 100,
       cellClass: 'et-table-expander-cell',
+      headerComponent: TableExpanderHeaderComponent,
       bodyComponent: TableExpanderCellComponent,
       injector,
       enabled: computed(() => this.config().enabled ?? true),

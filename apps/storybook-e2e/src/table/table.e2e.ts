@@ -525,6 +525,12 @@ test.describe('table / keyboard', () => {
     await expect(columnMenuTrigger(root, 'Role')).toBeFocused();
   });
 
+  test('the expander column has a heading for screen readers', async ({ page }) => {
+    const root = await openStory(page, EXPANDABLE_STORY_ID);
+
+    await expect(root.getByRole('columnheader', { name: 'Details', exact: true })).toHaveCount(1);
+  });
+
   test('the expander button toggles aria-expanded', async ({ page }) => {
     const root = await openStory(page, EXPANDABLE_STORY_ID);
     const expanderButton = root.locator('.et-table-row').first().locator('.et-table-expander');
