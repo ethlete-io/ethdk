@@ -296,9 +296,12 @@ A page is these files, each named by its id:
   Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
-- In that html each new component of your list carries `data-component="<German name>"` on its own plain tag (never on a part's tag
-  or a `data-section`), also one that stands once. Every place of it has the same name and the same tag. The name says in the
+- In it each new component of your list carries `data-component="<German name>"` on its plain tag (never on a part's tag
+  or a `data-section`), also one that stands once. Every place has the same name and tag. The name says in the
   product's words what it is for the person; an existing one you write out keeps the name in its `.json`.
+- A component's look stands on its plain tag where you write it out, else in its `.component.ts`, which each of its rounds
+  copies, on its own decorator line: `host: { class: "…" },`. A tag placing it has only placing classes. Studio
+  writes the imports and other decorator lines.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
 What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:
@@ -430,8 +433,8 @@ its alternative id (lowercase letters, digits and dashes). Write the files of on
 - `<alternative id>.css`: only what utilities cannot say, with `:host` for the section's own tag; without such a rule
   write no file.
 - `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
-  `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Studio writes the
-  imports and the decorator. Files ending in `.page.*` are Studio's.
+  `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Files `.page.*`
+  are Studio's.
 
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
@@ -475,13 +478,12 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 Asked for a further page, draw it as a round of whole variants, under every rule for a start page round,
 in `pages/<page id>/layouts-round-1/` (a further round: the next number).
 
-- A component carries its look in its own decorator, on one line: `host: { class: "…" }`. On its tag in a page stand only classes that place it.
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's `data-shared` parts around it. Write no `data-shared`
   and none of their `data-section` ids.
 - `<id>.css`: as there. The start page's css does not reach the content, so a rule the content needs stands here.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
-  member of the start page's class. Studio writes the imports and the decorator.
+  member of the start page's class.
 
 Before you draw, read how the picked pages are made: the sections that carry their look, the newest picks first. Carry what
 things are made of, how light falls on them and what moves onto this page. The picked pages win over the brief's `notes`.
