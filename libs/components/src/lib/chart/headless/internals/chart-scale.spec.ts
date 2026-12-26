@@ -86,6 +86,13 @@ describe('createBandScale', () => {
     expect(scale.bandStart(1) - (scale.bandStart(0) + scale.bandWidth)).toBe(2);
   });
 
+  it.each([1, 2, 3, 5])('narrows the gap when the bands get too thin for it, in groups of %i', (groupSize) => {
+    const scale = createBandScale({ count: 365, width: 300, maxBandWidth: 24, gap: 2, groupSize });
+
+    expect(scale.bandWidth).toBeGreaterThan(0);
+    expect(scale.bandStart(1) - (scale.bandStart(0, groupSize - 1) + scale.bandWidth)).toBeGreaterThan(0);
+  });
+
   it('draws nothing without categories', () => {
     expect(createBandScale({ count: 0, width: 300, maxBandWidth: 24, gap: 2 }).bandWidth).toBe(0);
   });

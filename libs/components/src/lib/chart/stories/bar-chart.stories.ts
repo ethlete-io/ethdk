@@ -33,7 +33,7 @@ export default {
   argTypes: {
     dataset: {
       control: 'inline-radio',
-      options: ['sign-ups', 'goal-difference', 'goals', 'tickets', 'budget', 'daily-visits', 'empty'],
+      options: ['sign-ups', 'goal-difference', 'goals', 'tickets', 'budget', 'daily-visits', 'yearly-visits', 'empty'],
     },
     layout: { control: 'inline-radio', options: ['grouped', 'stacked'] },
     orientation: { control: 'inline-radio', options: ['vertical', 'horizontal'] },
@@ -133,6 +133,10 @@ export const DenseLabels: Story = {
       },
     },
   },
+};
+
+export const DenseBars: Story = {
+  args: { dataset: 'yearly-visits' },
 };
 
 export const Empty: Story = {

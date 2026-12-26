@@ -52,7 +52,7 @@ yarn nx g @ethlete/components:migrate-chart-baseline-y
 
 The value axis always includes zero and rounds out to a 1, 2 or 5 step, so `[12, 87, 40]` gets the ticks `0, 20, … 100`. Negative values grow down from the zero baseline (left, when horizontal) and are rounded at that end.
 
-Every category gets an equal band of the plot, and the bar is centered in it, capped at `maxBarWidth`, with at least 2px between neighbouring bars. Bars are square at the baseline and rounded 4px at the data end. The width comes from the element the chart sits in; the height is `height`, for either orientation.
+Every category gets an equal band of the plot, and the bar is centered in it, capped at `maxBarWidth`, with at least 2px between neighbouring bars. When the bands get too thin for that, the gap narrows with them, so every bar stays visible. Bars are square at the baseline and rounded 4px at the data end. The width comes from the element the chart sits in; the height is `height`, for either orientation.
 
 ### Dense category labels
 

@@ -451,3 +451,13 @@ test.describe('chart / series touch', () => {
     await expectTooltipAtBarEnd(page, wanderers, 'right');
   });
 });
+
+test.describe('chart / dense bars', () => {
+  test('a year of daily values still draws every bar', async ({ page }) => {
+    const root = await openStory(page, 'components-data-display-bar-chart--dense-bars');
+    const marks = root.locator('.et-bar-chart-bar-mark');
+
+    await expect(marks).toHaveCount(365);
+    expect(await marks.evaluateAll((paths) => paths.filter((path) => !path.getAttribute('d')).length)).toBe(0);
+  });
+});

@@ -111,9 +111,10 @@ export const createLinearScale =
   };
 
 export const createBandScale = (options: ChartBandScaleOptions): ChartBandScale => {
-  const { count, width, maxBandWidth, gap } = options;
+  const { count, width, maxBandWidth } = options;
   const groupSize = Math.max(1, options.groupSize ?? 1);
   const step = count > 0 ? width / count : 0;
+  const gap = Math.min(options.gap, step / (2 * groupSize));
   const groupGap = groupSize > 1 ? Math.max(gap, step * GROUP_PADDING) : gap;
   const innerGaps = (groupSize - 1) * gap;
   const bandWidth = Math.max(0, Math.min(maxBandWidth, (step - groupGap - innerGaps) / groupSize));

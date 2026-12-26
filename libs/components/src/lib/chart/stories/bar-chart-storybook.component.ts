@@ -10,7 +10,7 @@ import {
 } from '../headless/bar-chart.directive';
 
 export type BarChartStoryDataset =
-  'sign-ups' | 'goal-difference' | 'tickets' | 'budget' | 'goals' | 'daily-visits' | 'empty';
+  'sign-ups' | 'goal-difference' | 'tickets' | 'budget' | 'goals' | 'daily-visits' | 'yearly-visits' | 'empty';
 
 type StoryDataset = {
   label: string;
@@ -27,6 +27,13 @@ const DATASETS: Record<BarChartStoryDataset, StoryDataset> = {
   'daily-visits': {
     label: 'Visits per day in March',
     data: DAILY_VISITS.map((value, index) => ({ label: 'Mar ' + (index + 1), value })),
+  },
+  'yearly-visits': {
+    label: 'Visits per day in a year',
+    data: Array.from({ length: 365 }, (_, index) => ({
+      label: 'Day ' + (index + 1),
+      value: DAILY_VISITS[index % DAILY_VISITS.length] ?? 0,
+    })),
   },
   empty: {
     label: 'Visits per day in April',
