@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DESIGN_DEVICES } from '../src/app/design-devices.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { readInFrame } from './fixtures/read-in-frame.mjs';
 import { OVERLAP, SECTION_CSS, SPACING_PAGES, spacingPageOf } from './fixtures/section-spacing.mjs';
 import {
   BOTH,
@@ -70,6 +71,17 @@ const seenIn = (canvas, id) =>
 
     return { pages: Object.fromEntries(pages), frames: Object.fromEntries(frames) };
   }, id);
+
+/** The full height of the section `id` on the page and the part of it above the frame's end and above a bar fixed there. */
+const seenHeightOf = (app, { device, id }) =>
+  readInFrame(app.canvas(), `[data-frame-box="page:${device}"] [studio-element-${id}]`, (section) => {
+    const { top, height } = section.getBoundingClientRect();
+    const frame = section.closest('[data-frame-box]');
+    const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
+    const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
+
+    return { height, seen: Math.min(height, end - top) };
+  });
 
 const near = (actual, expected, what) =>
   assert.ok(Math.abs(actual - expected) <= 1, `${what}: ${actual} instead of ${expected}`);
@@ -299,14 +311,20 @@ for (const [name, files, id] of EDITED) {
         const [a, b, c] = ['a', 'b', 'c'].map((option) =>
           frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)),
         );
-        const sectionOf = (frame) => app.canvas().locator(`[data-frame-box="${frame.id}"] [data-section="dazu"]`);
-        assert.equal(squeezed(await sectionOf(a).innerText()), 'Dazu schmal');
-        assert.equal(squeezed(await sectionOf(b).innerText()), 'Dazu breit Mit Text');
-        const [narrow, wide] = await Promise.all([a, b].map((frame) => sectionOf(frame).boundingBox()));
+        const [narrow, wide] = await Promise.all(
+          [a, b].map((frame) =>
+            readInFrame(app.canvas(), `[data-frame-box="${frame.id}"] [data-section="dazu"]`, (section) => ({
+              text: section.innerText,
+              height: section.getBoundingClientRect().height,
+            })),
+          ),
+        );
+        assert.equal(squeezed(narrow.text), 'Dazu schmal');
+        assert.equal(squeezed(wide.text), 'Dazu breit Mit Text');
         assert.ok(wide.height > narrow.height * 1.5, `b has its own css on ${device}`);
         assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
         assert.equal(
-          squeezed(await app.canvas().locator(`[data-design-error="${c.id}"]`).textContent()),
+          squeezed(await readInFrame(app.canvas(), `[data-design-error="${c.id}"]`, (error) => error.textContent)),
           `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`,
         );
       }
@@ -342,12 +360,12 @@ for (const [name, files, id] of EDITED) {
       const textOf = (locator) => locator.textContent({ timeout: 500 });
       const colorOf = (locator) =>
         locator.evaluate((element) => getComputedStyle(element).backgroundColor, null, { timeout: 500 });
-      const sectionHeight = async () => {
-        const boxes = await sectionBoxes(app, `section:${id}:r1:a:desktop`);
-        const at = boxes.find((box) => box.id === id);
-
-        return (at.bottom - at.top) / at.scale;
-      };
+      const sectionHeight = () =>
+        readInFrame(
+          app.canvas(),
+          `[data-frame-box="section:${id}:r1:a:desktop"] [data-section="${id}"]`,
+          (section) => section.offsetHeight,
+        );
       await arrives(textOf, 'Zuerst', 'the note paints');
 
       await writeFile(join(folder, 'a.component.ts'), first['component.ts'].replace('Zuerst', 'Danach'));
@@ -452,10 +470,9 @@ for (const [name, files, id, others, newName] of [
         );
       };
       const orderOf = () =>
-        app
-          .canvas()
-          .locator('[data-frame-box="page:desktop"]')
-          .evaluate((frame) => [...frame.querySelectorAll('[data-section]')].map((one) => one.dataset.section));
+        readInFrame(app.canvas(), '[data-frame-box="page:desktop"]', (frame) =>
+          [...frame.querySelectorAll('[data-section]')].map((one) => one.dataset.section),
+        );
 
       const order = await waitFor(async () => {
         const read = await orderOf().catch(() => []);
@@ -525,16 +542,7 @@ for (const [name, files, id, others, newName] of [
       const seen = {};
       for (const key of Object.keys(now)) {
         const [one, device] = key.split(' ');
-        const rows = await app
-          .canvas()
-          .locator(`[data-frame-box="page:${device}"]`)
-          .evaluate((frame, target) => {
-            const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
-            const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
-            const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
-
-            return Math.round(Math.min(height, end - top));
-          }, one);
+        const rows = Math.round((await seenHeightOf(app, { device, id: one })).seen);
         assert.ok(rows > 40, `${key} can be seen`);
         seen[key] = [cut(before[key], rows), cut(now[key], rows)];
       }
@@ -566,16 +574,8 @@ for (const [name, files, { id, there, back, others }] of [
       const read = {};
       for (const device of BOTH) {
         for (const one of ids) {
-          const rows = await app
-            .canvas()
-            .locator(`[data-frame-box="page:${device}"]`)
-            .evaluate((frame, target) => {
-              const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
-              const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
-              const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
-
-              return Math.floor((Math.min(height, end - top) / height) * 1000) / 1000;
-            }, one);
+          const { height, seen } = await seenHeightOf(app, { device, id: one });
+          const rows = Math.floor((seen / height) * 1000) / 1000;
           const { image } = await sectionPixels(app, { frameId: `page:${device}`, id: one });
           read[`${one} ${device}`] = { image, rows: Math.floor(rows * image.height) };
         }
@@ -721,24 +721,19 @@ for (const [name, files, { id, others, wider }] of [
     await app.page.setViewportSize({ width: 2400, height: 1200 });
     const frameOf = (device) => app.canvas().locator(`[data-frame-box="page:${device}"]`);
     const widthOf = (one) =>
-      frameOf('desktop')
-        .locator(`[studio-element-${one}]`)
-        .evaluate((part) => part.offsetWidth);
-    const visible = (device, one) =>
-      frameOf(device).evaluate((frame, target) => {
-        const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
-        const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
-        const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
-
-        return Math.min(height, end - top) / height;
-      }, one);
+      readInFrame(
+        app.canvas(),
+        `[data-frame-box="page:desktop"] [studio-element-${one}]`,
+        (section) => section.offsetWidth,
+      );
     const pixels = async () => {
       await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
       const read = {};
       for (const device of BOTH) {
         for (const one of others) {
           const { image } = await sectionPixels(app, { frameId: `page:${device}`, id: one });
-          read[`${one} ${device}`] = { image, rows: Math.floor((await visible(device, one)) * image.height) };
+          const { height, seen } = await seenHeightOf(app, { device, id: one });
+          read[`${one} ${device}`] = { image, rows: Math.floor((seen / height) * image.height) };
         }
       }
 
