@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
+import { isHeadOpen } from './electron/component-class.mjs';
 import { isClassBehind } from './electron/data-loops.mjs';
 import {
   componentUpdatesForEveryWindow,
@@ -887,6 +888,8 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
+        // Ordering: a frame told now would find no component. The write of the head sends an event of its own.
+        if (type !== 'delete' && file.endsWith('.component.ts') && isHeadOpen(sourceTextOf(file) ?? '')) return [];
         if (type === 'create' && !toldSources.has(file) && isDrawn(file)) return [];
         if ((type === 'update' || (type === 'create' && isTold(file))) && isDrawnOrAwaited(file)) {
           // A variant the canvas took out never compiles, so only this event lets it in again.

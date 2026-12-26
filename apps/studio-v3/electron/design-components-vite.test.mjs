@@ -516,6 +516,8 @@ const settle = async (check, what, ms = 3000) => {
   }
 };
 
+const HEAD = "@Component({ selector: 'x-x', templateUrl: './x.html' })\n";
+
 test('a landing whose files are written twice tells the frames of a component once', async (t) => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-landing-')));
   const product = join(dir, '.ethlete/design/produkt');
@@ -539,7 +541,7 @@ test('a landing whose files are written twice tells the frames of a component on
       [kept, '<p>eins</p>'],
       [changed, htmlOfChanged],
     ]) {
-      await writeFile(file, 'export class X {}\n');
+      await writeFile(file, `${HEAD}export class X {}\n`);
       await writeFile(file.replace('.component.ts', '.html'), html);
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -569,11 +571,11 @@ test('a component deleted and written again with other content before its hot up
   });
   process.emit('message', { type: 'studio:design-root', root: dir });
   await new Promise((resolve) => setTimeout(resolve, 500));
-  await writeFile(file, 'export class X { a = 1 }\n');
+  await writeFile(file, `${HEAD}export class X { a = 1 }\n`);
   await settle(() => told === 1, 'the frames hear of the component');
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  server.watcher.once('unlink', () => writeFileSync(file, 'export class X { a = 2 }\n'));
+  server.watcher.once('unlink', () => writeFileSync(file, `${HEAD}export class X { a = 2 }\n`));
   await rm(file);
   await settle(() => told === 2, 'the frames hear of the new content');
 });

@@ -264,15 +264,16 @@ for (const [order, write] of Object.entries(ONE_WRITE)) {
 }
 
 test('frames that compiled the emptied class file draw the whole one', async (t) => {
-  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t);
+  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
   writeFileSync(file, '');
   changed();
-  await told(1);
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [], 'no frame is told of an emptied file');
   await mount();
   writeFileSync(file, `${source}// second\n`);
   changed();
   await pauseOf(SETTLED_MS);
-  assert.equal(drawn.length, 2);
+  assert.deepEqual(drawn, [file]);
 });
 
 test('frames whose compile read the emptied class file before the event of its filling draw the whole one', async (t) => {
@@ -282,10 +283,11 @@ test('frames whose compile read the emptied class file before the event of its f
     enforce: 'pre',
     transform: (_code, id) => (id.endsWith('.ts') ? read() : undefined),
   };
-  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t, [reader]);
+  const { file, source, drawn, changed, mount } = await drawnStudioOf(t, [reader]);
   writeFileSync(file, '');
   changed();
-  await told(1);
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [], 'no frame is told of an emptied file');
   read = async () => {
     read = async () => undefined;
     writeFileSync(file, `${source}// second\n`);
@@ -294,7 +296,59 @@ test('frames whose compile read the emptied class file before the event of its f
   };
   await mount();
   await pauseOf(SETTLED_MS);
-  assert.equal(drawn.length, 2);
+  assert.deepEqual(drawn, [file]);
+});
+
+test('a class file without the head Studio writes tells no frame until that head stands', async (t) => {
+  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
+  for (const plain of ['export class A { neu = 1; }', 'const wert = 2;\n\nexport class Anders {\n  neu = wert;\n}\n']) {
+    drawn.length = 0;
+    writeFileSync(file, plain);
+    changed();
+    await pauseOf(SETTLED_MS);
+    assert.deepEqual(drawn, [], plain);
+    writeFileSync(file, `${source}// ${plain.length}\n`);
+    changed();
+    await pauseOf(SETTLED_MS);
+    assert.deepEqual(drawn, [file], plain);
+    await mount();
+  }
+  writeFileSync(file, 'export const nichts = 1;');
+  changed();
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [file, file], 'a file without a class is told at once');
+});
+
+test('a class in a file of its own beside the component, which never gets a head, tells the frames of each change', async (t) => {
+  const { server, file, source, drawn, mount } = await drawnStudioOf(t);
+  const helper = join(file, '../store.ts');
+  const url = `/@fs${helper}`;
+  writeFileSync(helper, 'export class Store { wert = 1; }\n');
+  writeFileSync(file, `import { Store } from './store';\n${source}export const store = new Store();\n`);
+  await mount();
+  await server.transformRequest(url);
+  for (const wert of [2, 3]) {
+    drawn.length = 0;
+    writeFileSync(helper, `export class Store { wert = ${wert}; }\n`);
+    server.watcher.emit('change', helper);
+    await pauseOf(SETTLED_MS);
+    assert.deepEqual(drawn, [helper]);
+    assert.match((await server.transformRequest(url)).code, new RegExp(`wert = ${wert}`, 'u'));
+  }
+});
+
+test('a component file left empty is an error for a frame that opens it, and its next whole text is drawn', async (t) => {
+  const { file, source, drawn, changed, mount } = await drawnStudioOf(t);
+  await mount();
+  writeFileSync(file, '');
+  changed();
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [], 'the frames keep the last whole page');
+  assert.doesNotMatch((await mount())?.code ?? '', /ɵcmp/u, 'a frame that opens now finds no component');
+  writeFileSync(file, source);
+  changed();
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [file], 'the same text as before the emptying is news for the frame that opened');
 });
 
 test('a class file that did not compile and is repaired by one write draws its frames once', async (t) => {

@@ -9,6 +9,7 @@ import {
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { onceByContent } from './by-content.mjs';
+import { CLASS_DECLARATION, componentClassOf } from './component-class.mjs';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { hostClassEntryOf, hostClassesOf } from './host-class.mjs';
@@ -132,23 +133,6 @@ export function templateImportsOf(html, file = 'page.html', { bausteine = [] } =
 
   return { ...read, used: attributes.flatMap((attribute) => byAttribute.get(attribute) ?? []) };
 }
-
-const CLASS_DECLARATION =
-  /^[ \t]*(?:(?:@Component\s*\(.*|\}\s*)\)[ \t]*)?(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class(?![\w$]|\s*:)(?:\s+(?!extends\b|implements\b)([\w$]+))?/gmu;
-const COMPONENT_DECORATOR = /@Component\s*\(/u;
-
-const componentClassOf = (source, declarations, className) => {
-  const named = declarations.find((match) => match[1] === className);
-  if (named) return named;
-  const isDecorated = (match) => {
-    const before = declarations[declarations.indexOf(match) - 1];
-
-    return COMPONENT_DECORATOR.test(source.slice(before?.index ?? 0, match.index));
-  };
-  const exported = declarations.filter(([text]) => /^\s*export\b/u.test(text));
-
-  return exported.find(isDecorated) ?? exported[0] ?? declarations.find(isDecorated) ?? declarations[0];
-};
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', ...SDK_PACKAGES]);
