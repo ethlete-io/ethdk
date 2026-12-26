@@ -77,17 +77,18 @@ function resizeGrip(root: Locator, colKey: string): Locator {
   return headerCell(root, colKey).locator('.et-table-resize-grip');
 }
 
-async function setMounted(page: Page, mounted: boolean): Promise<void> {
-  await page.evaluate(
-    (updatedArgs) => {
-      const channel = (
-        window as unknown as { __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void } }
-      ).__STORYBOOK_ADDONS_CHANNEL__;
+async function updateStoryArgs(page: Page, args: Record<string, unknown>): Promise<void> {
+  await page.evaluate((updatedArgs) => {
+    const channel = (
+      window as unknown as { __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void } }
+    ).__STORYBOOK_ADDONS_CHANNEL__;
 
-      channel.emit('updateStoryArgs', { storyId: new URL(location.href).searchParams.get('id'), updatedArgs });
-    },
-    { mounted },
-  );
+    channel.emit('updateStoryArgs', { storyId: new URL(location.href).searchParams.get('id'), updatedArgs });
+  }, args);
+}
+
+function setMounted(page: Page, mounted: boolean): Promise<void> {
+  return updateStoryArgs(page, { mounted });
 }
 
 /** Destroys the only table on the page and creates it again, so Angular re-appends the table's own `<style>` after the sheets the style manager keeps mounted. */
@@ -693,6 +694,67 @@ test.describe('table / pointer', () => {
     await expect.poll(() => table.evaluate((element) => Math.round(element.scrollLeft))).toBe(150);
     await expect(table).not.toHaveClass(/et-table-host--dragging/);
     expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  });
+
+  test('the first drag pans a table whose drag scroll was enabled after mount', async ({ page }) => {
+    const root = await openStory(page, DRAG_SCROLL_STORY_ID, { args: { dragScroll: '!false' } });
+    const table = root.locator('et-table');
+    const start = centerOf(await boxOf(cell(root, 0, 'email')));
+
+    await expect(table).not.toHaveClass(/et-table-host--drag-scrollable/);
+
+    await updateStoryArgs(page, { dragScroll: true });
+    await expect(table).toHaveClass(/et-table-host--drag-scrollable/);
+
+    await pressAndMove(page, start, { x: start.x - 150, y: start.y });
+    await page.mouse.up();
+
+    await expect.poll(() => table.evaluate((element) => Math.round(element.scrollLeft))).toBe(150);
+  });
+
+  test('a table whose drag scroll was disabled after mount drops the grab cursor and does not pan', async ({
+    page,
+  }) => {
+    const root = await openStory(page, DRAG_SCROLL_STORY_ID);
+    const table = root.locator('et-table');
+    const start = centerOf(await boxOf(cell(root, 0, 'email')));
+
+    await expect(table).toHaveCSS('cursor', 'grab');
+
+    await updateStoryArgs(page, { dragScroll: false });
+    await expect(table).not.toHaveCSS('cursor', 'grab');
+
+    await pressAndMove(page, start, { x: start.x - 150, y: start.y });
+    await page.mouse.up();
+
+    expect(await table.evaluate((element) => element.scrollLeft)).toBe(0);
+  });
+
+  test('the first drag pans a table that an expanded row made scrollable', async ({ page }) => {
+    const root = await openStory(page, EXPANDABLE_STORY_ID, {
+      args: { constrainHeight: '!true', dragScroll: '!true', rowCount: 7 },
+    });
+    const table = root.locator('et-table');
+    const expander = cell(root, 0, 'name').locator('xpath=..').getByRole('button').first();
+
+    expect(await table.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+    await expect(table).not.toHaveClass(/et-table-host--drag-scrollable/);
+
+    await expander.click();
+    await expect
+      .poll(() => table.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(40);
+    expect(await table.evaluate((element) => element.scrollTop)).toBe(0);
+
+    const start = centerOf(await boxOf(cell(root, 2, 'email')));
+
+    await pressAndMove(page, start, { x: start.x, y: start.y - 40 });
+    await page.mouse.up();
+
+    await expect.poll(() => table.evaluate((element) => Math.round(element.scrollTop))).toBe(40);
+
+    await expander.click();
+    await expect(table).not.toHaveClass(/et-table-host--drag-scrollable/);
   });
 
   test('dragging a header previews the new order with a ghost and commits it on release', async ({ page }) => {

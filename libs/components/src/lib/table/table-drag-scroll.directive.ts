@@ -12,7 +12,12 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, fromEvent, take, takeUntil, takeWhile, tap, timer } from 'rxjs';
-import { dragGestureFrom, injectStyleManager, signalHostElementDimensions } from '@ethlete/core';
+import {
+  dragGestureFrom,
+  injectStyleManager,
+  signalElementDimensions,
+  signalHostElementDimensions,
+} from '@ethlete/core';
 import { injectTableFeatureHost, TableFeatureConfig, tableFeatureConfig } from './headless/table-features';
 import { TableDragScrollStylesComponent } from './table-drag-scroll-styles.component';
 
@@ -95,6 +100,7 @@ export class TableDragScrollDirective {
     transform: tableFeatureConfig<TableDragScrollConfig>,
   });
   private hostDimensions = signalHostElementDimensions();
+  private gridDimensions = signalElementDimensions(computed(() => this.table.gridElement()));
 
   /** Whether a drag is in progress, which is what the grabbing cursor reads. */
   public dragging = signal(false);
@@ -107,10 +113,12 @@ export class TableDragScrollDirective {
   constructor() {
     injectStyleManager().mount(TableDragScrollStylesComponent);
 
-    // Whether the table overflows has no signal of its own: recheck whenever the host resizes, the
-    // tracks change or the rows do, all of which decide it.
+    // Whether the table overflows has no signal of its own: recheck whenever the host or
+    // its content resizes, the tracks change or the rows do, all of which decide it.
     effect(() => {
+      this.enabled();
       this.hostDimensions();
+      this.gridDimensions();
       this.table.rows();
       this.table.columnWidths();
       this.table.visibleColumnsMeta();
