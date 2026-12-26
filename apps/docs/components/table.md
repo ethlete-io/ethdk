@@ -332,7 +332,7 @@ whose `value` returns an object, list or function and has no `sortValue` throws
 
 #### Cookbook
 
-Common cell shapes. Compose the library's existing components (`et-chip`,
+Common cell shapes. Compose the library's existing components (`et-badge`,
 `et-button`, `et-menu`) rather than reaching for table-specific ones:
 
 ```html
@@ -348,18 +348,25 @@ Common cell shapes. Compose the library's existing components (`et-chip`,
     </div>
   </ng-template>
 
-  <!-- Status badge - reuse the chip component -->
+  <!-- Status badge - reuse the badge component -->
   <ng-template [etTableCell]="COLUMNS.status" let-value="value">
-    <et-chip [color]="value === 'active' ? 'success' : 'neutral'">{{ value }}</et-chip>
+    <et-badge [color]="value === 'active' ? 'success' : 'neutral'">{{ value }}</et-badge>
   </ng-template>
 
   <!-- Row actions - inline buttons (right-aligned via the column's align: 'end') -->
   <ng-template [etTableCell]="COLUMNS.actions" let-player>
     <span class="flex gap-1">
       <button (click)="edit(player)" et-button variant="transparent" size="sm">Edit</button>
-      <button [etMenuTrigger]="rowMenu" et-icon-button variant="transparent" size="sm" aria-label="More actions">
-        <i etIcon="et-chevron"></i>
-      </button>
+      <span etMenu>
+        <button etMenuTrigger et-icon-button variant="transparent" size="sm" aria-label="More actions">
+          <i etIcon="et-chevron"></i>
+        </button>
+        <ng-template etMenuSurface>
+          <et-menu>
+            <button (activate)="archive(player)" et-menu-item type="button">Archive</button>
+          </et-menu>
+        </ng-template>
+      </span>
     </span>
   </ng-template>
 </et-table>
@@ -655,14 +662,14 @@ protected readonly COLUMNS = {
 ### Templating an option
 
 `etTableFilterOption` fills one column's option rows with whatever you like - a flag, an avatar,
-a subtitle. `let-option` is the option (`label`, `value`, and anything else you put on it) and
+a subtitle. `let-option` is the option (`label` and `value`; look anything else up by its value) and
 `let-selected` whether it is currently picked; the menu keeps the row, its checkbox/radio mark
 and its keyboard behaviour.
 
 ```html
 <et-table [data]="rows()" [columns]="COLUMNS" etTableFilters>
   <ng-template [etTableFilterOption]="COLUMNS.country" let-option>
-    <img [src]="option.flag" alt="" width="16" /> {{ option.label }}
+    <img [src]="flagOf(option.value)" alt="" width="16" /> {{ option.label }}
   </ng-template>
 </et-table>
 ```

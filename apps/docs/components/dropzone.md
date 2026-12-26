@@ -110,11 +110,16 @@ The entry's `error()` then holds a `RequestError` (rather than the new query's `
 Pass a `delete` config to clean up the file server-side when a user removes an entry, instead of only dropping it from the control value:
 
 ```ts
-protected upload = createDropzoneUpload<UploadMediaArgs, string>({
+type DeleteMediaArgs = { response: void; pathParams: { id: string } };
+
+const deleteMedia = createDeleteQuery(client)<DeleteMediaArgs>((p) => `/media/${p.id}`);
+
+// in the component
+protected upload = createDropzoneUpload<UploadMediaArgs, string, DeleteMediaArgs>({
   queryCreator: uploadMedia,
   selectValue: (media) => media.uuid,
   delete: {
-    queryCreator: createDeleteQuery(client)<{ response: void; pathParams: { id: string } }>('/media/:id'),
+    queryCreator: deleteMedia,
     createArgs: (id) => ({ pathParams: { id } }),
   },
 });

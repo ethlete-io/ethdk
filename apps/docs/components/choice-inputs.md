@@ -527,7 +527,7 @@ A star rating implementing the slider pattern (`role="slider"`, one keyboard
 stop). Value is `number | null` - `null` means no rating.
 
 ```html
-<et-rating [formField]="demoForm.stars" [max]="5" allowHalf>
+<et-rating [formField]="demoForm.stars" allowHalf>
   <et-label>Rating</et-label>
   <et-hint>Optional</et-hint>
 </et-rating>

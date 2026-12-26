@@ -77,13 +77,14 @@ frame. This is distinct from **disabled**, which stays dimmed.
 but its form value is a **`number | null`** instead of a string - an empty or
 unparseable input reads as `null`, never `NaN` or `''`. It accepts `min`, `max`,
 `step`, [`decimals`](#decimals-and-typed-text), `placeholder`, `autocomplete`, `textAlign`, and the shared control state.
-`min`, `max` and `step` also take static attributes (`min="0" step="0.5"`).
+`min`, `max` and `step` also take static attributes (`min="0" step="0.5"`). With `[formField]`, set
+`min` and `max` in the form schema instead (`min(path.amount, 0)`): Angular rejects them next to it (`NG8022`).
 The native spin buttons are hidden.
 
 ```html
 <et-form-field>
   <et-label>Amount</et-label>
-  <et-number-input [formField]="demoForm.amount" [min]="0" [step]="0.5" />
+  <et-number-input [formField]="demoForm.amount" [step]="0.5" />
   <span etInputSuffix>kg</span>
 </et-form-field>
 ```

@@ -117,11 +117,13 @@ At the same ~480px the view switch reflows at, two more things change - both dri
 
 ## Month view
 
-A day cell per day of the padded month, leading/trailing days from adjacent months included. Each cell shows up to `maxVisiblePerCell` appointments (chain order, depth-first) as one-line badges; the rest collapse into a "+N more" affordance that opens an [`et-menu`](/components/menu) popover listing them.
+A day cell per day of the padded month, leading/trailing days from adjacent months included. Each cell shows up to three appointments (chain order, depth-first) as one-line badges; the rest collapse into a "+N more" affordance that opens an [`et-menu`](/components/menu) popover listing them.
 
 ```html
-<et-scheduler-month-view [maxVisiblePerCell]="3" />
+<et-scheduler-month-view />
 ```
+
+The headless `[etSchedulerMonth]` takes the cap as an input; `<et-scheduler-month-view>` does not forward it:
 
 | Input               | Type     | Default | Description                                                      |
 | ------------------- | -------- | ------- | ---------------------------------------------------------------- |

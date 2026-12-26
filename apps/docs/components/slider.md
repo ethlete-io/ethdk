@@ -7,11 +7,13 @@ import { SLIDER_IMPORTS } from '@ethlete/components';
 ```
 
 ```html
-<et-slider [formField]="form.volume" [min]="0" [max]="100" [step]="1">
+<et-slider [formField]="form.volume" [step]="1">
   <et-label>Volume</et-label>
   <et-hint>System output volume</et-hint>
 </et-slider>
 ```
+
+With `[formField]`, set the bounds in the form schema (`min(path.volume, 0)`, `max(path.volume, 100)`): Angular rejects a `min` or `max` binding next to it (`NG8022`).
 
 ## Live demo
 
@@ -89,8 +91,8 @@ Everything else follows: `aria-orientation` reports the axis, ArrowUp/ArrowDown 
 <!-- a tick every 10 units -->
 <et-slider [formField]="form.volume" [marks]="true" [step]="10" />
 
-<!-- named stops the value snaps to -->
-<et-slider [formField]="form.quality" [marks]="qualityMarks" [max]="2" snapToMarks>
+<!-- named stops the value snaps to; the schema sets max(path.quality, 2) -->
+<et-slider [formField]="form.quality" [marks]="qualityMarks" snapToMarks>
   <et-label>Quality</et-label>
 </et-slider>
 ```

@@ -204,7 +204,7 @@ the default look. Put the directives on your own markup to keep the list semanti
 `etProgressStepRouterActive`, and style it any way you like:
 
 ```html
-<ol #steps="etProgressSteps" etProgressSteps>
+<ol etProgressSteps>
   @for (step of steps; track step.id) {
   <li [stepState]="step.state" etProgressStep>{{ step.label }}</li>
   }
