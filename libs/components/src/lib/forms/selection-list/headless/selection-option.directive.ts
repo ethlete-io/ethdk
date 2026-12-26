@@ -11,9 +11,8 @@ import {
 } from '@angular/core';
 import { createComponentId } from '@ethlete/core';
 import { DescriptionComponent } from '../../description/description.component';
+import { UNBOUND_VALUE } from './internals/unbound-value';
 import { SELECTION_LIST_TOKEN, SelectionListItem } from './selection-list.tokens';
-
-const UNBOUND_VALUE = /* @__PURE__ */ Symbol('et-selection-option-unbound');
 
 /**
  * Headless option of a selection list: a `value` that can be checked or disabled.

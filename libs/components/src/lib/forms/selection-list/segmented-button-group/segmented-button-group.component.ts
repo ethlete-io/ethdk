@@ -67,6 +67,7 @@ export type SegmentedButtonGroupVariant =
         'name',
         'pending',
         'compareWith',
+        'keepUnrenderedValues',
         ...ACCESSIBLE_NAME_INPUTS,
         ...FIELD_STATE_INPUTS,
       ],

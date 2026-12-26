@@ -36,6 +36,7 @@ import { FIELD_STATE_INPUTS } from '../../form-field/headless/field-state-contro
         'name',
         'pending',
         'compareWith',
+        'keepUnrenderedValues',
         ...ACCESSIBLE_NAME_INPUTS,
         ...FIELD_STATE_INPUTS,
       ],

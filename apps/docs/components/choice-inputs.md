@@ -173,6 +173,37 @@ group not bound to signal forms.
 
 @example choice-inputs/radio-group-async-validation 300px
 
+#### Paged and searchable options {#selection-list-unrendered-values}
+
+By default a group drops the value of a selected option that is removed. When a pagination or a
+search changes which options are rendered, set `keepUnrenderedValues`, and the value stays in the
+form until the user or your code changes it:
+
+```html
+<et-radio-group [formField]="demoForm.layout" keepUnrenderedValues>
+  @for (layout of currentPage(); track layout.id) {
+  <et-radio [value]="layout.id">{{ layout.name }}</et-radio>
+  }
+</et-radio-group>
+<et-pagination [(page)]="page" [totalPages]="totalPages()" />
+```
+
+@example choice-inputs/checkbox-group-paged 360px
+
+| Input                  | Type      | Default | Description                                                                             |
+| ---------------------- | --------- | ------- | --------------------------------------------------------------------------------------- |
+| `keepUnrenderedValues` | `boolean` | `false` | Keeps selected values whose option is not rendered, also ones that were never rendered. |
+
+- **Single select:** a pick on another page replaces the kept value. While the selected option is
+  not rendered, no option is checked and <kbd>Tab</kbd> reaches the first enabled one.
+- **Multi select:** picks add up across pages. Kept values stay in their order and new picks are
+  appended, so the value is not sorted by display order.
+- [Select all](#select-all) checks and clears the rendered options only, and its state and
+  `selectedCount()` cover only those. Count the form value for a total.
+- In the [mixed state](#bulk-editing) the first pick still replaces the whole value.
+- Options that hold objects from a refetched page need [`compareWith`](#selection-list-object-values)
+  to be checked again.
+
 #### Keyboard {#selection-list-keyboard}
 
 | Key                                          | Radio / segmented button group                                        | Checkbox group              |
@@ -185,7 +216,8 @@ group not bound to signal forms.
 
 <kbd>Enter</kbd> does not select, per the ARIA radio and checkbox patterns, so it still
 submits the surrounding form. A checkbox group's value lists the checked options in their
-display order, not the order they were toggled or rendered.
+display order, not the order they were toggled or rendered (except with
+[`keepUnrenderedValues`](#selection-list-unrendered-values)).
 
 Typeahead buffers characters typed within 500 ms, so `bl` reaches "Blueberry" past
 "Banana"; repeating one letter cycles through the options that start with it. The
@@ -378,10 +410,10 @@ When neither `et-radio` nor its card preset fits - a broadcast picker, a list ro
 layout - write the markup yourself and keep the behavior. The group and the option are two
 headless directives the presets are built on:
 
-| Directive                                          | Put it on           | Brings                                                                                                |
-| -------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `SelectionListDirective` (`[etSelectionList]`)     | the group element   | `role="radiogroup"`, the value (`[formField]`, `[(value)]`), `disabled`, `readonly`, `compareWith`    |
-| `SelectionOptionDirective` (`[etSelectionOption]`) | each option element | `role="radio"`, `aria-checked`, the roving `tabindex`, click and [keyboard](#selection-list-keyboard) |
+| Directive                                          | Put it on           | Brings                                                                                                                     |
+| -------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `SelectionListDirective` (`[etSelectionList]`)     | the group element   | `role="radiogroup"`, the value (`[formField]`, `[(value)]`), `disabled`, `readonly`, `compareWith`, `keepUnrenderedValues` |
+| `SelectionOptionDirective` (`[etSelectionOption]`) | each option element | `role="radio"`, `aria-checked`, the roving `tabindex`, click and [keyboard](#selection-list-keyboard)                      |
 
 Use them as attributes, or as `hostDirectives` of your own components. The option component
 injects `SelectionOptionDirective` to read `checked()`, `effectiveDisabled()` (its own or the

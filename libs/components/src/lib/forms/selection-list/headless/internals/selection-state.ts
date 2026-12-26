@@ -14,10 +14,15 @@ export type SelectionStateConfig<TValue = unknown, TItem = SelectionStateItem<TV
    * When `true`, unregistering a *checked* item recomputes `value` from the remaining checked
    * items, so destroying a selected option (e.g. `@for` churn) doesn't strand its value in the
    * model. Off by default - the select family keeps values whose option isn't currently rendered
-   * (async/filtered lists), so it must not prune. Selection-list groups render every option, so
-   * a removed option is genuinely gone and opts in.
+   * (async/filtered lists), so it must not prune. Selection-list groups render every option by
+   * default, so a removed option is genuinely gone and opts in.
    */
   pruneValueOnUnregister?: boolean;
+  /**
+   * While `true`, values without a registered item survive: pruning pauses, and `select` /
+   * `toggleAll` edit the multi value in place instead of rebuilding it from the checked items.
+   */
+  keepUnrenderedValues?: Signal<boolean>;
   /**
    * Mixed (bulk-edit) view state. While `true`, the value↔items sync masks every item to
    * unchecked - the raw `value` stays untouched but nothing reports as checked. The first
@@ -151,6 +156,23 @@ export const createSelectionState = <
     return (config.orderItems ? config.orderItems(all) : all).filter((i) => i.checked()).map((i) => i.value());
   };
 
+  const multiValueAfterToggle = (toggled: TItem[]) => {
+    if (!config.keepUnrenderedValues?.()) {
+      return checkedValues();
+    }
+
+    const currentValue = config.value();
+    const current = Array.isArray(currentValue) ? currentValue : [];
+    const compareWith = config.compareWith?.() ?? ((a: TValue, b: TValue) => a === b);
+    const unchecked = toggled.filter((i) => !i.checked());
+    const added = toggled.filter((i) => i.checked() && !current.some((value) => compareWith(i.value(), value)));
+
+    return [
+      ...current.filter((value) => !unchecked.some((i) => compareWith(i.value(), value))),
+      ...(config.orderItems ? config.orderItems(added) : added).map((i) => i.value()),
+    ];
+  };
+
   const registerItem = (item: TItem) => {
     items.update((list) => [...list, item]);
   };
@@ -160,7 +182,7 @@ export const createSelectionState = <
 
     items.update((list) => list.filter((i) => i !== item));
 
-    if (!config.pruneValueOnUnregister || !wasChecked) {
+    if (!config.pruneValueOnUnregister || config.keepUnrenderedValues?.() || !wasChecked) {
       return;
     }
 
@@ -203,7 +225,7 @@ export const createSelectionState = <
 
     if (config.multiple()) {
       item.checked.update((v) => !v);
-      config.value.set(checkedValues());
+      config.value.set(multiValueAfterToggle([item]));
     } else {
       for (const i of items()) {
         i.checked.set(i === item);
@@ -231,13 +253,13 @@ export const createSelectionState = <
 
     const shouldCheck = !allSelected();
 
-    for (const item of items()) {
-      if (!item.disabled()) {
-        item.checked.set(shouldCheck);
-      }
+    const enabledItems = items().filter((item) => !item.disabled());
+
+    for (const item of enabledItems) {
+      item.checked.set(shouldCheck);
     }
 
-    config.value.set(checkedValues());
+    config.value.set(multiValueAfterToggle(enabledItems));
   };
 
   return {

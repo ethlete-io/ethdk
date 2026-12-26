@@ -1,4 +1,5 @@
 import { Meta, moduleMetadata, StoryObj } from '@storybook/angular';
+import { RadioGroupPagedStorybookComponent } from './radio-group-paged-storybook.component';
 import { RadioGroupStorybookComponent } from './radio-group-storybook.component';
 
 export default {
@@ -138,6 +139,26 @@ export const AsyncValidation: Story = {
         story:
           'An async validator from signal forms runs for a second after each pick. While it is pending, the group ' +
           'carries `aria-busy="true"`; it drops the attribute once the check settles.',
+      },
+    },
+  },
+};
+
+export const Paged: StoryObj<RadioGroupPagedStorybookComponent> = {
+  render: (args) => ({
+    props: args,
+    template: `<et-sb-radio-group-paged [keepUnrenderedValues]="keepUnrenderedValues" />`,
+    moduleMetadata: { imports: [RadioGroupPagedStorybookComponent] },
+  }),
+  args: { keepUnrenderedValues: true },
+  argTypes: { keepUnrenderedValues: { control: 'boolean' } },
+  parameters: {
+    controls: { include: ['keepUnrenderedValues'] },
+    docs: {
+      description: {
+        story:
+          '`keepUnrenderedValues` keeps a selected value while its option is on another page. Select all acts on ' +
+          'the options of the current page only.',
       },
     },
   },

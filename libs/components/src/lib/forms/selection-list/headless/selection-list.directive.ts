@@ -16,6 +16,7 @@ import { FORM_FIELD_CONTROL_TYPES, FORM_FIELD_TOKEN, FormFieldControl } from '..
 import { isSameOrder, sortByDomOrder } from '../../../internals/dom-order';
 import { createTypeahead } from '../../../internals/typeahead';
 import { createSelectionState } from './internals/selection-state';
+import { UNBOUND_VALUE } from './internals/unbound-value';
 import {
   SELECTION_LIST_MULTIPLE,
   SELECTION_LIST_TOKEN,
@@ -85,6 +86,11 @@ export class SelectionListDirective
    * called with two non-null values; identical values always match. Defaults to `===`.
    */
   public compareWith = input<SelectionListCompareWith<never>>(referenceEquality);
+  /**
+   * Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a
+   * search. Off by default: removing a selected option also removes its value.
+   */
+  public keepUnrenderedValues = input(false, { transform: booleanAttribute });
   public touch = outputFromObservable(controlTouches(this.touched));
 
   public multiple = computed(() => this.multipleOverride ?? this.multipleInput());
@@ -92,7 +98,9 @@ export class SelectionListDirective
   private valuesMatch = computed<SelectionListCompareWith>(() => {
     const compareWith = this.compareWith() as SelectionListCompareWith;
 
-    return (a, b) => a === b || (a !== null && a !== undefined && b !== null && b !== undefined && compareWith(a, b));
+    return (a, b) =>
+      a === b ||
+      (a !== UNBOUND_VALUE && a !== null && a !== undefined && b !== null && b !== undefined && compareWith(a, b));
   });
 
   public selection = createSelectionState<unknown, SelectionListItem>({
@@ -100,6 +108,7 @@ export class SelectionListDirective
     multiple: this.multiple,
     disabled: this.disabled,
     pruneValueOnUnregister: true,
+    keepUnrenderedValues: this.keepUnrenderedValues,
     mixed: this.mixed,
     compareWith: this.valuesMatch,
     orderItems: sortConnectedItems,

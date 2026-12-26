@@ -16,6 +16,7 @@ const SWITCH_DEFAULT = 'components-forms-switch--default';
 const SWITCH_DISABLED = 'components-forms-switch--disabled';
 const RADIO_GROUP_DEFAULT = 'components-forms-selection-list-radio-group--default';
 const RADIO_GROUP_HORIZONTAL = 'components-forms-selection-list-radio-group--horizontal';
+const RADIO_GROUP_PAGED = 'components-forms-selection-list-radio-group--paged';
 const RADIO_GROUP_ASYNC_VALIDATION = 'components-forms-selection-list-radio-group--async-validation';
 const CHECKBOX_GROUP_DEFAULT = 'components-forms-selection-list-checkbox-group--default';
 const SEGMENTED_BUTTON_GROUP_DEFAULT = 'components-forms-selection-list-segmented-button-group--default';
@@ -189,6 +190,40 @@ test.describe('choice-inputs / keyboard', () => {
     await pressKey(page, ' ');
 
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('a paged radio group stays reachable by Tab while its value is on another page', async ({ page }) => {
+    const root = await openStory(page, RADIO_GROUP_PAGED);
+    const value = root.locator('output');
+    const layouts = root.getByRole('radiogroup', { name: 'Layout' });
+    const splitScreen = layouts.getByRole('radio', { name: 'Split screen' });
+
+    await pressKey(page, 'Tab');
+    await pressKey(page, 'ArrowDown');
+    await expect(splitScreen).toHaveAttribute('aria-checked', 'true');
+
+    await root.getByRole('navigation').getByRole('button', { name: 'Page 2', exact: true }).focus();
+    await pressKey(page, 'Enter');
+
+    const scoreboard = layouts.getByRole('radio', { name: 'Scoreboard' });
+
+    await expect(scoreboard).toBeVisible();
+    await expect(layouts.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(value).toContainText('"layout": "Split screen"');
+
+    await layouts.evaluate((group) => {
+      group.setAttribute('tabindex', '-1');
+      group.focus();
+    });
+    await pressKey(page, 'Tab');
+
+    await expect(scoreboard).toBeFocused();
+    await expect(value).toContainText('"layout": "Split screen"');
+
+    await pressKey(page, 'Space');
+
+    await expect(scoreboard).toHaveAttribute('aria-checked', 'true');
+    await expect(value).toContainText('"layout": "Scoreboard"');
   });
 
   test('radio group arrow keys select while roving, wrapping at both ends', async ({ page }) => {
