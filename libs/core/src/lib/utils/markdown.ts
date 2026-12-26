@@ -232,13 +232,13 @@ const processInline = (text: string): string => {
 
   // Bold + italic - *** before ** before *. A delimiter flanking whitespace doesn't open/close a
   // run (CommonMark's flanking rule), so literal asterisks as in `2 * 3 * 4` stay text.
-  text = text.replace(/\*\*\*([^\s*](?:.*?[^\s*])?)\*\*\*/g, '<strong><em>$1</em></strong>');
-  text = text.replace(/\*\*([^\s*](?:.*?[^\s*])?)\*\*/g, '<strong>$1</strong>');
-  text = text.replace(/__([^\s_](?:.*?[^\s_])?)__/g, '<strong>$1</strong>');
-  text = text.replace(/\*([^\s*](?:.*?[^\s*])?)\*/g, '<em>$1</em>');
+  text = text.replace(/\*\*\*([^\s*](?:.*?[^\s*])??)\*\*\*/g, '<strong><em>$1</em></strong>');
+  text = text.replace(/\*\*([^\s*](?:.*?[^\s*])??)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/__([^\s_](?:.*?[^\s_])??)__/g, '<strong>$1</strong>');
+  text = text.replace(/\*([^\s*](?:.*?[^\s*])??)\*/g, '<em>$1</em>');
   // Single-underscore emphasis must not fire inside a word (snake_case identifiers).
-  text = text.replace(/(?<![\w*_])_([^\s_](?:.*?[^\s_])?)_(?![\w_])/g, '<em>$1</em>');
-  text = text.replace(/~~([^\s~](?:.*?[^\s~])?)~~/g, '<del>$1</del>');
+  text = text.replace(/(?<![\w*_])_([^\s_](?:.*?[^\s_])??)_(?![\w_])/g, '<em>$1</em>');
+  text = text.replace(/~~([^\s~](?:.*?[^\s~])??)~~/g, '<del>$1</del>');
   // Not inside a word or a bare URL and not before a slash, so `10~20 or 30~40` and `~/a:~/b` stay text.
   text = text.replace(
     /(?<![\p{L}\p{N}_~]|(?:https?:\/\/|www\.)(?:[^\s<\]]|\](?!\())*)~([^\s~/](?:[^~]*[^\s~])?)~(?![\p{L}\p{N}_~])/gu,

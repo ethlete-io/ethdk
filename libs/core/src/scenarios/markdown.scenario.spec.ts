@@ -517,6 +517,24 @@ describe('markdown scenarios', () => {
     expect(htmlToMarkdown('<p><code>a<strong>b</strong></code></p>')).toBe('`ab`');
   });
 
+  it('ends a formatted single character at its own marker', () => {
+    scenario();
+
+    const cases: [markdown: string, html: string][] = [
+      ['**1** goal, **2** goals', '<p><strong>1</strong> goal, <strong>2</strong> goals</p>'],
+      ['*a* b *c*', '<p><em>a</em> b <em>c</em></p>'],
+      ['__a__ b __c__', '<p><strong>a</strong> b <strong>c</strong></p>'],
+      ['_a_ b _c_', '<p><em>a</em> b <em>c</em></p>'],
+      ['~~a~~ b ~~c~~', '<p><del>a</del> b <del>c</del></p>'],
+      ['***a*** b ***c***', '<p><strong><em>a</em></strong> b <strong><em>c</em></strong></p>'],
+    ];
+
+    for (const [markdown, html] of cases) {
+      expect(markdownToHtml(markdown)).toBe(html);
+      if (!markdown.includes('_')) expect(htmlToMarkdown(html)).toBe(markdown);
+    }
+  });
+
   it('reads lists stored with two spaces per level as before', () => {
     scenario();
 
