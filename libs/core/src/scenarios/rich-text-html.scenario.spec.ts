@@ -415,6 +415,25 @@ describe('sanitizeRichTextHtml scenarios', () => {
     ] as const) {
       expect(expectSafe(html), html).toBe(expected);
     }
+
+    for (const color of [
+      'none',
+      'NONE',
+      ' none ',
+      'inherit',
+      'initial',
+      'transparent',
+      'currentcolor',
+      '#ff',
+      'var(--x)',
+    ]) {
+      const result = expectSafe(`<font color="${color}">x</font>`);
+
+      expect(result, color).toBe(expectSafe(`<span style="color: ${color}">x</span>`));
+    }
+
+    expect(expectSafe('<font color=none>x</font>')).toBe('x');
+    expect(expectSafe('<font color=transparent>x</font>')).toBe('<span style="color: transparent;">x</span>');
   });
 
   it('nests the flat lists of Quill 2 with their markers and numbers', () => {
@@ -546,6 +565,23 @@ describe('sanitizeRichTextHtml scenarios', () => {
     const inputs = [
       ...['<p>a<search>b</search>c', '<p>a<SEARCH class=x>b</SEARCH >c<search/>d', '<p>a&lt;search>b<searchx>c'],
       ...['<img alt="<search> </search>" src=/x>', '<!--<search>-->a', '<p>a<hgroup>b</hgroup><dialog>c</dialog>d'],
+      ...[
+        '<img src=/a<search>',
+        '<img src=/a</search/b alt=<SEARCH>c',
+        '<a href=/a<search/b>c</a>',
+        "<img src=/x alt='<search a>'>",
+      ],
+      ...[
+        '<a title="<search>" href="/a<search>b">c</a>',
+        '<!-- <search> <img src=/a<search> -->a<!--</search>',
+        '<a<search>b</a<search>c',
+      ],
+      ...[
+        '<img <search src=/x>',
+        '<img <search/src=/x>',
+        '<img <search =a src=/x>',
+        '<p>a<search/title="<search>"style=x>b</search/>c',
+      ],
       ...['<table>a<b>b<tr>c<td>d</b>e</table>f', '<table><td>a<th>b<tbody>c', '<table><caption>a<tr><td>b'],
       ...['<table><tr><td>a<table><tr><td>b</table>c', '<table><col>a<colgroup>b<td>c', '<table><form>b<tr><td>c'],
       ...['<tr><td>a', '<p>x<table><tr><td>y', '<table><a href=/1>a<tr><td><a href=/2>b'],

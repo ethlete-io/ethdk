@@ -7,9 +7,10 @@ const INERT_MARK = '\u{FDD0}';
 const INERT_MARK_RE = /\u{FDD0}/gu;
 const STYLE_ATTRIBUTE_RE = /(?<=[\s"'/])(?<!<\/)style(?=\s*=)/gi;
 
-/** The server parser does not know `<search>`; it places a `<section>` where a browser places a `<search>`. */
+/** The server parser does not know `<search>`; it places a `<section>` where a browser places a `<search>`.
+ *  The slash ends the tag name but, unlike a space, not an unquoted attribute value that contains `<search>`. */
 const SEARCH_TAG_RE = /<(\/?)(search)(?=[\s/>])/gi;
-const SEARCH_STAND_IN_RE = /<(\/?)section \u{FDD0}(search)/giu;
+const SEARCH_STAND_IN_RE = /<(\/?)section\/\u{FDD0}(search)/giu;
 
 const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
@@ -73,7 +74,6 @@ const BORDER_PROPERTY_RE = /^border(?:-(?:top|right|bottom|left))?(?:-(width|sty
 const BORDER_STYLE_RE = /^(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/i;
 const BORDER_WIDTH_RE =
   /^(?:thin|medium|thick|0(?:[a-z]{2,3})?|(?:\d{1,2}(?:\.\d{1,6})?|\.\d{1,6})(?:px|pt)|(?:\d(?:\.\d{1,6})?|\.\d{1,6})(?:em|rem|mm))$/i;
-const FONT_COLOR_RE = /^(?:#[\da-f]{3}|#?[\da-f]{6}|[a-z]{3,30})$/i;
 
 const QUILL_LIST_RE = /data-list|ql-indent-/i;
 const LIST_LEVEL_CLASS_RE = /(?:^|\s)ql-indent-([1-9])(?=\s|$)/;
@@ -123,11 +123,10 @@ const borderValue = (value: string, onlyKind: string | undefined) => {
 };
 
 const fontColor = (element: Element) => {
-  const color = readAttribute(element, 'color').trim();
+  const written = readAttribute(element, 'color').trim();
+  const color = /^[\da-f]{6}$/i.test(written) ? `#${written}` : written;
 
-  if (!FONT_COLOR_RE.test(color)) return null;
-
-  return /^[\da-f]{6}$/i.test(color) ? `#${color}` : color;
+  return COLOR_RE.test(color) ? color : null;
 };
 
 const styleHtml = (element: Element, tag: string) => {
@@ -342,7 +341,7 @@ const parseInert = (html: string, serverDocument: Document | undefined) => {
 
   if (!serverDocument) throw new Error('sanitizeRichTextHtml needs the `document` option where no DOMParser exists.');
 
-  const serverMarkup = markup.replace(SEARCH_TAG_RE, `<$1section ${INERT_MARK}$2`);
+  const serverMarkup = markup.replace(SEARCH_TAG_RE, `<$1section/${INERT_MARK}$2`);
 
   // Domino's `innerHTML` keeps HTML tags inside an SVG where a browser ends the SVG. Its document parser ends it too.
   const parser = (serverDocument.implementation as DominoImplementation).mozHTMLParser?.('', undefined, {
