@@ -256,3 +256,107 @@ for (const { name, parts, files } of PASSED)
       assert.deepEqual(alone, wanted);
     },
   );
+
+const ASKED = [
+  {
+    name: 'museum',
+    id: 'raum',
+    row: 'Raum',
+    files: {
+      'pages/start/page.html': '<section studio-element-haus data-section="haus" data-name="Haus"></section>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...part('elements', 'haus', {
+        name: 'Haus',
+        page: 'start',
+        tag: 'section',
+        html: '<div class="flex h-80"><article studio-component-raum [attr.data-offen]="offen" data-ort="oben" class="w-96"></article></div>',
+        css: '',
+        source: "export class Haus { protected readonly offen = 'ja'; }",
+      }),
+      ...part('components', 'raum', {
+        name: 'Raum',
+        tag: 'article',
+        html: '<div class="absolute inset-0 bg-[rgb(200,220,210)] opacity-20 group-data-[offen=ja]:opacity-100"></div><b class="invisible absolute bottom-4 left-4 group-data-[offen=ja]:visible">Saal 3</b>',
+        css: '',
+        source:
+          "@Component({ host: { class: 'group relative overflow-hidden data-[offen=ja]:rounded-3xl' } }) export class Raum {}",
+      }),
+    },
+  },
+  {
+    name: 'garage',
+    id: 'auftrag',
+    row: 'Auftrag',
+    files: {
+      'pages/start/page.html': '<main studio-element-tafel data-section="tafel" data-name="Tafel"></main>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...part('elements', 'tafel', {
+        name: 'Tafel',
+        page: 'start',
+        tag: 'main',
+        html: '<ul class="grid h-60 grid-cols-2">@for (one of auftraege; track one.nr) {<li studio-component-auftrag [nr]="one.nr" [class.ist-eilig]="one.eilig"></li>}</ul>',
+        css: '',
+        source:
+          'export class Tafel { protected readonly auftraege = [{ nr: 7, eilig: true }, { nr: 8, eilig: false }]; }',
+      }),
+      ...part('components', 'auftrag', {
+        name: 'Auftrag',
+        tag: 'li',
+        html: '<div class="flex-1 bg-[rgb(90,90,100)]"></div><b class="text-sm group-[.ist-eilig]:text-3xl">{{ nr() }}</b>',
+        css: '',
+        source:
+          "@Component({ host: { class: 'group flex flex-col p-4 [&.ist-eilig]:bg-[rgb(240,190,60)]' } }) export class Auftrag { public nr = input.required<number>(); }",
+      }),
+    },
+  },
+];
+
+const LOOK = ['opacity', 'visibility', 'fontSize', 'backgroundColor', 'borderTopLeftRadius'];
+
+const lookOf = (canvas, id) =>
+  canvas()
+    .locator('[data-frame-box]')
+    .first()
+    .evaluate(
+      (frame, { id, names }) => {
+        const use = frame.querySelector(`[studio-component-${id}]`);
+
+        return (
+          use && {
+            size: [use.offsetWidth, use.offsetHeight],
+            looks: [use, ...use.querySelectorAll('*')].map((one) => names.map((name) => getComputedStyle(one)[name])),
+          }
+        );
+      },
+      { id, names: LOOK },
+    );
+
+for (const { name, id, row, files } of ASKED)
+  test(
+    `${name}: a component alone has the look its utilities take from a state on its tag, and the height only the page gives it`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot } = await openProduct(t, files);
+      const whole = await waitFor(() => lookOf(canvas, id), `${id} on the page`);
+      await pick(row);
+      await waitFor(
+        () => canvas().locator(`[data-frame-box^="drawing-${id}-"] [studio-component-${id}]`).count(),
+        `${id} alone`,
+        30_000,
+      );
+      let alone = null;
+      await waitFor(
+        async () => {
+          alone = await lookOf(canvas, id);
+
+          return JSON.stringify(alone) === JSON.stringify(whole);
+        },
+        'the look of the page',
+        10_000,
+      ).catch(() => undefined);
+      await shot(`asked-${id}`);
+      assert.deepEqual(alone, whole);
+    },
+  );

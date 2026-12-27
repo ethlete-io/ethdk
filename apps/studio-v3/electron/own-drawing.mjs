@@ -145,6 +145,20 @@ export const hostNamesOf = (css) =>
       .map((name) => name.replace(/[\s\\]/gu, '')),
   );
 
+/** The attributes (`[data-a`) and classes (`.a`) that utilities in `source`, the markup and code of a component, ask of its tag: `data-[a=b]:`, `group-data-[a=b]:`, `[&.a]:`. */
+export const variantNamesOf = (source) =>
+  new Set(
+    [
+      ...source.matchAll(
+        /(?<![\w-])(?:[\w-]+?-)??(data-\[?[\w-]+|\[[^\]\s]*(?:\[[^\]\s]*\][^\]\s]*)*\])[^\s"'`:]*:(?=\S)/gu,
+      ),
+    ].flatMap(([, asked]) =>
+      asked.startsWith('data-')
+        ? [`[${asked.replace('[', '')}`]
+        : (asked.slice(1).match(/\[data-[\w-]+|\.[\w-]+/gu) ?? []),
+    ),
+  );
+
 /** The classes, ids and attributes whose rules in `css` set a custom property: the use passes that value by them. */
 export const variableNamesOf = (css) => {
   const plain = css.replace(/\/\*[\s\S]*?\*\//gu, '');
@@ -216,8 +230,8 @@ const askedOf = ({ name, value, sourceSpan }, hostNames) => {
   return classes.length ? `class="${classes.join(' ')}"` : null;
 };
 
-/** The element's tag without what places it but `width` px wide, and all it holds. */
-const useOf = (markup, element, { width, hostNames, variables }) => {
+/** The element's tag without what places it but `width` px wide and, when given, `height` px high, and all it holds. */
+const useOf = (markup, element, { width, height, hostNames, variables }) => {
   const unbound = variables.filter(
     (one) => !element.inputs.some(({ sourceSpan }) => /^\[style\.([^\].]+)/u.exec(sourceSpan.toString())?.[1] === one),
   );
@@ -238,7 +252,7 @@ const useOf = (markup, element, { width, hostNames, variables }) => {
   const inside = markup.slice(element.startSourceSpan.end.offset, element.sourceSpan.end.offset);
 
   const style = [
-    `box-sizing: border-box; flex: none; width: ${width}px; min-width: 0; max-width: none; margin: 0`,
+    `box-sizing: border-box; flex: none; width: ${width}px; min-width: 0; max-width: none; margin: 0${height ? `; height: ${height}px` : ''}`,
     ...own.declarations.map((one) => one.trim()),
   ].join('; ');
 
@@ -309,10 +323,10 @@ const childrenOf = (node) =>
  * The templates that draw one use of a component on its own, from the page to the use. `levels` lead there: each the
  * `markup` and `nodes` of a template and the `offset` of the element in it that places the next one. The loops,
  * conditions and each `@let` the use needs stay as written, the elements around it only with their look (`AROUND_CSS`). `placeOf` names the attribute that
- * places the level after a depth, `width` is that of the use in px, `css` the styles of the component, `placeCss` those around the use, `placeSource` the code there. `lost` holds the names the use reads from what went; `null` without the use.
+ * places the level after a depth, `width` is that of the use in px, `height` its height where something in it has none without that, `css` the styles of the component, `source` its markup and code, `placeCss` those around the use, `placeSource` the code there. `lost` holds the names the use reads from what went; `null` without the use.
  */
-export const ownDrawingOf = (levels, { placeOf, width, css, placeCss, placeSource }) => {
-  const hostNames = new Set([...hostNamesOf(css), ...variableNamesOf(placeCss)]);
+export const ownDrawingOf = (levels, { placeOf, width, height, css, source = '', placeCss, placeSource }) => {
+  const hostNames = new Set([...hostNamesOf(css), ...variantNamesOf(source), ...variableNamesOf(placeCss)]);
   const variables = quotedVariablesOf(placeSource);
   const templates = [];
   const lost = new Set();
@@ -356,7 +370,7 @@ export const ownDrawingOf = (levels, { placeOf, width, css, placeCss, placeSourc
     const inputs = element.inputs.filter(({ name }) => !PLACING.test(name));
     const tag = PLAIN_TAG.test(element.name) ? element.name : 'div';
     const place = isUse
-      ? useOf(markup, element, { width, hostNames, variables })
+      ? useOf(markup, element, { width, height, hostNames, variables })
       : `<${tag} ${[
           placeOf(depth),
           AROUND,

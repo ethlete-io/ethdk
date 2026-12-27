@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { drawComponentsIn, placeDrawingIn, splitPartsIn } from './bausteine.mjs';
-import { hostNamesOf, variableNamesOf } from './own-drawing.mjs';
+import { hostNamesOf, variableNamesOf, variantNamesOf } from './own-drawing.mjs';
 
 const PRODUCTS = {
   tischlerei: {
@@ -319,6 +319,16 @@ for (const [name, uses] of Object.entries(USES))
       assert.equal(use.match(/\sstyle=/gu).length, 1, written);
     }
   });
+
+test('the names a component asks of its own tag come from the variants of its utilities', () => {
+  const source = `<b class="group-data-[lage=mitte]:block max-md:group-data-[offen=ja]/reihe:h-3 data-active:p-4 [&[data-art=x]]:p-1 [&.ist-an]:p-2
+    group-[.ist-fern]/a:p-3 [&_img]:h-full bg-[url(a.png)] w-[1.5px] hover:w-[2.5px]" data-ort="links">`;
+
+  assert.deepEqual(
+    [...variantNamesOf(source)],
+    ['[data-lage', '[data-offen', '[data-active', '[data-art', '.ist-an', '.ist-fern'],
+  );
+});
 
 test('the names whose rules set a custom property, also in nested rules', () => {
   assert.deepEqual(

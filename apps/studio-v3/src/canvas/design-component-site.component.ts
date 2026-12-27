@@ -798,7 +798,7 @@ export class DesignComponentSiteComponent {
         switchMap((sought) => (sought ? this.pageRest$().pipe(map(() => sought)) : EMPTY)),
         tap(({ key, attribute }) => {
           if (this.error() !== null) return;
-          const place = drawingPlaceIn(this.host().nativeElement, attribute);
+          const place = drawingPlaceIn(this.host().nativeElement, { attribute, renderer: this.renderer });
           this.aloneDrawn.set({ key, settings: null, ...(place && { place }) });
         }),
         takeUntilDestroyed(),

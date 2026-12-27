@@ -12,7 +12,7 @@ type Device = 'desktop' | 'phone';
 export type SdkDrawn = {
   key: string;
   settings: string | null;
-  place?: Pick<DrawingPlace, 'path' | 'width'>;
+  place?: Pick<DrawingPlace, 'path' | 'width' | 'height'>;
   isFailed?: true;
 };
 

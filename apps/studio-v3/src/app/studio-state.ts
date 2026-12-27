@@ -715,12 +715,13 @@ export type KeptState = {
 
 export type Steps = { undo: boolean; redo: boolean };
 
-/** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px. */
+/** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px, `height` too where something in the component has none without it. */
 export type DrawingPlace = {
   component: string;
   page: string;
   device: 'desktop' | 'phone';
   width: number;
+  height?: number;
   path: SourcePlace[];
   stand?: string;
 };

@@ -403,9 +403,10 @@ const drawnOf = (value: unknown): SdkDrawn | null => {
   if (drawn?.['place'] === undefined) return { key, settings };
   const place = plainOf(drawn['place']);
   const width = sizeOf(place?.['width']);
+  const height = sizeOf(place?.['height']);
   const path = listOf(place?.['path'], sourcePlaceOf);
 
-  return width === null || !path ? null : { key, settings, place: { path, width } };
+  return width === null || !path ? null : { key, settings, place: { path, width, ...(height && { height }) } };
 };
 
 const measureOf = (value: unknown): CanvasMeasure | null => {

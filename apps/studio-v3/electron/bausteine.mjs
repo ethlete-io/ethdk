@@ -136,6 +136,20 @@ const bodyFrom = (file) => (dir) =>
     (_, start, quote, path) => [start, importPathOf(dir, join(dirname(file), path)), ''].join(quote),
   );
 
+/** The markup and code of `baustein` and of all components inside it. */
+const sourceUnder = (baustein, bausteine, seen = new Set()) => {
+  if (seen.has(baustein)) return '';
+  seen.add(baustein);
+  const markup = textOf(join(baustein.dir, `${baustein.id}.html`)) ?? '';
+  const inner = bausteine.filter(({ attribute }) => new RegExp(`\\s${attribute}(?![\\w-])`, 'u').test(markup));
+
+  return [
+    markup,
+    textOf(join(baustein.dir, `${baustein.id}.component.ts`)) ?? '',
+    ...inner.map((one) => sourceUnder(one, bausteine, seen)),
+  ].join('\n');
+};
+
 /** The one drawing of `baustein` as it stands at `place`, as wide as it is there; null when it no longer stands there. */
 const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
   const levels = levelsAt(folder, baustein, { place, bausteine });
@@ -145,6 +159,8 @@ const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
   const own = ownDrawingOf(levels, {
     placeOf: (depth) => `studio-${levelIdOf(depth + 1)}`,
     width: place.width,
+    height: place.height,
+    source: sourceUnder(baustein, bausteine),
     css: textOf(join(baustein.dir, `${id}.css`)) ?? '',
     placeCss: levels.map(({ styleFile }) => textOf(styleFile) ?? '').join('\n'),
     placeSource: levels.map(({ sourceFile }) => textOf(sourceFile) ?? '').join('\n'),
@@ -303,6 +319,8 @@ export const drawComponentsIn = (folder, components) => {
 export const placeDrawingIn = (folders, component, place) => {
   if (!DEVICES.includes(place.device) || !(Number.isFinite(place.width) && place.width > 0))
     throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
+  if (place.height !== undefined && !(Number.isFinite(place.height) && place.height > 0))
+    throw new Error('Die Höhe einer Zeichnung ist eine Zahl über 0.');
   const [folder] = folders;
   const bausteine = bausteineIn(folder, basename(folder));
   const baustein = bausteine.find((one) => partIdOf(one) === component);
