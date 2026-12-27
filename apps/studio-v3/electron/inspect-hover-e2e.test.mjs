@@ -2,9 +2,18 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { inspecting } from './fixtures/inspecting.mjs';
 import { openPrototype } from './fixtures/prototype.mjs';
-import { CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
+import {
+  CLUB,
+  copyOf,
+  element as sectionOf,
+  openProduct,
+  roundShown,
+  SHOP,
+  writeRound,
+} from './fixtures/split-canvas.mjs';
 
 const CASES = [
   {
@@ -150,3 +159,116 @@ test('Ctrl and the pointer outline an element of a draft', { timeout: 300_000 },
   await page.keyboard.up('Control');
   await isGone('after the release');
 });
+
+const OWN = 'Komponente';
+const part = (id, { html, ...meta }) => ({
+  [`components/${id}/${id}.json`]: JSON.stringify(meta),
+  [`components/${id}/${id}.html`]: html,
+  [`components/${id}/${id}.css`]: ':host { display: block; padding: 24px; }',
+});
+const SIGNED = {
+  werkstatt: {
+    files: {
+      'pages/start/page.html': '<section studio-element-annahme data-section="annahme" data-name="Annahme"></section>',
+      'pages/start/page.css': '',
+      ...sectionOf('annahme', {
+        name: 'Annahme',
+        tag: 'section',
+        html: '<h2>Rad abgeben</h2><p etTooltip="Auch samstags">Bis 18 Uhr</p><div studio-component-auftrag></div><button et-button type="button">Termin</button>',
+        css: ':host { display: grid; gap: 24px; justify-items: start; padding: 48px; }',
+      }),
+      ...part('auftrag', {
+        name: 'Auftrag',
+        tag: 'div',
+        html: '<h3>Kette gerissen</h3><button et-button type="button">Rückruf</button>',
+      }),
+    },
+    section: { selector: '[studio-element-annahme]', name: 'Annahme' },
+    component: { selector: '[studio-component-auftrag]', name: 'Auftrag' },
+    marks: [
+      ['[studio-element-annahme] h2', 'Rad abgeben', null],
+      ['[studio-element-annahme] p', 'Bis 18 Uhr', null],
+      ['[studio-element-annahme] > button', 'Termin', 'SDK'],
+    ],
+    inside: [
+      ['[studio-component-auftrag] h3', 'Kette gerissen', null],
+      ['[studio-component-auftrag] button', 'Rückruf', 'SDK'],
+    ],
+  },
+  leitstand: {
+    files: {
+      'pages/start/page.html': '<main studio-element-halle data-section="halle" data-name="Halle"></main>',
+      'pages/start/page.css': '',
+      ...sectionOf('halle', {
+        name: 'Halle',
+        tag: 'main',
+        html: '<h1>Halle Nord</h1><ul><li studio-component-tor></li></ul><et-tab-group><et-tab label="Offen">Drei Tore</et-tab><et-tab label="Zu">Neun Tore</et-tab></et-tab-group>',
+        css: ':host { display: block; padding: 32px; } ul { margin: 24px 0; padding: 0; list-style: none; }',
+      }),
+      ...part('tor', {
+        name: 'Tor',
+        tag: 'li',
+        html: '<b>Rampe 5</b><p>Frei ab Mittag</p><button et-button type="button">Sperren</button>',
+      }),
+    },
+    section: { selector: '[studio-element-halle]', name: 'Halle' },
+    component: { selector: '[studio-component-tor]', name: 'Tor' },
+    marks: [['[studio-element-halle] h1', 'Halle Nord', null]],
+    inside: [
+      ['[studio-component-tor] p', 'Frei ab Mittag', null],
+      ['[studio-component-tor] button', 'Sperren', 'SDK'],
+    ],
+  },
+};
+
+for (const [name, { files, section, component, marks, inside }] of Object.entries(SIGNED))
+  test(`${name}: the label shows the sign of a component and of an SDK part`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    const { page, canvas, pick, shot } = app;
+    const { placed, inFrame, move, pointIn, shows } = inspecting(app);
+    const signs = async (frameId, all) => {
+      await page.getByLabel('Nachricht an den Agent').focus();
+      await page.keyboard.down('Control');
+      for (const [selector, label, sign, spot] of all) {
+        const locator = inFrame(frameId, selector);
+        await move(await pointIn(locator, spot));
+        const seen = await shows(locator, label);
+        assert.equal(seen.sign, sign, `${label} in ${frameId}`);
+        assert.equal(seen.label.height, 20, `${label} stays one line`);
+        await shot(`sign-${name}-${frameId.replaceAll(':', '-')}-${label}`);
+      }
+      await page.keyboard.up('Control');
+    };
+    const corner = { across: 0.5, down: 0.02 };
+    const own = [component.selector, component.name, OWN, { across: 0.9, down: 0.05 }];
+    const aloneFrame = async (selector) => {
+      const site = canvas().locator(
+        `et-design-component-site[data-frame-id^="drawing-"]:has(${selector}[data-studio-alone])`,
+      );
+      await site.first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(1_000);
+
+      return site.first().getAttribute('data-frame-id');
+    };
+    await canvas().locator('[data-frame-id="page:phone"][data-ready]').waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1_500);
+    for (const [device, scale] of [
+      ['desktop', 0.4],
+      ['desktop', 1.5],
+      ['phone', 1],
+    ]) {
+      await placed(`page:${device}`, { scale });
+      await page.waitForTimeout(400);
+      await signs(`page:${device}`, [[section.selector, section.name, null, corner], ...marks, own, ...inside]);
+    }
+
+    await pick(section.name);
+    await page.waitForTimeout(500);
+    await pick(section.name);
+    await signs(await aloneFrame(section.selector), [...marks, own]);
+    await page.keyboard.press('Escape');
+    await componentRowsIn(page, component.name).first().click();
+    await signs(await aloneFrame(component.selector), inside);
+    assert.deepEqual(app.errors, []);
+  });

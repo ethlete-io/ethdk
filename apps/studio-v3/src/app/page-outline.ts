@@ -312,9 +312,9 @@ export const outlineRowsOf = (
   });
 };
 
-const placedIn = (rows: readonly OutlineRow[]): { path: number[]; name: string }[] =>
-  rows.flatMap(({ path, label, children }) => [
-    ...(path && label ? [{ path, name: label }] : []),
+const placedIn = (rows: readonly OutlineRow[]): { path: number[]; name: string; isComponent: boolean }[] =>
+  rows.flatMap(({ path, label, component, children }) => [
+    ...(path && label ? [{ path, name: label, isComponent: !!component }] : []),
     ...placedIn(children),
   ]);
 

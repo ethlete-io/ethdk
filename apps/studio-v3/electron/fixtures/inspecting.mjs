@@ -9,7 +9,11 @@ export const inspecting = (app) => {
       const label = document.querySelector('[data-inspect-label]');
 
       return box && label
-        ? { box, text: label.innerText, label: label.getBoundingClientRect().toJSON(), width: innerWidth }
+        ? {
+            box,
+            sign: label.querySelector('[role="img"]')?.getAttribute('aria-label') ?? null,
+            lines: label.getClientRects().length,
+            text: label.innerText, label: label.getBoundingClientRect().toJSON(), width: innerWidth }
         : null;
     });
   /** The canvas is a document of its own and moves after the shell: a spot read before that belongs to the old view. */

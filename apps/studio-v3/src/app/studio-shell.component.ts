@@ -465,9 +465,9 @@ type DrawingFile = { file: string; device: 'desktop' | 'phone' };
                         <et-spinner class="self-center" diameter="12" />
                       }
                       @if (componentValues().has(node.value)) {
-                        <et-component-mark />
+                        <et-component-mark class="text-et-surface-text-muted" />
                       } @else if (isSdkRow(node.value)) {
-                        <et-sdk-mark />
+                        <et-sdk-mark class="text-et-surface-text-muted" />
                       }
                       <span
                         [class.shrink-0]="!!resultOfValue(node.value) && !isElementRow(node.value)"

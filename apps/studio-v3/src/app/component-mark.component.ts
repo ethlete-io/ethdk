@@ -14,7 +14,7 @@ const COMPONENT_ICON: IconDefinition = {
   imports: [ICON_IMPORTS],
   providers: [provideIcons(COMPONENT_ICON)],
   host: {
-    class: 'inline-flex shrink-0 self-center text-et-surface-text-muted',
+    class: 'inline-flex shrink-0 self-center',
     role: 'img',
     'aria-label': 'Komponente',
   },

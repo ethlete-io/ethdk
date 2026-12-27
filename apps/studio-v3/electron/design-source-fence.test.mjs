@@ -274,7 +274,7 @@ test("a free page template marks only its own elements, never an SDK host, and a
   const markedIn = (file) => {
     const at = (tag) => `data-studio-at="${file}:${html.indexOf(tag)}"`;
 
-    return `<header data-free-el><button ${at('<button')} data-part-id="" data-sdk="et-button" et-button>Los</button><et-carousel ${at('<et-carousel')} data-part-id="" data-sdk="et-carousel"><p data-free-el>a</p></et-carousel><div ${at('<div')} data-part-id="" data-sdk="etCarouselItem" etCarouselItem></div></header>`;
+    return `<header data-free-el><button ${at('<button')} data-part-id="" data-sdk="et-button" et-button>Los</button><et-carousel ${at('<et-carousel')} data-part-id="" data-sdk="et-carousel"><p data-free-el>a</p></et-carousel><div ${at('<div')} data-part-id="" data-sdk="etCarouselItem" data-sdk-directive etCarouselItem></div></header>`;
   };
   assert.equal(
     designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html'),

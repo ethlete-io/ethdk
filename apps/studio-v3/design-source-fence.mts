@@ -11,7 +11,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
-import { sdkHostOf, sdkStyles } from './electron/sdk-hosts.mjs';
+import { sdkHostOf, sdkPartsOn, sdkStyles } from './electron/sdk-hosts.mjs';
 import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
 import {
   CONTENT_MARK,
@@ -963,7 +963,7 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
 
 const PLACES_BAUSTEIN = /^studio-(?:element|component)-/u;
 
-/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by. SDK hosts and the elements that place a Baustein also carry their place in `file`. */
+/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by and `data-sdk-directive` where only directives stand on a plain element. SDK hosts and the elements that place a Baustein also carry their place in `file`. */
 function canvasMarkupOf(content: string, product: string, file: string) {
   const { nodes, errors } = parseTemplate(content, 'canvas.html', { preserveWhitespaces: true });
   if (errors?.length) return content;
@@ -984,7 +984,10 @@ function canvasMarkupOf(content: string, product: string, file: string) {
 
       override visitElement(element: TmplAstElement) {
         const host = sdkHostOf(element);
-        if (host) stamps.push({ element, text: ` data-part-id="" data-sdk="${host.name}"` });
+        if (host) {
+          const directive = sdkPartsOn(element).parts.length ? '' : ' data-sdk-directive';
+          stamps.push({ element, text: ` data-part-id="" data-sdk="${host.name}"${directive}` });
+        }
         if (host || element.attributes.some(({ name }) => PLACES_BAUSTEIN.test(name))) {
           const at = sourcePlaceTextOf({
             file: file.slice(product.length),

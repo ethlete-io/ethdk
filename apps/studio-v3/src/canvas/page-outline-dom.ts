@@ -57,6 +57,11 @@ export const componentPlacesIn = (section: Element) => {
   });
 };
 
+const isSdkHost = (element: Element) => element.hasAttribute('data-sdk');
+
+/** Whether `element` is an SDK component, not a plain element with an SDK directive. */
+export const isSdkPart = (element: Element) => isSdkHost(element) && !element.hasAttribute('data-sdk-directive');
+
 const markOf = (element: Element) => componentIdOf(element) ?? element.getAttribute('data-sdk');
 
 export const isDrawn = (element: Element) =>
@@ -429,7 +434,7 @@ const outlineIn = (
   const worths = new Map<Element, Map<string, number>>();
   const fieldLabels = fieldLabelsIn(section);
   const uses = usesIn(section);
-  const isSdkLeaf = (element: Element) => alone && element !== section && element.hasAttribute('data-sdk');
+  const isSdkLeaf = (element: Element) => alone && element !== section && isSdkHost(element);
   let left = MAX_ENTRIES;
 
   /** Those of `found` in `element` whose words tell it from the equal rows beside it; all of them where there are none. */
@@ -485,7 +490,7 @@ const outlineIn = (
 
   const readWords = (element: Element): Found[] => {
     const component = uses.get(element)?.component;
-    const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
+    const isThing = !!component || isSdkHost(element) || canBeUsed(element);
     if (!isThing && !isSeen(element)) return [];
     const inner = groupPictures(
       [...element.children].map((child) => ({
@@ -513,7 +518,7 @@ const outlineIn = (
     const component = uses.get(element)?.component;
     const sdkLeaf = isSdkLeaf(element);
     const isNamedGroup = element.matches(FIELD_GROUPS) && !!(describedBy(element) || legendOf(element));
-    const isThing = !!component || isNamedGroup || element.hasAttribute('data-sdk') || canBeUsed(element);
+    const isThing = !!component || isNamedGroup || isSdkHost(element) || canBeUsed(element);
     const holders = readChildren(element);
     const found = holders.flatMap((holder) => holder.found);
     const children = holders.map(({ child }) => child);

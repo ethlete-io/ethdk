@@ -3,13 +3,28 @@ import { namedElementsOf } from '../app/page-outline';
 import { aloneEntriesOf, aloneIdOf, aloneRootIn } from './alone-outline-dom';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { freeSectionIdOf } from './free-page-frame';
-import { inspectOutlineOf, isDrawn, outlineElementAt } from './page-outline-dom';
+import { componentIdOf, inspectOutlineOf, isDrawn, isSdkPart, outlineElementAt } from './page-outline-dom';
 
 type Point = { x: number; y: number };
 type PageSite = { site: DesignComponentSiteComponent; element: HTMLElement };
-type Named = { element: Element; name: string; path: readonly number[] };
+type Sign = 'component' | 'sdk' | null;
+type Named = { element: Element; name: string; sign: Sign; path: readonly number[] };
 type Hit = Named & { rect: ReturnType<typeof shownRectOf> };
-export type InspectMark = { name: string; size: string; left: number; top: number; width: number; height: number };
+export type InspectMark = {
+  name: string;
+  sign: Sign;
+  size: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+const signOf = (element: Element, isComponent: boolean): Sign => {
+  if (isComponent) return 'component';
+
+  return isSdkPart(element) ? 'sdk' : null;
+};
 
 const listedIn = (
   root: Element,
@@ -17,13 +32,21 @@ const listedIn = (
     entries,
     names,
     name,
-  }: { entries: Parameters<typeof namedElementsOf>[0]; names: ReadonlyMap<string, string>; name: string },
+    isAlone,
+  }: {
+    entries: Parameters<typeof namedElementsOf>[0];
+    names: ReadonlyMap<string, string>;
+    name: string;
+    isAlone: boolean;
+  },
 ): Named[] => [
-  ...(name ? [{ element: root, name, path: [] }] : []),
-  ...namedElementsOf(entries, names).flatMap(({ path, name }) => {
+  ...(name
+    ? [{ element: root, name, sign: isAlone && componentIdOf(root) ? ('component' as const) : null, path: [] }]
+    : []),
+  ...namedElementsOf(entries, names).flatMap(({ path, name, isComponent }) => {
     const element = outlineElementAt(root, path);
 
-    return element ? [{ element, name, path }] : [];
+    return element ? [{ element, name, sign: signOf(element, isComponent), path }] : [];
   }),
 ];
 
@@ -45,7 +68,7 @@ export const createInspector = () => {
       ? (typeof alone === 'string' && names.get(aloneIdOf(alone))) || ''
       : (root.getAttribute('data-name')?.trim() ?? '');
     const entries = alone ? aloneEntriesOf(root) : inspectOutlineOf(root, name);
-    const list = listedIn(root, { entries, names, name });
+    const list = listedIn(root, { entries, names, name, isAlone: !!alone });
     lists.set(root, list);
 
     return list;
@@ -72,10 +95,11 @@ export const createInspector = () => {
       const hit = hitAt(pageSite, point);
       const size = hit && pageSite.site.sectionDom.localRectOf(hit.element);
       if (!size) return null;
-      const { name, rect } = hit;
+      const { name, sign, rect } = hit;
 
       return {
         name,
+        sign,
         size: `${Math.round(size.width)} × ${Math.round(size.height)}`,
         left: rect.left,
         top: rect.top,

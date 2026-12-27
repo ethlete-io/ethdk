@@ -1,5 +1,7 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { injectViewportDimensions } from '@ethlete/core';
+import { ComponentMarkComponent } from '../app/component-mark.component';
+import { SdkMarkComponent } from '../app/sdk-mark.component';
 import { InspectMark } from './inspect-dom';
 
 export const MARK_LABEL_HEIGHT = 20;
@@ -29,14 +31,21 @@ export const labelTopOf = (mark: Pick<InspectMark, 'top' | 'height'>, viewHeight
       <div [style.top.px]="labelTop()" [style.height.px]="LABEL_HEIGHT" class="fixed inset-x-0 z-10 flex">
         <div [style.width.px]="mark.left" class="min-w-0"></div>
         <span
-          class="max-w-full shrink-0 truncate bg-et-tone-brand-fill px-1.5 py-0.5 text-xs leading-4 text-et-tone-brand-on-fill"
+          class="flex max-w-full shrink-0 gap-x-1 bg-et-tone-brand-fill px-1.5 py-0.5 text-xs leading-4 text-et-tone-brand-on-fill"
           data-inspect-label
-          >{{ mark.name }} · {{ mark.size }}</span
         >
+          @if (mark.sign === 'component') {
+            <et-component-mark />
+          } @else if (mark.sign === 'sdk') {
+            <et-sdk-mark />
+          }
+          <span class="min-w-0 truncate">{{ mark.name }} · {{ mark.size }}</span>
+        </span>
       </div>
     }
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [ComponentMarkComponent, SdkMarkComponent],
   host: { class: 'pointer-events-none contents', 'aria-hidden': 'true' },
 })
 export class InspectMarkComponent {
