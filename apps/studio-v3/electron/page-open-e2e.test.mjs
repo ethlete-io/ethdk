@@ -83,13 +83,38 @@ for (const [name, product] of Object.entries(PRODUCTS))
     assert.equal(names, 3, 'the names come and stay with their frames');
   });
 
-/** The states move for a while as they open, so the page stands alone for as long. */
+/** The states move for a while as they open, so the act of the test meets them in motion. */
 const openedSlowly = (product) => ({
   ...product,
   css: `${product.css} @keyframes auf { from { opacity: 0; } } dialog[open], div[style*='700'], p[style*='1500'] { animation: auf 1700ms; }`,
 });
 
-const openedWithStatesAwaited = async (t, product) => {
+/** The canvas tells of no finished state until the returned function runs. */
+const holdStates = async (canvas) => {
+  await canvas.evaluate(() => {
+    const { postMessage } = MessagePort.prototype;
+    const withoutStates = (measure) =>
+      measure?.finished
+        ? { ...measure, finished: measure.finished.filter((key) => !key.includes('drawing-')) }
+        : measure;
+    let sendLast;
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      if (message?.kind !== 'measure') return postMessage.call(this, message, ...rest);
+      const { measure } = message;
+      const next = measure.next && { ...measure.next, measure: withoutStates(measure.next.measure) };
+      sendLast = () => postMessage.call(this, message, ...rest);
+      postMessage.call(this, { ...message, measure: { ...withoutStates(measure), ...(next && { next }) } }, ...rest);
+    };
+    globalThis.releaseStates = () => {
+      MessagePort.prototype.postMessage = postMessage;
+      sendLast?.();
+    };
+  });
+
+  return () => canvas.evaluate(() => globalThis.releaseStates());
+};
+
+const openedWithStatesHeld = async (t, product) => {
   const opened = await openProduct(t, filesOf(openedSlowly(product)));
   const { page, canvas } = opened;
   const row = pageRowIn(page, 'Zweite Seite').first();
@@ -98,9 +123,12 @@ const openedWithStatesAwaited = async (t, product) => {
     canvas().evaluate(() => [...document.querySelectorAll('[data-frame-box]')].map((box) => box.dataset.frameBox));
   const second = () => canvas().locator('[data-frame-box="page:desktop"] #' + product.states[0]);
   const opensAlone = async () => {
+    const release = await holdStates(canvas());
     await row.click();
     await second().waitFor({ state: 'attached', timeout: 30_000 });
     assert.deepEqual((await idsNow()).filter(isState), [], 'the states are not there yet');
+
+    return release;
   };
   const allStates = () =>
     waitFor(async () => (await idsNow()).filter(isState).length === product.states.length * 2, 'every state', 30_000);
@@ -115,13 +143,14 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     `${name}: a click on the row of a state before the states appear leads to it`,
     { timeout: 120_000 },
     async (t) => {
-      const { page, canvas, idsNow, opensAlone, allStates, shot, errors } = await openedWithStatesAwaited(t, product);
+      const { page, canvas, idsNow, opensAlone, allStates, shot, errors } = await openedWithStatesHeld(t, product);
       const stateRow = page
         .locator('et-tree[aria-label="Seiten"] .et-tree-node-label')
         .filter({ hasText: `Zustand ${last}` });
-      await opensAlone();
+      const release = await opensAlone();
       await stateRow.first().click();
       assert.deepEqual((await idsNow()).filter(isState), [], 'the click came before the states');
+      await release();
       await allStates();
       await page.waitForTimeout(1500);
       await shot(`page-open-row-${name}`);
@@ -155,11 +184,16 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
         allStates,
         shot,
         errors,
-      } = await openedWithStatesAwaited(t, product);
-      await opensAlone();
+      } = await openedWithStatesHeld(t, product);
+      const release = await opensAlone();
       const changed = product.html.replace(/<h1>Regal|<p>Kurz/u, '$& neu');
       await writeFile(join(dir, 'pages/mehr/content.html'), changed);
+      await canvas()
+        .locator('[data-frame-box="page:desktop"]')
+        .filter({ hasText: ' neu' })
+        .waitFor({ state: 'attached', timeout: 30_000 });
       assert.deepEqual((await idsNow()).filter(isState), [], 'the change came before the states');
+      await release();
       await allStates();
       const texts = () =>
         canvas().evaluate(() =>
