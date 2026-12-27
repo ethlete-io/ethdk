@@ -454,3 +454,202 @@ for (const [name, wrap] of Object.entries(LEFT_OPEN))
     }
     assert.deepEqual(await places(), left);
   });
+
+const FINDS = `import { afterNextRender, DOCUMENT, ElementRef, inject, viewChild } from '@angular/core';
+export class Seite {
+  private readonly dokument = inject(DOCUMENT);
+  private readonly fund = viewChild.required<ElementRef<HTMLElement>>('fund');
+  private readonly start = afterNextRender(() => this.suche('start'));
+  protected suche(wann: string) {
+    this.fund().nativeElement.dataset[wann] = this.dokument.getElementById('ziel')?.textContent ?? '';
+  }
+}`;
+const SHARED_IDS = (id) => `<h3 id="ziel">${id}</h3><form id="formular"></form>
+<label class="marke" for="haken">Haken</label><input id="haken" type="checkbox"><input id="feld" list="auswahl" form="formular" aria-labelledby="ziel">
+<datalist id="auswahl"><option value="${id}"></option></datalist><button type="button" #fund class="fund" (click)="suche('klick')">Los</button>
+<div class="rolle"><p>Lang</p></div>`;
+const sharing = (id, name, wrap) =>
+  plain(id, name, {
+    html: wrap(SHARED_IDS(id)),
+    css: '.rolle { height: 90px; overflow: auto; } .rolle p { height: 900px; animation: weg 3s infinite; } @keyframes weg { to { opacity: 0.5; } }',
+    source: FINDS,
+  });
+
+for (const [name, wrap] of Object.entries(LEFT_OPEN))
+  test(`${name}: an id that several pages use means the one of the page on screen`, { timeout: 200_000 }, async (t) => {
+    const { page, canvas } = await openProduct(t, {
+      ...leftFilesOf(wrap),
+      ...sharing('eins', 'Eins Seite', wrap),
+      ...sharing('zwei', 'Zwei Seite', wrap),
+      ...sharing('drei', 'Drei Seite', wrap),
+    });
+    const on = (work, arg) => canvas().evaluate(work, arg);
+    const go = async (id, row) => {
+      await pageRowIn(page, row).first().click();
+      await waitFor(
+        () =>
+          on((one) => {
+            const boxes = [...document.querySelectorAll('[data-frame-box]')];
+
+            return (
+              boxes.length === 2 &&
+              boxes.every((box) => box.querySelector('#ziel, [data-section="start"] h1')?.textContent === one)
+            );
+          }, id),
+        `${row} stands`,
+        30_000,
+      );
+      await page.waitForTimeout(1500);
+    };
+    const found = () =>
+      on(() => {
+        const box = document.querySelector('[data-frame-box]');
+        const one = (selector) => box.querySelector(selector);
+        const isOwn = (element) => !!element && box.contains(element);
+        const before = one('#haken').checked;
+        one('.fund').click();
+        one('.marke').click();
+
+        return {
+          start: one('.fund').dataset.start,
+          klick: one('.fund').dataset.klick,
+          label: one('#haken').checked !== before,
+          labelledby: isOwn(one('#feld').ariaLabelledByElements[0]),
+          list: isOwn(one('#feld').list),
+          form: isOwn(one('#feld').form),
+        };
+      });
+    const own = (id) => ({ start: id, klick: id, label: true, labelledby: true, list: true, form: true });
+    const leave = (id) =>
+      on((key) => {
+        const box = document.querySelector('[data-frame-box]');
+        const [rolle, feld] = [box.querySelector('.rolle'), box.querySelector('#feld')];
+        rolle.scrollTop = 123;
+        feld.value = key;
+        (globalThis.left ??= {})[key] = { rolle, feld, motion: rolle.firstChild.getAnimations()[0] };
+      }, id);
+    const returned = (id) =>
+      on((key) => {
+        const { rolle, feld, motion } = globalThis.left[key];
+
+        return {
+          isShown: !!rolle.closest('[data-frame-box]'),
+          top: rolle.scrollTop,
+          typed: feld.value,
+          isSameMotion: !!motion && rolle.firstChild.getAnimations()[0] === motion,
+        };
+      }, id);
+
+    await page.waitForTimeout(2000);
+    const pages = [
+      ['eins', 'Eins Seite'],
+      ['zwei', 'Zwei Seite'],
+      ['drei', 'Drei Seite'],
+    ];
+    const wrong = [];
+    const check = (label, value, expected) => {
+      if (JSON.stringify(value) !== JSON.stringify(expected)) wrong.push(`${label}: ${JSON.stringify(value)}`);
+    };
+    for (const [id, row] of pages) {
+      await go('Start', 'Startseite');
+      await go(id, row);
+      check(`${id} first`, await found(), own(id));
+      await leave(id);
+    }
+    for (const at of [1, 0, 2, 0, 1]) {
+      const [id, row] = pages[at];
+      await go(id, row);
+      check(`${id} back`, await returned(id), { isShown: true, top: 123, typed: id, isSameMotion: true });
+      check(`${id} again`, await found(), own(id));
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+const SCROLLED = {
+  shop: {
+    html: '<main data-section="regal" data-name="Regal"><div class="aussen"><p>Oben</p><div class="innen"><p>Lang</p></div><p>Unten</p></div><div studio-component-kiste></div></main>',
+    css: '.aussen { height: 200px; overflow: auto; } .aussen > p { height: 160px; } .innen { height: 120px; overflow: auto; } .innen p { width: 3000px; height: 900px; }',
+    box: '<ul class="kiste"><li>Eins</li><li>Zwei</li></ul>',
+    boxCss: '.kiste { height: 90px; overflow-y: scroll; } .kiste li { height: 300px; }',
+  },
+  club: {
+    html: '<article data-section="tafel" data-name="Tafel"><h2>Tafel</h2><section studio-component-kiste></section><ol class="aussen"><li class="innen"><b>Breit</b></li><li>Rest</li></ol></article>',
+    css: '.aussen { display: flex; flex-direction: column; max-height: 150px; overflow: auto; } .aussen li { flex: none; height: 260px; } .innen { overflow: scroll; } .innen b { display: block; width: 2400px; height: 1200px; }',
+    box: '<div class="kiste"><p>Lang</p></div>',
+    boxCss: '.kiste { display: grid; height: 60px; overflow: auto; } .kiste p { height: 700px; }',
+  },
+};
+
+for (const [name, { html, css, box, boxCss }] of Object.entries(SCROLLED))
+  test(
+    `${name}: what is scrolled in a page stands there in the first frame after a return`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, {
+        ...leftFilesOf(LEFT_OPEN[name]),
+        ...plain('lang', 'Lange Seite', { html, css }),
+        ...plain('mitte', 'Mittlere Seite', { html: LEFT_OPEN[name]('<p class="mitte">Mitte</p>') }),
+        'components/kiste/kiste.json': JSON.stringify({ name: 'Kiste', tag: name === 'shop' ? 'div' : 'section' }),
+        'components/kiste/kiste.html': box,
+        'components/kiste/kiste.css': `:host { display: block; } ${boxCss}`,
+      });
+      const on = (work, arg) => canvas().evaluate(work, arg);
+      const go = async (row, sign) => {
+        await on((one) => {
+          globalThis.first = null;
+          const look = () => {
+            const boxes = [...document.querySelectorAll('[data-frame-box]')];
+            if (!boxes.length || !boxes.every((all) => all.querySelector(one))) return requestAnimationFrame(look);
+            globalThis.first = boxes.map((all) =>
+              [...all.querySelectorAll('.aussen, .innen, .kiste')].map((el) => [
+                el.className,
+                el.scrollLeft,
+                el.scrollTop,
+              ]),
+            );
+          };
+          requestAnimationFrame(look);
+        }, sign);
+        await row.first().click();
+        await waitFor(() => on(() => !!globalThis.first), `${sign} stands`, 30_000);
+        const first = await on(() => globalThis.first);
+        await page.waitForTimeout(1500);
+
+        return first;
+      };
+      const long = () => go(pageRowIn(page, 'Lange Seite'), '.aussen');
+      const middle = () => go(pageRowIn(page, 'Mittlere Seite'), '.mitte');
+      const start = () => go(pageRowIn(page, 'Startseite'), '[data-section="start"]');
+      const scroll = (by) =>
+        on((more) => {
+          for (const [at, all] of [...document.querySelectorAll('[data-frame-box]')].entries())
+            for (const el of all.querySelectorAll('.aussen, .innen, .kiste')) {
+              el.scrollTop = 30 + more + at;
+              if (el.matches('.innen')) el.scrollLeft = 200 + more + at;
+            }
+
+          return [...document.querySelectorAll('[data-frame-box]')].map((all) =>
+            [...all.querySelectorAll('.aussen, .innen, .kiste')].map((el) => [
+              el.className,
+              el.scrollLeft,
+              el.scrollTop,
+            ]),
+          );
+        }, by);
+
+      await page.waitForTimeout(2000);
+      await middle();
+      await long();
+      const left = await scroll(0);
+      assert.ok(left.length === 2 && left.flat().every(([, , top]) => top >= 30), JSON.stringify(left));
+      await middle();
+      assert.deepEqual(await long(), left, 'after one page');
+      await middle();
+      await start();
+      assert.deepEqual(await long(), left, 'a second return, after two pages');
+
+      const moved = await scroll(25);
+      await middle();
+      assert.deepEqual(await long(), moved, 'scrolled on after a return');
+    },
+  );

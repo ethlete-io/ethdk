@@ -94,7 +94,16 @@ import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
 import { isOverlayClosing, pageAnswersEscape$ } from './screen-escape';
 import { createScreenVisits, missingLinkOf, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
-import { heldBytesOf, isKeepable, isSamePage, KEPT_FRAME, KeptFrame, viewsOf, withinLimit } from './kept-pages';
+import {
+  heldBytesOf,
+  isKeepable,
+  isSamePage,
+  KEPT_FRAME,
+  KeptFrame,
+  putKeptLast,
+  viewsOf,
+  withinLimit,
+} from './kept-pages';
 import { createQuietRun } from './quiet-run';
 import { sectionReachIn } from './section-reach-dom';
 
@@ -1212,20 +1221,33 @@ export class CanvasFramesComponent {
     const left = isOtherProduct || !content.keepsFor ? [] : viewsOf(before).filter(({ key }) => !used.has(key));
     const next = left.reduce((all, view) => this.keptWith(all, view), standing);
     const still = withinLimit(next.filter(({ viewKey }) => !used.has(viewKey)));
-    const mounted = [...asked.keys(), ...still.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`)];
-    this.mountOrder = this.mountOrderOf(mounted);
+    const shown = new Set<string>(asked.keys());
+    const resting = new Set(still.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`));
+    this.mountOrder = this.mountOrderOf([...shown, ...resting], resting);
+    const rested = new Set(standing.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`));
+    const boxesOf = (isOne: (key: string) => boolean) =>
+      this.mountedBoxes().flatMap(({ nativeElement }) => (isOne(frameKeyOf(nativeElement)) ? [nativeElement] : []));
+    // Before the content comes: with it the scripts of the page on screen run.
+    putKeptLast({
+      used: boxesOf((key) => shown.has(key)),
+      kept: boxesOf((key) => resting.has(key) && rested.has(key)),
+      left: boxesOf((key) => resting.has(key) && !rested.has(key)),
+    });
     this.content.set(content);
     this.keptFrames.set(still);
   }
 
-  private mountOrderOf(keys: readonly string[]) {
+  /** A new frame never comes in front of a kept one: Angular would mount it at the place that one was moved to. */
+  private mountOrderOf(keys: readonly string[], resting: ReadonlySet<string>) {
     const wanted = new Set(keys);
     const order = [...this.mountOrder.keys()].filter((key) => wanted.has(key));
     let last = order.length - 1;
     for (const key of keys) {
       const place = order.indexOf(key);
       last = place < 0 ? last + 1 : place;
-      if (place < 0) order.splice(last, 0, key);
+      if (place >= 0) continue;
+      while (resting.has(order[last] ?? '')) last++;
+      order.splice(last, 0, key);
     }
 
     return new Map(order.map((key, place) => [key, place]));

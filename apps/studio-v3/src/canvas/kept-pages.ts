@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- the elements and pictures are the agent's own markup; no Angular query sees them */
 import { CanvasFrame } from '../app/canvas-layout';
 import { CanvasContent, CanvasProduct } from '../app/canvas-messages';
+import { scrollBack, scrollPlacesIn } from './sibling-places';
 
 export const KEPT_FRAME = 'kept:';
 
@@ -69,3 +70,24 @@ export const isSamePage = (kept: KeptFrame, { frame, product }: { frame: CanvasF
     ] as const
   ).every((part) => kept.frame[part] === frame[part]) &&
   (['designImageUrls', 'dataSets', 'sdkBase'] as const).every((part) => kept.product[part] === product[part]);
+
+const isBefore = (one: Node, other: Node) => !!(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+/** The scroll places a kept page had when it was left. */
+const leftPlaces = new WeakMap<HTMLElement, ReturnType<typeof scrollPlacesIn>>();
+
+/**
+ * Puts the boxes of kept pages behind all others: an id means the first element of the document that has it.
+ * A moved box is laid out anew, so a page left is only read before it moves and gets its scroll places as it returns.
+ */
+export const putKeptLast = ({ used, kept, left }: Record<'used' | 'kept' | 'left', readonly HTMLElement[]>) => {
+  const [first] = [...kept].sort((a, b) => (isBefore(a, b) ? -1 : 1));
+  const returning = first ? used.filter((box) => isBefore(first, box)) : [];
+  for (const box of [...returning, ...left]) if (!leftPlaces.has(box)) leftPlaces.set(box, scrollPlacesIn(box));
+  for (const box of returning) box.parentElement?.moveBefore(box, first ?? null);
+  for (const box of left) box.parentElement?.moveBefore(box, null);
+  for (const box of used) {
+    scrollBack(leftPlaces.get(box) ?? []);
+    leftPlaces.delete(box);
+  }
+};

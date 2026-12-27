@@ -9,19 +9,27 @@ const isInFlow = (element: Element): element is HTMLElement =>
 
 export const piecesIn = (parent: Element) => [...parent.children].filter(isInFlow);
 
+export const scrollPlacesIn = (piece: Element) =>
+  [piece, ...piece.querySelectorAll('*')]
+    .filter(({ scrollLeft, scrollTop }) => scrollLeft || scrollTop)
+    .map((element) => ({ element, left: element.scrollLeft, top: element.scrollTop }));
+
+/** `moveBefore` keeps all that runs or is typed in a piece, but not its scroll places. */
+export const scrollBack = (places: ReturnType<typeof scrollPlacesIn>) => {
+  for (const { element, left, top } of places) {
+    if (element.scrollLeft !== left) element.scrollLeft = left;
+    if (element.scrollTop !== top) element.scrollTop = top;
+  }
+};
+
 /** The order of the pieces in one parent. A move keeps every other node where it is, also the comments Angular draws at. */
 export const siblingOrder = (parent: HTMLElement, piece: HTMLElement) => {
   const home = piece.nextSibling;
-  const scrolled = [piece, ...piece.querySelectorAll('*')]
-    .filter(({ scrollLeft, scrollTop }) => scrollLeft || scrollTop)
-    .map((element) => ({ element, left: element.scrollLeft, top: element.scrollTop }));
+  const scrolled = scrollPlacesIn(piece);
   const moveTo = (before: Node | null) => {
     if (piece.nextSibling === before) return;
     parent.moveBefore(piece, before);
-    for (const { element, left, top } of scrolled) {
-      if (element.scrollLeft !== left) element.scrollLeft = left;
-      if (element.scrollTop !== top) element.scrollTop = top;
-    }
+    scrollBack(scrolled);
   };
   const from = piecesIn(parent).indexOf(piece);
   const put = (index: number) => {
