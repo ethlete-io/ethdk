@@ -1,5 +1,7 @@
 import { createRichTextEditorHistory } from './rich-text-editor-history';
 
+const caretAt = (text: number) => ({ start: { text, line: 0 }, end: { text, line: 0 } });
+
 describe('createRichTextEditorHistory', () => {
   it('starts with nothing to undo or redo', () => {
     const history = createRichTextEditorHistory();
@@ -38,12 +40,12 @@ describe('createRichTextEditorHistory', () => {
   it('treats a commit that did not change the value as a caret move', () => {
     const history = createRichTextEditorHistory();
 
-    history.commit({ value: 'a', selection: { start: 1, end: 1 } }, true);
-    history.commit({ value: 'a', selection: { start: 0, end: 0 } }, true);
+    history.commit({ value: 'a', selection: caretAt(1) }, true);
+    history.commit({ value: 'a', selection: caretAt(0) }, true);
 
     expect(history.canUndo()).toBe(true);
     expect(history.undo()?.value).toBe('');
-    expect(history.redo()?.selection).toEqual({ start: 0, end: 0 });
+    expect(history.redo()?.selection).toEqual(caretAt(0));
   });
 
   it('replays undone states with redo', () => {

@@ -4,7 +4,10 @@ import { signal } from '@angular/core';
  * Character offsets are the only form that survives a snapshot being restored: undo re-renders the
  * editable from the value, so every node a stored `Range` pointed at is gone by then.
  */
-export type RichTextEditorSelectionOffsets = { start: number; end: number };
+export type RichTextEditorSelectionOffsets = { start: RichTextEditorCaretOffset; end: RichTextEditorCaretOffset };
+
+/** `line` counts the lines begun since the last character: the end of a line and the start of the next share `text`. */
+export type RichTextEditorCaretOffset = { text: number; line: number };
 
 export type RichTextEditorHistoryEntry = {
   value: string;
