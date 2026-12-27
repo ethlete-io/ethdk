@@ -139,6 +139,36 @@ describe('forms rich-text-editor block join scenarios', () => {
     expect(page.body()).toBe('<p>alpha</p><p>gamma</p>');
   });
 
+  it('keeps text or a line break typed over a selection from a code block into a paragraph in the one code element', () => {
+    const html = '<pre><code>alpha beta</code></pre><p>gamma delta</p>';
+    const { page, editable, select, edit, undo } = open(html, 'html');
+
+    select(['code', 6], ['p', 5]);
+    edit('insertText', { data: 'x' });
+
+    expect(editable.querySelectorAll('code')).toHaveLength(1);
+    expect(page.body()).toBe('<pre><code>alpha x delta</code></pre>');
+
+    undo();
+    select(['code', 6], ['p', 5]);
+    edit('insertLineBreak');
+    expect(page.body()).toBe('<pre><code>alpha \n delta</code></pre>');
+  });
+
+  it('puts the caret at the start of the second line on redo when Markdown trimmed the first one', () => {
+    const { editable, select, edit, undo } = open('alpha beta\n\ngamma delta');
+
+    select(['p', 6], ['p + p', 5]);
+    edit('insertParagraph');
+    undo();
+    edit('historyRedo');
+
+    const { startContainer, startOffset } = getSelection()?.getRangeAt(0) ?? {};
+
+    expect(editable.querySelector('p + p')?.contains(startContainer ?? null)).toBe(true);
+    expect(startOffset).toBe(0);
+  });
+
   it('puts only the first line of a code block into the block before it, and plain text into a code block', () => {
     const { page, select, edit } = open('One\n\n```\ntwo\nthree\n```\n\nFour **red**');
 

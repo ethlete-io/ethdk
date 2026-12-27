@@ -1,6 +1,6 @@
 import { createRichTextEditorHistory } from './rich-text-editor-history';
 
-const caretAt = (text: number) => ({ start: { text, line: 0 }, end: { text, line: 0 } });
+const caretAt = (text: number) => ({ start: { text, line: 0, spaces: 0 }, end: { text, line: 0, spaces: 0 } });
 
 describe('createRichTextEditorHistory', () => {
   it('starts with nothing to undo or redo', () => {

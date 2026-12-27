@@ -13,6 +13,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     root,
     getSelection,
     closestWithin,
+    collapseInto,
     selectNodeContents,
     selectAcross,
     unwrapElement,
@@ -339,6 +340,15 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     if (!editable || !el || !editable.range.collapsed) return;
 
     const range = editable.range;
+
+    if (closestWithin(range.startContainer, 'pre')) {
+      const literal = renderer.createText(text);
+
+      range.insertNode(literal);
+      collapseInto(literal, text.length);
+
+      return;
+    }
 
     splitInlineAncestorsAtCaret(range);
 

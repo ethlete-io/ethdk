@@ -17,6 +17,11 @@ const isLayoutText = (text: Text, root: HTMLElement) =>
 const isLineBlock = (node: Node | null): node is HTMLElement =>
   node instanceof HTMLElement && node.matches(LINE_BLOCK_SELECTOR);
 
+const visibleLength = (text: string) => text.replace(/[\s\u200b]+/g, '').length;
+
+const beginsLine = (node: Node) =>
+  isLineBlock(node) || node instanceof HTMLBRElement || isLineBlock(node.previousSibling);
+
 const pointBefore = (node: Node): DomPoint => {
   const parent = node.parentNode as Node;
 
@@ -52,7 +57,7 @@ const collectLineStarts = (root: HTMLElement) => {
 
     if (node instanceof Text) {
       begin({ node, offset: 0 });
-      text += node.length;
+      text += visibleLength(node.data);
     } else if (node instanceof HTMLBRElement) {
       const before = pointBefore(node);
 
@@ -66,9 +71,9 @@ const collectLineStarts = (root: HTMLElement) => {
   return starts;
 };
 
-const locateTextOffset = (root: HTMLElement, target: number): DomPoint => {
+const locateVisibleText = (root: HTMLElement, target: number): DomPoint => {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let consumed = 0;
+  let missing = target;
   let last: Text | null = null;
 
   while (walker.nextNode()) {
@@ -76,20 +81,64 @@ const locateTextOffset = (root: HTMLElement, target: number): DomPoint => {
 
     if (isLayoutText(text, root)) continue;
 
-    if (consumed + text.length >= target) return { node: text, offset: target - consumed };
+    const length = visibleLength(text.data);
 
-    consumed += text.length;
+    if (length >= missing) {
+      let offset = 0;
+
+      for (; missing > 0; offset++) missing -= visibleLength(text.data.charAt(offset));
+
+      return { node: text, offset };
+    }
+
+    missing -= length;
     last = text;
   }
 
   return last ? { node: last, offset: last.length } : { node: root, offset: root.childNodes.length };
 };
 
-const locateCaret = (root: HTMLElement, { text, line }: RichTextEditorCaretOffset): DomPoint => {
+/** Fewer spaces can come back than were recorded, so this stops at the next visible character or line. */
+const skipSpaces = (root: HTMLElement, options: { from: DomPoint; spaces: number }): DomPoint => {
+  const { from, spaces } = options;
+  const first = from.node instanceof Text ? from.node : from.node.childNodes[from.offset];
+
+  if (!spaces || !first || first instanceof HTMLBRElement) return from;
+
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let node: Node | null = first;
+  let offset = from.node instanceof Text ? from.offset : 0;
+  let point = from;
+  let missing = spaces;
+
+  walker.currentNode = first;
+
+  while (node && (node === first || !beginsLine(node))) {
+    if (node instanceof Text && !isLayoutText(node, root)) {
+      const found = node.data.slice(offset).search(/\S|$/);
+      const end = offset + Math.min(found, missing);
+
+      if (found > 0) point = { node, offset: end };
+
+      missing -= found;
+
+      if (missing <= 0 || end < node.length) return point;
+    }
+
+    offset = 0;
+    node = walker.nextNode();
+  }
+
+  return point;
+};
+
+const locateCaret = (root: HTMLElement, { text, line, spaces }: RichTextEditorCaretOffset): DomPoint => {
   const starts = line > 0 ? collectLineStarts(root).filter((start) => start.text === text) : [];
 
   // Markdown drops empty lines, so fewer lines can come back than were recorded.
-  return starts[Math.min(line, starts.length) - 1]?.content ?? locateTextOffset(root, text);
+  const from = starts[Math.min(line, starts.length) - 1]?.content ?? locateVisibleText(root, text);
+
+  return skipSpaces(root, { from, spaces });
 };
 
 export const createRichTextEditorDomHistory = (core: RichTextEditorDomCore) => {
@@ -111,21 +160,33 @@ export const createRichTextEditorDomHistory = (core: RichTextEditorDomCore) => {
       prefix.setStart(el, 0);
       prefix.setEnd(container, offset);
 
-      const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let length = prefix.toString().length;
+      const readText = () => {
+        const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let read = '';
 
-      while (walker.nextNode() && prefix.intersectsNode(walker.currentNode)) {
-        const text = walker.currentNode as Text;
+        while (walker.nextNode()) {
+          const node = walker.currentNode as Text;
 
-        if (isLayoutText(text, el)) length -= text.length;
-      }
+          if (!prefix.intersectsNode(node) || isLayoutText(node, el)) continue;
 
-      const text = Math.max(0, length);
-      const line = lineStarts.filter(
+          const from = node === prefix.startContainer ? prefix.startOffset : 0;
+          const to = node === prefix.endContainer ? prefix.endOffset : node.length;
+
+          read += node.data.slice(from, to);
+        }
+
+        return read.replaceAll('\u200b', '');
+      };
+
+      const text = visibleLength(readText());
+      const begun = lineStarts.filter(
         ({ opening, text: before }) => before === text && prefix.comparePoint(opening.node, opening.offset) <= 0,
-      ).length;
+      );
+      const last = begun.at(-1);
 
-      return { text, line };
+      if (last) prefix.setStart(last.opening.node, last.opening.offset);
+
+      return { text, line: begun.length, spaces: /\s*$/.exec(readText())?.[0].length ?? 0 };
     };
 
     return {

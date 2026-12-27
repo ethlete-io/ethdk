@@ -6,8 +6,11 @@ import { signal } from '@angular/core';
  */
 export type RichTextEditorSelectionOffsets = { start: RichTextEditorCaretOffset; end: RichTextEditorCaretOffset };
 
-/** `line` counts the lines begun since the last character: the end of a line and the start of the next share `text`. */
-export type RichTextEditorCaretOffset = { text: number; line: number };
+/**
+ * `text` counts only visible characters: Markdown trims and merges spaces, so an offset over them would move.
+ * `line` counts the lines begun since the last of these, and `spaces` the spaces since then.
+ */
+export type RichTextEditorCaretOffset = { text: number; line: number; spaces: number };
 
 export type RichTextEditorHistoryEntry = {
   value: string;

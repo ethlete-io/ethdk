@@ -458,6 +458,23 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
 
     if (!range) return;
 
+    const pre = closestWithin(range.startContainer, 'pre');
+
+    if (pre) {
+      const rest = doc.createRange();
+
+      rest.selectNodeContents(pre);
+      rest.setStart(range.startContainer, range.startOffset);
+
+      // A line break at the end of a code block shows a new line only when another one follows it.
+      const newline = renderer.createText(rest.toString() ? '\n' : '\n\n');
+
+      range.insertNode(newline);
+      collapseInto(newline, 1);
+
+      return;
+    }
+
     const lineBreak = renderer.createElement('br') as HTMLElement;
 
     range.insertNode(lineBreak);

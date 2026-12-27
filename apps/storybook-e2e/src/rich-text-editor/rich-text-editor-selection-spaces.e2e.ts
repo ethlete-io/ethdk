@@ -6,8 +6,10 @@ const HISTORY_STEP_MS = 600;
 type Line = { shown: string; html: string; markdown: string };
 type Format = 'html' | 'markdown';
 
+const DEFAULT_ID = 'components-forms-rich-text-editor--default';
+
 const FORMATS: { format: Format; id: string }[] = [
-  { format: 'markdown', id: 'components-forms-rich-text-editor--default' },
+  { format: 'markdown', id: DEFAULT_ID },
   { format: 'html', id: 'components-forms-rich-text-editor--html-value' },
 ];
 
@@ -57,6 +59,42 @@ const EDITS: { edit: string; key: string; after: Line[]; typed: Line[] }[] = [
   },
 ];
 
+const CODE_VALUE: Record<Format, (code: string) => string> = {
+  html: (code) => `<pre><code>${code}</code></pre>`,
+  markdown: (code) => `\`\`\`\n${code}\n\`\`\``,
+};
+
+const inBoth = (lines: string[]) => ({ html: lines, markdown: lines });
+
+/** Markdown stores no space at the edge of a line, and shows two spaces in a row as one. */
+const REDONE: { edit: string; key: string; shown: Record<Format, string[]>; typed: Record<Format, string[]> }[] = [
+  { edit: 'a letter', key: 'y', shown: inBoth(['alpha y delta']), typed: inBoth(['alpha yx delta']) },
+  {
+    edit: 'paste',
+    key: 'ControlOrMeta+v',
+    shown: inBoth(['alpha pasted delta']),
+    typed: inBoth(['alpha pastedx delta']),
+  },
+  {
+    edit: 'Backspace',
+    key: 'Backspace',
+    shown: { html: ['alpha  delta'], markdown: ['alpha delta'] },
+    typed: { html: ['alpha x delta'], markdown: ['alpha xdelta'] },
+  },
+  {
+    edit: 'Enter',
+    key: 'Enter',
+    shown: { html: ['alpha ', ' delta'], markdown: ['alpha', 'delta'] },
+    typed: { html: ['alpha ', 'x delta'], markdown: ['alpha', 'xdelta'] },
+  },
+];
+
+const CODE_EDITS: { edit: string; key: string; lines: string[] }[] = [
+  { edit: 'a letter', key: 'x', lines: ['alpha x delta'] },
+  { edit: 'paste', key: 'ControlOrMeta+v', lines: ['alpha pasted delta'] },
+  { edit: 'Shift+Enter', key: 'Shift+Enter', lines: ['alpha ', ' delta'] },
+];
+
 const write = async (page: Page, content: Locator, html: string) => {
   await content.evaluate((root, text) => {
     root.focus();
@@ -99,7 +137,7 @@ const selectWithMouse = async (page: Page, content: Locator, { from, to }: { fro
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(() => selectedText(page)).toBe(`${from} ${to}`);
+  await expect.poll(() => selectedText(page)).toBe(from === to ? from : `${from} ${to}`);
 };
 
 /** The lines a person sees: `innerText` leaves out the spaces that CSS collapses. */
@@ -185,5 +223,79 @@ test.describe('rich-text-editor / spaces beside a selection across two lines', (
       await page.keyboard.type('y');
       await expect.poll(() => shownLines(content)).toEqual(['alpha  y delta']);
     });
+
+    for (const { edit, key, shown, typed } of REDONE) {
+      test(`${format}: redo of ${edit} over a selection puts the caret back`, async ({ page }) => {
+        const root = await openStory(page, id);
+        const content = root.locator('.et-rte-content');
+
+        await copyText(page, 'pasted');
+        await write(page, content, '<p>alpha beta</p><p>gamma delta</p>');
+        await selectWithMouse(page, content, { from: 'beta', to: 'gamma' });
+        await pressKey(page, key);
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(() => selectedText(page)).toBe('beta gamma');
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(() => shownLines(content)).toEqual(shown[format]);
+        await page.keyboard.type('x');
+        await expect.poll(() => shownLines(content)).toEqual(typed[format]);
+      });
+    }
+
+    test(`${format}: undo and redo of a code block keep the selection in an indented line`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+      const content = root.locator('.et-rte-content');
+
+      await write(page, content, '<p>  alpha beta gamma</p>');
+      await selectWithMouse(page, content, { from: 'beta', to: 'beta' });
+      await root.getByRole('button', { name: 'Code block', exact: true }).click();
+      await expect(content.locator('pre')).toHaveCount(1);
+      await expect.poll(() => selectedText(page)).toBe('beta');
+
+      for (const [key, blocks] of [
+        ['ControlOrMeta+z', 0],
+        ['ControlOrMeta+Shift+z', 1],
+        ['ControlOrMeta+z', 0],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(content.locator('pre')).toHaveCount(blocks);
+        await expect.poll(() => selectedText(page)).toBe('beta');
+      }
+
+      await page.keyboard.type('x');
+      await expect.poll(async () => (await shownLines(content)).map((text) => text.trim())).toEqual(['alpha x gamma']);
+    });
+
+    for (const { edit, key, lines } of CODE_EDITS) {
+      test(`${format}: ${edit} over a selection from a code block into a paragraph stays code`, async ({ page }) => {
+        const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+        const content = root.locator('.et-rte-content');
+        const value = root.locator('pre').last();
+        const readValue = () => value.evaluate((element) => element.textContent);
+        const after = CODE_VALUE[format](lines.join('\n'));
+
+        await copyText(page, 'pasted');
+        await write(page, content, '<pre><code>alpha beta</code></pre><p>gamma delta</p>');
+
+        const before = (await readValue()) ?? '';
+
+        await selectWithMouse(page, content, { from: 'beta', to: 'gamma' });
+        await pressKey(page, key);
+        await expect.poll(readValue).toBe(after);
+
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(readValue).toBe(before);
+        await expect.poll(() => selectedText(page)).toBe('beta gamma');
+
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(readValue).toBe(after);
+
+        await page.keyboard.press('ControlOrMeta+z');
+        await pressKey(page, key);
+        await root.getByRole('button', { name: 'Code block', exact: true }).click();
+        await expect(content.locator('pre')).toHaveCount(0);
+        expect((await shownLines(content)).map((text) => text.trim())).toEqual(lines.map((text) => text.trim()));
+      });
+    }
   }
 });
