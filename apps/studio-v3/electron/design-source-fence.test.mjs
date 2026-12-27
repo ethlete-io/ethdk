@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { sourceTextMarkOf } from './source-text-mark.mjs';
 import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { designSourceFence, designSourceRefusalOf, designTemplateTransform } from '../design-source-fence.mts';
 
@@ -280,8 +281,12 @@ test("a free page template marks only its own elements, never an SDK host, and a
     designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html'),
     markedIn('pages/start/layouts-round-1/variante-c.html'),
   );
+  const page = designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/page.html');
+  const text = ` data-studio-text="${sourceTextMarkOf(html)}"`;
+  assert.equal(page.split(text).length - 1, 5);
+  assert.match(page, /<p data-free-el data-studio-at="pages\/start\/page\.html:\d+"/u);
   assert.equal(
-    designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/page.html'),
+    page.replaceAll(text, '').replace(/(<(?:header|p) data-free-el) data-studio-at="[^"]+"/gu, '$1'),
     markedIn('pages/start/page.html'),
   );
   assert.equal(
@@ -317,7 +322,10 @@ test('the page drawn with a new section keeps the classes of the page stylesheet
   const html = '<p class="grid flex">a</p>';
   const page = designTemplateTransform(html, join(start, 'page.html'));
   assert.notEqual(page, designTemplateTransform(html, join(start, 'other', 'page.html')));
-  assert.equal(designTemplateTransform(html, join(start, 'new-sections-round-1', 'a.page.html')), page);
+  assert.equal(
+    designTemplateTransform(html, join(start, 'new-sections-round-1', 'a.page.html')),
+    page.replace(/ data-studio-(?:at|text)="[^"]*"/gu, ''),
+  );
 });
 
 test('a design template resolves ./assets, ../ and /assets in src, poster, srcset and inline css url() like a free page', () => {

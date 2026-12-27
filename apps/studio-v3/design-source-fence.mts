@@ -13,6 +13,7 @@ import { parse } from 'postcss';
 import ts from 'typescript';
 import { sdkHostOf, sdkPartsOn, sdkStyles } from './electron/sdk-hosts.mjs';
 import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
+import { isOrderedFile, sourceTextMarkOf } from './electron/source-text-mark.mjs';
 import {
   CONTENT_MARK,
   elementOwnClassesOf,
@@ -23,6 +24,7 @@ import { withArrowReadLets } from './arrow-read-lets.mts';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
+import { SOURCE_TEXT_ATTRIBUTE } from './src/app/source-text.ts';
 import { SOURCE_PLACE_ATTRIBUTE, sourcePlaceTextOf } from './src/canvas/source-mark.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
 
@@ -963,13 +965,16 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
 
 const PLACES_BAUSTEIN = /^studio-(?:element|component)-/u;
 
-/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by and `data-sdk-directive` where only directives stand on a plain element. SDK hosts and the elements that place a Baustein also carry their place in `file`. */
+/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by and `data-sdk-directive` where only directives stand on a plain element. SDK hosts and the elements that place a Baustein also carry their place in `file`; in a file whose order Studio writes every html element does, with the mark of the text it counts in. */
 function canvasMarkupOf(content: string, product: string, file: string) {
   const { nodes, errors } = parseTemplate(content, 'canvas.html', { preserveWhitespaces: true });
   if (errors?.length) return content;
   const stamps = dataReadsOf(content, dataSetIdsIn(product, file)).loops.flatMap(({ set, elements }, list) =>
     elements.map((element: TmplAstElement) => ({ element, text: ` data-set="${set}" data-list="${list}"` })),
   );
+  const path = file.slice(product.length);
+  const isOrdered = isOrderedFile(path);
+  const textMark = isOrdered ? sourceTextMarkOf(content) : '';
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       private loop: number | undefined;
@@ -988,12 +993,11 @@ function canvasMarkupOf(content: string, product: string, file: string) {
           const directive = sdkPartsOn(element).parts.length ? '' : ' data-sdk-directive';
           stamps.push({ element, text: ` data-part-id="" data-sdk="${host.name}"${directive}` });
         }
-        if (host || element.attributes.some(({ name }) => PLACES_BAUSTEIN.test(name))) {
-          const at = sourcePlaceTextOf({
-            file: file.slice(product.length),
-            offset: element.sourceSpan.start.offset,
-          });
-          stamps.push({ element, text: ` ${SOURCE_PLACE_ATTRIBUTE}="${at}"` });
+        const isPlain = element.name !== 'ng-container' && !element.name.startsWith(':');
+        if (host || element.attributes.some(({ name }) => PLACES_BAUSTEIN.test(name)) || (isOrdered && isPlain)) {
+          const at = sourcePlaceTextOf({ file: path, offset: element.sourceSpan.start.offset });
+          const mark = isOrdered ? ` ${SOURCE_TEXT_ATTRIBUTE}="${textMark}"` : '';
+          stamps.push({ element, text: ` ${SOURCE_PLACE_ATTRIBUTE}="${at}"${mark}` });
         }
         const loop = this.loop;
         if (element.name !== 'ng-container' && loop !== undefined) {

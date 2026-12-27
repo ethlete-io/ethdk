@@ -146,7 +146,7 @@ test('the canvas marks SDK hosts and rows at compile time, the file stays as wri
 
     assert.match(
       markup,
-      /<et-carousel data-studio-at="pages\/start\/page\.html:\d+" data-part-id="" data-sdk="et-carousel" itemSize="third">/u,
+      /<et-carousel data-studio-at="pages\/start\/page\.html:\d+" data-studio-text="[0-9a-f]+" data-part-id="" data-sdk="et-carousel" itemSize="third">/u,
     );
     assert.match(markup, /<et-card(?=[^>]* data-sdk="et-card")(?=[^>]* data-set="neue-ware")/u);
     assert.equal(await readFile(file, 'utf8'), CAROUSEL);

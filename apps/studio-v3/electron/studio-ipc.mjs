@@ -17,6 +17,7 @@ import {
 import { addComment, deleteDraft, draftsAgain, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
+import { writePieceOrder } from './piece-order.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
@@ -1370,6 +1371,21 @@ export function registerStudioIpc({
     },
     'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
+    'pieces:order': async (_event, { key, productId, pieces, text, from, to, pageId = null }) => {
+      const change = changeOf('Reihenfolge geändert.', actedPageIdOf(key, productId, pageId));
+      const at = run.generation;
+      await refuseDuringTurn(productId, 'Verschieben');
+      const reason = await writePieceOrder(productFolderOf(productId), { pieces, text, from, to, change });
+      if (reason) return { isWritten: false, reason };
+      if (isCurrent(at)) emit({ key, type: 'noted', text: change.text, changeId: change.id });
+      await keepShown(productId, { page: change.pageId, ids: [change.id] });
+
+      return async () => {
+        await emitStart(key, productId);
+
+        return { isWritten: true };
+      };
+    },
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
       await keepShown(productId, { page: shownPageIdFor(key, productId) });
@@ -1591,7 +1607,7 @@ export function registerStudioIpc({
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
   const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
-  const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
+  const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows', 'pieces:order'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];
   const queued = {
     ...handlers,
@@ -1617,6 +1633,7 @@ export function registerStudioIpc({
     'option:adopt',
     'image:swap',
     'data:rows',
+    'pieces:order',
     'chat:stop',
     'chat:send',
     'chat:answer',
