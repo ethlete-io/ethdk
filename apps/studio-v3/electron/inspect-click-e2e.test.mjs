@@ -75,7 +75,7 @@ const PRODUCTS = {
 };
 
 const clicking = (app) => {
-  const { page } = app;
+  const { page, canvas } = app;
   const outline = page.locator('et-tree[aria-label="Aufbau"]');
   const rows = () => outline.locator('.et-tree-node [title]').evaluateAll((all) => all.map((one) => one.title));
   const selected = () =>
@@ -87,7 +87,7 @@ const clicking = (app) => {
       async () => assert.deepEqual({ is: JSON.parse(last), rows: await rows() }, { is: wanted }, what),
     );
   };
-  const { pointIn, move } = inspecting(app);
+  const { pointIn, move, inFrame } = inspecting(app);
   const click = async (locator, { key, ...spot } = {}) => {
     await move(await pointIn(locator, spot));
     if (key) await page.keyboard.down(key);
@@ -98,8 +98,29 @@ const clicking = (app) => {
   const inspect = (locator) => click(locator, { key: 'Control' });
   const shows = (names, what) => is(async () => (await rows()).filter((row) => names.includes(row)), names, what);
   const hides = (names, what) => is(async () => (await rows()).filter((row) => names.includes(row)), [], what);
+  const outlined = (selector, what) =>
+    Promise.all(
+      BOTH.map((device) =>
+        is(
+          async () => {
+            const marks = await canvas()
+              .locator(`[data-frame-box="page:${device}"] .outline-et-tone-brand-fill.outline-4`)
+              .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+            const wanted = await inFrame(`page:${device}`, selector).evaluate((one) =>
+              one.getBoundingClientRect().toJSON(),
+            );
 
-  return { rows, selected, context, is, click, inspect, shows, hides };
+            return marks.map((mark) =>
+              ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(mark[side] - wanted[side]) < 1.5),
+            );
+          },
+          [true],
+          `${what}: outlined on ${device}`,
+        ),
+      ),
+    );
+
+  return { rows, selected, context, is, click, inspect, shows, hides, outlined };
 };
 
 for (const [name, { files, other, section, beside, inside, siblings, drawing }] of Object.entries(PRODUCTS)) {
@@ -222,31 +243,10 @@ for (const [name, product] of Object.entries(PRODUCTS))
     const app = await openProduct(t, files).finally(() => t.after(agent.clear));
     const { page, canvas, shot } = app;
     const { placed, inFrame } = inspecting(app);
-    const { selected, context, is, click, inspect, shows } = clicking(app);
+    const { selected, context, is, click, inspect, shows, outlined } = clicking(app);
     const outline = page.locator('et-tree[aria-label="Aufbau"]');
     const here = `Startseite › ${section.name}`;
     const contextIs = (way, what) => is(context, `Im Kontext: ${way}`, what);
-    const outlined = (selector, what) =>
-      Promise.all(
-        BOTH.map((device) =>
-          is(
-            async () => {
-              const marks = await canvas()
-                .locator(`[data-frame-box="page:${device}"] .outline-et-tone-brand-fill.outline-4`)
-                .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
-              const wanted = await inFrame(`page:${device}`, selector).evaluate((one) =>
-                one.getBoundingClientRect().toJSON(),
-              );
-
-              return marks.map((mark) =>
-                ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(mark[side] - wanted[side]) < 1.5),
-              );
-            },
-            [true],
-            `${what}: outlined on ${device}`,
-          ),
-        ),
-      );
     const say = async (text) => {
       const field = page.getByLabel('Nachricht an den Agent');
       await field.fill(text);
@@ -311,10 +311,11 @@ const SAME = {
       ...element('anfrage', {
         name: 'Anfrage',
         tag: 'section',
-        html: '<h2>Anfrage</h2><b studio-component-preis></b><p>Mit Aufmaß</p><p>Mit Aufmaß</p>',
+        html: '<h2>Anfrage</h2><b studio-component-preis></b><p>Mit Aufmaß</p><p>Mit Aufmaß</p><div studio-component-hinweis></div><div studio-component-hinweis></div>',
         css: ':host { display: block; padding: 48px; }',
       }),
       ...component('preis', { name: 'Preis', tag: 'b', html: '<i>Preis</i><u>Ab 90 Euro</u>' }),
+      ...component('hinweis', { name: 'Hinweis', tag: 'div', html: '<em>Tiefe messen</em>' }),
     },
     section: { id: 'anfrage', name: 'Anfrage' },
     marks: [
@@ -322,6 +323,15 @@ const SAME = {
       { what: 'named as the component', at: '[studio-component-preis] i', way: ' › Preis', component: 'preis' },
       { what: 'the first of two equal ones', at: '[studio-element-anfrage] p:nth-of-type(1)', way: ' › Mit Aufmaß' },
       { what: 'the second of two equal ones', at: '[studio-element-anfrage] p:nth-of-type(2)', way: ' › Mit Aufmaß' },
+    ],
+    uses: [
+      { at: '[studio-component-preis]', way: ' › Preis', component: 'preis' },
+      ...[1, 2].map((nth) => ({
+        at: `[studio-component-hinweis]:nth-of-type(${nth})`,
+        way: ' › Hinweis › Tiefe messen',
+        component: 'hinweis',
+        isAlike: true,
+      })),
     ],
   },
   lagerleitstand: {
@@ -331,7 +341,8 @@ const SAME = {
       ...element('halle', {
         name: 'Halle',
         tag: 'main',
-        html: `<header><h2>Halle</h2></header>@for (nummer of [4, 5]; track nummer) {<article studio-component-tor>Rampe {{ nummer }}</article>}`,
+        html: `<header><h2>Halle</h2></header>@for (nummer of [4, 5]; track nummer) {<article studio-component-tor>Rampe {{ nummer }}</article>}
+<aside><h4>Früh</h4><ul><li studio-component-schicht></li></ul><h4>Spät</h4><ul><li studio-component-schicht></li></ul></aside>`,
         css: ':host { display: block; }',
       }),
       ...component('tor', {
@@ -339,6 +350,7 @@ const SAME = {
         tag: 'article',
         html: '<h3><ng-content /></h3><p>Mit Kran</p><p>Mit Kran</p>',
       }),
+      ...component('schicht', { name: 'Schicht', tag: 'li', html: '<span>Voll besetzt</span>' }),
     },
     section: { id: 'halle', name: 'Halle' },
     marks: [
@@ -357,16 +369,25 @@ const SAME = {
         component: 'tor',
       },
     ],
+    uses: [
+      { at: '[studio-component-tor]', way: ' › Tor › Rampe 5', component: 'tor' },
+      ...[1, 2].map((nth) => ({
+        at: `ul:nth-of-type(${nth}) > [studio-component-schicht]`,
+        way: ' › Schicht',
+        component: 'schicht',
+        isAlike: true,
+      })),
+    ],
   },
 };
 
-for (const [name, { files, section, marks }] of Object.entries(SAME))
+for (const [name, { files, section, marks, uses }] of Object.entries(SAME))
   test(`${name}: the agent is told exactly the marked element when names repeat`, { timeout: 300_000 }, async (t) => {
     const agent = await toldAgent([{ when: CALMER, say: 'Gut.', files: {} }]);
     const app = await openProduct(t, files).finally(() => t.after(agent.clear));
     const { page, canvas } = app;
     const { placed, inFrame } = inspecting(app);
-    const { context, is, click, inspect } = clicking(app);
+    const { context, is, click, inspect, outlined } = clicking(app);
     let turns = 0;
     const told = async () => {
       const field = page.getByLabel('Nachricht an den Agent');
@@ -388,27 +409,42 @@ for (const [name, { files, section, marks }] of Object.entries(SAME))
     await placed('page:desktop', { scale: 0.6, x: 16 });
     await page.waitForTimeout(400);
 
-    for (const { what, at, way, component } of marks) {
-      await inspect(inFrame('page:desktop', at));
+    const toldOf = async ({ what, at, way, component }) => {
       const line = `Startseite › ${section.name}${way}`;
       await is(context, `Im Kontext: ${line}`, what);
+      await outlined(at, what);
       const text = await told();
       const ids = [component && `Komponente ${component}`, `Abschnitt ${section.id}`].filter(Boolean).join(', ');
       assert.ok(text.includes(`Gezeigt in Studio: ${line} (${ids}).`), text);
-      const selector = elementIn(text);
-      assert.ok(selector, `${what}: ${text}`);
+
+      return elementIn(text);
+    };
+    const findsOnly = async (selector, { what, at }) => {
+      assert.ok(selector, what);
       const found = canvas().locator(`[data-frame-box="page:desktop"]`).locator(selector);
       assert.equal(await found.count(), 1, `${what}: ${selector} finds one element`);
       assert.ok(
         await found.evaluate((one, wanted) => one === wanted, await inFrame('page:desktop', at).elementHandle()),
         `${what}: ${selector} finds the marked one`,
       );
+    };
+
+    const whole = { at: `[data-section="${section.id}"]`, way: '', what: 'the whole section' };
+    await click(inFrame('page:desktop', marks[0].at));
+    assert.equal(await toldOf(whole), null, 'a marked section needs no selector');
+
+    for (const mark of marks) {
+      await inspect(inFrame('page:desktop', mark.at));
+      await findsOnly(await toldOf(mark), mark);
     }
 
-    const inside = marks.findLast(({ component }) => component);
-    await click(inFrame('page:desktop', inside.at));
-    await click(inFrame('page:desktop', inside.at));
-    assert.equal(elementIn(await told()), null, 'a marked component is no element');
+    for (const { isAlike, ...use } of uses) {
+      const mark = { ...use, what: `the whole component at ${use.at}` };
+      await click(inFrame('page:desktop', mark.at));
+      const selector = await toldOf(mark);
+      if (isAlike) await findsOnly(selector, mark);
+      else assert.equal(selector, null, `${mark.what}: its name says which one is meant`);
+    }
     assert.deepEqual(app.errors, []);
   });
 

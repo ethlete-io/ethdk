@@ -71,6 +71,7 @@ import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   FrameOutline,
   isOutlineValue,
+  alikeUseSelectorOf,
   outlineNodeValueOf,
   OutlineRow,
   outlineRowIn,
@@ -1084,6 +1085,7 @@ export class StudioShellComponent {
   /** The component place marked in the page, with its row under „Aufbau“. */
   protected markedPlace = computed(() => {
     const { place, way = [] } = this.markedPlaces().at(-1) ?? {};
+    const rows = this.outlineRows().get(rowsValueOf(this.design()?.pageId, this.markedIn() ?? '')) ?? [];
     const row = way.at(-1);
     if (!place || !row || this.step() !== 'startseite' || this.selection()?.variant) return null;
 
@@ -1094,6 +1096,7 @@ export class StudioShellComponent {
       at: place.at,
       value: row.value,
       label,
+      selector: alikeUseSelectorOf(rows, way),
       places: row.places ?? [],
       ...(place.opened && { opened: [place.opened, ...(row.opened ?? [])] }),
     };
@@ -1431,11 +1434,13 @@ export class StudioShellComponent {
     return picked ? outlineSelectionWayOf(this.pickedOutline()?.rows ?? [], picked) : [];
   });
   private elementRow = computed(() => this.elementWay().at(-1) ?? null);
-  /** The selector of the marked element, for the agent: its name may be that of what stands around or beside it. */
+  /** The selector of the marked element, or of a marked component whose name others have too; only the agent gets it. */
   private markedSelector = computed(() => {
     if (this.step() !== 'startseite') return null;
+    const row = this.elementRow() ?? (this.aloneComponent() ? null : this.inspectedWay().at(-1));
+    if (row) return row.selector ?? null;
 
-    return (this.elementRow() ?? (this.aloneComponent() ? null : this.inspectedWay().at(-1)))?.selector ?? null;
+    return this.aloneComponent() || this.markedUse() ? null : (this.markedPlace()?.selector ?? null);
   });
   /** The row of „Aufbau“ for the marked element; null when it may be none of the rows, or more than one. */
   protected elementRowValue = computed(() => {

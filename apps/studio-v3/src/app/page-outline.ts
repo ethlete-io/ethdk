@@ -399,6 +399,26 @@ const inspectedWayOf = (
 export const wayLineOf = (names: readonly (string | null | undefined)[]) =>
   names.reduce<string[]>((line, name) => (!name || name === line.at(-1) ? line : [...line, name]), []).join(' › ');
 
+const componentLinesOf = (rows: readonly OutlineRow[], around: readonly string[] = []): string[] =>
+  rows.flatMap(({ component, label, children }) => {
+    const names = component ? [...around, label] : around;
+
+    return [...(component ? [wayLineOf(names)] : []), ...componentLinesOf(children, names)];
+  });
+
+/** The selector of the component use at the end of `way`, when its names do not say which use of `rows` it is; else null. */
+export const alikeUseSelectorOf = (rows: readonly OutlineRow[], way: readonly OutlineRow[]) => {
+  const uses = way.filter(({ component }) => component);
+  const lines = componentLinesOf(rows);
+  const isAlike = uses.some(({ count }, index) => {
+    const line = wayLineOf(uses.slice(0, index + 1).map(({ label }) => label));
+
+    return !count && lines.filter((one) => one === line).length > 1;
+  });
+
+  return (isAlike && uses.at(-1)?.selector) || null;
+};
+
 /** The component places on the way down to a row, the outermost first. */
 export const placesOnWay = (way: readonly OutlineRow[]): ComponentPlace[] =>
   way.flatMap(({ component: id, count, places: [at] = [], opened: [opened] = [] }) => {

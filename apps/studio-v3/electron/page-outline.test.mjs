@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import {
+  alikeUseSelectorOf,
   openedRowsOf,
   componentOutlineNodeValueOf,
   outlineRowsOf,
@@ -327,6 +328,33 @@ test('each place of a repeated component leads to its own row, a copy for the ey
 
   const copied = await outlineOf(`<div><div>${cards}</div><div aria-hidden="true">${cards}</div></div>`);
   assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }), ['Karte', 'Bruno']);
+});
+
+test('a component use tells its selector only when its names, or those around it, are those of another use', () => {
+  const NAMED = new Map([
+    ['karte', 'Karte'],
+    ['stand', 'Stand'],
+  ]);
+  const selectorOf = (entries, place) => {
+    const rows = outlineRowsOf(entries, { parent: 'start/a', names: NAMED, inside: true });
+
+    return alikeUseSelectorOf(rows, outlineWayTo(rows, place));
+  };
+  const placed = (name, at, more) => ({ name, component: 'karte', places: [at], selector: `karte-${at}`, ...more });
+  const stand = (at) => ({ name: 'Offen', component: 'stand', places: [at], selector: `stand-${at}` });
+  const between = { name: 'Dazwischen' };
+
+  assert.equal(selectorOf([placed('Alma', 0)], { id: 'karte', at: 0 }), null);
+  assert.equal(selectorOf([placed('Alma', 0), placed('Bruno', 1)], { id: 'karte', at: 1 }), null);
+  assert.equal(selectorOf([placed('Alma', 0), placed('Alma', 1)], { id: 'karte', at: 1 }), 'karte-1');
+  assert.equal(selectorOf([placed('Alma', 0), between, placed('Bruno', 1)], { id: 'karte', at: 0 }), 'karte-0');
+
+  const holding = (first, second) => [
+    placed(first, 0, { children: [stand(0)] }),
+    placed(second, 1, { children: [stand(1)] }),
+  ];
+  assert.equal(selectorOf(holding('Alma', 'Bruno'), { id: 'stand', at: 1 }), null);
+  assert.equal(selectorOf(holding('Alma', 'Alma'), { id: 'stand', at: 1 }), 'stand-1');
 });
 
 test('the row of a repeat names its data set: the uses of a component, pictures, or else the row around plain entries', async () => {
