@@ -11,6 +11,27 @@ describe('SchedulerEditSurfaceDirective', () => {
     expect(driver.control.draft()).toEqual(testAppointment('a'));
   });
 
+  it('stays on the navigated appointment and its draft when a refetch replaces the bound one', () => {
+    const appointments = () => [testAppointment('a'), testAppointment('b', { parentId: 'a' })];
+
+    driver.host.appointments.set(appointments());
+    driver.detectChanges();
+    driver.control.navigateTo('b');
+    driver.control.draft.update((draft) => ({ ...draft, title: 'Edited' }));
+
+    driver.host.appointments.set(appointments());
+    driver.host.appointment.set(testAppointment('a'));
+    driver.detectChanges();
+
+    expect(driver.control.draft()).toMatchObject({ id: 'b', title: 'Edited' });
+
+    driver.host.appointment.set(testAppointment('c'));
+    driver.detectChanges();
+
+    expect(driver.control.currentAppointmentId()).toBe('c');
+    expect(driver.control.draft().id).toBe('c');
+  });
+
   it('has no ancestors or children for a standalone appointment', () => {
     expect(driver.control.ancestors()).toEqual([]);
     expect(driver.control.children()).toEqual([]);

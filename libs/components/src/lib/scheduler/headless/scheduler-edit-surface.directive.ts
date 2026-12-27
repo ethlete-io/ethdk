@@ -34,11 +34,13 @@ export class SchedulerEditSurfaceDirective<TExtra = unknown> {
 
   private pendingAppointment = signal<Appointment<TExtra> | null>(null);
 
+  private openedAppointmentId = computed(() => this.appointment().id);
+
   /**
    * Which appointment id the surface is currently showing. Starts at `appointment()`'s id;
    * breadcrumb/children navigation and "add sub-appointment" move it without opening a new dialog.
    */
-  public currentAppointmentId = linkedSignal(() => this.appointment().id);
+  public currentAppointmentId = linkedSignal(() => this.openedAppointmentId());
 
   /** The pre-edit snapshot of whichever appointment is currently shown. */
   public currentAppointment = computed(

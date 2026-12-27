@@ -9,7 +9,7 @@ import { QueryDevtoolsSelection } from './query-devtools-types';
 const selection = (id: string) => ({ entry: { id }, query: { id } }) as unknown as QueryDevtoolsSelection;
 
 describe('QueryDevtoolsDetailComponent', () => {
-  it('should fold the older runs again when another query is selected', () => {
+  it('should keep the older runs unfolded until another query is selected', () => {
     TestBed.configureTestingModule({
       imports: [QueryDevtoolsDetailComponent],
       providers: [
@@ -21,9 +21,14 @@ describe('QueryDevtoolsDetailComponent', () => {
 
     const fixture = TestBed.createComponent(QueryDevtoolsDetailComponent);
     const detail = fixture.componentInstance;
+    const selected = selection('a');
 
-    fixture.componentRef.setInput('sel', selection('a'));
+    fixture.componentRef.setInput('sel', selected);
     detail['foldedRunsOpen'].set(true);
+
+    fixture.componentRef.setInput('sel', { ...selected });
+
+    expect(detail['foldedRunsOpen']()).toBe(true);
 
     fixture.componentRef.setInput('sel', selection('b'));
 

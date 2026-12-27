@@ -68,8 +68,10 @@ export class QueryDevtoolsDetailComponent {
     { id: 'data', label: 'Data' },
   ] satisfies { id: DetailTab; label: string }[];
 
+  private selectedQuery = computed(() => this.sel().query);
+
   /** Whether the tail of runs that can no longer be diffed is unfolded. */
-  protected foldedRunsOpen = linkedSignal({ source: () => this.sel().query, computation: () => false });
+  protected foldedRunsOpen = linkedSignal({ source: this.selectedQuery, computation: () => false });
 
   /**
    * The runs split at the last one that still holds a body. Only the newest few can ever be an end of a

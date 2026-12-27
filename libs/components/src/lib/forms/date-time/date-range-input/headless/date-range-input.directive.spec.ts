@@ -589,6 +589,29 @@ describe('DateRangeInputDirective with the opt-in typing mask', () => {
     expect(startField.value).toBe('');
   });
 
+  it('keeps half-typed masked text when the form writes an equal range, and drops it for another date', async () => {
+    host.value.set({ start: '2026-07-08', end: '2026-07-23' });
+    await fixture.whenStable();
+    await focus(endField);
+    endField.value = '';
+    endField.setSelectionRange(0, 0);
+    endField.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+    await fixture.whenStable();
+    await type(endField, '250');
+
+    expect(endField.value).toBe('25.0_.____');
+
+    host.value.set({ start: '2026-07-08', end: '2026-07-23' });
+    await fixture.whenStable();
+
+    expect(endField.value).toBe('25.0_.____');
+
+    host.value.set({ start: '2026-07-08', end: '2026-07-30' });
+    await fixture.whenStable();
+
+    expect(endField.value).toBe('30.07.2026');
+  });
+
   it('keeps a committed range visible when masked and clears a side via delete-all + blur', async () => {
     host.value.set({ start: '2026-07-08', end: '2026-07-23' });
     await fixture.whenStable();
