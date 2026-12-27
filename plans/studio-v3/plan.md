@@ -1336,12 +1336,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   - A drag never changes the size of anything that scrolls: no new scrollbar, no longer scroll range (Tom 27.12., in edit-proto a row
     dragged sideways out of its list gives the list a horizontal scrollbar). Same cause as the clipping: the piece still moves
     inside its list. So while dragged it is drawn above everything, and only its empty place stays in the list.
-  - Open (Tom 27.12. 12:3x, seen in edit-proto): free space that hangs on one piece travels with it. A piece at the left edge with
-    `margin-right: auto` was dragged to the right end; all pieces then stood packed on the left. He wants such classics solved by
-    Studio. Proposal of the doc: the free space belongs to the row, not to the piece. Studio reads before the drag where the row is
-    open, and writes margins or gaps so that it stays open there: a piece that moves from one edge to the other gets the space on its
-    inner side, dropped between others the space stays at the edge it left. Read from the layout, no list of cases; shown live
-    while dragging. Asked: whether a drag inserts (proposal) or swaps two pieces.
+  - Free space belongs to the row, not to the piece (Tom 27.12. 12:3x, ok). In edit-proto a piece at the left edge with
+    `margin-right: auto` was dragged to the right end and all pieces stood packed on the left. Studio reads before the drag where
+    the row is open, and writes margins or gaps so that it stays open there: a piece that moves from one edge to the other gets the
+    space on its inner side, dropped between others the space stays at the edge it left. Read from the layout, no list of cases;
+    shown live while dragging.
+  - A drag always inserts, it never swaps two pieces (Tom, ok). A swap may come later as a gesture of its own.
   - One order for every screen size. An own order per screen would mean sorting several times and forgetting one; a size differs only
     on purpose.
   - The inside of a component is not edited on the page. "Go to component" (context menu) opens it, there a change holds everywhere;
