@@ -22,7 +22,7 @@ export const viewsOf = (content: CanvasContent): View[] => [
 ];
 
 export const isKeepable = ({ page, screen, drawing, variant }: CanvasFrame) =>
-  !!page?.component && !page.component.error && !page.alone && !page.trial && !screen && !drawing && !variant;
+  !!page?.component && !page.component.error && !page.aloneUse?.isMeasured && !screen && !drawing && !variant;
 
 /** What a mounted page of these frames holds, a picture they share counted once. */
 export const heldBytesOf = (boxes: readonly HTMLElement[]) => {
@@ -52,22 +52,21 @@ export const withinLimit = (kept: readonly KeptFrame[]) => {
   return kept.filter(({ viewKey }) => fitting.has(viewKey));
 };
 
+/** Compared without the lists of all parts of the product: a changed file of a part drops every kept page. */
+const isSameDrawnPage = (kept: CanvasFrame['page'], asked: CanvasFrame['page']) => {
+  if (!kept || !asked) return kept === asked;
+  const { components: _keptParts, sectionParts: _keptSections, ...before } = kept;
+  const { components: _parts, sectionParts: _sections, ...now } = asked;
+  const parts = new Set([...Object.keys(before), ...Object.keys(now)] as (keyof typeof now)[]);
+
+  return [...parts].every((part) => before[part] === now[part]);
+};
+
 /** Whether `frame` asks for the very page that was kept; both must share their equal parts. */
 export const isSamePage = (kept: KeptFrame, { frame, product }: { frame: CanvasFrame; product: CanvasProduct }) =>
+  isSameDrawnPage(kept.frame.page, frame.page) &&
   (
-    [
-      'page',
-      'direction',
-      'palette',
-      'typography',
-      'spacing',
-      'icons',
-      'logo',
-      'logoInverse',
-      'device',
-      'w',
-      'pageW',
-    ] as const
+    ['direction', 'palette', 'typography', 'spacing', 'icons', 'logo', 'logoInverse', 'device', 'w', 'pageW'] as const
   ).every((part) => kept.frame[part] === frame[part]) &&
   (['designImageUrls', 'dataSets', 'sdkBase'] as const).every((part) => kept.product[part] === product[part]);
 

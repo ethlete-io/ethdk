@@ -849,8 +849,9 @@ export class DesignComponentSiteComponent {
       ).pipe(filter(() => !this.shownAlone)),
     )
       .pipe(
-        filter(() => !!this.alone()),
         auditTime(0, animationFrameScheduler),
+        // Nothing can be seen at rest: the first place would be taken for the shown one.
+        filter(() => !!this.alone() && !this.isKept()),
         tap(() => this.showAlone()),
         takeUntilDestroyed(),
       )

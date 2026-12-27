@@ -5,7 +5,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { pageRowIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, pageRowIn } from './fixtures/explorer-rows.mjs';
 import { chooseProduct, element, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { startStateOf } from './product-state.mjs';
@@ -585,7 +585,11 @@ for (const [name, { html, css, box, boxCss }] of Object.entries(SCROLLED))
     `${name}: what is scrolled in a page stands there in the first frame after a return`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, canvas } = await openProduct(t, {
+      const {
+        page,
+        canvas,
+        product: dir,
+      } = await openProduct(t, {
         ...leftFilesOf(LEFT_OPEN[name]),
         ...plain('lang', 'Lange Seite', { html, css }),
         ...plain('mitte', 'Mittlere Seite', { html: LEFT_OPEN[name]('<p class="mitte">Mitte</p>') }),
@@ -651,6 +655,18 @@ for (const [name, { html, css, box, boxCss }] of Object.entries(SCROLLED))
       const moved = await scroll(25);
       await middle();
       assert.deepEqual(await long(), moved, 'scrolled on after a return');
+
+      const alone = () => go(componentRowsIn(page, 'Kiste'), '[data-studio-alone] .kiste');
+      await alone();
+      const own = await scroll(9);
+      assert.ok(own.length && own.flat().some(([, , top]) => top >= 30), JSON.stringify(own));
+      assert.deepEqual(await long(), moved, 'the page after a component was opened alone for the first time');
+      assert.deepEqual(await alone(), own, 'the component alone');
+
+      await long();
+      await writeFile(join(dir, 'components/kiste/kiste.html'), box.replace('class="kiste"', 'class="kiste neu"'));
+      await go(componentRowsIn(page, 'Kiste'), '[data-studio-alone] .neu');
+      await go(pageRowIn(page, 'Lange Seite'), '.neu');
     },
   );
 
