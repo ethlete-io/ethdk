@@ -10,6 +10,7 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     getSelection,
     closestWithin,
     collapseInto,
+    trackSelection,
     replaceWith,
     childrenByTag,
     blocksInRange,
@@ -29,7 +30,7 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     return first instanceof HTMLElement && first.tagName === 'CODE' ? first : pre;
   };
 
-  const textAround = (host: HTMLElement, range: Range) => {
+  const textAround = (host: Node, range: Range) => {
     const start = doc.createRange();
     start.selectNodeContents(host);
     start.setEnd(range.startContainer, range.startOffset);
@@ -87,7 +88,11 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
 
     if (rangeTouches(editable.range, NOT_FENCEABLE)) return;
 
-    const blocks = blocksInRange(editable.range);
+    const { range } = editable;
+    const blocks = blocksInRange(range);
+    const caretBlock = range.collapsed ? blocks.find((block) => block.contains(range.startContainer)) : null;
+    const caret = caretBlock ? textAround(caretBlock, range).before.length : 0;
+    const select = trackSelection(range);
 
     const pre = renderer.createElement('pre');
     const code = renderer.createElement('code');
@@ -104,7 +109,9 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
       if (block.parentNode === el) renderer.removeChild(el, block);
     });
 
-    collapseInto(code.firstChild as Node, 0);
+    if (caretBlock) collapseInto(code.firstChild as Node, caret);
+    else select(code);
+
     el.normalize();
   };
 

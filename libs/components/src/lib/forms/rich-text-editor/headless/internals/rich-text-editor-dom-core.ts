@@ -30,6 +30,13 @@ export const isLooseLine = (node: Node) => isInlineRunNode(node) || node instanc
 const isParagraphOfLines = (node: Element): node is HTMLElement =>
   node instanceof HTMLElement && node.matches('p, div') && [...node.childNodes].every(isLooseLine);
 
+const isBlock = (node: Node | null) => !!node && !isLooseLine(node);
+
+const isBlockSeparator = (node: Node) =>
+  node instanceof Text &&
+  /^[ \t\n\r\f]*$/.test(node.data) &&
+  (isBlock(node.previousSibling) || isBlock(node.nextSibling));
+
 export const nextNonEmptySibling = (node: Node) => {
   let next = node.nextSibling;
 
@@ -460,6 +467,9 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     return lines;
   };
 
+  const isChosen = (range: Range, node: Node) =>
+    range.intersectsNode(node) && (range.collapsed || !isBlockSeparator(node));
+
   // Chrome keeps the first typed lines as loose nodes under the root; a block command must see each
   // line as one block, not one per text node or mark, and without the break to the next line.
   const looseLinesInRange = (el: HTMLElement, range: Range) => {
@@ -467,7 +477,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     return looseLines(el).filter(({ nodes, lineBreak }) =>
       caretAt === null
-        ? [...nodes, lineBreak].some((node) => node && range.intersectsNode(node))
+        ? [...nodes, lineBreak].some((node) => node && isChosen(range, node))
         : nodes.length === 0
           ? lineBreak === el.childNodes[caretAt]
           : nodes.some((node) => node === el.childNodes[caretAt] || node === el.childNodes[caretAt - 1]),
@@ -476,7 +486,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
   /** Markdown joins a line without a block to the list or quote before it, so it needs its own paragraph. */
   const wrapLinesFrom = (el: HTMLElement, first: ChildNode) => {
-    if (!isLooseLine(first)) return;
+    if (!isLooseLine(first) || isBlockSeparator(first)) return;
 
     const paragraph = renderer.createElement('p');
 
@@ -610,11 +620,30 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     }
   };
 
+  /** Firefox selects all from the root element, and a split removes the paragraphs such a range is anchored to. */
+  const moveRangeIntoParagraphs = (el: HTMLElement, range: Range) => {
+    if (range.collapsed) return;
+
+    const first = range.startContainer === el ? el.childNodes[range.startOffset] : null;
+    const last = range.endContainer === el ? el.childNodes[range.endOffset - 1] : null;
+
+    if (first instanceof HTMLElement && isParagraphOfLines(first)) range.setStart(first, 0);
+
+    if (last instanceof HTMLElement && isParagraphOfLines(last)) {
+      const { lastChild } = last;
+      const textBeforeBreak = lastChild instanceof HTMLBRElement ? lastChild.previousSibling : null;
+      const endsWithBreak = !!textBeforeBreak && isInlineRunNode(textBeforeBreak);
+
+      range.setEnd(last, last.childNodes.length - (endsWithBreak ? 1 : 0));
+    }
+  };
+
   const blocksInRange = (range: Range): ChildNode[] => {
     const el = root();
     const blocks: ChildNode[] = [];
 
     if (el) {
+      moveRangeIntoParagraphs(el, range);
       wrapLooseLines(el, range);
 
       for (const child of [...el.children]) {
@@ -625,7 +654,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     }
 
     el?.childNodes.forEach((child) => {
-      if (range.intersectsNode(child)) {
+      if (isChosen(range, child)) {
         blocks.push(child);
       }
     });

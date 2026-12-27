@@ -411,8 +411,8 @@ for (const format of ['html', 'markdown'] as const) {
 
   const lines = text(['one', 'two', 'three']);
   const PARAGRAPHS = [
-    { how: 'typed', above: text(['zero']), open: openTyped },
-    { how: 'stored', above: [], open: (page: Page) => openStored(page, join(lines)) },
+    { how: 'typed', first: ['zero'], above: text(['zero']), open: openTyped },
+    { how: 'stored', first: [], above: [], open: (page: Page) => openStored(page, join(lines)) },
   ];
 
   test.describe(`rich-text-editor / a block made from lines of a paragraph, ${format} value`, () => {
@@ -496,6 +496,58 @@ for (const format of ['html', 'markdown'] as const) {
           join([...text([wrap('one')]), COMMANDS[0]?.block[format]([wrap('two')]) ?? '', ...text([wrap('three')])]),
         );
       });
+    }
+
+    const selectedText = (page: Page) =>
+      page.evaluate(() => document.getSelection()?.toString().split(/\s+/).filter(Boolean));
+
+    for (const { name, block } of COMMANDS) {
+      test(`${name} on lines of two paragraphs`, async ({ page }) => {
+        const stored = join([...text(['one', 'two']), ...text(['three', 'four'])]);
+        const value = join([...text(['one']), block[format](['two', 'three']), ...text(['four'])]);
+        const root = await openStored(page, stored, 'four');
+        const two = await lineRect(root, 'two');
+        const three = await lineRect(root, 'three');
+
+        await page.mouse.move(two.x + two.width / 2, two.y);
+        await page.mouse.down();
+        await page.mouse.move(three.x + three.width / 2, three.y, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(async () => (await selectedText(page))?.length).toBe(2);
+        await apply(page, root, name);
+        await expectValue(root, value);
+        await expect(root.locator('.et-rte-content :is(li, h2)')).toHaveCount(/list|Heading/.test(name) ? 2 : 0);
+        await press(page, UNDO);
+        await expectValue(root, stored);
+        await press(page, REDO);
+        await expectValue(root, value);
+
+        const reloaded = await openStored(page, value, 'four');
+
+        await page.keyboard.type('x');
+        await expectValue(reloaded, value.replace('four', 'fourx'));
+      });
+
+      for (const { how, first, above, open } of PARAGRAPHS) {
+        test(`${name} with the caret inside a line of a ${how} paragraph`, async ({ page }) => {
+          const root = await open(page);
+
+          await press(page, 'ArrowUp', 'Home', 'ArrowRight');
+          await apply(page, root, name);
+          await page.keyboard.type('x');
+          await expectValue(root, join([...above, ...text(['one']), block[format](['txwo']), ...text(['three'])]));
+        });
+
+        test(`${name} on a ${how} paragraph after select all`, async ({ page }) => {
+          const root = await open(page);
+          const all = [...first, 'one', 'two', 'three'];
+
+          await press(page, 'ControlOrMeta+a');
+          await apply(page, root, name);
+          await expectValue(root, block[format](all));
+          await expect.poll(() => selectedText(page)).toEqual(all);
+        });
+      }
     }
 
     for (const name of ['Block quote', 'Code block']) {
