@@ -455,6 +455,59 @@ for (const { id, files, section, component } of SPLIT) {
   );
 }
 
+for (const { id, files, section } of SPLIT) {
+  test(
+    `${id}: a view moved past the page while the agent draws stays there when the round lands`,
+    { timeout: 300_000 },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), 'studio-v3-moved-past-'));
+      t.after(() => rm(dir, { recursive: true, force: true }));
+      const script = join(dir, 'script.json');
+      const gate = join(dir, 'gate');
+      await fakeAgentOf(t, { dir, project: dir, script });
+      const { page, product, canvas } = await openProduct(t, files);
+      const [html, css, source] = ['html', 'css', 'component.ts'].map(
+        (type) => files[`elements/${section}/${section}.${type}`],
+      );
+      const alternatives = ['a', 'b', 'c'].map((key) =>
+        alternativeOf(`pages/start/${section}-round-1`, key, { html, css, source }),
+      );
+      const when = 'Bitte ruhiger.';
+      const turn = { when, gate, steps: [{ files: alternatives[0] }], files: Object.assign({}, ...alternatives) };
+      await writeFile(script, JSON.stringify([{ ...turn, say: 'Gezeichnet.' }]));
+      await waitFor(
+        async () => (await canvas().locator('[data-frame-box="page:desktop"] [data-ready]').count()) > 0,
+        'the page paints',
+      );
+      await taken(page, 'page:desktop');
+      await markSectionIn(page, section[0].toUpperCase() + section.slice(1));
+      await settled(page);
+      const input = page.getByLabel('Nachricht an den Agent');
+      await input.fill(when);
+      await input.press('Enter');
+      await written(join(product, Object.keys(alternatives[0]).at(-1)));
+      await settled(page);
+      const area = await page.locator('et-canvas').boundingBox();
+      const isPast = ({ scale, ty, frames }) => frames.every(({ y }) => ty + y * scale > area.height);
+      for (let drag = 0; drag < 6 && !isPast(await viewOf(page)); drag += 1) {
+        await page.mouse.move(area.x + 12, area.y + 100);
+        await page.mouse.down();
+        await page.mouse.move(area.x + 12, area.y + area.height - 150, { steps: 5 });
+        await page.mouse.up();
+      }
+      const moved = await settled(page);
+      assert.ok(isPast(moved), 'no frame is in view');
+      await shot(page, `${id}-moved-past-1`);
+      await writeFile(gate, '');
+      const ofRound = ({ frames }) => frames.filter((frame) => frame.id.startsWith('section:'));
+      await waitFor(async () => ofRound(await viewOf(page)).length === 6, 'the whole round stands', 60_000);
+      const after = await settled(page);
+      await shot(page, `${id}-moved-past-2`);
+      assert.deepEqual(cameraOf(after), cameraOf(moved), 'the view stays where the person left it');
+    },
+  );
+}
+
 /** Opens the component again after the page: its first view fits the page's width, only the next one its own. */
 const reopen = async ({ page, pick }, { component, title }) => {
   const stands = () => taken(page, drawingFrameOf(component));

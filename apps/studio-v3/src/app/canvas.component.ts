@@ -1491,8 +1491,10 @@ export class CanvasComponent {
         const { heights } = this.measure();
         const moved = this.viewMoved || this.isZoomKept;
         if (!layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
-        if (this.stepViews || this.isZoomKept) this.panToPage();
-        else if (!wasMovedAway) this.fit('width');
+        if (this.stepViews) this.panToPage();
+        else if (wasMovedAway) return;
+        else if (this.isZoomKept) this.panToPage();
+        else this.fit('width');
       });
     });
 
