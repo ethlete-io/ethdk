@@ -6,6 +6,7 @@ import { decodedUrlsOf, folderOf, isDesignFrameFile, moduleUrlOf } from './desig
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 type DesignFrame = {
+  key: () => string;
   file: () => string;
   folders: () => string[];
   contains: (node: Node) => boolean;
@@ -164,7 +165,7 @@ class DesignFrames {
     return this.pressedFrame === null ? [...this.unsettledFrames.keys()] : [this.pressedFrame];
   }
 
-  /** Runs `press`, the design code a press in the frame `frameId` starts, and tells every listener before it. */
+  /** Runs `press`, the design code a press in the frame `frameId` starts, and tells every listener before it. What it throws is an error of that frame alone. */
   public runPress(frameId: string, press: () => void) {
     this.pressedFrame = frameId;
     this.tellUnsettled();
@@ -212,8 +213,11 @@ class DesignFrames {
     const named = matching.filter((frame) => text.includes(frame.file()));
     const candidates = named.length ? named : matching;
     const recent = this.lastInteraction;
-    const owners =
-      candidates.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && candidates.includes(recent.frame)
+    // Every state of a page has the same file and stack.
+    const pressed = candidates.filter((frame) => frame.key() === this.pressedFrame);
+    const owners = pressed.length
+      ? pressed
+      : candidates.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && candidates.includes(recent.frame)
         ? [recent.frame]
         : candidates;
     for (const owner of owners) owner.fail(error, inChangeDetection);

@@ -11,6 +11,7 @@ import {
   effect,
   ElementRef,
   EnvironmentInjector,
+  ErrorHandler,
   inject,
   Injector,
   input,
@@ -311,6 +312,7 @@ export class DesignComponentSiteComponent {
   private appRef = inject(ApplicationRef);
   private environment = inject(EnvironmentInjector);
   private zone = inject(NgZone);
+  private errorHandler = inject(ErrorHandler);
 
   private injector = inject(Injector);
   private frames = injectDesignFrames();
@@ -826,6 +828,7 @@ export class DesignComponentSiteComponent {
       )
       .subscribe();
     const unregister = this.frames.register({
+      key: () => this.frameKey(),
       file: () => this.file(),
       folders: () => this.folders(),
       contains: (node) => this.host().nativeElement.contains(node),
@@ -959,7 +962,7 @@ export class DesignComponentSiteComponent {
       skipsMotion: this.pressedFile === file,
       measuresOpened: this.measuresOpened(),
       renderer: this.renderer,
-      draw: () => inClockOf(this.host().nativeElement, () => this.appRef.tick()),
+      draw: () => this.drawGuarded(),
       run: (press) => this.frames.runPress(this.frameKey(), press),
     }).pipe(
       tap((pressed) => {
@@ -972,11 +975,21 @@ export class DesignComponentSiteComponent {
     );
   }
 
+  private drawGuarded() {
+    try {
+      inClockOf(this.host().nativeElement, () => this.appRef.tick());
+    } catch (error) {
+      this.errorHandler.handleError(error);
+    }
+  }
+
   /** Gives the page and its parts the members of the condition; a part drawn since the last call gets its own. */
   private holdCondition() {
     if (!this.held || !this.ref || this.error() !== null) return;
     const host = this.host().nativeElement;
-    if (this.held.apply(host, this.ref.instance as object)) inClockOf(host, () => this.appRef.tick());
+    if (this.held.apply(host, this.ref.instance as object))
+      this.frames.runPress(this.frameKey(), () => this.drawGuarded());
+    if (this.error() !== null) return;
     const missing = this.held.missing();
     if (missing.length) this.fail(new Error(`Nicht zu setzen: ${missing.join(', ')}`), false);
   }
