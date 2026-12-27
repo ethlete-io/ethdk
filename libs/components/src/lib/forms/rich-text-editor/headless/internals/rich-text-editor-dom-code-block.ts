@@ -145,6 +145,9 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     if (!editable || !el || !pre) return false;
 
     const { range } = editable;
+
+    if (!pre.contains(range.endContainer)) return false;
+
     const host = codeHost(pre);
     const text = host.textContent ?? '';
     const { before } = textAround(host, range);

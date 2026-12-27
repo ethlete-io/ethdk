@@ -168,6 +168,39 @@ describe('forms rich-text-editor block join scenarios', () => {
     expect(page.body()).toBe('<pre><code>\n\n</code></pre><p>gamma</p>');
   });
 
+  it('keeps the line above a selection that starts behind a line break', () => {
+    const { page, editable, edit, undo } = open('<p>one<br>alpha</p><p>beta</p>', 'html');
+    const selectSecondLine = () => {
+      const [first, second] = [...editable.children];
+
+      editable.focus();
+      getSelection()?.setBaseAndExtent(first?.lastChild as Node, 0, second?.firstChild as Node, 4);
+    };
+
+    selectSecondLine();
+    edit('insertText', { data: 'x' });
+    expect(page.body()).toBe('<p>one<br>x</p>');
+
+    undo();
+    selectSecondLine();
+    edit('deleteContentBackward');
+    expect(editable.innerHTML).toBe('<p>one<br><br></p>');
+  });
+
+  it('splits a selection from a code block into a paragraph on Enter', () => {
+    const { page, editable, select, undo } = open('<pre><code>alpha beta</code></pre><p>gamma delta</p>', 'html');
+    const pressEnter = () =>
+      editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    select(['code', 6], ['p', 5]);
+    expect(pressEnter()).toBe(true);
+    expect(page.body()).toBe('<pre><code>alpha beta</code></pre><p>gamma delta</p>');
+
+    undo();
+    select(['code', 6], ['code', 10]);
+    expect(pressEnter()).toBe(false);
+  });
+
   it('puts the caret at the start of the second line on redo when Markdown trimmed the first one', () => {
     const { editable, select, edit, undo } = open('alpha beta\n\ngamma delta');
 

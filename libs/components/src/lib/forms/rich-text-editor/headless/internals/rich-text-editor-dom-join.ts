@@ -222,6 +222,30 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     if (last?.nodeName === 'BR') remove(last);
   };
 
+  /** Whether the selection takes the content behind the last line break that stays, so that break is no filler. */
+  const cutsLastLine = (range: Range, line: Line) => {
+    const cut = lineRange(line);
+
+    cut.setStart(range.startContainer, range.startOffset);
+
+    const content = cut.cloneContents();
+
+    return holdsBreak(content) || (isPreformatted(line) ? !!leafText(content) : !isBlank(content));
+  };
+
+  /** A line break at the end of a block shows a new line only when another one follows it. */
+  const openLastLine = (line: Line) => {
+    const { parent, nodes } = attached(line);
+    const lastChar = nodes.map(leafText).join('').at(-1);
+    const isNewline = lastChar === '\n' && isPreformatted(line);
+
+    if (lastChar !== BREAK_TEXT && !isNewline) return;
+
+    const filler = isNewline ? renderer.createText('\n') : renderer.createElement('br');
+
+    renderer.insertBefore(parent, filler, nodes.at(-1)?.nextSibling ?? null);
+  };
+
   const fillEmpty = (line: Line) => {
     const { parent, nodes } = attached(line);
 
@@ -328,9 +352,17 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     collapseInto(merged, offset);
   };
 
-  const joinLines = ({ first, second, cutSpaces }: { first: Line; second: Line; cutSpaces?: CutSpaces }) => {
+  const joinLines = (options: {
+    first: Line;
+    second: Line;
+    cutSpaces?: CutSpaces;
+    keepsBreak?: boolean;
+    insertsNext?: boolean;
+  }) => {
+    const { first, second, cutSpaces, keepsBreak, insertsNext } = options;
     const intoCode = isPreformatted(first);
-    const wasEmpty = isEmptyLine(first) && !holdsCodeSpaces(first);
+    const hasLineAbove = !!keepsBreak && first.nodes.some(holdsBreak);
+    const wasEmpty = !hasLineAbove && isEmptyLine(first) && !holdsCodeSpaces(first);
 
     if (intoCode && second.nodes.some(holdsAtom)) {
       caretAtEnd(first);
@@ -338,7 +370,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
       return;
     }
 
-    dropFillerBreak(first);
+    if (!keepsBreak) dropFillerBreak(first);
     trimEdge(attached(first), { edge: 'end', keepSpace: !!cutSpaces?.before });
     trimEdge(second, { edge: 'start', keepSpace: !!cutSpaces?.after });
     if (isEmptyLine(second)) dropFillerBreak(second);
@@ -366,6 +398,13 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     const joined = { parent: start.parent, nodes: [...start.nodes, ...moved] };
 
     fillEmpty(joined);
+
+    const isLastLineEmpty = moved.every((node) => isBlank(node) && !holdsBreak(node));
+
+    // What is inserted next opens the line of a code block itself, and would leave the added newline behind it.
+    // Must run before the caret is set: WebKit moves a caret behind the last break of a block to the line above.
+    if (keepsBreak && isLastLineEmpty && !(insertsNext && intoCode)) openLastLine(start);
+
     if (wasEmpty) caretAtStart(joined);
     else caretAtEnd(start);
   };
@@ -430,6 +469,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     if (target.compareBoundaryPoints(Range.END_TO_END, to) > 0) target.setEnd(to.endContainer, to.endOffset);
 
     const cutSpaces = readCutSpaces(target, { first, second });
+    const keepsBreak = cutsLastLine(target, first);
 
     target.deleteContents();
     pruneBlank([...first.nodes, ...second.nodes]);
@@ -441,10 +481,17 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
       trimEdge(attached(first), { edge: 'end', keepSpace: cutSpaces.before });
       trimEdge(attached(second), { edge: 'start', keepSpace: cutSpaces.after });
       fillEmpty(first);
+      if (keepsBreak) openLastLine(first);
       fillEmpty(second);
       caretAtStart(second);
     } else {
-      joinLines({ first: attached(first), second: attached(second), cutSpaces });
+      joinLines({
+        first: attached(first),
+        second: attached(second),
+        cutSpaces,
+        keepsBreak,
+        insertsNext: !!options.insert,
+      });
     }
 
     options.insert?.();

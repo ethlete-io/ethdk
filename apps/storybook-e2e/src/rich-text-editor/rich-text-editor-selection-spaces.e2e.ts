@@ -119,6 +119,24 @@ const EMPTIED_CODE_EDITS: {
   },
 ];
 
+const LINE_ABOVE_BLOCKS: { name: string; html: string }[] = [
+  { name: 'a paragraph', html: '<p>one</p>' },
+  { name: 'a heading', html: '<h2>one</h2>' },
+  { name: 'a list item', html: '<ul><li>one</li></ul>' },
+  { name: 'a quote', html: '<blockquote>one</blockquote>' },
+  { name: 'a code block', html: '<pre><code>one</code></pre>' },
+];
+
+const LINE_ABOVE_EDITS: { edit: string; key: string; shown: string[]; typed: string[] }[] = [
+  { edit: 'a letter', key: 'x', shown: ['one', 'x'], typed: ['one', 'xy'] },
+  { edit: 'paste', key: 'ControlOrMeta+v', shown: ['one', 'pasted'], typed: ['one', 'pastedy'] },
+  { edit: 'cut', key: 'ControlOrMeta+x', shown: ['one'], typed: ['one', 'y'] },
+  { edit: 'Delete', key: 'Delete', shown: ['one'], typed: ['one', 'y'] },
+  { edit: 'Backspace', key: 'Backspace', shown: ['one'], typed: ['one', 'y'] },
+  { edit: 'Enter', key: 'Enter', shown: ['one'], typed: ['one', 'y'] },
+  { edit: 'Shift+Enter', key: 'Shift+Enter', shown: ['one'], typed: ['one', 'y'] },
+];
+
 const write = async (page: Page, content: Locator, html: string) => {
   await content.evaluate((root, text) => {
     root.focus();
@@ -151,7 +169,7 @@ const edgeOf = (content: Locator, options: { word: string; edge: 'left' | 'right
     throw new Error(`"${word}" is not in the editor`);
   }, options);
 
-const selectedText = (page: Page) => page.evaluate(() => getSelection()?.toString().replace(/\s+/g, ' '));
+const selectedText = (page: Page) => page.evaluate(() => getSelection()?.toString().replace(/\s+/g, ' ').trim());
 
 const selectWithMouse = async (page: Page, content: Locator, { from, to }: { from: string; to: string }) => {
   const start = await edgeOf(content, { word: from, edge: 'left' });
@@ -378,5 +396,67 @@ test.describe('rich-text-editor / spaces beside a selection across two lines', (
       await pressKey(page, 'x');
       await expect.poll(() => shownLines(content)).toEqual(['one', 'two x', 'gamma']);
     });
+
+    // Firefox keeps the newline after the typed letter, Chromium and WebKit drop it. The shown lines cover Markdown.
+    const comparable = (text: string | null) => (format === 'html' ? text?.replace('\n</code>', '</code>') : '');
+
+    for (const { name, html } of LINE_ABOVE_BLOCKS) {
+      for (const { edit, key, shown, typed } of LINE_ABOVE_EDITS) {
+        test(`${format}: ${edit} over the second line of ${name} and the paragraph below keeps the line above`, async ({
+          page,
+        }) => {
+          const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+          const content = root.locator('.et-rte-content');
+          const value = root.locator('pre').last();
+          const readValue = () => value.evaluate((element) => element.textContent);
+
+          await copyText(page, 'pasted');
+          await write(page, content, `${html}<p>beta</p>`);
+
+          const end = await edgeOf(content, { word: 'one', edge: 'right' });
+
+          await page.mouse.click(end.x, end.y);
+          await pressKey(page, 'End');
+          await pressKey(page, 'Shift+Enter');
+          await page.keyboard.type('alpha');
+          await settle(page, HISTORY_STEP_MS);
+
+          const before = (await readValue()) ?? '';
+          // Markdown stores a line break in a heading and a list item as a space.
+          const isBreakStored = !before.includes('one alpha');
+          const lineBreak = /one(<br>|\n)alpha/.exec(before)?.[1] ?? '';
+          const typedHtml =
+            {
+              Enter: before.replace('alpha', lineBreak).replace('beta', 'y'),
+              'Shift+Enter': before
+                .replace('alpha', `${name === 'a code block' ? '\n' : lineBreak}y`)
+                .replace('<p>beta</p>', ''),
+            }[edit] ?? before.replace('alpha', typed.at(-1) ?? '').replace('<p>beta</p>', '');
+
+          await selectWithMouse(page, content, { from: 'alpha', to: 'beta' });
+          await pressKey(page, key);
+          expect(await shownLines(content)).toEqual(shown);
+
+          const after = await readValue();
+
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect.poll(readValue).toBe(before);
+          await expect.poll(() => selectedText(page)).toBe('alpha beta');
+
+          await page.keyboard.press('ControlOrMeta+Shift+z');
+          await expect.poll(readValue).toBe(after);
+
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect.poll(readValue).toBe(before);
+          await pressKey(page, key);
+          await page.keyboard.type('y');
+          await settle(page, HISTORY_STEP_MS);
+          await expect
+            .poll(async () => (await shownLines(content)).map((text) => text.trim()))
+            .toEqual(isBreakStored || key.endsWith('Enter') ? typed : [typed.join(' ')]);
+          expect(comparable(await readValue())).toBe(comparable(typedHtml));
+        });
+      }
+    }
   }
 });

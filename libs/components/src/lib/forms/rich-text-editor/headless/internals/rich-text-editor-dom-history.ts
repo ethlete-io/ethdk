@@ -140,7 +140,9 @@ const locateCaret = (root: HTMLElement, { text, line, spaces }: RichTextEditorCa
   // Markdown drops empty lines, so fewer lines can come back than were recorded.
   const from = starts[Math.min(line, starts.length) - 1]?.content ?? locateVisibleText(root, text);
 
-  return skipSpaces(root, { from, spaces });
+  const isBreakNowSpace = line > 0 && !starts.length;
+
+  return skipSpaces(root, { from, spaces: isBreakNowSpace ? spaces + 1 : spaces });
 };
 
 export const createRichTextEditorDomHistory = (core: RichTextEditorDomCore) => {
