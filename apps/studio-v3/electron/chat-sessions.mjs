@@ -1138,7 +1138,7 @@ export const chatSessionsOf = ({
     try {
       session.thinking.clear();
       session.clock.end();
-      session.writesOfTurn.ending();
+      for (const writes of [work.writesOfTurn, ...beside]) writes.ending();
       if (!(await session.agent.stop())) console.error(`Studio v3: the stopped agent of ${key} may still run`);
       await drawn?.ended;
       if (beside.length)

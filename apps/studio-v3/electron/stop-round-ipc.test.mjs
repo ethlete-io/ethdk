@@ -93,6 +93,7 @@ const act = (text) => {
   if (text.includes(${JSON.stringify(NOTE)})) {
     const note = path.join(folder, 'assets/notiz.txt');
     write(note, text.includes('Nochmal') ? fs.readFileSync(note, 'utf8') + ' zwei' : 'Notiz');
+    if (fs.existsSync(path.join(dir, 'late'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
     write(path.join(folder, round, 'notiz.txt'), 'Notiz');
     const answer = () => (fs.existsSync(path.join(dir, 'hold')) ? setTimeout(answer, 30) : end('Gut.'));
     return answer();
@@ -381,6 +382,24 @@ for (const one of CASES) {
     const again = (await drawnAgain(studio, 3, 1)).at(-1);
     assert.ok(again.includes('Nochmal.') && isPlan(again), again);
     assert.equal(await note(), 'Notiz');
+  });
+
+  test(`${one.id}: a stop takes a file of the round back that the agent writes again as it ends`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    await studio.send({ messageId: 'eins' });
+    await studio.twoRun();
+    await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
+    await until(isAnswered(studio, 'Gut.'), 'the answer');
+    await studio.open('hold');
+    await studio.open('late');
+    const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
+    await until(async () => (await studio.read('assets/notiz.txt')) === 'Notiz zwei', 'the first write');
+    assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).isStopped, true);
+    await sending;
+    assert.equal(existsSync(join(studio.folder, ROUND, 'notiz.txt')), false);
+    await rm(join(studio.userData, 'hold'));
+    assert.ok(isPlan((await drawnAgain(studio, 3, 1)).at(-1)), 'the message sent again starts no round');
+    assert.equal(await studio.read('assets/notiz.txt'), 'Notiz');
   });
 
   test(`${one.id}: a pick beside the round leaves the round what a stop ends`, async (t) => {
