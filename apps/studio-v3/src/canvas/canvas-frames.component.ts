@@ -241,7 +241,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
             [style.--studio-device]="frame.device ?? 'desktop'"
             [style.--studio-vh.px]="designVhOf(frame.device)"
             [style.--studio-vw.px]="designVwOf(frame.device)"
-            class="@container pointer-events-none absolute top-0 left-0 overflow-hidden opacity-0 contain-layout"
+            class="@container pointer-events-none absolute top-0 left-0 overflow-clip opacity-0 contain-layout"
             inert
             etFrameViewport
           >
@@ -296,7 +296,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
           [style.--studio-screen-vw.px]="frame.screen ? frame.w / 100 : null"
           [attr.data-screen]="frame.screen || null"
           [attr.data-behind-screen]="(screenId() && !frame.screen) || null"
-          class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
+          class="@container absolute box-content overflow-clip rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
           <form

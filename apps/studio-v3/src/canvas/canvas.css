@@ -29,6 +29,13 @@ body {
   font-size: 1.6rem;
 }
 
+/* With `hidden` a focus outside the view scrolls the canvas away under Studio's chips. The round render shifts the root
+   by `translate` to reach frames beyond the window, which a clip would cut off. */
+html:not([style*='translate']) > body {
+  position: relative;
+  overflow: clip;
+}
+
 /* The round render's hit test sees the page's paint order, not the canvas' pointer settings. */
 html[data-round-hit-test] [data-frame-box] [data-design-host],
 html[data-round-hit-test] [data-frame-box] [data-design-host] * {
