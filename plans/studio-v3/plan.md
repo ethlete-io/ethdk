@@ -1349,6 +1349,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
     from, until they navigate themselves.
     This jump and the way back are built before the edit mode (Tom, ok), as slice component-jump.
   - Studio writes the source itself on release; the agent only where the place in the source is not clear.
+  - The way in (doc 27.12., Tom not asked yet, he judges it in his test): no switch and no mode of its own. A click marks as today;
+    whoever presses on the marked piece and pulls, drags it. A pull that starts anywhere else moves the view as today.
 
 ## Motion editor, later, open (Tom 27.12. 00:4x)
 
