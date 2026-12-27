@@ -4,6 +4,7 @@ import {
   booleanAttribute,
   Component,
   computed,
+  ChangeDetectorRef,
   ComponentRef,
   createComponent,
   DestroyRef,
@@ -330,6 +331,8 @@ export class DesignComponentSiteComponent {
   public isNext = input(false, { transform: booleanAttribute });
   /** Stays the same when a frame drawn unseen becomes a shown one and takes another `frameId`. */
   public frameKey = input.required<string>();
+  /** A page the person left: it stays mounted, and nothing of it runs. */
+  public isKept = input(false);
   /** A drawing nobody sees, mounted to learn its `missingState`. */
   public isChecked = input(false, { transform: booleanAttribute });
   public direction = input.required<Direction>();
@@ -465,6 +468,8 @@ export class DesignComponentSiteComponent {
   private isDrawn = false;
   private endless = new EndlessMotions();
   private endClock: (() => void) | null = null;
+  private clock: PageClock | null = null;
+  private stopRouting: (() => void) | null = null;
   private aloneWaits$ = new Subject<boolean>();
   private isAloneWaiting = false;
   private isAloneWaitOver = false;
@@ -827,14 +832,10 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
-    const unregister = this.frames.register({
-      key: () => this.frameKey(),
-      file: () => this.file(),
-      folders: () => this.folders(),
-      contains: (node) => this.host().nativeElement.contains(node),
-      fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
-      remount: () => this.remount(),
-      hasRuntimeError: () => this.hasRuntimeError,
+    this.takeErrors();
+    effect(() => {
+      const isKept = this.isKept();
+      untracked(() => (isKept ? this.rest() : this.wake()));
     });
     merge(
       fromEvent(document.fonts, 'loadingdone'),
@@ -861,11 +862,27 @@ export class DesignComponentSiteComponent {
       stopObserving();
       this.stopAloneWatch?.();
       this.frames.settle(this.frameKey());
-      unregister();
+      this.stopRouting?.();
       this.reveal();
       this.unmount();
       if (this.namedState) this.frames.tellStates();
     });
+  }
+
+  /** Whether the page stands finished and quiet, so that it can come back as it is. */
+  public canRest() {
+    return (
+      this.isFinished() &&
+      this.isDrawn &&
+      !this.isRedrawing() &&
+      this.error() === null &&
+      this.pressMissing() === null &&
+      !this.isUnseen &&
+      !this.kept &&
+      !!this.ref &&
+      !!this.clock &&
+      !this.clock.isBusy
+    );
   }
 
   protected measureAfterMotion() {
@@ -940,6 +957,35 @@ export class DesignComponentSiteComponent {
     this.isRootMarked = isMarked;
 
     return isMarked ? root : null;
+  }
+
+  private takeErrors() {
+    this.stopRouting ??= this.frames.register({
+      key: () => this.frameKey(),
+      file: () => this.file(),
+      folders: () => this.folders(),
+      contains: (node) => this.host().nativeElement.contains(node),
+      fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
+      remount: () => this.remount(),
+      hasRuntimeError: () => this.hasRuntimeError,
+    });
+  }
+
+  private rest() {
+    this.stopRouting?.();
+    this.stopRouting = null;
+    this.clock?.hold();
+    // Not `appRef.detachView`: it takes the elements out of the DOM, and their scroll places are lost.
+    this.ref?.injector.get(ChangeDetectorRef).detach();
+  }
+
+  private wake() {
+    if (this.stopRouting) return;
+    this.takeErrors();
+    const view = this.ref?.injector.get(ChangeDetectorRef);
+    view?.reattach();
+    view?.markForCheck();
+    this.clock?.release();
   }
 
   private standing$(file: string) {
@@ -1402,6 +1448,7 @@ export class DesignComponentSiteComponent {
     if (isStaged) this.setUnseen(true);
     // eslint-disable-next-line ethlete/no-dom-query -- the screen of the prototype is drawn above the frames
     if (host.closest('[data-screen]')) {
+      this.clock = null;
       this.drawPage(type, file);
       if (this.ref) this.endClock = keepRealTime(this.ref.changeDetectorRef);
 
@@ -1413,6 +1460,7 @@ export class DesignComponentSiteComponent {
       endless: this.endless.of(this.frames.moduleUrlOf(file) ?? file),
       redraw: () => this.remount(),
     });
+    this.clock = clock;
     this.endClock = () => clock.end();
     inClockOf(host, () => this.drawPage(type, file));
   }

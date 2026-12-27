@@ -90,6 +90,8 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
   let last: number | null = null;
 
   const isInPlace = () => piece.isConnected && piece.parentElement === parent;
+  /** A page the person left can stay mounted, hidden. */
+  const isShown = () => isInPlace() && !page.hasAttribute('data-kept');
   const seenAt = (element: HTMLElement) => {
     const { left, top } = element.getBoundingClientRect();
     const glide = glides.get(element);
@@ -185,7 +187,7 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
   const drawFrame = (now: number) => {
     const seconds = Math.min(LONGEST_FRAME_MS, last === null ? 1000 / 60 : now - last) / 1000;
     last = now;
-    if (!isInPlace()) return stop();
+    if (!isShown()) return stop();
     if (isHeld) {
       panAtEdge(seconds);
       follow();
@@ -204,7 +206,7 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
   };
   const letGo = () => {
     if (!isHeld) return;
-    if (!isInPlace()) return stop();
+    if (!isShown()) return stop();
     follow();
     isHeld = false;
     hearAgain();

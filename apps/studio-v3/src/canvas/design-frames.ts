@@ -59,6 +59,7 @@ class DesignFrames {
   private unsettledListeners = new Set<() => void>();
   private statesListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
+  private redrawListeners = new Set<() => void>();
 
   public constructor() {
     import.meta.hot?.on(
@@ -83,6 +84,10 @@ class DesignFrames {
         for (const listener of this.changeListeners) listener(changed);
       },
     );
+    for (const event of ['studio:design-changed', 'angular:component-update'])
+      import.meta.hot?.on(event, () => {
+        for (const listener of this.redrawListeners) listener();
+      });
     import.meta.hot?.on('studio:design-awaited', ({ file }: { file: string }) => {
       for (const listener of this.changeListeners) listener([file]);
     });
@@ -194,6 +199,13 @@ class DesignFrames {
     this.changeListeners.add(listener);
 
     return () => this.changeListeners.delete(listener);
+  }
+
+  /** Tells of every change of a design file that mounted pages draw, also of one Angular takes in by itself. */
+  public watchRedraws(listener: () => void) {
+    this.redrawListeners.add(listener);
+
+    return () => this.redrawListeners.delete(listener);
   }
 
   /** Tells that a frame marked elements for a state of the browser, or that marked ones left. */

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -514,3 +515,46 @@ test('a page that runs a view transition of its own', { timeout: 300_000 }, asyn
     [],
   );
 });
+
+const TWO_PAGES = {
+  ...COLUMN,
+  'pages/start/page.html': `${COLUMN['pages/start/page.html']}<div popover="manual" class="tipp">Tipp</div>`,
+  'pages/zwei/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite Seite' }),
+  'pages/zwei/content.html': '<main data-section="zwei" data-name="Zwei"><h1>Ganz woanders</h1></main>',
+  'pages/zwei/content.css': '',
+  'pages/zwei/content.component.ts': 'export class Seite {}',
+};
+
+for (const kind of ['plain', 'with an open popover'])
+  test(`a page left during a drag ends it, ${kind}`, { timeout: 300_000 }, async (t) => {
+    const { page, canvas, errors, arm, stateOf, settled, reach, look, at } = await openDrag(t, 'left', TWO_PAGES);
+    const first = await canvas().locator(`${FRAME} .auftakt`).boundingBox();
+    await look(0.5, Math.round(at.x + 260 - first.x), Math.round(at.y + 260 - first.y));
+    await page.waitForTimeout(700);
+    const box = await canvas().locator(`${FRAME} .auftakt`).boundingBox();
+    const grip = [box.x + 40, box.y + 20];
+    if (kind !== 'plain') {
+      await canvas().evaluate((frame) => document.querySelector(`${frame} .tipp`).showPopover(), FRAME);
+      await waitFor(() => canvas().locator(`${FRAME} [data-studio-placed]`).count(), 'the popover');
+    }
+    await page.mouse.move(...grip);
+    // The row takes the focus, which ends a drag by itself; an agent or a key changes the page without that.
+    await canvas().evaluate(() => addEventListener('blur', (event) => event.stopImmediatePropagation(), true));
+    await arm('.auftakt');
+    const before = await stateOf();
+    await reach(grip);
+    await page.mouse.down();
+    await waitFor(async () => (await stateOf()).isLifted, 'the lift');
+    await page.mouse.move(grip[0], grip[1] + 160, { steps: 10 });
+    await waitFor(async () => (await stateOf()).index > 0, 'another place');
+    await pageRowIn(page, 'Zweite Seite')
+      .first()
+      .evaluate((row) => row.click());
+    await waitFor(() => canvas().locator('[data-kept]').count(), 'the page is kept', 30_000);
+    await settled();
+    const after = await stateOf();
+    await page.mouse.up();
+    assert.deepEqual([after.cancels, after.drops, after.index, after.heard, after.held], [1, [], 0, [], before.held]);
+    assert.ok(after.isSameDom, 'the kept page has its order back');
+    assert.deepEqual(errors, []);
+  });

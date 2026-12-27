@@ -125,6 +125,11 @@ export const inClockOf = <T>(target: Node | null, work: () => T) => {
   return inPageMoment(clock && { clock, cause: null }, work);
 };
 
+/** What an observer of a held page sees comes from its rest, not from the page, so it is left out. */
+export const observedInClockOf = (target: Node | null, report: () => void) => {
+  if (!target || !clockOf(target)?.isHeld) inClockOf(target, report);
+};
+
 export const isClockBusy = (host: Element) => clockOfPage.get(host)?.isBusy ?? false;
 
 /** While a prototype is open the pages behind it wait, and its own timers keep the real time. */
@@ -175,6 +180,7 @@ export class PageClock {
   private queue = new Map<number, Timer>();
   private roots = new Map<number, number>();
   private hasNewEndless = false;
+  private waiting: Map<unknown, () => void> | null = null;
 
   public constructor(options: { host: HTMLElement; app: ApplicationRef; endless: EndlessMotions; redraw: () => void }) {
     this.host = options.host;
@@ -189,8 +195,38 @@ export class PageClock {
     return this.time;
   }
 
+  public get isHeld() {
+    return this.waiting !== null;
+  }
+
+  /** From here on nothing of the page runs, until `release`. */
+  public hold() {
+    this.waiting ??= new Map();
+  }
+
+  public release() {
+    const { waiting } = this;
+    this.waiting = null;
+    for (const work of waiting?.values() ?? [])
+      try {
+        work();
+      } catch (error) {
+        // Not `reportError`: the canvas would put its error box over a page that a browser tab goes on showing.
+        console.error(error);
+      }
+    if (this.queue.size) this.start();
+  }
+
+  /** Runs `work` now, or once the page is no longer held; of the same `source` only the last waits. */
+  public whenReleased(source: unknown, work: () => void) {
+    if (!this.waiting) return work();
+    this.waiting.delete(source);
+    this.waiting.set(source, work);
+  }
+
   public end() {
     this.isEnded = true;
+    this.waiting = null;
     this.isBusy = false;
     this.queue.clear();
     clocks.delete(this);
@@ -247,7 +283,7 @@ export class PageClock {
   }
 
   private start() {
-    if (this.isBusy) return;
+    if (this.isBusy || this.isHeld) return;
     this.isBusy = true;
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = async () => {

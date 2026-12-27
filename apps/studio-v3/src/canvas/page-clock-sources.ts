@@ -2,15 +2,18 @@
 import {
   AfterRenderRef,
   EffectRef,
+  EnvironmentInjector,
+  inject,
+  INJECTOR,
   ɵTracingAction as TracingAction,
   ɵTracingService as TracingService,
   ɵTracingSnapshot as TracingSnapshot,
 } from '@angular/core';
 import { SIGNAL } from '@angular/core/primitives/signals';
-import { clockOf, inClockOf, inPageMoment, momentOfView, pageMoment, PageMoment } from './page-clock';
+import { clockOf, inPageMoment, momentOfView, observedInClockOf, pageMoment, PageMoment } from './page-clock';
 import { heardOf } from './quiet-moves';
 
-type Handler = (this: unknown, event: Event) => unknown;
+type Handler = (this: unknown, ...args: [Event]) => unknown;
 
 const momentOf = (moment: PageMoment, target: unknown) => {
   if (!(target instanceof Node) || !target.isConnected) return moment;
@@ -18,47 +21,77 @@ const momentOf = (moment: PageMoment, target: unknown) => {
   return clockOf(target) === moment.clock ? moment : null;
 };
 
-const heard = (listener: EventListenerOrEventListenerObject, moment: PageMoment): Handler =>
-  function (event) {
-    return inPageMoment(momentOf(moment, event.currentTarget), () =>
-      typeof listener === 'function' ? listener.call(this as EventTarget, event) : listener.handleEvent(event),
-    );
-  };
-
 /** The window, the document and the like outlive a page and also serve the prototype, so what is heard there keeps the real time. */
 const answersPage = (target: unknown) => target instanceof Element || target instanceof Animation;
+
+/** A service of the whole app serves every page, also when a page was the first to ask for it. */
+const isInAppService = () => {
+  try {
+    return inject(INJECTOR) === inject(EnvironmentInjector);
+  } catch {
+    return false;
+  }
+};
+
+const listeningMoment = (target: unknown) => {
+  const moment = pageMoment();
+
+  return moment && (answersPage(target) || !isInAppService()) ? moment : null;
+};
+
+/** While the page is held, what happened to another element is not for it; what changed for it reaches it afterwards. */
+const heard = (inner: Handler, moment: PageMoment): Handler =>
+  function (...args) {
+    const [event] = args;
+    const place = event instanceof Event ? event.currentTarget : this;
+    const run = () =>
+      answersPage(place)
+        ? inPageMoment(momentOf(moment, place), () => inner.apply(this, args))
+        : inner.apply(this, args);
+    const { clock } = moment;
+    if (!clock.isHeld) return run();
+    const target = event instanceof Event ? event.target : null;
+    if (!(target instanceof Element) || clockOf(target) === clock) clock.whenReleased(inner, run);
+
+    return undefined;
+  };
 
 const keepEvents = () => {
   const { addEventListener, removeEventListener } = EventTarget.prototype;
   const wrapped = new WeakMap<EventTarget, WeakMap<object, Handler>>();
   EventTarget.prototype.addEventListener = function (type, listener, options) {
-    const moment = pageMoment();
-    if (!moment || !listener || !answersPage(this)) {
+    const moment = listener && listeningMoment(this);
+    if (!moment) {
       addEventListener.call(this, type, listener, options);
 
       return;
     }
-    const known = wrapped.get(this) ?? new WeakMap<object, Handler>();
-    wrapped.set(this, known);
-    const own = known.get(listener) ?? heard(listener, moment);
+    // A call without a target means the window.
+    const target = this ?? globalThis;
+    const known = wrapped.get(target) ?? new WeakMap<object, Handler>();
+    wrapped.set(target, known);
+    const inner: Handler = function (event) {
+      return typeof listener === 'function' ? listener.call(this as EventTarget, event) : listener.handleEvent(event);
+    };
+    const own = known.get(listener) ?? heard(inner, moment);
     known.set(listener, own);
     addEventListener.call(this, type, own as EventListener, options);
   };
   EventTarget.prototype.removeEventListener = function (type, listener, options) {
     removeEventListener.call(this, type, listener, options);
-    const own = listener && wrapped.get(this)?.get(listener);
+    const own = listener && wrapped.get(this ?? globalThis)?.get(listener);
     if (own) removeEventListener.call(this, type, own as EventListener, options);
   };
 };
 
 const keepHandlers = () => {
   const given = new WeakMap<object, unknown>();
-  for (const kind of [HTMLElement, SVGElement, Animation]) {
-    const prototype = kind.prototype as object;
-    for (const [name, property] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) {
-      const { get, set } = property;
-      if (!name.startsWith('on') || !get || !set) continue;
-      Object.defineProperty(prototype, name, {
+  const holders = [HTMLElement.prototype, SVGElement.prototype, Animation.prototype, Document.prototype, globalThis];
+  for (const holder of holders) {
+    for (const [name, property] of Object.entries(Object.getOwnPropertyDescriptors(holder))) {
+      const { get, set, configurable } = property as PropertyDescriptor;
+      if (!name.startsWith('on') || !get || !set || !configurable) continue;
+      Object.defineProperty(holder, name, {
         ...property,
         get() {
           const handler = get.call(this) as object | null;
@@ -66,16 +99,13 @@ const keepHandlers = () => {
           return (handler && given.get(handler)) ?? handler;
         },
         set(handler: unknown) {
-          const moment = pageMoment();
-          if (!moment || typeof handler !== 'function') {
+          const moment = typeof handler === 'function' ? listeningMoment(this) : null;
+          if (!moment) {
             set.call(this, handler);
 
             return;
           }
-          const inner = handler as Handler;
-          const own = function (this: unknown, ...args: [Event]) {
-            return inPageMoment(momentOf(moment, this), () => inner.apply(this, args));
-          };
+          const own = heard(handler as Handler, moment);
           given.set(own, handler);
           set.call(this, own);
         },
@@ -88,14 +118,14 @@ const keepObservers = () => {
   const { ResizeObserver, MutationObserver } = globalThis;
   globalThis.ResizeObserver = class extends ResizeObserver {
     public constructor(report: ResizeObserverCallback) {
-      super((entries, observer) => inClockOf(entries[0]?.target ?? null, () => report(entries, observer)));
+      super((entries, observer) => observedInClockOf(entries[0]?.target ?? null, () => report(entries, observer)));
     }
   };
   globalThis.MutationObserver = class extends MutationObserver {
     public constructor(report: MutationCallback) {
       super((records, observer) => {
         const heard = heardOf(records);
-        if (heard.length) inClockOf(heard[0]?.target ?? null, () => report(heard, observer));
+        if (heard.length) observedInClockOf(heard[0]?.target ?? null, () => report(heard, observer));
       });
     }
   };
@@ -106,7 +136,10 @@ const keepIdleRuns = () => {
   globalThis.requestIdleCallback = (run, options) => {
     const moment = pageMoment();
 
-    return requestIdleCallback(moment ? (deadline) => inPageMoment(moment, () => run(deadline)) : run, options);
+    return requestIdleCallback(
+      moment ? (deadline) => moment.clock.whenReleased(run, () => inPageMoment(moment, () => run(deadline))) : run,
+      options,
+    );
   };
 };
 
@@ -144,7 +177,12 @@ export const keepHooks = (some: AfterRenderRef) => {
       run: (_action, work) => {
         const isIdle = this.nodes?.every((node) => !node?.dirty) ?? false;
 
-        return isIdle ? work() : inMomentOfView(this.view, work);
+        if (isIdle) return work();
+
+        // A held page is checked anew once it is released, and its hooks run after that.
+        return momentOfView(this.view)?.clock.isHeld
+          ? (undefined as ReturnType<typeof work>)
+          : inMomentOfView(this.view, work);
       },
       dispose: () => undefined,
     };

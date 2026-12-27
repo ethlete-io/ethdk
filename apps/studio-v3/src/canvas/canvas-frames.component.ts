@@ -94,6 +94,8 @@ import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
 import { isOverlayClosing, pageAnswersEscape$ } from './screen-escape';
 import { createScreenVisits, missingLinkOf, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
+import { heldBytesOf, isKeepable, isSamePage, KEPT_FRAME, KeptFrame, viewsOf, withinLimit } from './kept-pages';
+import { createQuietRun } from './quiet-run';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
@@ -144,6 +146,10 @@ type FrameSite =
   | IconsViewComponent
   | LogoViewComponent;
 
+const frameKeyOf = (element: HTMLElement) =>
+  // eslint-disable-next-line ethlete/no-dom-query -- the box of a site or a scroller; the key never changes while it is mounted
+  element.closest<HTMLElement>('[data-frame-key]')?.dataset['frameKey'] ?? '';
+
 const isPageSite = (site: FrameSite | null | undefined): site is DesignComponentSiteComponent =>
   site instanceof DesignComponentSiteComponent;
 
@@ -169,13 +175,21 @@ const sharedWith = <T>(previous: unknown, next: T): T => {
 };
 
 /** A message of Studio is a copy of all its values: unshared, each one would draw every frame again. */
-const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: CanvasContent): CanvasContent => {
+const sharedContentOf = (
+  { previous, kept }: { previous: CanvasContent; kept: readonly KeptFrame[] },
+  { frames, next, ...rest }: CanvasContent,
+): CanvasContent => {
   const known = [
     { key: previous.key, frames: previous.frames },
     { key: previous.next?.key, frames: previous.next?.frames ?? [] },
+    ...kept.map(({ viewKey, frame }) => ({ key: viewKey, frames: [frame] })),
   ];
   const sharedFramesOf = (key: string | undefined, all: readonly CanvasFrame[]) => {
-    const before = new Map(known.find((view) => view.key === key)?.frames.map((frame) => [frame.id, frame]));
+    const before = new Map(
+      known
+        .filter((view) => view.key === key)
+        .flatMap((view) => view.frames.map((frame) => [frame.id, frame] as const)),
+    );
 
     return all.map((frame) => sharedWith(before.get(frame.id), frame));
   };
@@ -288,9 +302,10 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
         @let isNext = one.isNext;
         <div
           #frameBox
-          [class.opacity-0]="isNext || frame.late"
-          [class.pointer-events-none]="isNext || frame.late"
-          [inert]="isNext || !!frame.late"
+          [class.opacity-0]="isNext || one.isKept || frame.late"
+          [class.pointer-events-none]="isNext || one.isKept || frame.late"
+          [inert]="isNext || one.isKept || !!frame.late"
+          [attr.data-kept]="one.isKept ? '' : null"
           [style.left.px]="frameLefts()[frame.id] ?? frame.x"
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
@@ -298,7 +313,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
           [class.border]="!frame.edgeless"
           [class.rounded-lg]="!frame.edgeless"
           [class.outline-2]="!frame.screen && frame.selectId === content().selectedId"
-          [attr.data-frame-box]="isNext || frame.late ? null : frame.id"
+          [attr.data-frame-box]="isNext || one.isKept || frame.late ? null : frame.id"
           [attr.data-frame-key]="one.key"
           [style.--studio-device]="frame.device ?? 'desktop'"
           [style.--studio-vh.px]="frame.screen ? frame.h / 100 : designVhOf(frame.device)"
@@ -341,16 +356,17 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [templateError]="component.error ?? null"
                 [frameId]="frame.id"
                 [isNext]="isNext"
+                [isKept]="one.isKept"
                 [direction]="frame.direction"
                 [palette]="frame.palette"
                 [typography]="frame.typography"
                 [spacing]="frame.spacing"
                 [page]="frame.page"
-                [marked]="isInMarkedState(frame) ? frame.marked : null"
-                [markedComponent]="content().markedComponent"
-                [markedUses]="content().soughtPlaces ?? null"
-                [markedElement]="markedElementIn(frame)"
-                [markedOpen]="markedOpenIn(frame)"
+                [marked]="!one.isKept && isInMarkedState(frame) ? frame.marked : null"
+                [markedComponent]="one.isKept ? null : content().markedComponent"
+                [markedUses]="one.isKept ? null : (content().soughtPlaces ?? null)"
+                [markedElement]="one.isKept ? null : markedElementIn(frame)"
+                [markedOpen]="one.isKept ? null : markedOpenIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
                 [aloneUse]="frame.page.aloneUse ?? null"
@@ -477,11 +493,15 @@ export class CanvasFramesComponent {
   private overlayManager = injectOverlayManager();
   private designFrames = injectDesignFrames();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
-  private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
-  private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
-  private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
-  private sites = viewChildren<FrameSite>('site');
+  private mountedBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
+  private mountedScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
+  private mountedElements = viewChildren('site', { read: ElementRef<HTMLElement> });
+  private mountedSites = viewChildren<FrameSite>('site');
   private checkedSites = viewChildren<DesignComponentSiteComponent>('checkedSite');
+  private keptFrames = signal<readonly KeptFrame[]>([]);
+  /** The place of each frame in the DOM: a mounted one never moves there, or it would lose its scroll places. */
+  private mountOrder = new Map<string, number>();
+  private takeOver = createQuietRun();
   private statesChecked: ((checked: CheckedStates) => void) | null = null;
   private lastChecked: string | null = null;
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
@@ -496,10 +516,45 @@ export class CanvasFramesComponent {
           ? { ...frame, id: `${NEXT_FRAME}${frame.id}`, selectId: `${NEXT_FRAME}${frame.selectId}` }
           : this.atScreenSize(frame),
         isNext,
+        isKept: false,
         product: (isNext && next?.product) || content,
       }));
+    const kept = this.keptFrames().map(({ viewKey, frame, product }) => ({
+      key: `${viewKey}|${frame.id}`,
+      frame: { ...frame, id: `${KEPT_FRAME}${viewKey}|${frame.id}`, selectId: KEPT_FRAME },
+      isNext: false,
+      isKept: true,
+      product,
+    }));
+    const all = [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : []), ...kept];
+    if (!content.keepsFor) return all;
+    const placeOf = (one: { key: string }) => this.mountOrder.get(one.key) ?? Infinity;
 
-    return [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : [])];
+    return all.sort((a, b) => placeOf(a) - placeOf(b) || 0);
+  });
+  /** The place in the content of each frame in use. */
+  private usedPlaces = computed(
+    () =>
+      new Map(
+        viewsOf(this.content())
+          .flatMap(({ key, frames }) => frames.map(({ id }) => `${key}|${id}`))
+          .map((key, place) => [key, place]),
+      ),
+    // Unequal for the same frames, each content message would run the effects on the sites, whose measures send the next content.
+    { equal: (a, b) => JSON.stringify([...a]) === JSON.stringify([...b]) },
+  );
+  /** In the order of the content, without the kept pages: every reader of the mounted frames goes through these. */
+  private frameBoxes = computed(() => this.usedOf(this.mountedBoxes(), ({ nativeElement }) => nativeElement));
+  private frameScrolls = computed(() => this.usedOf(this.mountedScrolls(), ({ nativeElement }) => nativeElement));
+  private usedSites = computed(() => {
+    const elements = this.mountedElements();
+    const sites = this.mountedSites().flatMap((site, index) => {
+      const element = elements[index]?.nativeElement;
+
+      return element ? [{ site, element, key: frameKeyOf(element) }] : [];
+    });
+
+    return this.usedOf(sites, ({ element }) => element);
   });
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
   /** Where the screen stands and how large it is, as the last view said. */
@@ -558,15 +613,7 @@ export class CanvasFramesComponent {
   private press: 'frame' | 'studio' | null = null;
   private pressedBox: HTMLElement | null = null;
   /** The sites a measure counts: a frame that still shows the file before has none. */
-  private shownSites = computed(() => {
-    const elements = this.siteElements();
-
-    return this.sites().flatMap((site, index) => {
-      const element = elements[index]?.nativeElement;
-
-      return element && showsItsFile(site) ? [{ site, element }] : [];
-    });
-  });
+  private shownSites = computed(() => this.usedSites().filter(({ site }) => showsItsFile(site)));
   private pageSites = computed(() =>
     this.shownSites().flatMap(({ site, element }) => (isPageSite(site) ? [{ site, element }] : [])),
   );
@@ -578,19 +625,23 @@ export class CanvasFramesComponent {
 
   private finishedFrames = computed(
     () => {
-      const sites = new Map(
-        this.shownSites().map(({ site, element }) => [element.dataset['frameId'] ?? '', site] as const),
-      );
+      const sites = new Map(this.shownSites().map(({ site, key }) => [key, site] as const));
 
-      const finishedOf = (frames: readonly CanvasFrame[], prefix = '') =>
+      const finishedOf = (frames: readonly CanvasFrame[], key = '') =>
         frames.flatMap((frame) => {
-          const site = sites.get(`${prefix}${frame.id}`);
+          const site = sites.get(`${key}|${frame.id}`);
 
           return site && (!isPageSite(site) || site.isFinished()) ? [finishedKeyOf(frame)] : [];
         });
-      const { frames, next } = this.content();
+      const { key, frames, next } = this.content();
 
-      return { late: finishedOf(frames.filter(({ late }) => late)), next: finishedOf(next?.frames ?? [], NEXT_FRAME) };
+      return {
+        late: finishedOf(
+          frames.filter(({ late }) => late),
+          key,
+        ),
+        next: finishedOf(next?.frames ?? [], next?.key),
+      };
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
@@ -713,6 +764,7 @@ export class CanvasFramesComponent {
     keepEffects(effect(() => this.sendInputs()));
     keepHooks(afterNextRender(() => undefined));
     effect(() => this.sendCheckedStates());
+    this.destroyRef.onDestroy(this.designFrames.watchRedraws(() => this.dropKept()));
     const document = inject(DOCUMENT);
     const platform = inject(KBD_PLATFORM);
     const win = document.defaultView;
@@ -1122,17 +1174,104 @@ export class CanvasFramesComponent {
     const { key } = this.content();
     const isOther = key !== content.key;
     if (isOther && key !== undefined) this.answerAfterPaint();
-    this.content.update((previous) => sharedContentOf(previous, content));
+    this.takeContent(content);
     if (content.view) {
       this.waitingView = null;
       this.placeLayer(content.view);
     }
     this.zoom.next.set(content.next?.scale ?? this.scale);
-    this.appRef.tick();
+    this.takeOver.during(() => this.appRef.tick());
     if (isOther) this.outlineChanges$.next();
     this.endFramesOnWholePixels();
     this.applyScrolls();
     this.sendMeasure({ includeHeights: true });
+  }
+
+  private takeContent(sent: CanvasContent) {
+    const before = this.content();
+    const kept = this.keptFrames();
+    const content = sharedContentOf({ previous: before, kept }, sent);
+    const views = viewsOf(content);
+    const used = new Set(views.map(({ key }) => key));
+    const returning = views.flatMap(({ key, frames, product }) =>
+      frames.map((frame) => [`${key}|${frame.id}`, { frame, product }] as const),
+    );
+    const asked = new Map(returning);
+    const isStale = (one: KeptFrame) => {
+      const now = asked.get(`${one.viewKey}|${one.frame.id}`);
+
+      return !content.keepsFor || (used.has(one.viewKey) && (!now || !isSamePage(one, now)));
+    };
+    const isOtherProduct = before.keepsFor !== content.keepsFor;
+    const standing = isOtherProduct ? [] : kept.filter((one) => !isStale(one));
+    if (standing.length < kept.length) {
+      // Gone before the content comes, or the new page would be taken for the kept one.
+      this.keptFrames.set(standing);
+      this.appRef.tick();
+    }
+    const left = isOtherProduct || !content.keepsFor ? [] : viewsOf(before).filter(({ key }) => !used.has(key));
+    const next = left.reduce((all, view) => this.keptWith(all, view), standing);
+    const still = withinLimit(next.filter(({ viewKey }) => !used.has(viewKey)));
+    const mounted = [...asked.keys(), ...still.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`)];
+    this.mountOrder = this.mountOrderOf(mounted);
+    this.content.set(content);
+    this.keptFrames.set(still);
+  }
+
+  private mountOrderOf(keys: readonly string[]) {
+    const wanted = new Set(keys);
+    const order = [...this.mountOrder.keys()].filter((key) => wanted.has(key));
+    let last = order.length - 1;
+    for (const key of keys) {
+      const place = order.indexOf(key);
+      last = place < 0 ? last + 1 : place;
+      if (place < 0) order.splice(last, 0, key);
+    }
+
+    return new Map(order.map((key, place) => [key, place]));
+  }
+
+  /** A page is kept with all its frames or not at all. */
+  private keptWith(kept: readonly KeptFrame[], { key, frames, product }: ReturnType<typeof viewsOf>[number]) {
+    const others = kept.filter(({ viewKey }) => viewKey !== key);
+    const sites = new Map(this.usedSites().map((one) => [one.key, one]));
+    const canRest = frames.every((frame) => {
+      const site = sites.get(`${key}|${frame.id}`)?.site;
+
+      return isKeepable(frame) && isPageSite(site) && site.canRest();
+    });
+    if (!key || !frames.length || !canRest) return others;
+    const bytes = heldBytesOf(frames.flatMap(({ id }) => sites.get(`${key}|${id}`)?.element ?? []));
+    const { designImageUrls, dataSets, sdkBase } = product;
+
+    return [
+      ...others,
+      ...frames.map((frame, index) => ({
+        viewKey: key,
+        frame,
+        product: { designImageUrls, dataSets, sdkBase },
+        bytes: index ? 0 : bytes,
+      })),
+    ];
+  }
+
+  private dropKept() {
+    if (!this.keptFrames().length) return;
+    this.keptFrames.set([]);
+    this.appRef.tick();
+  }
+
+  private usedOf<T>(mounted: readonly T[], elementOf: (one: T) => HTMLElement) {
+    const places = this.usedPlaces();
+
+    return mounted
+      .flatMap((one) => {
+        const place = places.get(frameKeyOf(elementOf(one)));
+
+        return place === undefined ? [] : [{ one, place }];
+      })
+      .sort((a, b) => a.place - b.place)
+      .map(({ one }) => one);
   }
 
   private endFramesOnWholePixels() {
@@ -1250,9 +1389,7 @@ export class CanvasFramesComponent {
   }
 
   private siteOf(frameId: string) {
-    const index = this.siteElements().findIndex((ref) => ref.nativeElement.dataset['frameId'] === frameId);
-
-    return index < 0 ? null : (this.sites()[index] ?? null);
+    return this.usedSites().find(({ element }) => element.dataset['frameId'] === frameId)?.site ?? null;
   }
 
   private pageSiteOf(frameId: string) {
@@ -1398,6 +1535,8 @@ export class CanvasFramesComponent {
   }
 
   private sendMeasure(options?: { includeHeights?: boolean; includeReach?: boolean }) {
+    // A kept page that comes back is finished before it is drawn under its new id: Studio would take it over without its places.
+    if (this.takeOver.isOn()) return;
     // The found place goes out first: Studio takes the next view over as soon as a measure names it finished.
     if (this.content().next?.soughtPlaces) this.sendOutlines();
     if (!this.paintRun) this.measured?.(this.measureOf(options));

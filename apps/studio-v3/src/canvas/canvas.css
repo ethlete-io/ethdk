@@ -68,6 +68,12 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   pointer-events: none;
 }
 
+/* A page kept at rest: neither laid out nor painted, while its scroll places stay. */
+/* Not around an open popover: skipped, it loses the transition that holds it out of the browser's top layer. */
+[data-kept]:not(:has([data-studio-placed])) {
+  content-visibility: hidden;
+}
+
 [data-frame-scroll] {
   scrollbar-width: none;
 }

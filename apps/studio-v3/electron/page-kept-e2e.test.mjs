@@ -1,0 +1,456 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { waitFor } from './fixtures/canvas-app.mjs';
+import { pageRowIn } from './fixtures/explorer-rows.mjs';
+import { chooseProduct, element, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
+import { productThemesOf } from '../src/app/direction-theme.ts';
+import { startStateOf } from './product-state.mjs';
+import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
+
+const PRODUCTS = {
+  shop: {
+    wrap: (inner) =>
+      `<main data-section="regal" data-name="Regal"><h1 id="wort">Alt</h1><div id="rolle" style="height: 200px; overflow: auto"><div style="height: 2000px">Lang</div></div>${inner}<button type="button" id="mehr" (click)="offen.set(true)">Mehr</button>@if (offen()) {<p style="height: 700px">Alles</p>}</main>`,
+    css: 'body { background: rgb(18, 18, 24); color: white; }',
+    part: 'fach',
+  },
+  club: {
+    wrap: (inner) =>
+      `<article data-section="tafel" data-name="Tafel">${inner}<ul id="rolle" style="height: 120px; overflow-y: scroll"><li style="height: 900px">Termine</li></ul><h2 id="wort">Alt</h2><button type="button" id="mehr" (click)="offen.set(true)">Mehr</button>@if (offen()) {<p style="height: 300px">Text</p>}</article>`,
+    css: 'body { background: white; }',
+    part: 'aushang',
+  },
+};
+
+const RUNS = `import { ElementRef, signal, viewChild } from '@angular/core';
+let zaehler = 0;
+export class Seite {
+  protected readonly offen = signal(false);
+  protected readonly nummer = ++zaehler;
+  private readonly liste = viewChild.required<ElementRef<HTMLElement>>('liste');
+  public constructor() {
+    addEventListener('eigenes', () => {
+      this.merke('fenster');
+      setTimeout(() => this.merke('uhr'), 1);
+      requestAnimationFrame(() => this.merke('bild'));
+    });
+  }
+  protected merke(name: string) {
+    this.liste().nativeElement.textContent += name + ' ';
+  }
+}`;
+const TOLD =
+  '<div (document:keydown)="merke(\'taste\')" (window:pointermove)="merke(\'zeiger\')"><output id="liste" #liste></output><i id="nummer">{{ nummer }}</i><em id="posten">{{ posten().length }}</em><b id="ton" style="color: var(--accent)">Ton</b><video id="film" src="assets/clip.webm" width="60" muted loop autoplay playsinline (timeupdate)="merke(\'film\')"></video></div>';
+const rowsOf = (count) =>
+  JSON.stringify({
+    name: 'Posten',
+    fields: { titel: 'Titel' },
+    rows: Array.from({ length: count }, (_, at) => ({ titel: `Posten ${at + 1}` })),
+  });
+const PALETTE = { background: '#12161d', surface: '#1c222c', text: '#eef1f6', primary: '#5b9be6', accent: '#e6a15b' };
+const plain = (id, name, { html, css = '', source = 'export class Seite {}', drawings = '' }) => ({
+  [`pages/${id}/page.json`]: JSON.stringify({ free: true, split: true, name }),
+  [`pages/${id}/content.html`]: html,
+  [`pages/${id}/content.css`]: css,
+  [`pages/${id}/content.component.ts`]: source,
+  ...(drawings && { [`pages/${id}/content.drawings.html`]: drawings }),
+});
+const picture = (color) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="4500"><rect width="9" height="9" fill="${color}"/></svg>`)}`;
+
+const filesOf = ({ wrap, css, part }) => ({
+  'pages/start/page.html': '<main data-section="start" data-name="Start"><h1>Start</h1></main>',
+  'pages/start/page.css': 'body { background: rgb(240, 240, 240); }',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  'data/posten.json': rowsOf(3),
+  'assets/clip.webm': readFileSync(join(import.meta.dirname, 'fixtures/clip.webm')),
+  ...plain('mehr', 'Zweite Seite', {
+    html: wrap(`<div studio-element-${part}></div>${TOLD}`),
+    css,
+    source: RUNS,
+    drawings: '<page data-drawing="Zustand mehr" data-press="mehr"></page>',
+  }),
+  ...element(part, {
+    name: 'Teil',
+    tag: 'div',
+    page: 'mehr',
+    html: '<b id="teil">Teil alt</b>',
+    css: ':host { display: block; }',
+  }),
+  ...plain('wurf', 'Kaputte Seite', {
+    html: '<main data-section="wurf" data-name="Wurf">{{ wert() }}</main>',
+    source: "export class Seite { public wert(): string { throw new Error('kaputt'); } }",
+  }),
+  ...Object.assign(
+    {},
+    ...['red', 'green', 'blue'].map((color) =>
+      plain(`bild-${color}`, `Bild ${color}`, {
+        html: `<main data-section="bild" data-name="Bild"><img alt="" width="60" src="${picture(color)}"></main>`,
+      }),
+    ),
+  ),
+});
+
+const withSecondProduct = async (design) => {
+  const other = join(design, 'produkt-b');
+  await cp(join(design, 'produkt-a'), other, { recursive: true });
+  await writeFile(join(other, 'product.json'), JSON.stringify({ name: 'Produkt B' }));
+  const html = join(other, 'pages/mehr/content.html');
+  await writeFile(html, (await readFile(html, 'utf8')).replace('Alt<', 'Fremd<'));
+  const config = JSON.parse(await readFile(join(design, 'config.json'), 'utf8'));
+  config.products['produkt-b'] = config.products['produkt-a'];
+  await writeFile(join(design, 'config.json'), JSON.stringify(config));
+};
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(
+    `${name}: a page visited before comes back as it was left, and rests meanwhile`,
+    { timeout: 400_000 },
+    async (t) => {
+      const opened = await openProduct(t, filesOf(product), { prepare: withSecondProduct });
+      const { page, canvas } = opened;
+      const on = (work, arg) => canvas().evaluate(work, arg);
+      const keptKeys = () =>
+        on(() => [
+          ...new Set([...document.querySelectorAll('[data-kept]')].map((box) => box.dataset.frameKey.split('|')[0])),
+        ]);
+      const isKept = async (id) => (await keptKeys()).some((key) => key.split(':').includes(id));
+      const go = async (row, sign, count = 2) => {
+        await pageRowIn(page, row).first().click();
+        await waitFor(
+          () =>
+            on(
+              ([text, all]) =>
+                [...document.querySelectorAll('[data-frame-box]')].filter((box) => box.innerHTML.includes(text))
+                  .length === all && document.querySelectorAll('[data-frame-box]').length === all,
+              [sign, count],
+            ),
+          `${row} stands`,
+          30_000,
+        ).catch(async (error) => {
+          const boxes = await on(() =>
+            [...document.querySelectorAll('[data-frame-key]')].map(
+              (box) => `${box.dataset.frameKey} ${box.dataset.frameBox} ${box.textContent.trim().slice(-160)}`,
+            ),
+          );
+          throw new Error(`${error.message}: ${boxes.join(' // ')} errors: ${opened.errors.join(' ').slice(0, 600)}`);
+        });
+        await page.waitForTimeout(1500);
+      };
+      const second = () => go('Zweite Seite', 'id="wort"', 4);
+      const start = () => go('Startseite', '>Start</h1>');
+      const words = () =>
+        on(() =>
+          [...document.querySelectorAll('[data-frame-box] #wort, [data-frame-box] #teil')].map(
+            (one) => one.textContent,
+          ),
+        );
+      const textsOf = (id) => on((one) => [...document.querySelectorAll(`#${one}`)].map((el) => el.textContent), id);
+      const numbers = () => textsOf('nummer');
+      const told = async () => (await textsOf('liste')).map((text) => text.trim().split(' ').filter(Boolean));
+      const films = () =>
+        on(() => [...document.querySelectorAll('#film')].map(({ paused, currentTime }) => [paused, currentTime]));
+      const tone = () => on(() => getComputedStyle(document.querySelector('[data-frame-box] #ton')).color);
+      const send = () =>
+        on(() => {
+          dispatchEvent(new Event('eigenes'));
+          const shown = document.querySelector('[data-frame-box] [data-section]');
+          shown.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+          shown.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+        });
+
+      await page.waitForTimeout(2000);
+      await second();
+      await on(() => {
+        globalThis.first = document.querySelector('[data-frame-box] #rolle');
+        globalThis.first.scrollTop = 77;
+      });
+      const count = await numbers();
+      await send();
+      await page.waitForTimeout(500);
+      const shown = await told();
+      for (const list of shown)
+        for (const word of ['fenster', 'uhr', 'bild']) assert.ok(list.includes(word), `the shown page: ${list}`);
+
+      await start();
+      assert.ok(await isKept('mehr'), `kept: ${await keptKeys()}`);
+      const film = await films();
+      const before = await told();
+      await send();
+      await send();
+      await page.waitForTimeout(1000);
+      assert.deepEqual(await told(), before, 'nothing of a page at rest runs');
+      assert.deepEqual(await films(), film, 'its video stands');
+      assert.ok(film.every(([paused]) => paused));
+      const rows = await page.locator('nav[aria-label="Explorer"]').innerText();
+      assert.ok(!rows.includes('Regal') && !rows.includes('Tafel'), 'the rows are those of the shown page');
+
+      await second();
+      assert.deepEqual(await numbers(), count, 'nothing is mounted again');
+      assert.deepEqual(await on(() => [globalThis.first.isConnected, globalThis.first.scrollTop]), [true, 77]);
+      const missed = (await told()).map((list, at) => list.slice(before[at].length));
+      for (const list of missed) {
+        assert.equal(list.filter((word) => word === 'fenster').length, 1, `the last window event arrives: ${list}`);
+        assert.ok(list.includes('uhr') && list.includes('bild'), `and what it starts: ${list}`);
+        assert.ok(!list.includes('taste') && !list.includes('zeiger'), `not what was meant for another page: ${list}`);
+      }
+
+      const files = filesOf(product);
+      const write = async (path, text) => {
+        await writeFile(join(opened.product, path), text);
+        await page.waitForTimeout(2500);
+      };
+      const seen = async () => [...new Set(await words())].sort();
+      await start();
+      await write('pages/mehr/content.html', files['pages/mehr/content.html'].replace('Alt<', 'Neu<'));
+      assert.equal(await isKept('mehr'), false, 'a changed file ends the rest');
+      await second();
+      assert.deepEqual(await seen(), ['Neu', 'Teil alt']);
+      await start();
+      assert.ok(await isKept('mehr'));
+      const part = `elements/${product.part}/${product.part}.html`;
+      await write(part, files[part].replace('Teil alt', 'Teil neu'));
+      await second();
+      assert.deepEqual(await seen(), ['Neu', 'Teil neu']);
+      await start();
+      assert.ok(await isKept('mehr'));
+      await write('data/posten.json', rowsOf(5));
+      await second();
+      assert.deepEqual([...new Set(await textsOf('posten'))], ['5'], 'new rows');
+      await start();
+      assert.ok(await isKept('mehr'));
+      const { colors } = (await startStateOf(opened.product)).colors;
+      await write(THEMES_FILE, themesTextOf(productThemesOf(null, { ...colors, themes: undefined, ...PALETTE })));
+      await second();
+      assert.equal(await tone(), 'rgb(230, 161, 91)', 'the new colors');
+
+      await start();
+      assert.ok(await isKept('mehr'));
+      await chooseProduct(page, /Produkt B/u);
+      await page.waitForTimeout(2500);
+      assert.deepEqual(await keptKeys(), [], 'another product ends the rest');
+      await second();
+      assert.deepEqual(await seen(), ['Fremd', 'Teil alt']);
+      await chooseProduct(page, /Produkt A/u);
+      await page.waitForTimeout(2500);
+      await second();
+      assert.deepEqual(await seen(), ['Neu', 'Teil neu']);
+      await start();
+
+      await go('Kaputte Seite', 'kaputt');
+      await start();
+      assert.equal(await isKept('wurf'), false, 'a page that throws is not kept');
+
+      for (const color of ['red', 'green', 'blue']) await go(`Bild ${color}`, encodeURIComponent(`fill="${color}"`));
+      await start();
+      const left = await Promise.all(['mehr', 'bild-red', 'bild-green', 'bild-blue'].map(isKept));
+      assert.deepEqual(left, [false, false, true, true], 'the oldest go first');
+    },
+  );
+
+const LEFT_OPEN = {
+  shop: (inner) => `<main data-section="regal" data-name="Regal"><h1>Regal</h1>${inner}</main>`,
+  club: (inner) => `<article data-section="tafel" data-name="Tafel">${inner}<h2>Tafel</h2><p>Termine</p></article>`,
+};
+const OPENS = `import { afterEveryRender, afterNextRender, ElementRef, viewChild } from '@angular/core';
+export class Seite {
+  private readonly ding = viewChild.required<ElementRef<HTMLElement>>('ding');
+  private readonly zahl = viewChild.required<ElementRef<HTMLElement>>('zahl');
+  private laeufe = 0;
+  private readonly start = afterNextRender(() => this.ding().nativeElement.OPEN());
+  private readonly immer = afterEveryRender(() => { this.zahl().nativeElement.dataset['laeufe'] = String(++this.laeufe); });
+}`;
+const THROWS = `import { ElementRef, viewChild } from '@angular/core';
+export class Seite {
+  private readonly liste = viewChild.required<ElementRef<HTMLElement>>('liste');
+  public constructor() {
+    addEventListener('eigenes', () => { throw new Error('absichtlich'); });
+    addEventListener('eigenes', () => { this.liste().nativeElement.textContent += 'danach '; });
+  }
+}`;
+const leftFilesOf = (wrap) => ({
+  'pages/start/page.html': '<main data-section="start" data-name="Start"><h1>Start</h1></main>',
+  'pages/start/page.css': 'body { background: rgb(240, 240, 240); }',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  ...plain('blase', 'Blase Seite', {
+    html: wrap('<i #zahl class="zahl"></i><div #ding class="ding" popover="auto">Blase</div>'),
+    css: '.ding { width: 180px; height: 90px; background: rgb(200, 40, 40); }',
+    source: OPENS.replace('OPEN', 'showPopover'),
+  }),
+  ...plain('fenster', 'Fenster Seite', {
+    html: wrap('<i #zahl class="zahl"></i><dialog #ding class="ding">Fenster</dialog>'),
+    css: '.ding { width: 180px; height: 90px; background: rgb(40, 40, 200); }',
+    source: OPENS.replace("ElementRef<HTMLElement>>('ding", "ElementRef<HTMLDialogElement>>('ding").replace(
+      'OPEN',
+      'showModal',
+    ),
+  }),
+  ...plain('wirft', 'Werfende Seite', { html: wrap('<output #liste class="liste"></output>'), source: THROWS }),
+});
+
+for (const [name, wrap] of Object.entries(LEFT_OPEN))
+  test(
+    `${name}: a page left with something open comes back with it, and what throws on return stops nothing`,
+    { timeout: 400_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, leftFilesOf(wrap));
+      const on = (work, arg) => canvas().evaluate(work, arg);
+      const go = async (row, sign) => {
+        await pageRowIn(page, row).first().click();
+        await waitFor(
+          () =>
+            on((one) => {
+              const boxes = [...document.querySelectorAll('[data-frame-box]')];
+
+              return boxes.length === 2 && boxes.every((box) => box.querySelector(one));
+            }, sign),
+          `${row} stands`,
+          30_000,
+        );
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(2000);
+      };
+      const start = () => go('Startseite', '[data-section="start"]');
+      const picture = () => page.locator('et-canvas').screenshot();
+      const isKept = (id) =>
+        on(
+          (one) =>
+            [...document.querySelectorAll('[data-kept]')].some((box) =>
+              box.dataset.frameKey.split('|')[0].split(':').includes(one),
+            ),
+          id,
+        );
+      const opened = () =>
+        on(() =>
+          [...document.querySelectorAll('[data-frame-box] .ding')].map((one) => {
+            const { x, y, width, height } = one.getBoundingClientRect();
+            const box = one.closest('[data-frame-box]').getBoundingClientRect();
+
+            return {
+              isOpen: one.matches('dialog[open], :popover-open'),
+              overlay: getComputedStyle(one).overlay,
+              at: [x - box.x, y - box.y, width, height].map(Math.round),
+            };
+          }),
+        );
+      const runs = (id) =>
+        on(
+          (one) =>
+            [...document.querySelectorAll(`[data-frame-key*=":${one}"] .zahl`)].map((el) => Number(el.dataset.laeufe)),
+          id,
+        );
+
+      await page.waitForTimeout(2000);
+      await start();
+      const alone = await picture();
+      for (const [id, row] of [
+        ['blase', 'Blase Seite'],
+        ['fenster', 'Fenster Seite'],
+      ]) {
+        await go(row, '.ding');
+        const before = await opened();
+        assert.ok(before.length === 2 && before.every(({ isOpen, at }) => isOpen && at[2] > 0), JSON.stringify(before));
+        const left = await picture();
+        await on(() => (globalThis.ding = document.querySelector('[data-frame-box] .ding')));
+
+        await start();
+        assert.ok(await isKept(id), `${id} is kept`);
+        assert.ok(isSamePicture(await picture(), alone), `${id}: nothing of it shows over another page`);
+        const count = await runs(id);
+        assert.equal(count.length, 2);
+
+        await go(row, '.ding');
+        assert.ok(await on(() => globalThis.ding.isConnected), `${id}: nothing is mounted again`);
+        assert.deepEqual(await opened(), before, `${id}: open as it was left`);
+        assert.ok(isSamePicture(await picture(), left), `${id}: it looks as it was left`);
+        assert.ok(
+          (await runs(id)).every((all, at) => all > count[at]),
+          `${id}: its render hooks run again`,
+        );
+        const traces = await on(async () => {
+          for (const one of document.querySelectorAll('[data-frame-box] .ding'))
+            if (one.matches(':popover-open')) one.hidePopover();
+            else one.close();
+          await new Promise((done) => setTimeout(done, 500));
+
+          return document.querySelectorAll(
+            '[data-frame-box] :is([data-studio-modal], [data-studio-around], [inert], studio-backdrop)',
+          ).length;
+        });
+        assert.equal(traces, 0, `${id}: closed, it leaves nothing behind`);
+        await start();
+      }
+
+      await go('Werfende Seite', '.liste');
+      await start();
+      assert.ok(await isKept('wirft'));
+      await on(() => void dispatchEvent(new Event('eigenes')));
+      await go('Werfende Seite', '.liste');
+      const heard = await on(() =>
+        [...document.querySelectorAll('[data-frame-box] .liste')].map((one) => one.innerText),
+      );
+      assert.deepEqual(
+        heard.map((text) => text.trim()),
+        ['danach', 'danach'],
+        'the listener after the one that throws',
+      );
+      const shown = await on(() =>
+        [...document.querySelectorAll('[data-frame-box]')].map((box) => box.textContent).join(),
+      );
+      assert.ok(!shown.includes('absichtlich'), 'no error box, as in a tab');
+    },
+  );
+
+const GROWS = `import { afterEveryRender, ElementRef, viewChild } from '@angular/core';
+export class Seite {
+  private readonly folge = viewChild.required<ElementRef<HTMLElement>>('folge');
+  private readonly immer = afterEveryRender(() => this.folge().nativeElement.scrollBy(0, 1));
+}`;
+const COUNTS = `import { signal } from '@angular/core';
+export class Seite { protected readonly zahl = signal(0); }`;
+
+for (const [name, wrap] of Object.entries(LEFT_OPEN))
+  test(`${name}: what another page draws does not go on in a page at rest`, { timeout: 200_000 }, async (t) => {
+    const { page, canvas } = await openProduct(t, {
+      ...leftFilesOf(wrap),
+      ...plain('folge', 'Folge Seite', {
+        html: wrap('<div #folge class="folge"><p>Lang</p></div>'),
+        css: '.folge { height: 100px; overflow: auto; } .folge p { height: 90000px; }',
+        source: GROWS,
+      }),
+      ...plain('zahl', 'Zahl Seite', {
+        html: wrap('<button type="button" class="zahl" (click)="zahl.set(zahl() + 1)">{{ zahl() }}</button>'),
+        source: COUNTS,
+      }),
+    });
+    const on = (work, arg) => canvas().evaluate(work, arg);
+    const go = async (row, sign) => {
+      await pageRowIn(page, row).first().click();
+      await waitFor(
+        () => on((one) => document.querySelectorAll(`[data-frame-box] ${one}`).length === 2, sign),
+        `${row} stands`,
+        30_000,
+      );
+      await page.waitForTimeout(2000);
+    };
+    const places = () => on(() => [...document.querySelectorAll('[data-kept] .folge')].map((one) => one.scrollTop));
+
+    await page.waitForTimeout(2000);
+    await go('Folge Seite', '.folge');
+    await go('Zahl Seite', '.zahl');
+    const left = await places();
+    assert.ok(left.length === 2 && left.every((all) => all > 0), `kept: ${left}`);
+    for (const count of ['1', '2', '3']) {
+      await on(() => document.querySelector('[data-frame-box] .zahl').click());
+      await waitFor(
+        () => on((text) => document.querySelector('[data-frame-box] .zahl').textContent.trim() === text, count),
+        `the shown page draws ${count}`,
+        10_000,
+      );
+    }
+    assert.deepEqual(await places(), left);
+  });

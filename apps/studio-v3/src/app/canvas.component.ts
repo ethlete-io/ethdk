@@ -1664,6 +1664,7 @@ export class CanvasComponent {
         designImageUrls: live.designImageUrls,
         dataSets: live.dataSets,
         sdkBase: live.sdkBase,
+        keepsFor: live.viewTarget?.productId,
       };
       const parts = [
         bridge,

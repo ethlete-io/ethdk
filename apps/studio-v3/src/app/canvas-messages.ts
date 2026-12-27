@@ -182,6 +182,8 @@ export type CanvasContent = CanvasProduct & {
   soughtPlaces?: SoughtPlaces | null;
   /** The pages a link in the prototype can lead to. */
   pageIds?: readonly string[];
+  /** The product whose pages stay mounted at rest once the person leaves them; without it none does. */
+  keepsFor?: string;
   /** Whether each frame measures what its presses open. */
   measuresOpened?: boolean;
 };
@@ -907,6 +909,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
   const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);
   const pageIds = nullableOf(content?.['pageIds'] ?? null, (ids) => listOf(ids, textOf));
+  const keepsFor = nullableOf(content?.['keepsFor'] ?? null, textOf);
   const key = stringOf(content?.['key'] ?? '');
   const view = nullableOf(content?.['view'] ?? null, viewOf);
   const nextPlain = plainOf(content?.['next']);
@@ -934,7 +937,8 @@ const contentOf = (value: unknown): CanvasContent | null => {
     markedComponent === undefined ||
     markedElement === undefined ||
     soughtPlaces === undefined ||
-    pageIds === undefined
+    pageIds === undefined ||
+    keepsFor === undefined
   )
     return null;
 
@@ -949,6 +953,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     ...(markedElement && { markedElement }),
     ...(soughtPlaces && { soughtPlaces }),
     ...(pageIds && { pageIds }),
+    ...(keepsFor && { keepsFor }),
   };
 };
 
