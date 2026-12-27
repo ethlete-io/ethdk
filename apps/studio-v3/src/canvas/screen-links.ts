@@ -1,5 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- links and their targets are the agent's own markup; no Angular query sees them */
 import { KbdPlatform, matchesKbdChord } from '@ethlete/components';
+import { AngularRenderer } from '@ethlete/core';
+import { Subscription, filter, fromEvent, merge, tap } from 'rxjs';
 import { MissingPage } from '../app/missing-page';
 
 /** A step through the prototype; `top` is where it was left in another window. */
@@ -101,14 +103,39 @@ export const visitStepOfKeys = (event: KeyboardEvent, platform: KbdPlatform): -1
 export const visitStepOfButton = ({ button }: MouseEvent): -1 | 1 | null =>
   button === BACK_BUTTON ? -1 : button === FORWARD_BUTTON ? 1 : null;
 
+/** Keeps `scroller` at `top` until its pictures are there or anything else scrolls it. */
+const holdPlace = (scroller: HTMLElement, { top, renderer }: { top: number; renderer: AngularRenderer }) => {
+  const hold = new Subscription(() => renderer.setStyle(scroller, { overflowAnchor: null }));
+  let placed = 0;
+  const isHeld = () => {
+    if (Math.abs(scroller.scrollTop - placed) > 1) hold.unsubscribe();
+
+    return !hold.closed;
+  };
+  const place = () => {
+    scroller.scrollTop = top;
+    placed = scroller.scrollTop;
+    if ([...scroller.querySelectorAll('img')].every(({ complete }) => complete)) hold.unsubscribe();
+  };
+  const settled$ = merge(...['load', 'error'].map((name) => fromEvent(scroller, name, { capture: true })));
+  // A page that is still too short for the place reaches it with a later picture.
+  hold.add(settled$.pipe(filter(isHeld), tap(place)).subscribe());
+  renderer.setStyle(scroller, { overflowAnchor: 'none' });
+  place();
+
+  return { top, isHeld, end: () => hold.unsubscribe() };
+};
+
 /** Puts the page of a screen where its visit wants it, and remembers where each visit was left. */
-export const createScreenVisits = () => {
+export const createScreenVisits = (renderer: AngularRenderer) => {
   const tops = new Map<number, number>();
   let shown: number | null = null;
+  let held: ReturnType<typeof holdPlace> | null = null;
 
   return {
-    scrolled: (top: number) => {
+    scrolled: (scrollTop: number) => {
       if (shown === null) return null;
+      const top = held?.isHeld() ? held.top : scrollTop;
       tops.set(shown, top);
 
       return { id: shown, top };
@@ -116,6 +143,15 @@ export const createScreenVisits = () => {
     show: ({ id, fragment, top }: ScreenVisit, scroller: HTMLElement) => {
       if (shown === id) return;
       shown = id;
+      held?.end();
+      held = null;
+      const left = tops.get(id) ?? top;
+      if (left) {
+        held = holdPlace(scroller, { top: left, renderer });
+        tops.set(id, left);
+
+        return;
+      }
       const target = fragment === null ? null : fragmentTargetOf(scroller, fragment);
       const outer = scroller.getBoundingClientRect();
       const scale = outer.height / scroller.offsetHeight || 1;
@@ -124,7 +160,7 @@ export const createScreenVisits = () => {
           (target.getBoundingClientRect().top - outer.top) / scale -
           (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
         : 0;
-      scroller.scrollTop = tops.get(id) ?? top ?? targetTop;
+      scroller.scrollTop = left ?? targetTop;
       tops.set(id, scroller.scrollTop);
     },
   };

@@ -326,6 +326,96 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     assert.deepEqual(errors, []);
   });
 
+  test(`${name}: a picture that comes late leaves the window at its place`, { timeout: 300_000 }, async (t) => {
+    const { page, toggle, main, openWindow, errors } = await openPrototype(t, withLongPages(files));
+    const scrollerOf = (screen) => screen.locator('[data-frame-scroll]');
+    const topOf = (screen) => scrollerOf(screen).evaluate((e) => Math.round(e.scrollTop));
+    const scrollTo = (screen, top) => scrollerOf(screen).evaluate((e, to) => e.scrollTo(0, to), top);
+    const heightIn = (screen) => screen.locator('img').evaluate((e) => e.naturalHeight);
+    await toggle.click();
+    await waitFor(() => main.locator('.weiter').isVisible(), 'the prototype', 10_000);
+    await waitFor(async () => (await heightIn(main)) === 900, 'the picture in Studio', 10_000);
+    const end = await scrollerOf(main).evaluate((e) => e.scrollHeight - e.clientHeight);
+    const held = [];
+    let isHeld = true;
+    await page.context().route(/bild/u, (route) => (isHeld ? held.push(route) : route.continue()));
+
+    for (const [what, top, own] of [
+      ['a place below it', 2100],
+      ['a place the page is too short for without it', end - 100],
+      ['a place left meanwhile', 2100, 1500],
+    ]) {
+      isHeld = true;
+      if (!(await main.count())) await toggle.click();
+      await waitFor(() => main.locator('.weiter').isVisible(), `${what}: the prototype`, 10_000);
+      await scrollTo(main, top);
+      await new Promise((done) => setTimeout(done, 300));
+      const { window, screen } = await openWindow();
+      await waitFor(() => held.length, `${what}: the picture is asked for`, 10_000);
+      await new Promise((done) => setTimeout(done, 300));
+      assert.equal(await heightIn(screen), 0, `${what}: no picture yet`);
+      t.diagnostic(`${what}: before the picture ${await topOf(screen)}`);
+      if (own) await scrollTo(screen, own);
+      await new Promise((done) => setTimeout(done, 100));
+      isHeld = false;
+      for (const route of held.splice(0)) await route.continue();
+      await waitFor(async () => (await heightIn(screen)) === 900, `${what}: the picture`, 10_000);
+      await new Promise((done) => setTimeout(done, 300));
+      const found = await topOf(screen);
+      t.diagnostic(`${what}: ${found}, wanted ${top}`);
+      if (own) assert.ok(found >= own && found < top + 500 && found !== top, `${what}: ${found}`);
+      else assert.ok(Math.abs(found - top) <= 1, `${what}: at ${found} instead of ${top}`);
+      await window.close({ runBeforeUnload: true });
+      await waitFor(() => main.count().then((count) => !count), `${what}: Studio is at its canvas`, 10_000);
+    }
+    assert.deepEqual(errors, []);
+  });
+
+  for (const isBroken of [false, true])
+    test(
+      `${name}: what the agent adds above a restored place does not move the view${isBroken ? ', the picture is broken' : ''}`,
+      { timeout: 300_000 },
+      async (t) => {
+        const app = await openPrototype(t, withLongPages(files));
+        const { page, product, toggle, main, openWindow, errors } = app;
+        await toggle.click();
+        await waitFor(() => main.locator('.weiter').isVisible(), 'the prototype', 10_000);
+        const isLoaded = (screen) => screen.locator('img').evaluate((e) => e.naturalHeight === 900);
+        await waitFor(() => isLoaded(main), 'the picture in Studio', 10_000);
+        await main.locator('[data-frame-scroll]').evaluate((e) => e.scrollTo(0, 2100));
+        await new Promise((done) => setTimeout(done, 300));
+        const held = [];
+        if (isBroken) await page.context().route(/bild/u, (route) => held.push(route));
+        const { screen } = await openWindow();
+        if (isBroken) {
+          await waitFor(() => held.length, 'the picture is asked for', 10_000);
+          await new Promise((done) => setTimeout(done, 300));
+          for (const route of held) await route.abort();
+        }
+        const isSettled = () =>
+          screen.locator('img').evaluate((e, broken) => e.complete && !e.naturalHeight === broken, isBroken);
+        await waitFor(isSettled, 'the picture in the window', 10_000);
+        await new Promise((done) => setTimeout(done, 300));
+        const placeIn = () =>
+          screen.locator('[data-frame-scroll]').evaluate((e) => ({
+            top: Math.round(e.scrollTop),
+            height: e.scrollHeight,
+            seen: Math.round(e.querySelector('img').getBoundingClientRect().bottom),
+          }));
+        assert.equal((await placeIn()).top, 2100, 'the restored place');
+
+        const before = await placeIn();
+        const file = join(product, `elements/${section}/${section}.html`);
+        await writeFile(file, `${await readFile(file, 'utf8')}<div style="height:300px"></div>`);
+        await waitFor(async () => (await placeIn()).height >= before.height + 300, 'the height', 30_000);
+        await new Promise((done) => setTimeout(done, 700));
+        const after = await placeIn();
+        t.diagnostic(JSON.stringify({ before, after }));
+        assert.ok(Math.abs(after.seen - before.seen) <= 1, `moved by ${after.seen - before.seen}`);
+        assert.deepEqual(errors, []);
+      },
+    );
+
   test(`${name}: a change of the agent arrives in the window`, { timeout: 300_000 }, async (t) => {
     const app = await openPrototype(t, withComponent(withLongPages(files)));
     const { page, product, canvas, pick, toggle, main, openWindow, errors } = app;

@@ -511,7 +511,7 @@ export class CanvasFramesComponent {
 
     return view && this.screenId() ? screenGripsOf(view) : [];
   });
-  private visits = createScreenVisits();
+  private visits = createScreenVisits(this.renderer);
   protected frameTops = signal<Readonly<Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
