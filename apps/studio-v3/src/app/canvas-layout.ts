@@ -112,6 +112,8 @@ export type CanvasFrame = {
   fit: boolean;
   /** The frame is a screen of `w` by `h` its page scrolls in; it covers every other frame. */
   screen?: true;
+  /** The screen fills its window: no line around it and no round corners. */
+  edgeless?: true;
   /** A state of the page still being drawn below it, which nobody sees yet. */
   late?: true;
   /** The step of the prototype this screen shows, and the place on its page it leads to. */

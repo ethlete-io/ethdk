@@ -1,18 +1,21 @@
 import {
   Component,
   computed,
+  DestroyRef,
   DOCUMENT,
   effect,
   ElementRef,
   inject,
+  inputBinding,
   linkedSignal,
+  outputBinding,
   signal,
   untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, filter, of, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, fromEvent, of, switchMap, tap } from 'rxjs';
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
@@ -59,12 +62,14 @@ import { ComponentInputsPanelComponent } from './component-inputs-panel.componen
 import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } from './section-stack.component';
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
+import { CanvasFrame, CanvasLayout } from './canvas-layout';
 import { AskedPlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
-import { prototypeSourceOf } from './prototype-screen';
-import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
+import { prototypeSourceOf, ScreenSize, windowFramesOf } from './prototype-screen';
+import { injectPrototypeWindow } from './prototype-window';
+import { CommentEvent, CanvasComponent, OpenedPrototype, ViewTarget } from './canvas.component';
 import { ComponentPlace } from './canvas-messages';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
@@ -558,6 +563,18 @@ const OPEN_WORDS = 'das Geöffnete';
             }
           }
           <div class="flex flex-1 justify-end">
+            @if (bridge.prototypeWindow && canvas()?.prototype()) {
+              <button
+                (click)="openPrototypeWindow()"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+              >
+                In eigenem Fenster
+              </button>
+            }
             @if (hasPrototype()) {
               <button
                 [pressed]="!!canvas()?.prototype()"
@@ -698,6 +715,8 @@ const OPEN_WORDS = 'das Geöffnete';
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
   private platform = inject(KBD_PLATFORM);
+  private document = inject(DOCUMENT);
+  private prototypeWindow = injectPrototypeWindow();
   protected canvas = viewChild(CanvasComponent);
   private canvasElement = viewChild<unknown, ElementRef<HTMLElement>>(CanvasComponent, { read: ElementRef });
   private partBoard = viewChild(PartBoardComponent);
@@ -712,7 +731,7 @@ export class StudioShellComponent {
     return { ...step, tooltip: `${step.name} (${keys.join(this.platform === 'apple' ? '' : '+')})` };
   });
   private canvasSize = signalElementDimensions(this.canvasElement);
-  private labelWidthOf = labelWidthMeterOf(inject(DOCUMENT));
+  private labelWidthOf = labelWidthMeterOf(this.document);
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -1822,6 +1841,24 @@ export class StudioShellComponent {
   });
   protected draftsOffCanvas = computed(() => pinsOffCanvasOf(this.layoutAt()(1), this.drafts()));
   private restoredProject: string | null = null;
+  private openedWindow = signal<{ prototype: OpenedPrototype; product: string; step: string } | null>(null);
+  private shownProduct = computed(() => `${this.project()?.path ?? ''}:${this.selected() ?? ''}`);
+  private windowFrames = linkedSignal<
+    { opened: OpenedPrototype | null; layout: CanvasLayout; pages: Chat['pages'] },
+    readonly CanvasFrame[]
+  >({
+    source: () => ({
+      opened: this.openedWindow()?.prototype ?? null,
+      layout: this.layoutAt()(1),
+      pages: this.chat()?.pages ?? [],
+    }),
+    computation: ({ opened, ...now }, previous) => {
+      if (!opened) return [];
+      const last = previous?.source.opened === opened ? previous.value : [opened.source];
+
+      return windowFramesOf(last, now);
+    },
+  });
 
   constructor() {
     toObservable(this.measuredPlace)
@@ -1856,6 +1893,15 @@ export class StudioShellComponent {
         if (product) this.select(product.id);
       });
     });
+
+    effect(() => {
+      const opened = this.openedWindow();
+      if (opened && opened.product !== this.shownProduct()) this.prototypeWindow.close();
+    });
+    const closeWindow = () => this.prototypeWindow.close();
+    inject(DestroyRef).onDestroy(closeWindow);
+    const { defaultView: studio } = this.document;
+    if (studio) fromEvent(studio, 'pagehide').pipe(tap(closeWindow), takeUntilDestroyed()).subscribe();
 
     effect(() => {
       const chat = this.chat();
@@ -2563,6 +2609,22 @@ export class StudioShellComponent {
     if (chat) this.bridge.setDataRows(chat, request);
   }
 
+  protected openPrototypeWindow() {
+    const canvas = this.canvas();
+    const prototype = canvas?.openedPrototype();
+    const name = this.bridge.prototypeWindow;
+    if (!prototype || !name) return;
+    const isOpen = !!this.openedWindow();
+    this.openedWindow.set({ prototype, product: this.shownProduct(), step: this.step() });
+    if (isOpen) this.prototypeWindow.focus();
+    else if (!this.startPrototypeWindow(name, prototype.screen)) {
+      this.openedWindow.set(null);
+
+      return;
+    }
+    canvas?.closePrototype();
+  }
+
   public handleKey(event: KeyboardEvent) {
     const visitStep = this.canvas()?.prototype() ? visitStepOfKeys(event, this.platform) : null;
     if (visitStep) {
@@ -2646,6 +2708,35 @@ export class StudioShellComponent {
       { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }), unfolds },
       pageId,
     );
+  }
+
+  private startPrototypeWindow(name: string, size: ScreenSize) {
+    const layoutAt = computed(() => {
+      const frames = [...this.windowFrames()];
+
+      return () => ({ rows: [], frames, bounds: { width: size.w, height: size.h } });
+    });
+
+    return this.prototypeWindow.open({
+      name,
+      size,
+      bindings: [
+        inputBinding('alone', () => this.openedWindow()?.prototype.visits ?? null),
+        inputBinding('layoutAt', layoutAt),
+        inputBinding('step', () => this.openedWindow()?.step ?? ''),
+        inputBinding('fitKey', () => 'prototype'),
+        inputBinding('viewKey', () => 'prototype'),
+        inputBinding('designImageUrls', () => this.chat()?.designImageUrls ?? {}),
+        inputBinding('dataSets', () => this.chat()?.dataSets ?? []),
+        inputBinding('sdkBase', () => this.chat()?.base === 'sdk'),
+        inputBinding('pages', () => this.chat()?.pages ?? []),
+        outputBinding<PageOffer>('pageAsk', (offer) => {
+          const chat = this.chat();
+          if (chat) this.askForPage(chat, offer);
+        }),
+      ],
+      closed: () => this.openedWindow.set(null),
+    });
   }
 
   // nodePick decides the step and the step is a source of canvasMark: one signal for both would be a cycle.

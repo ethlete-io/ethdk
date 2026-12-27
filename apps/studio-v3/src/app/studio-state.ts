@@ -725,8 +725,12 @@ export type DrawingPlace = {
   stand?: string;
 };
 
+export type CanvasPlace = 'studio' | 'prototype-window';
+
 export type StudioApi = {
   canvasUrl: string;
+  /** The one name under which Studio may open the window of the prototype. */
+  prototypeWindow?: string;
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
   openInEditor: () => Promise<void>;
@@ -799,7 +803,7 @@ export type StudioApi = {
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */
   showBrowserStates: () => Promise<void>;
-  canvasWork: () => Promise<CanvasWork | null>;
+  canvasWork: (place: CanvasPlace) => Promise<CanvasWork | null>;
   answerNamedStates: (answer: { id: number; missing: MissingState[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;

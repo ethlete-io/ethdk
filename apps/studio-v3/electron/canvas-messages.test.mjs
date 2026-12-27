@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { of } from 'rxjs';
 import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
 import {
@@ -129,6 +130,14 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(sectionRectsOf({ length: 1 }), null);
 });
 
+test('a handshake made in another window is read like one of this window, anything but a plain object is not', () => {
+  const hello = { studioCanvas: 'hello', document: DOCUMENT };
+  assert.equal(canvasHandshakeOf(runInNewContext(`(${JSON.stringify(hello)})`), 'hello'), DOCUMENT);
+  assert.equal(canvasHandshakeOf(Object.assign(new Map(), hello), 'hello'), null);
+  assert.equal(canvasHandshakeOf(Object.assign(Object.create(null), hello), 'hello'), null);
+  assert.equal(canvasHandshakeOf(Object.assign([], hello), 'hello'), null);
+});
+
 test('a handshake message names its canvas document, and a ready message acknowledges one', () => {
   assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'document-1' }, 'hello'), 'document-1');
   assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'document-1' }, 'connect'), null);
@@ -246,10 +255,10 @@ test('the shell drops its remote when the canvas document disconnects', async (t
   assert.equal(remotes.at(-1), null, 'the remote is invalidated on disconnect');
 });
 
-const canvasOf = (t) => {
+const canvasOf = (t, { opener = null } = {}) => {
   const win = new EventTarget();
   const hellos = [];
-  const parent = { postMessage: (data, origin) => hellos.push({ data, origin }) };
+  const parent = { opener, postMessage: (data, origin) => hellos.push({ data, origin }) };
   win.parent = parent;
   const registered = { input: new Set(), measure: new Set(), outline: new Set(), inputs: new Set() };
   const register = (kind) => (callback) => {
@@ -288,20 +297,47 @@ const canvasOf = (t) => {
   };
   const subscription = serveCanvasBridge$({ win, bridge, shellOrigin: SHELL_ORIGIN }).subscribe();
   t.after(() => subscription.unsubscribe());
-  const connectWith = (document, ports) =>
-    win.dispatchEvent(
-      messageEvent({ data: { studioCanvas: 'connect', document }, source: parent, origin: SHELL_ORIGIN, ports }),
-    );
-  const connect = (document) => {
+  const connectWith = (document, ports, { source = parent, origin = SHELL_ORIGIN } = {}) =>
+    win.dispatchEvent(messageEvent({ data: { studioCanvas: 'connect', document }, source, origin, ports }));
+  const connect = (document, from) => {
     const channel = new MessageChannel();
     t.after(() => channel.port1.close());
-    connectWith(document, [channel.port2]);
+    connectWith(document, [channel.port2], from);
 
     return channel.port1;
   };
 
-  return { hellos, registered, calls, unsettled, designChange, connect, connectWith };
+  return { win, parent, hellos, registered, calls, unsettled, designChange, connect, connectWith };
 };
+
+test('the canvas serves its own window and the one that opened that window, on the origin of Studio only', async (t) => {
+  const opener = { postMessage: () => undefined };
+  const isServed = async (hellos, connect, from) => {
+    const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'), from);
+
+    return nextMessage(port, 200).then(
+      () => true,
+      () => false,
+    );
+  };
+  const opened = canvasOf(t, { opener });
+  const stranger = { opener, parent: opened.parent, postMessage: () => undefined };
+  const refused = [
+    ['another window', { source: stranger }],
+    ['the canvas itself', { source: opened.win }],
+    ['no window', { source: null }],
+    ['the opener on another origin', { source: opener, origin: CANVAS_ORIGIN }],
+    ['the opener without an origin', { source: opener, origin: 'null' }],
+    ['the parent on another origin', { source: opened.parent, origin: 'http://localhost:1' }],
+  ];
+  for (const [what, from] of refused) assert.equal(await isServed(opened.hellos, opened.connect, from), false, what);
+  assert.equal(await isServed(opened.hellos, opened.connect, { source: opener }), true, 'the opener');
+
+  const main = canvasOf(t);
+  assert.equal(await isServed(main.hellos, main.connect, { source: opener }), false, 'a window that opened nothing');
+  assert.equal(await isServed(main.hellos, main.connect, { source: null }), false, 'no opener is no sender');
+  assert.equal(await isServed(main.hellos, main.connect), true, 'the parent');
+});
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
   const { hellos, connect } = canvasOf(t);
@@ -566,7 +602,7 @@ test('the steps of the prototype cross the bridge with checked fields only', () 
   const contentOf = (content) =>
     shellMessageOf({ kind: 'content', revision: 0, content: { ...CONTENT, ...content } })?.content ?? null;
   const link = { type: 'link', pageId: null, fragment: 'unten' };
-  const frame = { ...FRAME, screen: true, visit: { id: 2, fragment: null } };
+  const frame = { ...FRAME, screen: true, edgeless: true, visit: { id: 2, fragment: null } };
 
   assert.deepEqual(inputOf({ ...link, extra: 1 }), link);
   assert.deepEqual(inputOf({ type: 'visit-step', by: -1 }), { type: 'visit-step', by: -1 });

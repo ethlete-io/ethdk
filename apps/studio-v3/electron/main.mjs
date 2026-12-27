@@ -2,6 +2,7 @@ import { allowDesignRoot } from './design-root.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, webContents } from 'electron';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { constants } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,6 +21,7 @@ import {
 import { browserStatesOf } from './browser-states.mjs';
 import { canvasWorkOf } from './canvas-work.mjs';
 import { canvasLoadsEnded } from './canvas-loads.mjs';
+import { PROTOTYPE_WINDOW_ARGUMENT, prototypeWindowOf } from './prototype-window.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -156,6 +158,7 @@ async function waitForViteListen({ child, url, signal }) {
 }
 
 async function openWindow(url) {
+  const prototypeName = randomUUID();
   const studioWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -164,13 +167,23 @@ async function openWindow(url) {
       nodeIntegration: false,
       sandbox: true,
       preload: preloadPath,
-      additionalArguments: [`${SHELL_ENTRY_ARGUMENT}${url}`],
+      additionalArguments: [`${SHELL_ENTRY_ARGUMENT}${url}`, `${PROTOTYPE_WINDOW_ARGUMENT}${prototypeName}`],
     },
   });
 
   studioWindow.webContents.setAudioMuted(true);
-  ipcMain.handle('canvas:work', canvasWorkOf(studioWindow.webContents, { metricsOf: () => app.getAppMetrics() }));
-  ipcMain.handle('canvas:browser-states', browserStatesOf(studioWindow.webContents));
+  const canvasOf = (contents) => ({
+    work: canvasWorkOf(contents, { metricsOf: () => app.getAppMetrics() }),
+    browserStates: browserStatesOf(contents),
+  });
+  const studioCanvas = canvasOf(studioWindow.webContents);
+  const prototypeWindow = prototypeWindowOf({ window: studioWindow, name: prototypeName, canvasOf });
+  ipcMain.handle('canvas:work', (_event, place) =>
+    place === 'prototype-window' ? (prototypeWindow.canvas()?.work() ?? null) : studioCanvas.work(),
+  );
+  ipcMain.handle('canvas:browser-states', () =>
+    Promise.all([studioCanvas.browserStates(), prototypeWindow.canvas()?.browserStates()]).then(() => undefined),
+  );
   const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
   const stopStudio = registerStudioIpc({
     ipcMain,
@@ -203,7 +216,6 @@ async function openWindow(url) {
   };
   studioWindow.webContents.on('will-frame-navigate', guardNavigation);
   studioWindow.webContents.on('will-redirect', guardNavigation);
-  studioWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await studioWindow.loadURL(url).catch((error) => {
     // Electron rejects the first load when the window reloads before it has ended: the reload then loads the page.
     if (error.code !== 'ERR_ABORTED') throw error;

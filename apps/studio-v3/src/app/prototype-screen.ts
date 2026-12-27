@@ -1,5 +1,7 @@
 import { DEFAULT_VIEWPORT_CONFIG } from '@ethlete/core';
 import { CanvasFrame, CanvasLayout, FrameDevice } from './canvas-layout';
+import { PageEntry } from './studio-state';
+import { shownPageIdOf } from './current-page';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices';
 
 export type ScreenSize = { w: number; h: number };
@@ -52,6 +54,33 @@ export const prototypeSourceAt = (
         (round === null || frame.selectId === selectId),
     ) ?? source
   );
+};
+
+const pageIdOfFrame = ({ page }: CanvasFrame) => shownPageIdOf(page?.component);
+
+/**
+ * The frames a window of the prototype shows, `opened` first and then the same one on the other devices: from `layout`
+ * while Studio still shows them, else as they last were, a plain page with what the product has of it now.
+ */
+export const windowFramesOf = (
+  opened: readonly CanvasFrame[],
+  { layout, pages }: { layout: CanvasLayout; pages: readonly PageEntry[] },
+): readonly CanvasFrame[] => {
+  const [first] = opened;
+  if (!first) return opened;
+  const now = usableFramesOf(layout).find(
+    (frame) =>
+      frame.id === first.id && frame.selectId === first.selectId && pageIdOfFrame(frame) === pageIdOfFrame(first),
+  );
+  if (now) {
+    const others = (['desktop', 'phone'] as const).map((device) => prototypeSourceAt(layout, { source: now, device }));
+
+    return [...new Set([now, ...others])];
+  }
+  if (first.variant || first.component || first.round !== null) return opened;
+  const page = pages.find(({ id }) => id === pageIdOfFrame(first))?.page;
+
+  return page ? opened.map((frame) => ({ ...frame, page })) : opened;
 };
 
 export const prototypeFrameOf = (source: CanvasFrame, { id, w, h }: ScreenSize & { id: string }): CanvasFrame => ({

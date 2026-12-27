@@ -48,6 +48,7 @@ import {
   MissingState,
   StatesAsked,
   ViewState,
+  CanvasPlace,
 } from './studio-state';
 import { zoomKeyOf } from './view-key';
 
@@ -70,6 +71,7 @@ class StudioBridge {
 
   public readonly available = this.api !== null;
   public readonly canvasUrl = this.api?.canvasUrl ?? 'canvas.html';
+  public readonly prototypeWindow = this.api?.prototypeWindow ?? null;
 
   private events$: Observable<StudioEvent> = this.api
     ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
@@ -238,8 +240,8 @@ class StudioBridge {
   }
 
   /** What the canvas process is busy with, answered also while the canvas itself hangs. */
-  public canvasWork$() {
-    return defer(() => this.api?.canvasWork() ?? of(null)).pipe(catchError(() => of(null)));
+  public canvasWork$(place: CanvasPlace) {
+    return defer(() => this.api?.canvasWork(place) ?? of(null)).pipe(catchError(() => of(null)));
   }
 
   /** Has the drawings on the canvas shown in the browser states they are marked with. */

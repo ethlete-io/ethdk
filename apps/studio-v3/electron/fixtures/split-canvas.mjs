@@ -134,7 +134,7 @@ export const openProduct = async (
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
-  const { page, output, stop } = await launchCanvasApp(t, { dir, project, args, exactPixels, launcher });
+  const { app, page, output, stop } = await launchCanvasApp(t, { dir, project, args, exactPixels, launcher });
   const errors = [];
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
@@ -165,7 +165,7 @@ export const openProduct = async (
     if (shotDir) await page.screenshot({ path: join(shotDir, `${name}.png`) });
   };
 
-  return { page, dir, project, product, canvas, pick, framesOf, shot, errors, output, stop };
+  return { app, page, dir, project, product, canvas, pick, framesOf, shot, errors, output, stop };
 };
 
 /** Writes files the way an agent does: the whole round at once, the alternative's json last. */

@@ -292,6 +292,8 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
+          [class.border]="!frame.edgeless"
+          [class.rounded-lg]="!frame.edgeless"
           [class.outline-2]="!frame.screen && frame.selectId === content().selectedId"
           [attr.data-frame-box]="isNext || frame.late ? null : frame.id"
           [attr.data-frame-key]="one.key"
@@ -302,7 +304,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
           [attr.data-studio-cut]="(frame.page?.component?.condition && frame.h < frame.contentH) || null"
           [attr.data-screen]="frame.screen || null"
           [attr.data-behind-screen]="(screenId() && !frame.screen) || null"
-          class="@container absolute box-content overflow-clip rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
+          class="@container absolute box-content overflow-clip contain-layout border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
           <form

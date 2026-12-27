@@ -47,6 +47,8 @@ import {
   takeUntil,
   takeWhile,
   tap,
+  EMPTY,
+  startWith,
 } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
@@ -230,6 +232,8 @@ const COMMENT_BOX_W = 320;
 const SCROLLBAR_GAP = 4;
 const SCREEN_PADDING = 24;
 type Visit = { id: number; pageId: string | null; fragment: string | null };
+type Visits = { at: number; list: readonly Visit[] };
+export type OpenedPrototype = { source: CanvasFrame; screen: ScreenSize; visits: Visits };
 
 const NO_LATE: ReadonlySet<string> = new Set();
 const DEFAULT_SCREEN: ScreenSize = { w: 1280, h: 800 };
@@ -331,7 +335,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           tabindex="-1"
         ></iframe>
       }
-      @if (screenPlace(); as place) {
+      @if (!alone() && screenPlace(); as place) {
         @for (edge of SCREEN_EDGES; track edge.name) {
           <div
             [style.left.px]="place.left + (edge.x ? screen().w * place.scale + 4 : 0)"
@@ -549,7 +553,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         </div>
       }
     </div>
-    @if (screenPlace(); as place) {
+    @if (!alone() && screenPlace(); as place) {
       <div
         #screenTools
         class="absolute inset-x-4 bottom-4 mx-auto flex w-fit flex-wrap items-center justify-center gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
@@ -752,6 +756,8 @@ export class CanvasComponent {
   public changeMode = input(false);
   /** Names what stands on the canvas. A new one is drawn unseen first and takes the place of the shown one once all its frames are finished. */
   public viewKey = input('');
+  /** The steps to begin with when the prototype fills a window of its own; it is then all this canvas shows. */
+  public alone = input<Visits | null>(null);
   /** The view to show is not there yet: the shown one stays, and nothing is prepared until it arrives. */
   public isAwaited = input(false);
   /** The frames of the view are only measured: they are prepared like the next view and never shown. */
@@ -982,7 +988,7 @@ export class CanvasComponent {
   protected resizing = signal<{ scale: number; centerX: number; centerY: number; dx: number; dy: number } | null>(null);
   private prototypeRun = signal(0);
   /** The steps through the prototype; a step without a page shows what it was opened with. */
-  private visits = signal<{ at: number; list: readonly Visit[] }>({ at: 0, list: [] });
+  private visits = signal<Visits>({ at: 0, list: [] });
   private visit = computed(() => this.visits().list[this.visits().at] ?? null);
   private visitCount = 0;
   private heldWidth: number | null = null;
@@ -995,7 +1001,10 @@ export class CanvasComponent {
       this.screenDevice();
       const id = `prototyp:${this.prototypeRun()}`;
 
-      return source ? prototypeFrameOf(source, { id, ...size }) : (previous?.value ?? null);
+      if (!source) return previous?.value ?? null;
+      const frame = prototypeFrameOf(source, { id, ...size });
+
+      return this.alone() ? { ...frame, edgeless: true } : frame;
     },
   });
   private linkedPageIds = computed(() => this.pages().flatMap(({ id, page }) => (page?.component ? [id] : [])), {
@@ -1032,6 +1041,7 @@ export class CanvasComponent {
   protected screenPlace = computed(() => {
     const view = this.viewportSize().client;
     if (!this.prototype() || !view) return null;
+    if (this.alone()) return { scale: 1, left: 0, top: 0 };
     const screen = this.screen();
     const room = {
       left: SCREEN_PADDING,
@@ -1312,7 +1322,32 @@ export class CanvasComponent {
 
     effect(() => {
       this.fitKey();
+      if (this.alone()) return;
       untracked(() => this.prototype.set(false));
+    });
+
+    effect(() => {
+      const visits = this.alone();
+      if (!visits) return;
+      untracked(() => {
+        this.visits.set({ ...visits, list: visits.list.map((visit) => ({ ...visit, id: ++this.visitCount })) });
+        this.prototypeRun.update((run) => run + 1);
+        this.prototype.set(true);
+      });
+    });
+
+    const { defaultView: ownWindow } = this.document;
+    // The ResizeObserver of Studio's window reports an element of this one only when Studio's window paints.
+    toObservable(this.alone)
+      .pipe(
+        switchMap((alone) => (alone && ownWindow ? fromEvent(ownWindow, 'resize').pipe(startWith(null)) : EMPTY)),
+        tap(() => ownWindow && this.screen.set({ w: ownWindow.innerWidth, h: ownWindow.innerHeight })),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    effect(() => {
+      if (this.alone() && this.bridge()) this.focusPage();
     });
 
     effect(() => {
@@ -1452,6 +1487,7 @@ export class CanvasComponent {
 
     this.studio.askedStates$
       .pipe(
+        filter(() => !this.alone()),
         tap((event) => this.checkStates(event)),
         takeUntilDestroyed(),
       )
@@ -1465,7 +1501,7 @@ export class CanvasComponent {
         origin: new URL(this.canvasSource, this.document.baseURI).origin,
         listeners: {
           input: (input) => this.canvasInput(input),
-          work: () => this.studio.canvasWork$(),
+          work: () => this.studio.canvasWork$(this.alone() ? 'prototype-window' : 'studio'),
           hung: (hang) => this.reloadHungCanvas(hang),
           statesMarked: () => this.studio.showBrowserStates(),
           statesChecked: ({ key, missing }) => {
@@ -1578,7 +1614,9 @@ export class CanvasComponent {
             },
           }),
           frames: this.contentFramesOf([
-            ...live.layoutAt(1).frames.map((frame) => (late.has(frame.id) ? { ...frame, late: true as const } : frame)),
+            ...(this.alone() ? [] : live.layoutAt(1).frames).map((frame) =>
+              late.has(frame.id) ? { ...frame, late: true as const } : frame,
+            ),
             ...(prototype ? [prototype] : []),
           ]),
           ...content,
@@ -1688,8 +1726,15 @@ export class CanvasComponent {
     if (this.visit() !== visit) this.forgetPrototypeHangs();
   }
 
+  /** What the prototype shows now, to go on with in a window of its own. */
+  public openedPrototype(): OpenedPrototype | null {
+    const source = this.openedSource();
+
+    return source && { source, screen: this.screen(), visits: this.visits() };
+  }
+
   public closePrototype() {
-    if (!this.prototype()) return false;
+    if (!this.prototype() || this.alone()) return false;
     this.togglePrototype();
 
     return true;

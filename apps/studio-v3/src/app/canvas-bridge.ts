@@ -473,7 +473,9 @@ export const serveCanvasBridge$ = ({
   const connects$ = fromEvent<MessageEvent>(win, 'message').pipe(
     filter(
       (event) =>
-        event.source === win.parent &&
+        // Studio renders into the window of the prototype from its own: a message then comes from the opener.
+        !!event.source &&
+        (event.source === win.parent || event.source === win.parent.opener) &&
         event.origin === shellOrigin &&
         canvasHandshakeOf(event.data, CANVAS_CONNECT) === document &&
         carriesPorts(event, 1),

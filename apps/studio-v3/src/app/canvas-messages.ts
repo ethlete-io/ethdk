@@ -228,11 +228,11 @@ const POINTER_TYPES: readonly string[] = ['pointerdown', 'pointermove', 'pointer
 
 type Plain = Record<string, unknown>;
 
+const isRootPrototype = (value: unknown) => value !== null && Object.getPrototypeOf(value) === null;
+
+// A message to the window of the prototype is made with the `Object` of that window, not with the one here.
 const plainOf = (value: unknown): Plain | null =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.getPrototypeOf(value) === Object.prototype
+  typeof value === 'object' && value !== null && !Array.isArray(value) && isRootPrototype(Object.getPrototypeOf(value))
     ? (value as Plain)
     : null;
 
@@ -828,6 +828,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     fit: flag('fit'),
     ...(frame['pageW'] === undefined ? {} : { pageW: number('pageW') }),
     ...(frame['screen'] === true && { screen: true as const }),
+    ...(frame['edgeless'] === true && { edgeless: true as const }),
     ...(frame['late'] === true && { late: true as const }),
     ...(frame['visit'] === undefined ? {} : { visit: visitOf(frame['visit']) }),
   };

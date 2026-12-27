@@ -2,12 +2,17 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const SHELL_ENTRY_ARGUMENT = '--studio-shell-entry=';
 const shellEntry = process.argv.find((argument) => argument.startsWith(SHELL_ENTRY_ARGUMENT));
+const PROTOTYPE_WINDOW_ARGUMENT = '--studio-prototype-window=';
+const prototypeWindow = process.argv
+  .find((argument) => argument.startsWith(PROTOTYPE_WINDOW_ARGUMENT))
+  ?.slice(PROTOTYPE_WINDOW_ARGUMENT.length);
 const isShellEntry =
   shellEntry !== undefined && location.href.split('#')[0] === shellEntry.slice(SHELL_ENTRY_ARGUMENT.length);
 
 if (isShellEntry)
   contextBridge.exposeInMainWorld('studioV3', {
     canvasUrl: 'studio-canvas://canvas/canvas.html',
+    prototypeWindow,
     project: () => ipcRenderer.invoke('project:get'),
     openProject: () => ipcRenderer.invoke('project:open'),
     openInEditor: () => ipcRenderer.invoke('project:open-in-editor'),
@@ -39,7 +44,7 @@ if (isShellEntry)
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     placeDrawing: (request) => ipcRenderer.invoke('component:place', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
-    canvasWork: () => ipcRenderer.invoke('canvas:work'),
+    canvasWork: (place) => ipcRenderer.invoke('canvas:work', place),
     showBrowserStates: () => ipcRenderer.invoke('canvas:browser-states'),
     answerNamedStates: (answer) => ipcRenderer.invoke('canvas:named-states', answer),
     onEvent: (listener) => {
