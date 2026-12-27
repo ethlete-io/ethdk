@@ -75,6 +75,7 @@ import { injectDesignFrames } from './design-frames';
 import { frameEdgeCutOf } from './frame-edge';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { hasBackdrop, watchBeyondScreen } from './frame-beyond-screen';
+import { keepFocusOutOfFrames } from './frame-focus';
 import { keepModalsInFrames, keepPopoversInFrames } from './frame-modals';
 import { keepAtRest } from './frame-rest';
 import { createInspector, InspectMark } from './inspect-dom';
@@ -710,6 +711,7 @@ export class CanvasFramesComponent {
         .subscribe();
     });
     if (win) {
+      keepFocusOutOfFrames();
       const modals = keepModalsInFrames();
       keepPopoversInFrames();
 

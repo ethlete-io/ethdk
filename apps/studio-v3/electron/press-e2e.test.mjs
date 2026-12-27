@@ -32,23 +32,25 @@ const roundOf = (word, sourceOf) => ({
   ),
 });
 const PROTOTYPE = 'the prototype';
+const filterOf = (own) =>
+  `export class Filter { public sorten = input.required<{ name: string; preis: number }[]>(); ${own} }`;
+const vereinOf = (own) => own && `export class Verein { ${own} }`;
 const PRODUCTS = [
   {
     name: 'shop',
     files: SHOP,
     id: 'filter',
     row: 'Filter',
-    round: roundOf(
-      'Sorten',
-      (own) => `export class Filter { public sorten = input.required<{ name: string; preis: number }[]>(); ${own} }`,
-    ),
+    round: roundOf('Sorten', filterOf),
+    sourceOf: filterOf,
   },
   {
     name: 'club',
     files: CLUB,
     id: 'verein',
     row: 'Verein',
-    round: roundOf('Beitritt', (own) => own && `export class Verein { ${own} }`),
+    round: roundOf('Beitritt', vereinOf),
+    sourceOf: vereinOf,
   },
 ];
 
@@ -184,5 +186,39 @@ for (const { name, files, id, row, round } of PRODUCTS)
     await waitFor(async () => (await opened()).length < used.length, 'a press beside the overlay closes it', 10_000);
     await page.waitForTimeout(500);
     assert.deepEqual(await opened(), all, 'a press beside the overlay closes it and leaves those of the canvas');
+    assert.deepEqual(errors, []);
+  });
+
+const FIELD = '<p class="inhalt">Suche</p><input #feld aria-label="Suche" />';
+const late = (ref, type, call) =>
+  `private ${ref} = viewChild<ElementRef<${type}>>('${ref}'); public constructor() { setTimeout(() => this.${ref}()?.nativeElement.${call}(), 800); }`;
+
+for (const { name, files, id, row, sourceOf } of PRODUCTS)
+  test(`${name}: pages that ask for the focus leave every letter in the chat`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    const { page, product, canvas, pick, errors } = app;
+    await pick(row);
+    const chat = page.locator('textarea').first();
+    await chat.click();
+    const plain = (html, source) => ({ files: { html, css, 'component.ts': sourceOf(source) } });
+    const round = {
+      feld: plain(FIELD, late('feld', 'HTMLInputElement', 'focus')),
+      fenster: plain(`<dialog #fenster>${FIELD}</dialog>`, late('fenster', 'HTMLDialogElement', 'showModal')),
+    };
+    await writeRound(product, `${id}-round-1`, round);
+    let isShown = false;
+    const shown = roundShown(app, { id, alternatives: Object.keys(round), devices: BOTH }).finally(
+      () => (isShown = true),
+    );
+    let typed = '';
+    for (let left = 30; left > 0; left -= isShown ? 1 : 0) {
+      const letter = 'abcdefghij'[typed.length % 10];
+      await page.keyboard.type(letter);
+      typed += letter;
+      await page.waitForTimeout(100);
+    }
+    await shown;
+    assert.equal(await canvas().getByLabel('Suche').count(), 4, 'every variant shows its field');
+    assert.equal(await chat.inputValue(), typed);
     assert.deepEqual(errors, []);
   });
