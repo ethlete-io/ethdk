@@ -1333,6 +1333,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
     The prototype is approved as a whole (Tom 27.12., "funktioniert wie expected").
   - The dragged piece stays visible in full outside its page and its list too, not only its outline (Tom 27.12., edit-proto clips it
     there). Part of step 1, with the real look: same size, fonts, colours and backgrounds as in its place.
+  - A drag never changes the size of anything that scrolls: no new scrollbar, no longer scroll range (Tom 27.12., in edit-proto a row
+    dragged sideways out of its list gives the list a horizontal scrollbar). Same cause as the clipping: the piece still moves
+    inside its list. So while dragged it is drawn above everything, and only its empty place stays in the list.
   - Open (Tom 27.12. 12:3x, seen in edit-proto): free space that hangs on one piece travels with it. A piece at the left edge with
     `margin-right: auto` was dragged to the right end; all pieces then stood packed on the left. He wants such classics solved by
     Studio. Proposal of the doc: the free space belongs to the row, not to the piece. Studio reads before the drag where the row is
