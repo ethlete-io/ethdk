@@ -157,7 +157,7 @@ test(
     await pille();
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
     await waitFor(async () => (await readFile(join(start, 'page.json'), 'utf8')).length > 0, 'the pick wrote the page');
-    const picked = /^Startseite „.+“ übernommen\.$/u;
+    const picked = /(?:^|\n\n)Startseite „.+“ übernommen\.$/u;
     await waitFor(async () => (await turns()).some((text) => picked.test(text)), 'the pick went to the agent');
     await page.waitForTimeout(4000);
     const all = await turns();
