@@ -2007,7 +2007,7 @@ export class CanvasComponent {
             });
           else
             this.pickFrame(frame, {
-              section: sectionId ?? (components.length ? '' : null),
+              section: sectionId ?? (components.length || open ? '' : null),
               components,
               changeMode,
               inspected,

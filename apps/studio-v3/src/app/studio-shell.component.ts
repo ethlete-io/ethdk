@@ -2427,7 +2427,7 @@ export class StudioShellComponent {
     const pageId = this.chat()?.pageId ?? START_PAGE_ID;
     const rows = this.outlineRows().get(rowsValueOf(pageId, section)) ?? [];
     const listed = components.filter((place) => outlineWayTo(rows, place).length);
-    if (!section && !listed.length) return;
+    if (!section && !listed.length && !open) return;
     const isListed = !section || section === this.markedSection();
     const places = inspected ? components : isListed ? listed : [];
     const [marked] = places.slice(-1);

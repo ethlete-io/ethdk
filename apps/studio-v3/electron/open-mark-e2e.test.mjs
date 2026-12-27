@@ -155,3 +155,64 @@ test(
     }
   },
 );
+
+const BLANK = '<div class="leer"></div><main data-section="rest" data-name="Rest"><h2>Bestand</h2></main>';
+const BLANK_CSS =
+  '.leer { height: 800px; } .feld { box-sizing: border-box; width: 260px; height: 200px; padding: 20px; background: white; }';
+const OVER_BLANK = {
+  werkzeugverleih: `<header data-section="kopf" data-name="Kopf"><div etOverlay mode="modal" role="dialog"><button id="auf" et-button type="button" etOverlayTrigger>Auswahl</button><ng-template etOverlaySurface><div class="feld"><p>Zwei Tage</p></div></ng-template></div></header>${BLANK}`,
+  ruderclub: `<header data-section="kopf" data-name="Kopf"><button id="auf" type="button" commandfor="plan" command="show-modal">Plan</button></header>${BLANK}<dialog id="plan" class="feld"><p>Steg Nord</p></dialog>`,
+};
+
+for (const [name, html] of Object.entries(OVER_BLANK))
+  test(`${name}: what is open is outlined where no section lies under it`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, {
+      [`${PAGE}.html`]: html,
+      [`${PAGE}.css`]: BLANK_CSS,
+      [`${PAGE}.drawings.html`]: '<page data-drawing="Offen" data-press="auf"></page>',
+    });
+    const { page, canvas, shot } = app;
+    const { move, pointIn } = inspecting(app);
+    const STATE = BOTH.map((device) => `page-drawing-offen:${device}`);
+    const frame = canvas().locator(`[data-frame-box="${STATE[0]}"]`);
+    const marks = () =>
+      canvas()
+        .locator('[data-frame-box]')
+        .evaluateAll((boxes) =>
+          boxes.flatMap((box) =>
+            [...box.querySelectorAll('.outline-4.outline-et-tone-brand-fill')].map((mark) => {
+              const [area, seen] = [box.querySelector('.feld'), mark].map((one) => one?.getBoundingClientRect());
+              const isArea = ['left', 'top', 'width', 'height'].every((key) => Math.abs(area?.[key] - seen[key]) < 2);
+
+              return `${box.dataset.frameBox} ${isArea ? 'open' : 'other'}`;
+            }),
+          ),
+        );
+    const are = async (wanted, what) => {
+      let last;
+      await waitFor(async () => (last = await marks()).join() === wanted.join(), what, 15_000).catch(() =>
+        assert.deepEqual(last, wanted, what),
+      );
+    };
+    const click = async (place, spot) => {
+      await move(await pointIn(place, spot));
+      await page.mouse.down();
+      await page.mouse.up();
+    };
+    const context = async () => (await page.getByText(/^Im Kontext:/u).allInnerTexts()).map(squeezed).join();
+    await waitFor(async () => (await canvas().locator('.feld').count()) >= 2, 'the open state', 90_000);
+    await page.waitForTimeout(1500);
+
+    await click(frame.locator('.feld'), CORNER);
+    await are(
+      STATE.map((id) => `${id} open`),
+      'the click on its body',
+    );
+    assert.match(await context(), /„Offen“ › das Geöffnete/u);
+    await shot(`open-mark-blank-${name}`);
+    await page.keyboard.press('Escape');
+    await are([], 'Escape');
+    await click(frame.locator('.leer'), CORNER);
+    await page.waitForTimeout(1000);
+    await are([], 'the click beside it');
+  });
