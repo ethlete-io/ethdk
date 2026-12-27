@@ -194,7 +194,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       await app.shot(`reveal-${name}-a-phone`);
       await device('Desktop').click();
 
-      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
+      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(300));
       await page.waitForTimeout(300);
       assert.ok(!(await entriesInView(desktopSection)), 'b: the entries are away before the second jump');
       await jump();
