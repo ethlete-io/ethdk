@@ -70,6 +70,7 @@ import { rectHolds, shownRectOf } from '../app/canvas-layout';
 import { shownPageIdOf } from '../app/current-page';
 import { clipAround, openAreaOf, openAreasIn, openAreasOver } from './open-areas-dom';
 import { pageElementAt } from './opened-outline';
+import { FollowedPiece, followedElementIn } from './followed-piece';
 import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
 import { drawnValuesOf } from './drawn-values';
 import { areStatesForced, isShownAsNamed, markStates, NamedState, stillCopyOf, WHEN_ATTRIBUTE } from './browser-states';
@@ -355,6 +356,8 @@ export class DesignComponentSiteComponent {
   public markedElement = input<readonly number[] | string | null>(null);
   /** What is open over the page and carries the mark, or holds what does. */
   public markedOpen = input<{ key: string; isInside: boolean } | null>(null);
+  public followed = input<FollowedPiece | null>(null);
+  public isMoving = input(false);
   /** What to show alone, out of the page it is placed on. */
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
@@ -533,9 +536,16 @@ export class DesignComponentSiteComponent {
     return this.ready() && !this.error() && !this.alone() ? (this.sectionDom.read()?.error ?? null) : null;
   });
   protected markedRects = computed((): (LocalRect & { clip?: string | null })[] => {
+    if (this.isMoving()) return [];
     this.layoutCount();
     this.motionCount();
 
+    const followed = this.followedElement();
+    if (followed !== undefined) {
+      const rect = followed && this.sectionDom.shownLocalRectOf(followed);
+
+      return followed && rect ? this.uncovered([rect], [followed]) : [];
+    }
     if (this.alone() && this.markedElement()) {
       const element = this.markedAloneElement();
 
@@ -556,7 +566,7 @@ export class DesignComponentSiteComponent {
     const component = this.markedComponent();
     if (open && !component) return areaRects;
     const rect = component
-      ? this.sectionDom.componentRectOf(this.marked(), component)
+      ? this.sectionDom.shownComponentOf(this.marked(), component)?.rect
       : this.sectionDom.markedRectOf(this.marked());
 
     return rect ? this.uncovered([rect], this.sectionDom.markedElementsOf(this.marked(), component)) : areaRects;
@@ -612,9 +622,12 @@ export class DesignComponentSiteComponent {
         this.frameCss();
         this.hostStyle();
         this.groundChanges();
+        const followed = this.markedElement() ? this.followedElement() : undefined;
         const element =
-          this.markedAloneElement() ??
-          (this.freePage() ? (this.markedPageElement() ?? this.markedInspectedRoot()) : null);
+          followed === undefined
+            ? (this.markedAloneElement() ??
+              (this.freePage() ? (this.markedPageElement() ?? this.markedInspectedRoot()) : null))
+            : followed;
         this.markedValues.set(
           element instanceof HTMLElement
             ? { element, rows: valueRowsOf(drawnValuesOf(element), this.foundations()) }
@@ -645,7 +658,8 @@ export class DesignComponentSiteComponent {
       read: (onCleanup) => {
         this.layoutCount();
         this.motionCount();
-        const alone = this.markedAloneElement();
+        const followed = this.followedElement();
+        const alone = followed ?? this.markedAloneElement();
         const inPage = this.markedPageElement();
         if (!alone && !this.freePage()) return;
 
@@ -713,6 +727,7 @@ export class DesignComponentSiteComponent {
       this.holdCondition();
       this.showAlone();
       if (changes.some(({ target }) => this.host().nativeElement.contains(target))) {
+        this.remeasureMark();
         if (this.isDrawn) this.rebuilt$.next();
         else if (this.isAwaitingStates) this.markStates();
       }
@@ -933,8 +948,35 @@ export class DesignComponentSiteComponent {
     return place && this.isOpenFile(place.file) ? piece : null;
   }
 
+  public markLook(): Keyframe {
+    const [box] = this.markBoxes();
+    if (!box) return {};
+    const { outlineColor, outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(box.nativeElement);
+
+    return { outlineColor, outlineStyle, outlineWidth, outlineOffset };
+  }
+
+  public followedElement() {
+    const followed = this.followed();
+
+    return followed ? followedElementIn(this.elementRef.nativeElement, followed) : undefined;
+  }
+
+  public isMarkedByPlace(piece: HTMLElement) {
+    return (!!this.markedElement() || !!this.markedComponent()) && !this.markedUseElements().includes(piece);
+  }
+
+  /** A rebuilt page has other elements: without this its first frame shows the mark where the marked one stood before. */
+  private remeasureMark() {
+    if (this.alone() || !this.markBoxes().length) return;
+    this.motionCount.update((count) => count + 1);
+    this.appRef.tick();
+  }
+
   private markedPieces(): readonly Element[] {
     const one = (element: Element | null | undefined) => (element ? [element] : []);
+    const followed = this.followedElement();
+    if (followed !== undefined) return one(followed);
     if (this.alone()) return one(this.markedAloneElement());
     const open = this.markedOpen();
     if (!this.freePage() || (open && !open.isInside)) return [];
@@ -943,7 +985,7 @@ export class DesignComponentSiteComponent {
     const uses = this.markedUseElements().filter((element) => this.sectionDom.shownLocalRectOf(element));
     if (uses.length) return uses;
     const component = this.markedComponent();
-    if (component) return one(this.sectionDom.componentElementOf(this.marked(), component));
+    if (component) return one(this.sectionDom.shownComponentOf(this.marked(), component)?.element);
 
     return open ? [] : one(this.sectionDom.sectionElementOf(this.marked()));
   }

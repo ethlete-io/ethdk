@@ -77,6 +77,11 @@ class StudioBridge {
     ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
     : EMPTY;
 
+  public readonly orderStepped$ = this.events$.pipe(
+    filter((event) => event.type === 'order-stepped'),
+    map(({ key }) => key),
+  );
+
   private asks$ = new Subject<StatesAsked>();
   /** What a check asks the canvas about its drawings; `asked` is null once the check waits no more. */
   public readonly askedStates$ = this.asks$.asObservable();
@@ -228,11 +233,21 @@ class StudioBridge {
   public orderPieces(
     { key, productId }: Chat,
     request: Omit<Parameters<StudioApi['orderPieces']>[0], 'key' | 'productId'>,
-  ): Observable<{ isWritten: boolean; reason?: string }> {
+  ): Observable<{ isWritten: boolean; place?: string; reason?: string }> {
     const api = this.api;
     if (!api || !productId) return of({ isWritten: false });
 
-    return defer(() => api.orderPieces({ key, productId, ...request })).pipe(
+    const written$ = this.events$.pipe(
+      filter((event) => event.type === 'order-written'),
+      filter((event) => event.key === key),
+      map(({ place }) => ({ isWritten: true, place })),
+    );
+
+    return merge(
+      written$,
+      defer(() => api.orderPieces({ key, productId, ...request })),
+    ).pipe(
+      take(1),
       catchError((error: unknown) => {
         this.requests$.next(of(errorOf(key, error)));
 

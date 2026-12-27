@@ -9,6 +9,7 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -29,7 +30,16 @@ import {
 } from '../app/canvas-bridge';
 import { injectCanvasZoom } from './canvas-zoom';
 import { workRectsIn } from './work-rects-dom';
-import { AloneInputs, CheckedStates, finishedKeyOf, NEXT_FRAME, shellOriginOf } from '../app/canvas-messages';
+import {
+  AloneInputs,
+  CheckedStates,
+  finishedKeyOf,
+  NEXT_FRAME,
+  PieceMark,
+  shellOriginOf,
+} from '../app/canvas-messages';
+import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
+import { FollowedPiece, wayInPage } from './followed-piece';
 import { createPiecePull } from './piece-pull';
 import { isMenuKey } from '../app/component-jump';
 import { shownPageIdOf } from '../app/current-page';
@@ -65,7 +75,7 @@ import {
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
-import { aloneIdOf, aloneOutlineOf } from './alone-outline-dom';
+import { aloneIdOf, aloneOutlineOf, alonePathOf } from './alone-outline-dom';
 import { RichtungViewComponent } from '../app/richtung-view.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
 import { SchriftViewComponent } from '../app/schrift-view.component';
@@ -87,8 +97,14 @@ import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { keepEffects, keepHooks } from './page-clock-sources';
-import { decorativeImagesIn, isDrawn, outlineOf } from './page-outline-dom';
-import { openedOutlineOf, openedPlacesAt, pageElementKeysOf, PageMemory } from './opened-outline';
+import { componentPlacesIn, decorativeImagesIn, isDrawn, outlineOf } from './page-outline-dom';
+import {
+  openedComponentsAround,
+  openedOutlineOf,
+  openedPlacesAt,
+  pageElementKeysOf,
+  PageMemory,
+} from './opened-outline';
 import { openAreaKeyAt } from './open-areas-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
@@ -376,6 +392,8 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [markedComponent]="one.isKept ? null : content().markedComponent"
                 [markedUses]="one.isKept ? null : (content().soughtPlaces ?? null)"
                 [markedElement]="one.isKept ? null : markedElementIn(frame)"
+                [followed]="one.isKept ? null : followedIn(frame)"
+                [isMoving]="pull.movingIn() === frame.id"
                 [markedOpen]="one.isKept ? null : markedOpenIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
@@ -469,7 +487,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
         aria-hidden="true"
       ></div>
     }
-    <et-element-values [values]="marked()" />
+    <et-element-values [values]="pull.movingIn() ? null : marked()" />
     <et-inspect-mark [mark]="inspected()" />
     <div
       [style.cursor]="hitSurfaceCursor()"
@@ -597,7 +615,7 @@ export class CanvasFramesComponent {
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private inputsShown: ((inputs: AloneInputs) => void) | null = null;
   private sentInputs = new Map<string, string>();
-  private outlined: ((outline: FrameOutline) => void) | null = null;
+  private outlined: ((outline: FrameOutline, mark?: PieceMark) => void) | null = null;
   private inspector = createInspector();
   private inspects$ = new Subject<void>();
   private isControlHeld = false;
@@ -614,12 +632,42 @@ export class CanvasFramesComponent {
   private sentOutlines = new Map<string, string>();
   private openedMemories = new Map<string, PageMemory>();
   private input: ((input: CanvasInput) => void) | null = null;
-  private pull = createPiecePull({
+  private markKey = computed(() => {
+    const { frames, markedComponent, markedElement, soughtPlaces, selectedId } = this.content();
+    const marked = new Set(frames.flatMap((frame) => frame.marked ?? []));
+
+    return JSON.stringify([[...marked], markedComponent, markedElement, soughtPlaces, selectedId]);
+  });
+  /** The piece moved last; any other mark ends the following for good. */
+  public followed = linkedSignal<string, FollowedPiece | null>({ source: this.markKey, computation: () => null });
+  protected pull = createPiecePull({
     pieceAt: (point) => this.draggableAt(point),
+    markOf: (frameId) => this.pageSiteOf(frameId)?.markLook() ?? {},
     send: (input) => this.input?.(input),
+    moved: ({ frameId, piece, id, text }) => {
+      if (this.pageSiteOf(frameId)?.isMarkedByPlace(piece))
+        this.followed.set({
+          id,
+          frameId,
+          piece,
+          text,
+          way: wayInPage(piece),
+          place: null,
+          movedText: null,
+        });
+      this.appRef.tick();
+    },
+    refused: (id) => {
+      this.followed.update((followed) => (followed?.id === id ? null : followed));
+      this.appRef.tick();
+    },
+    rested: () => {
+      this.appRef.tick();
+      this.outlineChanges$.next();
+    },
   });
   protected hitSurfaceCursor = computed(() => {
-    const cursor = this.pull.isHeld() ? 'grabbing' : this.inputMode().cursor;
+    const cursor = this.pull.heldIn() ? 'grabbing' : this.inputMode().cursor;
 
     return cursor === 'default' || this.screenId() ? null : cursor;
   });
@@ -670,7 +718,14 @@ export class CanvasFramesComponent {
       this.inspects$.next();
     },
     cancelPieceDrag: () => this.pull.cancel(),
-    pieceAnswered: (answer) => this.pull.answered(answer),
+    pieceAnswered: (answer) => {
+      const { id, place } = answer;
+      this.pull.answered(answer);
+      if (!answer.isWritten || !place) return;
+      this.followed.update((followed) => (followed?.id === id ? { ...followed, place } : followed));
+      this.appRef.tick();
+      this.outlineChanges$.next();
+    },
     onInput: (callback) => {
       this.input = callback;
 
@@ -927,6 +982,9 @@ export class CanvasFramesComponent {
       this.inspects$.next();
     });
     effect(() => {
+      if (!this.followed()) untracked(() => this.outlineChanges$.next());
+    });
+    effect(() => {
       if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
     });
     effect(() => {
@@ -1047,6 +1105,13 @@ export class CanvasFramesComponent {
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.drawingOf ?? page.alone) === marked.component
       ? marked.path
       : null;
+  }
+
+  /** A component standing alone carries its mark on one device only. */
+  protected followedIn({ id, page }: CanvasFrame) {
+    const followed = this.followed();
+
+    return page?.alone && followed?.frameId !== id ? null : followed;
   }
 
   private sendCheckedStates() {
@@ -1502,10 +1567,13 @@ export class CanvasFramesComponent {
       const frame = frames.get(frameId);
       const file = site.mountedFile;
       if (!this.outlined || !file || !frame || frame.variant) continue;
+      // The order of a held piece is not final: Studio would move the mark by it, and a cancelled drag takes it back.
+      if (frameId === this.pull.heldIn() || this.isMoveUnnamed(frameId, site)) continue;
       const attribute = frame.page?.drawingOf ?? frame.page?.alone;
       if (attribute) {
         if (typeof attribute !== 'string') continue;
-        this.sendOutline(frameId, aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute }));
+        const alone = aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute });
+        if (alone) this.sendOutline(frameId, { outline: alone, mark: this.takeMovedMark(frameId, { site, element }) });
         continue;
       }
       if (isAloneOnly) continue;
@@ -1539,8 +1607,45 @@ export class CanvasFramesComponent {
         decorativeImages,
         ...(sought?.file === file && { found: foundPlaceOf(sought, { root: element, sections }) }),
       };
-      this.sendOutline(frameId, outline);
+      this.sendOutline(frameId, { outline, mark: this.takeMovedMark(frameId, { site, element }) });
     }
+  }
+
+  /** Whether the marked piece lies at a place the shell cannot name yet: with this outline alone it would mark the sibling at the old place. */
+  private isMoveUnnamed(frameId: string, site: DesignComponentSiteComponent) {
+    const followed = this.followed();
+    if (followed?.frameId !== frameId || followed.movedText !== null) return false;
+    const piece = site.followedElement();
+
+    return !!piece && (!followed.place || piece === followed.piece);
+  }
+
+  /** Where the moved piece stands in the page drawn anew, once: the shell looks it up in the outline that goes out with it. */
+  private takeMovedMark(
+    frameId: string,
+    { site, element }: { site: DesignComponentSiteComponent; element: HTMLElement },
+  ): PieceMark | null {
+    const followed = this.followed();
+    if (followed?.frameId !== frameId || !followed.place || followed.movedText !== null) return null;
+    const piece = site.followedElement();
+    if (!piece || piece === followed.piece) return null;
+    this.followed.set({ ...followed, piece, movedText: piece.getAttribute(SOURCE_TEXT_ATTRIBUTE) ?? '' });
+    if (site.alone()) {
+      const path = alonePathOf(element, piece);
+
+      return path && { frameId, section: '', components: [], path };
+    }
+    // eslint-disable-next-line ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them
+    const section = piece.closest('[data-section]');
+
+    return {
+      frameId,
+      section: (section && freeSectionIdOf(section)) ?? '',
+      components: section
+        ? componentPlacesIn(section).flatMap(({ element: one, ...place }) => (one.contains(piece) ? [place] : []))
+        : openedComponentsAround(element, piece),
+      ...(site.markedElement() && { inspected: pageElementKeysOf(element, piece) }),
+    };
   }
 
   private openedAt(frameId: string, at: Omit<Parameters<typeof openedPlacesAt>[1], 'memory'>) {
@@ -1578,11 +1683,11 @@ export class CanvasFramesComponent {
     return { memory, conditions: [...conditions, ...kept] };
   }
 
-  private sendOutline(frameId: string, outline: FrameOutline | null) {
+  private sendOutline(frameId: string, { outline, mark }: { outline: FrameOutline; mark: PieceMark | null }) {
     const key = JSON.stringify(outline);
-    if (!outline || this.sentOutlines.get(frameId) === key) return;
+    if (!mark && this.sentOutlines.get(frameId) === key) return;
     this.sentOutlines.set(frameId, key);
-    this.outlined?.(outline);
+    this.outlined?.(outline, mark ?? undefined);
   }
 
   /** Studio changes to the view a measure names, so a measure sent before the paint would put Studio ahead of the frames. */

@@ -63,7 +63,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     return drawn.flatMap(({ element }) => (opened.includes(places.get(element)?.place ?? '') ? [element] : []));
   };
 
-  const componentElementOf = (id: string | null, marked: MarkedComponent): Element | null => {
+  const shownComponentOf = (id: string | null, marked: MarkedComponent) => {
     const { id: component, places, opened } = marked;
     const section = sectionElementOf(id);
     const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
@@ -72,7 +72,12 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
         ? openedElementsOf(marked)
         : places.flatMap((at) => drawn.find((place) => place.at === at)?.element ?? []);
 
-    return elements.find((element) => !!shownLocalRectOf(element)) ?? null;
+    for (const element of elements) {
+      const rect = shownLocalRectOf(element);
+      if (rect) return { element, rect };
+    }
+
+    return null;
   };
 
   return {
@@ -141,13 +146,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       return element ? localRectOf(element) : null;
     },
     sectionElementOf,
-    componentElementOf,
-    /** The shown rect of the first of `places` that a section shows. */
-    componentRectOf: (id: string | null, marked: MarkedComponent): LocalRect | null => {
-      const element = componentElementOf(id, marked);
-
-      return element && shownLocalRectOf(element);
-    },
+    shownComponentOf,
     /** One block per data set around its visible rows, in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {
       const blocks = new Map<string, { set: string; rect: LocalRect }>();

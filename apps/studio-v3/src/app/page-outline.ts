@@ -469,6 +469,9 @@ const uncountedOf = (value: string) => value.slice(0, value.lastIndexOf('|'));
 const alikeIn = (rows: readonly OutlineRow[], value: string) =>
   rows.filter((row) => uncountedOf(row.value) === uncountedOf(value)).length;
 
+export const hasAlikeOnWay = (rows: readonly OutlineRow[], way: readonly OutlineRow[]) =>
+  way.some(({ value }, index) => alikeIn(way[index - 1]?.children ?? rows, value) > 1);
+
 type DrawnRows = { parent: string; rows: readonly OutlineRow[] };
 
 /** The row of `to`, another drawing of the same thing, for the row `value` of `from`; null when it may be none of its rows, or more than one. */

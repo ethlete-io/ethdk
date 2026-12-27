@@ -3,7 +3,7 @@ import type { PieceDrop } from './canvas-messages';
 
 export type PieceMove = Omit<PieceDrop, 'type' | 'id' | 'frameId'> & {
   pageId: string | null;
-  answered: (isWritten: boolean) => void;
+  answered: (answer: { isWritten: boolean; place?: string }) => void;
 };
 
 export const orderWishOf = ({

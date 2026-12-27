@@ -86,6 +86,15 @@ export type PieceDrop = {
   to: number;
 };
 
+/** Where the marked piece stands after its move, by what names a mark; `path` in a component standing alone. */
+export type PieceMark = {
+  frameId: string;
+  section: string;
+  components: ComponentPlace[];
+  inspected?: string[];
+  path?: number[];
+};
+
 export type CanvasInput =
   | CanvasPointerInput
   | { type: 'escape' }
@@ -222,7 +231,7 @@ export type ShellMessage = { revision: number } & (
   | { kind: 'control'; isHeld: boolean }
   | { kind: 'pointer-left' }
   | { kind: 'piece-cancel' }
-  | { kind: 'piece-answer'; id: number; isWritten: boolean }
+  | { kind: 'piece-answer'; id: number; isWritten: boolean; place?: string }
   | { kind: 'beat' }
 );
 
@@ -230,7 +239,7 @@ export type ShellMessage = { revision: number } & (
 export type CanvasMessage =
   | { kind: 'input'; revision: number; input: CanvasInput }
   | { kind: 'measure'; revision: number; measure: CanvasMeasure }
-  | { kind: 'outline'; revision: number; outline: FrameOutline }
+  | { kind: 'outline'; revision: number; outline: FrameOutline; mark?: PieceMark }
   | { kind: 'inputs'; revision: number; inputs: AloneInputs }
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'beat'; revision: number; unsettled: string[] }
@@ -368,6 +377,16 @@ const pieceDropOf = (input: Plain): PieceDrop | null => {
   return names.length === pieces.length && isPlace(from) && isPlace(to)
     ? { type: 'piece-drop', id, frameId, pieces, names, text, from, to }
     : null;
+};
+
+const pieceMarkOf = (input: Plain): PieceMark | null => {
+  const [frameId, section] = [textOf(input['frameId']), textOf(input['section'])];
+  const components = listOf(input['components'], componentPlaceOf);
+  const inspected = input['inspected'] === undefined ? undefined : listOf(input['inspected'], textOf);
+  const path = input['path'] === undefined ? undefined : listOf(input['path'], integerOf);
+  if (!frameId || section === null || !components || inspected === null || path === null) return null;
+
+  return { frameId, section, components, ...(inspected && { inspected }), ...(path && { path }) };
 };
 
 const inputOf = (value: unknown): CanvasInput | null => {
@@ -683,7 +702,10 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
   if (message['kind'] === 'outline') {
     const outline = frameOutlineOf(message['outline']);
 
-    return outline && revision !== null ? { kind: 'outline', revision, outline } : null;
+    const sent = plainOf(message['mark']);
+    const mark = sent && pieceMarkOf(sent);
+
+    return outline && revision !== null ? { kind: 'outline', revision, outline, ...(mark && { mark }) } : null;
   }
   if (message['kind'] === 'inputs') {
     const inputs = aloneInputsOf(message['inputs']);
@@ -1026,7 +1048,11 @@ export const shellMessageOf = (data: unknown): ShellMessage | null => {
   if (message['kind'] === 'piece-answer') {
     const [id, isWritten] = [integerOf(message['id']), booleanOf(message['isWritten'])];
 
-    return id === null || isWritten === null ? null : { kind: 'piece-answer', revision, id, isWritten };
+    const place = textOf(message['place']);
+
+    return id === null || isWritten === null
+      ? null
+      : { kind: 'piece-answer', revision, id, isWritten, ...(place !== null && { place }) };
   }
   if (message['kind'] === 'control') {
     const isHeld = message['isHeld'];

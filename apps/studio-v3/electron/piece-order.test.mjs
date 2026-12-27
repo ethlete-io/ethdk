@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { orderWishOf } from '../src/app/piece-move.ts';
-import { reorderedHtmlOf, writePieceOrder } from './piece-order.mjs';
+import { reorderedOf, writePieceOrder } from './piece-order.mjs';
 import { startStateOf } from './product-state.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -149,7 +149,8 @@ for (const { name, files, file, own = file, parent, pick = () => true, move, tex
     const drawn = (await drawnOf(folder, file)).querySelector(parent);
     for (const one of [...drawn.children]) if (!pick(one)) one.remove();
 
-    assert.equal(await writePieceOrder(folder, { ...requestOf(drawn, move), change: null }), null);
+    const { place, reason } = await writePieceOrder(folder, { ...requestOf(drawn, move), change: null });
+    assert.equal(reason, undefined);
 
     assert.equal(await read(own), text);
     await startStateOf(folder, { pageId: file.split('/')[1] });
@@ -157,11 +158,12 @@ for (const { name, files, file, own = file, parent, pick = () => true, move, tex
     const now = (await drawnOf(folder, file)).querySelector(parent);
     for (const one of [...now.children]) if (!pick(one)) one.remove();
     assert.deepEqual(shownOf(now), shownOf(drawn));
+    assert.equal(now.children[move.to].getAttribute('data-studio-at'), place, 'the place names the moved piece');
   });
 }
 
 const orderOf = (html, tags, from, to) =>
-  reorderedHtmlOf(html, { pieces: tags.map((tag) => html.indexOf(tag)), from, to });
+  reorderedOf(html, { pieces: tags.map((tag) => html.indexOf(tag)), from, to }).html;
 
 test('a piece no parent draws in its row stays where it is', () => {
   assert.equal(
@@ -223,13 +225,15 @@ test('not clear: a file changed since the mark, the frame of a further page and 
   await startStateOf(folder, { pageId: 'team' });
   const drawn = await drawnOf(folder, 'pages/team/page.html');
   const frame = requestOf(drawn.querySelector('header'), { from: 0, to: 1 });
-  assert.match(await writePieceOrder(folder, { ...frame, change: null }), /Rahmen aller Seiten/u);
+  assert.match((await writePieceOrder(folder, { ...frame, change: null })).reason, /Rahmen aller Seiten/u);
   assert.match(
-    await writePieceOrder(folder, {
-      ...frame,
-      pieces: ['pages/start/kopf-round-1/a.html:0', 'pages/start/kopf-round-1/a.html:9'],
-      change: null,
-    }),
+    (
+      await writePieceOrder(folder, {
+        ...frame,
+        pieces: ['pages/start/kopf-round-1/a.html:0', 'pages/start/kopf-round-1/a.html:9'],
+        change: null,
+      })
+    ).reason,
     /schreibt Studio nicht selbst/u,
   );
 
@@ -237,8 +241,8 @@ test('not clear: a file changed since the mark, the frame of a further page and 
   const kopf = requestOf((await drawnOf(folder, start)).querySelector('header'), { from: 0, to: 1 });
   const changed = (await read(start)).replace('Verein', 'Verbad');
   await writeFile(join(folder, start), changed);
-  assert.match(await writePieceOrder(folder, { ...kopf, change: null }), /geändert/u);
-  assert.match(await writePieceOrder(folder, { ...frame, change: null }), /geändert|Rahmen/u);
+  assert.match((await writePieceOrder(folder, { ...kopf, change: null })).reason, /geändert/u);
+  assert.match((await writePieceOrder(folder, { ...frame, change: null })).reason, /geändert|Rahmen/u);
   assert.equal(await read(start), changed);
 });
 
@@ -274,7 +278,9 @@ test('through the IPC a new order is one step with a name, which undo takes back
   const before = await read(file);
   const request = requestOf((await drawnOf(folder, file)).querySelector('main'), { from: 0, to: 2 });
 
-  assert.deepEqual(await call('pieces:order', request), { isWritten: true });
+  const { isWritten, place } = await call('pieces:order', request);
+  assert.equal(isWritten, true);
+  assert.match(place, /:\d+$/u);
   const after = await read(file);
   assert.notEqual(after, before);
   const steps = () => events.findLast(({ type, steps: known }) => type === 'start' && known).steps;

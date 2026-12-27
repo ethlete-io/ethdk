@@ -38,7 +38,7 @@ import {
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AloneInputs, CheckedStates, WorkRect } from './canvas-messages';
+import type { AloneInputs, CheckedStates, PieceMark, WorkRect } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   CanvasContent,
@@ -78,11 +78,11 @@ export type CanvasBridge = {
   /** The pointer is over Studio now: the canvas document gets no leave event of its own. */
   pointerLeft(): void;
   cancelPieceDrag(): void;
-  pieceAnswered(answer: { id: number; isWritten: boolean }): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string }): void;
   onInput(callback: (input: CanvasInput) => void): () => void;
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
-  /** Calls `callback` with what a page frame shows, each time that changed. */
-  onOutline(callback: (outline: FrameOutline) => void): () => void;
+  /** Calls `callback` with what a page frame shows, each time that changed, and with the new place of the marked piece once a move put it there. */
+  onOutline(callback: (outline: FrameOutline, mark?: PieceMark) => void): () => void;
   /** Calls `callback` with the values a component shown alone gets from its page, each time they changed. */
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint & { inspects?: boolean }): CanvasPointInfo;
@@ -111,7 +111,7 @@ export type CanvasRemote = {
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
   cancelPieceDrag(): void;
-  pieceAnswered(answer: { id: number; isWritten: boolean }): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string }): void;
   pointInfoAt$(
     frameId: string,
     point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
@@ -182,7 +182,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     cancelPieceDrag: () => send({ kind: 'piece-cancel', revision }),
-    pieceAnswered: ({ id, isWritten }) => send({ kind: 'piece-answer', revision, id, isWritten }),
+    pieceAnswered: ({ id, isWritten, place }) =>
+      send({ kind: 'piece-answer', revision, id, isWritten, ...(place !== undefined && { place }) }),
     pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
       ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
     markedRects$: () => ask$({ kind: 'marked-rects' }, { decode: sectionRectsOf }),
@@ -230,7 +231,7 @@ type CanvasListeners = {
   input: (input: CanvasInput) => void;
   /** `scope` is the one the content of this measure was sent with. */
   measure: (measure: CanvasMeasure, scope: string) => void;
-  outline: (outline: FrameOutline) => void;
+  outline: (outline: FrameOutline, mark?: PieceMark) => void;
   inputs: (inputs: AloneInputs) => void;
   /** What the canvas does while it answers nothing. */
   work: () => Observable<CanvasWork | null>;
@@ -306,7 +307,7 @@ const connectedRemote$ = (
       if (message?.kind === 'measure' && isCurrentContent(message.revision)) {
         listeners.measure(message.measure, contentScope());
       }
-      if (message?.kind === 'outline') listeners.outline(message.outline);
+      if (message?.kind === 'outline') listeners.outline(message.outline, message.mark);
       if (message?.kind === 'inputs') listeners.inputs(message.inputs);
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'states-marked') listeners.statesMarked();
@@ -405,7 +406,9 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   };
   const stopInput = bridge.onInput((input) => send({ kind: 'input', revision, input }));
   const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
-  const stopOutline = bridge.onOutline((outline) => send({ kind: 'outline', revision, outline }));
+  const stopOutline = bridge.onOutline((outline, mark) =>
+    send({ kind: 'outline', revision, outline, ...(mark && { mark }) }),
+  );
   const stopInputs = bridge.onInputs((inputs) => send({ kind: 'inputs', revision, inputs }));
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
   const stopUnsettled = bridge.onUnsettled(sendBeat);

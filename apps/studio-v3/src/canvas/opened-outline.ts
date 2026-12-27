@@ -218,6 +218,17 @@ const besideEntriesIn = (root: Element, places: Map<Element, TemplatePlace>) => 
 const openedPlacesIn = (entries: readonly OutlineEntry[]): string[] =>
   entries.flatMap(({ opened, children }) => [...(opened ?? []), ...openedPlacesIn(children ?? [])]);
 
+/** The components of the page in `root` that hold `element` outside every section, the outermost first. */
+export const openedComponentsAround = (root: Element, element: Element): ComponentPlace[] => {
+  const places = templatePlacesIn(root);
+
+  return componentPlacesIn(root).flatMap(({ element: one, id, at }) => {
+    const opened = places.get(one)?.place;
+
+    return one.contains(element) ? [{ id, at, ...(opened && { opened }) }] : [];
+  });
+};
+
 /** The component places of a page under `point`, the outermost first; those outside every section or that only a condition shows carry `opened`. The section is empty for a component outside every section. */
 export const openedPlacesAt = (
   root: Element,

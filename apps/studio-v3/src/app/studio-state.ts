@@ -662,6 +662,8 @@ export type StudioEvent =
   | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'noted'; text: string; changeId?: string }
+  | { key: string; type: 'order-stepped' }
+  | { key: string; type: 'order-written'; place: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet; next?: boolean }
   | ({ key: string; type: 'start' } & StartState);
@@ -789,7 +791,7 @@ export type StudioApi = {
     name: string;
     bytes: Uint8Array;
   }) => Promise<void>;
-  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `text` is their `data-studio-text`. Where the place in the source is not clear nothing is written, and `reason` says why for the agent. */
+  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `text` is their `data-studio-text`, and `place` is the `data-studio-at` of the piece after it. Where the place in the source is not clear nothing is written, and `reason` says why for the agent. */
   orderPieces: (request: {
     key: string;
     productId: string;
@@ -798,7 +800,7 @@ export type StudioApi = {
     from: number;
     to: number;
     pageId?: string | null;
-  }) => Promise<{ isWritten: true } | { isWritten: false; reason: string }>;
+  }) => Promise<{ isWritten: true; place: string } | { isWritten: false; reason: string }>;
   /** The path of a dropped file or folder; empty when it is not on this disk. */
   picturePath: (file: File) => string;
   /** The paths picked in the dialog; empty when it is cancelled. */

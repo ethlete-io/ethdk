@@ -72,7 +72,7 @@ import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { prototypeSourceOf, ScreenSize, windowFramesOf } from './prototype-screen';
 import { injectPrototypeWindow } from './prototype-window';
 import { CommentEvent, CanvasComponent, MenuAsk, OpenedPrototype, ViewTarget } from './canvas.component';
-import { ComponentPlace } from './canvas-messages';
+import { ComponentPlace, PieceMark } from './canvas-messages';
 import { isMenuKey, Jump, jumpsAfter, jumpsWithStart } from './component-jump';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
@@ -85,6 +85,7 @@ import {
   outlineTwinOf,
   outlineWayTo,
   outlineRowsOf,
+  hasAlikeOnWay,
   outlineSelectionWayOf,
   PageOutlines,
   placesOnWay,
@@ -670,6 +671,7 @@ const OPEN_WORDS = 'das Geöffnete';
               (inputsShown)="showInputs($event)"
               (frameDevice)="showDevice($event)"
               (stateStep)="bridge.step(current, $event)"
+              (pieceMark)="followPiece($event)"
               (pieceMove)="pieceMoves$.next({ chat: current, move: $event })"
               (menuAsk)="askMenu(menu, $event)"
             >
@@ -1925,12 +1927,19 @@ export class StudioShellComponent {
           const { answered, names, ...request } = move;
 
           return this.bridge.orderPieces(chat, request).pipe(
-            tap(({ isWritten, reason }) => {
-              answered(isWritten);
+            tap(({ reason, ...answer }) => {
+              answered(answer);
               if (reason) this.deliver(chat, orderWishOf({ move, reason }));
             }),
           );
         }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.bridge.orderStepped$
+      .pipe(
+        filter((key) => key === this.chat()?.key),
+        tap(() => this.dropOrderMarks()),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -2263,6 +2272,17 @@ export class StudioShellComponent {
       },
     );
     this.openRows.update((state) => markOpenRows(state, { rows, value: this.elementRowValue() }));
+  }
+
+  protected followPiece({ section, components, inspected }: PieceMark) {
+    const place = this.sectionPick();
+    if (!place) return;
+    this.mark({
+      type: 'sectionPicked',
+      place: { ...place, section, components },
+      selection: this.canvasMark().selection,
+    });
+    if (inspected) this.markInspected({ section: rowsValueOf(place.pageId, section), value: '', inspected });
   }
 
   protected pickNode(value: unknown) {
@@ -2840,6 +2860,30 @@ export class StudioShellComponent {
       { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }), unfolds },
       pageId,
     );
+  }
+
+  private dropOrderMarks() {
+    if (hasAlikeOnWay(this.pickedOutline()?.rows ?? [], this.elementWay())) this.elementPick.set(null);
+    const place = this.sectionPick();
+    if (!place) {
+      this.mark({ type: 'rowPicked' });
+
+      return;
+    }
+    const rows = this.outlineRows().get(rowsValueOf(place.pageId, place.section)) ?? [];
+    const usesOf = (id: string, among: readonly OutlineRow[]): number =>
+      among.reduce(
+        (sum, row) => sum + (row.component === id ? (row.places?.length ?? 1) : 0) + usesOf(id, row.children),
+        0,
+      );
+    this.mark({
+      type: 'sectionPicked',
+      place: {
+        ...place,
+        components: (place.components ?? []).filter(({ id, opened }) => !opened && usesOf(id, rows) === 1),
+      },
+      selection: this.canvasMark().selection,
+    });
   }
 
   private startPrototypeWindow(name: string, size: ScreenSize) {

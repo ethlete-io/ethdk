@@ -133,6 +133,7 @@ const openDrag = async (t, name, files) => {
           host,
           drops: [],
           cancels: 0,
+          ends: 0,
           moves: 0,
           frames: [],
         };
@@ -148,6 +149,7 @@ const openDrag = async (t, name, files) => {
             panBy: (by) => window.panShell(by),
             dropped: ({ from, to }) => window.probe.drops.push([from, to]),
             cancelled: () => window.probe.cancels++,
+            ended: () => window.probe.ends++,
           });
 
           return true;
@@ -183,7 +185,11 @@ const openDrag = async (t, name, files) => {
 
       return ranges;
     });
-  const settled = () => waitFor(async () => !(await stateOf()).isLifted, 'the piece lies in its place', 5000);
+  const settled = async () => {
+    const isEnded = () => canvas().evaluate(() => window.probe.ends > 0);
+    await waitFor(async () => (await isEnded()) && !(await stateOf()).isLifted, 'the piece lies in its place', 5000);
+    assert.equal(await canvas().evaluate(() => window.probe.ends), 1, 'the end is told once');
+  };
   /** Moves the pointer to `at` until the canvas hears it. After a screenshot the browser hands the first moves, and a press, to the shell instead (159 of 160 times, without one 0 of 160). */
   const reach = ([x, y]) =>
     waitFor(async () => {

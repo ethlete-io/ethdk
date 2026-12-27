@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { CanvasInput, PieceDrop, PRESS_SLOP } from '../app/canvas-messages';
 import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
+import { heldStyle } from './lifted-piece';
 import { SectionDrop, startSectionDrag } from './section-drag';
 import { piecesIn, Point } from './sibling-places';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark';
@@ -14,22 +15,34 @@ const nameOf = (piece: HTMLElement) =>
 
 export const createPiecePull = ({
   pieceAt,
+  markOf,
   send,
+  moved,
+  refused,
+  rested,
 }: {
   pieceAt: (point: Point) => PulledPiece | null;
+  markOf: (frameId: string) => Keyframe;
   send: (input: CanvasInput) => void;
+  moved: (move: PulledPiece & { id: number; text: string }) => void;
+  refused: (id: number) => void;
+  rested: () => void;
 }) => {
-  const isHeld = signal(false);
+  const heldIn = signal<string | null>(null);
+  const movingIn = signal<string | null>(null);
   /** The hash alone would not do: an undo brings the old text back, and with it the old hash. */
   const outdated = new WeakSet<Element>();
   const sent = new Map<number, { drop: SectionDrop; drawn: Element[] }>();
   let pressed: (PulledPiece & { id: number; at: Point }) | null = null;
   let running: { cancel: () => void } | null = null;
+  let mark: ReturnType<typeof heldStyle> | null = null;
   let lastId = 0;
 
   const release = () => {
     running = null;
-    isHeld.set(false);
+    heldIn.set(null);
+    mark?.drop();
+    mark = null;
     send({ type: 'piece-drag', isHeld: false });
   };
   const drawnWith = (piece: HTMLElement, text: string) => [
@@ -49,6 +62,10 @@ export const createPiecePull = ({
       pointer: { id, ...at },
       panBy: (by) => send({ type: 'pan-by', ...by }),
       cancelled: release,
+      ended: () => {
+        movingIn.set(null);
+        rested();
+      },
       dropped: (drop) => {
         release();
         const { from, to } = drop;
@@ -57,18 +74,22 @@ export const createPiecePull = ({
         for (const element of drawn) outdated.add(element);
         const dropId = ++lastId;
         sent.set(dropId, { drop, drawn });
+        moved({ frameId, piece, id: dropId, text });
         send({ type: 'piece-drop', id: dropId, frameId, pieces, names, text, from, to } satisfies PieceDrop);
       },
     });
     if (!running) return false;
-    isHeld.set(true);
+    mark = heldStyle(piece, { frame: markOf(frameId) });
+    heldIn.set(frameId);
+    movingIn.set(frameId);
     send({ type: 'piece-drag', isHeld: true });
 
     return true;
   };
 
   return {
-    isHeld: isHeld.asReadonly(),
+    heldIn: heldIn.asReadonly(),
+    movingIn: movingIn.asReadonly(),
     press: (event: PointerEvent) => {
       const at = { x: event.clientX, y: event.clientY };
       const pulled = event.button === 0 ? pieceAt(at) : null;
@@ -97,6 +118,7 @@ export const createPiecePull = ({
       if (!answer || isWritten) return;
       for (const element of answer.drawn) outdated.delete(element);
       answer.drop.putBack();
+      refused(id);
     },
   };
 };

@@ -147,10 +147,150 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
       });
       await waitFor(async () => (await drawnOrder(current)).join() === shownOrder.join(), 30_000);
     };
+    const valuesShown = async () => (await canvas().locator('et-element-values').allInnerTexts()).join('').trim();
+    const markedText = (texts) =>
+      canvas()
+        .locator('body')
+        .evaluate((body, words) => {
+          const box = body.querySelector('[data-frame-box] .outline-et-tone-brand-fill')?.getBoundingClientRect();
+          if (!box) return null;
+          const sizes = [...body.querySelector('[data-frame-box]').querySelectorAll('*')].flatMap((one) => {
+            const { left, top, width, height } = one.getBoundingClientRect();
+            const isSame = [left - box.left, top - box.top, width - box.width, height - box.height].every(
+              (by) => Math.abs(by) < 2,
+            );
+
+            return isSame ? words.filter((word) => one.textContent.includes(word)) : [];
+          });
+
+          return [...new Set(sizes)].join();
+        }, texts);
+    const follows = async (text, texts, why) => {
+      await waitFor(async () => (await markedText(texts)) === text, 5000).catch(() => null);
+      assert.equal(await markedText(texts), text, why);
+    };
+    const saidMark = () =>
+      page.evaluate(() => {
+        const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+
+        return JSON.stringify([shell.markedElement(), shell.outlineValue()]);
+      });
+    const watchFrames = (texts) =>
+      canvas()
+        .locator('body')
+        .evaluate((body, words) => {
+          const seen = [];
+          body.ownerDocument.defaultView.seenFrames = seen;
+          let first = null;
+          const wearsMark = (one) => {
+            for (let at = one; at && at !== body; at = at.parentElement)
+              if (at.getAnimations().length && getComputedStyle(at).outlineStyle === 'solid') return true;
+
+            return false;
+          };
+          const isLifted = (one) => {
+            for (let at = one; at && at !== body; at = at.parentElement)
+              if (getComputedStyle(at).viewTransitionName === 'studio-lifted') return true;
+
+            return false;
+          };
+          // Read after every animation frame callback and the layout, so what is read is what the browser paints.
+          const painted = new ResizeObserver(() => {
+            painted.disconnect();
+            const frame = body.querySelector('[data-frame-box]');
+            const all = [...frame.querySelectorAll('*')];
+            const found = words.map((word) => all.findLast((one) => one.textContent.trim() === word));
+            first ??= found[0];
+            const boxes = found.map((one) => one?.getBoundingClientRect());
+            const order = words
+              .map((word, at) => [word, boxes[at]?.height ? boxes[at].left + 10 * boxes[at].top : null])
+              .filter(([, at]) => at !== null)
+              .sort((a, b) => a[1] - b[1])
+              .map(([word]) => word);
+            const mark = frame.querySelector('.outline-et-tone-brand-fill')?.getBoundingClientRect();
+            const [piece] = boxes;
+            const holds =
+              !!mark &&
+              !!piece &&
+              mark.top <= piece.top + 2 &&
+              mark.bottom >= piece.bottom - 2 &&
+              mark.left <= piece.left + 2 &&
+              mark.right >= piece.right - 2;
+            const worn = words.filter((_, at) => found[at] && wearsMark(found[at]));
+            const boxed = !!mark;
+            const isGliding = !worn.length && !!found[0] && isLifted(found[0]);
+            const isNew = found[0] !== first;
+            const now = JSON.stringify({ order: order.join(), worn, boxed, holds, isGliding, isNew });
+            if (seen.at(-1)?.now !== now) seen.push({ at: Date.now(), now });
+          });
+          const look = () => {
+            if (body.ownerDocument.defaultView.seenFrames !== seen) return;
+            painted.observe(body);
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }, texts);
+    const framesSeen = () =>
+      canvas()
+        .locator('body')
+        .evaluate((body) => {
+          const { seenFrames } = body.ownerDocument.defaultView;
+          body.ownerDocument.defaultView.seenFrames = null;
+
+          return seenFrames.map(({ at, now }) => ({ at, ...JSON.parse(now) }));
+        });
+    const marksOnlyAtRest = (frames) => {
+      assert.ok(
+        frames.some(({ isGliding }) => isGliding),
+        'the glide was seen',
+      );
+      assert.deepEqual(
+        frames.filter(({ isGliding, boxed, holds }) => (isGliding ? boxed : !holds)),
+        [],
+        'no mark while the piece glides, and none missing from the first frame at rest',
+      );
+    };
     let current = onPage.texts;
     let shownOrder = onPage.texts;
     const idsOf = (texts) => texts.map((text) => `data-section="${ids[text]}"`);
-    const drags = async ({ file, texts, onto, words }, shots) => {
+    const holdAnswer = () =>
+      page.evaluate(() => {
+        const bridge = window.ng.getComponent(document.querySelector('et-canvas')).bridge();
+        const { pieceAnswered } = bridge;
+        const drawnAnew = new Promise((resolve) => (window.letAnswerGo = resolve));
+        bridge.pieceAnswered = (answer) => {
+          bridge.pieceAnswered = pieceAnswered;
+          void drawnAnew.then(() => pieceAnswered(answer));
+        };
+      });
+    const drawnWithoutAnswer = async () => {
+      await waitFor(
+        () =>
+          canvas()
+            .locator('body')
+            .evaluate((body) => JSON.parse(body.ownerDocument.defaultView.seenFrames.at(-1)?.now ?? '{}').isNew),
+        30_000,
+      );
+      await page.waitForTimeout(200);
+      await page.evaluate(() => window.letAnswerGo());
+    };
+    const holdEscape = () =>
+      page.evaluate(() => {
+        const bridge = window.ng.getComponent(document.querySelector('et-canvas')).bridge();
+        const { cancelPieceDrag, pieceAnswered } = bridge;
+        window.escapes = [];
+        bridge.cancelPieceDrag = () => {
+          bridge.cancelPieceDrag = cancelPieceDrag;
+          window.escapes.push('held');
+        };
+        bridge.pieceAnswered = (answer) => {
+          bridge.pieceAnswered = pieceAnswered;
+          window.escapes.push(answer.isWritten ? 'written' : 'refused');
+          cancelPieceDrag();
+          pieceAnswered(answer);
+        };
+      });
+    const drags = async ({ file, texts, onto, words, isAnswerLate }, shots) => {
       const source = await sourceOf(file);
       const after = moved(texts, onto);
       current = texts;
@@ -161,23 +301,97 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
       const target = { x: beyond.x + 12, y: beyond.y + 12 };
       const before = await viewOf();
 
-      await pull(await pointOn(texts[0]), target, {
+      const start = await pointOn(texts[0]);
+      await pull(start, target, {
         during: async () => {
           if (shots) await shot(`${shots}-2-during`);
+          assert.equal(await valuesShown(), '', 'the values do not cover the piece that is dragged');
+          await watchFrames(texts);
+          await page.waitForTimeout(100);
           await page.keyboard.press('Escape');
         },
       });
+      const cancelled = await framesSeen();
+      marksOnlyAtRest(cancelled.slice(cancelled.findIndex(({ worn }) => !worn.length)));
       assert.equal(await sourceOf(file), source, 'Escape writes nothing');
       assert.deepEqual(await drawnOrder(texts), texts, 'Escape puts the piece back');
+      if (shots === 'component') await waitFor(async () => !!(await valuesShown()), 10_000);
 
-      const start = await pointOn(texts[0]);
+      await pull(start, target, {
+        during: async () => {
+          await holdEscape();
+          await page.keyboard.press('Escape');
+        },
+      });
+      await waitFor(() => page.evaluate(() => window.escapes.length === 2), 20_000);
+      assert.deepEqual(
+        await page.evaluate(() => window.escapes),
+        ['held', 'refused'],
+        'a release that overtakes its Escape writes nothing',
+      );
+      assert.equal(await sourceOf(file), source, 'a release that overtakes its Escape leaves the file');
+      await waitFor(async () => (await drawnOrder(texts)).join() === texts.join(), 5000);
+      await follows(texts[0], texts, 'the refused piece keeps its mark');
+
+      await pull(start, target, {
+        during: async () => {
+          await watchFrames(texts);
+          await page.keyboard.press('Escape');
+          await canvas().waitForFunction(() => window.seenFrames.some(({ now }) => !JSON.parse(now).worn.length));
+          await page.mouse.up();
+          await page.mouse.move(start.x, start.y);
+          await page.mouse.down();
+          await watchFrames(texts);
+          await page.mouse.move(start.x + 20, start.y + 20, { steps: 3 });
+          await page.waitForTimeout(100);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(400);
+        },
+      });
+      const caught = await framesSeen();
+      t.diagnostic(`caught in its glide: ${JSON.stringify(caught.slice(0, 3))}`);
+      assert.ok(
+        caught.some(({ worn }) => worn.join() === texts[0]),
+        'a piece caught in its glide wears its mark',
+      );
+
       await pull(start, { x: start.x + 5, y: start.y + 5 });
       assert.equal(await sourceOf(file), source, 'the old place writes nothing');
       assert.deepEqual(await viewOf(), before, 'the view did not move');
 
-      await pull(start, target);
+      const isById = file === onPage.file;
+      const saidBefore = await saidMark();
+      await follows(texts[0], texts, 'the piece is marked before the pull');
+      await pull(start, target, {
+        during: async () => {
+          await watchFrames(texts);
+          if (isAnswerLate) await holdAnswer();
+          await page.waitForTimeout(400);
+        },
+      });
+      if (isAnswerLate) await drawnWithoutAnswer();
       await stands(file, words(texts), words(after));
       await rests(texts);
+      const seen = await framesSeen();
+      const dropped = seen.findIndex(({ worn }) => !worn.length);
+      t.diagnostic(`${file}: ${JSON.stringify(seen.map((one) => ({ ...one, at: one.at - seen[0].at })))}`);
+      assert.deepEqual(
+        seen.slice(dropped).filter(({ order }) => order !== after.join()),
+        [],
+        'no frame shows an empty or the old order',
+      );
+      assert.ok(dropped > 0, 'the drag and the drop were seen');
+      assert.deepEqual(
+        seen.slice(0, dropped).filter(({ worn, boxed }) => boxed || worn.join() !== texts[0]),
+        [],
+        'only the dragged piece looks marked',
+      );
+      marksOnlyAtRest(seen.slice(dropped));
+      await follows(texts[0], texts, 'the mark goes with the piece');
+      if (!isById) {
+        await waitFor(async () => (await saidMark()) !== saidBefore, 8000).catch(() => null);
+        assert.notEqual(await saidMark(), saidBefore, 'Aufbau names the new place');
+      }
       if (shots) await shot(`${shots}-3-after`);
       assert.deepEqual(await viewOf(), before, 'the view did not move with the piece');
       await rests(texts);
@@ -186,10 +400,13 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
       await stands(file, words(texts), words(texts));
       assert.equal(await sourceOf(file), source, 'undo brings the file back');
       await rests(texts);
+      await follows(texts[0], texts, 'undo leaves the mark on the piece');
+      if (shots) await shot(`${shots}-4-undone`);
       await page.keyboard.press('Control+Shift+z');
       shownOrder = after;
       await stands(file, words(texts), words(after));
       await rests(texts);
+      await follows(texts[0], texts, 'redo leaves the mark on the piece');
       await page.keyboard.press('Control+z');
       shownOrder = texts;
       await stands(file, words(texts), words(texts));
@@ -207,6 +424,7 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
     await rests(onPage.texts);
     await panned(await pointOn(onPage.texts[0]), 'nothing is marked: the view moves');
     await drags({ ...onPage, words: idsOf }, 'page');
+    await drags({ ...onPage, words: idsOf, isAnswerLate: true });
     await mark(onPage.texts[0], onPage.texts);
     await panned(await pointOn(onPage.texts[2]), 'beside the marked piece the view moves');
 
@@ -231,6 +449,7 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
     await pull(await pointOn(onPage.texts[0]), await pointOn(onPage.texts[2]));
     await page.getByText(BUSY).waitFor({ timeout: 10_000 });
     await waitFor(async () => (await drawnOrder(onPage.texts)).join() === onPage.texts.join(), 10_000);
+    await follows(onPage.texts[0], onPage.texts, 'a refusal leaves the mark');
 
     await page.evaluate(() => {
       const { bridge } = window.ng.getComponent(document.querySelector('et-studio-shell'));
@@ -283,6 +502,7 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
     await drawn(onPage.texts[0]).waitFor({ state: 'detached' });
     await drawn(component.texts[0]).waitFor();
     await drags({ ...component, words: (texts) => texts }, 'component');
+    await drags({ ...component, words: (texts) => texts, isAnswerLate: true });
 
     await mark(rows[0], rows);
     const last = await pointOn(rows[1]);

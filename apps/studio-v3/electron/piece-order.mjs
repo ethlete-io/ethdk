@@ -147,8 +147,8 @@ const drawsOnePiece = (node) =>
 
 const isWhole = (node) => !node.children?.length || Boolean(node.endSourceSpan);
 
-/** `html` with the piece `from` of `pieces` at the index `to`. `pieces` are the starts of the elements one parent draws, in the order the page shows them. Only the piece changes its place; the space between stays where it is. */
-export const reorderedHtmlOf = (html, { pieces, from, to }) => {
+/** `html` with the piece `from` of `pieces` at the index `to`, and in `start` where the piece starts in it. `pieces` are the starts of the elements one parent draws, in the order the page shows them. Only the piece changes its place; the space between stays where it is. */
+export const reorderedOf = (html, { pieces, from, to }) => {
   if (![from, to].every((index) => Number.isInteger(index) && index >= 0 && index < pieces.length) || from === to)
     unclear('Der neue Platz ist nicht bekannt.');
   const ways = waysIn(parsed(html));
@@ -176,6 +176,7 @@ export const reorderedHtmlOf = (html, { pieces, from, to }) => {
   if (parts.some(({ kind, node }) => kind === 'node' && !isWhole(node))) unclear(APART);
   const own = parts.findIndex(({ node }) => node === moved);
   const rest = parts.filter((_, at) => at !== own);
+  const inPart = pieces[from] - parts[own].from;
   let target =
     to < others.length
       ? rest.findIndex(({ node }) => node === others[to])
@@ -194,31 +195,43 @@ export const reorderedHtmlOf = (html, { pieces, from, to }) => {
     const [cutFrom, cutTo] = [parts[own].from, parts[own].to];
 
     return at <= cutFrom
-      ? html.slice(0, at) + piece + space + html.slice(at, cutFrom) + html.slice(cutTo)
-      : html.slice(0, cutFrom) + html.slice(cutTo, at) + piece + space + html.slice(at);
+      ? { html: html.slice(0, at) + piece + space + html.slice(at, cutFrom) + html.slice(cutTo), start: at + inPart }
+      : {
+          html: html.slice(0, cutFrom) + html.slice(cutTo, at) + piece + space + html.slice(at),
+          start: at - piece.length + inPart,
+        };
   }
 
   const order = rest.toSpliced(target, 0, parts[own]);
 
   return parts.reduce(
-    (text, { to: end }, at) =>
-      text + html.slice(order[at].from, order[at].to) + html.slice(end, parts[at + 1]?.from ?? html.length),
-    html.slice(0, parts[0].from),
+    ({ html: text, start }, { to: end }, at) => ({
+      html: text + html.slice(order[at].from, order[at].to) + html.slice(end, parts[at + 1]?.from ?? html.length),
+      start: order[at] === parts[own] ? text.length + inPart : start,
+    }),
+    { html: html.slice(0, parts[0].from), start: -1 },
   );
 };
 
 const textIn = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
 
-/** The starts in the `content.html` of a further page of the `pieces` that stand in the page Studio writes from it. */
-const contentPiecesOf = (folder, { pageId, drawn, pieces }) => {
+const pageFrom = (folder, pageId) => {
   const start = pageFilesOf(START_PAGE_ID);
-  const now = generatedPageOf(folder, pageId, {
+
+  return generatedPageOf(folder, pageId, {
     html: textIn(folder, start.html) ?? '',
     css: textIn(folder, start.css) ?? '',
   });
+};
+
+const leadOf = (content) => content.length - content.trimStart().length;
+
+/** The starts in the `content.html` of a further page of the `pieces` that stand in the page Studio writes from it. */
+const contentPiecesOf = (folder, { pageId, drawn, pieces }) => {
+  const now = pageFrom(folder, pageId);
   if (now.html !== drawn) unclear(CHANGED);
   const content = textIn(folder, ownFilesOf(pageId).html);
-  const lead = content.length - content.trimStart().length;
+  const lead = leadOf(content);
   const starts = new Map(
     [...waysIn(parsed(content)).keys()].map((at) => [contentOffsetOf(now.html, now.contentAt, at - lead), at]),
   );
@@ -237,30 +250,41 @@ const orderedFileOf = (folder, { pieces, text, from, to }) => {
   const drawn = textIn(folder, file);
   if (drawn === null || sourceTextMarkOf(drawn) !== text) unclear(CHANGED);
   const starts = places.map(([, , start]) => Number(start));
-  if (!isGeneratedPage(folder, file)) return { file, html: reorderedHtmlOf(drawn, { pieces: starts, from, to }) };
+  if (!isGeneratedPage(folder, file)) {
+    const { html, start } = reorderedOf(drawn, { pieces: starts, from, to });
+
+    return { file, html, placeOf: () => `${file}:${start}` };
+  }
   const own = ownFilesOf(pageId).html;
+
+  const { html, start } = reorderedOf(textIn(folder, own), {
+    pieces: contentPiecesOf(folder, { pageId, drawn, pieces: starts }),
+    from,
+    to,
+  });
 
   return {
     file: own,
-    html: reorderedHtmlOf(textIn(folder, own), {
-      pieces: contentPiecesOf(folder, { pageId, drawn, pieces: starts }),
-      from,
-      to,
-    }),
+    html,
+    placeOf: () => {
+      const { html: page, contentAt } = pageFrom(folder, pageId);
+
+      return `${file}:${contentOffsetOf(page, contentAt, start - leadOf(html))}`;
+    },
   };
 };
 
-/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder`; null, or why the place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
+/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
 export const writePieceOrder = async (folder, { change, ...request }) => {
   const { finishReplaceFiles, replaceFiles } = await import('./start-page-replace.mjs');
   await finishReplaceFiles(folder);
   try {
-    const { file, html } = orderedFileOf(folder, request);
+    const { file, html, placeOf } = orderedFileOf(folder, request);
     await replaceFiles(folder, { next: { [file]: html }, remove: [], line: change, draws: false });
 
-    return null;
+    return { place: placeOf() };
   } catch (error) {
-    if (error instanceof Unclear) return error.message;
+    if (error instanceof Unclear) return { reason: error.message };
     throw error;
   }
 };

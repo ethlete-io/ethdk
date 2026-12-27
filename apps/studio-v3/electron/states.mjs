@@ -327,7 +327,11 @@ const withWritten = (folder, { before, now, extra, wrote }) => {
   };
 };
 
-const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false, wrote = null }) => {
+const keepNow = async (
+  dir,
+  folder,
+  { page = null, ids = [], into = null, isOutside = false, isOrder = false, wrote = null },
+) => {
   await mkdir(join(dir, CONTENTS), { recursive: true });
   const [stored, read] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
   const { contents, stamps } = read;
@@ -361,7 +365,12 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
     if (hadAim || current.ids.length > known) await writeHistory(dir, history);
   } else {
     const hash = await storeList(dir, folder, { list, contents });
-    if (joins) Object.assign(current, { list: hash, ids: [...new Set([...current.ids, ...ids])] });
+    if (joins)
+      Object.assign(current, {
+        list: hash,
+        ids: [...new Set([...current.ids, ...ids])],
+        ...(isOrder && { isOrder }),
+      });
     else {
       const state = {
         id: randomUUID(),
@@ -371,6 +380,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
         page,
         ids,
         isOutside: isOutside && !!current,
+        ...(isOrder && { isOrder }),
         list: hash,
       };
       history.states.push(state);
@@ -420,13 +430,35 @@ export const historyOf = (dir) =>
     return {
       states: states
         .filter(({ isDropped }) => !isDropped)
-        .map(({ id, parent, at, page, ids, isOutside }) => ({ id, parent, at, page, ids, isOutside })),
+        .map(({ id, parent, at, page, ids, isOutside, isOrder }) => ({
+          id,
+          parent,
+          at,
+          page,
+          ids,
+          isOutside,
+          ...(isOrder && { isOrder }),
+        })),
       current,
       undo: states.find(({ id }) => id === current)?.parent ?? null,
       redo: redo[current] ?? null,
       error: history ? null : BROKEN_HISTORY,
     };
   });
+
+export const changesOrder = (states, from, to) => {
+  const wayUp = (id) => {
+    const state = states.find((one) => one.id === id);
+
+    return state ? [state, ...wayUp(state.parent)] : [];
+  };
+  const [left, entered] = [wayUp(from), wayUp(to)];
+
+  return [
+    ...left.filter((state) => !entered.includes(state)),
+    ...entered.filter((state) => !left.includes(state)),
+  ].some(({ isOrder }) => !!isOrder);
+};
 
 /** Whether the file `path` of the product `folder` belongs to a state. */
 export const isKept = (folder, path) => ![path, ...parentsOf([path])].some(isLeftOut) && !isGenerated(folder, path);

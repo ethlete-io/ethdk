@@ -71,7 +71,14 @@ import {
   stepViewsOn,
 } from './canvas-hold';
 import { isMenuKey, LeftView } from './component-jump';
-import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
+import {
+  CanvasContent,
+  ComponentPlace,
+  MarkedComponent,
+  MarkedElement,
+  PieceMark,
+  SectionRect,
+} from './canvas-messages';
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
 import { AloneInputs, finishedKeyOf, NEXT_FRAME, PieceDrop, PRESS_SLOP } from './canvas-messages';
@@ -812,6 +819,7 @@ export class CanvasComponent {
   public pickName = output<string>();
   public frameDevice = output<FrameDevice>();
   public pieceMove = output<PieceMove>();
+  public pieceMark = output<PieceMark>();
   public stateStep = output<'undo' | 'redo'>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
@@ -1612,7 +1620,10 @@ export class CanvasComponent {
             this.readmitChangedFrames(paths);
             this.designChange.emit();
           },
-          outline: (outline) => this.outlineChange.emit(outline),
+          outline: (outline, mark) => {
+            this.outlineChange.emit(outline);
+            if (mark) this.markPiece(mark);
+          },
           inputs: (inputs) => this.inputsShown.emit(inputs),
           measure: (measure, scope) => {
             if (measure.key === this.swapping()?.key) this.finishSwap(measure);
@@ -2692,14 +2703,26 @@ export class CanvasComponent {
   private dropPiece({ id, frameId, pieces, names, text, from, to }: PieceDrop) {
     const bridge = this.bridge();
     const frame = this.layout().frames.find((one) => one.id === frameId);
-    const answered = (isWritten: boolean) => bridge?.pieceAnswered({ id, isWritten });
+    const answered: PieceMove['answered'] = (answer) => bridge?.pieceAnswered({ id, ...answer });
     if (!frame || this.isPieceDragCancelled) {
-      answered(false);
+      answered({ isWritten: false });
 
       return;
     }
     const pageId = frame.page?.alone ? null : shownPageIdOf(frame.page?.component);
     this.pieceMove.emit({ pageId, pieces, names, text, from, to, answered });
+  }
+
+  private markPiece(mark: PieceMark) {
+    const frame = this.layout().frames.find(({ id }) => id === mark.frameId);
+    if (!frame) return;
+    if (mark.path)
+      this.pickElement.emit({
+        device: frame.device ?? 'desktop',
+        file: frame.page?.component?.file ?? null,
+        path: mark.path,
+      });
+    else this.pieceMark.emit(mark);
   }
 
   /** Studio holds the focus while the canvas drags, so the canvas does not hear the key itself. */

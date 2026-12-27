@@ -2,7 +2,7 @@
 import { innermostPartOf, shownRectOf } from '../app/canvas-layout';
 import { sectionPartIdOf } from '../app/explorer-tree';
 import { FrameOutline, OutlineEntry } from '../app/page-outline';
-import { componentFrameOutlineOf, elementsUpFrom, outlineElementAt, selectorOf } from './page-outline-dom';
+import { componentFrameOutlineOf, elementsUpFrom, outlineElementAt, pathFrom, selectorOf } from './page-outline-dom';
 
 const COMPONENT_PREFIX = 'studio-component-';
 
@@ -79,4 +79,10 @@ export const aloneElementAt = (host: Element, path: readonly number[]) => {
   const root = aloneRootIn(host);
 
   return root ? (outlineElementAt(root, path) ?? null) : null;
+};
+
+export const alonePathOf = (host: Element, element: Element) => {
+  const root = aloneRootIn(host);
+
+  return root?.contains(element) ? pathFrom(root, element) : null;
 };

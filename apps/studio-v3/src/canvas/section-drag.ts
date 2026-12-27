@@ -13,8 +13,6 @@ const STIFFNESS = 26;
 const LONGEST_FRAME_MS = 50;
 
 export type SectionDrop = {
-  parent: HTMLElement;
-  piece: HTMLElement;
   from: number;
   to: number;
   putBack: () => void;
@@ -27,6 +25,8 @@ export type SectionDragOptions = {
   panBy: (by: Point) => void;
   dropped: (drop: SectionDrop) => void;
   cancelled?: () => void;
+  /** The piece lies still in the page, whatever ended its way there. */
+  ended: () => void;
 };
 
 type Offset = Point & { vx: number; vy: number };
@@ -65,7 +65,7 @@ const paintedAt = (at: number, { start, scale }: { start: number; scale: number 
   start + Math.round((at - start) / scale) * scale;
 
 /** Drags `piece` among its siblings until the pointer lets go; the order in the page changes, its source does not. Null if the piece has no sibling to change places with. */
-export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: SectionDragOptions) => {
+export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled, ended }: SectionDragOptions) => {
   endRunning?.();
   const parent = piece.parentElement;
   // eslint-disable-next-line ethlete/no-dom-query -- the piece is the agent's own markup; no Angular query sees it
@@ -141,7 +141,8 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
     running.unsubscribe();
     lifted.drop();
     dropGlides();
-    if (endRunning === end) endRunning = null;
+    if (endRunning === stop) endRunning = null;
+    ended();
   };
   const cancel = () => {
     if (!isHeld) return;
@@ -222,8 +223,6 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
       order.put(index);
     }
     dropped({
-      parent,
-      piece,
       from: order.from,
       to: index,
       putBack: () => {

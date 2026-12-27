@@ -409,7 +409,7 @@ export const elementsUpFrom = (element: Element, isIn: (above: Element) => boole
   return above;
 };
 
-const pathFrom = (root: Element, element: Element): number[] => {
+export const pathFrom = (root: Element, element: Element): number[] => {
   const path: number[] = [];
   for (let child = element; child !== root && child.parentElement; child = child.parentElement) {
     path.push([...child.parentElement.children].indexOf(child));

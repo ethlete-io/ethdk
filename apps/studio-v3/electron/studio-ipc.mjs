@@ -65,6 +65,7 @@ import { pageAfterStep } from './step-page.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
 import { takenBackOf, turnWritesOf, writesSince } from './turn-writes.mjs';
 import {
+  changesOrder,
   historyOf,
   isKept,
   keepDropped,
@@ -930,6 +931,8 @@ export function registerStudioIpc({
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
+        // The marks by place go before the files change: a page drawn in the new order would show them on a sibling.
+        if (changesOrder(before.states, before.current, id)) emit({ key, type: 'order-stepped' });
         const changed = await pathsBetween(dir, before.current, id);
         names.stop(folder, { isStep: true });
         await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
@@ -1384,15 +1387,23 @@ export function registerStudioIpc({
       const change = changeOf('Reihenfolge geändert.', actedPageIdOf(key, productId, pageId));
       const at = run.generation;
       await refuseDuringTurn(productId, 'Verschieben');
-      const reason = await writePieceOrder(productFolderOf(productId), { pieces, text, from, to, change });
+      const { place, reason } = await writePieceOrder(productFolderOf(productId), {
+        pieces,
+        text,
+        from,
+        to,
+        change,
+      });
       if (reason) return { isWritten: false, reason };
       if (isCurrent(at)) emit({ key, type: 'noted', text: change.text, changeId: change.id });
-      await keepShown(productId, { page: change.pageId, ids: [change.id] });
+      await keepShown(productId, { page: change.pageId, ids: [change.id], isOrder: true });
 
       return async () => {
+        // Before `start`: the canvas draws the page anew with it, and without the place the mark is gone until the answer.
+        emit({ key, type: 'order-written', place });
         await emitStart(key, productId);
 
-        return { isWritten: true };
+        return { isWritten: true, place };
       };
     },
     'data:rows': async (_event, { key, productId, id, rows }) => {
