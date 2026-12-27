@@ -10,7 +10,7 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
-import { fromEvent, take, tap } from 'rxjs';
+import { delay, fromEvent, take, tap } from 'rxjs';
 import { CanvasComponent } from './canvas.component';
 import { ScreenSize } from './prototype-screen';
 
@@ -57,7 +57,7 @@ const mirrorLook = (from: Document, to: Document) => {
 
 /**
  * The window that holds nothing but a canvas, drawn by this page. Call it in an injection context. `open` returns
- * whether a window came; `closed` runs once, however that window ends.
+ * whether a window came; a reload of that window draws the canvas anew, and `closed` runs once, however it ends.
  */
 export const injectPrototypeWindow = () => {
   const app = inject(ApplicationRef);
@@ -84,29 +84,41 @@ export const injectPrototypeWindow = () => {
     if (!win) return false;
 
     opened = win;
-    const page = win.document;
-    const environmentInjector = createEnvironmentInjector([{ provide: DOCUMENT, useValue: page }], parent);
-    runInInjectionContext(environmentInjector, () => mirrorLook(document, page));
-    const frame = renderer.createElement('div');
-    renderer.addClass(frame, 'flex', 'h-dvh');
-    const hostElement: HTMLElement = renderer.renderer.createElement('et-canvas');
-    renderer.appendChild(frame, hostElement);
-    page.body.replaceChildren(frame);
+    const draw = () => {
+      const page = win.document;
+      const environmentInjector = createEnvironmentInjector([{ provide: DOCUMENT, useValue: page }], parent);
+      runInInjectionContext(environmentInjector, () => mirrorLook(document, page));
+      const frame = renderer.createElement('div');
+      renderer.addClass(frame, 'flex', 'h-dvh');
+      const hostElement: HTMLElement = renderer.renderer.createElement('et-canvas');
+      renderer.appendChild(frame, hostElement);
+      page.body.replaceChildren(frame);
 
-    const canvas = createComponent(CanvasComponent, { environmentInjector, hostElement, bindings });
-    app.attachView(canvas.hostView);
+      const canvas = createComponent(CanvasComponent, { environmentInjector, hostElement, bindings });
+      app.attachView(canvas.hostView);
 
-    fromEvent(win, 'pagehide')
-      .pipe(
-        take(1),
-        tap(() => {
-          opened = null;
-          canvas.destroy();
-          environmentInjector.destroy();
-          closed();
-        }),
-      )
-      .subscribe();
+      fromEvent(win, 'pagehide')
+        .pipe(
+          take(1),
+          tap(() => {
+            canvas.destroy();
+            environmentInjector.destroy();
+          }),
+          // A reload has its new document only after this event; a window that closes never gets one.
+          delay(0),
+          tap(() => {
+            if (!win.closed && win.document !== page) {
+              draw();
+
+              return;
+            }
+            opened = null;
+            closed();
+          }),
+        )
+        .subscribe();
+    };
+    draw();
 
     return true;
   };

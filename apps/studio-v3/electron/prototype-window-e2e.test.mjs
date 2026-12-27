@@ -503,4 +503,74 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     await page.close({ runBeforeUnload: true });
     await waitFor(() => app.exitCode !== null, 'Studio ends', 20_000);
   });
+
+  test(`${name}: a reload of the window shows the prototype again`, { timeout: 300_000 }, async (t) => {
+    const app = await openPrototype(t, files);
+    const { page, windows, toggle, own, main, openWindow, errors } = app;
+    const inWindow = (call) =>
+      inMain(
+        app.inspect,
+        `{ const { webContents } = require('electron').BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === 'about:blank'); ${call} }`,
+      );
+    const pressReload = (modifiers) =>
+      inWindow(
+        `for (const type of ['rawKeyDown', 'keyUp']) webContents.sendInputEvent({ type, keyCode: 'R', modifiers: ${JSON.stringify(modifiers)} })`,
+      );
+    await toggle.click();
+    await waitFor(() => main.locator('.weg').isVisible(), 'the prototype', 10_000);
+    await main.locator('.weg').click();
+    await waitFor(() => main.locator('.team-da').count(), 'the linked page', 10_000);
+    const { window } = await openWindow();
+    const screen = window.frameLocator('iframe').locator('[data-screen]');
+    const lookOf = () =>
+      window.evaluate(() => [innerWidth, innerHeight, document.title, document.head.children.length > 1]);
+    const look = await lookOf();
+    const stands = async (what) => {
+      await waitFor(() => screen.locator('.team-da').isVisible(), `${what}: the page it was opened at`, 20_000);
+      assert.equal(await window.locator('et-canvas').count(), 1, `${what}: one canvas`);
+      assert.equal(window.frames().filter((frame) => frame.url().includes('canvas.html')).length, 1, what);
+      assert.deepEqual(await lookOf(), look, `${what}: the look`);
+      assert.equal(windows().length, 1, `${what}: the same window`);
+      assert.equal(windows()[0], window);
+      assert.equal(await main.count(), 0, `${what}: Studio stays at its canvas`);
+    };
+    const ways = {
+      reload: () => inWindow('webContents.reload()'),
+      'reload without the cache': () => inWindow('webContents.reloadIgnoringCache()'),
+      'the key': () => pressReload(['control']),
+      'the key without the cache': () => pressReload(['control', 'shift']),
+      'its own script': () => window.evaluate(() => setTimeout(() => location.reload())),
+      'two at once': () => inWindow('webContents.reload(); setTimeout(() => webContents.reload(), 5)'),
+    };
+
+    await stands('before');
+    for (const [way, reload] of Object.entries(ways)) {
+      await window.evaluate(() => (globalThis.isOld = true));
+      await reload();
+      await waitFor(() => window.evaluate(() => !globalThis.isOld), `${way}: a new page`, 10_000);
+      await stands(way);
+      await window.keyboard.press('Escape');
+      await window.keyboard.press('Alt+ArrowLeft');
+      await waitFor(() => screen.locator('.weg').isVisible(), `${way}: the page before`, 10_000);
+      await screen.locator('.weg').click();
+      await stands(`${way}, then a click`);
+    }
+
+    await toggle.click();
+    await waitFor(() => main.getByText(start).first().isVisible(), 'the start page in Studio', 10_000);
+    await own.click();
+    await waitFor(() => screen.locator('.weg').isVisible(), 'the start page in the window', 10_000);
+    assert.equal(windows().length, 1, 'no second window');
+
+    await window.close({ runBeforeUnload: true });
+    await waitFor(() => !windows().length, 'the window is gone', 10_000);
+    await toggle.click();
+    await waitFor(() => main.locator('.weg').isVisible(), 'the prototype again', 10_000);
+    const again = await openWindow();
+    await waitFor(() => again.screen.locator('.weg').isVisible(), 'a new window', 10_000);
+    await inWindow('webContents.reload()');
+    await page.reload();
+    await waitFor(() => !windows().length, 'a Studio that starts anew leaves no window', 10_000);
+    assert.deepEqual(errors, []);
+  });
 }
