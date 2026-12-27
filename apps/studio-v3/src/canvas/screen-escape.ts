@@ -1,7 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- what is open in the page is the agent's own markup; no Angular query sees it */
 import { ApplicationRef } from '@angular/core';
 import { OverlayRef } from '@ethlete/components';
-import { animationFrames, filter, fromEvent, last, merge, Observable, of, switchMap, take, tap } from 'rxjs';
+import { animationFrames, filter, fromEvent, last, merge, Observable, of, switchMap, take, takeUntil, tap } from 'rxjs';
 import { canvasTimer$ } from './page-rest';
 
 /** What the key can change without a trace in the markup, on whatever element has it. */
@@ -44,6 +44,7 @@ const liveStateOf = (box: HTMLElement): unknown[] => {
     selection?.anchorOffset,
     selection?.focusNode,
     selection?.focusOffset,
+    ...box.querySelectorAll(':popover-open'),
     ...elements.flatMap((element) =>
       LIVE_STATE.filter((name) => name in element).map((name) => Reflect.get(element, name)),
     ),
@@ -79,7 +80,7 @@ export const pageAnswersEscape$ = (
   { box, app, view }: { box: HTMLElement; app: ApplicationRef; view: Window },
 ) =>
   new Observable<boolean>((subscriber) => {
-    let isAnswered = !!box.querySelector(':popover-open');
+    let isAnswered = false;
     let isGoingOn = false;
     let endStep = () => undefined as void;
 
@@ -137,20 +138,18 @@ export const pageAnswersEscape$ = (
         );
       };
 
-    if (isAnswered) {
-      finish();
-
-      return;
-    }
     subscriber.add(() => endStep());
     startStep();
-    // The browser's own answer comes after every listener: Escape empties a search field.
+    // The browser's own answer comes after every listener: Escape empties a search field and closes an auto popover.
     subscriber.add(
-      fromEvent(view, 'input', { capture: true })
-        .pipe(
-          filter(({ isTrusted }) => isTrusted),
-          tap(() => (isAnswered = true)),
-        )
+      merge(
+        fromEvent(view, 'input', { capture: true }).pipe(filter(({ isTrusted }) => isTrusted)),
+        fromEvent<ToggleEvent>(box, 'beforetoggle', { capture: true }).pipe(
+          filter(({ newState }) => newState === 'closed'),
+          takeUntil(canvasTimer$(0)),
+        ),
+      )
+        .pipe(tap(() => (isAnswered = true)))
         .subscribe(),
     );
     subscriber.add(

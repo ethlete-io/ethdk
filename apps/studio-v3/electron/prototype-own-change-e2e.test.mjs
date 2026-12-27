@@ -245,3 +245,76 @@ for (const product of ['tischlerei', 'lagerleitstand'])
       assert.deepEqual(errors, []);
     },
   );
+
+/** The popovers of the page and what one Escape does to each: `closes` as in a browser tab, or it leaves the prototype. */
+const POPOVERS = {
+  fest: { kind: 'manual', closes: false },
+  leicht: { kind: 'auto', closes: true },
+  selbst: { kind: 'manual', closes: true },
+  spaeter: { kind: 'manual', closes: true },
+};
+const POPOVER_HTML = `<div class="probe">
+<button type="button" class="takt" (click)="takt(stand)">takt</button><p #stand>Stand</p>
+<button type="button" class="verhindern" (click)="verhindert = true">verhindern</button>
+${Object.entries(POPOVERS)
+  .map(
+    ([name, { kind }]) =>
+      `<button type="button" class="auf-${name}" (click)="${name}.showPopover()">${name}</button>
+<div class="pop ${name}" popover="${kind}" #${name}>${name}</div>`,
+  )
+  .join('\n')}
+<span (document:keydown.escape)="zu(selbst, spaeter)"></span></div>`;
+const POPOVER_FIELDS = `export class Seite {
+  protected takt(stand) { setInterval(() => stand.classList.toggle('wach'), 10); }
+  protected verhindert = false;
+  protected zu(selbst, spaeter) {
+    if (selbst.matches(':popover-open')) selbst.hidePopover();
+    if (spaeter.matches(':popover-open')) setTimeout(() => spaeter.hidePopover());
+
+    return !this.verhindert;
+  }
+`;
+
+for (const product of ['tischlerei', 'lagerleitstand'])
+  test(`${product}: an open popover keeps the Escape only when the key closes it`, { timeout: 300_000 }, async (t) => {
+    const files = await filesOf(product, { html: POPOVER_HTML, fields: POPOVER_FIELDS });
+    const { page, canvas, errors } = await openProduct(t, files);
+    await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
+    await page.waitForTimeout(2000);
+    const seen = {};
+    const wanted = {};
+    const screen = canvas().locator('[data-screen]');
+    const shown = async () => [
+      await screen.count(),
+      await screen.locator('.pop').evaluateAll((all) => all.filter((one) => one.matches(':popover-open')).length),
+    ];
+    const start = async (names) => {
+      await openPrototype({ page, canvas: canvas() });
+      await screen.locator('.pop:popover-open').evaluateAll((all) => all.forEach((one) => one.hidePopover()));
+      for (const name of names) await screen.locator(`.auf-${name}`).click();
+      assert.deepEqual(await shown(), [1, names.length], `${names} open`);
+    };
+    const escape = async (what, should) => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+      seen[what] = await shown();
+      wanted[what] = should;
+    };
+
+    for (const beside of ['', ', beside takt'])
+      for (const [name, { closes }] of Object.entries(POPOVERS)) {
+        await start([name]);
+        if (beside) await screen.locator('.takt').evaluate((button) => button.click());
+        await escape(`${name}${beside}`, closes ? [1, 0] : [0, 0]);
+        if (closes) await escape(`${name}${beside}, the next Escape`, [0, 0]);
+      }
+    await start(['fest', 'leicht']);
+    await escape('leicht over fest', [1, 1]);
+    await escape('leicht over fest, the next Escape', [0, 0]);
+    await start(['leicht']);
+    await screen.locator('.verhindern').evaluate((button) => button.click());
+    await escape('leicht, which the browser leaves open when the page prevents the key', [0, 0]);
+
+    assert.deepEqual(seen, wanted);
+    assert.deepEqual(errors, []);
+  });
