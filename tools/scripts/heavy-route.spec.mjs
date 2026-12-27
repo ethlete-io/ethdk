@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { gitSpawn } from './git-test-env.mjs';
 import {
   jobIsPinned,
   jobStartsElectron,
@@ -40,7 +41,7 @@ const cleanEnv = () => {
 };
 
 const git = (cwd, ...args) => {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv() });
+  const result = gitSpawn(args, { cwd, encoding: 'utf8', env: cleanEnv() });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 };

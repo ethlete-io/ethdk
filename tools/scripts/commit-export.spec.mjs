@@ -62,11 +62,15 @@ test(
     assert.equal(
       run.status,
       0,
-      run.stdout
-        .slice(Math.max(0, run.stdout.indexOf('✖ failing tests:')))
-        .split('\n')
-        .slice(0, 80)
-        .join('\n'),
+      [
+        ...run.stdout
+          .slice(Math.max(0, run.stdout.indexOf('✖ failing tests:')))
+          .split('\n')
+          .slice(0, 80),
+        ...run.stdout.split('\n').filter((line) => line.startsWith('tmp leak:')),
+        'end of stderr:',
+        ...run.stderr.trimEnd().split('\n').slice(-40),
+      ].join('\n'),
     );
   },
 );

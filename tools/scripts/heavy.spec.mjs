@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { gitSpawn } from './git-test-env.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 const script = new URL('./heavy.mjs', import.meta.url).pathname;
@@ -144,7 +145,7 @@ const setupYarnRemote = () => {
     ['init', '--quiet'],
     ['-c', 'user.name=spec', '-c', 'user.email=spec@localhost', 'commit', '--quiet', '--allow-empty', '-m', 'init'],
   ]) {
-    const result = spawnSync('git', args, { cwd: repo, env, encoding: 'utf8' });
+    const result = gitSpawn(args, { cwd: repo, env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   }
   writeFileSync(

@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tempDir } from './temp-dir.mjs';
 
-// `git commit` starts a detached `git maintenance run --auto` that can recreate a temp repo after the spec removes it.
+// `git commit` starts a detached `git maintenance run --auto`. When its lock file goes away while `rmSync` walks the repo, `rmSync` stops without an error and leaves the folder.
 const NO_AUTO_MAINTENANCE = {
   GIT_CONFIG_COUNT: '1',
   GIT_CONFIG_KEY_0: 'maintenance.auto',

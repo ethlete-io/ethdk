@@ -89,6 +89,17 @@ describe('the node --test hook', () => {
   });
 });
 
+describe('the node --test hook, git', () => {
+  it('turns auto maintenance off for a spec that runs git without the shared helper', () => {
+    const run = runSpec(
+      'git.spec.mjs',
+      `const { execFileSync } = process.getBuiltinModule('node:child_process');\nif (execFileSync('git', ['config', '--get', 'maintenance.auto'], { encoding: 'utf8' }).trim() !== 'false') throw new Error('auto maintenance is on');`,
+    );
+
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  });
+});
+
 describe('the node --test hook, exit cleanup', () => {
   it('passes a spec file that removes its temp dir on exit', () => {
     const run = runSpec(
