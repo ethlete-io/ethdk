@@ -499,14 +499,7 @@ export class RichTextEditorDirective
 
     this.lastEmittedMarkdown = markdown;
     this.value.set(markdown);
-    this.history.commit(
-      {
-        value: markdown,
-        selection: this.editorDom.readSelectionOffsets(),
-        packedLines: this.editorDom.readPackedLines(),
-      },
-      opts?.boundary,
-    );
+    this.history.commit({ value: markdown, selection: this.editorDom.readSelectionOffsets() }, opts?.boundary);
     this.refreshActiveMarks();
   }
 
@@ -1523,7 +1516,6 @@ export class RichTextEditorDirective
 
     this.clearPendingMarks();
     this.writeValueToDom(entry.value);
-    if (entry.packedLines) this.editorDom.restorePackedLines(entry.packedLines);
     this.value.set(entry.value);
     this.editorDom.restoreSelectionOffsets(entry.selection);
     this.refreshActiveMarks();

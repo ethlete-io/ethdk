@@ -27,6 +27,9 @@ const isInlineRunNode = (node: Node) =>
 /** Whether a child of the root is a line of its own without a block around it. */
 export const isLooseLine = (node: Node) => isInlineRunNode(node) || node instanceof HTMLBRElement;
 
+const isParagraphOfLines = (node: Element): node is HTMLElement =>
+  node instanceof HTMLElement && node.matches('p, div') && [...node.childNodes].every(isLooseLine);
+
 export const nextNonEmptySibling = (node: Node) => {
   let next = node.nextSibling;
 
@@ -105,9 +108,6 @@ export type RichTextMarkStates = {
 
 export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRenderer) => {
   const root = signal<HTMLElement | null>(null);
-
-  /** Paragraphs made from lines without a block: a command still takes their lines one by one. */
-  const packedLines = new WeakSet<Node>();
 
   let lastRange: Range | null = null;
 
@@ -480,7 +480,6 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     const paragraph = renderer.createElement('p');
 
-    packedLines.add(paragraph);
     renderer.insertBefore(el, paragraph, first);
 
     while (paragraph.nextSibling && isLooseLine(paragraph.nextSibling)) {
@@ -492,6 +491,16 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     if (lastChild instanceof HTMLBRElement && lastChild.previousSibling && isInlineRunNode(lastChild.previousSibling)) {
       renderer.removeChild(paragraph, lastChild);
     }
+  };
+
+  const wrapLinesAbove = (el: HTMLElement, block: HTMLElement) => {
+    let first: ChildNode = block;
+
+    for (let node = block.previousSibling; node && isLooseLine(node); node = node.previousSibling) {
+      if (!(node instanceof Text) || node.data.trim()) first = node;
+    }
+
+    wrapLinesFrom(el, first);
   };
 
   const liftBreaksInRange = (parent: HTMLElement, range: Range) => {
@@ -512,11 +521,11 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     else renderer.removeChild(lineBreak.parentNode as Node, lineBreak);
   };
 
-  const splitPackedLines = (packed: HTMLElement, range: Range) => {
-    liftBreaksInRange(packed, range);
+  const splitParagraph = (source: HTMLElement, range: Range) => {
+    liftBreaksInRange(source, range);
 
-    const lines = looseLines(packed);
-    const taken = looseLinesInRange(packed, range).map(({ nodes, lineBreak }) => nodes[0] ?? lineBreak);
+    const lines = looseLines(source);
+    const taken = looseLinesInRange(source, range).map(({ nodes, lineBreak }) => nodes[0] ?? lineBreak);
     const isTaken = ({ nodes, lineBreak }: LooseLine) => taken.includes(nodes[0] ?? lineBreak);
 
     if (lines.length < 2 || taken.length === 0) return;
@@ -531,16 +540,17 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     });
 
     keepRangeAcross(range, (el) => {
+      wrapLinesAbove(el, source);
+
       for (const group of groups) {
         const paragraph = renderer.createElement('p');
 
-        packedLines.add(paragraph);
-        copyBlockStyle(packed, paragraph);
-        renderer.insertBefore(el, paragraph, packed);
+        copyBlockStyle(source, paragraph);
+        renderer.insertBefore(el, paragraph, source);
         group.forEach((line) => moveLine(line, { to: paragraph, keepBreak: line !== group.at(-1) }));
       }
 
-      renderer.removeChild(el, packed);
+      renderer.removeChild(el, source);
     });
   };
 
@@ -560,41 +570,6 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
       });
 
       for (const { nextSibling } of paragraphs) if (nextSibling) wrapLinesFrom(el, nextSibling);
-    });
-  };
-
-  const contentBlocks = (el: HTMLElement) => {
-    const blocks: { node: ChildNode; isLines: boolean }[] = [];
-    let inLines = false;
-
-    for (const node of el.childNodes) {
-      const isLines = isLooseLine(node);
-      const isBlank = isEmptyInline(node) || (node instanceof Text && !node.data.trim());
-
-      if (!isBlank && !(isLines && inLines)) blocks.push({ node, isLines: isLines || packedLines.has(node) });
-
-      inLines = isLines && (inLines || !isBlank);
-    }
-
-    return blocks;
-  };
-
-  /** For each block with content, whether a command takes its lines one by one. */
-  const readPackedLines = () => {
-    const el = root();
-
-    return el ? contentBlocks(el).map(({ isLines }) => isLines) : [];
-  };
-
-  /** Puts back what {@link readPackedLines} read, after the same content was rendered again. */
-  const restorePackedLines = (isLines: boolean[]) => {
-    const el = root();
-    const blocks = el ? contentBlocks(el) : [];
-
-    if (blocks.length !== isLines.length) return;
-
-    blocks.forEach(({ node }, index) => {
-      if (isLines[index] && node instanceof HTMLParagraphElement) packedLines.add(node);
     });
   };
 
@@ -641,8 +616,8 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
       wrapLooseLines(el, range);
 
       for (const child of [...el.children]) {
-        if (child instanceof HTMLElement && packedLines.has(child) && range.intersectsNode(child)) {
-          splitPackedLines(child, range);
+        if (isParagraphOfLines(child) && range.intersectsNode(child)) {
+          splitParagraph(child, range);
         }
       }
     }
@@ -879,8 +854,6 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     collectDescendants,
     childrenByTag,
     blocksInRange,
-    readPackedLines,
-    restorePackedLines,
     rangeTouches,
     wrapLineBefore,
     isLastInBlock,

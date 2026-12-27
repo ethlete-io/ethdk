@@ -38,6 +38,10 @@ Text that would read as Markdown is backslash-escaped in the value, so typing `-
 `**x**` with autoformat off stores `\- not a list` / `\*\*x\*\*` and reloads as the same literal
 text. Only syntax that would otherwise be interpreted is escaped, and code is stored as typed.
 
+A paragraph can hold several lines, separated by <kbd>Shift+Enter</kbd> or by a `<br>` in the stored
+value. A list, heading, quote or code block takes only the lines the caret or the selection touches,
+and each taken line becomes its own list item or heading. The lines above and below stay paragraphs.
+
 ## Markdown autoformat while typing
 
 Add `provideRichTextEditorAutoformat()` and typing Markdown converts live (disable per instance with

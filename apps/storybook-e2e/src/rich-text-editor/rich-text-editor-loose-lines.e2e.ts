@@ -66,6 +66,18 @@ const writeLines = async (page: Page, lines: string[]) => {
   }
 };
 
+const storeValue = (page: Page, value: string) =>
+  page.evaluate(
+    (args) => {
+      const { __STORYBOOK_ADDONS_CHANNEL__: channel } = window as unknown as {
+        __STORYBOOK_ADDONS_CHANNEL__: { emit: (event: string, payload: unknown) => void };
+      };
+
+      channel.emit('updateStoryArgs', args);
+    },
+    { storyId: DEFAULT_ID, updatedArgs: { value } },
+  );
+
 const press = async (page: Page, ...keys: string[]) => {
   for (const key of keys) await page.keyboard.press(key);
 };
@@ -101,6 +113,14 @@ const clickLine = async (page: Page, root: Locator, text: string, options?: { cl
 
   await page.mouse.click(x + width / 2, y, options);
 };
+
+const PREFIXES = [
+  ['-', 'Bulleted list'],
+  ['1.', 'Numbered list'],
+  ['##', 'Heading 2'],
+  ['>', 'Block quote'],
+  ['```', 'Code block'],
+] as const;
 
 const LINE_SELECTIONS: { name: string; select: (page: Page, root: Locator) => Promise<void> }[] = [
   { name: 'a triple click', select: (page, root) => clickLine(page, root, 'one', { clickCount: 3 }) },
@@ -336,13 +356,7 @@ for (const format of ['html', 'markdown'] as const) {
       );
     });
 
-    for (const [prefix, name] of [
-      ['-', 'Bulleted list'],
-      ['1.', 'Numbered list'],
-      ['##', 'Heading 2'],
-      ['>', 'Block quote'],
-      ['```', 'Code block'],
-    ] as const) {
+    for (const [prefix, name] of PREFIXES) {
       test(`"${prefix} " at the start of the first line`, async ({ page }) => {
         const root = await openEditor(page);
 
@@ -371,5 +385,143 @@ for (const format of ['html', 'markdown'] as const) {
           : '**one**\n\n- **twox**\n\n**three**',
       );
     });
+  });
+
+  const openTyped = async (page: Page) => {
+    const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+
+    await root.locator('.et-rte-content').click();
+    await page.keyboard.type('zero');
+    await press(page, 'Enter');
+    await writeLines(page, ['one', 'two', 'three']);
+
+    return root;
+  };
+
+  const openStored = async (page: Page, value: string, line = 'three') => {
+    const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+
+    await storeValue(page, value);
+    await expectValue(root, value);
+    await clickLine(page, root, line);
+    await press(page, 'End');
+
+    return root;
+  };
+
+  const lines = text(['one', 'two', 'three']);
+  const PARAGRAPHS = [
+    { how: 'typed', above: text(['zero']), open: openTyped },
+    { how: 'stored', above: [], open: (page: Page) => openStored(page, join(lines)) },
+  ];
+
+  test.describe(`rich-text-editor / a block made from lines of a paragraph, ${format} value`, () => {
+    test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard');
+
+    for (const { how, above, open } of PARAGRAPHS) {
+      for (const { name, block } of COMMANDS) {
+        for (const { name: where, keys, before, taken, after } of SELECTIONS) {
+          test(`${name} on ${where} of a ${how} paragraph`, async ({ page }) => {
+            const root = await open(page);
+
+            await press(page, ...keys);
+            await apply(page, root, name);
+
+            const value = join([...above, ...text(before), block[format](taken), ...text(after)]);
+
+            await expectValue(root, value);
+            await press(page, UNDO);
+            await expectValue(root, join([...above, ...lines]));
+            await press(page, REDO);
+            await expectValue(root, value);
+          });
+        }
+
+        test(`${name} on a line of a ${how} paragraph keeps the caret in it, also after undo`, async ({ page }) => {
+          const root = await open(page);
+
+          await press(page, 'ArrowUp', 'End');
+          await apply(page, root, name);
+          await press(page, 'End');
+          await page.keyboard.type('x');
+          await expectValue(root, join([...above, ...text(['one']), block[format](['twox']), ...text(['three'])]));
+          await press(page, UNDO, UNDO);
+          await expectValue(root, join([...above, ...lines]));
+          await page.keyboard.type('y');
+          await expectValue(root, join([...above, ...text(['one', 'twoy', 'three'])]));
+        });
+      }
+
+      for (const [prefix, name] of PREFIXES) {
+        test(`"${prefix} " at the start of a ${how} paragraph`, async ({ page }) => {
+          const root = await open(page);
+
+          await press(page, 'ArrowUp', 'ArrowUp', 'Home');
+          await page.keyboard.type(`${prefix} `);
+
+          const block = COMMANDS.find((command) => command.name === name)?.block[format](['one']) ?? '';
+
+          await expectValue(root, join([...above, block, ...text(['two', 'three'])]));
+        });
+      }
+
+      test(`two lines of a ${how} paragraph stay selected`, async ({ page }) => {
+        const root = await open(page);
+
+        await press(page, 'End', 'Shift+ArrowUp', 'Shift+Home');
+        await apply(page, root, 'Bulleted list');
+        await expect
+          .poll(() => page.evaluate(() => document.getSelection()?.toString().split(/\s+/).filter(Boolean)))
+          .toEqual(['two', 'three']);
+      });
+    }
+
+    const MARKED = {
+      'a mark': { html: ['<strong>', '</strong>'], markdown: ['**', '**'] },
+      'a link': { html: ['<a href="https://example.com">', '</a>'], markdown: ['[', '](https://example.com)'] },
+    };
+
+    for (const [name, { [format]: edges }] of Object.entries(MARKED)) {
+      test(`${name} across the lines stays on each of them`, async ({ page }) => {
+        const wrap = (content: string) => edges.join(content);
+        // The editor reads a Markdown mark within one line only.
+        const stored = join(
+          format === 'html' ? text([wrap('one<br>two<br>three')]) : text(['one', 'two', 'three'].map(wrap)),
+        );
+        const root = await openStored(page, stored, 'two');
+
+        await apply(page, root, 'Bulleted list');
+        await expectValue(
+          root,
+          join([...text([wrap('one')]), COMMANDS[0]?.block[format]([wrap('two')]) ?? '', ...text([wrap('three')])]),
+        );
+      });
+    }
+
+    for (const name of ['Block quote', 'Code block']) {
+      test(`a refused ${name.toLowerCase()} changes nothing`, async ({ page }) => {
+        const stored = join([...lines, COMMANDS[0]?.block[format](['item']) ?? '']);
+        const root = await openStored(page, stored, 'two');
+
+        await press(page, 'Shift+ArrowDown', 'Shift+ArrowDown', 'Shift+End');
+        await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toContain('item');
+        await apply(page, root, name);
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.type('x');
+        await expectValue(root, stored.replace('item', 'itemx'));
+      });
+    }
+  });
+
+  test(`a paragraph keeps its alignment and its blank line, ${format} value`, async ({ page, isMobile }) => {
+    test.skip(isMobile || format === 'markdown', 'pointer-only: keyboard, and a style needs an HTML value');
+
+    const root = await openStored(page, '<p style="text-align: center;">one<br>two<br><br>three</p>', 'two');
+
+    await apply(page, root, 'Heading 2');
+    await expectValue(
+      root,
+      '<p style="text-align: center;">one</p><h2 style="text-align: center;">two</h2><p style="text-align: center;"><br>three</p>',
+    );
   });
 }

@@ -1466,6 +1466,77 @@ describe('RichTextEditorDom', () => {
       }
     });
 
+    it.each([
+      ['<p>one<br>two<br>three</p>', '<p>one</p>', '<p>three</p>'],
+      ['<div>one<br>two<br>three</div>', '<p>one</p>', '<p>three</p>'],
+      ['<p>one<br>two</p>', '<p>one</p>', ''],
+      ['<p>two<br>three</p>', '', '<p>three</p>'],
+      ['<p>one<br>two<br><br>three</p>', '<p>one</p>', '<p><br>three</p>'],
+      [
+        '<p class="et-rte-align-center">one<br>two</p>',
+        '<p class="et-rte-align-center">one</p>',
+        '',
+        ' class="et-rte-align-center"',
+      ],
+    ])('takes one line out of the paragraph %s', (html, before, after, style = '') => {
+      const commands: [(dom: RichTextEditorDomHarness['dom']) => void, string][] = [
+        [(dom) => dom.toggleList('ol'), `<ol><li${style}>two</li></ol>`],
+        [(dom) => dom.headings!.toggleHeading('h2'), `<h2${style}>two</h2>`],
+        [(dom) => dom.blockquote!.toggleBlockquote(), '<blockquote>two</blockquote>'],
+        [(dom) => dom.codeBlock!.toggleCodeBlock(), '<pre><code>two</code></pre>'],
+      ];
+
+      for (const [run, block] of commands) {
+        const { root, dom } = setup(html);
+        selectText(root, (root.textContent ?? '').indexOf('two') + 1);
+
+        run(dom);
+
+        expect(root.innerHTML).toBe(`${before}${block}${after}`);
+      }
+    });
+
+    it.each([
+      ['zero<div>one<br>two</div>', '<p>zero</p><p>one</p><ul><li>two</li></ul>'],
+      ['a<br>zero<div>one<br>two</div>', '<p>a<br>zero</p><p>one</p><ul><li>two</li></ul>'],
+      ['<p>zero</p>\n<p>one<br>two</p>', '<p>zero</p>\n<p>one</p><ul><li>two</li></ul>'],
+    ])('keeps what stands above the paragraph apart from its lines in %s', (html, expected) => {
+      const { root, dom } = setup(html);
+      selectText(root, (root.textContent ?? '').indexOf('two') + 1);
+
+      dom.toggleList('ul');
+
+      expect(root.innerHTML).toBe(expected);
+    });
+
+    it('takes every selected line of two paragraphs on its own', () => {
+      const { root, dom } = setup('<p>one<br>two</p><p>three<br>four</p>');
+      selectRange(root.firstChild?.lastChild as Node, 1, root.lastChild?.firstChild as Node, 2);
+
+      dom.toggleList('ul');
+
+      expect(root.innerHTML).toBe('<p>one</p><ul><li>two</li><li>three</li></ul><p>four</p>');
+    });
+
+    it('keeps the line breaks of a list item, a heading and a quote', () => {
+      const cases: [string, (dom: RichTextEditorDomHarness['dom']) => void, string][] = [
+        ['<ul><li>one<br>two</li></ul>', (dom) => dom.toggleList('ol'), '<ol><li>one<br>two</li></ol>'],
+        ['<ul><li>one<br>two</li></ul>', (dom) => dom.toggleList('ul'), '<p>one<br>two</p>'],
+        ['<h2>one<br>two</h2>', (dom) => dom.headings!.toggleHeading('h3'), '<h3>one<br>two</h3>'],
+        ['<h2>one<br>two</h2>', (dom) => dom.toggleList('ul'), '<ul><li>one<br>two</li></ul>'],
+        ['<blockquote>one<br>two</blockquote>', (dom) => dom.toggleList('ul'), '<ul><li>one<br>two</li></ul>'],
+      ];
+
+      for (const [html, run, expected] of cases) {
+        const { root, dom } = setup(html);
+        selectText(root, (root.textContent ?? '').indexOf('two') + 1);
+
+        run(dom);
+
+        expect(root.innerHTML).toBe(expected);
+      }
+    });
+
     it('takes the line of a caret that stands at the root', () => {
       for (const offset of [2, 3]) {
         const { root, dom } = setup('one<br>two<br>three');
