@@ -139,6 +139,29 @@ const openedWithStatesHeld = async (t, product) => {
 for (const [name, product] of Object.entries(PRODUCTS)) {
   const last = product.states.at(-1);
 
+  test(`${name}: a view moved past the page before the states appear stays there`, { timeout: 120_000 }, async (t) => {
+    const { page, canvas, idsNow, opensAlone, allStates, shot, errors } = await openedWithStatesHeld(t, product);
+    const release = await opensAlone();
+    const area = await page.locator('et-canvas').boundingBox();
+    const frame = () => canvas().locator('[data-frame-box="page:desktop"]').boundingBox();
+    const x = area.x + 12;
+    for (let drag = 0; drag < 3; drag += 1) {
+      await page.mouse.move(x, area.y + 100);
+      await page.mouse.down();
+      await page.mouse.move(x, area.y + area.height - 150, { steps: 5 });
+      await page.mouse.up();
+    }
+    const moved = (await frame()).y;
+    assert.ok(moved > area.y + area.height, `the page is out of view: ${moved}`);
+    assert.deepEqual((await idsNow()).filter(isState), [], 'the view was moved before the states');
+    await release();
+    await allStates();
+    await page.waitForTimeout(1500);
+    await shot(`page-open-moved-${name}`);
+    assert.equal((await frame()).y, moved, 'the view stays where the person left it');
+    assert.deepEqual(errors, []);
+  });
+
   test(
     `${name}: a click on the row of a state before the states appear leads to it`,
     { timeout: 120_000 },

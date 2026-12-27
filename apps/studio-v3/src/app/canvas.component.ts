@@ -135,6 +135,7 @@ import {
   newRoundPanOf,
   layoutAwaitsWidth,
   layoutChangeNeedsFit,
+  viewNeedsFit,
   resizeNeedsFit,
   workMarksOf,
   workSectionsOf,
@@ -1470,6 +1471,8 @@ export class CanvasComponent {
       const awaitsWidth = this.awaitsWidth();
       const geometry = `${layoutGeometryKey(layoutAt(1))}|${awaitsWidth}`;
       untracked(() => {
+        // Read before the lines below: they replace the layout the person moved the view on.
+        const wasMovedAway = this.isMovedAway();
         this.keepZoomOnLanding();
         if (!this.takeStep(layoutAt)) this.holdInPlace(layoutAt);
         if (geometry === this.fitGeometry) return;
@@ -1487,7 +1490,7 @@ export class CanvasComponent {
         const moved = this.viewMoved || this.isZoomKept;
         if (!layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
         if (this.stepViews || this.isZoomKept) this.panToPage();
-        else this.fit('width');
+        else if (!wasMovedAway) this.fit('width');
       });
     });
 
@@ -2795,6 +2798,14 @@ export class CanvasComponent {
     const draft = this.draft();
 
     return label?.dataset['row'] ?? label?.dataset['chip'] ?? draft?.place?.frame.id ?? draft?.editFrameId ?? null;
+  }
+
+  private isMovedAway() {
+    const shown = this.shownLayoutAt?.(this.scale());
+    if (!shown || !this.viewMoved) return false;
+    const { clientWidth: width, clientHeight: height } = this.viewport().nativeElement;
+
+    return viewNeedsFit(shown, { scale: this.scale(), tx: this.tx(), ty: this.ty(), width, height });
   }
 
   private holdInPlace(layoutAt: (zoom: number) => CanvasLayout) {
