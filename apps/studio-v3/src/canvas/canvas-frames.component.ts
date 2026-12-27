@@ -574,16 +574,7 @@ export class CanvasFramesComponent {
   /** In the order of the content, without the kept pages: every reader of the mounted frames goes through these. */
   private frameBoxes = computed(() => this.usedOf(this.mountedBoxes(), ({ nativeElement }) => nativeElement));
   private frameScrolls = computed(() => this.usedOf(this.mountedScrolls(), ({ nativeElement }) => nativeElement));
-  private usedSites = computed(() => {
-    const elements = this.mountedElements();
-    const sites = this.mountedSites().flatMap((site, index) => {
-      const element = elements[index]?.nativeElement;
-
-      return element ? [{ site, element, key: frameKeyOf(element) }] : [];
-    });
-
-    return this.usedOf(sites, ({ element }) => element);
-  });
+  private usedSites = computed(() => this.usedOf(this.keyedSites(), ({ element }) => element));
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
   /** Where the screen stands and how large it is, as the last view said. */
   private screenView = signal<ScreenView | null>(null, {
@@ -835,7 +826,7 @@ export class CanvasFramesComponent {
     keepEffects(effect(() => this.sendInputs()));
     keepHooks(afterNextRender(() => undefined));
     effect(() => this.sendCheckedStates());
-    this.destroyRef.onDestroy(this.designFrames.watchRedraws(() => this.dropKept()));
+    this.destroyRef.onDestroy(this.designFrames.watchRedraws((sources) => this.dropKept(sources)));
     const document = inject(DOCUMENT);
     const platform = inject(KBD_PLATFORM);
     const win = document.defaultView;
@@ -1349,10 +1340,29 @@ export class CanvasFramesComponent {
     ];
   }
 
-  private dropKept() {
-    if (!this.keptFrames().length) return;
-    this.keptFrames.set([]);
+  /** Drops the kept pages that may draw one of the changed `sources`; all of them for `null`. */
+  private dropKept(sources: readonly string[] | null) {
+    const kept = this.keptFrames();
+    const sites = new Map(this.keyedSites().map(({ key, site }) => [key, site]));
+    const isOutdated = ({ viewKey, frame }: KeptFrame) => {
+      const site = sites.get(`${viewKey}|${frame.id}`);
+
+      return !sources || !isPageSite(site) || site.mayDraw(sources);
+    };
+    const outdated = new Set(kept.filter(isOutdated).map(({ viewKey }) => viewKey));
+    if (!outdated.size) return;
+    this.keptFrames.set(kept.filter(({ viewKey }) => !outdated.has(viewKey)));
     this.appRef.tick();
+  }
+
+  private keyedSites() {
+    const elements = this.mountedElements();
+
+    return this.mountedSites().flatMap((site, index) => {
+      const element = elements[index]?.nativeElement;
+
+      return element ? [{ site, element, key: frameKeyOf(element) }] : [];
+    });
   }
 
   private usedOf<T>(mounted: readonly T[], elementOf: (one: T) => HTMLElement) {

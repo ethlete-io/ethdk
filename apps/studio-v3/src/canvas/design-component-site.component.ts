@@ -906,6 +906,13 @@ export class DesignComponentSiteComponent {
     );
   }
 
+  /** Whether the page may draw one of the component `sources`: its own, or one of a Baustein it places. */
+  public mayDraw(sources: readonly string[]) {
+    const folders = this.type ? this.folders() : null;
+
+    return !folders || sources.some((source) => folders.includes(folderOf(source)));
+  }
+
   protected measureAfterMotion() {
     if (this.marked()) this.motionCount.update((count) => count + 1);
   }

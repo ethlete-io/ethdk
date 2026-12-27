@@ -17,6 +17,9 @@ type DesignFrame = {
   isMeasured: () => boolean;
 };
 
+type RedrawListener = (sources: readonly string[] | null) => void;
+
+const COMPONENT_SOURCE = '.component.ts';
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
 const INTERACTION_MS = 3000;
 
@@ -61,7 +64,7 @@ class DesignFrames {
   private unsettledListeners = new Set<() => void>();
   private statesListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
-  private redrawListeners = new Set<() => void>();
+  private redrawListeners = new Set<RedrawListener>();
 
   public constructor() {
     import.meta.hot?.on(
@@ -84,12 +87,13 @@ class DesignFrames {
           if (changed.some((path) => isDesignFrameFile(frame.file(), path))) frame.remount(at);
         }
         for (const listener of this.changeListeners) listener(changed);
+        const sources = file.endsWith(COMPONENT_SOURCE) ? changed : null;
+        for (const listener of this.redrawListeners) listener(sources);
       },
     );
-    for (const event of ['studio:design-changed', 'angular:component-update'])
-      import.meta.hot?.on(event, () => {
-        for (const listener of this.redrawListeners) listener();
-      });
+    import.meta.hot?.on('angular:component-update', () => {
+      for (const listener of this.redrawListeners) listener(null);
+    });
     import.meta.hot?.on('studio:design-awaited', ({ file }: { file: string }) => {
       for (const listener of this.changeListeners) listener([file]);
     });
@@ -203,8 +207,11 @@ class DesignFrames {
     return () => this.changeListeners.delete(listener);
   }
 
-  /** Tells of every change of a design file that mounted pages draw, also of one Angular takes in by itself. */
-  public watchRedraws(listener: () => void) {
+  /**
+   * Tells of every change of a design file that mounted pages draw, also of one Angular takes in by itself: with the
+   * sources that draw it, or `null` when any page may.
+   */
+  public watchRedraws(listener: RedrawListener) {
     this.redrawListeners.add(listener);
 
     return () => this.redrawListeners.delete(listener);

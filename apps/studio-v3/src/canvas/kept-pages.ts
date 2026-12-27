@@ -52,7 +52,7 @@ export const withinLimit = (kept: readonly KeptFrame[]) => {
   return kept.filter(({ viewKey }) => fitting.has(viewKey));
 };
 
-/** Compared without the lists of all parts of the product: a changed file of a part drops every kept page. */
+/** Compared without the lists of all parts of the product: a changed file of a part drops the kept pages that draw it. */
 const isSameDrawnPage = (kept: CanvasFrame['page'], asked: CanvasFrame['page']) => {
   if (!kept || !asked) return kept === asked;
   const { components: _keptParts, sectionParts: _keptSections, ...before } = kept;
