@@ -1,12 +1,13 @@
 /* eslint-disable ethlete/no-dom-query, ethlete/no-direct-dom-manipulation -- the round render measures the agent's free markup inside a frame; no Angular query or renderer reaches that DOM */
 import { restAnimation } from './frame-rest';
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
-import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
+import { CanvasFrame, FrameDevice, pageVariantsLayoutOf, shownHeightKeyOf } from '../app/canvas-layout';
 import { PAGE_PHONE_H } from '../app/design-devices';
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
+import { hasBackdrop } from './frame-beyond-screen';
 import { openedRowsOf } from './frame-opened';
 import { unreadableSizeOf } from './drawn-text-size';
 import { drawsBeyond, isSvgDefinition } from './svg-drawn';
@@ -653,6 +654,20 @@ const sectionBoxesOf = (box: HTMLElement): RenderedSection[] => {
   });
 };
 
+const screenHeightOf = (box: HTMLElement) => parseFloat(getComputedStyle(box).getPropertyValue('--studio-vh')) * 100;
+
+/** The heights of the page in the frame `box`: the whole page, and how much of it a frame in a condition shows. */
+const heightsOf = (box: HTMLElement) =>
+  [...box.querySelectorAll<HTMLElement>('[data-frame-id]')].flatMap((site) => {
+    const id = site.dataset['frameId'] ?? '';
+    const height = Math.max(site.offsetHeight, site.scrollHeight);
+
+    return [
+      [id, height],
+      [shownHeightKeyOf(id), hasBackdrop(box) ? screenHeightOf(box) : height],
+    ];
+  });
+
 const openedOf = (box: HTMLElement): RenderedOpened | null => {
   const rows = openedRowsOf(box);
   if (!rows) return null;
@@ -661,7 +676,7 @@ const openedOf = (box: HTMLElement): RenderedOpened | null => {
   return {
     top: rows.top - top,
     bottom: rows.bottom - top,
-    screen: parseFloat(getComputedStyle(box).getPropertyValue('--studio-vh')) * 100,
+    screen: screenHeightOf(box),
   };
 };
 
@@ -690,11 +705,8 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       .then(() => {
         // Waiting for such a page again would run into the render timeout, which reports nothing.
         if (notDrawnIn(framesOf(input, {}))) return {} as Record<string, number>;
-        const heights = Object.fromEntries(
-          [...win.document.querySelectorAll<HTMLElement>('[data-frame-box] [data-frame-id]')].map((site) => [
-            site.dataset['frameId'] ?? '',
-            Math.max(site.offsetHeight, site.scrollHeight),
-          ]),
+        const heights: Record<string, number> = Object.fromEntries(
+          [...win.document.querySelectorAll<HTMLElement>('[data-frame-box]')].flatMap(heightsOf),
         );
         bridge.setContent(contentOf(input, framesOf(input, heights)));
 
