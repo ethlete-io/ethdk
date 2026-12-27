@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.137
+
+### Patch Changes
+
+- `et-rich-text-editor`: A blank line after formatted text stays in the value, also when the format is still on or a link is on that line.
+- Save lines added to a stored HTML rich text value without paragraphs as `<p>`, and keep the stored lines nobody touched
+
 ## 1.0.0-next.136
 
 ### Patch Changes
