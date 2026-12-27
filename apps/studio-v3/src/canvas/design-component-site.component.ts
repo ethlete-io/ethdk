@@ -705,10 +705,7 @@ export class DesignComponentSiteComponent {
         if (this.isDrawn) this.rebuilt$.next();
         else if (this.isAwaitingStates) this.markStates();
       }
-      if (!this.pressed?.isRebuilt()) return;
-      this.pressed.finishMotion();
-      this.pressed = null;
-      this.remount();
+      this.pressRebuiltAgain();
     });
     rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
     this.destroyRef.onDestroy(() => rebuilds.disconnect());
@@ -971,8 +968,17 @@ export class DesignComponentSiteComponent {
         this.pressMissing.set(pressed.missing.join(' ') || null);
         this.held?.renew();
         this.holdCondition();
+        // Ordering: the observer had no press to check for what changed during the motion.
+        this.pressRebuiltAgain();
       }),
     );
+  }
+
+  private pressRebuiltAgain() {
+    if (!this.pressed?.isRebuilt()) return;
+    this.pressed.finishMotion();
+    this.pressed = null;
+    this.remount();
   }
 
   private drawGuarded() {

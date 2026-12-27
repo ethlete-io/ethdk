@@ -72,10 +72,11 @@ const still$ = (box: HTMLElement, skipsMotion: boolean) =>
     last(),
   );
 
-/** The content of every element around the first press; Angular replaces all of it when it draws a changed template again. */
-const contentsAround = (host: HTMLElement, element: HTMLElement | undefined) => {
+/** The content of every element of the page around `element`; Angular replaces all of it when it draws a changed template again. */
+const contentsAround = (host: HTMLElement, element: Element | undefined) => {
   const contents: { holder: HTMLElement; nodes: Node[] }[] = [];
-  for (let holder = element?.parentElement; holder && holder !== host; holder = holder.parentElement)
+  if (!element || !host.contains(element)) return contents;
+  for (let holder = element.parentElement; holder && holder !== host; holder = holder.parentElement)
     contents.push({ holder, nodes: [...holder.childNodes] });
 
   return contents;
@@ -117,6 +118,10 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
                 draw();
               });
             else missing.push(id);
+            // Ordering: a template that changes during the motion takes these away.
+            for (const shown of shownIn(box))
+              if (!before.has(shown) && (!shown.parentElement || before.has(shown.parentElement)))
+                contents.push(...contentsAround(host, shown));
             // Before the next paint: a frame later the person sees the first step of the open animation again.
             if (skipsMotion) finishMotionIn(box);
 
