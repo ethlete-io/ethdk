@@ -115,13 +115,15 @@ for (const { name, files, id, row, round } of PRODUCTS)
       await allOpen(`after ${alternative} is set back every variant is still open`);
     }
     const pageFile = join(product, 'pages', 'start', 'page.html');
-    await writeFile(pageFile, `${await readFile(pageFile, 'utf8')}\n<p>Nachtrag</p>`);
-    await waitFor(
-      async () => (await canvas().getByText('Nachtrag').count()) >= all.length,
-      'the edit of the page shows',
-      15_000,
-    );
-    await allOpen('after an edit of the page every variant is still open');
+    for (const words of ['Nachtrag eins', 'Nachtrag zwei']) {
+      await writeFile(pageFile, `${await readFile(pageFile, 'utf8')}\n<p>${words}</p>`);
+      await waitFor(
+        async () => (await canvas().getByText(words).count()) >= all.length,
+        `the edit of the page shows ${words}`,
+        15_000,
+      );
+      await allOpen(`after an edit of the page every variant is still open (${words})`);
+    }
     assert.deepEqual(await canvas().evaluate(() => globalThis.faint), [], 'nothing opens a second time after an edit');
     await chatKeepsFocus('the chat keeps the focus after the edits');
 

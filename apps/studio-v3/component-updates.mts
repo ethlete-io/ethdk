@@ -48,8 +48,12 @@ const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
 export const withCompileTime = (code: string, compiledAt: number) =>
   code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
 
-const notingDrawn = (code: string, { file, version }: { file: string; version: string }) =>
-  `${code}\n((drawn, file) => { drawn[file] = ${version}; })(globalThis.studioDrawnVersions ??= {}, ${JSON.stringify(file)});`;
+const notingDrawn = (code: string, { file, version }: { file: string; version: string }) => {
+  const name = JSON.stringify(file);
+  const count = `\n((draws, file) => { draws[file] = (draws[file] ?? 0) + 1; })(globalThis.studioDraws ??= {}, ${name});`;
+
+  return `${code}\n((drawn, file) => { drawn[file] = ${version}; })(globalThis.studioDrawnVersions ??= {}, ${name});${code && count}`;
+};
 
 type DrawnFile = { file: string; version: number };
 

@@ -34,11 +34,18 @@ const drawsStanding = ({ versions }: StandingVersions) => {
 };
 
 /** The version of the files in `folder` that its component draws now; each compiled component notes its own. */
-export const drawnVersionOf = (folder: string) => {
+const drawnVersionOf = (folder: string) => {
   const { studioDrawnVersions = {} } = globalThis as { studioDrawnVersions?: Record<string, number> };
   const versions = Object.entries(studioDrawnVersions).filter(([file]) => folderOf(file) === folder);
 
   return Math.max(0, ...versions.map(([, version]) => version));
+};
+
+/** How often this window took in a component of `folder`. Its version does not tell: a file can be drawn anew without a higher one. */
+export const drawCountOf = (folder: string) => {
+  const { studioDraws = {} } = globalThis as { studioDraws?: Record<string, number> };
+
+  return Object.entries(studioDraws).reduce((sum, [file, count]) => (folderOf(file) === folder ? sum + count : sum), 0);
 };
 
 class DesignFrames {

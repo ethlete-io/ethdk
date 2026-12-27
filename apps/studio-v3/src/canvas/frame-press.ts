@@ -18,8 +18,8 @@ type PressOptions = {
   draw: () => void;
   /** Runs the click and what it draws, so that a script that never ends is known by its frame. */
   run: (press: () => void) => void;
-  /** Which version of its files the page draws now. */
-  drawnVersion: () => string;
+  /** How often the page's files were taken in until now. */
+  drawCounts: () => string;
 };
 
 export type Pressed = {
@@ -100,14 +100,14 @@ export const pressInFrame$ = ({
   renderer,
   draw,
   run,
-  drawnVersion,
+  drawCounts,
 }: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
     const missing: string[] = [];
     let opener: HTMLElement | null = null;
     let scroll = 0;
-    const version = drawnVersion();
+    const counts = drawCounts();
     const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
     const keepOpened = measuresOpened ? watchOpened(box) : null;
     renderer.setProperty(box, 'inert', true);
@@ -150,7 +150,7 @@ export const pressInFrame$ = ({
             scroll: () => (opener?.checkVisibility() ? (scroll = scrollTo(opener, box)) : scroll),
             finishMotion: () => finishMotionIn(box),
             isRebuilt: () =>
-              drawnVersion() !== version &&
+              drawCounts() !== counts &&
               contents.some(({ holder, nodes }) => holder.isConnected && nodes.every((node) => !node.isConnected)),
           })),
           tap(subscriber),
