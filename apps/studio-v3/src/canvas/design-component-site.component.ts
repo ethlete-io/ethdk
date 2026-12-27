@@ -86,7 +86,7 @@ import { STUDIO_DATA, STUDIO_FRAME, STUDIO_OWN_SETS, StudioData } from './design
 import { frameConditionOf } from './frame-condition';
 import { Pressed, pressInFrame$ } from './frame-press';
 import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
-import { errorTextOf, injectDesignFrames } from './design-frames';
+import { drawnVersionOf, errorTextOf, injectDesignFrames } from './design-frames';
 import { provideFrameErrors } from './frame-errors';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { injectGroundChanges } from './logo-ground';
@@ -961,6 +961,7 @@ export class DesignComponentSiteComponent {
       renderer: this.renderer,
       draw: () => this.drawGuarded(),
       run: (press) => this.frames.runPress(this.frameKey(), press),
+      drawnVersion: () => this.folders().map(drawnVersionOf).join(),
     }).pipe(
       tap((pressed) => {
         this.pressed = pressed;

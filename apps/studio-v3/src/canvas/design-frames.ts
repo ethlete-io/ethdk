@@ -34,7 +34,7 @@ const drawsStanding = ({ versions }: StandingVersions) => {
 };
 
 /** The version of the files in `folder` that its component draws now; each compiled component notes its own. */
-const drawnVersionOf = (folder: string) => {
+export const drawnVersionOf = (folder: string) => {
   const { studioDrawnVersions = {} } = globalThis as { studioDrawnVersions?: Record<string, number> };
   const versions = Object.entries(studioDrawnVersions).filter(([file]) => folderOf(file) === folder);
 

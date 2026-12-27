@@ -18,6 +18,8 @@ type PressOptions = {
   draw: () => void;
   /** Runs the click and what it draws, so that a script that never ends is known by its frame. */
   run: (press: () => void) => void;
+  /** Which version of its files the page draws now. */
+  drawnVersion: () => string;
 };
 
 export type Pressed = {
@@ -72,7 +74,7 @@ const still$ = (box: HTMLElement, skipsMotion: boolean) =>
     last(),
   );
 
-/** The content of every element of the page around `element`; Angular replaces all of it when it draws a changed template again. */
+/** The content of every element of the page around `element`; Angular replaces all of it when it draws a changed template again, but so may a script of the page. */
 const contentsAround = (host: HTMLElement, element: Element | undefined) => {
   const contents: { holder: HTMLElement; nodes: Node[] }[] = [];
   if (!element || !host.contains(element)) return contents;
@@ -90,12 +92,22 @@ export const openerIdOf = (element: Element) => openers.get(element);
 const shownIn = (box: HTMLElement) =>
   [...box.querySelectorAll('*')].filter((element) => element.checkVisibility({ visibilityProperty: true }));
 
-export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer, draw, run }: PressOptions) =>
+export const pressInFrame$ = ({
+  host,
+  ids,
+  skipsMotion,
+  measuresOpened,
+  renderer,
+  draw,
+  run,
+  drawnVersion,
+}: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
     const missing: string[] = [];
     let opener: HTMLElement | null = null;
     let scroll = 0;
+    const version = drawnVersion();
     const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
     const keepOpened = measuresOpened ? watchOpened(box) : null;
     renderer.setProperty(box, 'inert', true);
@@ -138,6 +150,7 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
             scroll: () => (opener?.checkVisibility() ? (scroll = scrollTo(opener, box)) : scroll),
             finishMotion: () => finishMotionIn(box),
             isRebuilt: () =>
+              drawnVersion() !== version &&
               contents.some(({ holder, nodes }) => holder.isConnected && nodes.every((node) => !node.isConnected)),
           })),
           tap(subscriber),
