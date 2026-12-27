@@ -258,7 +258,8 @@ export const declaredIn = (source) => {
     const callee = initializer.expression.getText();
     const type = initializer.typeArguments?.[0]?.getText();
     if (callee === 'output') return { name: name.getText(), isOutput: true };
-    if (callee !== 'input' || initializer.arguments.length > 1) return null;
+    const isModel = callee === 'model';
+    if ((callee !== 'input' && !isModel) || initializer.arguments.length > 1) return null;
     const [first] = initializer.arguments;
     const found = first ? literalOf(first.getText()) : { value: undefined };
     const isPlain =
@@ -266,7 +267,7 @@ export const declaredIn = (source) => {
       (['undefined', 'string', 'boolean'].includes(typeof found.value) ||
         (Array.isArray(found.value) && !found.value.length));
 
-    return isPlain ? { name: name.getText(), type, value: found.value } : null;
+    return isPlain ? { name: name.getText(), ...(isModel ? { isModel } : {}), type, value: found.value } : null;
   });
 
   return declared.includes(null) ? null : declared;

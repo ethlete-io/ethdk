@@ -29,10 +29,10 @@ export function splitSectionOf(
   const end = `</${tag}>`;
   const page = { html: `${start}${html}${end}`, css: asPageCss(css), source, names, isUtility, utilityCssOf };
   const split = splitComponentFilesOf(page, options);
-  const { components, widened, reused } = split;
+  const { components, widened, reused, refused } = split;
   if (Object.keys(split.files).some((path) => path.startsWith('elements/')))
     throw new Error('it holds a section of its own');
-  if (![components, widened, reused].some((list) => list.length)) return null;
+  if (![components, widened, reused].some((list) => list.length)) return { refused };
   const files = Object.fromEntries(Object.entries(split.files).filter(([path]) => path.startsWith('components/')));
   if (Object.values(files).some((text) => text.includes('data-studio-host')))
     throw new Error('a component would read the tag of the section');
@@ -46,5 +46,6 @@ export function splitSectionOf(
     components: components.map(({ id: own, tag: ownTag }) => ({ id: own, tag: ownTag })),
     taken: split.taken.map((at) => at - start.length),
     changes: split.changes,
+    refused,
   };
 }

@@ -70,6 +70,7 @@ const wholeOf = ({ html, css, names }) => ({
   components: [],
   taken: [],
   changes: [],
+  refused: [],
 });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
@@ -106,10 +107,11 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, next, target, 
       };
     });
     const cut = (section) => ({
-      ...(splitSectionOf(
+      ...wholeOf(section),
+      ...splitSectionOf(
         { ...section, id: target.id },
         { known, taken, takenNames: componentNamesIn(folder), isFinal: true },
-      ) ?? wholeOf(section)),
+      ),
       cutHtml: section.html,
       names: ownNamesOf(section),
     });
@@ -211,6 +213,7 @@ export async function pickedSectionOf(
   const isStyled = Boolean(cut.css.trim()) || existsSync(pathOf('css'));
 
   return {
+    refused: cut.refused,
     entries: [
       ...picked.files,
       ...copies,

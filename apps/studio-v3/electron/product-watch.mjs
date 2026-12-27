@@ -406,17 +406,16 @@ export const productWatchOf = ({
     };
   };
   const splitKeyOf = (folder, { pageId }) => `${folder}|${pageId ?? START_PAGE_ID}`;
-  const heldSplitFindingsOf = (folder, state) =>
-    state.page ? [] : (splitFindings.get(splitKeyOf(folder, state)) ?? []);
+  const heldSplitFindingsOf = (folder, state) => splitFindings.get(splitKeyOf(folder, state)) ?? [];
   /** Splits every variant in `states` a person can still pick, without writing it; a refused one counts as open until the next check. Resolves with whether one is. */
   const checkSplits = async (productId, states) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
     let refused = false;
-    for (const state of states.filter(({ page }) => !page)) {
+    for (const state of states) {
       const pageId = state.pageId ?? START_PAGE_ID;
       const findings = [];
-      for (const round of state.layoutRounds ?? []) {
+      for (const round of state.page ? [] : (state.layoutRounds ?? [])) {
         if (fanOutOf()?.owns(folder, `layout:${round.number}`)) continue;
         for (const variant of round.variants.filter(({ page }) => page.free)) {
           const { reason, refused: marks } = await splitCheckOf(folder, {
@@ -426,6 +425,14 @@ export const productWatchOf = ({
           });
           if (reason) findings.push(splitFindingOf({ pageId, round: round.number, variant, reason }));
           findings.push(...markFindingsOf({ pageId, round: round.number, variant, refused: marks }));
+        }
+      }
+      for (const round of state.sectionRounds ?? []) {
+        const { section, number, after, component } = round;
+        for (const variant of round.alternatives.filter(({ free, unreadable }) => free && !unreadable)) {
+          const pick = { pageId, section, round: number, id: variant.id, after, component };
+          const { refused: marks } = await splitCheckOf(folder, pick);
+          findings.push(...markFindingsOf({ pageId, round, variant, refused: marks }));
         }
       }
       if (at !== run.generation) return false;

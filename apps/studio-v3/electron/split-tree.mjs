@@ -1,10 +1,12 @@
 import {
+  BindingType,
   createCssSelectorFromNode,
   Conditional,
   Interpolation,
   LiteralPrimitive,
   parseTemplate,
   TemplateLiteral,
+  ParsedEventType,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -90,7 +92,7 @@ export const treeOf = (html) => {
       const isRows = isTemplate && Boolean(sdkRowsOf(node));
       const attributes = [
         ...node.attributes.map((one) => ({ name: one.name, source: textAt(one.sourceSpan), value: one.value })),
-        ...[...node.inputs, ...node.outputs].map((one) => {
+        ...[...node.inputs, ...node.outputs.filter(({ type }) => type !== ParsedEventType.TwoWay)].map((one) => {
           const source = textAt(one.sourceSpan);
           const name = /^[^=]+/u.exec(source)[0].trim();
 
@@ -101,6 +103,7 @@ export const treeOf = (html) => {
             value: {
               ...expressionOf(one.value ?? one.handler),
               expression: /=\s*(["'])([\s\S]*)\1\s*$/u.exec(source)?.[2] ?? '',
+              ...(one.value && one.type === BindingType.TwoWay ? { isTwoWay: true } : {}),
             },
             event: !one.value,
           };

@@ -219,6 +219,7 @@ async function adoptSectionAlternative(
     clearsPages,
     drawnPages,
   },
+  { dry = false } = {},
 ) {
   checkedPageIdOf(pageId);
   const { free } = await splitStartPageOf(folder);
@@ -267,7 +268,11 @@ async function adoptSectionAlternative(
   });
   const { pickedSectionOf } = await import('./split-edit.mjs');
   const { pickedDrawingsOf } = await import('./page-drawings.mjs');
-  const { entries: drawnEntries, settled } = await pickedSectionOf(folder, {
+  const {
+    entries: drawnEntries,
+    settled,
+    refused,
+  } = await pickedSectionOf(folder, {
     pageId: ownerId,
     section,
     roundDir,
@@ -276,6 +281,7 @@ async function adoptSectionAlternative(
     component,
     unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
   });
+  if (dry) return { refused };
   const entries = [...drawnEntries, ...pickedDrawingsOf(folder, { pageId, roundDir, id })];
   const recordPath = join(folder, files.dir, `${section}.split.json`);
   const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
@@ -473,12 +479,14 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, dr
 
 const nextOf = (folder, entries) => Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text]));
 
-const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
+const dryPickOf = async (folder, { pageId = START_PAGE_ID, ...pick }) => {
   try {
     return await serialized(folder, async () => {
       await finishReplaceFiles(folder);
 
-      return adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
+      const adopt = pick.section ? adoptSectionAlternative : adoptLayoutVariant;
+
+      return adopt(folder, await startStateOf(folder, { pageId }), { ...pick, pageId }, { dry: true });
     });
   } catch (error) {
     return { error, refused: [] };

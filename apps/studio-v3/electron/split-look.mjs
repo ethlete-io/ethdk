@@ -91,8 +91,10 @@ export const joinedCssOf = (sheets, { isOnce = false } = {}) => {
  */
 export const matcherOf = (slots, slotsById, isRow = false) => {
   const types = new Map(slots.map(({ name, type }) => [name, type]));
-  const read = ({ expression }) => {
+  const read = ({ expression, isTwoWay }) => {
     const [, row, name, call] = /^(eintrag\.)?([\w$]+)(\(\))?$/u.exec(expression) ?? [];
+
+    if (isTwoWay) return !row && !call && types.get(name) === 'model' ? name : undefined;
 
     return isRow ? (row && !call ? name : undefined) : !row && call && types.has(name) ? name : undefined;
   };
@@ -102,7 +104,12 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
 
     return { ...env, values: new Map(env.values).set(name, value) };
   };
-  const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  const plain = ({ expression, names, event, isTwoWay }) => ({
+    expression,
+    names,
+    ...(event ? { event } : {}),
+    ...(isTwoWay ? { isTwoWay } : {}),
+  });
   /** An expression of both sides (`mixedOf`): the same around its outer reads, which the inputs take. */
   const mixed = (known, place, scope, env) => {
     if (known.expression === place.expression) return env;
@@ -214,7 +221,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
   const hosted = (known, id, place, scope, env) => {
     if (place.component?.id !== id) return null;
     const inputs = new Set((slotsById.get(id) ?? []).map(({ name }) => name));
-    const bare = (name) => name.replace(/^[[(]|[\])]$/gu, '');
+    const bare = (name) => name.replace(/^(?:\[\(|[[(])|(?:\)\]|[\])])$/gu, '');
     const given = known.attributes.filter(({ name }) => inputs.has(bare(name)));
     const others = known.attributes.filter((one) => !given.includes(one) && one.name !== `studio-component-${id}`);
     let now = attributesOf(others, place.attributes, scope, env);
@@ -485,6 +492,7 @@ export const foreignRuleOf = (known, sheets, facts, mayCarry) => {
 const inputTextOf = ({ type, default: own }, { type: is, isText }) => {
   if (type === 'event') return `output<${is}>()`;
   const isUnset = own === undefined || own === false || own === '';
+  if (type === 'model') return `model<${is}>(${isUnset ? '' : sourceOf(own)})`;
   if (type === 'flag') return isUnset ? 'input(false)' : `input<boolean>(${sourceOf(own)})`;
   if (!isUnset) return `input<${is}>(${sourceOf(own)})`;
   if (type === 'rows') return `input<${is}>([])`;
@@ -509,24 +517,26 @@ export const slotTextOf = ({ name, type, default: own, options }) => ({
 
 /**
  * The slots that the class of a component declares, with `old` ones where the name stays: the reverse of `sourceTextOf`.
- * `declared` are `{ name, isOutput, type, value }`, `value` the literal an input has by itself.
+ * `declared` are `{ name, isOutput, isModel, type, value }`, `value` the literal an input has by itself.
  */
 export const slotsOfClass = (declared, old) =>
-  declared.map(({ name, isOutput, type: typeText, value }) => {
+  declared.map(({ name, isOutput, isModel, type: typeText, value }) => {
     const before = old.find((slot) => slot.name === name);
     const isEmpty = value === undefined || value === false || value === '' || (Array.isArray(value) && !value.length);
     const type = isOutput
       ? 'event'
-      : (before?.type ??
-        (typeof value === 'boolean'
-          ? 'flag'
-          : typeof value === 'string'
-            ? 'text'
-            : Array.isArray(value)
-              ? 'rows'
-              : typeText === 'string'
-                ? 'attribute'
-                : 'value'));
+      : isModel
+        ? 'model'
+        : (before?.type ??
+          (typeof value === 'boolean'
+            ? 'flag'
+            : typeof value === 'string'
+              ? 'text'
+              : Array.isArray(value)
+                ? 'rows'
+                : typeText === 'string'
+                  ? 'attribute'
+                  : 'value'));
 
     if (type === 'state') return before;
 

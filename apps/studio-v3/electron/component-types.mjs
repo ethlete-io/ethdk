@@ -249,6 +249,7 @@ export const componentTypesOf = ({ html, slots }, componentOf = () => null) => {
     slots.map(({ name, type, values, options }) => {
       const read = reads.get(name);
       if (type === 'event') return [name, { type: events.get(name) ?? 'any', isPicture: false }];
+      if (type === 'model') return [name, { type: 'any', isPicture: false }];
       if (type === 'flag') return [name, { type: 'boolean', isPicture: false }];
       if (type === 'class') return [name, { type: 'string', isPicture: false }];
       const words = read.places.has('word') ? [...new Set([...(options ?? []), ...(values ?? []).filter(isText)])] : [];

@@ -79,6 +79,15 @@ const escaped = (text) =>
 const [DEEPER, HIGHER, LINE] = ['\uFDD0', '\uFDD1', '\uFDD2'];
 const LINES = /[\uFDD0-\uFDD2]/gu;
 const KEEPS_BLANKS = new Set(['pre', 'textarea']);
+const holdsTwoWay = (nodes) => {
+  let isFound = false;
+  walk(nodes, ({ attributes = [], component }) => {
+    const values = [...attributes.map(({ value }) => value), ...Object.values(component?.inputs ?? {})];
+    isFound ||= values.some((value) => value?.isTwoWay);
+  });
+
+  return isFound;
+};
 const isText = (node) => (node.kind === 'run' ? node.items.some(isText) : node.kind === 'text');
 const LONGEST_TAG = 120;
 /** Pieces `{ text, isText }` in a row. A line breaks only between tags and blocks: Angular drops blanks there, but beside a text it draws them. */
@@ -148,7 +157,9 @@ export const attributeOf = (name, value) => {
   if (isStatic(value)) return ` ${name}="${escaped(value)}"`;
   if (value?.event) return ` (${name})="${value.expression.replaceAll('"', '&quot;')}"`;
 
-  return ` [${name}]="${value.expression?.replaceAll('"', '&quot;') ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
+  const bound = value.isTwoWay ? `[(${name})]` : `[${name}]`;
+
+  return ` ${bound}="${value.expression?.replaceAll('"', '&quot;') ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
 };
 
 /** The name of an SDK input without the brackets of a binding, or `undefined` for any other attribute. */
@@ -242,6 +253,10 @@ export const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componen
   };
   const valueOf = (value, isRow) => {
     if (!value || isStatic(value)) return value;
+    if (value.isTwoWay)
+      return !isRow && types.get(value.expression) === 'model'
+        ? { expression: symbolOf(value.expression), names: new Set(), isTwoWay: true }
+        : value;
     const pipe = /\s*\|\s*assetUrl\s*$/u;
     const name = readIn(isRow, value.expression.replace(pipe, ''));
     if (!name) return value;
@@ -280,7 +295,7 @@ export const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componen
     if (!own) throw new Refused(`the component ${id} is not known`);
     const inputs = Object.fromEntries(own.slots.map((slot) => [slot.name, slot.default]));
     const attributes = node.attributes.filter(({ name, value }) => {
-      const bare = name.replace(/^[[(]|[\])]$/gu, '');
+      const bare = name.replace(/^(?:\[\(|[[(])|(?:\)\]|[\])])$/gu, '');
       if (Object.hasOwn(inputs, bare)) {
         const literal = { true: true, false: false }[value?.expression];
         inputs[bare] = literal ?? (value?.expression === 'undefined' ? undefined : value);
@@ -415,6 +430,7 @@ export const mergerOf = (
     if (known && namesIn(values[0]).length) throw new Refused('a default that reads a name');
     if (known && isRow && values[0]) throw new Refused('a row that needs a default');
     if (isRow && values.some((value) => value?.event)) throw new Refused('an event in a row');
+    if (isRow && type === 'model') throw new Refused('a two-way binding in a row');
     let name = inputNameOf(hint);
     const base = FREE_NAMES[name] ?? (RESERVED.has(name) || HTML_ATTRIBUTES.has(name) ? `${name}wert` : name);
     name = base;
@@ -544,7 +560,12 @@ export const mergerOf = (
 
     return TAG_NAMES[element?.tag] ?? fallback;
   };
-  const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  const plain = ({ expression, names, event, isTwoWay }) => ({
+    expression,
+    names,
+    ...(event ? { event } : {}),
+    ...(isTwoWay ? { isTwoWay } : {}),
+  });
   /** An expression that reads names of both sides with each outer read as an input; null where that is not what differs. */
   const mixedOf = (values, at, scope) => {
     const isInner = (name) => scope.has(name);
@@ -727,6 +748,19 @@ export const mergerOf = (
     const [first] = all;
     if (first.kind === 'run') {
       const items = all.flatMap((run) => run.items);
+      const unrolled = () =>
+        rowOf(
+          first.items.map((item, index) => ({
+            text: nodes(
+              all.map(({ items: own }) => own[index]),
+              at,
+              scope,
+              owner,
+            ),
+            isText: isText(item),
+          })),
+        );
+      if (!known && holdsTwoWay(items) && same(all.map((run) => run.items.length))) return unrolled();
       const rows = mergerOf(
         items.length,
         prefix,
@@ -743,18 +777,7 @@ export const mergerOf = (
 
         return run.rows ? { expression: symbolOf(run.rows), names: new Set() } : { rows: records };
       });
-      if (!known && isFixedRows(values))
-        return rowOf(
-          first.items.map((item, index) => ({
-            text: nodes(
-              all.map(({ items: own }) => own[index]),
-              at,
-              scope,
-              owner,
-            ),
-            isText: isText(item),
-          })),
-        );
+      if (!known && isFixedRows(values)) return unrolled();
       const slot = slotOf(
         spread(at, values).map((value) => value ?? { rows: [] }),
         'eintraege',
@@ -830,7 +853,12 @@ export const mergerOf = (
         return ` [${name}]="${slotOf(spread(at, own), name, scope, 'value').read}"`;
       }
       const isEvent = given.every((one) => one?.event);
-      if (!isEvent && ((isStudio && !takesBindings) || name.startsWith('#') || (first.isHost && !isDomBinding(name))))
+      const isTwoWay = values.some((value) => value?.isTwoWay);
+      if (
+        !isEvent &&
+        !isTwoWay &&
+        ((isStudio && !takesBindings) || name.startsWith('#') || (first.isHost && !isDomBinding(name)))
+      )
         throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
@@ -839,6 +867,8 @@ export const mergerOf = (
         if (isEvent) return ` ${name}="${emitOf(values, `bei${name}`, at, scope)}"`;
         const mixed = mixedOf(values, at, scope);
         if (mixed) return ` ${name}="${mixed.replaceAll('"', '&quot;')}"`;
+        if (isTwoWay)
+          return ` ${name}="${slotOf(spread(at, values.map(plain)), lastNameOf(values[0].expression) ?? name, scope, 'model').name}"`;
         const pipe = /\|\s*assetUrl\s*$/u;
         const isAsset = values.every((value) => pipe.test(value.expression));
         const own = values.map((value) => ({
@@ -871,7 +901,8 @@ export const mergerOf = (
         if (type === 'class' && !symbolIn(values[0])) throw new DifferentLooks('a nested class input that differs');
         if (type === 'event') return ` (${name})="${emitOf(values, name, at, scope)}"`;
         const mixed = mixedOf(values, at, scope);
-        if (mixed) return attributeOf(name, { expression: mixed });
+        if (mixed) return attributeOf(name, { expression: mixed, isTwoWay: type === 'model' });
+        if (type === 'model') return ` [(${name})]="${slotOf(spread(at, values), name, scope, type).name}"`;
 
         return ` [${name}]="${slotOf(spread(at, values), name, scope, type).read}"`;
       });

@@ -43,6 +43,8 @@ const unknownIconFindingsOf = (page, known, file, dir = 'assets/icons') =>
     }));
 
 const layoutRoundTagOf = (number) => `layout:${number}`;
+const sectionRoundPathOf = (pageId, { component, section, number }) =>
+  `${(component ? componentRoundsOf(section) : pageFilesOf(pageId)).dir}/${section}-round-${number}`;
 /** The tag that names a section round in the `round` of its findings. */
 export const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
 
@@ -93,7 +95,9 @@ const markReasonOf = (reason) => {
 
 /** One finding per marked component that a pick leaves as plain markup, `refused` as `splitCheckOf` gives it: for the agent only, the person can pick the variant. One that is only too small gives none: it is right as markup. */
 export const markFindingsOf = ({ pageId, round, variant, refused }) => {
-  const file = `${pageFilesOf(pageId).dir}/layouts-round-${round}/${variant.id}.html`;
+  const isSection = typeof round !== 'number';
+  const dir = isSection ? sectionRoundPathOf(pageId, round) : `${pageFilesOf(pageId).dir}/layouts-round-${round}`;
+  const file = `${dir}/${variant.id}.html`;
   const lines = refused
     .filter(({ reason }) => !TOO_SMALL.test(reason))
     .map(
@@ -105,9 +109,9 @@ export const markFindingsOf = ({ pageId, round, variant, refused }) => {
     unseen: true,
     reason: 'ein markierter Baustein bleibt einfaches Markup',
     key: `round:${file}:${variant.id}:mark:${line}`,
-    round: layoutRoundTagOf(round),
+    round: isSection ? sectionRoundTagOf(round) : layoutRoundTagOf(round),
     variant: variant.name,
-    text: `${file}, Variante „${variant.name}“: ${line}`,
+    text: `${file}, ${isSection ? 'Alternative' : 'Variante'} „${variant.name}“: ${line}`,
   }));
 };
 
@@ -165,8 +169,7 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   for (const round of state.sectionRounds ?? []) {
     const targets = round.component ? state.page?.components : state.page?.sections;
     if (!round.after && !targets?.some(({ id }) => id === round.section)) continue;
-    const name = `${round.section}-round-${round.number}`;
-    const dir = `${(round.component ? componentRoundsOf(round.section) : pageFilesOf(pageId)).dir}/${name}`;
+    const dir = sectionRoundPathOf(pageId, round);
     const tag = sectionRoundTagOf(round);
     if (round.direct && round.files > 1) {
       roundFindings.push({
