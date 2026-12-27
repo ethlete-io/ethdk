@@ -75,7 +75,7 @@ import { injectDesignFrames } from './design-frames';
 import { frameEdgeCutOf } from './frame-edge';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { hasBackdrop, watchBeyondScreen } from './frame-beyond-screen';
-import { keepModalsInFrames } from './frame-modals';
+import { keepModalsInFrames, keepPopoversInFrames } from './frame-modals';
 import { keepAtRest } from './frame-rest';
 import { createInspector, InspectMark } from './inspect-dom';
 import { InspectMarkComponent } from './inspect-mark.component';
@@ -709,6 +709,7 @@ export class CanvasFramesComponent {
     });
     if (win) {
       const modals = keepModalsInFrames();
+      keepPopoversInFrames();
 
       controlHeld$(win)
         .pipe(

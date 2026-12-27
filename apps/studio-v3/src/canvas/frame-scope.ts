@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- the ids are the agent's own markup; no Angular query sees them */
 import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 import { watchDrawingIds } from './frame-drawing-ids';
+import { holdRestingPopover } from './frame-modals';
 
 const INTERACTIVE = 'label, a[href], button, input, select, textarea, summary';
 
@@ -29,7 +30,10 @@ export class FrameScopeDirective {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const element = event.target.closest(INTERACTIVE);
     if (element instanceof HTMLLabelElement && element.htmlFor) this.activateOwnControl(event, element);
-    if (element instanceof HTMLButtonElement) this.aimAtOwnPopover(event, element);
+    if (element instanceof HTMLButtonElement) {
+      this.aimAtOwnPopover(event, element);
+      if (!event.defaultPrevented) holdRestingPopover(element.popoverTargetElement);
+    }
   }
 
   private activateOwnControl(event: Event, label: HTMLLabelElement) {

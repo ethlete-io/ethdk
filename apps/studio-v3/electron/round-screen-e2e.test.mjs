@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { freePort } from './fixtures/free-port.mjs';
 import { startHeadlessElectron } from './headless-electron.mjs';
 
@@ -200,4 +201,27 @@ test('a video stands on its still in a picture of a stopped frame', { timeout: 2
 
   assert.equal(film.stopped.length, 2);
   for (const middle of film.stopped) assert.ok(near(middle, STILL), `the still, not a moving picture: ${middle}`);
+});
+
+test('the pictures of a page show its open popover on both devices', { timeout: 240_000 }, async (t) => {
+  const css =
+    barCss(`.tafel { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0; width: 200px; height: 200px; }
+    [popover=auto] { background: rgb(${BAR.join(' ')}); }`);
+  const html = `<main data-section="inhalt">${paragraphs}</main><div #tafel class="tafel" popover="auto">Offen</div>`;
+  const component = `export class Seite {
+  private tafel = viewChild.required<ElementRef<HTMLElement>>('tafel');
+  public constructor() {
+    afterNextRender(() => this.tafel().nativeElement.showPopover());
+  }
+}`;
+  const { offen } = await runOf(t, [{ id: 'offen', html, css, component }]);
+  const shownOn = {};
+  for (const { device, screen, path } of offen.shots) {
+    const { data, info } = await sharp(path).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let count = 0;
+    for (let at = 0; at < data.length; at += info.channels) if (near([...data.subarray(at, at + 3)], BAR)) count++;
+    shownOn[`${device}${screen ? ' screen' : ''}`] = count > 30_000;
+  }
+
+  assert.deepEqual(shownOn, { desktop: true, phone: true, 'phone screen': true });
 });

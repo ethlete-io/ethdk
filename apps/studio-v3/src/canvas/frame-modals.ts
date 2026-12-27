@@ -2,7 +2,7 @@
 import { DestroyRef, DOCUMENT, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { getFocusableElements, injectRenderer } from '@ethlete/core';
-import { filter, from, fromEvent, merge, tap } from 'rxjs';
+import { filter, from, fromEvent, merge, take, tap } from 'rxjs';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
 
@@ -254,4 +254,162 @@ export const keepModalsInFrames = () => {
       return !!newest;
     },
   };
+};
+
+type PopoverKind = 'auto' | 'hint' | 'manual';
+type FramePopover = { element: HTMLElement; frame: Element; kind: PopoverKind; parent: FramePopover | null };
+
+const HELD_POPOVER = 'data-studio-popover';
+const writtenAttribute = Element.prototype.getAttribute;
+const writeAttribute = Element.prototype.setAttribute;
+const dropAttribute = Element.prototype.removeAttribute;
+
+const popoverKindOf = (written: string | null): PopoverKind | null => {
+  if (written === null) return null;
+  const kind = written.toLowerCase();
+
+  return kind === '' || kind === 'auto' ? 'auto' : kind === 'hint' ? 'hint' : 'manual';
+};
+
+const isPopoverHeld = (element: Element) =>
+  element.hasAttribute(HELD_POPOVER) && writtenAttribute.call(element, 'popover') === 'manual';
+
+const popoverOf = (element: Element) =>
+  writtenAttribute.call(element, isPopoverHeld(element) ? HELD_POPOVER : 'popover');
+
+/** Makes `element` manual for the browser, while the page's script still reads and changes the kind it wrote. */
+const holdPopover = (element: HTMLElement) => {
+  writeAttribute.call(element, HELD_POPOVER, popoverOf(element) ?? '');
+  writeAttribute.call(element, 'popover', 'manual');
+  const write = (value: string) => {
+    if (isPopoverHeld(element)) {
+      if (popoverKindOf(value) === popoverKindOf(popoverOf(element)))
+        return writeAttribute.call(element, HELD_POPOVER, value);
+      if (element.matches(':popover-open')) element.hidePopover();
+      dropAttribute.call(element, HELD_POPOVER);
+    }
+    writeAttribute.call(element, 'popover', value);
+  };
+  const isPopover = (name: string) => name.toLowerCase() === 'popover';
+  Object.defineProperties(element, {
+    popover: {
+      configurable: true,
+      get: () => popoverKindOf(popoverOf(element)),
+      set: (value: string | null) => (value === null ? dropAttribute.call(element, 'popover') : write(`${value}`)),
+    },
+    getAttribute: {
+      configurable: true,
+      value: (name: string) => (isPopover(name) ? popoverOf(element) : writtenAttribute.call(element, name)),
+    },
+    setAttribute: {
+      configurable: true,
+      value: (name: string, value: string) =>
+        isPopover(name) ? write(`${value}`) : writeAttribute.call(element, name, value),
+    },
+  });
+};
+
+/** The frame of `element` that shares the document with the others at rest; null in the running prototype. */
+const restingFrameOf = (element: Element) => {
+  const frame = frameBoxOf(element) ?? element.closest('[data-design-host]');
+
+  return frame?.hasAttribute('data-screen') ? null : (frame ?? null);
+};
+
+/** Call before `element` opens: a browser changes no kind while it opens a popover. */
+export const holdRestingPopover = (element: Element | null) => {
+  if (!(element instanceof HTMLElement) || isPopoverHeld(element) || !restingFrameOf(element)) return;
+  const kind = popoverKindOf(popoverOf(element));
+  if (kind && kind !== 'manual' && !element.matches(':popover-open')) holdPopover(element);
+};
+
+const isPopoverWithin = (popover: FramePopover | null, ancestor: FramePopover) => {
+  for (let at = popover; at; at = at.parent) if (at === ancestor) return true;
+
+  return false;
+};
+
+/** The browser keeps one auto popover open per document, and all frames share one; here each resting frame keeps its own. */
+export const keepPopoversInFrames = () => {
+  const document = inject(DOCUMENT);
+  const destroyRef = inject(DestroyRef);
+  const { prototype } = HTMLElement;
+  const { showPopover, togglePopover } = prototype;
+  let open: FramePopover[] = [];
+
+  Object.assign(prototype, {
+    showPopover(this: HTMLElement, ...options: Parameters<typeof showPopover>) {
+      holdRestingPopover(this);
+
+      return showPopover.apply(this, options);
+    },
+    togglePopover(this: HTMLElement, ...options: Parameters<typeof togglePopover>) {
+      holdRestingPopover(this);
+
+      return togglePopover.apply(this, options);
+    },
+  });
+  destroyRef.onDestroy(() => Object.assign(prototype, { showPopover, togglePopover }));
+
+  fromEvent<CommandEvent>(document, 'command', { capture: true })
+    .pipe(
+      tap(({ command, target }) => {
+        if (/^(?:show|toggle)-popover$/iu.test(command) && target instanceof Element) holdRestingPopover(target);
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  const hide = (isHidden: (popover: FramePopover) => boolean) => {
+    for (const popover of open.filter(isHidden).reverse())
+      if (popover.element.matches(':popover-open')) popover.element.hidePopover();
+    open = open.filter(({ element }) => element.matches(':popover-open'));
+  };
+
+  const opens = (event: ToggleEvent, element: HTMLElement) => {
+    const frame = restingFrameOf(element);
+    if (!frame) return;
+    const kind = popoverKindOf(popoverOf(element));
+    if (kind === 'manual' || (!kind && !(element instanceof HTMLDialogElement))) return;
+    const { source } = event as ToggleEvent & { source?: HTMLElement | null };
+    // Order: the browser closes the others after the page could prevent the opening and before the new one shows.
+    fromEvent<ToggleEvent>(element, 'beforetoggle')
+      .pipe(
+        take(1),
+        filter((last) => last === event && !last.defaultPrevented),
+        tap(() => {
+          const parent =
+            open
+              .filter(
+                (other) =>
+                  other.frame === frame &&
+                  other.element.matches(':popover-open') &&
+                  (other.element.contains(element) || (!!source && other.element.contains(source))),
+              )
+              .at(-1) ?? null;
+          hide(
+            (other) =>
+              other.frame === frame && (kind !== 'hint' || other.kind === 'hint') && !isPopoverWithin(parent, other),
+          );
+          if (kind) open.push({ element, frame, kind, parent });
+        }),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe();
+  };
+
+  fromEvent<ToggleEvent>(document, 'beforetoggle', { capture: true })
+    .pipe(
+      tap((event) => {
+        const { target } = event;
+        if (!(target instanceof HTMLElement)) return;
+        if (event.newState === 'open') return opens(event, target);
+        const closing = open.find(({ element }) => element === target);
+        if (!closing) return;
+        hide((other) => other !== closing && isPopoverWithin(other, closing));
+        open = open.filter((other) => other !== closing);
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
 };

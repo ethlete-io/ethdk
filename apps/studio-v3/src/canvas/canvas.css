@@ -68,6 +68,12 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   pointer-events: none;
 }
 
+/* An open popover lies in the browser's top layer, where the opacity of its frame does not reach it. */
+:is([data-behind-screen], [etFrameViewport]:not([data-frame-box])) :popover-open,
+:is([data-behind-screen], [etFrameViewport]:not([data-frame-box])) :popover-open::backdrop {
+  opacity: 0 !important;
+}
+
 [data-frame-scroll] {
   scrollbar-width: none;
 }
