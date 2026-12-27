@@ -1,9 +1,10 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync, rmSync } from 'node:fs';
+import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate as polled, setTimeout as delay } from 'node:timers/promises';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
@@ -42,6 +43,7 @@ const act = (text) => {
   if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
   isBuilding = text.includes('Baue');
   if (isBuilding) {
+    while (fs.existsSync(path.join(dir, 'hold'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     if (cli === 'claude') {
       claudeWrites('w1', 'assets/images/alt.svg', 'half');
       claudeWrites('w2', 'elements/neues/element.html', 'half');
@@ -257,6 +259,46 @@ for (const one of CASES)
       assert.ok(!log.includes('Baue um.') && ['Danach.', 'Zuletzt.', 'Woanders.'].every((text) => log.includes(text)));
       assert.ok(!studio.events.some(({ type }) => type === 'error'));
     });
+
+const FOREIGN = 'assets/images/fremd.svg';
+/** Starts work whose events all wait unread, as they do while Studio is busy; beside it stands a file from outside, older than the work. */
+const workedUnread = async (studio) => {
+  await writeFile(join(studio.userData, 'hold'), '');
+  await studio.send('Baue um.');
+  await until(async () => (await studio.chats()).some(({ text }) => text.includes('Baue um.')), 'the message');
+  await writeFile(join(studio.folder, FOREIGN), PICTURE);
+  const before = new Date(Date.now() - 5000);
+  await utimes(join(studio.folder, FOREIGN), before, before);
+  await delay(100);
+  rmSync(join(studio.userData, 'hold'));
+  while (!existsSync(join(studio.userData, 'built'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+};
+const assertTakenBack = async (studio) => {
+  assert.ok(!existsSync(join(studio.folder, 'elements/neues')), 'a new file');
+  assert.equal(await readFile(join(studio.folder, DRAWINGS), 'utf8'), DRAWN);
+  assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), PICTURE);
+  assert.ok(existsSync(join(studio.folder, FOREIGN)), 'the edit from outside');
+};
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex']) {
+    test(`${one.id}, ${cli}: a stop takes back what the agent wrote while Studio was busy`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await workedUnread(studio);
+      await delay(1);
+      await polled();
+      await polled();
+      assert.equal((await studio.call('chat:stop')).isStopped, true);
+      await assertTakenBack(studio);
+    });
+
+    test(`${one.id}, ${cli}: a stop takes back what the agent wrote and Studio had not heard of`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await workedUnread(studio);
+      assert.equal((await studio.call('chat:stop')).isStopped, true);
+      await assertTakenBack(studio);
+    });
+  }
 
 test('a file edited from outside after the last write of the agent stays', async (t) => {
   const studio = await begun(t, CASES[1], 'claude');

@@ -2,8 +2,8 @@ import { statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const WRITING_TOOLS = new Set(['Write', 'Edit']);
-/** An event reaches Studio a little after the command it reports began. */
-const EVENT_DELAY_MS = 200;
+/** The CLI may report a command a little after it began. */
+const REPORT_DELAY_MS = 200;
 const statsOf = (path) => statSync(path, { bigint: true, throwIfNoEntry: false });
 const stampOf = (path) => {
   const stats = statsOf(path);
@@ -50,13 +50,18 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
     while (!statsOf(at) && dirname(at) !== at) at = dirname(at);
     const changed = Number(statsOf(at)?.mtimeMs ?? 0);
 
-    return commands.some(({ from, to }) => changed >= from - EVENT_DELAY_MS && changed <= (to ?? Infinity));
+    return commands.some(({ from, to }) => changed >= from - REPORT_DELAY_MS && changed <= (to ?? Infinity));
   };
 
-  const wrote = (path) => stamps.set(path, stampOf(path));
+  const wrote = (path) => {
+    stamps.set(path, stampOf(path));
+    atEnd?.add(path);
+  };
+  const isNamedUnread = (file) => [...calls.values()].some(({ path, isUnread }) => isUnread && path === file);
 
   return {
-    event: ({ type, id, name, path, error }) => {
+    /** Takes an event of the agent; `since` is a time it was surely sent after. */
+    event: ({ type, id, name, path, error }, since = now()) => {
       // A call without a result would claim every later change of its file, a command every later change at all.
       if (type === 'turn-end') {
         for (const { path: written, command } of calls.values()) {
@@ -64,9 +69,10 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
           else wrote(written);
         }
         calls.clear();
-      } else if (type === 'tool' && WRITING_TOOLS.has(name) && path) calls.set(id, { path: resolve(cwd, path) });
+      } else if (type === 'tool' && WRITING_TOOLS.has(name) && path)
+        calls.set(id, { path: resolve(cwd, path), isUnread: !!atEnd });
       else if (type === 'tool' && name === 'Bash') {
-        const command = { from: now(), to: null };
+        const command = { from: since, to: null };
         commands.push(command);
         calls.set(id, { command });
       } else if (type === 'tool-result' && calls.has(id)) {
@@ -77,16 +83,14 @@ export const turnWritesOf = ({ cwd, now = Date.now }) => {
       }
     },
     /** Counts the file `path` as the agent's: Studio wrote it for the work of this turn. */
-    wrote: (path) => {
-      wrote(path);
-      atEnd?.add(path);
-    },
+    wrote,
     /** Call it right before the agent is ended: its last write comes without an event and would look like an edit from outside. */
     ending: () => {
       atEnd = new Set([...stamps.keys(), ...[...calls.values()].flatMap(({ path }) => path ?? [])].filter(isNamed));
     },
     /** Whether a tool that names its file wrote `file` last. */
-    names: (file) => (atEnd ? atEnd.has(file) || (!stamps.has(file) && isStill(file)) : isNamed(file)),
+    names: (file) =>
+      atEnd ? atEnd.has(file) || isNamedUnread(file) || (!stamps.has(file) && isStill(file)) : isNamed(file),
     /** Whether `file` changed while a command ran, which names no file. */
     mayHaveChanged: isDuringCommand,
     /** Sets what `aheadOfShown` found before the agent got the message, by full path. */

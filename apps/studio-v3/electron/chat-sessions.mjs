@@ -492,9 +492,10 @@ export const chatSessionsOf = ({
       step,
       addDirs,
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
-      onEvent: (event) => {
+      onUnread: (event, since) => session.writesOfTurn?.event?.(event, since),
+      onEvent: (event, since) => {
         session.thinking.handle(event);
-        session.writesOfTurn?.event(event);
+        session.writesOfTurn?.event(event, since);
         onAgentEvent(session, event);
         if (event.type === 'tokens') session.clock.tokens(event.total);
         if (event.type === 'exit') {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile } from 'node:fs/promises';
+import { agentOutputOf } from './agent-output.mjs';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
 import { endOf } from './process-end.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
@@ -156,6 +157,7 @@ export function codexArgsOf({ cwd, thread, launchArgs, images = [] }) {
 export function codexAgentOf({
   cwd,
   onEvent,
+  onUnread = () => undefined,
   onChunk,
   threadId = null,
   instructions,
@@ -170,6 +172,8 @@ export function codexAgentOf({
   let thread = threadId;
   let child = null;
   let stopped = false;
+  let isStopping = false;
+  let reading = null;
 
   const fail = (error, { resumeFailed = false, isBrokenOff = false } = {}) => {
     stopped = true;
@@ -197,6 +201,9 @@ export function codexAgentOf({
     const end = endOf(current);
     ends.add(end);
     current.once('exit', () => void end().then(() => ends.delete(end)));
+    const own = agentOutputOf(current.stdout);
+    reading = own;
+    own.follow();
     const split = lineSplitterOf();
     const parse = codexParserOf({ notLoggedIn });
     let ended = false;
@@ -205,14 +212,15 @@ export function codexAgentOf({
     let stderr = '';
     const handle = (line) => {
       for (const event of parse(line)) {
-        if (stopped) return;
+        if (isStopping) onUnread(event, own.emptyAt());
+        if (stopped) continue;
         if (event.type === 'thread') {
           if (event.id !== thread) onThread(event.id);
           thread = event.id;
           continue;
         }
         if (event.type === 'turn-end') ended = true;
-        onEvent(event);
+        onEvent(event, own.emptyAt());
       }
     };
     const finish = (error, isBrokenOff = false) => {
@@ -226,7 +234,7 @@ export function codexAgentOf({
     };
 
     current.stdout.setEncoding('utf8').on('data', (chunk) => {
-      if (stopped) return;
+      if (stopped && !isStopping) return;
       output = true;
       if (log) void appendFile(log, chunk);
       onChunk?.(chunk);
@@ -239,6 +247,7 @@ export function codexAgentOf({
     current.stdin.end(prompt);
     current.once('error', (error) => finish(error.code === 'ENOENT' ? cliMissingOf(settings) : error.message));
     current.once('close', (code, signal) => {
+      own.unfollow();
       if (!stopped) for (const line of split('\n')) handle(line);
       finish(
         ended ? null : codexExitErrorOf({ stderr, code, signal, settings }),
@@ -253,10 +262,14 @@ export function codexAgentOf({
       run();
     },
     stop: async () => {
+      isStopping ||= !stopped;
       stopped = true;
       queue.length = 0;
+      const isEnded = (await Promise.all([...ends].map((end) => end()))).every(Boolean);
+      await reading?.drained();
+      isStopping = false;
 
-      return (await Promise.all([...ends].map((end) => end()))).every(Boolean);
+      return isEnded;
     },
   };
 }

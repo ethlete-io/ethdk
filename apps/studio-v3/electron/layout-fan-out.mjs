@@ -404,10 +404,11 @@ export function layoutFanOutOf({
       tools: WORKER_TOOLS,
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
-      onEvent: (event) => {
+      onUnread: (event, since) => worker.writes.event(event, since),
+      onEvent: (event, since) => {
         const status = worker.steps.status();
         worker.steps.handle(event);
-        worker.writes.event(event);
+        worker.writes.event(event, since);
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') {

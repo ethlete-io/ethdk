@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { agentOutputOf } from './agent-output.mjs';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
 import { codexAgentOf } from './codex-json.mjs';
 import { endOf } from './process-end.mjs';
@@ -48,7 +49,7 @@ export const pageInstructionsOf = (sdkBase) => instructionsOf(sdkBase, 'page');
 export const lentInstructionsOf = (sdkBase, step, asked) =>
   filledOf(sectionsIn(readFileSync(PROMPT_PATH, 'utf8'), lentSectionsOf(step, asked)), sdkBase);
 
-/** Starts the chat agent of the chosen CLI; both runners emit the same chat events. `stop()` ends it: no event follows, and its promise is the one of `endOf`. */
+/** Starts the chat agent of the chosen CLI; both runners emit the same chat events. `stop()` ends it: no event follows, and its promise is the one of `endOf`. `onUnread` gets what the agent had sent by then and Studio had not read. Codex, which runs commands, gives both a second argument: a time each event was surely sent after. */
 export function agentOf({
   settings,
   sessionId,
@@ -75,6 +76,7 @@ export function agentOf({
 function claudeAgentOf({
   cwd,
   onEvent,
+  onUnread = () => undefined,
   onChunk,
   sessionId,
   resume,
@@ -122,21 +124,23 @@ function claudeAgentOf({
     detached: true,
   });
   const end = endOf(child);
+  const reading = agentOutputOf(child.stdout);
   const split = lineSplitterOf();
   const parse = chatParserOf({ notLoggedIn: notLoggedInOf(settings) });
   const log = process.env.STUDIO_V3_AGENT_LOG;
   let stderr = '';
   let stopped = false;
+  let isStopping = false;
   let output = false;
 
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
-    if (stopped) return;
+    if (stopped && !isStopping) return;
     output = true;
     if (log) void appendFile(log, chunk);
     onChunk?.(chunk);
     for (const event of split(chunk).flatMap((line) => parse(line))) {
-      if (stopped) return;
-      onEvent(event);
+      if (isStopping) onUnread(event);
+      else if (!stopped) onEvent(event);
     }
   });
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
@@ -163,10 +167,14 @@ function claudeAgentOf({
   return {
     send: (text) =>
       child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
-    stop: () => {
+    stop: async () => {
+      isStopping ||= !stopped;
       stopped = true;
+      const isEnded = await end();
+      await reading.drained();
+      isStopping = false;
 
-      return end();
+      return isEnded;
     },
   };
 }
