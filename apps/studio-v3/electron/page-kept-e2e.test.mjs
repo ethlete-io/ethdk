@@ -653,3 +653,71 @@ for (const [name, { html, css, box, boxCss }] of Object.entries(SCROLLED))
       assert.deepEqual(await long(), moved, 'scrolled on after a return');
     },
   );
+
+const STATED = {
+  shop: {
+    html: '<main data-section="regal" data-name="Regal"><h1>Regal</h1><button type="button" class="ziel">Anfragen</button></main>',
+    css: '.ziel { padding: 24px; background: rgb(200, 200, 200); } .ziel:hover { background: rgb(10, 120, 60); }',
+    when: '.ziel:hover',
+    look: 'rgb(10, 120, 60) none rgba(0, 0, 0, 0)',
+  },
+  club: {
+    html: '<article data-section="tafel" data-name="Tafel"><ul><li class="zeile"><a href="#tafel" class="ziel">Dienstag</a></li></ul></article>',
+    css: '.zeile { padding: 20px; background: rgb(240, 230, 200); } .zeile:focus-within { background: rgb(120, 40, 140); } .ziel:focus-visible { outline: 5px solid rgb(200, 90, 20); }',
+    when: '.ziel:focus-visible',
+    look: 'rgba(0, 0, 0, 0) solid rgb(120, 40, 140)',
+  },
+};
+
+for (const [name, { html, css, when, look }] of Object.entries(STATED))
+  test(
+    `${name}: a drawing of a page shows the browser state it names from the first frame after a return`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, {
+        'pages/start/page.html': html,
+        'pages/start/page.css': css,
+        'pages/start/page.component.ts': 'export class Seite {}',
+        'pages/start/page.drawings.html': `<page data-drawing="Am Ziel" data-when="${when}"></page>`,
+        ...plain('mitte', 'Mittlere Seite', {
+          html: '<section data-section="mitte" data-name="Mitte"><p class="mitte">Mitte</p></section>',
+        }),
+      });
+      const on = (work, arg) => canvas().evaluate(work, arg);
+      const drawn = () => canvas().locator('[data-frame-box*="drawing-"]').first();
+      const picture = async () => page.screenshot({ clip: await drawn().boundingBox() });
+      /** The looks of the first 60 frames that show the drawing, each named once. */
+      const looks = async () => {
+        await on(() => {
+          const seen = (globalThis.seenLooks = []);
+          const next = () => {
+            const shown = [...document.querySelectorAll('[data-frame-box*="drawing-"] .ziel')].find(
+              (one) => !one.closest('[style*="opacity: 0"]'),
+            );
+            if (shown) {
+              const { backgroundColor, outlineStyle } = getComputedStyle(shown);
+              seen.push(`${backgroundColor} ${outlineStyle} ${getComputedStyle(shown.parentElement).backgroundColor}`);
+            }
+            if (seen.length < 60) requestAnimationFrame(next);
+          };
+          requestAnimationFrame(next);
+        });
+        await pageRowIn(page, 'Startseite').first().click();
+        await waitFor(() => on(() => globalThis.seenLooks.length === 60), 'the drawing for 60 frames', 60_000);
+        await page.waitForTimeout(1500);
+
+        return [...new Set(await on(() => globalThis.seenLooks))];
+      };
+
+      await page.waitForTimeout(2000);
+      await looks();
+      const before = await picture();
+      for (const turn of ['first', 'second']) {
+        await pageRowIn(page, 'Mittlere Seite').first().click();
+        await waitFor(() => on(() => !!document.querySelector('[data-frame-box] .mitte')), 'the middle page', 30_000);
+        await page.waitForTimeout(1500);
+        assert.deepEqual(await looks(), [look], `the ${turn} return`);
+        assert.ok(isSamePicture(before, await picture()), `the picture after the ${turn} return`);
+      }
+    },
+  );

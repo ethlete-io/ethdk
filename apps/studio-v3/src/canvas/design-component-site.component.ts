@@ -878,6 +878,8 @@ export class DesignComponentSiteComponent {
       this.error() === null &&
       this.pressMissing() === null &&
       !this.isUnseen &&
+      // A kept page is moved in the DOM, and the browser forgets a forced state with that.
+      !this.namedState &&
       !this.kept &&
       !!this.ref &&
       !!this.clock &&
