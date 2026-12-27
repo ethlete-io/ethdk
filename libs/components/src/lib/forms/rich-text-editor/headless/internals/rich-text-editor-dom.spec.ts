@@ -28,6 +28,20 @@ describe('RichTextEditorDom', () => {
       expect(root.innerHTML).toBe('<strong>abc</strong>x');
     });
 
+    it('keeps blank lines, images and their colours when it drops empty marks', () => {
+      const { root, dom } = setup(
+        '<p><em><u><br></u></em></p><p><strong><img src="/a.png"></strong></p><p><em><span style="color: red;"><br></span></em></p><p>r</p>',
+      );
+      const text = (root.lastChild as HTMLElement).firstChild as Node;
+      selectRange(text, 1, text, 1);
+
+      dom.insertInlineText('x', []);
+
+      expect(root.innerHTML).toBe(
+        '<p><br></p><p><strong><img src="/a.png"></strong></p><p><span style="color: red;"><br></span></p><p>rx</p>',
+      );
+    });
+
     it('splits a mark and inserts unformatted text mid-word', () => {
       const { root, dom } = setup('<strong>abcd</strong>');
       const text = (root.firstChild as HTMLElement).firstChild as Node;

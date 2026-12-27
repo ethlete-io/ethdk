@@ -1,4 +1,4 @@
-import { RichTextEditorDomCore } from './rich-text-editor-dom-core';
+import { RichTextEditorDomCore, unwrapEmptyMarks } from './rich-text-editor-dom-core';
 
 export const createRichTextEditorLinks = (core: RichTextEditorDomCore) => {
   const {
@@ -140,10 +140,7 @@ export const createRichTextEditorLinks = (core: RichTextEditorDomCore) => {
     anchors.forEach((anchor) => collectDescendants(anchor, 'a').forEach((nested) => unwrapElement(nested)));
 
     if (el) {
-      collectDescendants(el, 'a')
-        .filter((node) => (node.textContent ?? '').length === 0)
-        .forEach((empty) => renderer.removeChild(empty.parentNode as Node, empty));
-
+      unwrapEmptyMarks(el, { renderer, selector: 'a' });
       el.normalize();
     }
 

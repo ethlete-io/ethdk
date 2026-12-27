@@ -51,6 +51,8 @@ import {
   EditableSelection,
   EditorRenderer,
   RichTextEditorHeadingLevel,
+  MARK_SELECTOR,
+  unwrapEmptyMarks,
 } from './internals/rich-text-editor-dom-core';
 import { injectRegisteredRichTextEditorTools } from './internals/rich-text-editor-registered-tools';
 import {
@@ -102,8 +104,6 @@ const NAVIGATION_KEYS = /* @__PURE__ */ new Set([
   'Delete',
   'Backspace',
 ]);
-
-const EMPTY_INLINE_SWEEP_SELECTOR = 'strong, em, del, u, code, a';
 
 const INLINE_RUN_BOUNDARY = /^(?:P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|TABLE|FIGURE|HR)$/;
 
@@ -1430,19 +1430,7 @@ export class RichTextEditorDirective
     this.serializeTokens(clone);
     wrapFirstLine(clone, this.renderer);
 
-    let removed = true;
-
-    while (removed) {
-      removed = false;
-
-      // eslint-disable-next-line ethlete/no-dom-query
-      clone.querySelectorAll(EMPTY_INLINE_SWEEP_SELECTOR).forEach((el) => {
-        if ((el.textContent ?? '').length === 0) {
-          el.remove();
-          removed = true;
-        }
-      });
-    }
+    unwrapEmptyMarks(clone, { renderer: this.renderer, selector: MARK_SELECTOR });
 
     // eslint-disable-next-line ethlete/no-dom-query
     clone.querySelectorAll('div').forEach((div) => {

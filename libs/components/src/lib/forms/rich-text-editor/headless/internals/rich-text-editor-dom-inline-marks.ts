@@ -1,4 +1,10 @@
-import { INLINE_TAGS, InlineTag, nextNonEmptySibling, RichTextEditorDomCore } from './rich-text-editor-dom-core';
+import {
+  INLINE_TAGS,
+  InlineTag,
+  nextNonEmptySibling,
+  RichTextEditorDomCore,
+  unwrapEmptyMarks,
+} from './rich-text-editor-dom-core';
 
 export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => {
   const {
@@ -233,31 +239,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
   const pruneEmptyInline = () => {
     const el = root();
 
-    if (!el) {
-      return;
-    }
-
-    let removed = true;
-
-    while (removed) {
-      removed = false;
-
-      for (const t of INLINE_TAGS) {
-        for (const node of collectDescendants(el, t)) {
-          // A <code> directly inside a <pre> is an emptied fenced code block, not a stranded mark
-          // shell - removing it leaves a bare <pre> the Markdown pipeline cannot round-trip.
-          if (t === 'code' && node.parentElement?.tagName === 'PRE') continue;
-
-          // extractContents() drains a wholly-selected text node via replaceData rather than removing
-          // it, so an "empty" shell still holds a zero-length Text child: test textContent, not
-          // childNodes.length.
-          if ((node.textContent ?? '').length === 0) {
-            renderer.removeChild(node.parentNode as Node, node);
-            removed = true;
-          }
-        }
-      }
-    }
+    if (el) unwrapEmptyMarks(el, { renderer, selector: INLINE_TAGS.join() });
   };
 
   const toggleInline = (tag: InlineTag) => {
@@ -369,6 +351,8 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     }
 
     range.insertNode(content);
+    // Firefox puts an empty mark behind the <br> of a new line, which would hide that the <br> is the last one.
+    pruneEmptyInline();
 
     let deepest: Node = content;
     while (deepest.firstChild) deepest = deepest.firstChild;
@@ -389,8 +373,6 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     const selection = doc.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(caret);
-
-    pruneEmptyInline();
   };
 
   return { toggleInline, activeInlineTags, insertInlineText };

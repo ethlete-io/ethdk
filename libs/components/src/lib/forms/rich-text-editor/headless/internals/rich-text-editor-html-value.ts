@@ -3,8 +3,10 @@ import {
   ALIGN_CLASS_PREFIX,
   alignClassOf,
   EditorRenderer,
+  MARK_SELECTOR,
   setCssText,
   TRANSIENT_ELEMENTS,
+  unwrapEmptyMarks,
 } from './rich-text-editor-dom-core';
 
 /** How the `value` of a rich text editor or viewer is written: as Markdown or as HTML. */
@@ -198,13 +200,6 @@ export const cloneContent = (root: HTMLElement) => {
   return clone;
 };
 
-const removeEmptyMarks = (root: HTMLElement) => {
-  // eslint-disable-next-line ethlete/no-dom-query -- detached clone of the editor's content
-  for (const mark of [...root.querySelectorAll('strong, em, del, u, code, a')].reverse()) {
-    if (!mark.textContent && !hasInside(mark, 'img, br')) mark.remove();
-  }
-};
-
 /** Whether HTML shows nothing but blank lines. */
 export const isBlankHtml = (html: string) =>
   !/<(?:img|hr|table|ul|ol|dl|pre|blockquote)\b/i.test(html) && !html.replace(/<[^>]*>|&nbsp;|\s/g, '');
@@ -217,7 +212,7 @@ export const readHtmlValue = (
   const { renderer, keepLineShape } = options;
 
   removeBrowserStyles(clone, options);
-  removeEmptyMarks(clone);
+  unwrapEmptyMarks(clone, { renderer, selector: MARK_SELECTOR });
   if (!keepLineShape) nativeLinesToParagraphs(clone, renderer);
   alignClassesToStyles(clone, renderer);
 

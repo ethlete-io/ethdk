@@ -5,6 +5,7 @@ export type EditorRenderer = NonNullable<ReturnType<typeof injectRenderer>>;
 
 export const INLINE_TAGS = ['strong', 'em', 'del', 'u', 'code'] as const;
 export type InlineTag = (typeof INLINE_TAGS)[number];
+export const MARK_SELECTOR = 'strong, em, del, u, code, a';
 export type ListTag = 'ul' | 'ol';
 export type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
@@ -58,6 +59,22 @@ export const copyBlockStyle = (from: Node, to: HTMLElement) => {
 
   if (align) to.className = `${to.className} ${align}`.trim();
   if (from.style.cssText) setCssText(to, from.style.cssText);
+};
+
+/** Removes marks without text but keeps their content: a `<br>` in one can be a blank line the person typed. */
+export const unwrapEmptyMarks = (root: HTMLElement, options: { renderer: EditorRenderer; selector: string }) => {
+  const { renderer, selector } = options;
+
+  // eslint-disable-next-line ethlete/no-dom-query -- the editor's own content, no component tree to query
+  for (const mark of [...root.querySelectorAll(selector)].reverse()) {
+    const parent = mark.parentNode;
+
+    // A <code> directly inside a <pre> is an emptied fenced code block, and a bare <pre> cannot round-trip.
+    if (!parent || mark.textContent || mark.matches('pre > code, :has(img)')) continue;
+
+    while (mark.firstChild) renderer.insertBefore(parent, mark.firstChild, mark);
+    renderer.removeChild(parent, mark);
+  }
 };
 
 export type EditableSelection = {

@@ -259,6 +259,29 @@ describe('forms rich-text-editor HTML value scenarios', () => {
     s.flush();
   });
 
+  it('saves a blank line without the marks that are still on in it', () => {
+    const { page, editable, input } = open('<p>One</p>');
+    const blank = (mark: string) => `<p>One</p><p>${mark}</p><p>r</p>`;
+
+    for (const mark of [
+      '<em><br></em>',
+      '<strong><u><del><br></del></u></strong>',
+      '<code><br></code>',
+      '<a href="https://a.dev"><br></a>',
+    ]) {
+      editable.innerHTML = blank(mark);
+      input();
+      expect(page.body()).toBe(blank('<br>'));
+    }
+
+    page.format.set('markdown');
+    page.body.set('One');
+    TestBed.tick();
+    editable.innerHTML = '<blockquote><em>a</em><br><em><br></em>r</blockquote>';
+    input();
+    expect(page.body()).toBe('> *a*\n> \n> r');
+  });
+
   it('follows a change of the format, also when the value stays the same', () => {
     const { s, page, editable, viewer, input } = open('<p>One <strong>bold</strong></p>');
     const undo = () => {
