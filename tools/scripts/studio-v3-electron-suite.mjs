@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { availableParallelism, constants, tmpdir, userInfo } from 'node:os';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openPathsOf, runTmpDir, sweepTargets } from './tmp-sweep.mjs';
+import { openPathsOf, processesOf, runTmpDir, sweepTargets } from './tmp-sweep.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const suiteDir = join(root, 'apps/studio-v3/electron');
@@ -77,19 +77,6 @@ export const suiteCommands = (split, concurrency = electronConcurrency()) =>
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const STOP_GRACE_MS = 5000;
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
-
-const processesOf = (proc = '/proc') => {
-  const read = (pid, name) => {
-    try {
-      return readFileSync(join(proc, pid, name), 'utf8');
-    } catch {
-      return '';
-    }
-  };
-  if (!existsSync(proc)) return [];
-  const pids = readdirSync(proc).filter((name) => /^\d+$/u.test(name));
-  return pids.map((pid) => ({ pid: Number(pid), text: `${read(pid, 'cmdline')}\0${read(pid, 'environ')}` }));
-};
 
 /** The folders of test files started without this runner: named `studio-v3-*`, owned by the user, untouched for 24 hours and unused. */
 export const staleTestFolders = ({

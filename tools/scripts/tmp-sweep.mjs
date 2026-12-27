@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -29,6 +30,8 @@ export const TMP_PATTERNS = [
   /^commit-export-spec-/,
   /^playwright-artifacts-/,
   /^push-suite-\w{1,12}-[A-Za-z0-9]{6}$/,
+  // A plain word or number of six characters is a real folder's name; a random suffix nearly always mixes them.
+  /^studio-(?:[\w.-]+-)?(?=[a-z0-9]*(?:[A-Z]|\d[a-z]))[A-Za-z0-9]{6}$/,
   ...[
     'archive-',
     'archive-cli-',
@@ -64,6 +67,18 @@ export const KEPT_TMP_NAMES = ['node-compile-cache', 'et-design-harness-cache', 
 
 /** The caches a heavy run's temp dir links to, so the run keeps reusing them. */
 export const RUN_SHARED_TMP_NAMES = [...KEPT_TMP_NAMES, '.nx', `playwright-transform-cache-${userInfo().uid}`];
+
+/** The kept caches that never remove an entry themselves. */
+export const BOUNDED_CACHE_NAMES = [
+  'node-compile-cache',
+  'jest_rs',
+  `ethlete-compile-cache-${userInfo().uid}`,
+  `playwright-transform-cache-${userInfo().uid}`,
+];
+
+/** Six busy hours filled jest_rs with 108k inodes, and /tmp has 1M: this keeps that working set and all four caches fit. */
+export const MAX_CACHE_INODES = 150_000;
+const CACHE_IN_USE_MS = 60 * 60 * 1000;
 
 export const isSweptTmpName = (name) =>
   !KEPT_TMP_NAMES.includes(name) && TMP_PATTERNS.some((pattern) => pattern.test(name));
@@ -123,6 +138,20 @@ export const openPathsOf = (proc = '/proc', lsof = 'lsof') => {
   return paths;
 };
 
+/** The arguments and environment of every running process, from /proc; empty where there is none. */
+export const processesOf = (proc = '/proc') => {
+  const read = (pid, name) => {
+    try {
+      return readFileSync(join(proc, pid, name), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  if (!existsSync(proc)) return [];
+  const pids = readdirSync(proc).filter((name) => /^\d+$/u.test(name));
+  return pids.map((pid) => ({ pid: Number(pid), text: `${read(pid, 'cmdline')}\0${read(pid, 'environ')}` }));
+};
+
 const usedBy = (path, openPaths) =>
   openPaths === null || openPaths.some((open) => open === path || open.startsWith(`${path}/`));
 
@@ -132,6 +161,7 @@ export const sweepTargets = ({
   now,
   maxAgeMs = MAX_AGE_MS,
   openPaths,
+  processes = [],
   isSwept = isSweptTmpName,
 }) => {
   const cutoff = now - maxAgeMs;
@@ -146,7 +176,8 @@ export const sweepTargets = ({
   const fromTmp = list(tmpRoot)
     .filter(isSwept)
     .map((name) => join(tmpRoot, name))
-    .filter(stale);
+    .filter(stale)
+    .filter((path) => !processes.some(({ text }) => text.includes(path)));
   const prune = (dir) =>
     list(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -154,6 +185,49 @@ export const sweepTargets = ({
       return lstatOf(path)?.isDirectory() && !lstatOf(join(path, '.git')) ? prune(path) : [];
     });
   return [...fromTmp, ...(claudeTmp ? prune(claudeTmp) : [])];
+};
+
+/** The least recently used files to delete from each cache over `limit`, down to half of it; its folders stay. */
+export const boundedCacheTargets = ({
+  tmpRoot,
+  now,
+  openPaths,
+  names = BOUNDED_CACHE_NAMES,
+  limit = MAX_CACHE_INODES,
+}) => {
+  if (openPaths === null) return [];
+  const open = new Set(openPaths);
+  return names.flatMap((name) => {
+    const root = join(tmpRoot, name);
+    if (!lstatOf(root)?.isDirectory()) return [];
+    let inodes = 1;
+    const files = [];
+    const walk = (dir) => {
+      let entries = [];
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        /* removed meanwhile or not ours */
+      }
+      for (const entry of entries) {
+        inodes++;
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else files.push(path);
+      }
+    };
+    walk(root);
+    if (inodes <= limit) return [];
+    return files
+      .flatMap((path) => {
+        const stat = lstatOf(path);
+        return stat && !open.has(path) ? [{ path, used: Math.max(stat.atimeMs, stat.mtimeMs) }] : [];
+      })
+      .filter(({ used }) => used < now - CACHE_IN_USE_MS)
+      .sort((a, b) => a.used - b.used)
+      .slice(0, inodes - Math.floor(limit / 2))
+      .map(({ path }) => path);
+  });
 };
 
 /**
@@ -177,12 +251,11 @@ export const removeRunTmp = (dir, openPaths = openPathsOf()) => {
 };
 
 const sweep = (dryRun) => {
-  const targets = sweepTargets({
-    tmpRoot: '/tmp',
-    claudeTmp: claudeTmpDir(),
-    now: Date.now(),
-    openPaths: openPathsOf(),
-  });
+  const from = { tmpRoot: '/tmp', now: Date.now(), openPaths: openPathsOf() };
+  const targets = [
+    ...sweepTargets({ ...from, claudeTmp: claudeTmpDir(), processes: processesOf() }),
+    ...boundedCacheTargets(from),
+  ];
   let failed = 0;
   for (const path of targets) {
     if (dryRun) {

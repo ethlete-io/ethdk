@@ -4,7 +4,15 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, utimesSync
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tempDir } from './temp-dir.mjs';
-import { isSweptTmpName, openPathsOf, removeRunTmp, runTmpDir, sweepTargets, unitFiles } from './tmp-sweep.mjs';
+import {
+  boundedCacheTargets,
+  isSweptTmpName,
+  openPathsOf,
+  removeRunTmp,
+  runTmpDir,
+  sweepTargets,
+  unitFiles,
+} from './tmp-sweep.mjs';
 
 const HOUR = 60 * 60 * 1000;
 const now = Date.now();
@@ -28,6 +36,10 @@ test('the /tmp names it sweeps are our test folders, and caches stay', () => {
     'staged-typecheck-20Pfs2',
     'push-suite-HEAD-prebFx',
     'push-suite-6a83787412c4-Ab12Cd',
+    'studio-section-round-Wwlzwm',
+    'studio-v3-further-flow-518LRj',
+    'studio-a-name-no-list-knows-a1b2c3',
+    'studio-Xy12ab',
   ])
     assert.ok(isSweptTmpName(name), name);
   for (const name of [
@@ -42,6 +54,13 @@ test('the /tmp names it sweeps are our test folders, and caches stay', () => {
     'playwright_chromiumdev_profile-abc',
     'e2e-tokens-abcdef',
     'cli1-tsc',
+    'studio-v2-pictures',
+    'studio-design',
+    'studio-shared',
+    'studio-shot-build2',
+    'studio-backup-202612',
+    'studio-v3-Ab12Cd-copy',
+    'my-studio-v3-Ab12Cd',
   ])
     assert.ok(!isSweptTmpName(name), name);
 });
@@ -65,6 +84,67 @@ test('a /tmp folder goes only when nothing in it changed for 6 h and no process 
   const targets = sweepTargets({ tmpRoot, now: later, openPaths: [join(used, 'f')] });
 
   assert.deepEqual(targets, [stale]);
+});
+
+test('a folder that a running process names in its arguments or environment stays', () => {
+  const tmpRoot = tempDir('tmp-sweep-named-');
+  const make = (name) => {
+    const dir = join(tmpRoot, name);
+    mkdirSync(dir);
+    old(dir);
+    return dir;
+  };
+  const stale = make('studio-v3-ended-Ab12Cd');
+  const named = make('studio-v3-running-Ab12Cd');
+
+  const targets = sweepTargets({
+    tmpRoot,
+    now: later,
+    openPaths: [],
+    processes: [{ pid: 1, text: `node\0TMPDIR=${named}\0` }],
+  });
+
+  assert.deepEqual(targets, [stale]);
+});
+
+test('a cache over its limit loses its least recently used files, but none a run used in the last hour', () => {
+  const tmpRoot = tempDir('tmp-sweep-cache-');
+  const cache = join(tmpRoot, 'jest_rs');
+  mkdirSync(join(cache, 'aa'), { recursive: true });
+  const file = (name, readHoursAgo, writtenHoursAgo = readHoursAgo) => {
+    const path = join(cache, 'aa', name);
+    writeFileSync(path, '');
+    utimesSync(path, new Date(later - readHoursAgo * HOUR), new Date(later - writtenHoursAgo * HOUR));
+    return path;
+  };
+  const oldest = file('oldest', 6);
+  const older = file('older', 5);
+  file('read-again', 2, 6);
+  const open = file('open', 6);
+  file('now', 0);
+  const targetsAt = (limit, openPaths = [open]) =>
+    boundedCacheTargets({ tmpRoot, now: later, openPaths, names: ['jest_rs', 'missing'], limit });
+
+  assert.deepEqual(targetsAt(7), []);
+  assert.deepEqual(targetsAt(6), [oldest, older, join(cache, 'aa', 'read-again')]);
+  assert.deepEqual(targetsAt(6, null), []);
+});
+
+test('a cache is cut to half its limit, so the next hours do not cut it again', () => {
+  const tmpRoot = tempDir('tmp-sweep-half-');
+  const cache = join(tmpRoot, 'node-compile-cache');
+  mkdirSync(cache);
+  for (let i = 0; i < 20; i++) {
+    const path = join(cache, `f${i}`);
+    writeFileSync(path, '');
+    utimesSync(path, new Date(later - (24 - i) * HOUR), new Date(later - (24 - i) * HOUR));
+  }
+
+  const targets = boundedCacheTargets({ tmpRoot, now: later, openPaths: [], names: ['node-compile-cache'], limit: 10 });
+
+  assert.equal(targets.length, 16);
+  assert.ok(targets.includes(join(cache, 'f0')));
+  assert.ok(!targets.includes(join(cache, 'f19')));
 });
 
 test('in the Claude temp dir stale entries go at any depth, while a live session dir stays', () => {
