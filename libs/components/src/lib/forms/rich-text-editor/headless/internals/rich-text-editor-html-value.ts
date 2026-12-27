@@ -134,23 +134,48 @@ export const isRootBlock = (node: Node) => node instanceof Element && ROOT_BLOCK
 const isVisible = (node: Node) =>
   !!node.textContent?.trim() || (node instanceof Element && (node.matches('img') || hasInside(node, 'img')));
 
-/** Whether the stored HTML itself has lines without a `<p>`, so that such lines are not all the browser's. */
-export const hasOwnLineShape = (root: HTMLElement) =>
-  hasInside(root, 'div') || [...root.childNodes].some((node) => !isRootBlock(node) && isVisible(node));
+export type StoredLines = { blocks: WeakSet<Element>; hasLooseLine: boolean };
+
+export const NO_STORED_LINES: StoredLines = { blocks: /* @__PURE__ */ new WeakSet(), hasLooseLine: false };
+
+// eslint-disable-next-line ethlete/no-dom-query -- the editor's own content, no component tree to query
+const lineBlocks = (root: HTMLElement) => [...root.children, ...root.querySelectorAll('div')];
+
+export const readStoredLines = (root: HTMLElement): StoredLines => ({
+  blocks: new WeakSet(lineBlocks(root)),
+  hasLooseLine: [...root.childNodes].some((node) => !isRootBlock(node) && isVisible(node)),
+});
+
+export const selectsWholeContent = (root: HTMLElement, range: Range) =>
+  !range.collapsed &&
+  range.toString().trim() === root.textContent?.trim() &&
+  // eslint-disable-next-line ethlete/no-dom-query -- the editor's own content, no component tree to query
+  [...root.querySelectorAll('img, hr')].every((element) => range.intersectsNode(element));
 
 export const isBlankText = (node: Node) => node instanceof Text && !node.data.trim();
 
-export const wrapInlineRuns = (root: HTMLElement, renderer: EditorRenderer) => {
+const isTrailingBreak = ({ lastChild }: Node) =>
+  lastChild instanceof HTMLBRElement &&
+  !!lastChild.previousSibling &&
+  !(lastChild.previousSibling instanceof HTMLBRElement);
+
+export const wrapInlineRuns = (
+  root: HTMLElement,
+  options: { renderer: EditorRenderer; keepRun?: (neighbours: Node[]) => boolean },
+) => {
+  const { renderer, keepRun } = options;
   let run: Node[] = [];
 
   const wrapRun = () => {
     const [first] = run;
+    const neighbours = [first?.previousSibling, run.at(-1)?.nextSibling].filter((node) => !!node);
 
-    if (first && run.some(isVisible)) {
+    if (first && run.some(isVisible) && !keepRun?.(neighbours)) {
       const paragraph = renderer.createElement('p') as HTMLElement;
 
       renderer.insertBefore(root, paragraph, first);
       for (const node of run) renderer.appendChild(paragraph, node);
+      if (isTrailingBreak(paragraph)) paragraph.lastChild?.remove();
     }
 
     run = [];
@@ -164,12 +189,38 @@ export const wrapInlineRuns = (root: HTMLElement, renderer: EditorRenderer) => {
   wrapRun();
 };
 
-const nativeLinesToParagraphs = (root: HTMLElement, renderer: EditorRenderer) => {
-  wrapInlineRuns(root, renderer);
+const nativeLinesToParagraphs = (
+  root: HTMLElement,
+  options: { renderer: EditorRenderer; storedLines: StoredLines },
+) => {
+  const { renderer, storedLines } = options;
+  const isStored = (node: Node) => storedLines.blocks.has(node as Element);
+
+  wrapInlineRuns(root, {
+    renderer,
+    keepRun: (neighbours) => storedLines.hasLooseLine && neighbours.every(isStored),
+  });
 
   // eslint-disable-next-line ethlete/no-dom-query -- detached clone of the editor's content
   for (const div of root.querySelectorAll('div')) {
-    if ([...div.children].some(isRootBlock)) continue;
+    if (isStored(div)) continue;
+
+    // Chromium and Safari move a table below a bare line into the `<div>` of the line added between them.
+    if ([...div.children].some(isRootBlock)) {
+      const [first, second] = div.childNodes;
+
+      if (first instanceof HTMLBRElement && second && isRootBlock(second)) {
+        const blank = renderer.createElement('p') as HTMLElement;
+
+        renderer.insertBefore(div, blank, first);
+        renderer.appendChild(blank, first);
+      }
+
+      wrapInlineRuns(div, { renderer });
+      if (!div.getAttribute('style') && !div.className) div.replaceWith(...div.childNodes);
+
+      continue;
+    }
 
     const paragraph = renderer.createElement('p') as HTMLElement;
 
@@ -181,8 +232,16 @@ const nativeLinesToParagraphs = (root: HTMLElement, renderer: EditorRenderer) =>
 };
 
 /** Clones the editor's content without the empty elements the editor added for itself. */
-export const cloneContent = (root: HTMLElement) => {
+export const cloneContent = (root: HTMLElement, storedLines: StoredLines) => {
   const clone = root.cloneNode(true) as HTMLElement;
+  const clonedLines = lineBlocks(clone);
+
+  lineBlocks(root).forEach((block, index) => {
+    const copy = clonedLines[index];
+
+    if (copy && storedLines.blocks.has(block)) storedLines.blocks.add(copy);
+  });
+
   const copies = [...clone.children];
   const transient = [...root.children].flatMap((element, index) => {
     const copy = copies[index];
@@ -207,13 +266,13 @@ export const isBlankHtml = (html: string) =>
 /** Reads the HTML value off a detached clone of the editor's content, which it changes. */
 export const readHtmlValue = (
   clone: HTMLElement,
-  options: { renderer: EditorRenderer; keepLineShape: boolean; ownColors: ReadonlySet<string> },
+  options: { renderer: EditorRenderer; storedLines: StoredLines | 'all'; ownColors: ReadonlySet<string> },
 ) => {
-  const { renderer, keepLineShape } = options;
+  const { renderer, storedLines } = options;
 
   removeBrowserStyles(clone, options);
   unwrapEmptyMarks(clone, { renderer, selector: MARK_SELECTOR });
-  if (!keepLineShape) nativeLinesToParagraphs(clone, renderer);
+  if (storedLines !== 'all') nativeLinesToParagraphs(clone, { renderer, storedLines });
   alignClassesToStyles(clone, renderer);
 
   const html = withEditorMarks(sanitizeRichTextHtml(clone.innerHTML.replace(/\u200b/g, '')));

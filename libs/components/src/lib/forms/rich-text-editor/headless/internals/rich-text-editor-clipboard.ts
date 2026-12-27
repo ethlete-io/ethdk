@@ -108,12 +108,12 @@ export const shapePastedBlocks = (root: HTMLElement, renderer: EditorRenderer) =
   for (const div of [...root.querySelectorAll('div')].reverse()) {
     if (![...div.children].some(isRootBlock)) continue;
 
-    wrapInlineRuns(div, renderer);
+    wrapInlineRuns(div, { renderer });
     if (!div.getAttribute('style') && !div.className) div.replaceWith(...div.childNodes);
   }
 
   if (![...root.children].some(isRootBlock)) return;
 
-  wrapInlineRuns(root, renderer);
+  wrapInlineRuns(root, { renderer });
   for (const node of [...root.childNodes]) if (isBlankText(node)) node.remove();
 };

@@ -135,6 +135,39 @@ describe('forms rich-text-editor HTML value scenarios', () => {
     expect(page.body()).toBe('');
   });
 
+  it.each([
+    ['Terms &amp; Conditions', '<div>two</div>', '<p>Terms &amp; Conditions</p><p>two</p>'],
+    ['one<br>two', '<div><br></div><div>x</div>', '<p>one<br>two</p><p><br></p><p>x</p>'],
+    ['<div>one</div><div>two</div>', '<div>x</div>', '<div>one</div><div>two</div><p>x</p>'],
+    ['bare<p>one</p><div>two</div>', '<div>x</div>', 'bare<p>one</p><div>two</div><p>x</p>'],
+    ['bare', '<ul><li>x</li></ul>', '<p>bare</p><ul><li>x</li></ul>'],
+  ])('writes a line added to %s as a paragraph', (stored, added, expected) => {
+    const { page, editable, input } = open(stored);
+
+    editable.insertAdjacentHTML('beforeend', added);
+    input();
+    expect(page.body()).toBe(expected);
+
+    editable.innerHTML = '<br>';
+    input();
+    expect(page.body()).toBe('');
+
+    editable.innerHTML = 'new<div>text</div>';
+    input();
+    expect(page.body()).toBe('<p>new</p><p>text</p>');
+  });
+
+  it('keeps the stored lines of a value when a line of it is edited', () => {
+    for (const stored of ['bare<div>one</div><p>two</p>', 'one<br>two', '<div><div>one</div>two</div>']) {
+      const { page, editable, input } = open(stored);
+      const [text] = [...editable.childNodes].flatMap((node) => (node instanceof Text ? [node] : [node.firstChild]));
+
+      (text as ChildNode).before('!');
+      input();
+      expect(page.body()).toBe(stored.replace(/^((?:<div>)?)/, '$1!'));
+    }
+  });
+
   const caretIn = (element: Element | null) => {
     const range = document.createRange();
 

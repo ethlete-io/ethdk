@@ -66,14 +66,16 @@ import { clipboardPlainText } from './internals/rich-text-editor-dom-paste';
 import {
   alignStylesToClasses,
   cloneContent,
-  hasOwnLineShape,
   INERT_STYLE_ATTRIBUTE,
   isBlankHtml,
+  NO_STORED_LINES,
   readHtmlValue,
   readOwnColors,
+  readStoredLines,
   renameStyleAttributes,
   restoreStyleAttributes,
   RichTextValueFormat,
+  selectsWholeContent,
   withEditorMarks,
   writeStyledHtml,
 } from './internals/rich-text-editor-html-value';
@@ -394,7 +396,7 @@ export class RichTextEditorDirective
   public linkEditorOpen = signal(false);
 
   private renderedFormat: RichTextValueFormat = 'markdown';
-  private keepLineShape = false;
+  private storedLines = NO_STORED_LINES;
   private ownColors: ReadonlySet<string> = new Set();
   private unedited: { value: string; html: string } | null = null;
 
@@ -1123,7 +1125,16 @@ export class RichTextEditorDirective
     }
   }
 
+  private forgetReplacedLines() {
+    const root = this.editorDom.root();
+    const range = this.editorDom.getSelection()?.range;
+
+    if (root && range && selectsWholeContent(root, range)) this.storedLines = NO_STORED_LINES;
+  }
+
   private interceptBeforeInput(event: InputEvent) {
+    if (event.inputType.startsWith('insert')) this.forgetReplacedLines();
+
     switch (event.inputType) {
       case 'formatBold':
         event.preventDefault();
@@ -1289,6 +1300,7 @@ export class RichTextEditorDirective
     alignStylesToClasses(content, this.renderer);
     shapePastedBlocks(content, this.renderer);
     this.ownColors = new Set([...this.ownColors, ...readOwnColors(content)]);
+    this.forgetReplacedLines();
     this.editorDom.insertContent(content);
 
     const root = this.editorDom.root();
@@ -1313,7 +1325,7 @@ export class RichTextEditorDirective
 
     this.serializeTokens(clone);
 
-    const html = readHtmlValue(clone, { renderer: this.renderer, keepLineShape: true, ownColors: this.ownColors });
+    const html = readHtmlValue(clone, { renderer: this.renderer, storedLines: 'all', ownColors: this.ownColors });
 
     rememberEditorCopy({ text: this.document.getSelection()?.toString() ?? '', html });
   }
@@ -1410,15 +1422,17 @@ export class RichTextEditorDirective
   }
 
   private readHtml(root: HTMLElement) {
-    const clone = cloneContent(root);
+    const clone = cloneContent(root, this.storedLines);
 
     this.serializeTokens(clone);
 
     const html = readHtmlValue(clone, {
       renderer: this.renderer,
-      keepLineShape: this.keepLineShape,
+      storedLines: this.storedLines,
       ownColors: this.ownColors,
     });
+
+    if (!html) this.storedLines = NO_STORED_LINES;
 
     return html === this.unedited?.html ? this.unedited.value : html;
   }
@@ -1525,7 +1539,7 @@ export class RichTextEditorDirective
     if (isHtml) {
       writeStyledHtml(root, { html: rendered, renderer: this.renderer });
       alignStylesToClasses(root, this.renderer);
-      this.keepLineShape = hasOwnLineShape(root);
+      this.storedLines = readStoredLines(root);
       this.ownColors = readOwnColors(root);
       this.unedited = { value: markdown, html: this.readHtml(root) };
     } else {
