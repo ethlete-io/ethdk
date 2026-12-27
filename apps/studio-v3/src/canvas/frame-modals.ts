@@ -2,9 +2,37 @@
 import { DestroyRef, DOCUMENT, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AngularRenderer, getFocusableElements, injectRenderer } from '@ethlete/core';
-import { animationFrames, filter, from, fromEvent, map, merge, mergeMap, Subject, take, tap } from 'rxjs';
+import {
+  animationFrames,
+  filter,
+  from,
+  fromEvent,
+  map,
+  merge,
+  mergeMap,
+  Subject,
+  switchMap,
+  take,
+  takeWhile,
+  tap,
+} from 'rxjs';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
+import {
+  Around,
+  aroundOf,
+  CARRIED_POPOVER,
+  CARRIED_TRANSITIONS,
+  CarriedPlace,
+  carryPopover,
+  dropCarried,
+  holdSize,
+  isCarriedIn,
+  placeAtAnchor,
+  placeOnScreen,
+  unfitCarriers,
+  zoomOf,
+} from './popover-carrier';
 
 const BACKDROP_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
 const STYLE_SCOPE = /^_ng(?:host|content)-/u;
@@ -12,17 +40,32 @@ const LOWEST_LEVEL = 2_000_000_000;
 const PLACED_POPOVER = 'data-studio-placed';
 const OPENING_POPOVER = 'data-studio-opening';
 const POPOVER_SOURCE = 'data-studio-source';
+const FRAMES_AT_REST = 30;
+const STILL = 'data-studio-still';
+const AROUND = 'data-studio-around';
 const OUT_OF_TOP_LAYER = ['overlay', '0s', 'linear', '100000000s', 'allow-discrete'];
+const CARRIED_AT_ONCE = ['', '0s', 'linear', '0s', 'normal'];
 const TRANSITION_PARTS = ['property', 'duration', 'timing-function', 'delay', 'behavior'];
 /** A comma inside brackets, as in `cubic-bezier()`, ends no entry. */
 const LIST_COMMA = /,(?![^(]*\))/u;
 
+type AroundAll = Map<HTMLElement, ReadonlySet<Around>>;
 type FrameModal = {
   dialog: HTMLElement;
   page: HTMLElement;
   backdrop: HTMLElement | null;
   state: 'open' | 'closing' | 'fading';
+  /** Only of a popover: what its ancestors change while it is open. */
+  around: AroundAll | null;
+  carried: CarriedPlace | null;
 };
+
+const withoutFree = (all: ReadonlySet<Around> | undefined) => all && new Set([...all].filter((one) => one !== 'free'));
+
+const freedOf = (all: AroundAll, elements: readonly HTMLElement[]): AroundAll =>
+  new Map(
+    [...all].map(([element, own]) => [element, elements.includes(element) ? new Set<Around>([...own, 'free']) : own]),
+  );
 
 const isPopoverPlaced = ({ dialog }: FrameModal) => dialog.hasAttribute(PLACED_POPOVER);
 const isStillOpen = (modal: FrameModal) =>
@@ -68,6 +111,13 @@ const placeSelfOf = (style: StylePropertyMapReadOnly) => {
   return sides.join(' ');
 };
 
+/** Of two anchors with one name, a browser takes the last. */
+const anchorNamed = (page: HTMLElement, { popover, name }: { popover: HTMLElement; name: string }) =>
+  [...page.querySelectorAll('*')]
+    .reverse()
+    .find((element) => !popover.contains(element) && getComputedStyle(element).anchorName.split(', ').includes(name)) ??
+  null;
+
 const isTopLayerHold = (animation: Animation) =>
   animation instanceof CSSTransition &&
   animation.transitionProperty === 'overlay' &&
@@ -76,6 +126,7 @@ const isTopLayerHold = (animation: Animation) =>
 
 /** Adds the hold to the transitions of the page, which go on beside it. */
 const holdOutOfTopLayer = (renderer: AngularRenderer, popover: HTMLElement) => {
+  const carried = popover.hasAttribute(CARRIED_POPOVER) ? CARRIED_TRANSITIONS : [];
   const style = getComputedStyle(popover);
   const lists = TRANSITION_PARTS.map((part) => style.getPropertyValue(`transition-${part}`).split(LIST_COMMA));
   const count = lists[0]?.length ?? 0;
@@ -85,7 +136,7 @@ const holdOutOfTopLayer = (renderer: AngularRenderer, popover: HTMLElement) => {
     renderer.setCssProperty(
       popover,
       `--studio-transition-${TRANSITION_PARTS[index]}`,
-      [...value, OUT_OF_TOP_LAYER[index]].join(', '),
+      [...value, ...carried.map((name) => (index ? CARRIED_AT_ONCE[index] : name)), OUT_OF_TOP_LAYER[index]].join(', '),
     );
   }
 };
@@ -120,7 +171,9 @@ const placeOfPopover = (
   // Order: the page's `@starting-style` counts only for an element that was not drawn before.
   look('hidden');
 
-  return { kind: hasAnchor && hasArea ? 'area' : usesAnchor ? 'insets' : 'screen', placeSelf, hasBackdrop };
+  const kind = hasAnchor && hasArea ? 'area' : usesAnchor ? 'insets' : 'screen';
+
+  return { kind, placeSelf, hasBackdrop, anchorName: isNamed ? anchor : null };
 };
 
 /** The browser's top layer would lay a native modal or popover over all frames, sized by the window. */
@@ -144,11 +197,16 @@ export const keepModalsInFrames = () => {
     open.forEach((modal, index) => {
       const { dialog, page, backdrop } = modal;
       const path = pathOf(modal);
-      for (const element of path) {
+      for (const [element, all] of modal.around ?? []) {
+        const known = (element.getAttribute(AROUND) ?? '').split(' ');
+        renderer.setAttribute(element, AROUND, [...new Set([...known, ...all])].join(' ').trim());
+        undo.push(() => renderer.removeAttribute(element, AROUND));
+      }
+      for (const element of modal.around ? [] : path) {
         const { position, zIndex } = getComputedStyle(element);
         const isRaised = zIndex !== 'auto' || position === 'fixed' || position === 'sticky';
-        renderer.setAttribute(element, 'data-studio-around', isRaised ? 'raised' : '');
-        undo.push(() => renderer.removeAttribute(element, 'data-studio-around'));
+        renderer.setAttribute(element, AROUND, isRaised ? 'free raised' : 'free');
+        undo.push(() => renderer.removeAttribute(element, AROUND));
       }
       for (const element of [dialog, ...(backdrop ? [backdrop] : []), ...path]) {
         renderer.setCssProperty(element, '--studio-level', `${LOWEST_LEVEL + 2 * index}`);
@@ -178,6 +236,7 @@ export const keepModalsInFrames = () => {
       backdrop?.remove();
       renderer.removeAttribute(dialog, 'data-studio-modal');
       renderer.removeAttribute(dialog, PLACED_POPOVER);
+      dropCarried(renderer, dialog);
       renderer.removeAttribute(dialog, OPENING_POPOVER);
       renderer.setCssProperty(dialog, '--studio-place', null);
       for (const part of TRANSITION_PARTS) renderer.setCssProperty(dialog, `--studio-transition-${part}`, null);
@@ -204,7 +263,14 @@ export const keepModalsInFrames = () => {
     }
   };
   // eslint-disable-next-line ethlete/no-native-observers -- a page can remove an open dialog without closing it; only the DOM shows it
-  const observer = new MutationObserver(dropClosed);
+  const observer = new MutationObserver(() => {
+    dropClosed();
+    // Order: a page that moves its elements in every frame draws them in this one, so its popovers follow before that.
+    followPages();
+    // Order: what was just written here may not count as a change of the page, or the two call each other.
+    observer.takeRecords();
+    look$.next();
+  });
 
   // A browser gives a press on `::backdrop` to the dialog itself.
   const backdropOf = (dialog: HTMLElement) => {
@@ -247,6 +313,117 @@ export const keepModalsInFrames = () => {
     )
     .subscribe();
 
+  /** Follows what a page changes around its open popovers; true if anything did. */
+  const followPages = () => {
+    let isChanged = false;
+    for (const modal of open) {
+      const { dialog, page, around, carried } = modal;
+      const box = frameBoxOf(page);
+      if (!around || !box) continue;
+      let isGrown = false;
+      for (const [element, known] of around) {
+        const all = new Set([...known, ...aroundOf(element).all]);
+        if (all.size === known.size) continue;
+        around.set(element, all);
+        isGrown = true;
+      }
+      if (!carried && isCarriedIn(dialog, page)) {
+        for (const [element, known] of around) around.set(element, new Set<Around>([...known, 'free']));
+        isGrown = true;
+      }
+      if (isGrown) arrange();
+      const isMoved = !!carried && carryPopover(renderer, { popover: dialog, page, box, place: carried });
+      isChanged ||= isGrown || isMoved;
+    }
+
+    return isChanged;
+  };
+  const look$ = new Subject<void>();
+  merge(
+    look$,
+    ...['scroll', 'transitionrun', 'transitionstart', 'animationstart'].map((type) =>
+      fromEvent(document, type, { capture: true }),
+    ),
+  )
+    .pipe(
+      filter(() => open.some(({ around }) => around)),
+      switchMap(() => {
+        let resting = 0;
+
+        return animationFrames().pipe(
+          tap(() => (resting = followPages() ? 0 : resting + 1)),
+          takeWhile(() => resting < FRAMES_AT_REST),
+        );
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  /** Leaves the ancestors of a popover as the page draws them, and undoes on the popover what they do to it. */
+  const placeAmid = ({
+    modal,
+    box,
+    source,
+    kind,
+    placeSelf,
+    anchorName,
+    isFixed,
+    ownAround,
+    holders,
+    isFreedByOther,
+  }: {
+    modal: FrameModal;
+    box: HTMLElement;
+    source: HTMLElement | null;
+    kind: string;
+    placeSelf: string;
+    anchorName: string | null;
+    isFixed: boolean;
+    ownAround: AroundAll;
+    holders: readonly HTMLElement[];
+    isFreedByOther: boolean;
+  }) => {
+    const { dialog: popover, page } = modal;
+    const path = pathOf(modal);
+    const isAtSource = kind !== 'screen' && !anchorName;
+    if (isAtSource && source) renderer.setAttribute(source, POPOVER_SOURCE, '');
+    renderer.setAttribute(popover, OPENING_POPOVER, isAtSource ? 'place source' : 'place');
+    const anchor = kind === 'screen' ? null : anchorName ? anchorNamed(page, { popover, name: anchorName }) : source;
+    const read = popover.getBoundingClientRect();
+    const readAnchor = anchor?.getBoundingClientRect();
+    const held = holdSize(renderer, popover);
+    if (source) renderer.removeAttribute(source, POPOVER_SOURCE);
+    modal.around = ownAround;
+    const stilled = isFreedByOther ? open.flatMap(({ around }) => [...(around ?? [])].map(([one]) => one)) : holders;
+    for (const element of stilled) renderer.setAttribute(element, STILL, '');
+    // Order: the anchor stands at its own place only while no other open popover frees an element around it.
+    if (isFreedByOther) release();
+    else arrange();
+    const zoom = zoomOf(box);
+    const from = isFixed && kind === 'screen' ? box : page;
+    const { place, rect } =
+      anchor && readAnchor
+        ? placeAtAnchor({ read, readAnchor, anchor, zoom })
+        : placeOnScreen({ read, from, placeSelf: kind === 'screen' ? placeSelf : '', zoom });
+    renderer.setAttribute(popover, OPENING_POPOVER, 'own');
+    const unfit = unfitCarriers({ popover, page, path, place: rect });
+    modal.around = freedOf(ownAround, unfit);
+    arrange();
+    const isCarried = isCarriedIn(popover, page);
+    const isAnchorMoved = !!anchor && Math.hypot(rect.x - read.x, rect.y - read.y) > zoom / 2;
+    if (isCarried || isAnchorMoved) {
+      modal.carried = isCarried ? place : placeOnScreen({ read: rect, from: page, placeSelf: '', zoom }).place;
+      renderer.setAttribute(popover, CARRIED_POPOVER, held.join(' '));
+      carryPopover(renderer, { popover, page, box, place: modal.carried });
+    }
+    // Order: the page's transitions may count again only once the reading of the reset is over.
+    for (const element of stilled) void getComputedStyle(element).transform;
+    for (const element of stilled) renderer.removeAttribute(element, STILL);
+    if (!modal.carried) dropCarried(renderer, popover);
+    renderer.setAttribute(popover, OPENING_POPOVER, 'hidden');
+    void getComputedStyle(popover).display;
+  };
+
   const placePopover = (popover: HTMLElement, source: HTMLElement | null) => {
     const page = popover.closest<HTMLElement>('[data-design-host]');
     const box = page && frameBoxOf(page);
@@ -254,24 +431,46 @@ export const keepModalsInFrames = () => {
     drop((modal) => modal.dialog === popover || isRemoved(modal));
     placeFrameScreen(renderer, box);
     const isFixed = getComputedStyle(popover).position === 'fixed';
-    const modal: FrameModal = { dialog: popover, page, backdrop: null, state: 'open' };
+    const modal: FrameModal = {
+      dialog: popover,
+      page,
+      backdrop: null,
+      state: 'open',
+      around: new Map(),
+      carried: null,
+    };
+    const path = pathOf(modal);
+    // Order: the page may style an ancestor by its open popover, which counts from here on.
+    renderer.setAttribute(popover, OPENING_POPOVER, 'own');
+    // Order: what an older popover changed here already is no longer the look of the page.
+    const known = new Map(open.flatMap(({ around }) => [...(around ?? [])]));
+    const seen = path.map((element) => ({ element, ...aroundOf(element) }));
+    const ownAround = new Map(seen.map(({ element, all }) => [element, withoutFree(known.get(element)) ?? all]));
+    const isFreedByOther = path.some((element) => known.get(element)?.has('free'));
+    const holders = seen
+      .filter(({ element, holds }) => holds || known.get(element)?.has('free'))
+      .map(({ element }) => element);
     renderer.setCssProperty(popover, '--studio-place', isFixed ? '--studio-screen' : '--studio-page');
     renderer.setAttribute(popover, 'data-studio-modal', 'reading');
+    modal.around = freedOf(ownAround, holders);
     open.push(modal);
     // Order: an anchor counts only once nothing around the popover holds it any more.
     arrange();
-    const { kind, placeSelf, hasBackdrop } = placeOfPopover(renderer, { popover, source });
+    const { kind, placeSelf, hasBackdrop, anchorName } = placeOfPopover(renderer, { popover, source });
     if (hasBackdrop) {
       modal.backdrop = backdropOf(popover);
       popover.after(modal.backdrop);
     }
     renderer.setAttribute(popover, 'data-studio-modal', kind);
     if (kind === 'screen') renderer.setCssProperty(popover, 'place-self', placeSelf);
+    if (holders.length && !hasBackdrop)
+      placeAmid({ modal, box, source, kind, placeSelf, anchorName, isFixed, ownAround, holders, isFreedByOther });
     renderer.setAttribute(popover, OPENING_POPOVER, 'drawn');
     holdOutOfTopLayer(renderer, popover);
     renderer.setAttribute(popover, PLACED_POPOVER, '');
-    observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open'] });
+    observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open', 'class', 'style'] });
     arrange();
+    look$.next();
     // A popover opened by its button is open only after every listener ran; one opened by a script is seen at once.
     openedByButton$.next(popover);
   };
@@ -392,8 +591,8 @@ export const keepModalsInFrames = () => {
       renderer.setAttribute(this, 'data-studio-modal', hasOwnAnchor ? (hasArea ? 'area' : 'insets') : 'screen');
       if (!hasOwnAnchor) renderer.setCssProperty(this, 'place-self', placeSelfOf(style));
       scrollBack();
-      open.push({ dialog: this, page, backdrop, state: 'open' });
-      observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open'] });
+      open.push({ dialog: this, page, backdrop, state: 'open', around: null, carried: null });
+      observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open', 'class', 'style'] });
       arrange();
     },
   });

@@ -279,12 +279,19 @@ div:where([data-free-body]) {
     animation: none !important;
   }
 
-  [data-studio-opening='source'] {
+  [data-studio-opening~='source'] {
     position-anchor: --studio-source !important;
   }
 
   [data-studio-opening='screen'] {
     position-anchor: var(--studio-place) !important;
+  }
+
+  [data-studio-opening~='place'] {
+    transform: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;
   }
 
   [data-studio-opening='hidden'] {
@@ -303,6 +310,36 @@ div:where([data-free-body]) {
     transition-timing-function: var(--studio-transition-timing-function) !important;
     transition-delay: var(--studio-transition-delay) !important;
     transition-behavior: var(--studio-transition-behavior) !important;
+  }
+
+  /* It stands in an ancestor that keeps its transform or backdrop filter, so no anchor of the frame reaches it. */
+  [data-studio-modal][data-studio-carried] {
+    position-area: none !important;
+    position-try-fallbacks: none !important;
+    place-self: normal !important;
+    inset: var(--studio-carried-top) auto auto var(--studio-carried-left) !important;
+    margin: 0 !important;
+  }
+
+  [data-studio-carried][style*='--studio-carried-scale'] {
+    rotate: var(--studio-carried-rotate) !important;
+    scale: var(--studio-carried-scale) !important;
+  }
+
+  [data-studio-carried~='content'] {
+    width: max-content !important;
+  }
+
+  [data-studio-carried~='width'] {
+    width: var(--studio-carried-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  [data-studio-carried~='height'] {
+    height: var(--studio-carried-height) !important;
+    min-height: 0 !important;
+    max-height: none !important;
   }
 
   [data-studio-placed] + studio-backdrop {
@@ -358,8 +395,32 @@ div:where([data-free-body]) {
     ) !important;
   }
 
+  /* Acts on an element and all it holds as one picture, so nothing inside can undo it. */
+  [data-studio-around~='group'] {
+    filter: none !important;
+    clip-path: none !important;
+    mask: none !important;
+    opacity: 1 !important;
+    mix-blend-mode: normal !important;
+    transition: none !important;
+  }
+
+  [data-studio-around~='flat'] {
+    isolation: auto !important;
+    will-change: auto !important;
+  }
+
+  [data-studio-around~='relative'] {
+    position: relative !important;
+    inset: auto !important;
+  }
+
+  [data-studio-still] {
+    transition: none !important;
+  }
+
   /* Anything here on an element around the modal would hold it in that element instead of the frame. */
-  [data-studio-around] {
+  [data-studio-around~='free'] {
     transform: none !important;
     translate: none !important;
     rotate: none !important;
@@ -378,7 +439,7 @@ div:where([data-free-body]) {
     transition: none !important;
   }
 
-  [data-studio-around='raised'] {
+  [data-studio-around~='raised'] {
     z-index: var(--studio-level) !important;
   }
 

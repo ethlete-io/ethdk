@@ -261,6 +261,28 @@ const placesIn = (root) =>
       }),
     );
   });
+/** The page around `root` in a browser tab, as big and as far down as in the frame. */
+const tabOf = async (browser, box, { root, css, html }) => {
+  const { left, top, width, height, all } = await box.evaluate((node, selector) => {
+    const orte = node.querySelector(selector).getBoundingClientRect();
+    const outer = node.getBoundingClientRect();
+    const zoom = outer.width / node.offsetWidth;
+    const { scrollTop, scrollHeight } = node.querySelector('[data-frame-scroll]');
+
+    return {
+      left: (orte.left - outer.left) / zoom - node.clientLeft,
+      top: (orte.top - outer.top) / zoom - node.clientTop + scrollTop,
+      width: orte.width / zoom,
+      height: parseFloat(getComputedStyle(node).getPropertyValue('--studio-vh')) * 100,
+      all: scrollHeight,
+    };
+  }, root);
+  const tab = await browser.newPage({ viewport: { width: Math.round(width), height: Math.round(height) } });
+  await tab.setContent(`<!doctype html><style>body { margin: 0; box-sizing: border-box; height: ${all}px; padding: ${top}px 0 0 ${left}px; }
+${css}</style>${html}`);
+
+  return tab;
+};
 const motionOf = (root) =>
   root.evaluate(async (orte) => {
     const one = orte.querySelector('#p-sanft');
@@ -306,27 +328,7 @@ for (const product of PRODUCTS)
       await zoomTo(SCALE);
       const seen = {};
       const wanted = {};
-      const tabLike = async (box) => {
-        const { left, top, width, height, all } = await box.evaluate((node) => {
-          const orte = node.querySelector('.pop-orte').getBoundingClientRect();
-          const outer = node.getBoundingClientRect();
-          const zoom = outer.width / node.offsetWidth;
-          const { scrollTop, scrollHeight } = node.querySelector('[data-frame-scroll]');
-
-          return {
-            left: (orte.left - outer.left) / zoom - node.clientLeft,
-            top: (orte.top - outer.top) / zoom - node.clientTop + scrollTop,
-            width: orte.width / zoom,
-            height: parseFloat(getComputedStyle(node).getPropertyValue('--studio-vh')) * 100,
-            all: scrollHeight,
-          };
-        });
-        const tab = await browser.newPage({ viewport: { width: Math.round(width), height: Math.round(height) } });
-        await tab.setContent(`<!doctype html><style>body { margin: 0; box-sizing: border-box; height: ${all}px; padding: ${top}px 0 0 ${left}px; }
-${PLACE_CSS}</style>${PLACES}`);
-
-        return tab;
-      };
+      const tabLike = (box) => tabOf(browser, box, { root: '.pop-orte', css: PLACE_CSS, html: PLACES });
       const compare = async (what, root, tab) => {
         wanted[what] = await placesIn(tab.locator('.pop-orte'));
         seen[what] = await placesIn(root);
@@ -388,6 +390,208 @@ ${PLACE_CSS}</style>${PLACES}`);
         for (const [id, place] of Object.entries(places))
           if (`${place}` !== `${seen[what][id]}`) t.diagnostic(`${what} ${id}: tab ${place} frame ${seen[what][id]}`);
       assert.deepEqual(seen, wanted);
+      assert.deepEqual(errors, []);
+    },
+  );
+
+const AROUND = {
+  versatz: 'transform: translateX(60px);',
+  mitte: 'position: relative; left: 50%; width: 200px; translate: -50% 0;',
+  milchglas: 'margin-top: -20px; background: rgb(255 255 255 / 20%); backdrop-filter: blur(6px);',
+  skala: 'transform: scale(0.8); transform-origin: 0 0;',
+  gedreht: 'width: 200px; rotate: 8deg;',
+  fahrt: 'transition: transform 0.2s;',
+  schnitt: 'transform: translateX(20px); overflow: hidden;',
+};
+/** Where an ancestor would cut the popover it lets go of it, and stands elsewhere meanwhile. */
+const LET_GO = ['schnitt'];
+const KINDS = ['fest', 'mit', 'knopf'];
+const AROUND_HTML = `<div class="um-alle">${Object.keys(AROUND)
+  .map(
+    (id) =>
+      `<div class="um-teil" id="um-${id}">${KINDS.map(
+        (kind) =>
+          `<button type="button" class="um-auf" popovertarget="u-${id}-${kind}">${kind}</button><div popover="manual" class="um-tafel um-${kind}" id="u-${id}-${kind}">${id} ${kind}</div>`,
+      ).join('')}</div>`,
+  )
+  .join('')}</div><div class="um-danach"></div>`;
+const AROUND_CSS = `
+.um-alle { height: 420px; padding: 10px; box-sizing: border-box; background: repeating-linear-gradient(90deg, rgb(200, 40, 40) 0 6px, rgb(255, 255, 255) 6px 12px); }
+.um-teil { box-sizing: border-box; height: 40px; margin-bottom: 10px; background: rgb(60, 120, 220); }
+.um-danach { position: relative; z-index: 5; height: 200px; margin-top: -200px; }
+.um-auf { box-sizing: border-box; width: 60px; height: 30px; padding: 0; border: 1px solid; font: 12px/1 monospace; }
+.um-tafel { margin: 0; padding: 4px; border: 1px solid; font: 10px/12px monospace; background: rgb(255, 220, 120); color: rgb(0, 0, 0); transition: all 0.1s; }
+.um-fest { inset: auto 20px 30px auto; width: 25%; transform: translateY(-6px) scale(1.1); }
+.um-mit { position: absolute; inset: 300px auto auto 20px; }
+.um-knopf { position-area: bottom span-right; }
+#um-fahrt:has(:popover-open) { transform: translateX(30px); }
+${Object.entries(AROUND)
+  .map(([id, css]) => `#um-${id} { ${css} }`)
+  .join('\n')}`;
+const LIFTED = /^(?:--.*|position|z-index|top|right|bottom|left|inset-.*)$/u;
+
+/** Box and look of what stands around the popovers, the box of each popover and whether it lies on top. */
+const aroundIn = (root) =>
+  root.evaluate((alle) => {
+    const box = alle.closest('[data-frame-box]');
+    const outer = box?.getBoundingClientRect();
+    const zoom = box ? outer.width / box.offsetWidth : 1;
+    const left = box ? outer.left + box.clientLeft * zoom : 0;
+    const top = box ? outer.top + box.clientTop * zoom : 0;
+    const boxOf = (one) => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+
+      return [(x - left) / zoom, (y - top) / zoom, width / zoom, height / zoom];
+    };
+
+    return {
+      parts: [...alle.querySelectorAll('.um-teil')].map((one) => {
+        const style = getComputedStyle(one);
+
+        return {
+          id: one.id.slice(3),
+          box: boxOf(one),
+          look: Object.fromEntries([...style].map((name) => [name, style.getPropertyValue(name)])),
+        };
+      }),
+      popovers: [...alle.querySelectorAll('.um-tafel')].map((one) => ({
+        id: one.id.slice(2),
+        isOpen: one.matches(':popover-open'),
+        box: one.matches(':popover-open') ? boxOf(one) : [0, 0, 0, 0],
+      })),
+    };
+  });
+
+/** How far a popover fixed to the screen gets drawn from its place while a script moves its ancestor in every frame. */
+const farWhileDriven = (root) =>
+  root.evaluate(async (alle) => {
+    const around = alle.querySelector('#um-versatz');
+    const popover = alle.querySelector('#u-versatz-fest');
+    const box = alle.closest('[data-frame-box]');
+    const zoom = box.getBoundingClientRect().width / box.offsetWidth;
+    const { transform } = around.style;
+    const start = popover.getBoundingClientRect().x;
+    let far = 0;
+    for (let frame = 0; frame < 40; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      far = Math.max(far, Math.abs(popover.getBoundingClientRect().x - start) / zoom);
+      around.style.transform = `translateX(${90 - frame * 2}px)`;
+    }
+    around.style.transform = transform;
+
+    return far;
+  });
+
+const staysWithoutButton = (root) =>
+  root.evaluate(async (alle) => {
+    const popover = alle.querySelector('#u-versatz-knopf');
+    const button = popover.previousElementSibling;
+    const start = popover.getBoundingClientRect();
+    button.style.display = 'none';
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const { x, y } = popover.getBoundingClientRect();
+    button.style.display = '';
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    return Math.hypot(x - start.x, y - start.y) < 1;
+  });
+
+for (const product of PRODUCTS)
+  test(
+    `${product.id}: what stands around an open popover keeps its place and its look`,
+    { timeout: 300_000 },
+    async (t) => {
+      const browser = await chromium.launch(quietBrowser);
+      t.after(() => browser.close());
+      const files = await filesOf(product);
+      const { page, canvas, shot, errors } = await openProduct(t, {
+        ...files,
+        'pages/start/page.html': `${AROUND_HTML}${files['pages/start/page.html']}`,
+        'pages/start/page.css': files['pages/start/page.css'] + AROUND_CSS,
+      });
+      const { panTo, zoomTo } = handOf(page);
+      const wrong = [];
+      const toggle = (root) =>
+        root.evaluate((alle) => {
+          for (const button of alle.querySelectorAll('.um-auf')) button.click();
+        });
+      const compare = async (what, box, scrollTo) => {
+        const root = box.locator('.um-alle');
+        const tab = await tabOf(browser, box, { root: '.um-alle', css: AROUND_CSS, html: AROUND_HTML });
+        const tabRoot = tab.locator('.um-alle');
+        const start = { frame: await aroundIn(root), tab: await aroundIn(tabRoot) };
+        const check = async (step, isOpen) => {
+          const [frame, inTab] = [await aroundIn(root), await aroundIn(tabRoot)];
+          const near = (name, one, other) => {
+            const far = Math.max(...one.map((px, index) => Math.abs(px - other[index])));
+            if (far > 0.75)
+              wrong.push(`${what} ${step} ${name}: ${one.map(Math.round)} (tab ${other.map(Math.round)})`);
+          };
+          for (const [index, { id, box: at, look }] of frame.parts.entries()) {
+            if (isOpen && LET_GO.includes(id)) continue;
+            near(id, at, inTab.parts[index].box);
+            const changesOf = (now, before) =>
+              Object.keys(now)
+                .filter((name) => !LIFTED.test(name) && now[name] !== before[name])
+                .map((name) => `${name} ${now[name]}`);
+            const seen = changesOf(look, start.frame.parts[index].look);
+            const wanted = changesOf(inTab.parts[index].look, start.tab.parts[index].look);
+            if (`${seen}` !== `${wanted}`) wrong.push(`${what} ${step} ${id}: ${seen} (tab ${wanted})`);
+          }
+          for (const [index, one] of frame.popovers.entries()) {
+            assert.equal(one.isOpen, isOpen, `${what} ${step} ${one.id}`);
+            near(one.id, one.box, inTab.popovers[index].box);
+          }
+        };
+        await check('before', false);
+        await shot(`${what}-before`);
+        for (const one of [root, tabRoot]) await toggle(one);
+        await page.waitForTimeout(500);
+        await check('during', true);
+        await shot(`${what}-during`);
+        for (const one of [root, tabRoot])
+          await one.evaluate((alle) => {
+            alle.querySelector('#um-versatz').style.transform = 'translateX(90px)';
+            alle.querySelector('#u-milchglas-mit').append(' und noch mehr');
+          });
+        await page.waitForTimeout(300);
+        await check('moved and grown', true);
+        for (const wait of [0, 1000]) {
+          await page.waitForTimeout(wait);
+          const far = await farWhileDriven(root);
+          if (far > 0.75) wrong.push(`${what} driven by a script after ${wait} ms: ${far.toFixed(1)} px off`);
+        }
+        const isLeft = await staysWithoutButton(root);
+        if (!isLeft) wrong.push(`${what} a hidden button takes its popover along`);
+        if (scrollTo) {
+          await box.locator('[data-frame-scroll]').evaluate((node, to) => node.scrollTo(0, to), scrollTo);
+          await tab.evaluate((to) => window.scrollTo(0, to), scrollTo);
+          await page.waitForTimeout(300);
+          await check('scrolled', true);
+        }
+        for (const one of [root, tabRoot]) {
+          await toggle(one);
+          await one.evaluate((alle) => alle.querySelector('#um-versatz').removeAttribute('style'));
+        }
+        await page.waitForTimeout(500);
+        await check('after', false);
+        await tab.close();
+      };
+      const boxes = canvas().locator('[data-frame-box^="page"]');
+      for (const index of [0, 1])
+        await waitFor(() => boxes.nth(index).locator('.um-tafel').count(), `frame ${index}`, 60_000);
+      await page.waitForTimeout(2000);
+      await zoomTo(SCALE);
+      for (const [index, device] of BOTH.entries()) {
+        await panTo(boxes.nth(index), { frameY: 0, below: 60 });
+        await compare(`${product.id}-canvas-${device}`, boxes.nth(index));
+      }
+      for (const device of BOTH) {
+        await compare(`${product.id}-prototype-${device}`, await openPrototype({ page, canvas: canvas() }, device), 90);
+        await leavePrototype({ page, canvas: canvas() });
+      }
+      for (const one of wrong) t.diagnostic(one);
+      assert.deepEqual(wrong, []);
       assert.deepEqual(errors, []);
     },
   );
