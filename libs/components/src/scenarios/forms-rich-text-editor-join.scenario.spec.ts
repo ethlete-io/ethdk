@@ -108,6 +108,37 @@ describe('forms rich-text-editor block join scenarios', () => {
     expect(page.body()).toBe('## Three\n\nmiddle\n\nFour **red** end');
   });
 
+  it('keeps the spaces a person sees beside a selection across blocks', () => {
+    const { page, select, edit, undo } = open('<p>alpha beta</p><p>gamma delta</p>', 'html');
+
+    select(['p', 6], ['p + p', 5]);
+    edit('insertText', { data: 'x' });
+    expect(page.body()).toBe('<p>alpha x delta</p>');
+
+    undo();
+    select(['p', 6], ['p + p', 5]);
+    edit('deleteContentBackward');
+    expect(page.body()).toBe('<p>alpha &nbsp;delta</p>');
+
+    undo();
+    select(['p', 6], ['p + p', 5]);
+    edit('insertParagraph');
+    expect(page.body()).toBe('<p>alpha&nbsp;</p><p>&nbsp;delta</p>');
+  });
+
+  it('drops the whitespace of the HTML source beside a selection across blocks', () => {
+    const { page, select, edit, undo } = open('<p>alpha \n</p><p>\n gamma</p>', 'html');
+
+    select(['p', 7], ['p + p', 2]);
+    edit('insertText', { data: 'x' });
+    expect(page.body()).toBe('<p>alphaxgamma</p>');
+
+    undo();
+    select(['p', 7], ['p + p', 2]);
+    edit('insertParagraph');
+    expect(page.body()).toBe('<p>alpha</p><p>gamma</p>');
+  });
+
   it('puts only the first line of a code block into the block before it, and plain text into a code block', () => {
     const { page, select, edit } = open('One\n\n```\ntwo\nthree\n```\n\nFour **red**');
 

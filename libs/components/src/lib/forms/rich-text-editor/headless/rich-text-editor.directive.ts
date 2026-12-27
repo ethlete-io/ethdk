@@ -1099,8 +1099,29 @@ export class RichTextEditorDirective
     // text spelling out a token (`#User Name`), which only the editor can turn back into a chip.
     const text = event.clipboardData?.getData('text/plain');
 
-    if (text && this.pasteText(text)) event.preventDefault();
-    else if (text && this.canEdit()) this.editorDom.deleteAcrossBlocks(this.editorDom.getSelection()?.range);
+    if (text && (this.pasteText(text) || this.pasteTextAcrossBlocks(text))) event.preventDefault();
+  }
+
+  private pasteTextAcrossBlocks(text: string) {
+    if (!this.canEdit()) return false;
+
+    const range = this.editorDom.getSelection()?.range;
+    const isPlainLine = /^\S+(?: \S+)*$/.test(text);
+
+    if (!isPlainLine) {
+      this.editorDom.deleteAcrossBlocks(range);
+
+      return false;
+    }
+
+    const marks = this.editorDom.activeInlineTags();
+    const insert = () => this.editorDom.insertInlineText(text, marks);
+
+    if (!this.editorDom.deleteAcrossBlocks(range, { insert })) return false;
+
+    this.announceEdit({ inputType: 'insertFromPaste', data: text });
+
+    return true;
   }
 
   // Dropping a file on a `contenteditable` has the browser embed it as a `blob:` URL that dies with
@@ -1197,9 +1218,11 @@ export class RichTextEditorDirective
   private interceptBlockEdit(event: InputEvent) {
     if (!event.cancelable || event.isComposing || !this.canEdit() || !this.editAcrossBlocks(event)) return;
 
-    const { inputType, data } = event;
-
     event.preventDefault();
+    this.announceEdit(event);
+  }
+
+  private announceEdit({ inputType, data }: Pick<InputEvent, 'inputType' | 'data'>) {
     this.syncFromDom({ boundary: true });
     this.editorDom.root()?.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data }));
   }
@@ -1213,21 +1236,17 @@ export class RichTextEditorDirective
     if (inputType === 'insertParagraph') return this.editorDom.deleteAcrossBlocks(range, { split: true });
 
     if (inputType === 'insertLineBreak') {
-      if (!this.editorDom.deleteAcrossBlocks(range)) return false;
-
-      this.editorDom.insertBreak();
-
-      return true;
+      return this.editorDom.deleteAcrossBlocks(range, { insert: () => this.editorDom.insertBreak() });
     }
 
     if (inputType === 'insertText') {
       const marks = this.editorDom.activeInlineTags();
 
-      if (!data || !this.editorDom.deleteAcrossBlocks(range)) return false;
+      if (!data) return false;
 
-      this.editorDom.insertInlineText(data, marks);
-
-      return true;
+      return this.editorDom.deleteAcrossBlocks(range, {
+        insert: () => this.editorDom.insertInlineText(data, marks),
+      });
     }
 
     // `deleteByDrag` stays native: the browser holds the drop point across it.

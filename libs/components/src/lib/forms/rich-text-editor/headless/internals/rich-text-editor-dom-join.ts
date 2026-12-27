@@ -3,10 +3,17 @@ import { RichTextEditorDomCore } from './rich-text-editor-dom-core';
 /** A run of inline content; a list item with a nested list holds one of its own and one per nested item. */
 type Line = { parent: HTMLElement; nodes: ChildNode[] };
 
+/** Whether a person sees a space right before and right after a selection. */
+type CutSpaces = { before: boolean; after: boolean };
+
 const LINE_BLOCK =
   /^(?:P|DIV|H[1-6]|UL|OL|LI|DL|DT|DD|BLOCKQUOTE|PRE|TABLE|CAPTION|COLGROUP|THEAD|TBODY|TFOOT|TR|TH|TD|FIGURE|FIGCAPTION|HR|SECTION|ARTICLE)$/;
 const LINELESS_BLOCK = /^(?:UL|OL|DL|TABLE|COLGROUP|THEAD|TBODY|TFOOT|TR)$/;
 const LIST = /^(?:UL|OL)$/;
+const COLLAPSIBLE_SPACE = /[ \t\r\n]/;
+const NO_BREAK_SPACE = '\u00a0';
+const ATOM_TEXT = '\ufffc';
+const BREAK_TEXT = '\u2028';
 const ATOM_SELECTOR = 'img, [contenteditable="false"]';
 
 const isBlock = (node: Node): node is HTMLElement => node instanceof HTMLElement && LINE_BLOCK.test(node.tagName);
@@ -26,6 +33,19 @@ const textWithBreaks = (node: Node): string => {
 
   return node instanceof Text ? node.data : [...node.childNodes].map(textWithBreaks).join('');
 };
+
+const readLeaves = (node: Node): { node: Node; text: string }[] => {
+  if (node.nodeName === 'BR') return [{ node, text: BREAK_TEXT }];
+  if (isAtom(node)) return [{ node, text: ATOM_TEXT }];
+  if (node instanceof Text) return [{ node, text: node.data }];
+
+  return [...node.childNodes].flatMap(readLeaves);
+};
+
+const leafText = (node: Node) =>
+  readLeaves(node)
+    .map(({ text }) => text)
+    .join('');
 
 const collectLines = (container: HTMLElement): Line[] => {
   const lines: Line[] = [];
@@ -134,12 +154,64 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     nodes: nodes.filter((node) => node.parentNode === parent),
   });
 
-  const trimEdge = (line: Line, edge: 'start' | 'end') => {
+  const trimEdge = (line: Line, options: { edge: 'start' | 'end'; keepSpace: boolean }) => {
     if (isPreformatted(line)) return;
 
+    const { edge, keepSpace } = options;
     const text = edgeText(line.nodes, edge === 'start' ? 'firstChild' : 'lastChild');
 
-    if (text) text.data = text.data.replace(edge === 'start' ? /^[ \t\r\n]+/ : /[ \t\r\n]+$/, '');
+    if (text) text.data = text.data.replace(edge === 'start' ? /^[ \t\r\n]+/ : /[ \t\r\n]+$/, keepSpace ? ' ' : '');
+  };
+
+  const readCutSpaces = (range: Range, { first, second }: { first: Line; second: Line }): CutSpaces => {
+    const [kept, cutAfter, cutBefore, rest] = [
+      lineRange(first),
+      lineRange(first),
+      lineRange(second),
+      lineRange(second),
+    ];
+
+    kept.setEnd(range.startContainer, range.startOffset);
+    cutAfter.setStart(range.startContainer, range.startOffset);
+    cutBefore.setEnd(range.endContainer, range.endOffset);
+    rest.setStart(range.endContainer, range.endOffset);
+
+    return {
+      before:
+        /[^ \t\r\n\u2028][ \t\r\n]+$/.test(leafText(kept.cloneContents())) &&
+        /^[ \t\r\n]*[^ \t\r\n\u2028]/.test(leafText(cutAfter.cloneContents())),
+      after:
+        /[^ \t\r\n\u2028]$/.test(leafText(cutBefore.cloneContents())) &&
+        /^[ \t\r\n]+[^ \t\r\n\u2028]/.test(leafText(rest.cloneContents())),
+    };
+  };
+
+  const showSpaces = (text: Text | null, edge: 'start' | 'end') => {
+    const el = root();
+
+    if (!text || !el?.contains(text) || closestWithin(text, 'pre')) return;
+
+    const line = collectLines(el).find(({ nodes }) => nodes.some((node) => node.contains(text)));
+    const leaves = line?.nodes.flatMap(readLeaves) ?? [];
+    const index = leaves.findIndex(({ node }) => node === text);
+    const textOf = (part: typeof leaves) => part.map((leaf) => leaf.text).join('');
+    const previous = textOf(leaves.slice(0, index)).at(-1);
+    const next = textOf(leaves.slice(index + 1)).at(0);
+    const run = (edge === 'start' ? /^[ \t\r\n]*/ : /[ \t\r\n]*$/).exec(text.data);
+    const from = run?.index ?? 0;
+
+    for (let offset = from; offset < from + (run?.[0].length ?? 0); offset++) {
+      const left = text.data[offset - 1] ?? previous ?? BREAK_TEXT;
+      const right = text.data[offset + 1] ?? next ?? BREAK_TEXT;
+
+      const isCollapsed = [left, right].some((char) => char === BREAK_TEXT || COLLAPSIBLE_SPACE.test(char));
+
+      if (!isCollapsed) continue;
+
+      // Inserting before deleting keeps a caret behind the space; the other order moves it in front.
+      text.insertData(offset, NO_BREAK_SPACE);
+      text.deleteData(offset + 1, 1);
+    }
   };
 
   const dropFillerBreak = (line: Line) => {
@@ -228,7 +300,33 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     }
   };
 
-  const joinLines = (first: Line, second: Line) => {
+  /**
+   * Chromium drops a space that is a text node of its own when the person types on (seen in Chromium 156),
+   * and WebKit moves the caret to the end of the merged text (seen in WebKit 27.2).
+   */
+  const mergeTextsAtCaret = () => {
+    const { startContainer: caretText, startOffset } = getSelection()?.range ?? {};
+
+    if (!(caretText instanceof Text)) return;
+
+    let first = caretText;
+    let offset = startOffset ?? 0;
+
+    while (first.previousSibling instanceof Text) {
+      first = first.previousSibling;
+      offset += first.length;
+    }
+
+    let merged: Node | null = first;
+
+    while (merged instanceof Text && !merged.data) merged = merged.nextSibling;
+    if (!(merged instanceof Text)) return;
+
+    merged.parentNode?.normalize();
+    collapseInto(merged, offset);
+  };
+
+  const joinLines = ({ first, second, cutSpaces }: { first: Line; second: Line; cutSpaces?: CutSpaces }) => {
     const intoCode = isPreformatted(first);
     const wasEmpty = isEmptyLine(first);
 
@@ -239,8 +337,8 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
     }
 
     dropFillerBreak(first);
-    trimEdge(attached(first), 'end');
-    trimEdge(second, 'start');
+    trimEdge(attached(first), { edge: 'end', keepSpace: !!cutSpaces?.before });
+    trimEdge(second, { edge: 'start', keepSpace: !!cutSpaces?.after });
     if (isEmptyLine(second)) dropFillerBreak(second);
     pruneBlank(second.nodes);
 
@@ -301,13 +399,16 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
       return false;
     }
 
-    joinLines(first, second);
+    joinLines({ first, second });
 
     return true;
   };
 
-  /** Deletes a range that reaches over several blocks. `false` leaves it to the browser. */
-  const deleteAcrossBlocks = (range: Range | null | undefined, options: { split?: boolean } = {}) => {
+  /** Deletes a range that reaches over several blocks. `false` leaves it to the browser, and `insert` did not run. */
+  const deleteAcrossBlocks = (
+    range: Range | null | undefined,
+    options: { split?: boolean; insert?: () => void } = {},
+  ) => {
     if (!range || range.collapsed || !root()?.contains(range.commonAncestorContainer)) return false;
 
     const { lines, start, end } = linesAround(range);
@@ -326,16 +427,28 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
 
     if (target.compareBoundaryPoints(Range.END_TO_END, to) > 0) target.setEnd(to.endContainer, to.endOffset);
 
+    const cutSpaces = readCutSpaces(target, { first, second });
+
     target.deleteContents();
     pruneBlank([...first.nodes, ...second.nodes]);
 
+    const textBefore = edgeText(attached(first).nodes, 'lastChild');
+    const textAfter = edgeText(attached(second).nodes, 'firstChild');
+
     if (options.split) {
+      trimEdge(attached(first), { edge: 'end', keepSpace: cutSpaces.before });
+      trimEdge(attached(second), { edge: 'start', keepSpace: cutSpaces.after });
       fillEmpty(first);
       fillEmpty(second);
       caretAtStart(second);
     } else {
-      joinLines(attached(first), attached(second));
+      joinLines({ first: attached(first), second: attached(second), cutSpaces });
     }
+
+    options.insert?.();
+    if (cutSpaces.after) showSpaces(textAfter, 'start');
+    if (cutSpaces.before) showSpaces(textBefore, 'end');
+    if (cutSpaces.before || cutSpaces.after) mergeTextsAtCaret();
 
     return true;
   };

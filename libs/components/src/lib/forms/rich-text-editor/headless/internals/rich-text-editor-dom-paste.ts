@@ -170,8 +170,15 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
   const insertContent = (content: ParentNode & Node) => {
     if (!content.firstChild) return;
 
-    join.deleteAcrossBlocks(getSelection()?.range);
+    const insert = () => insertAtCaret(content);
 
+    if (!join.deleteAcrossBlocks(getSelection()?.range, { insert })) insert();
+
+    // Only now: merging text nodes earlier would take the ones whose spaces the deletion still has to keep visible.
+    root()?.normalize();
+  };
+
+  const insertAtCaret = (content: ParentNode & Node) => {
     const editable = getSelection();
     const el = root();
 
@@ -220,8 +227,6 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
       selection?.removeAllRanges();
       selection?.addRange(range);
     }
-
-    el.normalize();
   };
 
   return { insertNormalizedHtml, insertContent };
