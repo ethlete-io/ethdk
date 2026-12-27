@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { of } from 'rxjs';
 import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
 import {
   canvasHandshakeOf,
@@ -172,7 +173,7 @@ const closed = (port, ms) =>
   });
 const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const shellOf = (t, beat) => {
+const shellOf = (t, beat, work = () => null) => {
   const shell = new EventTarget();
   const offers = [];
   const frame = { postMessage: (data, origin, [port]) => offers.push({ data, origin, port }) };
@@ -188,7 +189,8 @@ const shellOf = (t, beat) => {
     listeners: {
       input: (input) => inputs.push(input),
       measure: (measure) => measures.push(measure),
-      hung: (ids) => hangs.push(ids),
+      work: () => of(work()),
+      hung: ({ unsettled }) => hangs.push(unsettled),
       designChanged: (paths) => designChanges.push(paths),
       statesMarked: () => undefined,
       statesChecked: () => undefined,
@@ -899,8 +901,11 @@ test('the canvas answers a beat with its unsettled frames and reports a change b
   assert.deepEqual(await pushed, { kind: 'beat', revision: 0, unsettled: ['f1', 'f2'] });
 });
 
-test('the shell gives up a canvas that stops answering beats and names the frames it last reported unsettled', async (t) => {
-  const { offers, remotes, hangs, hello } = shellOf(t, { everyMs: 20, missedTicks: 3 });
+test('the shell waits for a slow canvas, gives up one in an endless script, and names the frames it last reported unsettled', async (t) => {
+  let cpuMs = 0;
+  let stack = null;
+  const work = () => ({ pid: 1, cpuMs: (cpuMs += 10), stack });
+  const { offers, remotes, hangs, hello } = shellOf(t, { everyMs: 20, missedTicks: 3, endlessCpuMs: 30 }, work);
   hello();
   const port = offers[0].port;
   let answering = true;
@@ -913,8 +918,13 @@ test('the shell gives up a canvas that stops answering beats and names the frame
   assert.ok(remotes[0]);
   assert.deepEqual(hangs, []);
 
-  const portClosed = closed(port, 500);
+  const portClosed = closed(port, 1000);
   answering = false;
+  await settle(200);
+  assert.deepEqual(hangs, [], 'a silent canvas that runs no script is only slow');
+  assert.ok(remotes.at(-1), 'and keeps its remote');
+
+  stack = 'at endless (a.ts:1:1)';
   await settle(200);
   assert.deepEqual(hangs, [['f1']]);
   assert.equal(remotes.at(-1), null, 'the hung canvas loses its remote');

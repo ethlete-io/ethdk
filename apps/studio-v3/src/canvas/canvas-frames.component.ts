@@ -29,7 +29,7 @@ import {
 } from '../app/canvas-bridge';
 import { injectCanvasZoom } from './canvas-zoom';
 import { workRectsIn } from './work-rects-dom';
-import { AloneInputs, CheckedStates, finishedKeyOf, shellOriginOf } from '../app/canvas-messages';
+import { AloneInputs, CheckedStates, finishedKeyOf, NEXT_FRAME, shellOriginOf } from '../app/canvas-messages';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -129,7 +129,6 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
-const NEXT = 'next:';
 const MAX_FRAME_ERROR = 2000;
 
 type FrameSite =
@@ -198,7 +197,7 @@ const sharedContentOf = (previous: CanvasContent, { frames, next, ...rest }: Can
 const splitRecordOf = <T>(record: Record<string, T>, isNext: boolean) =>
   Object.fromEntries(
     Object.entries(record).flatMap(([id, value]) =>
-      id.includes(NEXT) === isNext ? [[isNext ? id.replace(NEXT, '') : id, value]] : [],
+      id.includes(NEXT_FRAME) === isNext ? [[isNext ? id.replace(NEXT_FRAME, '') : id, value]] : [],
     ),
   );
 
@@ -489,7 +488,7 @@ export class CanvasFramesComponent {
       part.frames.map((frame) => ({
         key: `${part.key}|${frame.id}`,
         frame: isNext
-          ? { ...frame, id: `${NEXT}${frame.id}`, selectId: `${NEXT}${frame.selectId}` }
+          ? { ...frame, id: `${NEXT_FRAME}${frame.id}`, selectId: `${NEXT_FRAME}${frame.selectId}` }
           : this.atScreenSize(frame),
         isNext,
         product: (isNext && next?.product) || content,
@@ -579,7 +578,7 @@ export class CanvasFramesComponent {
       );
 
       return (this.content().next?.frames ?? []).flatMap((frame) => {
-        const site = sites.get(`${NEXT}${frame.id}`);
+        const site = sites.get(`${NEXT_FRAME}${frame.id}`);
 
         return site && (!isPageSite(site) || site.isFinished()) ? [finishedKeyOf(frame)] : [];
       });
@@ -674,7 +673,7 @@ export class CanvasFramesComponent {
     unsettled: () => {
       const keys = new Set(this.designFrames.unsettled());
 
-      return this.shownFrames().flatMap(({ key, frame }) => (keys.has(key) ? [frame.id.replace(NEXT, '')] : []));
+      return this.shownFrames().flatMap(({ key, frame }) => (keys.has(key) ? [frame.id] : []));
     },
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
     onStatesMarked: (callback) => this.designFrames.watchStates(callback),
@@ -930,7 +929,7 @@ export class CanvasFramesComponent {
   protected isInMarkedState({ selectId }: CanvasFrame) {
     const stateOf = (id: string | null) => (id?.startsWith(drawingFrameOf('')) ? id : null);
 
-    return stateOf(selectId.replace(NEXT, '')) === stateOf(this.content().selectedId);
+    return stateOf(selectId.replace(NEXT_FRAME, '')) === stateOf(this.content().selectedId);
   }
 
   protected markedOpenIn(frame: CanvasFrame) {
@@ -1237,7 +1236,7 @@ export class CanvasFramesComponent {
       if (site.page()?.drawingOf && !site.page()?.trial) continue;
       const alone = isSdkUse ? site.aloneUse()?.key : (site.page()?.drawingOf ?? shown);
       // The answer of an SDK use goes out before the swap too: without its values the shell would show those of the first frame alone.
-      if (site.frameId().startsWith(NEXT) && !isSdkUse) continue;
+      if (site.frameId().startsWith(NEXT_FRAME) && !isSdkUse) continue;
       if (variants.has(site.frameId()) || !values || !alone) continue;
       const inputs: AloneInputs = { alone, device: site.device(), values, entries: site.shownEntries() };
       const place = `${inputs.device}:${alone}`;
@@ -1250,7 +1249,7 @@ export class CanvasFramesComponent {
 
   private sendOutlines() {
     const { next, frames: shown } = this.content();
-    const prepared = next?.soughtPlaces ? next.frames.map((frame) => [`${NEXT}${frame.id}`, frame] as const) : [];
+    const prepared = next?.soughtPlaces ? next.frames.map((frame) => [`${NEXT_FRAME}${frame.id}`, frame] as const) : [];
     const frames = new Map([...shown.map((frame) => [frame.id, frame] as const), ...prepared]);
     for (const { site, element } of this.pageSites()) {
       const frameId = element.dataset['frameId'] ?? '';
@@ -1265,7 +1264,7 @@ export class CanvasFramesComponent {
       }
       if (site.sectionDom.read()?.error !== null) continue;
       const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
-      const sought = frameId.startsWith(NEXT) ? next?.soughtPlaces : this.content().soughtPlaces;
+      const sought = frameId.startsWith(NEXT_FRAME) ? next?.soughtPlaces : this.content().soughtPlaces;
       const elements = site.sectionDom.sectionElementsOf();
       const sections = new Map(elements.map((section) => [freeSectionIdOf(section) ?? '', section]));
       for (const [id, section] of sections) {
@@ -1288,7 +1287,7 @@ export class CanvasFramesComponent {
             }
           : openedOutlineOf(element, {
               sections,
-              ...this.conditionsOf({ file, frame, isNext: frameId.startsWith(NEXT) }),
+              ...this.conditionsOf({ file, frame, isNext: frameId.startsWith(NEXT_FRAME) }),
             })),
         decorativeImages,
         ...(sought?.file === file && { found: foundPlaceOf(sought, { root: element, sections }) }),
@@ -1319,7 +1318,7 @@ export class CanvasFramesComponent {
       const condition = page?.component?.condition;
       if (!condition || device !== frame.device || page.component?.file !== file) return [];
       const shown = this.pageSites().find(
-        ({ site, element }) => element.dataset['frameId'] === `${isNext ? NEXT : ''}${id}` && site.isFinished(),
+        ({ site, element }) => element.dataset['frameId'] === `${isNext ? NEXT_FRAME : ''}${id}` && site.isFinished(),
       );
 
       return [{ drawing: selectId, press: condition.press ?? [], element: shown?.element ?? null }];

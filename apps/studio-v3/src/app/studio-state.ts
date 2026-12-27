@@ -5,6 +5,8 @@ import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasWork } from './canvas-silence';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { InputDefinition, InputUse, InputValue, RowInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FONTS } from './fonts';
@@ -802,6 +804,7 @@ export type StudioApi = {
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */
   showBrowserStates: () => Promise<void>;
+  canvasWork: () => Promise<CanvasWork | null>;
   answerNamedStates: (answer: { id: number; missing: MissingState[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;

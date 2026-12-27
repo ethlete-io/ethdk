@@ -1,0 +1,57 @@
+/** What the canvas process does while the canvas answers nothing: `stack` is the script it is in, null when it runs none. */
+export type CanvasWork = { pid: number; cpuMs: number; stack: string | null };
+
+const ENDLESS_CPU_MS = 15_000;
+
+/**
+ * Tells an endless script from a slow canvas, look by look over one silence. Endless is only a canvas that was in a
+ * script at every look and used `ENDLESS_CPU_MS` of CPU time on it: one that waits for a busy machine uses none.
+ */
+export const endlessWork = (limitMs = ENDLESS_CPU_MS) => {
+  let first: CanvasWork | null = null;
+
+  return {
+    answered: () => (first = null),
+    isEndless: (work: CanvasWork | null) => {
+      if (!work?.stack) first = null;
+      else if (first?.pid !== work.pid) first = work;
+
+      return !!work && !!first && work.cpuMs - first.cpuMs >= limitMs;
+    },
+  };
+};
+
+const DESIGN_FILE = /\/@fs(\/[^\s?#()]*\/\.ethlete\/design\/[^\s?#()]+)/gu;
+
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
+/** The design files `stack` runs in, as absolute paths. */
+export const designFilesIn = (stack: string) => [
+  ...new Set([...stack.matchAll(DESIGN_FILE)].map(([, path = '']) => decoded(path))),
+];
+
+type HungFrame = { id: string; page: { component?: { file: string } | null } | null };
+
+/** The key of a frame that hung. Frame ids like `page:desktop` are shared by all pages, so its file is part of it. */
+export const hungKeyOf = ({ id, page }: HungFrame) => `${page?.component?.file ?? ''}|${id}`;
+
+/** The frames to take out: those whose file the endless script is in, else those that were still drawing, else all. */
+export const hungFramesOf = <T extends HungFrame>(
+  frames: readonly { frame: T; canvasId: string }[],
+  { unsettled, files }: { unsettled: readonly string[]; files: readonly string[] },
+) => {
+  const named = frames.filter(({ frame }) => files.includes(frame.page?.component?.file ?? ''));
+  const drawing = frames.filter(({ canvasId }) => unsettled.includes(canvasId));
+
+  return (named.length ? named : drawing.length ? drawing : frames).map(({ frame }) => frame);
+};
+
+/** Whether a change of `paths` can end the hang of a frame that runs `files`. */
+export const canEndHang = (files: readonly string[], paths: readonly string[]) =>
+  files.some((file) => paths.some((path) => path.startsWith(file.slice(0, file.lastIndexOf('/') + 1))));

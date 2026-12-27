@@ -44,7 +44,7 @@ const productOf = async (dir) => {
 };
 
 test(
-  'a design variant that hangs the canvas leaves the shell usable: the canvas is re-added without it, its frame says it blocked the canvas, and an edit that fixes it loads it once more',
+  'a design variant that hangs the canvas leaves the shell usable: the canvas is re-added without it, its frame says it loads without end, and an edit that fixes it loads it once more',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-hang-'));
@@ -138,8 +138,8 @@ test(
     const recoveredMs = Date.now() - hungAt;
     assert.match(
       await fresh.locator(blocked).textContent(),
-      /blockiert/u,
-      'the hung variant says it blocked the canvas',
+      /lädt endlos/u,
+      'the hung variant says that it loads without end',
     );
     assert.equal(await fresh.locator('[data-design-host="r1:variante-b:desktop"]').count(), 0);
 

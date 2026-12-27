@@ -556,6 +556,7 @@ export function handleCanvasProtocol({ protocol, net, port, hmr, shellOrigin, ap
     }
     const responseHeaders = new Headers(response.headers);
     responseHeaders.set('content-security-policy', policy);
+    responseHeaders.set('document-policy', 'include-js-call-stacks-in-crash-reports');
     if (!rewrite || !response.ok) {
       return new Response(response.body, {
         status: response.status,

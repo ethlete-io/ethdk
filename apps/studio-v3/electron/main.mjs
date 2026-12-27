@@ -18,6 +18,7 @@ import {
   startCanvasHmr,
 } from './canvas-protocol.mjs';
 import { browserStatesOf } from './browser-states.mjs';
+import { canvasWorkOf } from './canvas-work.mjs';
 import { canvasLoadsEnded } from './canvas-loads.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { withinCloseLimit } from './queue.mjs';
@@ -168,6 +169,7 @@ async function openWindow(url) {
   });
 
   studioWindow.webContents.setAudioMuted(true);
+  ipcMain.handle('canvas:work', canvasWorkOf(studioWindow.webContents, { metricsOf: () => app.getAppMetrics() }));
   ipcMain.handle('canvas:browser-states', browserStatesOf(studioWindow.webContents));
   const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
   const stopStudio = registerStudioIpc({

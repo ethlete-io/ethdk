@@ -1,6 +1,7 @@
 import {
   defer,
   EMPTY,
+  exhaustMap,
   filter,
   finalize,
   fromEvent,
@@ -20,6 +21,9 @@ import {
   tap,
   timer,
 } from 'rxjs';
+import { endlessWork } from './canvas-silence.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasWork } from './canvas-silence';
 import {
   CANVAS_CONNECT,
   CANVAS_HANDSHAKE_KEY,
@@ -218,14 +222,16 @@ type CanvasListeners = {
   measure: (measure: CanvasMeasure, scope: string) => void;
   outline: (outline: FrameOutline) => void;
   inputs: (inputs: AloneInputs) => void;
-  hung: (unsettled: string[]) => void;
+  /** What the canvas does while it answers nothing. */
+  work: () => Observable<CanvasWork | null>;
+  hung: (hang: { unsettled: string[]; stack: string }) => void;
   designChanged: (paths: string[]) => void;
   statesMarked: () => void;
   statesChecked: (checked: CheckedStates) => void;
 };
 
-/** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
-type CanvasBeat = { everyMs: number; missedTicks: number };
+/** How often the shell asks the canvas for a beat, and after how many unanswered ticks it looks at what the canvas does. */
+type CanvasBeat = { everyMs: number; missedTicks: number; endlessCpuMs?: number };
 
 const CANVAS_BEAT: CanvasBeat = { everyMs: 500, missedTicks: 10 };
 
@@ -271,6 +277,7 @@ const connectedRemote$ = (
     let unsettled: string[] = [];
     let awaitingBeat = false;
     let missed = 0;
+    const silence = endlessWork(beat.endlessCpuMs);
     let isPointerOver = false;
     const {
       remote,
@@ -298,6 +305,7 @@ const connectedRemote$ = (
       if (message?.kind === 'beat') {
         unsettled = message.unsettled;
         awaitingBeat = false;
+        silence.answered();
       }
     };
     const disconnected$ = portClosed$(port).pipe(
@@ -314,8 +322,10 @@ const connectedRemote$ = (
 
         return false;
       }),
+      exhaustMap(() => listeners.work()),
+      filter((work) => awaitingBeat && silence.isEndless(work)),
       take(1),
-      tap(() => listeners.hung(unsettled)),
+      tap((work) => listeners.hung({ unsettled, stack: work?.stack ?? '' })),
       map(() => null),
     );
 
@@ -343,8 +353,8 @@ const connectedRemote$ = (
 /**
  * Connects Studio to the canvas document in the iframe whose window `frameOf` returns, served from `origin`.
  * Emits a remote once a canvas document acknowledged the port offered for its hello, and null when that document
- * disconnects or stops answering beats; every message of the canvas is checked before `listeners` see it.
- * `listeners.hung` gets the frames the canvas last reported unsettled when it stopped answering.
+ * disconnects or hangs in an endless script; every message of the canvas is checked before `listeners` see it.
+ * `listeners.hung` gets the frames the canvas last reported unsettled and the script it hangs in.
  */
 export const canvasRemotes$ = ({
   shell,

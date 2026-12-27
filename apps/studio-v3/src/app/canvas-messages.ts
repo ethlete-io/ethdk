@@ -140,6 +140,9 @@ export type CanvasView = {
   screen?: { w: number; h: number };
 };
 
+/** What the ids of the frames of the next view start with while the canvas prepares it. */
+export const NEXT_FRAME = 'next:';
+
 /** A frame with the use it looks for: the answer for an older use does not finish it. */
 export const finishedKeyOf = ({ id, page }: Pick<CanvasFrame, 'id' | 'page'>) => `${id}|${page?.aloneUse?.key ?? ''}`;
 

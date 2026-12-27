@@ -270,6 +270,11 @@ class StudioBridge {
     void this.api?.answerNamedStates({ id, missing });
   }
 
+  /** What the canvas process is busy with, answered also while the canvas itself hangs. */
+  public canvasWork$() {
+    return defer(() => this.api?.canvasWork() ?? of(null)).pipe(catchError(() => of(null)));
+  }
+
   /** Has the drawings on the canvas shown in the browser states they are marked with. */
   public showBrowserStates() {
     void this.api?.showBrowserStates();

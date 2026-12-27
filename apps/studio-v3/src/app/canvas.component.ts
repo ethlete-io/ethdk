@@ -67,7 +67,7 @@ import {
 import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
-import { AloneInputs, finishedKeyOf } from './canvas-messages';
+import { AloneInputs, finishedKeyOf, NEXT_FRAME } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   isInspecting,
@@ -83,6 +83,7 @@ import {
   studioRectOf,
   CanvasMeasure,
 } from './canvas-bridge';
+import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-silence';
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
 import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
@@ -233,7 +234,10 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
   ...frame,
   page: null,
   drawing: 'blockiert',
-  drawingStep: [frame.label, 'hat den Canvas blockiert und wird nicht geladen.'].join(' '),
+  drawingStep: [
+    [frame.label, 'lädt endlos und wird deshalb nicht gezeigt.'].join(' '),
+    'Beim nächsten Öffnen versucht Studio es noch einmal.',
+  ].join('\n'),
 });
 
 type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
@@ -901,7 +905,8 @@ export class CanvasComponent {
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
   protected canvasLoad = signal(0);
-  private hungFrames = signal<ReadonlySet<string>>(new Set());
+  /** The design files each hung frame runs, by its `hungKeyOf`. */
+  private hungFrames = signal<ReadonlyMap<string, readonly string[]>>(new Map());
   private scrollStore = signal<ScrollStore>({});
   private scrollScope = computed(() => canvasScopeOf(this.held.viewTarget(), this.held.step()));
   private lastMeasure = signal(unmeasuredPage(''), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
@@ -1087,7 +1092,8 @@ export class CanvasComponent {
     return {
       ...layout,
       frames: layout.frames.filter(
-        ({ id, page, drawing }) => !page?.component || drawing || hung.has(id) || heights[id] !== undefined,
+        (frame) =>
+          !frame.page?.component || frame.drawing || hung.has(hungKeyOf(frame)) || heights[frame.id] !== undefined,
       ),
     };
   });
@@ -1436,7 +1442,8 @@ export class CanvasComponent {
         origin: new URL(this.canvasSource, this.document.baseURI).origin,
         listeners: {
           input: (input) => this.canvasInput(input),
-          hung: (unsettled) => this.reloadHungCanvas(unsettled),
+          work: () => this.studio.canvasWork$(),
+          hung: (hang) => this.reloadHungCanvas(hang),
           statesMarked: () => this.studio.showBrowserStates(),
           statesChecked: ({ key, missing }) => {
             if (this.checked()?.key === key) this.endCheck(missing);
@@ -2033,7 +2040,7 @@ export class CanvasComponent {
   private contentFramesOf(frames: readonly CanvasFrame[]) {
     const hung = this.hungFrames();
 
-    return frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame));
+    return frames.map((frame) => (hung.has(hungKeyOf(frame)) ? hungFrameOf(frame) : frame));
   }
 
   private isNextFinished(key: string) {
@@ -2188,11 +2195,14 @@ export class CanvasComponent {
   private finishSwap(measure: CanvasMeasure) {
     const swap = this.swapping();
     if (!swap) return;
+    const left = this.shown();
     this.swapped = this.isSameView(swap.live) ? null : { reveal: swap.reveal };
     this.shown.set(swap.live);
     this.shownKey.set(swap.key);
     this.swapping.set(null);
     this.nextMeasure.set(null);
+    if (canvasScopeOf(left.viewTarget, left.step) !== canvasScopeOf(swap.live.viewTarget, swap.live.step))
+      this.forgetLeftHangs();
     const scope = this.scrollScope();
     this.lastMeasure.set(pageMeasureWith(unmeasuredPage(scope), { scope, measure }));
     this.lastErrors.set({ scope, errors: measure.errors ?? {} });
@@ -2208,30 +2218,33 @@ export class CanvasComponent {
     if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
   }
 
-  private reloadHungCanvas(unsettled: string[]) {
-    const frames = [...this.layout().frames, ...(this.nextFrames() ?? [])];
-    const suspects = unsettled.length
-      ? unsettled
-      : frames.filter((frame) => frame.page?.component && !frame.drawing).map((frame) => frame.id);
-    this.hungFrames.update((hung) => new Set([...hung, ...suspects]));
+  private reloadHungCanvas({ unsettled, stack }: { unsettled: string[]; stack: string }) {
+    const files = designFilesIn(stack);
+    const shown = this.layout().frames.map((frame) => ({ frame, canvasId: frame.id }));
+    const next = this.isPreparing() ? this.layoutAt()(1).frames : [];
+    const frames = [...shown, ...next.map((frame) => ({ frame, canvasId: `${NEXT_FRAME}${frame.id}` }))].filter(
+      ({ frame }) => frame.page?.component && !frame.drawing,
+    );
+    const hung = hungFramesOf(frames, { unsettled, files }).map(
+      (frame) => [hungKeyOf(frame), [frame.page?.component?.file ?? '', ...files]] as const,
+    );
+    this.hungFrames.update((current) => new Map([...current, ...hung]));
     this.bridge.set(null);
     this.canvasLoad.update((load) => load + 1);
   }
 
   private readmitChangedFrames(paths: string[]) {
-    const hung = this.hungFrames();
-    if (!hung.size) return;
-    const touches = (file: string) => {
-      const folder = file.slice(0, file.lastIndexOf('/') + 1);
+    const hung = [...this.hungFrames()];
+    const kept = hung.filter(([, files]) => !canEndHang(files, paths));
+    if (kept.length < hung.length) this.hungFrames.set(new Map(kept));
+  }
 
-      return paths.some((path) => path === file || path.startsWith(folder));
-    };
-    const readmitted = new Set(
-      this.layout()
-        .frames.filter((frame) => hung.has(frame.id) && frame.page?.component && touches(frame.page.component.file))
-        .map((frame) => frame.id),
-    );
-    if (readmitted.size) this.hungFrames.set(new Set([...hung].filter((id) => !readmitted.has(id))));
+  /** A view the person left gets a new try when it is opened again. */
+  private forgetLeftHangs() {
+    const shown = new Set(this.layout().frames.map(hungKeyOf));
+    const hung = [...this.hungFrames()];
+    const kept = hung.filter(([key]) => shown.has(key));
+    if (kept.length < hung.length) this.hungFrames.set(new Map(kept));
   }
 
   private pickFrame(
