@@ -55,10 +55,6 @@ for (const product of PRODUCTS)
       await panTo(box, { frameY: 0, below: 60 });
       for (const part of ['top', 'lower']) {
         const from = part === 'top' ? 'erste' : 'letzte';
-        if (part === 'lower') {
-          const { height, frameHeight } = await placeOf(box.locator(`.${from}`));
-          await panTo(box, { frameY: frameHeight - height - 60, below: 0 });
-        }
         const before = await neighbourOf(box, neighbour);
         await pressVariant(folder, from);
         await waitFor(() => isOpen(dialog), `${device}: the dialog at the ${part} opens`, 20_000);

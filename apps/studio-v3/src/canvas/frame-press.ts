@@ -2,6 +2,7 @@
 import { AngularRenderer } from '@ethlete/core';
 import { animationFrames, concatMap, from, last, map, Observable, scan, takeWhile, tap } from 'rxjs';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
+import { hasBackdrop } from './frame-beyond-screen';
 import { watchOpened } from './frame-opened';
 
 /** Fewer than the frames an SDK overlay needs to enter let it take the focus after `inert` ends. */
@@ -17,12 +18,32 @@ type PressOptions = {
   draw: () => void;
 };
 
-export type Pressed = { missing: string[]; isRebuilt: () => boolean; finishMotion: () => void };
+export type Pressed = {
+  missing: string[];
+  /** The offset at which the page shows, where it stands now, the element that opened what lies over it. */
+  scroll: () => number;
+  isRebuilt: () => boolean;
+  finishMotion: () => void;
+};
 
 const elementOf = (host: HTMLElement, id: string) => {
   const found = [...(frameBoxOf(host) ?? host).querySelectorAll<HTMLElement>(`[id=${JSON.stringify(id)}]`)];
 
   return found.find((element) => element.checkVisibility());
+};
+
+/** 0 for an element on the first screen or fixed to the screen, else the offset that brings it to the middle. */
+const scrollTo = (element: HTMLElement, box: HTMLElement) => {
+  for (let at: HTMLElement | null = element; at && at !== box; at = at.parentElement)
+    if (getComputedStyle(at).position === 'fixed') return 0;
+  const outer = box.getBoundingClientRect();
+  const zoom = outer.width / box.offsetWidth;
+  const { top, bottom } = element.getBoundingClientRect();
+  const scrolled = box.querySelector('[data-frame-scroll]')?.scrollTop ?? 0;
+  const topIn = (y: number) => (y - outer.top) / zoom - box.clientTop + scrolled;
+  const screen = parseFloat(getComputedStyle(box).getPropertyValue('--studio-vh')) * 100;
+
+  return topIn(bottom) <= screen ? 0 : Math.max(0, Math.round((topIn(top) + topIn(bottom) - screen) / 2));
 };
 
 const movingIn = (box: HTMLElement) =>
@@ -70,6 +91,8 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
     const missing: string[] = [];
+    let opener: HTMLElement | null = null;
+    let scroll = 0;
     const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
     const keepOpened = measuresOpened ? watchOpened(box) : null;
     renderer.setProperty(box, 'inert', true);
@@ -82,6 +105,10 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
           concatMap((id) => {
             const element = elementOf(host, id);
             const before = new Set(shownIn(box));
+            if (element && !hasBackdrop(box)) {
+              opener = element;
+              scroll = scrollTo(element, box);
+            }
             if (element) element.click();
             else missing.push(id);
             if (skipsMotion) {
@@ -100,6 +127,7 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
           tap(() => keepOpened?.()),
           map(() => ({
             missing,
+            scroll: () => (opener?.checkVisibility() ? (scroll = scrollTo(opener, box)) : scroll),
             finishMotion: () => finishMotionIn(box),
             isRebuilt: () =>
               contents.some(({ holder, nodes }) => holder.isConnected && nodes.every((node) => !node.isConnected)),

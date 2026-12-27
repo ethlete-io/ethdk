@@ -419,6 +419,7 @@ export class DesignComponentSiteComponent {
   private held: ReturnType<typeof frameConditionOf> | null = null;
   private pressed: Pressed | null = null;
   private pressedFile: string | null = null;
+  public isRedrawing = signal(false);
   protected pressMissing = signal<string | null>(null);
   private sentStanding = computed(() => JSON.stringify(this.standing()));
   private isArranged = false;
@@ -729,6 +730,7 @@ export class DesignComponentSiteComponent {
         tap(() => {
           this.mountedAt = Date.now();
           this.isDrawn = false;
+          this.isRedrawing.set(true);
           if (this.error() !== null) this.ready.set(false);
           this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
         }),
@@ -752,6 +754,7 @@ export class DesignComponentSiteComponent {
         ),
         tap(() => {
           this.isDrawn = true;
+          this.isRedrawing.set(false);
           this.ready.set(true);
           this.frames.settle(this.frameKey());
         }),
@@ -883,6 +886,11 @@ export class DesignComponentSiteComponent {
 
   public aloneElementPathAt(point: { x: number; y: number }) {
     return this.alone() ? aloneElementPathAt(this.host().nativeElement, point) : null;
+  }
+
+  /** The offset at which the page shows what was pressed to open what lies over it. */
+  public openedScroll() {
+    return this.pressed?.scroll() ?? 0;
   }
 
   private arrange() {

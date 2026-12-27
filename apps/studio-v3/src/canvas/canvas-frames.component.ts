@@ -53,7 +53,9 @@ import {
   aloneWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
+  openedScrollKeyOf,
   rectHolds,
+  shownHeightKeyOf,
   shownRectOf,
   sectionTopInFrameOf,
 } from '../app/canvas-layout';
@@ -69,7 +71,8 @@ import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { frameEdgeCutOf } from './frame-edge';
-import { watchBeyondScreen } from './frame-beyond-screen';
+import { frameBoxOf } from '../app/sheet-trigger.directive';
+import { hasBackdrop, watchBeyondScreen } from './frame-beyond-screen';
 import { keepModalsInFrames } from './frame-modals';
 import { keepAtRest } from './frame-rest';
 import { createInspector, InspectMark } from './inspect-dom';
@@ -294,6 +297,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
           [style.--studio-vh.px]="frame.screen ? frame.h / 100 : designVhOf(frame.device)"
           [style.--studio-vw.px]="frame.screen ? frame.w / 100 : designVwOf(frame.device)"
           [style.--studio-screen-vw.px]="frame.screen ? frame.w / 100 : null"
+          [attr.data-studio-cut]="(frame.page?.component?.condition && frame.h < frame.contentH) || null"
           [attr.data-screen]="frame.screen || null"
           [attr.data-behind-screen]="(screenId() && !frame.screen) || null"
           class="@container absolute box-content overflow-clip rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
@@ -873,6 +877,11 @@ export class CanvasFramesComponent {
       untracked(() => this.sendMeasure({ includeHeights: true }));
     });
 
+    effect(() => {
+      for (const { site } of this.pageSites()) site.isRedrawing();
+      untracked(() => this.sendMeasure({ includeHeights: true }));
+    });
+
     // The width of a component shown alone changes no box the observer below watches.
     effect(() => {
       if (!this.aloneWidths().length) return;
@@ -1368,6 +1377,7 @@ export class CanvasFramesComponent {
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),
             ...this.aloneWidths(),
+            ...this.shownHeights(),
           ])
         : null,
       sectionTops: this.sectionEdges('top'),
@@ -1398,6 +1408,21 @@ export class CanvasFramesComponent {
       const width = site.aloneWidth();
 
       return width === null ? [] : [[aloneWidthKeyOf(site.frameId()), width] as const];
+    });
+  }
+
+  /** Also of a page without a condition, else it turns one screen high for a moment once it gets one. Not while a page is drawn again: what lies over it is gone for that moment. */
+  private shownHeights() {
+    return this.pageSites().flatMap(({ site, element }) => {
+      const box = frameBoxOf(element);
+      if (!box || !site.page() || !site.isFinished() || site.isRedrawing()) return [];
+      const id = site.frameId();
+      if (!hasBackdrop(box)) return [[shownHeightKeyOf(id), Math.max(element.offsetHeight, element.scrollHeight)]];
+
+      return [
+        [shownHeightKeyOf(id), this.designVhOf(site.device()) * 100],
+        [openedScrollKeyOf(id), site.openedScroll()],
+      ];
     });
   }
 

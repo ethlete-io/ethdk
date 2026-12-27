@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, FrameDevice, SectionReach } from './canvas-layout.ts';
-import { measuredHeightsOf, roundRowIdOf, scrollMaxOf, scrollToSectionOf } from './canvas-layout.ts';
+import { measuredHeightsOf, roundRowIdOf, openedScrollKeyOf, scrollMaxOf, scrollToSectionOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasMeasure } from './canvas-messages.ts';
 
@@ -231,7 +231,7 @@ export const sectionScrollsOf = (
     }),
   );
 
-/** The scroll offsets that bring the changed section into view on every drawn alternative whose frame has no offset yet. */
+/** The scroll offsets that bring the changed section into view on every drawn alternative whose frame has no offset yet, and what a condition opened again each time it stands elsewhere. */
 export const standScrollsOf = (
   frames: readonly CanvasFrame[],
   {
@@ -249,6 +249,15 @@ export const standScrollsOf = (
   Object.fromEntries(
     frames.flatMap((frame) => {
       const { id, section, variant, inWork } = frame;
+      const openedKey = openedScrollKeyOf(id);
+      const opened = heights[openedKey];
+      const isScrolledByHand = scrolls[id] !== undefined && scrolls[openedKey] === undefined;
+      if (opened !== undefined && isScrolledByHand) return [[openedKey, opened]];
+      if (opened !== undefined && scrolls[openedKey] !== opened && scrollMaxOf(frame))
+        return [
+          [id, Math.min(opened, scrollMaxOf(frame))],
+          [openedKey, opened],
+        ];
       const at = section === undefined ? undefined : reach[id]?.[section];
       if (!variant || inWork || !at || scrolls[id] !== undefined || !scrollMaxOf(frame)) return [];
 

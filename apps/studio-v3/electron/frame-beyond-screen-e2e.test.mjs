@@ -73,14 +73,8 @@ for (const product of ['tischlerei', 'lagerleitstand'])
       `${product} ${device}: outside the screen the page fades while a backdrop lies over it, and comes back`,
       { timeout: 300_000 },
       async (t) => {
-        const {
-          page,
-          product: folder,
-          canvas,
-          shot,
-          errors,
-        } = await openProduct(t, withVariant(await filesOf(product)));
-        const box = canvas().locator(`[data-frame-box="${variantFrame(device)}"]`);
+        const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
+        const box = canvas().locator(`[data-frame-box="page:${device}"]`);
         await waitFor(() => box.locator('.rand').count(), 'the page', 60_000);
         await page.waitForTimeout(2000);
         const view = (change, arg) =>
@@ -121,12 +115,17 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         const { height, screen } = await stateOf(box);
         const opened = box.locator('.et-overlay-runtime-root, dialog[open]');
         const open = async (opener) => {
-          await pressVariant(folder, opener);
+          await box.locator(`.${opener}`).evaluate((button) => button.click());
           await waitFor(() => opened.count(), `${opener} opens`, 20_000);
           await page.waitForTimeout(1500);
         };
         const close = async (name) => {
-          await pressVariant(folder);
+          // No key or press reaches a page on the canvas, so only its own code closes what is open.
+          await box.evaluate((node) => {
+            node.querySelector('dialog[open]')?.close();
+            const site = [...node.querySelectorAll('*')].map((e) => window.ng.getComponent(e)).find((c) => c?.overlays);
+            for (const overlay of site.overlays.openOverlays()) overlay.close();
+          });
           await waitFor(async () => !(await opened.count()), `${name} closes`, 20_000);
           await waitFor(() => box.locator('.rand').count(), `${name}: the page again`, 20_000);
           await page.waitForTimeout(1500);
@@ -184,7 +183,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         assert.deepEqual(await outlineAt(screen + 200), await outlineAt(200), 'the outline of the frame stays whole');
         await close('nativ');
 
-        const chip = page.locator(`[data-chip="${variantFrame(device)}"] [role=button]`);
+        const chip = page.locator(`[data-chip="page:${device}"] [role=button]`);
         await panTo(0);
         await chip.click();
         const tested = { page, canvas: canvas() };

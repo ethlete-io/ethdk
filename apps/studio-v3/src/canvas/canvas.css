@@ -95,9 +95,14 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   anchor-name: --studio-screen;
 }
 
+/* The frame of a condition ends with its screen, so its screen is the whole frame. */
+[data-studio-cut] {
+  --studio-screen-top: 0px !important;
+}
+
 /* Under a backdrop only the frame's screen stays; the rest of the page lets the canvas through. The mask is on the
    content: on the frame box it would fade the outline of a selected frame too. */
-[data-studio-held] {
+[data-studio-held]:not([data-studio-cut]) {
   background-color: transparent;
   border-color: color-mix(in srgb, var(--color-et-surface-border) 12%, transparent);
 }

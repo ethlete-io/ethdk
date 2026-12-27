@@ -362,6 +362,14 @@ const PAGE_PHONE_GAP = 160;
 /** The key in the measured heights of the width of the component that the frame `frameId` shows alone. */
 export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
 
+/** The key in the measured heights of how much of its page the frame `frameId` may show in its condition: one screen while something lies over it. */
+export const shownHeightKeyOf = (frameId: string) => `${frameId}:shown`;
+
+const OPENED = ':opened';
+
+/** The key in the measured heights of the offset at which the page of `frameId` shows what opened there. */
+export const openedScrollKeyOf = (frameId: string) => `${frameId}${OPENED}`;
+
 type PairInput = {
   option: CanvasOption;
   idBase: string;
@@ -382,6 +390,8 @@ type PairInput = {
   component?: FrameComponent;
   /** The width of `component` on a device, for a frame whose own is not measured yet. */
   knownWidths?: Partial<Record<FrameDevice, number>>;
+  /** Whether the page stands here in its condition, below the page itself. */
+  isState?: boolean;
 };
 
 const pairOf = ({
@@ -402,6 +412,7 @@ const pairOf = ({
   deviceIds,
   component,
   knownWidths,
+  isState = round !== null && !fit && !!option.page?.component?.condition,
 }: PairInput): CanvasFrame[] => {
   const idOf = (suffix: FrameDevice) => deviceIds?.[suffix] ?? `${idBase}:${suffix}`;
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
@@ -436,7 +447,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: Math.min(contentH, maxHOf(suffix)),
+      h: Math.min(contentH, maxHOf(suffix), isState ? (heights[shownHeightKeyOf(id)] ?? screenH[suffix]) : Infinity),
     });
     x += w + PAGE_PHONE_GAP;
 
@@ -459,13 +470,13 @@ const pairOf = ({
   });
 };
 
-/** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
+/** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. An offset can be 0. */
 export const measuredHeightsOf = (
   current: Readonly<Record<string, number>>,
   measured: Readonly<Record<string, number>>,
 ): Record<string, number> => ({
   ...current,
-  ...Object.fromEntries(Object.entries(measured).filter(([, height]) => height > 0)),
+  ...Object.fromEntries(Object.entries(measured).filter(([key, height]) => height > 0 || key.endsWith(OPENED))),
 });
 
 const COVER_GAP = 24;
@@ -672,6 +683,7 @@ export const pageLayoutOf = ({
       y,
       heights: { ...expected, ...heights },
       marked,
+      isState: true,
     });
     place(
       pair.map((frame, index) => ({

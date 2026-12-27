@@ -3,6 +3,9 @@ import { AngularRenderer } from '@ethlete/core';
 import { OPEN_IN_THE_FRAME } from './frame-screen';
 
 const BACKDROPS = 'studio-backdrop, .et-overlay-runtime-backdrop';
+
+export const hasBackdrop = (box: HTMLElement) => !!box.querySelector(BACKDROPS);
+
 const SIDES = ['top', 'bottom'] as const;
 const PERCENT = /(-?[\d.]+)%/gu;
 

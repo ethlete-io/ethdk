@@ -246,8 +246,6 @@ for (const product of ['tischlerei', 'lagerleitstand'])
               [variantFrame(device), scrolledTo],
             );
             await page.waitForTimeout(400);
-            const { height, screen } = await placeOf(box.locator(`.${row}`));
-            await panTo(box, { frameY: height - screen - 60, below: 0 });
           }
           for (const [name, text] of Object.entries(ON_THE_SCREEN)) {
             const key = `${device} ${part} ${name}`;
@@ -271,6 +269,10 @@ for (const product of ['tischlerei', 'lagerleitstand'])
               isNeighbourKept: isSamePicture(open, await neighbourOf(box, neighbour)),
             };
             wanted[key] = { frame: variantFrame(device), faults: [], isHeld: true, isNeighbourKept: true };
+          }
+          if (part === 'lower') {
+            const { height, screen } = await placeOf(box.locator(`.${row}`));
+            await panTo(box, { frameY: height - screen - 60, below: 0 });
           }
           await opensAtItsTrigger(box, row, device, part);
         }
