@@ -12,6 +12,27 @@ export const inspecting = (app) => {
         ? { box, text: label.innerText, label: label.getBoundingClientRect().toJSON(), width: innerWidth }
         : null;
     });
+  /** The canvas is a document of its own and moves after the shell: a spot read before that belongs to the old view. */
+  const canvasFollows = () =>
+    waitFor(
+      async () => {
+        const view = await page.evaluate(() => {
+          const shell = window.ng.getComponent(document.querySelector('et-canvas'));
+
+          return [shell.scale(), shell.tx(), shell.ty()];
+        });
+        const drawn = await canvas().evaluate(() => {
+          const layer = window.ng.getComponent(document.querySelector('et-canvas-frames')).layer().nativeElement;
+          const { a, e, f } = new DOMMatrix(layer.style.transform);
+
+          return [a, e, f];
+        });
+
+        return view.every((value, index) => Math.abs(value - drawn[index]) < 0.01);
+      },
+      'the canvas stands at the view of the shell',
+      10_000,
+    );
   const placed = async (frameId, { scale, x = 420, y = 60 }) => {
     await waitFor(
       () =>
@@ -35,6 +56,7 @@ export const inspecting = (app) => {
       },
       { frameId, scale, x, y },
     );
+    await canvasFollows();
   };
   const inFrame = (frameId, selector) => canvas().locator(`[data-frame-box="${frameId}"] ${selector}`).last();
   const move = async ({ x, y }) => {
