@@ -4,7 +4,7 @@ export const holdCanvas = async (canvas, kinds) => {
     const { postMessage } = MessagePort.prototype;
     const held = [];
     MessagePort.prototype.postMessage = function (message, ...rest) {
-      if (heldKinds.includes(message.kind)) held.push(() => postMessage.call(this, message, ...rest));
+      if (heldKinds.includes(message?.kind)) held.push(() => postMessage.call(this, message, ...rest));
       else postMessage.call(this, message, ...rest);
     };
     window.heldMessages = held;

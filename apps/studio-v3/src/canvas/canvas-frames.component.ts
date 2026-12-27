@@ -1428,7 +1428,7 @@ export class CanvasFramesComponent {
     }
   }
 
-  private sendOutlines() {
+  private sendOutlines({ isAloneOnly = false } = {}) {
     const { next, frames: shown } = this.content();
     const prepared = next?.soughtPlaces ? next.frames.map((frame) => [`${NEXT_FRAME}${frame.id}`, frame] as const) : [];
     const frames = new Map([...shown.map((frame) => [frame.id, frame] as const), ...prepared]);
@@ -1443,6 +1443,7 @@ export class CanvasFramesComponent {
         this.sendOutline(frameId, aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute }));
         continue;
       }
+      if (isAloneOnly) continue;
       if (site.sectionDom.read()?.error !== null) continue;
       const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
       const sought = frameId.startsWith(NEXT_FRAME) ? next?.soughtPlaces : this.content().soughtPlaces;
@@ -1528,6 +1529,8 @@ export class CanvasFramesComponent {
         port1.close();
         if (run !== this.paintRun) return;
         this.paintRun = 0;
+        // Before the measure: with it Studio changes to the view, and a right click on it asks the outline.
+        this.sendOutlines({ isAloneOnly: true });
         this.sendMeasure({ includeHeights: true });
       };
       port2.postMessage(null);

@@ -62,14 +62,13 @@ const cameraIn = (page) =>
 
     return { scale: view.scale(), tx: view.tx(), ty: view.ty(), scrolls: view.scrolls() };
   });
+// Asked with the key of the shell: right after a change the canvas has not got it yet, and says that it prepares nothing.
 const isShown = (page) =>
   page.evaluate(() => {
     const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
 
     return window.ng.getComponent(document.querySelector('et-canvas')).shows(shell.viewKey());
   });
-const isPreparingIn = (page) =>
-  page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).isPreparing());
 const markIn = (page) =>
   page.evaluate(() => {
     const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
@@ -95,10 +94,9 @@ for (const { name, files, outer, inner, bare } of PRODUCTS) {
       const drawn = (text) => canvas().locator('[data-frame-box]').getByText(text, { exact: true }).first();
       const item = page.getByRole('menuitem', { name: 'Zur Komponente' });
       const back = page.locator('[data-jump-back]');
-      // The shell names the next component at once, while the canvas still shows the view before it.
       const shows = (id) =>
         waitFor(
-          async () => (await markIn(page)).alone === id && !(await isPreparingIn(page)),
+          async () => (await markIn(page)).alone === id && (await isShown(page)),
           `the view of ${id ?? 'the page'} stands`,
           60_000,
         );
@@ -253,14 +251,12 @@ for (const { name, files, host, outer } of PRODUCTS) {
     await page.mouse.click(box.x + 4, box.y + box.height / 2, { button: 'right' });
     await page.getByRole('menuitem', { name: 'Zur Komponente' }).click();
     await waitFor(
-      async () => (await markIn(page)).alone === outer.id && !(await isPreparingIn(page)),
+      async () => (await markIn(page)).alone === outer.id && (await isShown(page)),
       'the component stands alone',
     );
-    await waitFor(() => isShown(page), 'the canvas shows the component');
     await rested();
     await page.locator('[data-jump-back]').click();
-    await waitFor(async () => (await markIn(page)).alone === null && !(await isPreparingIn(page)), 'the page is back');
-    await waitFor(() => isShown(page), 'the canvas shows the page');
+    await waitFor(async () => (await markIn(page)).alone === null && (await isShown(page)), 'the page is back');
     await older.waitFor({ timeout: 30_000 });
     const back = await rested();
     await shot(`${name}-round-2-back`);
@@ -269,4 +265,47 @@ for (const { name, files, host, outer } of PRODUCTS) {
     await olderFrame.waitFor({ timeout: 30_000 });
     assert.deepEqual(back, left, 'the page stands as it was left');
   });
+}
+
+/** From the view after `shownKey` on, the canvas says nothing of an outline that it did not send before that view stood. */
+const dropLateOutlines = (canvas, shownKey) =>
+  canvas.evaluate((key) => {
+    const { postMessage } = MessagePort.prototype;
+    let stands = false;
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      stands ||= message?.kind === 'measure' && message.measure.key !== key;
+      if (!stands || message?.kind !== 'outline') postMessage.call(this, message, ...rest);
+    };
+  }, shownKey);
+
+for (const { name, files, outer, inner } of PRODUCTS) {
+  test(
+    `the ${name}: a right click made as soon as the component stands opens the menu`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, files);
+      const drawn = (text) => canvas().locator('[data-frame-box]').getByText(text, { exact: true }).first();
+      const item = page.getByRole('menuitem', { name: 'Zur Komponente' });
+      const askOn = async (text) => {
+        const box = await drawn(text).boundingBox();
+        await page.mouse.click(box.x + 4, box.y + box.height / 2, { button: 'right' });
+        await item.waitFor({ timeout: 10_000 });
+      };
+      const stands = (id) =>
+        waitFor(async () => (await markIn(page)).alone === id && (await isShown(page)), `${id} stands`, 60_000);
+      await drawn(outer.text).waitFor({ timeout: 60_000 });
+      await stands(null);
+
+      await askOn(outer.text);
+      const shownKey = await page.evaluate(() =>
+        window.ng.getComponent(document.querySelector('et-studio-shell')).viewKey(),
+      );
+      await dropLateOutlines(canvas(), shownKey);
+      await item.click();
+      await stands(outer.id);
+      await askOn(inner.text);
+      await item.click();
+      await stands(inner.id);
+    },
+  );
 }
