@@ -1,10 +1,13 @@
 /* eslint-disable ethlete/no-dom-query -- what is open in the page is the agent's own markup; no Angular query sees it */
+import { ApplicationRef } from '@angular/core';
 import { OverlayRef } from '@ethlete/components';
-import { animationFrames, last, map, Observable, take } from 'rxjs';
+import { animationFrames, fromEvent, last, merge, Observable, of, switchMap, take, tap } from 'rxjs';
+import { canvasTimer$ } from './page-rest';
 
 const OPEN_STATE = ['class', 'hidden', 'open', 'aria-expanded', 'aria-hidden', 'inert'];
-/** An Angular page draws what its key handler changed one frame later. */
+/** How long the page may go on with the key in timers and frames of its own. */
 const ANSWER_FRAMES = 3;
+const MICROTASKS = 8;
 
 /** An overlay stays in the list of open ones until its leave animation ends, but takes no Escape any more. */
 export const isOverlayClosing = (overlay: OverlayRef) => {
@@ -15,48 +18,109 @@ export const isOverlayClosing = (overlay: OverlayRef) => {
   return hasEnded;
 };
 
-/** The parts one by one: an overlay that leaves takes them apart before a MutationObserver hears of it. */
-export const overlayPartsOf = ({ elements }: OverlayRef): Element[] =>
-  elements
-    ? [elements.rootElement, elements.hostElement, elements.paneElement, elements.backdropElement()].filter(
-        (part) => part !== null,
-      )
-    : [];
+type Start = (run: (...args: unknown[]) => void, ...rest: unknown[]) => number;
 
-const isOnlyIn = (parts: Element[], { target, addedNodes, removedNodes }: MutationRecord) => {
-  const isInPart = (node: Node) => parts.some((part) => part.contains(node));
-  const moved = [...addedNodes, ...removedNodes];
+/** Within one task: neither a timer nor a frame of the page can run in between. */
+const afterMicrotasks = (work: () => void, left = MICROTASKS) =>
+  queueMicrotask(() => (left ? afterMicrotasks(work, left - 1) : work()));
 
-  return isInPart(target) || (moved.length > 0 && moved.every(isInPart));
+const draw = (app: ApplicationRef) => {
+  try {
+    app.tick();
+  } catch (error) {
+    reportError(error);
+  }
 };
 
+/** Done once every listener has had the key, also when one of them stops it on its way. */
+const keyIsThrough$ = (event: KeyboardEvent, view: Window) =>
+  merge(
+    fromEvent(view, 'keydown'),
+    new Observable<void>((subscriber) => {
+      for (const name of ['stopPropagation', 'stopImmediatePropagation'] as const) {
+        const stop = event[name].bind(event);
+        event[name] = () => {
+          stop();
+          afterMicrotasks(() => subscriber.next());
+        };
+      }
+    }),
+    canvasTimer$(0),
+  ).pipe(take(1));
+
 /**
- * Whether the page in `box` closed something of its own on the Escape that reaches it now.
- * What still moves in `closing` answers an earlier Escape.
+ * Whether the page in `box` answers this Escape: it changes because of the key, not by itself at the same moment.
+ * Subscribe while the key is on its way down, before the page hears it.
  */
-export const pageAnswersEscape$ = (event: KeyboardEvent, { box, closing }: { box: HTMLElement; closing: Element[] }) =>
+export const pageAnswersEscape$ = (
+  event: KeyboardEvent,
+  { box, app, view }: { box: HTMLElement; app: ApplicationRef; view: Window },
+) =>
   new Observable<boolean>((subscriber) => {
-    if (box.querySelector(':popover-open')) {
-      subscriber.next(true);
+    let isAnswered = !!box.querySelector(':popover-open');
+    let isGoingOn = false;
+    let endStep = () => undefined as void;
+
+    const startStep = () => {
+      endStep();
+      // Drawn before and after the step: what the page changed by itself would else be drawn together with the answer.
+      draw(app);
+      // eslint-disable-next-line ethlete/no-native-observers -- watches single steps of a page outside every template
+      const observer = new MutationObserver(() => (isAnswered = true));
+      observer.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: OPEN_STATE });
+      const { setTimeout, requestAnimationFrame } = globalThis;
+      Object.assign(globalThis, {
+        setTimeout: followed(setTimeout as unknown as Start),
+        requestAnimationFrame: followed(requestAnimationFrame as Start),
+      });
+      endStep = () => {
+        endStep = () => undefined;
+        Object.assign(globalThis, { setTimeout, requestAnimationFrame });
+        draw(app);
+        isAnswered ||= observer.takeRecords().length > 0 || event.defaultPrevented;
+        observer.disconnect();
+      };
+    };
+    const finish = () => {
+      subscriber.next(isAnswered);
       subscriber.complete();
+    };
+    const followed =
+      (start: Start): Start =>
+      (run, ...rest) => {
+        isGoingOn = true;
+
+        return start(
+          (...args) => {
+            if (subscriber.closed) {
+              run(...args);
+
+              return;
+            }
+            startStep();
+            afterMicrotasks(() => {
+              endStep();
+              if (isAnswered) finish();
+            });
+            run(...args);
+          },
+          ...rest,
+        );
+      };
+
+    if (isAnswered) {
+      finish();
 
       return;
     }
-    const leaving = [...closing, ...box.querySelectorAll('studio-backdrop')];
-    let changed = false;
-    // eslint-disable-next-line ethlete/no-native-observers -- watches three frames of a page outside every template
-    const observer = new MutationObserver((records) => {
-      changed ||= records.some((record) => !isOnlyIn(leaving, record));
-    });
-    observer.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: OPEN_STATE });
-    subscriber.add(() => observer.disconnect());
+    subscriber.add(() => endStep());
+    startStep();
     subscriber.add(
-      animationFrames()
+      keyIsThrough$(event, view)
         .pipe(
-          take(ANSWER_FRAMES),
-          last(),
-          map(() => changed || event.defaultPrevented),
+          tap(() => endStep()),
+          switchMap(() => (isAnswered || !isGoingOn ? of(0) : animationFrames().pipe(take(ANSWER_FRAMES), last()))),
         )
-        .subscribe(subscriber),
+        .subscribe(finish),
     );
   });

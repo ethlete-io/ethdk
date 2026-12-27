@@ -39,11 +39,11 @@ import {
   animationFrameScheduler,
   audit,
   auditTime,
-  concatMap,
   filter,
   fromEvent,
   map,
   merge,
+  mergeMap,
   of,
   Subject,
   tap,
@@ -90,7 +90,7 @@ import { openAreaKeyAt } from './open-areas-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
-import { isOverlayClosing, overlayPartsOf, pageAnswersEscape$ } from './screen-escape';
+import { isOverlayClosing, pageAnswersEscape$ } from './screen-escape';
 import { createScreenVisits, missingLinkOf, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
 import { sectionReachIn } from './section-reach-dom';
 
@@ -796,10 +796,11 @@ export class CanvasFramesComponent {
       fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
         .pipe(
           filter((event) => event.key === 'Escape' && this.screenOverlays().every(isOverlayClosing)),
-          concatMap((event) => {
+          // Not one after the other: how the page answers a key can only be seen while that key runs.
+          mergeMap((event) => {
             const box = this.screenBox();
             if (box && !modals.escape()) {
-              return pageAnswersEscape$(event, { box, closing: this.screenOverlays().flatMap(overlayPartsOf) });
+              return pageAnswersEscape$(event, { box, app: this.appRef, view: win });
             }
             event.preventDefault();
             if (!box && !modals.escape()) this.input?.({ type: 'escape' });
