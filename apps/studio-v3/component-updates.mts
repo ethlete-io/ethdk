@@ -98,12 +98,14 @@ const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0)
  * replaces the plugin's `handleHotUpdate`; `middlewareOf` runs before the plugin's `@ng/component` endpoint.
  * `replacementOf` returns a check whether the class of a template or stylesheet was written anew since that call: the
  * old class then gets no update, its frames are created again with the new one. `versionOf` returns the version of the
- * files that a compile of a component source starting now reads.
+ * files that a compile of a component source starting now reads. `isDrawn` tells whether the windows already show the
+ * change of `file` in a component source: they are not told of it again.
  */
 export function componentUpdatesForEveryWindow(
   hook: HotUpdate,
   replacementOf: (file: string, server: ViteDevServer) => () => boolean = () => () => false,
   versionOf: (source: string) => number = () => 0,
+  isDrawn: (change: { source: string; file: string }) => boolean = () => false,
 ) {
   const updates = new Map<string, ComponentUpdate>();
 
@@ -153,6 +155,8 @@ export function componentUpdatesForEveryWindow(
     if (!ws) return hook(context);
     const send = (message: UpdateMessage, ...rest: unknown[]) => {
       record(context.file, message);
+      const id = message.event === UPDATE_EVENT && message.data ? decodeURIComponent(message.data.id) : '';
+      if (id && isDrawn({ source: id.slice(0, id.lastIndexOf('@')), file: context.file })) return undefined;
 
       return (ws.send as (...args: unknown[]) => void)(message, ...rest);
     };

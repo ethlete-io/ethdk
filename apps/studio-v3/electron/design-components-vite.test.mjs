@@ -583,39 +583,94 @@ test('a component deleted and written again with other content before its hot up
   await settle(() => told === 2, 'the frames hear of the new content');
 });
 
-test('a new component drawn before the events of its files tells the frames nothing until it changes', async (t) => {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-drawn-')));
-  const file = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/seite.component.ts');
-  const template = file.replace('.component.ts', '.html');
+/** Holds the watcher events of `files` back until `release`, however many events one write is reported as. */
+const holdEvents = (t, watcher, files) => {
+  const emit = watcher.emit.bind(watcher);
+  const late = [];
+  const held = t.mock.method(watcher, 'emit', (event, path, ...rest) =>
+    ['add', 'change'].includes(event) && files.includes(path)
+      ? !!late.push([event, path, ...rest])
+      : emit(event, path, ...rest),
+  );
+
+  return {
+    areSeen: () => files.every((file) => late.some(([, path]) => path === file)),
+    release: () => {
+      held.mock.restore();
+      for (const event of late) emit(...event);
+    },
+  };
+};
+
+for (const second of ['add', 'change']) {
+  test(`a new component drawn before the events of its files, the last one ${second}, tells the frames nothing until it changes`, async (t) => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-drawn-')));
+    const file = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/seite.component.ts');
+    const template = file.replace('.component.ts', '.html');
+    await mkdir(dirname(file), { recursive: true });
+    const { server, served } = await angularServerOf(dir);
+    t.after(async () => {
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const sent = [];
+    t.mock.method(server.environments.client.hot, 'send', ({ event, data }) => sent.push({ event, data }));
+    const events = holdEvents(t, server.watcher, [file, template]);
+    process.emit('message', { type: 'studio:design-root', root: dir });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await writeFile(template, '<p>eins</p>');
+    await writeFile(file, componentOf("templateUrl: './seite.html'"));
+    await settle(() => events.areSeen(), 'the watcher sees both files');
+    assert.match(await served(file), /eins/u);
+
+    events.release();
+    // The watcher can report one write as `add` and `change`.
+    if (second === 'change') for (const path of [file, template]) server.watcher.emit('change', path);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const messages = () => sent.filter(({ event }) => /^(?:studio:design|angular:)/u.test(event ?? ''));
+    assert.deepEqual(messages(), [], 'the frames already show these files');
+
+    const updates = () => messages().filter(({ event }) => event === 'angular:component-update').length;
+    await writeFile(template, '<p>zwei</p>');
+    await settle(() => updates() > 0, 'the frames hear of a changed template');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const before = updates();
+    await writeFile(template, '<p>eins</p>');
+    await settle(() => updates() > before, 'the frames hear of the first template again');
+    await writeFile(file, componentOf("template: '<p>drei</p>'"));
+    await settle(
+      () => messages().some(({ event }) => event === 'studio:design-changed'),
+      'the frames hear of a change',
+    );
+  });
+}
+
+test('a component that draws the template of another folder is told of each change of it', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-other-folder-')));
+  const template = join(dir, '.ethlete/design/produkt/pages/start/page.html');
+  const file = join(dir, '.ethlete/design/produkt/pages/start/filter-round-1/dialog.page.component.ts');
   await mkdir(dirname(file), { recursive: true });
   const { server, served } = await angularServerOf(dir);
   t.after(async () => {
     await server.close();
     await rm(dir, { recursive: true, force: true });
   });
-  const sent = [];
-  t.mock.method(server.environments.client.hot, 'send', ({ event, data }) => sent.push({ event, data }));
-  const emit = server.watcher.emit.bind(server.watcher);
-  const late = [];
-  t.mock.method(server.watcher, 'emit', (event, path, ...rest) =>
-    event === 'add' && [file, template].includes(path)
-      ? !!late.push([event, path, ...rest])
-      : emit(event, path, ...rest),
-  );
   process.emit('message', { type: 'studio:design-root', root: dir });
-  await new Promise((resolve) => setTimeout(resolve, 500));
   await writeFile(template, '<p>eins</p>');
-  await writeFile(file, componentOf("templateUrl: './seite.html'"));
-  await settle(() => late.length === 2, 'the watcher sees both files');
+  await writeFile(file, componentOf("templateUrl: '../page.html'"));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   assert.match(await served(file), /eins/u);
 
-  for (const event of late) emit(...event);
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const messages = () => sent.filter(({ event }) => /^(?:studio:design|angular:)/u.test(event ?? ''));
-  assert.deepEqual(messages(), [], 'the frames already show these files');
-
-  await writeFile(file, componentOf("template: '<p>zwei</p>'"));
-  await settle(() => messages().some(({ event }) => event === 'studio:design-changed'), 'the frames hear of a change');
+  let updates = 0;
+  t.mock.method(server.environments.client.hot, 'send', ({ event }) => {
+    if (event === 'angular:component-update') updates += 1;
+  });
+  for (const text of ['zwei', 'eins']) {
+    updates = 0;
+    await writeFile(template, `<p>${text}</p>`);
+    await settle(() => updates > 0, `the frames hear of ${text}`, 10_000);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
 });
 
 for (const isLanded of [false, true]) {
@@ -634,24 +689,17 @@ for (const isLanded of [false, true]) {
     t.mock.method(server.environments.client.hot, 'send', ({ event, data }) => {
       if (event === 'studio:design-changed') told.push(data.file);
     });
-    const emit = server.watcher.emit.bind(server.watcher);
-    const late = [];
-    const held = t.mock.method(server.watcher, 'emit', (event, path, ...rest) =>
-      event === 'add' && [file, template].includes(path)
-        ? !!late.push([event, path, ...rest])
-        : emit(event, path, ...rest),
-    );
+    const events = holdEvents(t, server.watcher, [file, template]);
     process.emit('message', { type: 'studio:design-root', root: dir });
     await new Promise((resolve) => setTimeout(resolve, 200));
     const source = componentOf("templateUrl: './seite.html'");
     await writeFile(template, '<p>eins</p>');
     await writeFile(file, source);
-    await settle(() => late.length === 2, 'the watcher sees both files');
+    await settle(() => events.areSeen(), 'the watcher sees both files');
     assert.match(await served(file), /eins/u);
-    held.mock.restore();
     const deleted = [];
     server.watcher.on('unlink', (path) => deleted.push(path));
-    for (const event of late) emit(...event);
+    events.release();
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.deepEqual(told, [], 'the frames already show these files');
 

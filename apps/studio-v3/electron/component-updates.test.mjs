@@ -443,7 +443,8 @@ test('every edit of a design helper that Angular does not compile is drawn', asy
 });
 
 test('a template replaced together with its unchanged class is drawn', async (t) => {
-  const { server, file, html, drawn, changed, mount, told } = await drawnStudioOf(t);
+  const { server, file, source, html, drawn, changed, mount, told } = await drawnStudioOf(t);
+  writeFileSync(file, `${source}// edited\n`);
   changed();
   await told(1);
   await mount();
@@ -523,9 +524,11 @@ for (const [order, rewrite] of Object.entries(REWRITTEN_CLASS)) {
     const taking = { name: 'taking', hotUpdate: ({ file }) => void events.push(file) };
     const studio = await drawnStudioOf(t, [taking]);
     const { server, file, html, drawn, sent, ask, changed, mount, told } = studio;
+    const source = `${studio.source}// edited\n`;
     const taken = async (path) => {
       while (!events.includes(path)) await pauseOf(1);
     };
+    writeFileSync(file, source);
     changed();
     await told(1);
     await mount();
@@ -533,7 +536,7 @@ for (const [order, rewrite] of Object.entries(REWRITTEN_CLASS)) {
     drawn.length = 0;
     events.length = 0;
     writeFileSync(html, '<p>second</p>');
-    await rewrite({ ...studio, taken, templateChanged: () => server.watcher.emit('change', html) });
+    await rewrite({ ...studio, source, taken, templateChanged: () => server.watcher.emit('change', html) });
     await taken(html);
     await taken(file);
     await pauseOf(SETTLED_MS);

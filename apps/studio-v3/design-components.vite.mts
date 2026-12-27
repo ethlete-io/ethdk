@@ -515,11 +515,15 @@ type ToldSource = {
 };
 
 const toldSources = new Map<string, ToldSource>();
+/** The component as every compile before the frames were told of it read it; `null` once it held anything else. */
 const untoldHashes = new Map<string, string | null>();
 
 const noteHash = (source: string) => {
   const told = toldSources.get(source);
-  if (told && told.hash !== componentHashOf(source)) told.hash = null;
+  if (!told && !untoldHashes.get(source)) return;
+  const hash = componentHashOf(source);
+  if (told && told.hash !== hash) told.hash = null;
+  if (!told && untoldHashes.get(source) !== hash) untoldHashes.set(source, null);
 };
 
 /** One landing can write a file twice and report one write twice; the frames told of this content have nothing new to draw. */
@@ -545,7 +549,9 @@ const isDrawnOrAwaited = (file: string) => {
 const noteCompile = (file: string, code: string) => {
   const told = toldSources.get(file);
   if (!told) {
-    untoldHashes.set(file, sourceTextOf(file) === code ? componentHashOf(file) : null);
+    noteHash(file);
+    if (sourceTextOf(file) !== code) untoldHashes.set(file, null);
+    else if (!untoldHashes.has(file)) untoldHashes.set(file, componentHashOf(file));
     return;
   }
   told.compiled.add(code);
@@ -556,11 +562,13 @@ const noteCompile = (file: string, code: string) => {
   if (text !== null && text !== code) designServer?.watcher.emit('change', file);
 };
 
-/** The event of a new file can come after the frames drew it. */
+/** The event of a file can come after the frames drew it, and one write can come as several events. */
 const isDrawn = (source: string) => {
   const told = toldSources.get(source);
+  if (told) return !!told.compiled.size && isTold(source);
+  noteHash(source);
 
-  return told ? !!told.compiled.size && isTold(source) : untoldHashes.get(source) === componentHashOf(source);
+  return !!untoldHashes.get(source);
 };
 
 /** The event of a component source that changed while another project was open never comes. */
@@ -620,6 +628,8 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
         };
       },
       readVersionOf,
+      // The page of a variant draws the template of another folder, which its own hash does not hold.
+      ({ source, file }) => sourceOf(file) === source && isDesignModule(source) && isDrawn(source),
     );
     // Ordering: the old class cannot draw this template. The change of its class re-creates the frames.
     const update = (context: HmrContext) => {
@@ -928,7 +938,7 @@ export function designComponents(): Plugin {
         if (!isDesignModule(file)) return;
         // Ordering: a frame told now would find no component. The write of the head sends an event of its own.
         if (type !== 'delete' && file.endsWith('.component.ts') && isHeadOpen(sourceTextOf(file) ?? '')) return [];
-        if (type === 'create' && !toldSources.has(file) && isDrawn(file)) return [];
+        if (type !== 'delete' && !toldSources.has(file) && isDrawn(file)) return [];
         if ((type === 'update' || (type === 'create' && isTold(file))) && isDrawnOrAwaited(file)) {
           // A variant the canvas took out never compiles, so only this event lets it in again.
           if (!toldSources.get(file)?.compiled.size) {
