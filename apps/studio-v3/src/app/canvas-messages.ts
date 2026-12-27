@@ -11,6 +11,8 @@ import type { FrameOutline, OutlineEntry } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkDrawn } from './sdk-screen';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { MissingPage } from './missing-page';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SourcePlace } from '../canvas/source-mark';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FoundPlace, SoughtPlaces } from './used-places';
@@ -72,6 +74,7 @@ export type CanvasInput =
   | { type: 'escape' }
   | { type: 'step'; direction: 'undo' | 'redo' }
   | { type: 'link'; pageId: string | null; fragment: string | null }
+  | ({ type: 'missing-page' } & MissingPage)
   | { type: 'visit-step'; by: -1 | 1 };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
@@ -339,6 +342,11 @@ const inputOf = (value: unknown): CanvasInput | null => {
     const fragment = nullableOf(input['fragment'], textOf);
 
     return pageId === undefined || fragment === undefined ? null : { type: 'link', pageId, fragment };
+  }
+  if (input['type'] === 'missing-page') {
+    const [id, name, section] = [textOf(input['id']), textOf(input['name']), nullableOf(input['section'], textOf)];
+
+    return id && name && section !== undefined ? { type: 'missing-page', id, name, section } : null;
   }
   if (input['type'] === 'visit-step') {
     const by = input['by'];

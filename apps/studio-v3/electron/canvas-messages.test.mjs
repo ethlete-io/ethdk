@@ -570,12 +570,14 @@ test('the steps of the prototype cross the bridge with checked fields only', () 
 
   assert.deepEqual(inputOf({ ...link, extra: 1 }), link);
   assert.deepEqual(inputOf({ type: 'visit-step', by: -1 }), { type: 'visit-step', by: -1 });
+  const missing = { type: 'missing-page', id: 'team', name: 'Team', section: null };
+  assert.deepEqual(inputOf({ ...missing, extra: 1 }), missing);
   assert.deepEqual(contentOf({ pageIds: ['start'], frames: [frame] }), {
     ...CONTENT,
     pageIds: ['start'],
     frames: [frame],
   });
-  for (const bad of [{ ...link, pageId: 1 }, { type: 'link' }, { type: 'visit-step', by: 2 }])
+  for (const bad of [{ ...link, pageId: 1 }, { type: 'link' }, { type: 'visit-step', by: 2 }, { ...missing, name: '' }])
     assert.equal(inputOf(bad), null, JSON.stringify(bad));
   assert.equal(contentOf({ pageIds: [1] }), null);
   assert.equal(contentOf({ frames: [{ ...frame, visit: { id: 'x', fragment: null } }] }), null);

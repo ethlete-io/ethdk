@@ -1,8 +1,11 @@
 /* eslint-disable ethlete/no-dom-query -- links and their targets are the agent's own markup; no Angular query sees them */
 import { KbdPlatform, matchesKbdChord } from '@ethlete/components';
+import { MissingPage } from '../app/missing-page';
 
 export type ScreenLink = { pageId: string | null; fragment: string | null };
 
+const PAGE_ID = /^[a-z0-9][a-z0-9-]*$/u;
+const LONGEST_NAME = 60;
 const FIELDS = 'textarea, select, input, [contenteditable]';
 const BACK_BUTTON = 3;
 const FORWARD_BUTTON = 4;
@@ -40,6 +43,43 @@ export const screenLinkOf = (
   if (!fragment || !pageIds.includes(fragment)) return null;
 
   return { pageId: fragment === openPageId ? null : fragment, fragment: null };
+};
+
+const shownTextOf = (element: Element) => {
+  const texts = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const words: string[] = [];
+  while (texts.nextNode())
+    if (texts.currentNode.parentElement?.checkVisibility()) words.push(texts.currentNode.nodeValue ?? '');
+
+  return words.join(' ');
+};
+
+const linkNameOf = (link: Element) => {
+  const names = [
+    link.getAttribute('aria-label'),
+    shownTextOf(link),
+    link.querySelector('img[alt]:not([alt=""])')?.getAttribute('alt'),
+    link.getAttribute('title'),
+  ].map((name) => name?.replace(/\s+/gu, ' ').trim());
+  const name = names.find((text) => text) ?? '';
+
+  return name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME).replace(/\s+\S*$/u, '')} …` : name;
+};
+
+/** The page that a click on `target` means and the product does not have. Ask only where `screenLinkOf` finds no way. */
+export const missingLinkOf = (
+  target: Element,
+  { box, pageIds, openPageId }: { box: HTMLElement; pageIds: readonly string[]; openPageId: string },
+): MissingPage | null => {
+  const link = target.closest('a[href], [data-page]');
+  const id = link && box.contains(link) ? link.getAttribute('data-page') : null;
+  if (!link || !id || !PAGE_ID.test(id) || id === openPageId || pageIds.includes(id)) return null;
+
+  return {
+    id,
+    name: linkNameOf(link) || id,
+    section: link.closest('[data-section]')?.getAttribute('data-section') ?? null,
+  };
 };
 
 export const visitStepOfKeys = (event: KeyboardEvent, platform: KbdPlatform): -1 | 1 | null => {

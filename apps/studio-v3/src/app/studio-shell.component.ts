@@ -172,6 +172,7 @@ import {
 import { handledCommentsOf, heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
 import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
+import { PageOffer, pageWishOf } from './missing-page';
 import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
 import {
@@ -620,6 +621,7 @@ const OPEN_WORDS = 'das Geöffnete';
             (pickElement)="pickElement($event)"
             (drawnUses)="usesDrawn($event)"
             (designChange)="designChanged()"
+            (pageAsk)="askForPage(current, $event)"
             (commentAdd)="addComment(current, $event)"
             (commentEdit)="bridge.updateComment(current, $event)"
             (commentDelete)="bridge.deleteComment(current, $event)"
@@ -2344,6 +2346,16 @@ export class StudioShellComponent {
 
   protected reply(chat: Chat, text: string) {
     this.deliver(chat, text);
+  }
+
+  protected askForPage(chat: Chat, offer: PageOffer) {
+    this.bridge.send(chat, {
+      ...pageWishOf(offer, chat.pages),
+      step: this.step(),
+      openRound: openRoundsTextOf(this.roundsToTell()),
+      frameErrors: this.frameErrors(),
+      comments: this.drafts(),
+    });
   }
 
   protected answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {

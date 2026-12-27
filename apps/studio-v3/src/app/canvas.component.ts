@@ -1,5 +1,6 @@
 import { SoughtPlaces } from './used-places';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
@@ -8,6 +9,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   model,
@@ -85,6 +87,7 @@ import {
 import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-silence';
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
+import { MissingPage, PageOffer, pageOfferOf } from './missing-page';
 import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -579,6 +582,28 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         <span class="w-14 text-center text-sm" data-screen-percent>{{ screenPercent() }}%</span>
       </div>
     }
+    @if (shownOffer(); as offer) {
+      <div
+        #pageOfferBox
+        [style.bottom.px]="screenToolsHeight() + 28"
+        [attr.aria-label]="offer.name"
+        (keydown.escape)="$event.stopPropagation(); closeOffer()"
+        class="absolute inset-x-4 mx-auto flex w-fit max-w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
+        etAutoSurface
+        role="dialog"
+        tabindex="-1"
+        data-page-offer
+      >
+        <span [title]="offer.name" class="truncate text-xs text-et-surface-text-muted">{{ offer.name }}</span>
+        <span class="text-sm">Diese Seite gibt es noch nicht. Jetzt bauen?</span>
+        <div class="flex gap-2">
+          <button (click)="acceptOffer(offer)" et-button type="button" size="sm">Ja, bauen</button>
+          <button (click)="closeOffer()" et-button type="button" size="sm" variant="transparent" color="surface">
+            Nein
+          </button>
+        </div>
+      </div>
+    }
     <div
       #bottomTools
       [class.invisible]="prototype()"
@@ -690,6 +715,7 @@ export class CanvasComponent {
   private document = inject(DOCUMENT);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private destroyRef = inject(DestroyRef);
+  private injector = inject(Injector);
   private studio = injectStudioBridge();
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
@@ -753,6 +779,8 @@ export class CanvasComponent {
     /** Names what is open over the page there. */
     open?: string;
   }>();
+  /** The person wants the page a link of the prototype means. */
+  public pageAsk = output<PageOffer>();
   public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   public outlineChange = output<FrameOutline>();
@@ -764,6 +792,7 @@ export class CanvasComponent {
   private canvasLabels = viewChildren<ElementRef<HTMLElement>>('canvasLabel');
   private bottomTools = viewChild<ElementRef<HTMLElement>>('bottomTools');
   private screenTools = viewChild<ElementRef<HTMLElement>>('screenTools');
+  private pageOfferBox = viewChild<ElementRef<HTMLElement>>('pageOfferBox');
   private shownKey = signal<string | null>(null);
   public isPreparing = computed(
     () => (this.shownKey() !== null || this.isMeasuring()) && this.shownKey() !== this.viewKey(),
@@ -862,7 +891,7 @@ export class CanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
   private screenToolsSize = signalElementDimensions(this.screenTools);
-  private screenToolsHeight = computed(() => this.screenToolsSize().offset?.height ?? 0);
+  protected screenToolsHeight = computed(() => this.screenToolsSize().offset?.height ?? 0);
   private bottomToolsSize = signalElementDimensions(this.bottomTools);
   private bottomToolsHeight = computed(() => this.bottomToolsSize().client?.height ?? 0);
   protected commentText = signal('');
@@ -953,6 +982,16 @@ export class CanvasComponent {
     const page = visit.pageId === null ? null : this.pages().find(({ id }) => id === visit.pageId)?.page;
 
     return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment } };
+  });
+  /** The page a link meant and the product lacks; any step through the prototype ends the offer. */
+  private pageOffer = linkedSignal<string, PageOffer | null>({
+    source: () => `${this.prototype()}:${this.visit()?.id}:${this.openedFrame()?.page?.component?.file}`,
+    computation: () => null,
+  });
+  protected shownOffer = computed(() => {
+    const offer = this.pageOffer();
+
+    return offer && pageOfferOf(offer, { pages: this.pages(), on: offer.on });
   });
   /** The page the prototype shows after its links were followed. */
   public linkedPageLabel = computed(() => {
@@ -1600,6 +1639,16 @@ export class CanvasComponent {
     this.canvasFrame()?.nativeElement.focus({ preventScroll: true });
   }
 
+  protected acceptOffer(offer: PageOffer) {
+    this.closeOffer();
+    this.pageAsk.emit(offer);
+  }
+
+  protected closeOffer() {
+    this.pageOffer.set(null);
+    this.focusPage();
+  }
+
   protected takeShortcut({ w, h }: ScreenSize) {
     this.screen.set({ w, h });
     this.focusPage();
@@ -1797,6 +1846,15 @@ export class CanvasComponent {
     const target = pageId === null ? (this.visit()?.pageId ?? null) : pageId === openedPageId ? null : pageId;
     const visit = { id: ++this.visitCount, pageId: target, fragment };
     this.visits.update(({ at, list }) => ({ at: at + 1, list: [...list.slice(0, at + 1), visit] }));
+  }
+
+  private offerPage(missing: MissingPage) {
+    const on = shownPageIdOf(this.prototypeFrame()?.page?.component);
+    this.pageOffer.set(pageOfferOf(missing, { pages: this.pages(), on }));
+    // Never on „Ja“: an Enter still held from the link would accept.
+    afterNextRender(() => this.pageOfferBox()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 
   private pan(event: PointerEvent) {
@@ -2222,13 +2280,19 @@ export class CanvasComponent {
   private canvasInput(input: CanvasInput) {
     const viewport = this.viewport().nativeElement;
     if (input.type === 'escape') {
-      if (!this.closePrototype())
+      if (this.shownOffer()) this.closeOffer();
+      else if (!this.closePrototype())
         viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
       return;
     }
     if (input.type === 'link') {
       this.follow(input);
+
+      return;
+    }
+    if (input.type === 'missing-page') {
+      this.offerPage(input);
 
       return;
     }

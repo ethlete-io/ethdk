@@ -47,6 +47,7 @@ import {
   of,
   Subject,
   tap,
+  take,
 } from 'rxjs';
 import {
   CanvasFrame,
@@ -89,7 +90,7 @@ import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
 import { isOverlayClosing, overlayPartsOf, pageAnswersEscape$ } from './screen-escape';
-import { createScreenVisits, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
+import { createScreenVisits, missingLinkOf, screenLinkOf, visitStepOfButton, visitStepOfKeys } from './screen-links';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
@@ -967,12 +968,26 @@ export class CanvasFramesComponent {
     const frame = this.content().frames.find(({ screen }) => screen);
     const box = this.screenBox();
     if (!frame || !box || event.defaultPrevented || !(event.target instanceof Element)) return;
-    const link = screenLinkOf(event.target, {
+    const product = {
       box,
       pageIds: this.content().pageIds ?? [],
       openPageId: shownPageIdOf(frame.page?.component),
-    });
-    if (link) this.input?.({ type: 'link', ...link });
+    };
+    const link = screenLinkOf(event.target, product);
+    if (link) return this.input?.({ type: 'link', ...link });
+    const missing = missingLinkOf(event.target, product);
+    const win = box.ownerDocument.defaultView;
+    if (!missing || !win) return;
+    const active = box.ownerDocument.activeElement;
+    // Studio's offer takes the focus and gives it to the frame alone: without this the person starts again at the top.
+    fromEvent(win, 'focus')
+      .pipe(
+        take(1),
+        tap(() => active instanceof HTMLElement && box.contains(active) && active.focus({ preventScroll: true })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+    this.input?.({ type: 'missing-page', ...missing });
   }
 
   private setControlHeld(isHeld: boolean) {

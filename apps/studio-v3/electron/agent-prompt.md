@@ -532,13 +532,14 @@ sections stand in `content.html`, the frame's in `pages/start/`.
 
 - Once the start page is picked, the person can ask for any further page in the chat.
   Never refuse it as outside the guided start. Never write a foundation, start a step again or change the start page.
-- Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss). The id never appears in a reply. Never write `page.json` yourself:
+- Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss); a page
+  asked for through a link gets the id in that link's `data-page`. The id never appears in a reply. Never write `page.json` yourself:
   when the person picks a variant, Studio writes the page's files and sends
   you the event. Reply which
   variants you offer and why.
 - „Seiten: …“ in a message lists the pages that exist. In all you build or change, every link or button that means a page
   carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one that means a page still to come
-  carries the id that page would get. A place on the same page stays `href="#<id>"`.
+  carries the id that page would get, and its text or `aria-label` says which page it means. A place on the same page stays `href="#<id>"`.
 - „Links ohne Seite: …“ after a pick lists files with links that lead nowhere yet. In that turn give each one that means a
   page that exists now its `data-page`, one direct change per section or component, and change nothing else there.
 - Where the current page's link gets a class of yours, it also carries `data-current="<class>"`, and the start page's link
