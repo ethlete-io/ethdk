@@ -7,11 +7,14 @@ type LinkWriter = Pick<
 
 /**
  * Marks every `data-page="<page folder>"` link under `root` that points at `pageId`: `aria-current` and the class its
- * `data-current` names. Every other such link loses both.
+ * `data-current` names. Every other such link loses both; one to a place on that page keeps what it has.
  */
 export const markCurrentPage = (root: ParentNode, { pageId, renderer }: { pageId: string; renderer: LinkWriter }) => {
   // Only real changes are written: an observer of these attributes calls this again after each write.
   for (const link of root.querySelectorAll<HTMLElement>('[data-page]')) {
+    const place = link.getAttribute('href')?.split('#')[1];
+    const isPlaceHere = Boolean(place) && place !== pageId && link.getAttribute('data-page') === pageId;
+    if (isPlaceHere) continue;
     const marker = link.getAttribute('data-current');
     if (link.getAttribute('data-page') === pageId) {
       if (marker && !link.classList.contains(marker)) renderer.addClass(link, marker);

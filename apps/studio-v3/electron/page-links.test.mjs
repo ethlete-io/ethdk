@@ -53,8 +53,66 @@ for (const [what, html, source, isOpen] of [
     const folder = await productOf(t, {
       ...START,
       ...TEAM,
+      'pages/start/page.html': '<a data-page="team">Team</a>',
       [`${part}.html`]: html,
       [`${part}.component.ts`]: source,
     });
     assert.equal(openLinksLineOf(folder), isOpen ? `Links ohne Seite: ${part}.html.` : null);
   });
+
+const page = (id, name, html) => ({
+  [`pages/${id}/page.json`]: { free: true, split: true, name },
+  [`pages/${id}/content.html`]: html,
+});
+/** A header of nested parts, one of them given its address, and a header whose links come from data. */
+const SALON = {
+  ...START,
+  'pages/start/page.html':
+    '<header studio-element-kopf data-section="kopf" data-shared></header><section studio-element-zeiten data-section="zeiten"></section>',
+  'elements/kopf/kopf.html': '<nav><a href="#zeiten">Zeiten</a><i studio-component-punkt ziel="#preise"></i></nav>',
+  'components/punkt/punkt.html': '<a [href]="ziel()">Preise</a>',
+  'components/punkt/punkt.component.ts': 'export class Punkt { ziel = input.required<string>(); }',
+  'elements/zeiten/zeiten.html': '<p id="zeiten">Ab 9</p><p id="preise">Ab 20 Euro</p>',
+  ...page('kurse', 'Kurse', '<section data-section="k"><p id="preise">Ab 90 Euro</p></section>'),
+};
+const DEPOT = {
+  ...START,
+  'pages/start/page.html':
+    '<aside studio-element-leiste data-section="leiste" data-shared></aside><section data-section="offen"><p id="offen">Offen</p></section>',
+  'elements/leiste/leiste.html': '@for (z of wege(); track z.wort) {<a [href]="z.ort">{{ z.wort }}</a>}',
+  'elements/leiste/leiste.component.ts': "export class Leiste { wege = injectStudioRows('wege'); }",
+  'data/wege.json': { rows: [{ ort: '#offen' }, { ort: '#lager' }] },
+  ...page('lager', 'Lager', '<p>Regal 4</p>'),
+  ...page('archiv', 'Archiv', '<a href="#archiv">Archiv</a>'),
+};
+
+for (const [name, files, line] of [
+  [
+    'salon',
+    SALON,
+    'Links zu einem Ort, den die Seite nicht hat: elements/kopf/kopf.html (#zeiten auf kurse). Seiten, zu denen kein Link führt: kurse („Kurse“).',
+  ],
+  [
+    'depot',
+    DEPOT,
+    'Links zu einem Ort, den die Seite nicht hat: elements/leiste/leiste.html (#offen auf archiv, lager). Seiten, zu denen kein Link führt: archiv („Archiv“).',
+  ],
+])
+  test(`${name}: names a link whose place its page lacks and a page no other page links to`, async (t) => {
+    assert.equal(openLinksLineOf(await productOf(t, files)), line);
+  });
+
+test('a link that carries the page of its place, and a page linked from data, are not named', async (t) => {
+  const salon = await productOf(t, {
+    ...SALON,
+    'elements/kopf/kopf.html': '<a href="#zeiten" data-page="start">Zeiten</a><a href="/kurse#preise">Kurse</a>',
+  });
+  assert.equal(openLinksLineOf(salon), null);
+  const depot = await productOf(t, {
+    ...DEPOT,
+    'elements/leiste/leiste.html':
+      '@for (z of wege(); track z.ort) {<a [href]="z.ort" [attr.data-page]="z.seite">x</a>}',
+    'data/wege.json': { rows: [{ ort: '#offen', seite: 'start' }, { seite: 'lager' }, { seite: 'archiv' }] },
+  });
+  assert.equal(openLinksLineOf(depot), null);
+});

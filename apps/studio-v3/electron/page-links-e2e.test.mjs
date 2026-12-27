@@ -13,20 +13,29 @@ import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 const [lager, tischlerei] = CASES;
 /** `open` and `linked` are the old link before and after its page exists. */
 const PRODUCTS = [
-  { one: lager, open: '<a title="weg" href="#">', linked: '<a title="weg" href="#" data-page="schichten">' },
+  {
+    one: lager,
+    place: 'offene-auftraege',
+    at: 'data-section="auftraege"',
+    open: '<a title="weg" href="#">',
+    linked: '<a title="weg" href="#" data-page="schichten">',
+  },
   {
     one: tischlerei,
+    place: 'auftakt-ort',
+    at: 'data-section="auftakt"',
     open: '<button type="button" title="weg" data-page="menschen">',
     linked: '<button type="button" title="weg" data-page="team">',
   },
 ];
 const LATER = '<a title="spaeter" href="#">Mehr dazu</a>';
 
-for (const { one, open, linked } of PRODUCTS)
+for (const { one, place, at, open, linked } of PRODUCTS)
   test(
     `${one.id}: links lead to the pages that exist, a new page connects the older ones`,
     { timeout: 420_000 },
     async (t) => {
+      const placeLink = `<a title="ort" href="#${place}">Dorthin</a>`;
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-page-links-'));
       t.after(() => rm(dir, { recursive: true, force: true }));
       const log = join(dir, 'turns.jsonl');
@@ -39,7 +48,9 @@ for (const { one, open, linked } of PRODUCTS)
           const page = join(product, 'pages/start/layouts-round-1/seite.html');
           await writeFile(
             page,
-            (await readFile(page, 'utf8')).replace('</nav>', `$&${open}Weiter</${open.slice(1).split(' ')[0]}>`),
+            (await readFile(page, 'utf8'))
+              .replace(at, `id="${place}" $&`)
+              .replace('</nav>', `$&${placeLink}${open}Weiter</${open.slice(1).split(' ')[0]}>`),
           );
           await adoptOption(product, { change: { id: 'x', text: 'x' }, step: 'startseite', round: 1, id: 'seite' });
         },
@@ -50,11 +61,11 @@ for (const { one, open, linked } of PRODUCTS)
       const turns = () => readFile(log, 'utf8').catch(() => '');
       const idle = () => waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn ends', 60_000);
       /** The turn after the pick of `name`: links the part at `path` as one direct change in `round`. */
-      const connect = async ({ name, path, round, from, to }) => {
+      const connect = async ({ name, path, round, from, to, told = [] }) => {
         assert.ok((await read(`${path}.html`)).includes(from), `${path} holds the open link`);
 
         return {
-          when: ['Links ohne Seite:', `${path}.html`, `„${name}“ übernommen.`],
+          when: ['Links ohne Seite:', `${path}.html`, `„${name}“ übernommen.`, ...told],
           say: 'Übernommen.',
           files: {
             [`${round}/a.json`]: JSON.stringify({ name: 'Link gesetzt', why: 'Weil.', meets: [], direct: true }),
@@ -80,13 +91,17 @@ for (const { one, open, linked } of PRODUCTS)
       };
       const linksHome = `<ul>@for (wort of ['Eins', 'Zwei']; track wort) {<li><a title="eintrag" href="#" data-page="start">{{ wort }}</a></li>}</ul>${LATER}`;
 
+      const headerHtml = await read(`${header}.html`);
+      // The split can draw the first link as a part of its own.
+      const headerLinks = headerHtml.slice(headerHtml.indexOf('title="ort"'), headerHtml.indexOf(open) + open.length);
       await studio.script([
         await connect({
           name: first.name,
           path: header,
           round: `pages/start/${one.header.id}-round-1`,
-          from: open,
-          to: linked,
+          from: headerLinks,
+          to: headerLinks.replace(`href="#${place}"`, '$& data-page="start"').replace(open, linked),
+          told: [`#${place} auf ${first.id}`, `Seiten, zu denen kein Link führt: ${first.id} („${first.name}“).`],
         }),
         turnOf(first, linksHome),
       ]);
@@ -158,7 +173,25 @@ for (const { one, open, linked } of PRODUCTS)
         waitFor(async () => (await screen.innerText()).includes(text), `the screen shows ${text}`, 15_000);
       const isGone = (text) =>
         waitFor(async () => !(await screen.innerText()).includes(text), `the screen leaves ${text}`, 15_000);
+      const leadsToPlace = async (from) => {
+        await screen.locator('[title=ort]').click();
+        await isGone(first.text);
+        await waitFor(
+          async () => {
+            const [box, spot] = [await screen.boundingBox(), await screen.locator(`[id="${place}"]`).boundingBox()];
+
+            return spot && spot.y > box.y - 40 && spot.y < box.y + box.height;
+          },
+          `the place shows from ${from}`,
+          15_000,
+        );
+        assert.notEqual(await screen.locator('[title=ort]').getAttribute('aria-current'), 'page');
+      };
+      await leadsToPlace('its own page');
       await screen.locator('[title=weg]').click();
+      await stands(first.text);
+      await leadsToPlace('another page');
+      await page.keyboard.press('Alt+ArrowLeft');
       await stands(first.text);
       await screen.locator('[title=spaeter]').click();
       await stands(second.text);

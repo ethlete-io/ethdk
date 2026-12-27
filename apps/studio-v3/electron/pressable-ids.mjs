@@ -36,18 +36,16 @@ const patternOf = (ast, scope) => {
   return '.*';
 };
 
-const patternsIn = (html, read, { scope = new Map(), open = [] } = {}) =>
+const placedIn = (path, read, { html = read(`${path}.html`), scope = new Map(), open = [] } = {}) =>
   elementsIn(html).flatMap((element) => {
-    const { attributes, inputs } = element;
-    const parts = attributes.map(({ name }) => partPathOf(name)).filter((path) => path && !open.includes(path));
+    const parts = element.attributes.map(({ name }) => partPathOf(name)).filter((part) => part && !open.includes(part));
 
     return [
-      ...attributes.filter(({ name }) => name === 'id').map(({ value }) => RegExp.escape(value.trim())),
-      ...inputs.filter(({ name }) => name === 'id').map(({ value }) => patternOf(value, scope)),
-      ...parts.flatMap((path) =>
-        patternsIn(read(`${path}.html`), read, {
-          scope: placedInputScopeOf(element, inputAliasesOf(read(`${path}.component.ts`)), scope),
-          open: [...open, path],
+      { path, element, scope },
+      ...parts.flatMap((part) =>
+        placedIn(part, read, {
+          scope: placedInputScopeOf(element, inputAliasesOf(read(`${part}.component.ts`)), scope),
+          open: [...open, part],
         }),
       ),
     ];
@@ -64,11 +62,29 @@ const frameIn = (html) => {
   );
 };
 
+const ownPathOf = (pageId) => ownFilesOf(pageId).html.replace(/\.html$/u, '');
+
+/** Every element of page `pageId` and of the parts it places, nested ones too: `{ path, element, scope }`, the file that holds it without its ending and the values its part is given there. `read` as in `hasIdOn`. */
+export const elementsOn = (pageId, read) => {
+  const start = ownPathOf(START_PAGE_ID);
+
+  return [
+    ...placedIn(ownPathOf(pageId), read),
+    ...(pageId === START_PAGE_ID ? [] : placedIn(start, read, { html: frameIn(read(`${start}.html`)) })),
+  ];
+};
+
 /** Whether an element of page `pageId`, or of a part it places, can have a given id. `read` gives the text of a file of the product, '' for none. */
-export const hasIdOn = (pageId, read) => {
-  const isStart = pageId === START_PAGE_ID;
-  const htmls = [read(ownFilesOf(pageId).html), ...(isStart ? [] : [frameIn(read(ownFilesOf(START_PAGE_ID).html))])];
-  const patterns = htmls.flatMap((html) => patternsIn(html, read)).map((text) => new RegExp(`^${text}$`, 'su'));
+export const hasIdOn = (pageId, read) => hasIdAmong(elementsOn(pageId, read));
+
+/** As `hasIdOn`, for the `elements` that `elementsOn` gives. */
+export const hasIdAmong = (elements) => {
+  const patterns = elements
+    .flatMap(({ element: { attributes, inputs }, scope }) => [
+      ...attributes.filter(({ name }) => name === 'id').map(({ value }) => RegExp.escape(value.trim())),
+      ...inputs.filter(({ name }) => name === 'id').map(({ value }) => patternOf(value, scope)),
+    ])
+    .map((text) => new RegExp(`^${text}$`, 'su'));
 
   return (id) => patterns.some((pattern) => pattern.test(id));
 };

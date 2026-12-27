@@ -33,3 +33,14 @@ test('a link without data-page is never marked, whatever its text or class', () 
 
   assert.equal(document.body.innerHTML, html);
 });
+
+test('a link to a place on the open page is no link to the page itself', () => {
+  const { document } = new JSDOM(
+    '<nav><a data-page="start" href="#">Start</a><a data-page="start" href="#zeiten">Zeiten</a><a data-page="start" href="#preise" aria-current="true">Preise</a></nav>',
+  ).window;
+
+  markCurrentPage(document, { pageId: 'start', renderer });
+
+  assert.deepEqual(textsOf(document, '[aria-current="page"]'), ['Start']);
+  assert.deepEqual(textsOf(document, '[aria-current="true"]'), ['Preise']);
+});

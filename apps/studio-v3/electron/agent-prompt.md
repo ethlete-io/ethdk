@@ -539,9 +539,13 @@ sections stand in `content.html`, the frame's in `pages/start/`.
   variants you offer and why.
 - „Seiten: …“ in a message lists the pages that exist. In all you build or change, every link or button that means a page
   carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one that means a page still to come
-  carries the id that page would get, and its text or `aria-label` says which page it means. A place on the same page stays `href="#<id>"`.
-- „Links ohne Seite: …“ after a pick lists files with links that lead nowhere yet. In that turn give each one that means a
-  page that exists now its `data-page`, one direct change per section or component, and change nothing else there.
+  carries the id that page would get, and its text or `aria-label` says which page it means. A place on the same page stays `href="#<id>"`;
+  in a part that other pages show too, that link also carries the `data-page` of the page that has the place.
+- After a pick a message can name files with links that lead nowhere yet („Links ohne Seite: …“), files with links to a place
+  that a page showing them lacks („Links zu einem Ort, den die Seite nicht hat: …“) and pages that no other page links to
+  („Seiten, zu denen kein Link führt: …“). In that turn give each link that means a page that exists now its `data-page`, and
+  link a named page where the content of another page means it; where none does, leave it. One direct change per section or
+  component, and change nothing else there.
 - Where the current page's link gets a class of yours, it also carries `data-current="<class>"`, and the start page's link
   has that class. Studio moves it and `aria-current="page"`; write no per-page active link.
 - The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:
