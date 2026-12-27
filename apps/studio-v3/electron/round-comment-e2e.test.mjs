@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, glob, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -109,6 +109,13 @@ const studioOf = async (t, one) => {
       }
     },
     turns: () => readFile(log, 'utf8').catch(() => ''),
+    /** The messages and picks whose end Studio has kept in the history. */
+    keptIds: async () => {
+      const [history] = await Array.fromAsync(glob('config/**/states/*/produkt-a/history.json', { cwd: dir }));
+      const { states } = JSON.parse(await readFile(join(dir, history), 'utf8'));
+
+      return states.flatMap(({ ids }) => ids);
+    },
     shot: async (name) => {
       if (!shotDir) return;
       await mkdir(shotDir, { recursive: true });
@@ -220,6 +227,7 @@ for (const one of CASES.slice(1)) {
       await comment(oldA, 'Alt im Leeren', { x: 0.6, y: 0.7 });
       await shot('2-both-kinds');
 
+      const keptBefore = (await studio.keptIds()).length;
       await page.getByRole('button', { name: '3 Kommentare senden' }).click({ timeout: 20_000 });
       await waitFor(() => page.getByRole('button', { name: 'Senden', exact: true }).count(), 'the drafts are sent');
       for (const text of ['Neu am Abschnitt', 'Neu im Leeren, mehr']) {
@@ -233,7 +241,7 @@ for (const one of CASES.slice(1)) {
 
       // A round written while the message still lands would count as its change and answer all of its comments.
       await page.getByText('Verstanden.').last().waitFor();
-      await page.waitForTimeout(3_000);
+      await waitFor(async () => (await studio.keptIds()).length > keptBefore, 'the message has landed', 60_000);
       await writeRound(product, `${section.id}-round-2`);
       await pinOf('Alt im Leeren').waitFor({ state: 'detached', timeout: 30_000 });
       await pressOlderRound();

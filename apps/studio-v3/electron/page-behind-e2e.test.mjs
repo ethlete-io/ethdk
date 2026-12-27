@@ -144,9 +144,13 @@ const stepsOf = ({ canvas, product }) => ({
     for (const device of DEVICES) await waitFor(() => frameOf(canvas, device).locator('[data-ready]').count(), device);
   },
   rests: async (step) => {
-    await wait(1000);
+    // The clock of a page runs its timers to their end before it stands, which takes seconds on a slow machine.
+    const until = Date.now() + 30_000;
     const moved = {};
-    for (const device of DEVICES) moved[device] = await movedIn(frameOf(canvas, device));
+    do {
+      await wait(1000);
+      for (const device of DEVICES) moved[device] = await movedIn(frameOf(canvas, device));
+    } while (Object.values(moved).flat().length && Date.now() < until);
     assert.deepEqual(moved, { desktop: [], phone: [] }, step);
   },
   giveRows: async (count) => {
