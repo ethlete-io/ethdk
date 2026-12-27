@@ -80,14 +80,29 @@ for (const { one, name, link } of PRODUCTS)
     await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn ends', 60_000);
     if (await canvas.locator('[data-screen]').count()) await leavePrototype({ page, canvas });
     await studio.shows('r1:a:desktop', wanted.text);
+    const start = async () => {
+      await studio.row('Startseite').first().click();
+      await waitFor(
+        async () => !(await studio.box('page:desktop').innerText()).includes(wanted.text),
+        'the start page shows',
+        60_000,
+      );
+    };
+    await start();
+    await (await openPrototype({ page, canvas })).locator('[title=weg]').click();
+    await waitFor(
+      async () => !(await canvas.locator('[data-screen]').count()),
+      'the link leaves the prototype',
+      10_000,
+    );
+    for (const variant of ['a', 'b']) await studio.shows(`r1:${variant}:desktop`, wanted.text);
+    assert.equal(await offer.count(), 0, 'nothing to build: its variants wait');
+    assert.deepEqual(await studio.chosen(), [wanted.name]);
+    await page.waitForTimeout(1_000);
+    await file('link-to-variants');
     await studio.take('r1:a');
     await studio.shows('page:desktop', wanted.text);
-    await studio.row('Startseite').first().click();
-    await waitFor(
-      async () => !(await studio.box('page:desktop').innerText()).includes(wanted.text),
-      'the start page shows',
-      60_000,
-    );
+    await start();
     const built = await openPrototype({ page, canvas });
     await built.locator('[title=weg]').click();
     await waitFor(async () => (await built.innerText()).includes(wanted.text), 'the same link opens the page', 15_000);

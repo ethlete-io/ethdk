@@ -88,6 +88,7 @@ import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-sil
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
 import { MissingPage, PageOffer, pageOfferOf } from './missing-page';
+import { openPageRoundOf, RoundElsewhere } from './open-variants';
 import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -783,6 +784,8 @@ export class CanvasComponent {
     /** Names what is open over the page there. */
     open?: string;
   }>();
+  /** A link of the prototype means a page whose variants wait for a pick. */
+  public variantsAsk = output<Pick<RoundElsewhere, 'pageId' | 'round'>>();
   /** The person wants the page a link of the prototype means. */
   public pageAsk = output<PageOffer>();
   public heights = output<PageHeights>();
@@ -1904,6 +1907,13 @@ export class CanvasComponent {
   }
 
   private offerPage(missing: MissingPage) {
+    const round = openPageRoundOf(this.pages(), missing.id);
+    if (round) {
+      this.closePrototype();
+      this.variantsAsk.emit({ pageId: missing.id, round });
+
+      return;
+    }
     const on = shownPageIdOf(this.prototypeFrame()?.page?.component);
     this.pageOffer.set(pageOfferOf(missing, { pages: this.pages(), on }));
     // Never on „Ja“: an Enter still held from the link would accept.

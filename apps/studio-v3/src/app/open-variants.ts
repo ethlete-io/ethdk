@@ -28,6 +28,10 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
   children: [],
 });
 
+/** The open round of the page `pageId` as a whole. */
+export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
+  pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
+
 export type RoundElsewhere = { pageId: string; round: OpenRound; text: string };
 
 const partNameOf = ({ page }: PageEntry, { kind, targetId }: OpenRound) =>

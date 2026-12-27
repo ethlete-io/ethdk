@@ -623,6 +623,7 @@ const OPEN_WORDS = 'das Geöffnete';
             (pickElement)="pickElement($event)"
             (drawnUses)="usesDrawn($event)"
             (designChange)="designChanged()"
+            (variantsAsk)="openRoundOf($event)"
             (pageAsk)="askForPage(current, $event)"
             (commentAdd)="addComment(current, $event)"
             (commentEdit)="bridge.updateComment(current, $event)"
