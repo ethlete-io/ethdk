@@ -7,7 +7,11 @@
 # only a bundle whose signature `download` already verified. Drop these when updater 3 is stable.
 # RUSTSEC-2026-0097: rand 0.7.3 runs only in the build script of selectors 0.24 (phf_codegen), which
 # kuchikiki pins under Tauri's feat/cef branch. Drop this when that branch moves past kuchikiki 0.8.
-ignore = ["RUSTSEC-2024-0429", "RUSTSEC-2026-0097", "RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429", "RUSTSEC-2026-0545", "RUSTSEC-2026-0548"]
+# RUSTSEC-2026-0724: a message with an unknown header field ends a zbus 5 connection. zbus reaches us only on Linux, through
+# tauri-plugin-dialog 2.7.1, rfd 0.16 and ashpd 0.11, which hold one session bus connection for the folder dialog. Only the
+# user's own processes reach that bus; after such a message rfd falls back to zenity until a restart. Plugin releases on rfd 0.17
+# need tauri 2.12. Drop this when the pinned feat/cef revision reaches that.
+ignore = ["RUSTSEC-2024-0429", "RUSTSEC-2026-0097", "RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429", "RUSTSEC-2026-0545", "RUSTSEC-2026-0548", "RUSTSEC-2026-0724"]
 
 [output]
 # Do not add "unmaintained": six crates under the Tauri stack carry it today, so the job would be red
