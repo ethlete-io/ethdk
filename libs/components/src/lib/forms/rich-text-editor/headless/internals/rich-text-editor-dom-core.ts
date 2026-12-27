@@ -522,13 +522,15 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
   };
 
   const splitParagraph = (source: HTMLElement, range: Range) => {
+    if (collectDescendants(source, 'br').every(isLastInBlock)) return;
+
     liftBreaksInRange(source, range);
 
     const lines = looseLines(source);
     const taken = looseLinesInRange(source, range).map(({ nodes, lineBreak }) => nodes[0] ?? lineBreak);
     const isTaken = ({ nodes, lineBreak }: LooseLine) => taken.includes(nodes[0] ?? lineBreak);
 
-    if (lines.length < 2 || taken.length === 0) return;
+    if (taken.length === 0) return;
 
     const groups: LooseLine[][] = [];
 
