@@ -1,10 +1,11 @@
 /* eslint-disable ethlete/no-dom-query -- what is open in the page is the agent's own markup; no Angular query sees it */
 import { ApplicationRef } from '@angular/core';
 import { OverlayRef } from '@ethlete/components';
-import { animationFrames, fromEvent, last, merge, Observable, of, switchMap, take, tap } from 'rxjs';
+import { animationFrames, filter, fromEvent, last, merge, Observable, of, switchMap, take, tap } from 'rxjs';
 import { canvasTimer$ } from './page-rest';
 
-const OPEN_STATE = ['class', 'hidden', 'open', 'aria-expanded', 'aria-hidden', 'inert'];
+/** What the key can change without a trace in the markup, on whatever element has it. */
+const LIVE_STATE = ['value', 'checked', 'indeterminate', 'selected', 'selectionStart', 'selectionEnd'];
 /** How long the page may go on with the key in timers and frames of its own. */
 const ANSWER_FRAMES = 3;
 const MICROTASKS = 8;
@@ -32,6 +33,26 @@ const draw = (app: ApplicationRef) => {
   }
 };
 
+const liveStateOf = (box: HTMLElement): unknown[] => {
+  const page = box.ownerDocument;
+  const selection = page.getSelection();
+  const elements = [...box.querySelectorAll('*')];
+
+  return [
+    page.activeElement,
+    selection?.anchorNode,
+    selection?.anchorOffset,
+    selection?.focusNode,
+    selection?.focusOffset,
+    ...elements.flatMap((element) =>
+      LIVE_STATE.filter((name) => name in element).map((name) => Reflect.get(element, name)),
+    ),
+  ];
+};
+
+const isSame = (before: unknown[], after: unknown[]) =>
+  before.length === after.length && before.every((value, index) => Object.is(value, after[index]));
+
 /** Done once every listener has had the key, also when one of them stops it on its way. */
 const keyIsThrough$ = (event: KeyboardEvent, view: Window) =>
   merge(
@@ -50,6 +71,7 @@ const keyIsThrough$ = (event: KeyboardEvent, view: Window) =>
 
 /**
  * Whether the page in `box` answers this Escape: it changes because of the key, not by itself at the same moment.
+ * A prevented default alone is no answer: Angular prevents it for every handler whose expression is `false`.
  * Subscribe while the key is on its way down, before the page hears it.
  */
 export const pageAnswersEscape$ = (
@@ -67,7 +89,8 @@ export const pageAnswersEscape$ = (
       draw(app);
       // eslint-disable-next-line ethlete/no-native-observers -- watches single steps of a page outside every template
       const observer = new MutationObserver(() => (isAnswered = true));
-      observer.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: OPEN_STATE });
+      observer.observe(box, { subtree: true, childList: true, attributes: true, characterData: true });
+      const before = liveStateOf(box);
       const { setTimeout, requestAnimationFrame } = globalThis;
       Object.assign(globalThis, {
         setTimeout: followed(setTimeout as unknown as Start),
@@ -77,9 +100,18 @@ export const pageAnswersEscape$ = (
         endStep = () => undefined;
         Object.assign(globalThis, { setTimeout, requestAnimationFrame });
         draw(app);
-        isAnswered ||= observer.takeRecords().length > 0 || event.defaultPrevented;
+        isAnswered ||= observer.takeRecords().length > 0 || !isSame(before, liveStateOf(box));
         observer.disconnect();
       };
+    };
+    /** Drawn first: a form model writes into its field only in a microtask after that. */
+    const settle = (done: () => void) => {
+      draw(app);
+      afterMicrotasks(() => {
+        if (subscriber.closed) return;
+        endStep();
+        done();
+      });
     };
     const finish = () => {
       subscriber.next(isAnswered);
@@ -98,10 +130,7 @@ export const pageAnswersEscape$ = (
               return;
             }
             startStep();
-            afterMicrotasks(() => {
-              endStep();
-              if (isAnswered) finish();
-            });
+            afterMicrotasks(() => settle(() => isAnswered && finish()));
             run(...args);
           },
           ...rest,
@@ -115,11 +144,24 @@ export const pageAnswersEscape$ = (
     }
     subscriber.add(() => endStep());
     startStep();
+    // The browser's own answer comes after every listener: Escape empties a search field.
+    subscriber.add(
+      fromEvent(view, 'input', { capture: true })
+        .pipe(
+          filter(({ isTrusted }) => isTrusted),
+          tap(() => (isAnswered = true)),
+        )
+        .subscribe(),
+    );
     subscriber.add(
       keyIsThrough$(event, view)
         .pipe(
-          tap(() => endStep()),
-          switchMap(() => (isAnswered || !isGoingOn ? of(0) : animationFrames().pipe(take(ANSWER_FRAMES), last()))),
+          switchMap(() => new Observable<void>((settled) => settle(() => settled.next()))),
+          switchMap(() => {
+            if (isAnswered) return of(0);
+
+            return isGoingOn ? animationFrames().pipe(take(ANSWER_FRAMES), last()) : canvasTimer$(0);
+          }),
         )
         .subscribe(finish),
     );
