@@ -326,6 +326,46 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     assert.deepEqual(errors, []);
   });
 
+  test(`${name}: the offer of a missing page keeps the focus while Studio is busy`, { timeout: 300_000 }, async (t) => {
+    const { inspect, toggle, main, openWindow, errors } = await openPrototype(t, withMissingPage(files));
+    await toggle.click();
+    await waitFor(() => main.locator('.fehlt').isVisible(), 'the prototype', 10_000);
+    const { window, screen } = await openWindow();
+    const offer = window.locator('[data-page-offer]');
+    const link = await screen.locator('.fehlt').boundingBox();
+    const busy = `new Promise((done) => {
+      const stop = Date.now() + 1000;
+      const block = () => {
+        const end = Date.now() + 60;
+        while (Date.now() < end);
+        setTimeout(end < stop ? block : done, 0);
+      };
+      setTimeout(block, 0);
+    })`;
+    const found = [];
+    for (let run = 0; run < 8; run++) {
+      await window.evaluate(() => document.activeElement?.blur());
+      await window.mouse.move(link.x + link.width / 2, link.y + link.height / 2);
+      const idle = inMain(inspect, busy);
+      await new Promise((done) => setTimeout(done, 100));
+      await Promise.all([window.mouse.down(), window.mouse.up(), idle]);
+      await offer.waitFor({ timeout: 10_000 });
+      await new Promise((done) => setTimeout(done, 300));
+      found.push(
+        await offer.evaluate((e) => (e.contains(document.activeElement) ? 'offer' : document.activeElement?.tagName)),
+      );
+      await offer.getByRole('button', { name: 'Nein' }).click();
+      await waitFor(async () => !(await offer.count()), 'the offer closes', 5000);
+    }
+    assert.deepEqual([...new Set(found)], ['offer'], found.join(' '));
+    await screen.locator('.fehlt').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await screen.getByText(start).first().click();
+    await new Promise((done) => setTimeout(done, 300));
+    assert.equal(await window.evaluate(() => document.activeElement?.tagName), 'IFRAME', 'a click into the page');
+    assert.deepEqual(errors, []);
+  });
+
   test(`${name}: a picture that comes late leaves the window at its place`, { timeout: 300_000 }, async (t) => {
     const { page, toggle, main, openWindow, errors } = await openPrototype(t, withLongPages(files));
     const scrollerOf = (screen) => screen.locator('[data-frame-scroll]');

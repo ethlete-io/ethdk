@@ -37,6 +37,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { DomSanitizer } from '@angular/platform-browser';
 import {
   debounceTime,
+  delay,
   filter,
   fromEvent,
   map,
@@ -2162,9 +2163,26 @@ export class CanvasComponent {
     this.pageInStudio.set(null);
     this.pageOffer.set(pageOfferOf(missing, { pages: this.pages(), on }));
     // Never on „Ja“: an Enter still held from the link would accept.
-    afterNextRender(() => this.pageOfferBox()?.nativeElement.focus({ preventScroll: true }), {
-      injector: this.injector,
-    });
+    afterNextRender(() => this.focusOffer(), { injector: this.injector });
+  }
+
+  private focusOffer() {
+    const box = this.pageOfferBox()?.nativeElement;
+    const canvas = this.canvasFrame()?.nativeElement;
+    const { activeElement, defaultView } = this.document;
+    box?.focus({ preventScroll: true });
+    if (!box || !defaultView || activeElement === canvas) return;
+    // The canvas runs in a process of its own: under load the focus its click took is reported only after the click, and leaves the offer.
+    fromEvent(defaultView, 'blur')
+      .pipe(
+        delay(0),
+        takeWhile(() => !!this.shownOffer()),
+        filter(() => this.document.activeElement === canvas),
+        take(1),
+        tap(() => box.focus({ preventScroll: true })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   private pan(event: PointerEvent) {
