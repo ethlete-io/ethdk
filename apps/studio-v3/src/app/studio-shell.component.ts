@@ -782,9 +782,11 @@ export class StudioShellComponent {
 
     return chat && design && { ...chat, page: design.page, pages: design.pages };
   });
+  // Not inline as the source below: Angular reruns the computation for an equal key too, so each step the agent tells would end the wait.
+  private chatPlace = computed(() => `${this.chat()?.key}:${this.chat()?.pageId}`);
   /** The page asked for that is not shown yet; whatever page comes ends the wait. */
   private askedPage = linkedSignal<string, { pageId: string } | null>({
-    source: () => `${this.chat()?.key}:${this.chat()?.pageId}`,
+    source: this.chatPlace,
     computation: () => null,
   });
   protected isPageAwaited = computed(() => this.askedPage() !== null);

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, pageRowIn } from './fixtures/explorer-rows.mjs';
 import { CLUB, copyOf, openProduct, SHOP, writeRound } from './fixtures/split-canvas.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 
 const out = process.env.STUDIO_SHOT_DIR;
 const REST_MS = 2500;
@@ -248,3 +252,72 @@ for (const { files, ...one } of CASES) {
     assert.deepEqual(app.errors, []);
   });
 }
+
+const WISH = 'Erzähle, was du siehst.';
+const STEPS = 400;
+
+for (const { files, ...one } of CASES)
+  test(`${one.name}: no other view comes between while the agent works`, { timeout: 300_000 }, async (t) => {
+    const agent = await toldAgent([]);
+    const { page, dir, errors } = await openProduct(t, { ...files, ...furtherPage(one) }).finally(() =>
+      t.after(agent.clear),
+    );
+    const gateOf = (at) => join(dir, `step-${at}`);
+    const steps = Array.from({ length: STEPS }, (_, at) => ({
+      gate: gateOf(at),
+      visits: [`https://seite-${at}.example.org/`],
+    }));
+    await writeFile(process.env.FAKE_AGENT_SCRIPT, JSON.stringify([{ when: WISH, steps, say: 'Fertig.' }]));
+    await page.locator('et-tree[aria-label="Aufbau"] .et-tree-node').first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    const field = page.getByLabel('Nachricht an den Agent');
+    await field.fill(WISH);
+    await field.press('Enter');
+    let done = 0;
+    const work = () => writeFile(gateOf(done++), '');
+    const status = () =>
+      page.evaluate(() => window.ng.getOwningComponent(document.querySelector('et-canvas')).chat().status);
+    await work();
+    await waitFor(async () => JSON.stringify(await status()).includes('seite-0'), 'the agent works', 30_000);
+    const label = (tree, title) =>
+      page
+        .locator(`et-tree[aria-label="${tree}"] .et-tree-node-label`)
+        .filter({ has: page.locator(`[title="${title}"]`) })
+        .first();
+    const showData = () => label('Daten', one.set).click();
+    const showComponent = () => componentRowsIn(page, one.component).first().click();
+    const use = () => label('Verwendet', `${one.pageName} · ${one.section}`).click();
+    const detours = [];
+    for (const [way, from] of [1, 2, 3].flatMap((round) => [
+      [`data ${round}`, showData],
+      [`component ${round}`, showComponent],
+    ])) {
+      await pageRowIn(page, 'Startseite').click();
+      await page.waitForTimeout(REST_MS);
+      await from();
+      await page.waitForTimeout(REST_MS);
+      const { views } = await placesOf(page, async () => {
+        const before = await status();
+        const working = setInterval(work, 60);
+        await use();
+        await page.waitForTimeout(2000);
+        clearInterval(working);
+        assert.notDeepEqual(await status(), before, 'the agent told its next step in between');
+      });
+      t.diagnostic(`${one.name}, ${way}, views: ${views.join(' > ')}`);
+      if (views.length > 2) detours.push(way);
+    }
+    assert.deepEqual(detours, []);
+    await pageRowIn(page, 'Startseite').click();
+    await page.waitForTimeout(REST_MS);
+    await page.evaluate(() => {
+      const shell = window.ng.getOwningComponent(document.querySelector('et-canvas'));
+      shell.askedPage.set({ pageId: 'team' });
+      shell.bridge.showPage(shell.chat(), { pageId: 'team', ended: () => undefined });
+    });
+    const isAwaited = () =>
+      page.evaluate(() => window.ng.getOwningComponent(document.querySelector('et-canvas')).isPageAwaited());
+    assert.equal(await isAwaited(), true);
+    await waitFor(async () => !(await isAwaited()), 'the page that came ends the wait', 20_000);
+    assert.deepEqual(errors, []);
+  });
