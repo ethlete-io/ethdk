@@ -1331,6 +1331,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   - Dragging in edit-proto "fühlt sich gut an" (Tom 27.12. 12:2x, with a real mouse). Selecting works as in Figma: a click marks the
     outer piece, each double click goes one level deeper, also into a component that stands inside another.
     The prototype is approved as a whole (Tom 27.12., "funktioniert wie expected").
+  - The dragged piece stays visible in full outside its page and its list too, not only its outline (Tom 27.12., edit-proto clips it
+    there). Part of step 1, with the real look: same size, fonts, colours and backgrounds as in its place.
   - One order for every screen size. An own order per screen would mean sorting several times and forgetting one; a size differs only
     on purpose.
   - The inside of a component is not edited on the page. "Go to component" (context menu) opens it, there a change holds everywhere;
