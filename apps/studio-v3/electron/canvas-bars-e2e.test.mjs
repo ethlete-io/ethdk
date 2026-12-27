@@ -106,7 +106,7 @@ for (const { name, files, open, title } of CASES)
       await pageRowIn(page, 'Startseite').click();
       await look(`rest ${width}`, 2);
       await sectionRowsIn(page, title).first().click();
-      await look(`section ${width}`, 3);
+      await look(`section ${width}`, 2);
       const covered = await coveredBy();
       if (covered > 0) seen.push(`section ${width}, ${covered} px of the section are covered`);
     }
