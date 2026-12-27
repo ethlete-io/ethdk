@@ -1676,7 +1676,9 @@ export class CanvasComponent {
 
   /** Goes back or forward through the pages opened in the prototype. */
   public stepVisit(by: -1 | 1) {
+    const visit = this.visit();
     this.visits.update(({ at, list }) => ({ list, at: Math.max(0, Math.min(list.length - 1, at + by)) }));
+    if (this.visit() !== visit) this.forgetPrototypeHangs();
   }
 
   public closePrototype() {
@@ -1898,6 +1900,7 @@ export class CanvasComponent {
     const target = pageId === null ? (this.visit()?.pageId ?? null) : pageId === openedPageId ? null : pageId;
     const visit = { id: ++this.visitCount, pageId: target, fragment };
     this.visits.update(({ at, list }) => ({ at: at + 1, list: [...list.slice(0, at + 1), visit] }));
+    this.forgetPrototypeHangs();
   }
 
   private offerPage(missing: MissingPage) {
@@ -2085,7 +2088,13 @@ export class CanvasComponent {
   private contentFramesOf(frames: readonly CanvasFrame[]) {
     const hung = this.hungFrames();
 
-    return frames.map((frame) => (hung.has(hungKeyOf(frame)) ? hungFrameOf(frame) : frame));
+    return frames.map((frame) => {
+      if (!hung.has(hungKeyOf(frame))) return frame;
+      const pageId = frame.screen && shownPageIdOf(frame.page?.component);
+      const label = (pageId && this.pages().find(({ id }) => id === pageId)?.name) || frame.label;
+
+      return hungFrameOf({ ...frame, label });
+    });
   }
 
   /** The frames of the next view that may follow it; null while it cannot be shown. */
@@ -2285,9 +2294,12 @@ export class CanvasComponent {
       .layoutAt(1)
       .frames.map((frame) => ({ frame, canvasId: frame.id }));
     const next = this.isPreparing() ? this.layoutAt()(1).frames : [];
-    const frames = [...shown, ...next.map((frame) => ({ frame, canvasId: `${NEXT_FRAME}${frame.id}` }))].filter(
-      ({ frame }) => frame.page?.component && !frame.drawing,
-    );
+    const prototype = this.prototypeFrame();
+    const frames = [
+      ...shown,
+      ...(prototype ? [{ frame: prototype, canvasId: prototype.id }] : []),
+      ...next.map((frame) => ({ frame, canvasId: `${NEXT_FRAME}${frame.id}` })),
+    ].filter(({ frame }) => frame.page?.component && !frame.drawing);
     const hung = hungFramesOf(frames, { unsettled, files }).map(
       (frame) => [hungKeyOf(frame), [frame.page?.component?.file ?? '', ...files]] as const,
     );
@@ -2305,9 +2317,19 @@ export class CanvasComponent {
 
   /** A view the person left gets a new try when it is opened again. */
   private forgetLeftHangs() {
-    const shown = new Set(this.shown().layoutAt(1).frames.map(hungKeyOf));
+    const prototype = this.prototypeFrame();
+    const frames = [...this.shown().layoutAt(1).frames, ...(prototype ? [prototype] : [])];
+    const shown = new Set(frames.map(hungKeyOf));
     const hung = [...this.hungFrames()];
     const kept = hung.filter(([key]) => shown.has(key));
+    if (kept.length < hung.length) this.hungFrames.set(new Map(kept));
+  }
+
+  /** A page the prototype left out gets a new try with each step through it. */
+  private forgetPrototypeHangs() {
+    const id = this.openedFrame()?.id;
+    const hung = [...this.hungFrames()];
+    const kept = hung.filter(([key]) => !id || !key.endsWith(`|${id}`));
     if (kept.length < hung.length) this.hungFrames.set(new Map(kept));
   }
 

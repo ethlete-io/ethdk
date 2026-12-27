@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -60,13 +61,15 @@ const PRODUCTS = [
 ];
 
 const openedWith = async (t, { files, codeFile }, code) => {
-  const { page, product, pick } = await openProduct(t, files(code));
+  const { page, product, pick, shot } = await openProduct(t, files(code));
   const canvas = () => page.frames().findLast((frame) => frame.url().startsWith('studio-canvas://canvas/'));
   const drawn = (mark, ms = 60_000) =>
     waitFor(() => canvas().locator(`[data-frame-box] [data-ready] ${mark}`).count(), `${mark} is drawn`, ms);
   await drawn('.ruhig');
 
   return {
+    page,
+    shot,
     canvas,
     drawn,
     pick,
@@ -139,6 +142,49 @@ for (const one of PRODUCTS) {
       }
     },
   );
+
+  test(`${one.name}: a link of the prototype to an endless page`, { timeout: 420_000 }, async (t) => {
+    const start = 'pages/start/page.html';
+    const files = (code) => {
+      const all = one.files(code);
+      const link = `<a class="weg" href="#" data-page="${one.slow.toLowerCase()}">Weiter</a>`;
+
+      return { ...all, [start]: all[start].replace(/<\/(?:section|form)>/u, `${link}$&`) };
+    };
+    const { page, shot, canvas, setCode, leftOut } = await openedWith(t, { ...one, files }, ENDLESS);
+    const first = canvas();
+    const screen = () => canvas().locator('[data-screen]');
+    const isLeftOut = () =>
+      waitFor(() => screen().locator('[data-drawing]').count(), 'the linked page is left out', 60_000);
+    const stands = (mark) => waitFor(() => screen().locator(`[data-ready] ${mark}`).count(), `${mark} stands`, 30_000);
+
+    await openPrototype({ page, canvas: first });
+    await screen().locator('.weg').click();
+    await waitFor(() => first.isDetached(), 'the endless page ends its canvas', 120_000);
+    await isLeftOut();
+    const second = canvas();
+    await pause(20_000);
+    assert.equal(second.isDetached(), false, 'no loop of reloads');
+    const texts = await leftOut();
+    assert.equal(texts.length, 1, 'only the linked page is left out');
+    assert.ok(texts[0].trim().startsWith(`${one.slow} lädt endlos`), texts[0]);
+    await shot(`prototype-endless-${one.name}`);
+
+    await page.keyboard.press('Alt+ArrowLeft');
+    await stands('.ruhig');
+    assert.deepEqual(await leftOut(), []);
+    await screen().locator('.weg').click();
+    await waitFor(() => second.isDetached(), 'opened again, the page gets a new try', 120_000);
+    await isLeftOut();
+
+    const third = canvas();
+    await setCode('');
+    await stands('.schwer');
+    assert.equal(third.isDetached(), false, 'repaired, it comes back in the same canvas');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await stands('.ruhig');
+    await leavePrototype({ page, canvas: canvas() });
+  });
 }
 
 /** The second page has two states: one opens, `code` runs once the other is pressed. In the club the page runs it, in the store an element while it draws. */
