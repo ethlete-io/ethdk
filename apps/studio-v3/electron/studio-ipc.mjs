@@ -1178,8 +1178,7 @@ export function registerStudioIpc({
     },
     'page:show': async (_event, { key, productId, pageId }) => {
       const id = checkedPageIdOf(pageId);
-      watch.showPage(key, productId, id);
-      await emitStart(key, productId);
+      await watch.openPage(key, productId, id);
     },
     'section:move': async (_event, { key, productId, section, delta, text, pageId = null }) => {
       const change = changeOf(text, actedPageIdOf(key, productId, pageId));
@@ -1372,11 +1371,11 @@ export function registerStudioIpc({
 
       return () => emitStart(key, productId);
     },
-    'component:place': async (_event, { key, productId, component, page, device, width, path, stand }) => {
+    'component:place': async (_event, { key, productId, component, page, device, width, height, path, stand }) => {
       const folder = productFolderOf(productId);
       const shown = join(designRootOf(shownProject()), productId);
       const { placeDrawingIn } = await import('./bausteine.mjs');
-      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, path, stand });
+      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, height, path, stand });
 
       return async () => {
         if (isDrawn) await emitStart(key, productId);

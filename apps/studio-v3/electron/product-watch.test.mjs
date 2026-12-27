@@ -561,3 +561,67 @@ test('a pasted picture has an address only once the window can load it from the 
   await watch.emitStart('chat', 'werkstatt');
   assert.deepEqual(Object.keys(urls), [pasted]);
 });
+
+const openedPagesOf = async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const reads = [];
+  let isHeld = false;
+  let title = 'before';
+  const emitted = [];
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => emitted.push(event),
+    productFolderOf: (productId) => join(root, productId),
+    isWorkedOn: () => false,
+    stateOf: (_folder, { pageId }) => {
+      const state = { ...stateOfPage(pageId ?? 'start'), title };
+      if (!isHeld) return Promise.resolve(state);
+
+      return new Promise((resolve) => reads.push(() => resolve(state)));
+    },
+  });
+  t.after(async () => {
+    for (const release of reads) release();
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(join(root, 'shop'));
+  await watch.watchProduct('chat', 'shop');
+  await watch.openPage('chat', 'shop', 'basket');
+  await watch.openPage('chat', 'shop', 'start');
+  const starts = () => emitted.filter(({ type }) => type === 'start').map((event) => `${event.pageId} ${event.title}`);
+
+  return { root, watch, reads, starts, hold: () => (isHeld = true), retitle: (next) => (title = next) };
+};
+
+test('a page read before is shown without waiting for a read, which then corrects it', async (t) => {
+  const { watch, reads, starts, hold, retitle } = await openedPagesOf(t);
+  const before = starts().length;
+  hold();
+  retitle('after');
+  void watch.openPage('chat', 'shop', 'basket');
+  await delay(20);
+  assert.equal(reads.length, 1);
+  assert.deepEqual(starts().slice(before), ['basket before']);
+  reads.shift()();
+  await delay(20);
+  assert.deepEqual(starts().slice(before), ['basket before', 'basket after']);
+});
+
+for (const [name, change] of [
+  ['a state told in between', ({ watch }) => watch.emitStart('chat', 'shop')],
+  ['a changed file', ({ root }) => writeFile(join(root, 'shop/note.json'), '{}').then(() => delay(50))],
+]) {
+  test(`${name} makes the next opened page wait for its read`, async (t) => {
+    const opened = await openedPagesOf(t);
+    await change(opened);
+    const before = opened.starts().length;
+    opened.hold();
+    const shown = opened.watch.openPage('chat', 'shop', 'basket');
+    await delay(20);
+    assert.deepEqual(opened.starts().slice(before), []);
+    for (const release of opened.reads) release();
+    await shown;
+    assert.deepEqual(opened.starts().slice(before), ['basket before']);
+  });
+}

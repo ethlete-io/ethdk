@@ -144,9 +144,18 @@ export const productWatchOf = ({
       },
     );
   };
+  /** Per product the last state of each page since anything changed, as the window got it. */
+  const knownStates = new Map();
+  const knownStatesOf = (productId) => {
+    const known = knownStates.get(productId) ?? new Map();
+    knownStates.set(productId, known);
+
+    return known;
+  };
   /** Shows the state of `productId` in the chat of `key`; a call that a newer one overtakes resolves with that one, so what the caller emits next never comes before the state. */
   const emitStart = (key, productId, options) => {
     const shownKey = shownPageKeyOf(key, productId);
+    if (!options?.isPageSwitch) knownStates.delete(productId);
     const overtaken = latestReads.get(shownKey);
     const watcher = watchers.get(productFolderOf(productId));
     // Before the read starts: it sees every change reported so far, and one reported later is due again.
@@ -191,6 +200,8 @@ export const productWatchOf = ({
   };
   const readAndEmit = async (key, productId, read, { isAgain = false } = {}) => {
     const at = run.generation;
+    // Taken before the read: a change during it puts another map in place, and this state is not kept.
+    const known = knownStatesOf(productId);
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
     const folder = productFolderOf(productId);
@@ -268,10 +279,36 @@ export const productWatchOf = ({
     // Before the state: a line about a change takes the undo away in the window, the state brings it back.
     onLanding(productId);
     const isOutdated = outdatedWindows.delete(key);
+    known.set(`${key}|${state.pageId}`, shown);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });
     announceMissingVariants(key, shownKey, state, announceWanted.delete(shownKey));
+  };
+  /** Opens the page `id`. One read before is shown at once when nothing changed since; the read that follows corrects it. */
+  const openPage = async (key, productId, id) => {
+    showPage(key, productId, id);
+    const watcher = watchers.get(productFolderOf(productId));
+    const shown = knownStates.get(productId)?.get(`${key}|${id}`);
+    const isKnown =
+      !!shown &&
+      !!watcher?.active &&
+      watcher.shown.has(key) &&
+      !watcher.due.size &&
+      !outdatedWindows.has(key) &&
+      !isWorkedOn(productId);
+    if (!isKnown) return emitStart(key, productId, { isPageSwitch: true });
+    const state = JSON.parse(shown);
+    shownPages.set(shownPageKeyOf(key, productId), {
+      id,
+      name: state.page?.name ?? null,
+      known: state.pages.map((candidate) => candidate.id),
+    });
+    watcher.shown.set(key, shown);
+    emit({ key, type: 'start', ...state, errors: undefined });
+    void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
+      emit({ key, type: 'error', text: error.message }),
+    );
   };
   /** Makes the next state of the chat `key` reach the window even when it equals the last one: a `noted` line took the undo away there. */
   const windowOutdated = (key) => outdatedWindows.add(key);
@@ -497,6 +534,7 @@ export const productWatchOf = ({
       const fsWatcher = await watchRoundFolders(
         folder,
         () => {
+          knownStates.delete(productId);
           const copy = shownCopyOf(productId);
           // Ahead of the debounced state read, so a frame shows an edit at once; a failure shows with that read.
           if (copy && !stale()) void tracked(() => bringShown(productId, { isStopped: stale })).catch(() => undefined);
@@ -546,6 +584,7 @@ export const productWatchOf = ({
   /** Forgets every watched product; resolves once no tracked state read runs any more. */
   const clear = () => {
     shownPages.clear();
+    knownStates.clear();
     latestReads.clear();
     announcedVariants.clear();
     announceWanted.clear();
@@ -579,6 +618,7 @@ export const productWatchOf = ({
     watchProduct,
     shownPage,
     showPage,
+    openPage,
     shownPageIdFor,
     shownState,
     broughtShown,
