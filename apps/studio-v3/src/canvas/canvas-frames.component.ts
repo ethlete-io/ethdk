@@ -83,7 +83,7 @@ import { ElementValuesComponent, MarkedValues } from './element-values.component
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
-import { keepEffects } from './page-clock-sources';
+import { keepEffects, keepHooks } from './page-clock-sources';
 import { decorativeImagesIn, isDrawn, outlineOf } from './page-outline-dom';
 import { openedOutlineOf, openedPlacesAt, pageElementKeysOf, PageMemory } from './opened-outline';
 import { openAreaKeyAt } from './open-areas-dom';
@@ -696,6 +696,7 @@ export class CanvasFramesComponent {
 
   public constructor() {
     keepEffects(effect(() => this.sendInputs()));
+    keepHooks(afterNextRender(() => undefined));
     effect(() => this.sendCheckedStates());
     const document = inject(DOCUMENT);
     const platform = inject(KBD_PLATFORM);

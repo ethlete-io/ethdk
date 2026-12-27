@@ -8,9 +8,10 @@ const SLICE_MS = 8;
 const PICTURES_MS = 2000;
 const REDRAWS = 3;
 const FIRST_ID = 1e9;
-/** Where Angular keeps the element of a view, and the view around it. */
+/** Where Angular keeps the element of a view, the view around it, and the first view in it. */
 const VIEW_HOST = 0;
 const VIEW_PARENT = 3;
+const VIEW_CHILD = 12;
 
 type Run = (...args: unknown[]) => void;
 
@@ -65,27 +66,24 @@ const at = <T>(moment: PageMoment | null, work: () => T) => {
   }
 };
 
-const microtasks = async (count: number) => {
-  for (let step = 0; step < count; step++) await null;
-};
-
-/** Must be called before the work: its first microtask has to run ahead of those the work starts, or their timers get the real time. */
-const followed = async (moment: PageMoment) => {
+/** Must be called before the work: each of its microtasks has to run ahead of those the work starts, or their timers get the time of another. */
+const followed = async (moment: PageMoment | null) => {
   await null;
   const own = ++turn;
-  current = moment;
-  await microtasks(8);
-  at(moment, () => moment.clock.draw());
-  await microtasks(4);
+  for (let step = 0; step < 12; step++) {
+    current = moment;
+    if (step === 8) at(moment, () => moment?.clock.draw());
+    await null;
+  }
   if (turn === own) current = null;
 };
 
 /** Runs `work` in the time of its page, with everything it goes on to do after an `await`. */
 export const inPageMoment = <T>(moment: PageMoment | null, work: () => T) => {
-  if (!moment || moment.clock.isEnded) return at(null, work);
-  void followed(moment);
+  const own = moment?.clock.isEnded ? null : moment;
+  void followed(own);
 
-  return at(moment, work);
+  return at(own, work);
 };
 
 export const clockOf = (target: Node) => {
@@ -97,10 +95,18 @@ export const clockOf = (target: Node) => {
   return null;
 };
 
+/** The view around a page's own class has no element: that stands in the view of the page in it. */
+const hostOfView = (view: unknown[]) => {
+  let host = view[VIEW_HOST] ?? (view[VIEW_PARENT] ? null : view[VIEW_CHILD]);
+  while (Array.isArray(host)) host = host[VIEW_HOST];
+
+  return host;
+};
+
 /** The time of the page a view of Angular belongs to. */
 export const momentOfView = (view: unknown): PageMoment | null => {
   for (let at = view as unknown[] | null; at; at = at[VIEW_PARENT] as unknown[] | null) {
-    const host = at[VIEW_HOST];
+    const host = hostOfView(at);
     if (!(host instanceof Element) || !host.isConnected) continue;
     const clock = clockOf(host);
     if (clock && clock === current?.clock) return current;

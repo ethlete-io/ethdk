@@ -1,5 +1,11 @@
 /* eslint-disable no-restricted-syntax, max-params -- the replaced functions of the browser need their own `this` and its parameters */
-import { EffectRef, ɵTracingAction as TracingAction, ɵTracingService as TracingService } from '@angular/core';
+import {
+  AfterRenderRef,
+  EffectRef,
+  ɵTracingAction as TracingAction,
+  ɵTracingService as TracingService,
+  ɵTracingSnapshot as TracingSnapshot,
+} from '@angular/core';
 import { SIGNAL } from '@angular/core/primitives/signals';
 import { clockOf, inClockOf, inPageMoment, momentOfView, pageMoment, PageMoment } from './page-clock';
 
@@ -100,6 +106,12 @@ const keepIdleRuns = () => {
   };
 };
 
+const inMomentOfView = <T>(view: unknown, work: () => T) => {
+  const moment = momentOfView(view);
+
+  return moment && moment === pageMoment() ? work() : inPageMoment(moment, work);
+};
+
 type ViewEffect = { view: unknown; run: () => void };
 
 /** Angular runs the effects of all pages in one go; from here on each runs in the time of its page. `some` is any effect of a component. */
@@ -107,13 +119,35 @@ export const keepEffects = (some: EffectRef) => {
   const shared = Object.getPrototypeOf((some as unknown as Record<typeof SIGNAL, ViewEffect>)[SIGNAL]) as ViewEffect;
   const { run } = shared;
   shared.run = function () {
-    const moment = momentOfView(this.view);
-    if (moment === pageMoment()) run.call(this);
-    else inPageMoment(moment, () => run.call(this));
+    inMomentOfView(this.view, () => run.call(this));
   };
 };
 
-/** Angular runs the render hooks of all pages in one go; each runs in the time it was given in. */
+type ViewHook = {
+  view: unknown;
+  nodes?: ({ dirty: boolean } | undefined)[];
+  snapshot: TracingSnapshot | null;
+  afterRun: () => void;
+};
+
+/** Angular drops the snapshot of a render hook after its first run; from here on each later run is in the time of its page. `some` is any hook but an `afterRenderEffect`. */
+export const keepHooks = (some: AfterRenderRef) => {
+  const shared = Object.getPrototypeOf(some) as ViewHook;
+  const { afterRun } = shared;
+  shared.afterRun = function () {
+    afterRun.call(this);
+    this.snapshot = {
+      run: (_action, work) => {
+        const isIdle = this.nodes?.every((node) => !node?.dirty) ?? false;
+
+        return isIdle ? work() : inMomentOfView(this.view, work);
+      },
+      dispose: () => undefined,
+    };
+  };
+};
+
+/** Angular runs the render hooks of all pages in one go; the first run of each is in the time it was given in. */
 export const provideHookMoments = () => ({
   provide: TracingService,
   useValue: {
