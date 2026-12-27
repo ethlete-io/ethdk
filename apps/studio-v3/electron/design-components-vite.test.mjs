@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -1082,6 +1083,110 @@ export const gezeigt = stand;`,
     assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
   });
 }
+
+for (const { fixture, element, added } of [
+  { fixture: 'tischlerei', element: 'fragen', added: 'zweite.json' },
+  { fixture: 'lagerleitstand', element: 'kennzahlen', added: 'zweite.css' },
+]) {
+  test(`${fixture}: a new ${added} keeps the window while an open page imports an element that is gone`, async (t) => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-gone-')));
+    const product = join(dir, '.ethlete/design', fixture);
+    const round = 'pages/start/layouts-round-1';
+    const folder = join(product, round);
+    const elementFolder = join(product, 'elements', element);
+    await mkdir(folder, { recursive: true });
+    await mkdir(elementFolder, { recursive: true });
+    const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
+    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+    const page = join(folder, 'seite.component.ts');
+    await writeFile(
+      join(elementFolder, `${element}.component.ts`),
+      `import { Component } from '@angular/core';
+@Component({ selector: 'studio-element-${element}', template: '<p>Teil</p>' })
+export class Teil {}
+`,
+    );
+    await writeFile(
+      page,
+      `import { Component, computed, signal } from '@angular/core';
+import { Teil } from '../../../elements/${element}/${element}.component';
+@Component({ selector: 'studio-design-${fixture}', templateUrl: './seite.html', styleUrl: './seite.css' })
+${await readFile(new URL('seite.component.ts', source), 'utf8')}
+export const teile = [Teil];`,
+    );
+    const { server, served } = await angularServerOf(dir);
+    t.after(async () => {
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const sent = [];
+    t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+    await served(page);
+    await settle(() => isWatched(server, page), 'the round is watched');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    sent.length = 0;
+
+    await rm(elementFolder, { recursive: true });
+    await settle(
+      () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
+      'the open page hears that its element is gone',
+    );
+    // Vite reads the imports again only for a page whose own source changed.
+    await writeFile(page, `${await readFile(page, 'utf8')}\n`);
+    await settle(
+      () =>
+        served(page).then(
+          () => false,
+          (error) => /Failed to resolve import/u.test(error.message),
+        ),
+      'the page does not compile without its element',
+    );
+    const seen = new Promise((resolve) =>
+      server.watcher.on('add', (file) => file === join(folder, added) && resolve()),
+    );
+    await writeFile(join(folder, added), added.endsWith('.css') ? ':host { display: grid; }' : '{}');
+    await seen;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    assert.deepEqual(
+      sent.filter(({ type }) => type === 'full-reload'),
+      [],
+      'the window stays',
+    );
+  });
+}
+
+test('a page draws again once the data file it misses in another folder is written, and the window stays', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-missing-')));
+  const product = join(dir, '.ethlete/design/produkt');
+  const page = join(product, 'pages/start/v/a.component.ts');
+  await mkdir(dirname(page), { recursive: true });
+  await mkdir(join(product, 'data'));
+  await writeFile(page, "import zahlen from '../../../data/zahlen.json';\nexport const gezeigt = zahlen;\n");
+  const { server, served } = await designServerOf(dir);
+  const http = createHttpServer(server.middlewares).listen(0, '127.0.0.1');
+  t.after(async () => {
+    http.close();
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await once(http, 'listening');
+  await settle(() => isWatched(server, page), 'the page is watched');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await assert.rejects(served(page), /Failed to resolve import/u);
+  const failure = await fetch(`http://127.0.0.1:${http.address().port}/@fs${page}?studio-failure`);
+  assert.equal((await failure.json()).file, page);
+  const sent = [];
+  t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+
+  await writeFile(join(product, 'data/zahlen.json'), '[1]');
+  await settle(
+    () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
+    'the frames of the page mount again',
+  );
+  assert.match(await served(page), /zahlen\.json/u);
+  assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
+});
 
 test('a design component whose template or stylesheet leaves the product is refused before Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-resources-'));

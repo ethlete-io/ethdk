@@ -371,3 +371,36 @@ for (const one of CASES.slice(1)) {
     },
   );
 }
+
+for (const one of CASES) {
+  const { id, section } = one;
+
+  test(
+    `${id}: a new file keeps the window and the typed words while an alternative misses its element`,
+    { timeout: 300_000 },
+    async (t) => {
+      const studio = await studioOf(t, one);
+      const { page, product } = studio;
+      await assertDrawn((device) => studio.frame(`r1:zweite:${device}`), 'the round');
+      const typed = page.locator('textarea').last();
+      await typed.fill('Noch nicht gesendet');
+      const loads = [];
+      page.on('framenavigated', (frame) => loads.push(frame.url()));
+      const failed = page.waitForEvent('console', {
+        predicate: (message) => message.text().includes('Failed to resolve import'),
+        timeout: 60_000,
+      });
+      const alternative = join(product, 'pages/start/layouts-round-1/zweite.component.ts');
+      await writeFile(
+        alternative,
+        `import '../../../elements/${section.id}-fehlt/teil.component';\n${await readFile(alternative, 'utf8')}`,
+      );
+      await failed;
+      await writeFile(join(product, 'pages/start/layouts-round-1/notiz.json'), '{}');
+      await page.waitForTimeout(3_000);
+
+      assert.deepEqual(loads, [], 'neither the window nor the canvas loads again');
+      assert.equal(await typed.inputValue(), 'Noch nicht gesendet');
+    },
+  );
+}
