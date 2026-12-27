@@ -1,21 +1,32 @@
 /* eslint-disable ethlete/no-dom-query -- the dialogs are the agent's own markup; no Angular query sees them */
 import { DestroyRef, DOCUMENT, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { getFocusableElements, injectRenderer } from '@ethlete/core';
-import { filter, from, fromEvent, merge, take, tap } from 'rxjs';
+import { AngularRenderer, getFocusableElements, injectRenderer } from '@ethlete/core';
+import { animationFrames, filter, from, fromEvent, map, merge, mergeMap, Subject, take, tap } from 'rxjs';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
 
 const BACKDROP_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
 const STYLE_SCOPE = /^_ng(?:host|content)-/u;
 const LOWEST_LEVEL = 2_000_000_000;
+const PLACED_POPOVER = 'data-studio-placed';
+const OPENING_POPOVER = 'data-studio-opening';
+const POPOVER_SOURCE = 'data-studio-source';
+const OUT_OF_TOP_LAYER = ['overlay', '0s', 'linear', '100000000s', 'allow-discrete'];
+const TRANSITION_PARTS = ['property', 'duration', 'timing-function', 'delay', 'behavior'];
+/** A comma inside brackets, as in `cubic-bezier()`, ends no entry. */
+const LIST_COMMA = /,(?![^(]*\))/u;
 
 type FrameModal = {
-  dialog: HTMLDialogElement;
+  dialog: HTMLElement;
   page: HTMLElement;
-  backdrop: HTMLElement;
+  backdrop: HTMLElement | null;
   state: 'open' | 'closing' | 'fading';
 };
+
+const isPopoverPlaced = ({ dialog }: FrameModal) => dialog.hasAttribute(PLACED_POPOVER);
+const isStillOpen = (modal: FrameModal) =>
+  isPopoverPlaced(modal) ? modal.dialog.matches(':popover-open') : modal.dialog.hasAttribute('open');
 
 const modalPages = signal<readonly HTMLElement[]>([]);
 
@@ -57,7 +68,62 @@ const placeSelfOf = (style: StylePropertyMapReadOnly) => {
   return sides.join(' ');
 };
 
-/** The browser's top layer would lay a native modal over all frames, sized by the window. */
+const isTopLayerHold = (animation: Animation) =>
+  animation instanceof CSSTransition &&
+  animation.transitionProperty === 'overlay' &&
+  animation.effect instanceof KeyframeEffect &&
+  !!animation.effect.target?.hasAttribute(PLACED_POPOVER);
+
+/** Adds the hold to the transitions of the page, which go on beside it. */
+const holdOutOfTopLayer = (renderer: AngularRenderer, popover: HTMLElement) => {
+  const style = getComputedStyle(popover);
+  const lists = TRANSITION_PARTS.map((part) => style.getPropertyValue(`transition-${part}`).split(LIST_COMMA));
+  const count = lists[0]?.length ?? 0;
+  for (const [index, list] of lists.entries()) {
+    const own = Array.from({ length: count }, (_, at) => list[at % list.length]?.trim());
+    const value = own.join() === 'none' ? [] : own;
+    renderer.setCssProperty(
+      popover,
+      `--studio-transition-${TRANSITION_PARTS[index]}`,
+      [...value, OUT_OF_TOP_LAYER[index]].join(', '),
+    );
+  }
+};
+
+/** Reads how the page places `popover`, without starting a transition or an animation of the page. */
+const placeOfPopover = (
+  renderer: AngularRenderer,
+  { popover, source }: { popover: HTMLElement; source: HTMLElement | null },
+) => {
+  const look = (step: string) => {
+    renderer.setAttribute(popover, OPENING_POPOVER, step);
+    const { top, right, bottom, left, width, height } = getComputedStyle(popover);
+
+    return [top, right, bottom, left, width, height].join();
+  };
+  if (source) renderer.setAttribute(source, POPOVER_SOURCE, '');
+  const own = look('own');
+  const style = popover.computedStyleMap();
+  const anchor = style.get('position-anchor')?.toString() ?? '';
+  const isNamed = anchor.startsWith('--');
+  const hasAnchor = isNamed || (!!source && anchor !== 'none');
+  const hasArea = style.get('position-area')?.toString() !== 'none';
+  const placeSelf = placeSelfOf(style);
+  const backdrop = getComputedStyle(popover, '::backdrop');
+  const hasBackdrop =
+    !/^(?:transparent|rgba\(.*, 0\)|.* \/ 0\))$/u.test(backdrop.backgroundColor) ||
+    backdrop.backgroundImage !== 'none' ||
+    backdrop.backdropFilter !== 'none';
+  const isAtSource = !!source && anchor === 'auto';
+  const usesAnchor = (isAtSource ? look('source') : own) !== look('screen');
+  if (source) renderer.removeAttribute(source, POPOVER_SOURCE);
+  // Order: the page's `@starting-style` counts only for an element that was not drawn before.
+  look('hidden');
+
+  return { kind: hasAnchor && hasArea ? 'area' : usesAnchor ? 'insets' : 'screen', placeSelf, hasBackdrop };
+};
+
+/** The browser's top layer would lay a native modal or popover over all frames, sized by the window. */
 export const keepModalsInFrames = () => {
   const renderer = injectRenderer();
   const document = inject(DOCUMENT);
@@ -84,14 +150,15 @@ export const keepModalsInFrames = () => {
         renderer.setAttribute(element, 'data-studio-around', isRaised ? 'raised' : '');
         undo.push(() => renderer.removeAttribute(element, 'data-studio-around'));
       }
-      for (const element of [dialog, backdrop, ...path]) {
+      for (const element of [dialog, ...(backdrop ? [backdrop] : []), ...path]) {
         renderer.setCssProperty(element, '--studio-level', `${LOWEST_LEVEL + 2 * index}`);
         undo.push(() => renderer.setCssProperty(element, '--studio-level', null));
       }
       renderer.setAttribute(page, 'data-studio-modal-page', '');
       undo.push(() => renderer.removeAttribute(page, 'data-studio-modal-page'));
-      if (modal.state !== 'open') return;
-      if (open.slice(index + 1).some((other) => other.page === page && other.state === 'open')) return;
+      if (modal.state !== 'open' || isPopoverPlaced(modal)) return;
+      const isCovered = (other: FrameModal) => other.page === page && other.state === 'open' && !isPopoverPlaced(other);
+      if (open.slice(index + 1).some(isCovered)) return;
       for (const element of [dialog, ...path])
         for (const sibling of element.parentElement?.children ?? []) {
           if (sibling === element || sibling === backdrop || !(sibling instanceof HTMLElement) || sibling.inert)
@@ -100,7 +167,7 @@ export const keepModalsInFrames = () => {
           undo.push(() => renderer.setProperty(sibling, 'inert', false));
         }
     });
-    modalPages.set(open.map(({ page }) => page));
+    modalPages.set(open.filter((modal) => !isPopoverPlaced(modal)).map(({ page }) => page));
   };
 
   const drop = (isDropped: (modal: FrameModal) => boolean) => {
@@ -108,8 +175,12 @@ export const keepModalsInFrames = () => {
     if (!closed.length) return;
     open = open.filter((modal) => !closed.includes(modal));
     for (const { dialog, backdrop } of closed) {
-      backdrop.remove();
+      backdrop?.remove();
       renderer.removeAttribute(dialog, 'data-studio-modal');
+      renderer.removeAttribute(dialog, PLACED_POPOVER);
+      renderer.removeAttribute(dialog, OPENING_POPOVER);
+      renderer.setCssProperty(dialog, '--studio-place', null);
+      for (const part of TRANSITION_PARTS) renderer.setCssProperty(dialog, `--studio-transition-${part}`, null);
       renderer.setCssProperty(dialog, 'place-self', null);
     }
     arrange();
@@ -119,7 +190,7 @@ export const keepModalsInFrames = () => {
   const dropClosed = () => {
     drop(isRemoved);
     for (const modal of open) {
-      if (modal.dialog.open || modal.state === 'fading') continue;
+      if (isStillOpen(modal) || modal.state === 'fading') continue;
       modal.state = 'fading';
       const exits = modal.dialog
         .getAnimations()
@@ -136,7 +207,7 @@ export const keepModalsInFrames = () => {
   const observer = new MutationObserver(dropClosed);
 
   // A browser gives a press on `::backdrop` to the dialog itself.
-  const backdropOf = (dialog: HTMLDialogElement) => {
+  const backdropOf = (dialog: HTMLElement) => {
     const backdrop = renderer.createElement('studio-backdrop' as 'div');
     for (const name of dialog.getAttributeNames())
       if (STYLE_SCOPE.test(name)) renderer.setAttribute(backdrop, name.replace('_nghost-', '_ngcontent-'), '');
@@ -153,6 +224,150 @@ export const keepModalsInFrames = () => {
 
     return backdrop;
   };
+
+  const drawnOpen = (popover: HTMLElement) => {
+    if (popover.getAttribute(OPENING_POPOVER) !== 'drawn') return;
+    // Order: the browser takes the popover for not in its top layer only if this reading sees it open and still drawn.
+    void getComputedStyle(popover).getPropertyValue('overlay');
+    renderer.removeAttribute(popover, OPENING_POPOVER);
+    dropClosed();
+  };
+
+  const openedByButton$ = new Subject<HTMLElement>();
+  openedByButton$
+    .pipe(
+      mergeMap((popover) =>
+        animationFrames().pipe(
+          take(1),
+          map(() => popover),
+        ),
+      ),
+      tap(drawnOpen),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  const placePopover = (popover: HTMLElement, source: HTMLElement | null) => {
+    const page = popover.closest<HTMLElement>('[data-design-host]');
+    const box = page && frameBoxOf(page);
+    if (!box) return;
+    drop((modal) => modal.dialog === popover || isRemoved(modal));
+    placeFrameScreen(renderer, box);
+    const isFixed = getComputedStyle(popover).position === 'fixed';
+    const modal: FrameModal = { dialog: popover, page, backdrop: null, state: 'open' };
+    renderer.setCssProperty(popover, '--studio-place', isFixed ? '--studio-screen' : '--studio-page');
+    renderer.setAttribute(popover, 'data-studio-modal', 'reading');
+    open.push(modal);
+    // Order: an anchor counts only once nothing around the popover holds it any more.
+    arrange();
+    const { kind, placeSelf, hasBackdrop } = placeOfPopover(renderer, { popover, source });
+    if (hasBackdrop) {
+      modal.backdrop = backdropOf(popover);
+      popover.after(modal.backdrop);
+    }
+    renderer.setAttribute(popover, 'data-studio-modal', kind);
+    if (kind === 'screen') renderer.setCssProperty(popover, 'place-self', placeSelf);
+    renderer.setAttribute(popover, OPENING_POPOVER, 'drawn');
+    holdOutOfTopLayer(renderer, popover);
+    renderer.setAttribute(popover, PLACED_POPOVER, '');
+    observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open'] });
+    arrange();
+    // A popover opened by its button is open only after every listener ran; one opened by a script is seen at once.
+    openedByButton$.next(popover);
+  };
+
+  const placeOnceItOpens = (
+    event: ToggleEvent,
+    { popover, source }: { popover: HTMLElement; source: HTMLElement | null },
+  ) => {
+    // Order: only after the last listener of the page is it known that none prevents the opening.
+    fromEvent<ToggleEvent>(popover, 'beforetoggle')
+      .pipe(
+        take(1),
+        filter((last) => last === event && !last.defaultPrevented),
+        tap(() => placePopover(popover, source ?? null)),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe();
+  };
+
+  let opening: HTMLElement | null = null;
+  const openedBy = <T>(popover: HTMLElement, open: () => T) => {
+    holdRestingPopover(popover);
+    opening = popover;
+    try {
+      return open();
+    } finally {
+      opening = null;
+      drawnOpen(popover);
+    }
+  };
+  const popovers = HTMLElement.prototype;
+  const { showPopover, togglePopover } = popovers;
+  Object.assign(popovers, {
+    showPopover(this: HTMLElement, ...options: Parameters<typeof showPopover>) {
+      return openedBy(this, () => showPopover.apply(this, options));
+    },
+    togglePopover(this: HTMLElement, ...options: Parameters<typeof togglePopover>) {
+      return openedBy(this, () => togglePopover.apply(this, options));
+    },
+  });
+
+  const animationsOf = Element.prototype.getAnimations;
+  const animationsIn = Document.prototype.getAnimations;
+  Object.assign(Element.prototype, {
+    getAnimations(this: Element, options?: GetAnimationsOptions) {
+      return animationsOf.call(this, options).filter((animation) => !isTopLayerHold(animation));
+    },
+  });
+  Object.assign(Document.prototype, {
+    getAnimations(this: Document) {
+      return animationsIn.call(this).filter((animation) => !isTopLayerHold(animation));
+    },
+  });
+  destroyRef.onDestroy(() => {
+    Object.assign(popovers, { showPopover, togglePopover });
+    Object.assign(Element.prototype, { getAnimations: animationsOf });
+    Object.assign(Document.prototype, { getAnimations: animationsIn });
+  });
+
+  merge(
+    ...['transitionrun', 'transitioncancel'].map((type) =>
+      fromEvent<TransitionEvent>(document, type, { capture: true }),
+    ),
+  )
+    .pipe(
+      filter(
+        ({ propertyName, target }) =>
+          propertyName === 'overlay' && target instanceof Element && target.hasAttribute('data-studio-modal'),
+      ),
+      tap((event) => event.stopImmediatePropagation()),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  fromEvent<ToggleEvent>(document, 'beforetoggle', { capture: true })
+    .pipe(
+      tap((event) => {
+        const { target, newState } = event;
+        if (!(target instanceof HTMLElement) || popoverOf(target) === null) return;
+        const { source } = event as ToggleEvent & { source?: HTMLElement | null };
+        if (newState === 'closed') return;
+        // The `show()` of a dialog that is a popover too sends the same event.
+        if (target instanceof HTMLDialogElement && !source && opening !== target) return;
+        placeOnceItOpens(event, { popover: target, source: source ?? null });
+      }),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
+
+  fromEvent<ToggleEvent>(document, 'toggle', { capture: true })
+    .pipe(
+      filter(({ target }) => target instanceof Element && target.hasAttribute(PLACED_POPOVER)),
+      tap(() => dropClosed()),
+      takeUntilDestroyed(destroyRef),
+    )
+    .subscribe();
 
   Object.assign(prototype, {
     showModal(this: HTMLDialogElement) {
@@ -222,7 +437,9 @@ export const keepModalsInFrames = () => {
     .subscribe();
 
   const newestInUse = () =>
-    open.filter(({ page, state }) => state === 'open' && page.closest('[data-screen]')).at(-1)?.dialog;
+    open
+      .filter((modal) => modal.state === 'open' && !isPopoverPlaced(modal) && modal.page.closest('[data-screen]'))
+      .at(-1)?.dialog;
 
   fromEvent<KeyboardEvent>(document, 'keydown')
     .pipe(
@@ -249,7 +466,7 @@ export const keepModalsInFrames = () => {
   return {
     escape: () => {
       const newest = newestInUse();
-      if (newest && newest.getAttribute('closedby') !== 'none') newest.requestClose();
+      if (newest instanceof HTMLDialogElement && newest.getAttribute('closedby') !== 'none') newest.requestClose();
 
       return !!newest;
     },
@@ -333,23 +550,7 @@ const isPopoverWithin = (popover: FramePopover | null, ancestor: FramePopover) =
 export const keepPopoversInFrames = () => {
   const document = inject(DOCUMENT);
   const destroyRef = inject(DestroyRef);
-  const { prototype } = HTMLElement;
-  const { showPopover, togglePopover } = prototype;
   let open: FramePopover[] = [];
-
-  Object.assign(prototype, {
-    showPopover(this: HTMLElement, ...options: Parameters<typeof showPopover>) {
-      holdRestingPopover(this);
-
-      return showPopover.apply(this, options);
-    },
-    togglePopover(this: HTMLElement, ...options: Parameters<typeof togglePopover>) {
-      holdRestingPopover(this);
-
-      return togglePopover.apply(this, options);
-    },
-  });
-  destroyRef.onDestroy(() => Object.assign(prototype, { showPopover, togglePopover }));
 
   fromEvent<CommandEvent>(document, 'command', { capture: true })
     .pipe(

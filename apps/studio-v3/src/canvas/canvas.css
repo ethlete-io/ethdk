@@ -68,12 +68,6 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   pointer-events: none;
 }
 
-/* An open popover lies in the browser's top layer, where the opacity of its frame does not reach it. */
-:is([data-behind-screen], [etFrameViewport]:not([data-frame-box])) :popover-open,
-:is([data-behind-screen], [etFrameViewport]:not([data-frame-box])) :popover-open::backdrop {
-  opacity: 0 !important;
-}
-
 [data-frame-scroll] {
   scrollbar-width: none;
 }
@@ -86,7 +80,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
    screen: no element between it and the page may take a container type, contain or transform. */
 [data-frame-key] {
   container: studio-free-page / inline-size;
-  anchor-scope: --studio-screen;
+  anchor-scope: --studio-screen, --studio-page;
 }
 
 [data-frame-key]::before {
@@ -99,6 +93,19 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   visibility: hidden;
   pointer-events: none;
   anchor-name: --studio-screen;
+}
+
+/* The first screen of the page, which scrolls with it: where a browser places what is `absolute` in its top layer. */
+[data-frame-scroll] > [data-frame-id]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: min(100%, calc(100 * var(--studio-vh)));
+  visibility: hidden;
+  pointer-events: none;
+  anchor-name: --studio-page;
 }
 
 /* The frame of a condition ends with its screen, so its screen is the whole frame. */
@@ -238,31 +245,76 @@ div:where([data-free-body]) {
 /* The browser's own rules for a modal and its backdrop, for one that `keepModalsInFrames` holds in its frame. As the
    first layer, its defaults lose to every rule of the page and its `!important` wins over all of them. */
 @layer design-modals {
-  dialog[data-studio-modal] {
+  [data-studio-modal] {
     position: fixed !important;
     z-index: var(--studio-level) !important;
+  }
+
+  dialog[data-studio-modal]:not([data-studio-placed]) {
     inset-block: 0;
     max-width: calc(100% - 6px - 2em);
     max-height: calc(100% - 6px - 2em);
     overflow: auto;
   }
 
-  dialog[data-studio-modal='screen'] {
-    position-anchor: --studio-screen !important;
+  [data-studio-modal='screen'] {
+    position-anchor: var(--studio-place, --studio-screen) !important;
     position-area: center !important;
     position-visibility: always !important;
   }
 
   /* The containing block is the whole page here, so the insets cut it to the screen. */
-  dialog:is([data-studio-modal='area'], [data-studio-modal='insets']) {
-    inset-block: max(0px, anchor(--studio-screen top)) max(0px, anchor(--studio-screen bottom));
+  :is([data-studio-modal='area'], [data-studio-modal='insets']) {
+    inset-block: max(0px, anchor(var(--studio-place, --studio-screen) top))
+      max(0px, anchor(var(--studio-place, --studio-screen) bottom));
   }
 
-  dialog[data-studio-modal='area'] {
+  [data-studio-opening] {
+    display: block;
+  }
+
+  /* Read only, never painted: how the page places a popover before it opens. */
+  [data-studio-opening]:not([data-studio-opening='drawn']) {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  [data-studio-opening='source'] {
+    position-anchor: --studio-source !important;
+  }
+
+  [data-studio-opening='screen'] {
+    position-anchor: var(--studio-place) !important;
+  }
+
+  [data-studio-opening='hidden'] {
+    display: none !important;
+  }
+
+  [data-studio-source] {
+    anchor-name: --studio-source !important;
+  }
+
+  /* A popover is in the top layer while its `overlay` is `auto`, which only a transition can outweigh: one that waits
+     keeps it `none`, so the popover is open and stays in its frame. */
+  [data-studio-modal][data-studio-placed] {
+    transition-property: var(--studio-transition-property) !important;
+    transition-duration: var(--studio-transition-duration) !important;
+    transition-timing-function: var(--studio-transition-timing-function) !important;
+    transition-delay: var(--studio-transition-delay) !important;
+    transition-behavior: var(--studio-transition-behavior) !important;
+  }
+
+  [data-studio-placed] + studio-backdrop {
+    pointer-events: none !important;
+    background: transparent;
+  }
+
+  dialog[data-studio-modal='area']:not([data-studio-placed]) {
     max-height: calc-size(stretch, size - 6px - 2em);
   }
 
-  dialog[data-studio-modal='insets'] {
+  dialog[data-studio-modal='insets']:not([data-studio-placed]) {
     max-height: calc(100 * var(--studio-vh) - 6px - 2em);
   }
 
