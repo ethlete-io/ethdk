@@ -264,7 +264,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     selection.addRange(range);
   };
 
-  const collapseInto = (node: Node, offset: number) => {
+  const selectText = (node: Node, { start, end }: { start: number; end: number }) => {
     const selection = doc.getSelection();
 
     if (!selection) {
@@ -272,20 +272,36 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     }
 
     const range = doc.createRange();
-    range.setStart(node, offset);
-    range.collapse(true);
+    range.setStart(node, start);
+    range.setEnd(node, end);
     selection.removeAllRanges();
     selection.addRange(range);
   };
 
+  const collapseInto = (node: Node, offset: number) => selectText(node, { start: offset, end: offset });
+
   /**
    * Remembers a selection across a command that moves its nodes into other blocks. The returned
-   * function puts a caret back where it was and selects the content of the new blocks otherwise.
+   * function puts both ends back where they were, or at the edge of the new blocks when the place is gone.
    */
-  const trackSelection = ({ collapsed, startContainer, startOffset }: Range) => {
-    const isText = startContainer.nodeType === Node.TEXT_NODE;
-    const next = isText ? null : (startContainer.childNodes[startOffset] ?? null);
-    const previous = isText ? null : (startContainer.childNodes[startOffset - 1] ?? null);
+  const trackSelection = ({ collapsed, startContainer, startOffset, endContainer, endOffset }: Range) => {
+    const trackPoint = (container: Node, offset: number) => {
+      const isText = container.nodeType === Node.TEXT_NODE;
+      const next = isText ? null : (container.childNodes[offset] ?? null);
+      const previous = isText ? null : (container.childNodes[offset - 1] ?? null);
+
+      return (el: HTMLElement, edge: 'start' | 'end'): RangePoint | null => {
+        const before = next && el.contains(next) ? { before: next } : null;
+        const after = previous && el.contains(previous) ? { after: previous } : null;
+
+        if (isText) return el.contains(container) ? { container, offset } : null;
+
+        return edge === 'start' ? (before ?? after) : after;
+      };
+    };
+
+    const startPoint = trackPoint(startContainer, startOffset);
+    const endPoint = trackPoint(endContainer, endOffset);
 
     return (first: Node, last: Node = first) => {
       const el = root();
@@ -294,19 +310,17 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
       if (!el || !selection) return;
 
       // Firefox types beside a list whose items are selected from the list element itself.
-      const start =
+      const firstBlock =
         first instanceof HTMLElement && first.matches('ul, ol') ? (first.firstElementChild ?? first) : first;
-      const end = last instanceof HTMLElement && last.matches('ul, ol') ? (last.lastElementChild ?? last) : last;
+      const lastBlock = last instanceof HTMLElement && last.matches('ul, ol') ? (last.lastElementChild ?? last) : last;
+      const start = startPoint(el, 'start') ?? { container: firstBlock, offset: 0 };
+      const end = endPoint(el, 'end') ?? { container: lastBlock, offset: lastBlock.childNodes.length };
       const range = doc.createRange();
 
-      range.setStart(start, 0);
-
-      if (!collapsed) range.setEnd(end, end.childNodes.length);
-      else if (isText && el.contains(startContainer)) range.setStart(startContainer, startOffset);
-      else if (next && el.contains(next)) range.setStartBefore(next);
-      else if (previous && el.contains(previous)) range.setStartAfter(previous);
+      range.setStart(...pointBoundary(el, start));
 
       if (collapsed) range.collapse(true);
+      else range.setEnd(...pointBoundary(el, end));
 
       selection.removeAllRanges();
       selection.addRange(range);
@@ -879,6 +893,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     collapseAfterInline,
     selectAcross,
     collapseInto,
+    selectText,
     trackSelection,
     unwrapElement,
     replaceWith,

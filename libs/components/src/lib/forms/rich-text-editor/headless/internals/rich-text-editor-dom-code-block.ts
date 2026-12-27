@@ -10,7 +10,7 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     getSelection,
     closestWithin,
     collapseInto,
-    trackSelection,
+    selectText,
     replaceWith,
     childrenByTag,
     blocksInRange,
@@ -30,7 +30,7 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     return first instanceof HTMLElement && first.tagName === 'CODE' ? first : pre;
   };
 
-  const textAround = (host: Node, range: Range) => {
+  const textAround = (host: HTMLElement, range: Range) => {
     const start = doc.createRange();
     start.selectNodeContents(host);
     start.setEnd(range.startContainer, range.startOffset);
@@ -40,6 +40,30 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
     end.setStart(range.endContainer, range.endOffset);
 
     return { before: start.toString(), after: end.toString() };
+  };
+
+  const textOffset = (blocks: ChildNode[], [container, offset]: [Node, number]) => {
+    const point = doc.createRange();
+    let length = 0;
+
+    point.setStart(container, offset);
+
+    for (const block of blocks) {
+      if (block.contains(container)) {
+        const before = doc.createRange();
+
+        before.selectNodeContents(block);
+        before.setEnd(container, offset);
+
+        return length + before.toString().length;
+      }
+
+      if (point.comparePoint(block, 0) > 0) return length;
+
+      length += (block.textContent ?? '').length + 1;
+    }
+
+    return Math.max(length - 1, 0);
   };
 
   const atEnd = (host: HTMLElement, range: Range) => textAround(host, range).after.length === 0;
@@ -90,9 +114,8 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
 
     const { range } = editable;
     const blocks = blocksInRange(range);
-    const caretBlock = range.collapsed ? blocks.find((block) => block.contains(range.startContainer)) : null;
-    const caret = caretBlock ? textAround(caretBlock, range).before.length : 0;
-    const select = trackSelection(range);
+    const start = textOffset(blocks, [range.startContainer, range.startOffset]);
+    const end = textOffset(blocks, [range.endContainer, range.endOffset]);
 
     const pre = renderer.createElement('pre');
     const code = renderer.createElement('code');
@@ -109,8 +132,7 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
       if (block.parentNode === el) renderer.removeChild(el, block);
     });
 
-    if (caretBlock) collapseInto(code.firstChild as Node, caret);
-    else select(code);
+    selectText(code.firstChild as Node, { start, end });
 
     el.normalize();
   };

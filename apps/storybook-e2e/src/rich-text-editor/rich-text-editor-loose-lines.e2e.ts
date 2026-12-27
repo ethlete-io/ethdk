@@ -550,6 +550,122 @@ for (const format of ['html', 'markdown'] as const) {
       }
     }
 
+    const marked = format === 'html' ? 'alpha <strong>beta</strong> gamma' : 'alpha **beta** gamma';
+    const twoLines = ['alpha beta', 'gamma delta'];
+    const repeat = (key: string, count: number) => Array.from({ length: count }, () => key);
+
+    const typeLines = async (page: Page, typed: string[]) => {
+      const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+
+      await root.locator('.et-rte-content').click();
+      await writeLines(page, typed);
+
+      return root;
+    };
+
+    const PARTS: { how: string; open: (page: Page) => Promise<Locator>; selected: string; rest: string }[] = [
+      {
+        how: 'a word by a double click',
+        open: async (page) => {
+          const root = await typeLines(page, ['alpha beta gamma']);
+
+          await clickLine(page, root, 'alpha beta gamma', { clickCount: 2 });
+
+          return root;
+        },
+        selected: 'beta',
+        rest: 'alpha x gamma',
+      },
+      {
+        how: 'a word backwards',
+        open: async (page) => {
+          const root = await typeLines(page, ['alpha beta gamma']);
+
+          await press(page, ...repeat('ArrowLeft', 6), ...repeat('Shift+ArrowLeft', 4));
+
+          return root;
+        },
+        selected: 'beta',
+        rest: 'alpha x gamma',
+      },
+      {
+        how: 'parts of two typed lines',
+        open: async (page) => {
+          const root = await typeLines(page, twoLines);
+
+          await press(page, 'ArrowUp', 'Home', ...repeat('ArrowRight', 7), ...repeat('Shift+ArrowRight', 7));
+
+          return root;
+        },
+        selected: 'eta gam',
+        rest: 'alpha bxma delta',
+      },
+      {
+        how: 'parts of two stored paragraphs backwards',
+        open: async (page) => {
+          const root = await openStored(page, join(twoLines.flatMap((line) => text([line]))), 'gamma delta');
+
+          await press(page, 'Home', ...repeat('ArrowRight', 3), ...repeat('Shift+ArrowLeft', 7));
+
+          return root;
+        },
+        selected: 'eta gam',
+        rest: 'alpha bxma delta',
+      },
+      {
+        how: 'text around a mark',
+        open: async (page) => {
+          const root = await openStored(page, join(text([marked])), 'gamma');
+
+          await press(page, 'Home', ...repeat('ArrowRight', 2), ...repeat('Shift+ArrowRight', 11));
+
+          return root;
+        },
+        selected: 'pha beta ga',
+        rest: 'alxmma',
+      },
+      {
+        how: 'text from inside a mark',
+        open: async (page) => {
+          const root = await openStored(page, join(text([marked])), 'gamma');
+
+          await press(page, 'Home', ...repeat('ArrowRight', 8), ...repeat('Shift+ArrowRight', 5));
+
+          return root;
+        },
+        selected: 'ta ga',
+        rest: 'alpha bexmma',
+      },
+      {
+        how: 'all',
+        open: async (page) => {
+          const root = await typeLines(page, twoLines);
+
+          await press(page, 'ControlOrMeta+a');
+
+          return root;
+        },
+        selected: 'alpha beta gamma delta',
+        rest: 'x',
+      },
+    ];
+
+    for (const { name } of COMMANDS) {
+      for (const { how, open, selected, rest } of PARTS) {
+        test(`${name} keeps the selection of ${how}`, async ({ page }) => {
+          const root = await open(page);
+          const words = selected.split(' ');
+
+          await expect.poll(() => selectedText(page)).toEqual(words);
+          await apply(page, root, name);
+          await expect(root.locator('.et-rte-content :is(ul, ol, h2, blockquote, pre)').first()).toBeVisible();
+          await expect.poll(() => selectedText(page)).toEqual(words);
+          await page.keyboard.type('x');
+          await expect(root.locator('.et-rte-content')).toHaveText(rest);
+        });
+      }
+    }
+
     for (const name of ['Block quote', 'Code block']) {
       test(`a refused ${name.toLowerCase()} changes nothing`, async ({ page }) => {
         const stored = join([...lines, COMMANDS[0]?.block[format](['item']) ?? '']);
