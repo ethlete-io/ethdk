@@ -405,6 +405,8 @@ const AROUND = {
 };
 /** Where an ancestor would cut the popover it lets go of it, and stands elsewhere meanwhile. */
 const LET_GO = ['schnitt'];
+const LETTERS = [11, 24, 50, 98, 118];
+const textOf = (letters) => 'wort '.repeat(letters).slice(0, letters - 1) + 'e';
 const KINDS = ['fest', 'mit', 'knopf'];
 const AROUND_HTML = `<div class="um-alle">${Object.keys(AROUND)
   .map(
@@ -574,6 +576,22 @@ for (const product of PRODUCTS)
           await one.evaluate((alle) => alle.querySelector('#um-versatz').removeAttribute('style'));
         }
         await page.waitForTimeout(500);
+        if (scrollTo) {
+          await box.locator('[data-frame-scroll]').evaluate((node) => node.scrollTo(0, 0));
+          await tab.evaluate(() => window.scrollTo(0, 0));
+        }
+        for (const letters of LETTERS) {
+          for (const one of [root, tabRoot]) {
+            await one.evaluate((alle, text) => {
+              for (const popover of alle.querySelectorAll('.um-knopf')) popover.textContent = text;
+            }, textOf(letters));
+            await toggle(one);
+          }
+          await page.waitForTimeout(400);
+          await check(`${letters} letters`, true);
+          for (const one of [root, tabRoot]) await toggle(one);
+          await page.waitForTimeout(300);
+        }
         await check('after', false);
         await tab.close();
       };

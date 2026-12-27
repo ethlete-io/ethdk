@@ -302,6 +302,10 @@ div:where([data-free-body]) {
     anchor-name: --studio-source !important;
   }
 
+  [data-studio-anchor-away] {
+    anchor-name: none !important;
+  }
+
   /* A popover is in the top layer while its `overlay` is `auto`, which only a transition can outweigh: one that waits
      keeps it `none`, so the popover is open and stays in its frame. */
   [data-studio-modal][data-studio-placed] {

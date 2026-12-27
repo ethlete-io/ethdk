@@ -30,6 +30,7 @@ import {
   isCarriedIn,
   placeAtAnchor,
   placeOnScreen,
+  standInFor,
   unfitCarriers,
   zoomOf,
 } from './popover-carrier';
@@ -65,6 +66,11 @@ const withoutFree = (all: ReadonlySet<Around> | undefined) => all && new Set([..
 const freedOf = (all: AroundAll, elements: readonly HTMLElement[]): AroundAll =>
   new Map(
     [...all].map(([element, own]) => [element, elements.includes(element) ? new Set<Around>([...own, 'free']) : own]),
+  );
+
+const isElsewhere = (one: DOMRect, other: DOMRect) =>
+  [one.x - other.x, one.y - other.y, one.width - other.width, one.height - other.height].some(
+    (far) => Math.abs(far) > 0.01,
   );
 
 const isPopoverPlaced = ({ dialog }: FrameModal) => dialog.hasAttribute(PLACED_POPOVER);
@@ -389,17 +395,36 @@ export const keepModalsInFrames = () => {
     if (isAtSource && source) renderer.setAttribute(source, POPOVER_SOURCE, '');
     renderer.setAttribute(popover, OPENING_POPOVER, isAtSource ? 'place source' : 'place');
     const anchor = kind === 'screen' ? null : anchorName ? anchorNamed(page, { popover, name: anchorName }) : source;
-    const read = popover.getBoundingClientRect();
-    const readAnchor = anchor?.getBoundingClientRect();
-    const held = holdSize(renderer, popover);
+    const freed = modal.around;
+    const readNow = () => ({ read: popover.getBoundingClientRect(), held: holdSize(renderer, popover) });
+    const first = readNow();
+    const freedAnchor = anchor?.getBoundingClientRect();
     if (source) renderer.removeAttribute(source, POPOVER_SOURCE);
-    modal.around = ownAround;
     const stilled = isFreedByOther ? open.flatMap(({ around }) => [...(around ?? [])].map(([one]) => one)) : holders;
     for (const element of stilled) renderer.setAttribute(element, STILL, '');
-    // Order: the anchor stands at its own place only while no other open popover frees an element around it.
-    if (isFreedByOther) release();
-    else arrange();
+    const drawAsPage = () => {
+      modal.around = ownAround;
+      // Order: the anchor stands at its own place only while no other open popover frees an element around it.
+      if (isFreedByOther) release();
+      else arrange();
+    };
+    drawAsPage();
     const zoom = zoomOf(box);
+    const readAnchor = anchor?.getBoundingClientRect();
+    const readAtAnchor = (own: Element, at: DOMRect) => {
+      modal.around = freed;
+      arrange();
+      const dropStandIn = standInFor(renderer, { anchor: own, name: anchorName, place: at, box });
+      renderer.setAttribute(popover, OPENING_POPOVER, 'place source');
+      const again = readNow();
+      dropStandIn();
+      drawAsPage();
+
+      return again;
+    };
+    // The room beside its anchor sizes a popover, and an anchor in a freed element has other room than in the page.
+    const isAway = !!readAnchor && !!freedAnchor && isElsewhere(readAnchor, freedAnchor);
+    const { read, held } = isAway && anchor ? readAtAnchor(anchor, readAnchor) : first;
     const from = isFixed && kind === 'screen' ? box : page;
     const { place, rect } =
       anchor && readAnchor
@@ -410,7 +435,7 @@ export const keepModalsInFrames = () => {
     modal.around = freedOf(ownAround, unfit);
     arrange();
     const isCarried = isCarriedIn(popover, page);
-    const isAnchorMoved = !!anchor && Math.hypot(rect.x - read.x, rect.y - read.y) > zoom / 2;
+    const isAnchorMoved = !!anchor && Math.hypot(rect.x - first.read.x, rect.y - first.read.y) > zoom / 2;
     if (isCarried || isAnchorMoved) {
       modal.carried = isCarried ? place : placeOnScreen({ read: rect, from: page, placeSelf: '', zoom }).place;
       renderer.setAttribute(popover, CARRIED_POPOVER, held.join(' '));

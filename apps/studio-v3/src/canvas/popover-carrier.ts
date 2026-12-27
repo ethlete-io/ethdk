@@ -177,6 +177,30 @@ export const placeOnScreen = ({
   return { place: { from, offset, side }, rect: read };
 };
 
+export const ANCHOR_AWAY = 'data-studio-anchor-away';
+
+/** Lets an empty element be the anchor of the popover at `place`, where `anchor` itself does not stand right now. */
+export const standInFor = (
+  renderer: AngularRenderer,
+  { anchor, name, place, box }: { anchor: Element; name: string | null; place: DOMRect; box: HTMLElement },
+) => {
+  const zoom = zoomOf(box);
+  const standIn = renderer.createElement('studio-anchor' as 'div');
+  const [width, height] = [place.width / zoom, place.height / zoom].map((size) => `${size}px`);
+  renderer.setStyle(standIn, { position: 'fixed', top: '0', left: '0', width, height, visibility: 'hidden' });
+  renderer.setCssProperty(standIn, 'anchor-name', ['--studio-source', ...(name ? [name] : [])].join(', '));
+  // Order: a popover finds only an anchor that comes before it in the frame.
+  box.prepend(standIn);
+  renderer.setAttribute(anchor, ANCHOR_AWAY, '');
+  const start = standIn.getBoundingClientRect();
+  renderer.setStyle(standIn, { left: `${(place.x - start.x) / zoom}px`, top: `${(place.y - start.y) / zoom}px` });
+
+  return () => {
+    renderer.removeAttribute(anchor, ANCHOR_AWAY);
+    standIn.remove();
+  };
+};
+
 const INTRINSIC = /^(?:auto|fit-content|max-content)$/u;
 
 /** A size that depends on the containing block is held in px; one that comes from the content still follows it. */
