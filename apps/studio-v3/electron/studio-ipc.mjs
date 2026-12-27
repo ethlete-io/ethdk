@@ -89,6 +89,7 @@ import {
 } from './round-starts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { componentIdsIn } from './bausteine.mjs';
+import { newlyOperableIn } from './states-places.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { openLinksLineOf } from './page-links.mjs';
@@ -366,16 +367,21 @@ export function registerStudioIpc({
       for (const key of watch.keysOn(productId)) emit({ key, type: 'stands', stands, states });
     });
   };
-  /** Keeps what the person sees of `productId` as a state. Call it under `serialized`: a write beside it would be kept by half. A failure is only logged. */
-  const keepShown = async (productId, { ids = [], isFollowed = false, isEnded = false, ...options } = {}) => {
+  /** Keeps what the person sees of `productId` as a state. Call it under `serialized`: a write beside it would be kept by half. A failure is only logged. `workOf`: the chat whose work it is; a component it made operable gets the states of that. */
+  const keepShown = async (
+    productId,
+    { workOf = null, ids = [], isFollowed = false, isEnded = false, ...options } = {},
+  ) => {
     if (!run.project) return;
     const { generation } = run;
     const folder = productFolderOf(productId);
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
     const keep = async (source) => {
       if (!existsSync(source)) return;
+      const before = workOf && (await currentStateOf(dir));
       const { id } = await keepState(dir, source, { ...options, ids });
       if (!isCurrent(generation)) return;
+      if (before) await askWhatIsOperable(workOf, productId, before, await currentStateOf(dir));
       lastKept.set(productId, { id, isFollowed });
       void tellStands(productId);
     };
@@ -445,7 +451,14 @@ export function registerStudioIpc({
             return null;
           })
         : null;
-    await keepShown(productId, { page, ids: landing.ids, into: isFollowed ? id : null, isFollowed, isEnded });
+    await keepShown(productId, {
+      page,
+      ids: landing.ids,
+      into: isFollowed ? id : null,
+      isFollowed,
+      isEnded,
+      workOf: landing.key,
+    });
     const now = lastKept.get(productId)?.id;
     if (!cleared || !now) return;
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
@@ -573,6 +586,16 @@ export function registerStudioIpc({
         await keepOutside(key, productId);
       },
     };
+  };
+  const askWhatIsOperable = async (key, productId, before, after) => {
+    const { generation } = run;
+    try {
+      const keys = await newlyOperableIn(before, after);
+      if (keys.length && isCurrent(generation))
+        names.operable(productFolderOf(productId), namesRequestOf(key, productId), keys);
+    } catch (error) {
+      console.error(`Studio v3: what can be operated in ${productId} is not read: ${error.message}`);
+    }
   };
   const nameParts = (key, productId, picked, { before, ...more }) => {
     const folder = productFolderOf(productId);
@@ -898,7 +921,7 @@ export function registerStudioIpc({
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
         const changed = await pathsBetween(dir, before.current, id);
-        names.stop(folder);
+        names.stop(folder, { isStep: true });
         await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
         lastKept.set(productId, { id, isFollowed: false });
         const { page } = stateOf(direction === 'undo' ? before.current : id);
@@ -909,6 +932,7 @@ export function registerStudioIpc({
 
       return async () => {
         if (id) await emitStart(key, productId);
+        names.stepped(folder, namesRequestOf(key, productId));
         await tellStands(productId);
 
         return { undo: !!undo, redo: !!redo };
@@ -1262,7 +1286,7 @@ export function registerStudioIpc({
       }
       const isFurtherPage = step === 'startseite' && !section && pageId !== START_PAGE_ID;
       const isFollowed = (replyRepeatsEvent || isFurtherPage) && !(await isWorkedOnOnceBound(productId));
-      await keepShown(productId, { page: pageId, ids: [change.id], isFollowed });
+      await keepShown(productId, { page: pageId, ids: [change.id], isFollowed, workOf: key });
       await leaveGonePages(productId, picked?.written ?? []);
       if (step === 'startseite' && !section) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;

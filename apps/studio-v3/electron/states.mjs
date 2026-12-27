@@ -569,7 +569,7 @@ export const pathsBetween = (dir, from, to) =>
     return Object.keys({ ...a.files, ...b.files }).filter((path) => !isSameFile(a, b, path));
   });
 
-/** The current state: its `id`, the `paths` it keeps and `textOf(path)`, null for a path it lacks; null before the first one. */
+/** The current state: its `id`, the `paths` it keeps, the `hashes` of their contents by path and `textOf(path)`, null for a path it lacks; null before the first one. */
 export const currentStateOf = (dir) =>
   queued(dir, async () => {
     const history = await readHistory(dir);
@@ -579,6 +579,7 @@ export const currentStateOf = (dir) =>
     return {
       id: history.current,
       paths: Object.keys(files),
+      hashes: files,
       textOf: async (path) => (path in files ? (await contentOf(dir, files[path])).toString('utf8') : null),
     };
   });

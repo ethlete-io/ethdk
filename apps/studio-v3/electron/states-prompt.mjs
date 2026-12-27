@@ -7,6 +7,8 @@ const USES = 2;
 
 /** The two kinds of drawings an answer gives for each component, each on its own. */
 export const KINDS = ['content', 'use'];
+/** The kind that needs something to operate. */
+export const USE = 'use';
 
 /** What `agent-prompt.md` says about the drawings of a component: the one place for their format. */
 const formatOf = () => {
@@ -33,14 +35,15 @@ A state stands at the component whose look changes, not again at one that only h
 ${formatOf()}
 Every value is a literal. Give each drawing a short name in the language of the product's texts.
 
-Answer with this JSON only, nothing before or after it, with every key below:
+Answer with this JSON only, nothing before or after it, with every key below but a kind a component is not asked for:
 { "states": { "<key>": { "content": "<all drawings of this kind as markup, or none>", "use": "<all drawings of this kind as markup, or none>" } } }`;
 
 const blockOf = (title, text) => (text?.trim() ? `\n${title}:\n${text.trim().slice(0, SOURCE_LENGTH)}` : '');
 
-const componentTextOf = ({ key, name, html, css, source, uses, drawings }) =>
+const componentTextOf = ({ key, kinds, name, html, css, source, uses, drawings }) =>
   [
     `\n\n## ${key}\nName: ${name}`,
+    ...(kinds.length < KINDS.length ? [`\nAnswer for it only ${kinds.map((kind) => `"${kind}"`).join(', ')}.`] : []),
     blockOf('Markup', html),
     blockOf('CSS', css),
     blockOf('Class', source),
@@ -48,7 +51,7 @@ const componentTextOf = ({ key, name, html, css, source, uses, drawings }) =>
     blockOf('It has these drawings already, they stay. Leave out what they show', drawings),
   ].join('');
 
-/** The question for the states of `components`; `sources` are the classes their places read from. */
+/** The question for the states of `components`, for the `kinds` of each; `sources` are the classes their places read from. */
 export const statesPromptOf = (components, sources) =>
   rulesOf() +
   components.map(componentTextOf).join('') +

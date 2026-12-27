@@ -5,7 +5,8 @@ import { serialized } from './queue.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
-import { statesTurnOf, statesWriteOf } from './states-turn.mjs';
+import { KINDS, USE } from './states-prompt.mjs';
+import { askableOf, statesTurnOf, statesWriteOf } from './states-turn.mjs';
 import { writeProduct } from './product-write.mjs';
 import { askedIn, hasUnnamed, standingSplitOf, writeNames } from './split-names-write.mjs';
 
@@ -18,6 +19,7 @@ const WAITS = Symbol('waits');
  * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone.
  * What an answer calls one thing but cannot become one is asked for once more.
  * The components `created` by the pick get the drawings of their states after that, under their final names and in a turn of their own.
+ * A component a person can operate only since later (`operable`) gets those of that kind in the same way; a step through the states keeps that open for `stepped`.
  * `stop` drops both, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
  * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
  */
@@ -25,12 +27,17 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
   const turns = new Map();
   const opened = new Set();
   const writing = new Set();
-  /** Per folder the keys of the components whose states nobody was asked for yet. */
+  /** Per folder the kinds of states nobody was asked for yet, by the key of the component. */
   const undrawn = new Map();
   const drawing = new Map();
+  /** The kinds in `undrawn` an agent left without an answer: they wait for the next question that comes anyway, and cause none. */
+  const unanswered = new WeakSet();
   const stopNames = (folder) => turns.get(folder)?.stop();
-  const stop = (folder) => {
+  const staysOnStep = ([, kinds]) => !kinds.includes('content') || unanswered.has(kinds);
+  const stop = (folder, { isStep = false } = {}) => {
+    const later = isStep ? [...(undrawn.get(folder) ?? [])].filter(staysOnStep) : [];
     undrawn.delete(folder);
+    if (later.length) undrawn.set(folder, new Map(later));
     stopNames(folder);
     drawing.get(folder)?.stop();
   };
@@ -74,15 +81,20 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
       if (drawing.get(folder) === turn) drawing.delete(folder);
     };
     const run = async () => {
-      const keys = await whenFree(
+      const wanted = await whenFree(
         folder,
         request,
         () => isStopped,
         () => {
-          const wanted = [...(undrawn.get(folder) ?? [])];
-          if (!isStopped) asked = statesTurnOf(folder, wanted, { spawn: spawnOf() });
+          // Names asked for meanwhile give the components new keys: their end draws.
+          if (isStopped || turns.has(folder)) return null;
+          const open = undrawn.get(folder) ?? new Map();
+          const { asked: askable, idle } = askableOf(folder, open);
+          for (const key of [...open.keys()]) if (!askable.has(key) && !idle.includes(key)) open.delete(key);
+          if ([...askable.values()].some((kinds) => !unanswered.has(kinds)))
+            asked = statesTurnOf(folder, askable, { spawn: spawnOf() });
 
-          return wanted;
+          return askable;
         },
       );
       if (!asked) return;
@@ -97,7 +109,16 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
           if (isStopped) return false;
           const { next, settled } = statesWriteOf(folder, answer);
           const left = undrawn.get(folder);
-          for (const key of keys) if (settled.includes(key) || !existsSync(join(folder, key))) left?.delete(key);
+          for (const [key, kinds] of wanted) {
+            if (!settled.includes(key) && existsSync(join(folder, key))) continue;
+            // Operable only since the question: its answer did not know that yet.
+            const isLater = settled.includes(key) && left?.has(key) && left.get(key) !== kinds;
+            const missing = settled.includes(key) ? (answer.missing.get(key) ?? []) : [];
+            const open = KINDS.filter((kind) => missing.includes(kind) || (isLater && kind === USE));
+            if (!open.length) left?.delete(key);
+            else left?.set(key, open);
+            if (!isLater) unanswered.add(open);
+          }
           if (!Object.keys(next).length) return false;
           await asWrite(folder, request, async () => {
             await writeProduct(folder, { next });
@@ -115,7 +136,7 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
     void run().then(
       () => {
         end();
-        if (!isStopped) draw(folder, request);
+        if (!isStopped && asked) draw(folder, request);
       },
       (error) => {
         end();
@@ -125,8 +146,10 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
     );
   };
   const renameUndrawn = (folder, renamed) => {
-    const keys = undrawn.get(folder);
-    if (keys) undrawn.set(folder, new Set([...keys].map((key) => (renamed[key] ? `components/${renamed[key]}` : key))));
+    const open = undrawn.get(folder);
+    if (!open) return;
+    const entries = [...open].map(([key, kinds]) => [renamed[key] ? `components/${renamed[key]}` : key, kinds]);
+    undrawn.set(folder, new Map(entries));
   };
 
   const begin = (folder, { split, round = null, open }, request) => {
@@ -241,11 +264,22 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
       .finally(() => running.delete(waiting));
   };
 
+  const leaveOpen = (folder, keys, kinds) => {
+    const open = undrawn.get(folder) ?? new Map();
+    for (const key of keys)
+      open.set(
+        key,
+        open.has(key) ? KINDS.filter((kind) => kinds.includes(kind) || open.get(key).includes(kind)) : kinds,
+      );
+    undrawn.set(folder, open);
+  };
+
   const start = (folder, request) => {
     if (request.created?.length)
-      undrawn.set(
+      leaveOpen(
         folder,
-        new Set([...(undrawn.get(folder) ?? []), ...request.created.map((id) => `components/${id}`)]),
+        request.created.map((id) => `components/${id}`),
+        KINDS,
       );
     if (!request.picked.split) return startStanding(folder, request);
     const open = turns.get(folder)?.open ?? new Map();
@@ -262,6 +296,13 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
   return {
     start,
     left: startLeft,
+    /** Asks what a person does to the components `keys`, which can be operated only now. */
+    operable: (folder, request, keys) => {
+      leaveOpen(folder, keys, [USE]);
+      draw(folder, request);
+    },
+    /** Asks for what a step through the states broke off, where it still applies. */
+    stepped: draw,
     /** `left`, once until `closed`. */
     opened: async (folder, request) => {
       if (opened.has(folder)) return;

@@ -82,7 +82,7 @@ export const sdkMatcher = () => {
 
 /** @typedef {{ name: string; folder: string; members: string[] }} SdkGroup */
 
-/** @type {{ groups: SdkGroup[]; folderOf: Map<string, string> } | null} */
+/** @type {{ groups: SdkGroup[]; folderOf: Map<string, string>; fileOf: Map<string, string> } | null} */
 let importSources = null;
 
 const sdkSources = () => {
@@ -91,19 +91,27 @@ const sdkSources = () => {
   const groups = [];
   /** @type {Map<string, string>} */
   const folderOf = new Map();
+  /** @type {Map<string, string>} */
+  const fileOf = new Map();
   for (const file of sourceFilesOf(SDK_LIB)) {
     const text = readFileSync(file, 'utf8');
     const folder = join(dirname(file), sep);
-    for (const [, name = ''] of text.matchAll(/^export class (\w+)/gmu)) folderOf.set(name, folder);
+    for (const [, name = ''] of text.matchAll(/^export class (\w+)/gmu)) {
+      folderOf.set(name, folder);
+      fileOf.set(name, file);
+    }
     if (!file.endsWith('.imports.ts')) continue;
     for (const [, name = '', list = ''] of text.matchAll(/export const (\w+_IMPORTS) = \[([^\]]*)\]/gu)) {
       groups.push({ name, folder, members: list.split(',').map((member) => member.trim()) });
     }
   }
-  importSources = { groups, folderOf };
+  importSources = { groups, folderOf, fileOf };
 
   return importSources;
 };
+
+/** The source file of the SDK class `name`; undefined for one the SDK's components do not declare. @param {string} name */
+export const sdkClassFileOf = (name) => sdkSources().fileOf.get(name);
 
 /** What a component imports to use the SDK classes `names`: the smallest `*_IMPORTS` group of each class's own SDK folder, or the class itself when that folder has none; a class another chosen group already brings adds nothing. @param {Iterable<string>} names */
 export const sdkImportsOf = (names) => {
