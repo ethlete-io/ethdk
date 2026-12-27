@@ -314,6 +314,7 @@ type WaitingClick = {
   inspects?: boolean;
   scope: string;
   tool: 'move' | 'comment';
+  asksMenu?: boolean;
 };
 /** What stands under a point the person asked for a menu at: its component places, or its element in a component alone. */
 export type MenuAsk = { x: number; y: number } & (
@@ -2104,7 +2105,8 @@ export class CanvasComponent {
   private askMenuAt({ clientX: x, clientY: y }: ClientPoint) {
     const hit = this.canvasHitOf({ clientX: x, clientY: y });
     const bridge = this.bridge();
-    if (!hit || !bridge || hit.frame.inWork || this.prototype() || this.isPreparing()) {
+    const waits = () => !!hit && this.waitsForView(hit.frame, { at: hit, asksMenu: true });
+    if (!hit || !bridge || hit.frame.inWork || this.prototype() || waits()) {
       this.menuAsk.emit(null);
 
       return;
@@ -2113,9 +2115,12 @@ export class CanvasComponent {
     const made = { frame, bridge, fitKey: this.held.fitKey(), tool: this.tool() };
     const file = frame.page?.alone ? frame.page.component?.file : null;
     bridge
-      .pointInfoAt$(frame.id, this.canvasPointOf({ clientX: x, clientY: y }))
+      .pointInfoAt$(frame.id, {
+        ...this.canvasPointOf({ clientX: x, clientY: y }),
+        retryStale: () => !waits() && !!this.hitNow({ clientX: x, clientY: y }, made),
+      })
       .pipe(
-        filter(() => this.isShownAsMade(made)),
+        filter(() => !waits() && this.isShownAsMade(made)),
         tap(({ components, element }) =>
           this.menuAsk.emit({
             x,
@@ -2323,17 +2328,22 @@ export class CanvasComponent {
   }
 
   /** Whether the view is prepared anew, so that a click on `frame` is kept until it stands. */
-  private waitsForView({ id }: CanvasFrame, { at, inspects }: Pick<PressedOn, 'at' | 'inspects'>) {
+  private waitsForView(
+    { id }: CanvasFrame,
+    { at, inspects, asksMenu }: Pick<WaitingClick, 'at' | 'inspects' | 'asksMenu'>,
+  ) {
     if (!this.isPreparing()) return false;
-    this.waitingClick.set({ frameId: id, at, inspects, scope: this.scrollScope(), tool: this.tool() });
+    this.waitingClick.set({ frameId: id, at, inspects, asksMenu, scope: this.scrollScope(), tool: this.tool() });
 
     return true;
   }
 
-  private answerWaiting({ frameId, at, inspects, scope, tool }: WaitingClick) {
+  private answerWaiting({ frameId, at, inspects, scope, tool, asksMenu }: WaitingClick) {
     const frame = this.layout().frames.find(({ id }) => id === frameId);
     if (!frame || scope !== this.scrollScope() || tool !== this.tool()) return;
-    if (tool === 'move') this.chooseFrame(frame, { at, inspects });
+    if (asksMenu) {
+      if (at) this.askMenuAt(this.clientPointOf(frame, at));
+    } else if (tool === 'move') this.chooseFrame(frame, { at, inspects });
     else if (at) this.openComment(this.clientPointOf(frame, at));
   }
 

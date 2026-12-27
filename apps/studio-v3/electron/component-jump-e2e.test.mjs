@@ -68,6 +68,8 @@ const isShown = (page) =>
 
     return window.ng.getComponent(document.querySelector('et-canvas')).shows(shell.viewKey());
   });
+const isPreparingIn = (page) =>
+  page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).isPreparing());
 const markIn = (page) =>
   page.evaluate(() => {
     const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
@@ -93,7 +95,13 @@ for (const { name, files, outer, inner, bare } of PRODUCTS) {
       const drawn = (text) => canvas().locator('[data-frame-box]').getByText(text, { exact: true }).first();
       const item = page.getByRole('menuitem', { name: 'Zur Komponente' });
       const back = page.locator('[data-jump-back]');
-      const shows = (id) => waitFor(async () => (await markIn(page)).alone === id, 30_000);
+      // The shell names the next component at once, while the canvas still shows the view before it.
+      const shows = (id) =>
+        waitFor(
+          async () => (await markIn(page)).alone === id && !(await isPreparingIn(page)),
+          `the view of ${id ?? 'the page'} stands`,
+          60_000,
+        );
       const rests = async () => {
         let last = '';
         await waitFor(async () => {
@@ -244,11 +252,14 @@ for (const { name, files, host, outer } of PRODUCTS) {
     const box = await drawn.boundingBox();
     await page.mouse.click(box.x + 4, box.y + box.height / 2, { button: 'right' });
     await page.getByRole('menuitem', { name: 'Zur Komponente' }).click();
-    await waitFor(async () => (await markIn(page)).alone === outer.id, 'the component stands alone');
+    await waitFor(
+      async () => (await markIn(page)).alone === outer.id && !(await isPreparingIn(page)),
+      'the component stands alone',
+    );
     await waitFor(() => isShown(page), 'the canvas shows the component');
     await rested();
     await page.locator('[data-jump-back]').click();
-    await waitFor(async () => (await markIn(page)).alone === null, 'the page is back');
+    await waitFor(async () => (await markIn(page)).alone === null && !(await isPreparingIn(page)), 'the page is back');
     await waitFor(() => isShown(page), 'the canvas shows the page');
     await older.waitFor({ timeout: 30_000 });
     const back = await rested();

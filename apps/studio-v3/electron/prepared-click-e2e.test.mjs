@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
+import { holdCanvas } from './fixtures/hold-canvas.mjs';
 import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
 
@@ -19,25 +20,6 @@ const filesIn = async (dir) => {
   return Object.fromEntries(
     await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')])),
   );
-};
-
-/** The canvas says nothing of `kinds` until the returned function runs. */
-const holdCanvas = async (canvas, kinds) => {
-  await canvas.evaluate((heldKinds) => {
-    const { postMessage } = MessagePort.prototype;
-    const held = [];
-    MessagePort.prototype.postMessage = function (message, ...rest) {
-      if (heldKinds.includes(message.kind)) held.push(() => postMessage.call(this, message, ...rest));
-      else postMessage.call(this, message, ...rest);
-    };
-    window.heldMessages = held;
-    window.releaseHeld = () => {
-      MessagePort.prototype.postMessage = postMessage;
-      for (const send of held) send();
-    };
-  }, kinds);
-
-  return () => canvas.evaluate(() => window.releaseHeld());
 };
 
 for (const one of PICKS)
@@ -153,6 +135,32 @@ for (const one of PICKS)
         await release();
         await waitFor(() => page.evaluate(() => window.picks > 0), 'the click is answered', 10_000);
       });
+      const menuAsked = async (ask) => {
+        await page.evaluate(() => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+          window.menus = 0;
+          view.menuAsk.subscribe((asked) => (window.menus += asked ? 1 : 0));
+        });
+        await ask();
+        await waitFor(() => page.evaluate(() => window.menus > 0), 'the right click is answered', 10_000);
+      };
+      await step('menu', () =>
+        menuAsked(async () => {
+          const at = await middleOf(box(drawingFrameOf(one.piece)));
+          await whilePreparing(() => page.mouse.click(...at, { button: 'right' }));
+        }),
+      );
+      await step('menu under way', () =>
+        menuAsked(async () => {
+          const at = await middleOf(box(drawingFrameOf(one.piece)));
+          const release = await holdCanvas(canvas(), ['measure', 'answer']);
+          await page.mouse.click(...at, { button: 'right' });
+          await page.waitForTimeout(400);
+          await change();
+          await page.waitForTimeout(400);
+          await release();
+        }),
+      );
       await step('note', async () => {
         await page.getByRole('button', { name: 'Kommentar (C)' }).click();
         await whilePreparing(async () => page.mouse.click(...(await middleOf(box(chipOf('nested'))))));
