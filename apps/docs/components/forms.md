@@ -984,12 +984,12 @@ export class SignupComponent {
 </et-form-field>
 ```
 
-Put every validator on the `FormControl`. Template validators do not work in this mode:
+Put every validator on the `FormControl`. Template validators do not work in this mode before Angular 22.3:
 
 | Gap                                                                                    | Workaround                                                                             |
 | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A template `required` beside `[formControl]` switches itself off: no marker, no error. | `Validators.required` on the `FormControl`, no `required` in the template.             |
-| With `[(ngModel)]`, a template `required` shows the marker but never validates.        | Use `[formControl]` with `Validators.required`, or signal forms.                       |
+| Before Angular 22.3, a template `required` beside `[formControl]` switches itself off. | `Validators.required` on the `FormControl`, no `required` in the template.             |
+| Before Angular 22.3, a template `required` with `[(ngModel)]` never validates.         | Use `[formControl]` with `Validators.required`, or signal forms.                       |
 | `Validators.requiredTrue` on a checkbox or switch shows the error but no marker.       | Add `Validators.required` beside it: `[Validators.required, Validators.requiredTrue]`. |
 
 Error texts:

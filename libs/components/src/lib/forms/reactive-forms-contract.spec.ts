@@ -298,7 +298,7 @@ describe('reactive forms on et-* form controls', () => {
       });
     }
 
-    it('KNOWN GAP: a template required beside [formControl] switches itself off', async () => {
+    it('marks the control required and validates from a template required beside [formControl]', async () => {
       const { fixture, ctrl, dir } = await mountReactive(c, 'template-required');
       ctrl.setValue(c.empty);
       await settle(fixture);
@@ -308,7 +308,7 @@ describe('reactive forms on et-* form controls', () => {
         sdkRequired: dir['required']!(),
         validatorInput: validator.required,
         error: ctrl.hasError('required'),
-      }).toEqual({ sdkRequired: false, validatorInput: false, error: false });
+      }).toEqual({ sdkRequired: true, validatorInput: '', error: !c.requiredTrue });
     });
 
     it('reset() restores the value and the untouched, pristine state', async () => {
@@ -386,7 +386,7 @@ describe('reactive forms on et-* form controls', () => {
       expect(dir['touched']!()).toBe(true);
     });
 
-    it('KNOWN GAP: a template required marks the control required but never validates', async () => {
+    it('marks the control required and validates from a template required', async () => {
       const { fixture, host, dir, ngModel } = await mount(true);
       host.model.set(c.empty);
       await settle(fixture);
@@ -399,7 +399,7 @@ describe('reactive forms on et-* form controls', () => {
       }).toEqual({
         sdkRequired: true,
         validatorInput: '',
-        error: false,
+        error: !c.requiredTrue,
       });
     });
   });
