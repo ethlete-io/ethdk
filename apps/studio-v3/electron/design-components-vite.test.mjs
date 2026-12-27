@@ -102,7 +102,12 @@ test('the design root of a project switch replaces the old one and is acknowledg
   const server = {
     config,
     environments: {
-      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+      client: {
+        config,
+        transformRequest: async () => null,
+        hot: { on: () => undefined },
+        moduleGraph: { getModulesByFile: () => undefined },
+      },
     },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
@@ -131,7 +136,12 @@ const switchTo = (root) => {
   const server = {
     config,
     environments: {
-      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+      client: {
+        config,
+        transformRequest: async () => null,
+        hot: { on: () => undefined },
+        moduleGraph: { getModulesByFile: () => undefined },
+      },
     },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
@@ -399,7 +409,12 @@ test('a file of a project that is no longer open triggers no watcher event', () 
   const server = {
     config,
     environments: {
-      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+      client: {
+        config,
+        transformRequest: async () => null,
+        hot: { on: () => undefined },
+        moduleGraph: { getModulesByFile: () => undefined },
+      },
     },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
@@ -1195,6 +1210,38 @@ for (const { added, imports, text } of [
     assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
   });
 }
+
+test('a page draws again although the event of the script it misses comes before the frame asks why its import failed', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-late-')));
+  const product = join(dir, '.ethlete/design/produkt');
+  const page = join(product, 'pages/start/v/a.component.ts');
+  const script = join(product, 'helfer/stand.ts');
+  await mkdir(dirname(page), { recursive: true });
+  await mkdir(dirname(script));
+  await writeFile(page, "import { stand } from '../../../helfer/stand';\nexport const gezeigt = stand;\n");
+  const { server, served } = await designServerOf(dir);
+  const http = createHttpServer(server.middlewares).listen(0, '127.0.0.1');
+  t.after(async () => {
+    http.close();
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await once(http, 'listening');
+  await settle(() => isWatched(server, page), 'the page is watched');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const sent = [];
+  t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+  const isTold = (file) => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === file);
+
+  await assert.rejects(served(page), /Failed to resolve import/u);
+  await writeFile(script, 'export const stand = 1;\n');
+  await settle(() => isTold(script), 'the event of the script');
+  const failure = await fetch(`http://127.0.0.1:${http.address().port}/@fs${page}?studio-failure`);
+
+  assert.equal(await failure.json(), null, 'the page compiles by now');
+  assert.ok(isTold(page), 'the frames of the page mount again');
+  assert.match(await served(page), /helfer\/stand\.ts/u);
+});
 
 test('a design component whose template or stylesheet leaves the product is refused before Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-resources-'));

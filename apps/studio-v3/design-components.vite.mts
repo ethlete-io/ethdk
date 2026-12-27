@@ -665,6 +665,33 @@ type FailedFrame = { drawn: { folder: string; version: number }[]; mountedAt: nu
 const failedFrames = new Map<string, FailedFrame>();
 const folderEvents = new Map<string, number>();
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const missesImportOf = (message: string) => message.includes('Failed to resolve import');
+
+/** Ordering: a failed import is noted as it fails. The new file it misses can come before the frame asks for the reason, and that question compiles the source again without an error. */
+const noteMissedImports = (environment: DevEnvironment) => {
+  const transformRequest = environment.transformRequest.bind(environment);
+  environment.transformRequest = async (url, ...rest) => {
+    try {
+      return await transformRequest(url, ...rest);
+    } catch (error) {
+      const file = missesImportOf(messageOf(error)) && (await environment.moduleGraph.getModuleByUrl(url))?.file;
+      if (file && isDesignModule(file)) failedSources.set(file, { missesImport: true });
+      throw error;
+    }
+  };
+};
+
+/** Mounts the frames of a `source` that did not compile again. */
+const remountSource = (environment: DevEnvironment, { source, at }: { source: string; at: number }) => {
+  failedSources.delete(source);
+  const modules = [...(environment.moduleGraph.getModulesByFile(source) ?? [])];
+  const importers = [...designImportersOf(modules, isDesignModule)];
+  for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
+  environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file: source, at, importers } });
+};
+
 /** The first design source in the imports of `file` that does not compile, with its error; null when all of them do. */
 const failureOf = async (environment: DevEnvironment, file: string) => {
   const waiting = [...(environment.moduleGraph.getModulesByFile(file) ?? [])];
@@ -673,8 +700,8 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
     try {
       await environment.transformRequest(module.url);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      failedSources.set(module.file ?? file, { missesImport: message.includes('Failed to resolve import') });
+      const message = messageOf(error);
+      failedSources.set(module.file ?? file, { missesImport: missesImportOf(message) });
       toldSources.get(module.file ?? file)?.compiled.add(null);
       untoldHashes.delete(module.file ?? file);
 
@@ -685,6 +712,9 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
       seen.add(imported);
       waiting.push(imported);
     }
+  }
+  for (const source of new Set(waiting.flatMap((module) => module.file ?? []))) {
+    if (failedSources.get(source)?.missesImport) remountSource(environment, { source, at: Date.now() });
   }
 
   return null;
@@ -703,10 +733,7 @@ const remountFailed = (
     const modules = [...(environment.moduleGraph.getModulesByFile(source) ?? [])];
     const isAwaited = isNew && missesImport && source !== file && !modules.some((module) => module.transformResult);
     if ((isDesignModule(file) || dirname(source) !== dirname(file)) && !isAwaited) continue;
-    failedSources.delete(source);
-    const importers = [...designImportersOf(modules, isDesignModule)];
-    for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
-    environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file: source, at, importers } });
+    remountSource(environment, { source, at });
   }
 };
 
@@ -848,6 +875,7 @@ export function designComponents(): Plugin {
   return {
     name: 'studio-design-components',
     configureServer(server) {
+      noteMissedImports(server.environments.client);
       serveDesignFailures(server);
       serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
