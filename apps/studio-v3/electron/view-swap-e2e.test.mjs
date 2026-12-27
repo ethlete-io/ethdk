@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
-import { chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
+import { CLUB, SHOP, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const out = process.env.STUDIO_SHOT_DIR;
@@ -216,6 +216,122 @@ test('the prototype does not open while a view is prepared', { timeout: 120_000 
   await toggle.click();
   await screen.waitFor();
 });
+
+/** Where everything in a row stands, measured from the row, and whether its texts are cut. */
+const placesIn = (row) =>
+  row.evaluate((node) => {
+    const at = node.getBoundingClientRect();
+    const line = node.querySelector('.et-tree-node-label > span');
+    const parts = [node.querySelector('.et-tree-node-marker'), ...line.children].filter(
+      ({ localName }) => localName !== 'et-spinner',
+    );
+
+    return [
+      `row ${at.width}x${at.height}`,
+      ...parts.map((part) => {
+        const { left, top, width, height } = part.getBoundingClientRect();
+        const box = [left - at.left, top - at.top, width, height].map((value) => value.toFixed(2));
+
+        return `${part.localName} ${part.textContent.trim()} ${box} cut ${part.scrollWidth > part.clientWidth}`;
+      }),
+    ];
+  });
+const watchSpinner = () => {
+  const times = { inRow: null, seen: null };
+  const read = () => {
+    const spinner = document.querySelector('.et-tree-node-label et-spinner');
+    if (spinner) times.inRow ??= performance.now();
+    if (spinner?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) times.seen ??= performance.now();
+    if (times.seen === null) requestAnimationFrame(read);
+  };
+  read();
+  globalThis.spinnerTimes = times;
+};
+const LONG = 'mit einem Namen, der in keine Zeile des Baums passt';
+/** `files` with a long name for the component `id` and one more component inside it. */
+const withInner = (files, id, inner) => {
+  const [outerPath, innerPath] = [id, 'innen'].map((one) => `components/${one}/${one}`);
+  const outer = JSON.parse(files[`${outerPath}.json`]);
+
+  return {
+    ...files,
+    [`${outerPath}.json`]: JSON.stringify({ ...outer, name: `${outer.name} ${LONG}` }),
+    [`${outerPath}.html`]: `${files[`${outerPath}.html`]}<i studio-component-innen></i>`,
+    [`${innerPath}.json`]: JSON.stringify({ name: inner, tag: 'i' }),
+    [`${innerPath}.html`]: '<span>neu</span>',
+    [`${innerPath}.css`]: ':host { display: inline-block; padding: 4px; }',
+  };
+};
+
+/** Clicks `row` and holds its view back: the places in the row before, during and after, null if nothing loads. */
+const loadHeld = async ({ page, canvas }, { row, onShown }) => {
+  const spinner = page.locator('nav[aria-label="Explorer"] .et-tree-node-label et-spinner');
+  const before = await placesIn(row);
+  const release = await holdMeasures(canvas());
+  await page.evaluate(watchSpinner);
+  await row.locator('.et-tree-node-label').click();
+  const isLoading = await spinner.waitFor({ state: 'attached', timeout: 1500 }).then(
+    () => true,
+    () => false,
+  );
+  if (!isLoading) {
+    await release();
+    return null;
+  }
+  await spinner.waitFor();
+  await pause(300);
+  const during = await placesIn(row);
+  const { inRow, seen } = await page.evaluate(() => globalThis.spinnerTimes);
+  const centreOf = async (part) => {
+    const { x, y, width, height } = await part.boundingBox();
+
+    return [x + width / 2, y + height / 2].map(Math.round);
+  };
+  const centres = [await centreOf(row.locator('et-spinner')), await centreOf(row.locator('.et-tree-node-marker'))];
+  await onShown();
+  await release();
+  await waitFor(async () => (await spinner.count()) === 0, 'the end of the loading', 60_000);
+
+  return { before, during, after: await placesIn(row), centres, delay: Math.round(seen - inRow) };
+};
+
+for (const [name, files, pageBody, outer, inner] of [
+  ['shop', withInner(SHOP, 'sorte', 'Etikett'), button('Kaufen', 'filled'), `Sorte ${LONG}`, 'Etikett'],
+  ['club', withInner(CLUB, 'spiel', `Ort ${LONG}`), button('Anmelden', 'outline'), `Spiel ${LONG}`, `Ort ${LONG}`],
+]) {
+  test(`${name}: nothing in a row moves while its view loads`, { timeout: 240_000 }, async (t) => {
+    const path = 'pages/start/page.html';
+    const product = await openProduct(t, { ...files, [path]: `${files[path]}${pageBody}` });
+    const { page, shot } = product;
+    await pause(4000);
+    const rowOf = (tree, title) =>
+      page
+        .locator(`et-tree[aria-label="${tree}"] .et-tree-node`)
+        .filter({ has: page.locator(`[title="${title}"]`) })
+        .first();
+    const check = async (tree, title) => {
+      const row = rowOf(tree, title);
+      const label = `${tree}, ${title}`;
+      const held = await loadHeld(product, { row, onShown: () => shot(`tree-${name}-${tree}-${title.slice(0, 8)}`) });
+      assert.ok(held, `${label}: its view loads`);
+      t.diagnostic(`${label}: shown after ${held.delay} ms, ${held.before.join(' | ')}`);
+      assert.deepEqual(held.during, held.before, `${label}: the row while it loads`);
+      assert.deepEqual(held.after, held.before, `${label}: the row after it loaded`);
+      assert.deepEqual(held.centres[0], held.centres[1], `${label}: the spinner stands on the marker`);
+      assert.ok(held.delay > 250, `${label}: the spinner shows after ${held.delay} ms`);
+      await pause(500);
+    };
+    await check('Foundations', 'Farben');
+    await check('Komponenten', outer);
+    const chevron = rowOf('Komponenten', outer).locator('.et-tree-node-chevron');
+    if (!(await rowOf('Komponenten', inner).count())) await chevron.click();
+    await rowOf('Komponenten', inner).waitFor();
+    assert.equal(await rowOf('Komponenten', inner).getAttribute('aria-level'), '2');
+    await check('Komponenten', inner);
+    await check('Komponenten', 'Button');
+    await check('Seiten', 'Startseite');
+  });
+}
 
 /** The frames of the component's view once they stayed the same for 3 s. */
 const framesAtRest = async (canvas) => {

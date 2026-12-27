@@ -448,6 +448,7 @@ type DrawingFile = { file: string; device: 'desktop' | 'phone' };
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
                   (nodeActivate)="group.value === $event.value && pickMarkedRow({ tree, node: $event })"
                   (expandedValuesChange)="foldRows(group, $event)"
+                  class="relative"
                   markerExpandsOnly
                 >
                   <ng-template let-node etTreeNodeDef>
@@ -462,7 +463,10 @@ type DrawingFile = { file: string; device: 'desktop' | 'phone' };
                       class="flex w-full min-w-0 items-baseline gap-x-2"
                     >
                       @if (canvas()?.isDrawingNext() && group.value === node.value) {
-                        <et-spinner class="self-center" diameter="12" />
+                        <et-spinner
+                          class="pointer-events-none absolute -ms-[calc(var(--et-tree-node-gap)+var(--et-tree-marker-size)/2+9px)] self-center transition-[opacity,visibility] delay-300 duration-150 starting:invisible starting:opacity-0"
+                          diameter="18"
+                        />
                       }
                       @if (componentValues().has(node.value)) {
                         <et-component-mark class="text-et-surface-text-muted" />
