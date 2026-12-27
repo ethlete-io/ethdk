@@ -595,12 +595,30 @@ export const offerDirect = async (folder, dir) => {
   await writeProduct(folder, { next });
 };
 
-/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does, or null when it is not in the page. */
+/** Carries out a direct change that moves its section or leaves it out, with its round settled. Resolves with what no longer works without the section, or ''. */
+const placeDirect = async (folder, { pageId, section, number, place, change }) => {
+  if (place.drop) return dropSection(folder, section, pageId, change);
+  // A change before it in the same turn may have moved a section: the page of a further page is generated from its content here.
+  if (pageId !== START_PAGE_ID) await startStateOf(folder, { pageId });
+  const { changes } = pageFilesOf(pageId);
+  const stored = await readJson(join(folder, changes));
+  const taken = takenOf(stored);
+  const settled = { ...taken, [section]: [...(taken[section] ?? []), number] };
+  await moveSection(folder, section, place, pageId, change, {
+    [changes]: jsonTextOf({ ...stored, settledAt: settledAtOf(stored), taken: settled }),
+  });
+
+  return '';
+};
+
+/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does (`{ broken }`, see `dropSection`, when it moves its section or leaves it out), or null when it is not in the page. */
 export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
   const { section, number, component = false } = round;
   const [alternative] = round.alternatives;
   try {
     if (isOpen || round.alternatives.length > 1 || alternative.unreadable) throw new Error('its checks are open');
+    const { place } = alternative;
+    if (place) return { broken: await placeDirect(folder, { pageId, section, number, place, change }) };
     const { picked } = await adoptOption(folder, {
       change,
       step: 'startseite',
@@ -679,12 +697,15 @@ export const settleNewSections = async (folder, drawn) => {
   return written;
 };
 
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */
-export const moveSection = async (folder, section, delta, pageId = START_PAGE_ID, change = null) => {
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1), or directly after the section `delta.after` (null: first), in the html that holds its own sections; the frame stays. The files `more` (path to text) are written in the same step. */
+export const moveSection = async (folder, section, delta, pageId = START_PAGE_ID, change = null, more = {}) => {
   await finishReplaceFiles(folder);
   await ownSectionsOf(folder, pageId, section);
-  const { movedPageOf } = await import('./split-edit.mjs');
-  const next = { [ownFilesOf(pageId).html]: movedPageOf(folder, { pageId, section, delta }) };
+  const isPlaced = typeof delta === 'object';
+  const html = isPlaced
+    ? (await import('./split-moves.mjs')).placedPageOf(folder, { pageId, section, after: delta.after })
+    : (await import('./split-edit.mjs')).movedPageOf(folder, { pageId, section, delta });
+  const next = { ...more, [ownFilesOf(pageId).html]: html };
   await writeChange(folder, change, { next, remove: [], draws: false });
 };
 

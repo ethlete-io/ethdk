@@ -169,17 +169,102 @@ const spansIn = (html, ids) => {
   });
 };
 
-const readPage = (folder, pageId) => {
-  const own = readFileSync(join(folder, ownFilesOf(pageId).html), 'utf8');
-  const html = textOf(join(folder, pageFilesOf(pageId).html));
+const pageIn = ({ own, html, selectors }) => ({
+  own,
+  html,
+  selectors,
+  ids: own.includes('data-section') ? freePageOf({ html: own }).sections.map(({ id }) => id) : [],
+  lists: listsIn(nodesOf(html)),
+  styleStays: styleStaysOf(html, selectors),
+});
 
-  return {
-    own,
-    html,
-    ids: own.includes('data-section') ? freePageOf({ html: own }).sections.map(({ id }) => id) : [],
-    lists: listsIn(nodesOf(html)),
-    styleStays: styleStaysOf(html, siblingSelectorsOf(folder, pageId)),
-  };
+const readPage = (folder, pageId) =>
+  pageIn({
+    own: readFileSync(join(folder, ownFilesOf(pageId).html), 'utf8'),
+    html: textOf(join(folder, pageFilesOf(pageId).html)),
+    selectors: siblingSelectorsOf(folder, pageId),
+  });
+
+const tradedIn = (html, [[from, to], [nextFrom, nextTo]]) =>
+  `${html.slice(0, from)}${html.slice(nextFrom, nextTo)}${html.slice(to, nextFrom)}${html.slice(from, to)}${html.slice(nextTo)}`;
+
+const placedIn = (page, { section, after }) => {
+  let now = page;
+  for (;;) {
+    const at = now.ids.indexOf(section);
+    const anchor = after === null ? -1 : now.ids.indexOf(after);
+    if (at === anchor + 1) return now;
+    const pair = at > anchor ? [now.ids[at - 1], section] : [section, now.ids[at + 1]];
+    if (!canSwap(now, pair)) {
+      const other = pair.find((id) => id !== section);
+      throw new Error(
+        `Abschnitt "${section}" kann nicht an "${other}" vorbei, ohne dass sich mehr ändert als der Platz`,
+      );
+    }
+    now = pageIn({
+      ...now,
+      own: tradedIn(now.own, spansIn(now.own, pair)),
+      html: tradedIn(now.html, spansIn(now.html, pair)),
+    });
+  }
+};
+
+/** The html that holds the own sections of the split page `pageId` with `section` directly after the section `after` (null: first), every other section in its order. */
+export const placedPageOf = (folder, { pageId, section, after }) => {
+  const page = readPage(folder, pageId);
+  for (const id of [section, after ?? section])
+    if (!page.ids.includes(id)) throw new Error(`Abschnitt "${id}" gibt es in ${ownFilesOf(pageId).html} nicht`);
+
+  return placedIn(page, { section, after }).own;
+};
+
+/** The order Studio carries out `places` (`{ section, after }` or `{ section, drop: true }`) of the split page `pageId` in, as `order`, and why it cannot, as `errors` by section: then none of them has an order. */
+export const placesPlanOf = (folder, { pageId, places, frame }) => {
+  const errors = new Map();
+  const page = readPage(folder, pageId);
+  const { sections } = freePageOf({ html: page.own });
+  const drops = places.filter(({ drop }) => drop);
+  const isDropped = (id) => drops.some(({ section }) => section === id);
+  const moves = places.filter(({ drop }) => !drop);
+  for (const { section, after = null, drop } of places) {
+    const refuse = (reason) => errors.set(section, reason);
+    if (frame.includes(section)) refuse(`Abschnitt "${section}" gehört zum Rahmen aller Seiten`);
+    else if (places.filter((one) => one.section === section).length > 1)
+      refuse('hat zwei offene Änderungen an seinem Platz');
+    else if (drop) {
+      if (!sections.some(({ id, area }) => !area && !isDropped(id))) refuse('Der letzte Abschnitt bleibt');
+    } else if (after === section) refuse('"after" nennt den Abschnitt selbst');
+    else if (after !== null && !page.ids.includes(after))
+      refuse(`Abschnitt "${after}" aus "after" gibt es unter den eigenen Abschnitten der Seite nicht`);
+    else if (after !== null && isDropped(after)) refuse(`Abschnitt "${after}" aus "after" fällt selbst weg`);
+    else if (moves.some((one) => one.section !== section && one.after === after))
+      refuse('zwei Abschnitte haben dasselbe "after": nenne bei einem den anderen');
+  }
+  if (errors.size) return { errors, order: [] };
+  const order = [];
+  let left = moves;
+  while (left.length) {
+    const next = left.filter(({ after }) => !left.some(({ section }) => section === after));
+    if (!next.length) {
+      for (const { section } of left) errors.set(section, 'die Abschnitte nennen sich in "after" gegenseitig');
+
+      return { errors, order: [] };
+    }
+    order.push(...next);
+    left = left.filter((one) => !next.includes(one));
+  }
+  let now = page;
+  for (const move of order) {
+    try {
+      now = placedIn(now, move);
+    } catch (error) {
+      errors.set(move.section, error.message);
+    }
+  }
+  if (!errors.size && moves.length && now.ids.join() === page.ids.join())
+    for (const { section } of moves) errors.set(section, 'steht schon dort');
+
+  return errors.size ? { errors, order: [] } : { errors, order: [...order, ...drops].map(({ section }) => section) };
 };
 
 /** The `html` that holds the own sections of the split page `pageId` and the `spans` (`[start, end]` offsets, the upper one first) of `section` and its neighbour above (`delta` -1) or below (1); `spans` is null when the two cannot trade places without a change to anything but their place. */

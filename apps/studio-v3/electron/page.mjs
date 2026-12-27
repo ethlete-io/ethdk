@@ -334,10 +334,37 @@ export const ownSectionIdOf = (text) => {
 export const isSettledProposal = (settledAt, { number, text }) =>
   number <= (settledAt[settleKeyOf(ownSectionIdOf(text) ?? '', true)] ?? 0);
 
+/** True when the `.json` text of a direct change says where its section stands (`after`) or that it goes (`drop`): it has no html. */
+export const isPlaceChange = (text) => {
+  try {
+    const stored = JSON.parse(text);
+
+    return stored?.direct === true && (stored.after !== undefined || stored.drop === true);
+  } catch {
+    return false;
+  }
+};
+
+const placeOf = ({ after, drop, only }, { html, component }) => {
+  if (component) throw new Error('"after" und "drop" gibt es nur für einen Abschnitt, nicht für eine Komponente');
+  if (html?.trim()) {
+    throw new Error(
+      'Mit "after" oder "drop" hat die Änderung kein HTML: was sich im Abschnitt ändert, ist eine eigene Runde',
+    );
+  }
+  if (only !== undefined) throw new Error('"after" und "drop" gelten für jede Breite, ohne "only"');
+  if (drop === true && after !== undefined) throw new Error('Entweder "after" oder "drop", nicht beides');
+  if (drop !== true && after !== null && !isText(after)) {
+    throw new Error('"after" ist die "id" des Abschnitts davor, oder null für den Anfang');
+  }
+
+  return drop === true ? { drop: true } : { after: after?.trim() ?? null };
+};
+
 /** The `gone` map of `changes.json`; anything else is ignored. */
 export const goneOf = (stored) => (stored?.gone && typeof stored.gone === 'object' ? stored.gone : {});
 
-const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, gone }) => {
+const alternativeOf = ({ id, text, html, css }, { isNew = false, component = false, page, target, gone }) => {
   const ids = page.sections.map((candidate) => candidate.id);
   const alternative = JSON.parse(text);
   if (!alternative || !isText(alternative.name)) throw new Error('Die Alternative braucht "name"');
@@ -369,6 +396,7 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, g
   const ownName = isText(alternative.section?.name) ? alternative.section.name.trim() : null;
   if (isNew && !ownName) throw new Error('Die Alternative braucht einen eigenen Abschnitts-"name"');
   const isReplace = alternative.replace === true;
+  const place = !isNew && isPlaceChange(text) ? placeOf(alternative, { html, component }) : null;
 
   return {
     alternative: {
@@ -386,9 +414,9 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, g
           : {}),
         name: ((isNew || isReplace) && ownName) || target?.name,
       },
-      free: { html, css },
+      ...(place ? { place, free: null } : { free: { html, css } }),
     },
-    replace: isReplace,
+    replace: isReplace && !place,
     note: isText(alternative.note) ? alternative.note.trim() : '',
     replies: alternative.replies === undefined ? [] : repliesOf(alternative.replies),
   };
@@ -406,7 +434,7 @@ export function sectionRoundOf(
   for (const alternativeFile of files) {
     const { id } = alternativeFile;
     try {
-      parsed.push(alternativeOf(alternativeFile, { isNew: after, page, target, gone }));
+      parsed.push(alternativeOf(alternativeFile, { isNew: after, component, page, target, gone }));
     } catch (error) {
       errors.push({ id, message: error.message });
     }

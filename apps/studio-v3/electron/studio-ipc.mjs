@@ -20,7 +20,7 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { isRoundOf, openWishesOf, START_PAGE_ID } from './page.mjs';
+import { isPlaceChange, isRoundOf, openWishesOf, START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -712,18 +712,22 @@ export function registerStudioIpc({
       const state = await startStateOf(folder, { pageId });
       const open = watch.openRoundFindingsOf(productId, state);
       const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
-      for (const round of state.sectionRounds.filter(({ direct }) => direct)) {
+      // What changes inside a section comes first, then the moves in the order their places need, then what goes.
+      const direct = state.sectionRounds
+        .filter((round) => round.direct)
+        .sort((a, b) => (a.placeAt ?? -1) - (b.placeAt ?? -1));
+      for (const round of direct) {
         if (!isCurrent(at) || check.ended) return;
         if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) {
           leftToLaterTurn.add(folder);
 
           return;
         }
-        const { name, unreadable } = round.alternatives[0];
+        const { name, unreadable, place } = round.alternatives[0];
         const dir = roundPathOf(folder, { pageId, round });
         const part = `${round.component ? 'components' : 'elements'}/${round.section}`;
         const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
-        if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable) {
+        if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable && !place) {
           check.isTaking = true;
           await offerDirect(folder, dir);
           changed.add(part);
@@ -739,8 +743,12 @@ export function registerStudioIpc({
         if (taken) {
           changed.add(part);
           addAtLanding(productId, change.id);
-          nameParts(key, productId, taken.picked);
+          if (taken.picked) nameParts(key, productId, taken.picked);
           tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
+          if (taken.broken) {
+            await recordEvent(key, productId, taken.broken);
+            tellAtLanding(() => emit({ key, type: 'noted', text: taken.broken }));
+          }
         } else {
           if (writes && !refused.has(part)) refused.set(part, writes);
           tellAtLanding(() =>
@@ -955,8 +963,10 @@ export function registerStudioIpc({
   /** Whether `variant`, a path without file type, has the files that make it one to pick. */
   const isWholeVariant = (folder, variant) => {
     try {
+      const text = readFileSync(join(folder, `${variant}.json`), 'utf8');
+      if (isPlaceChange(text)) return true;
       const html = readFileSync(join(folder, `${variant}.html`), 'utf8');
-      const stored = JSON.parse(readFileSync(join(folder, `${variant}.json`), 'utf8'));
+      const stored = JSON.parse(text);
 
       return html.trim() !== '' || stored?.direct === true;
     } catch {

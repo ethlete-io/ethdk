@@ -435,6 +435,9 @@ A direct change is a section round with a single alternative whose `.json` also 
 the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. A change to a part with open options goes into
 the files of each of them too, so a pick loses nothing. Reply only when
 the change adds or removes something on one frame width: say which.
+A wish to move a section or leave it out is a direct change too, on every page: its `.json` has no html beside it and holds
+`"after": "<id of the section it then follows>"` (null: first of the page's own sections) or `"drop": true`. One round per section;
+a change inside a section is a round of its own beside them, and Studio takes all of one turn over as one step.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`.
 When what a variant or alternative changes does not show at first, `<id>.drawings.html` beside its files holds the
@@ -489,16 +492,16 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   `"after": null` puts it first in the page's own content. A new section leaves the others where they stand and, when the page
   needs it, sets its own place in its `:host` css. The person can take several; versions of one section share one id. On a
   further page a frame <id> means the near end of the page's content. The reply says what they offer, never that they stand in or under the marked section.
-- „Weglassen“ of a section leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
-- „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
-  „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
+- A section left out leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
+- A wish for something else in a section's place is a replace round, built from the wish, the brief and the page; when the
+  wish says exactly what comes, one direct change with that inside. A
   replace round has `"replace": true` in each `.json`, each alternative a different purpose or composition than
   the current section; one that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number) and adds the id its
   round files take: „Gezeigt in Studio: Startseite › <Abschnitt> (Abschnitt <id>).“
-- Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh. Never write `changes.json`.
+- Studio moves and drops sections in `page.html` (on a further page in `content.html`): always read that file fresh. Never write `changes.json`.
 - A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
   frame width (1280 desktop, 390 phone). One round per section or component.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with

@@ -30,6 +30,7 @@ import {
   PAGE_DIR,
   settledAtOf,
   takenOf,
+  isPlaceChange,
   sectionRoundDirOf,
   newSectionRoundDirOf,
   sectionRoundOf,
@@ -286,6 +287,7 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
   return {
     ...round,
     alternatives: round.alternatives.map((alternative) => {
+      if (alternative.place) return alternative;
       const { standsAfter, ...component } = (round.component ? scaffoldComponentPreview : scaffoldSectionPreview)({
         folder,
         product,
@@ -381,12 +383,14 @@ const withOtherPagesOf = (round, others) => {
 /** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html and data sets. */
 const splitAlternativesOf = (sectionRounds) =>
   sectionRounds.flatMap((round) =>
-    round.alternatives.map(({ id, name, free, component }) => ({
-      id,
-      name,
-      number: `${roundKindOf(round)}:${round.section}:${round.number}`,
-      page: { free, component },
-    })),
+    round.alternatives
+      .filter(({ place }) => !place)
+      .map(({ id, name, free, component }) => ({
+        id,
+        name,
+        number: `${roundKindOf(round)}:${round.section}:${round.number}`,
+        page: { free, component },
+      })),
   );
 
 /** The frame sections of a split start page; none while Angular cannot parse it: its component names the error. */
@@ -455,6 +459,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
   const withAlternativeSetsOf = async (round, roundDir) => {
     const alternatives = await Promise.all(
       round.alternatives.map(async (alternative) => {
+        if (alternative.place) return alternative;
         const { className, ...component } = alternative.component;
         const sets = await ownSetsOf(roundDir, alternative.id);
 
@@ -530,6 +535,10 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       const html = await readText(join(folder, roundDir, `${id}.html`));
       const drawn = layout ? await variantFilesOf(folder, { ...layout, id, html }) : null;
       const css = drawn?.css ?? (await drawnCssOf(join(folder, roundDir), id));
+      if (split && !html?.trim() && isPlaceChange(text)) {
+        roundFiles.push({ id, text, html: null, css: '' });
+        continue;
+      }
       const mayBeEmpty = split && isDirectRound([{ text }]);
       if (html === null || (html.trim() === '' && !mayBeEmpty)) {
         const missing = `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer`;
@@ -718,6 +727,28 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
           errors.push(`${roundDir} ist ungültig: ${error.message}`);
         }
         if (round) sectionRounds.push(round);
+      }
+    }
+    const placing = sectionRounds.filter(({ alternatives }) => alternatives.some(({ place }) => place));
+    if (placing.length) {
+      const { placesPlanOf } = await import('./split-moves.mjs');
+      const plan = placesPlanOf(folder, {
+        pageId: id,
+        places: placing.map(({ section, alternatives }) => ({
+          section,
+          ...alternatives.find(({ place }) => place).place,
+        })),
+        frame: inFrame,
+      });
+      for (const round of placing) {
+        const reason = plan.errors.get(round.section);
+        round.placeAt = plan.order.indexOf(round.section);
+        for (const alternative of reason ? round.alternatives : []) {
+          const line = `${files.dir}/${round.section}-round-${round.number}/${alternative.id}.json ist ungültig: ${reason}`;
+          alternative.unreadable = true;
+          errors.push(line);
+          quietErrors.push(line);
+        }
       }
     }
     pages.push({
