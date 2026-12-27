@@ -1328,6 +1328,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   - Rows that come from data can be dragged too; Studio then reorders the data ("fühlt sich komisch an, wenn wir das nicht erlauben").
     Only static data, which goes live as it is, is dragged freely; the new order holds on every page that shows it, and Studio shows
     where while dragging. Data that stands in for a server is demo only, so its rows are not dragged and Studio says why.
+  - Dragging in edit-proto "fühlt sich gut an" (Tom 27.12. 12:2x, with a real mouse). Selecting works as in Figma: a click marks the
+    outer piece, each double click goes one level deeper, also into a component that stands inside another.
+    The prototype is approved as a whole (Tom 27.12., "funktioniert wie expected").
   - One order for every screen size. An own order per screen would mean sorting several times and forgetting one; a size differs only
     on purpose.
   - The inside of a component is not edited on the page. "Go to component" (context menu) opens it, there a change holds everywhere;
