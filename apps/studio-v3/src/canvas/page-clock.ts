@@ -1,5 +1,5 @@
 /* eslint-disable ethlete/no-async-await, max-params -- single microtasks have to be counted here, and the replaced functions have the parameters of the browser */
-import { ApplicationRef, ChangeDetectorRef } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, ɵɵgetCurrentView as currentView } from '@angular/core';
 
 /** A motion that runs longer than this in the time of its page never ends. */
 const LIMIT_MS = 20_000;
@@ -8,6 +8,9 @@ const SLICE_MS = 8;
 const PICTURES_MS = 2000;
 const REDRAWS = 3;
 const FIRST_ID = 1e9;
+/** Where Angular keeps the element of a view, and the view around it. */
+const VIEW_HOST = 0;
+const VIEW_PARENT = 3;
 
 type Run = (...args: unknown[]) => void;
 
@@ -77,8 +80,6 @@ const followed = async (moment: PageMoment) => {
   if (turn === own) current = null;
 };
 
-export const pageMoment = () => current;
-
 /** Runs `work` in the time of its page, with everything it goes on to do after an `await`. */
 export const inPageMoment = <T>(moment: PageMoment | null, work: () => T) => {
   if (!moment || moment.clock.isEnded) return at(null, work);
@@ -95,6 +96,22 @@ export const clockOf = (target: Node) => {
 
   return null;
 };
+
+/** The time of the page a view of Angular belongs to. */
+export const momentOfView = (view: unknown): PageMoment | null => {
+  for (let at = view as unknown[] | null; at; at = at[VIEW_PARENT] as unknown[] | null) {
+    const host = at[VIEW_HOST];
+    if (!(host instanceof Element) || !host.isConnected) continue;
+    const clock = clockOf(host);
+    if (clock && clock === current?.clock) return current;
+
+    return clock && { clock, cause: null };
+  }
+
+  return current;
+};
+
+export const pageMoment = () => current ?? momentOfView(currentView());
 
 export const inClockOf = <T>(target: Node | null, work: () => T) => {
   const clock = target && clockOf(target);
@@ -314,10 +331,13 @@ export const installPageClocks = () => {
     globalThis;
   const starts =
     (start: unknown, { isRepeated = false, isFrame = false }) =>
-    (run: Run | string, delay = 0, ...args: unknown[]) =>
-      current && !current.clock.isEnded && typeof run === 'function'
-        ? current.clock.add(run, { delay, isRepeated, isFrame, args })
+    (run: Run | string, delay = 0, ...args: unknown[]) => {
+      const clock = pageMoment()?.clock;
+
+      return clock && !clock.isEnded && typeof run === 'function'
+        ? clock.add(run, { delay, isRepeated, isFrame, args })
         : (start as Run).call(globalThis, run, ...(isFrame ? [] : [delay, ...args]));
+    };
   const stops = (stop: (id: number) => void) => (id: number) => {
     if (id >= FIRST_ID) for (const clock of clocks) clock.remove(id);
     else stop.call(globalThis, id);

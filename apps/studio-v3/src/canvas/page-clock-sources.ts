@@ -1,5 +1,7 @@
 /* eslint-disable no-restricted-syntax, max-params -- the replaced functions of the browser need their own `this` and its parameters */
-import { clockOf, inClockOf, inPageMoment, pageMoment, PageMoment } from './page-clock';
+import { EffectRef, ɵTracingAction as TracingAction, ɵTracingService as TracingService } from '@angular/core';
+import { SIGNAL } from '@angular/core/primitives/signals';
+import { clockOf, inClockOf, inPageMoment, momentOfView, pageMoment, PageMoment } from './page-clock';
 
 type Handler = (this: unknown, event: Event) => unknown;
 
@@ -97,6 +99,35 @@ const keepIdleRuns = () => {
     return requestIdleCallback(moment ? (deadline) => inPageMoment(moment, () => run(deadline)) : run, options);
   };
 };
+
+type ViewEffect = { view: unknown; run: () => void };
+
+/** Angular runs the effects of all pages in one go; from here on each runs in the time of its page. `some` is any effect of a component. */
+export const keepEffects = (some: EffectRef) => {
+  const shared = Object.getPrototypeOf((some as unknown as Record<typeof SIGNAL, ViewEffect>)[SIGNAL]) as ViewEffect;
+  const { run } = shared;
+  shared.run = function () {
+    const moment = momentOfView(this.view);
+    if (moment === pageMoment()) run.call(this);
+    else inPageMoment(moment, () => run.call(this));
+  };
+};
+
+/** Angular runs the render hooks of all pages in one go; each runs in the time it was given in. */
+export const provideHookMoments = () => ({
+  provide: TracingService,
+  useValue: {
+    snapshot: () => {
+      const moment = pageMoment();
+
+      return {
+        run: <T>(action: TracingAction, work: () => T) =>
+          action === TracingAction.AFTER_NEXT_RENDER && moment ? inPageMoment(moment, work) : work(),
+        dispose: () => undefined,
+      };
+    },
+  },
+});
 
 /** What reaches a page late, such as a loaded picture, goes on in the time of that page. */
 export const keepLateMoments = () => {

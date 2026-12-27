@@ -13,7 +13,7 @@ import { provideCanvasErrorHandler } from './design-frames';
 import { provideDesignRenderers } from './design-renderers';
 import { showPagesAsScrolled } from './frame-reveals';
 import { installPageClocks } from './page-clock';
-import { keepLateMoments } from './page-clock-sources';
+import { keepLateMoments, provideHookMoments } from './page-clock-sources';
 import { watchPageTimers } from './page-rest';
 import './canvas.css';
 import './design-tailwind.css';
@@ -24,6 +24,7 @@ keepLateMoments();
 bootstrapApplication(CanvasFramesComponent, {
   providers: [
     provideZonelessChangeDetection(),
+    provideHookMoments(),
     provideAppInitializer(() => showPagesAsScrolled(inject(DOCUMENT))),
     ...provideLocale(() => {
       const document = inject(DOCUMENT);
