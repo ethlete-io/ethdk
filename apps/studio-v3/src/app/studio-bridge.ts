@@ -244,6 +244,11 @@ class StudioBridge {
     return defer(() => this.api?.canvasWork(place) ?? of(null)).pipe(catchError(() => of(null)));
   }
 
+  /** Brings the window of Studio to the front, where the desktop allows it. */
+  public showStudio() {
+    void this.api?.showStudio();
+  }
+
   /** Has the drawings on the canvas shown in the browser states they are marked with. */
   public showBrowserStates() {
     void this.api?.showBrowserStates();

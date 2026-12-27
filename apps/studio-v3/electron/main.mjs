@@ -181,6 +181,11 @@ async function openWindow(url) {
   ipcMain.handle('canvas:work', (_event, place) =>
     place === 'prototype-window' ? (prototypeWindow.canvas()?.work() ?? null) : studioCanvas.work(),
   );
+  ipcMain.handle('window:show', () => {
+    if (studioWindow.isMinimized()) studioWindow.restore();
+    studioWindow.show();
+    studioWindow.focus();
+  });
   ipcMain.handle('canvas:browser-states', () =>
     Promise.all([studioCanvas.browserStates(), prototypeWindow.canvas()?.browserStates()]).then(() => undefined),
   );

@@ -803,6 +803,7 @@ export type StudioApi = {
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */
   showBrowserStates: () => Promise<void>;
+  showStudio: () => Promise<void>;
   canvasWork: (place: CanvasPlace) => Promise<CanvasWork | null>;
   answerNamedStates: (answer: { id: number; missing: MissingState[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;

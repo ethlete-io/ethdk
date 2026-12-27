@@ -92,7 +92,7 @@ import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-sil
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
 import { MissingPage, PageOffer, pageOfferOf } from './missing-page';
-import { openPageRoundOf, RoundElsewhere } from './open-variants';
+import { openPageRoundOf, RoundElsewhere, StudioPointer, studioPointerOf } from './open-variants';
 import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -613,6 +613,29 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         </div>
       </div>
     }
+    @if (shownPointer(); as pointer) {
+      <div
+        [style.bottom.px]="screenToolsHeight() + 28"
+        (keydown.escape)="$event.stopPropagation(); closePointer()"
+        class="absolute inset-x-4 mx-auto flex w-fit max-w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
+        etAutoSurface
+        role="status"
+        data-studio-pointer
+      >
+        <span [title]="pointer.name" class="truncate text-xs text-et-surface-text-muted">{{ pointer.name }}</span>
+        <span class="text-sm">{{
+          pointer.round ? 'Die Varianten dieser Seite stehen in Studio.' : 'Der Auftrag steht im Chat in Studio.'
+        }}</span>
+        <div class="flex gap-2">
+          <button (click)="followPointer(pointer)" et-button type="button" size="sm">
+            {{ pointer.round ? 'Zu den Varianten' : 'Zum Chat' }}
+          </button>
+          <button (click)="closePointer()" et-button type="button" size="sm" variant="transparent" color="surface">
+            Schließen
+          </button>
+        </div>
+      </div>
+    }
     <div
       #bottomTools
       [class.invisible]="prototype()"
@@ -797,6 +820,8 @@ export class CanvasComponent {
   public variantsAsk = output<Pick<RoundElsewhere, 'pageId' | 'round'>>();
   /** The person wants the page a link of the prototype means. */
   public pageAsk = output<PageOffer>();
+  /** The person wants to see Studio, asked in the window of the prototype. */
+  public studioAsk = output<void>();
   public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   public outlineChange = output<FrameOutline>();
@@ -1036,6 +1061,16 @@ export class CanvasComponent {
     const offer = this.pageOffer();
 
     return offer && pageOfferOf(offer, { pages: this.pages(), on: offer.on });
+  });
+  /** The page that goes on in Studio, told only in the window of the prototype. */
+  private pageInStudio = linkedSignal<string, MissingPage | null>({
+    source: this.offerPlace,
+    computation: () => null,
+  });
+  protected shownPointer = computed(() => {
+    const missing = this.pageInStudio();
+
+    return missing && studioPointerOf(missing, this.pages());
   });
   /** The page the prototype shows after its links were followed. */
   public linkedPageLabel = computed(() => {
@@ -1771,7 +1806,18 @@ export class CanvasComponent {
 
   protected acceptOffer(offer: PageOffer) {
     this.closeOffer();
+    this.pointToStudio(offer);
     this.pageAsk.emit(offer);
+  }
+
+  protected followPointer({ id, round }: StudioPointer) {
+    if (round) this.variantsAsk.emit({ pageId: id, round });
+    else this.studioAsk.emit();
+  }
+
+  protected closePointer() {
+    this.pageInStudio.set(null);
+    this.focusPage();
   }
 
   protected closeOffer() {
@@ -1979,15 +2025,21 @@ export class CanvasComponent {
     this.forgetPrototypeHangs();
   }
 
+  private pointToStudio(missing: MissingPage) {
+    if (this.alone()) this.pageInStudio.set(missing);
+  }
+
   private offerPage(missing: MissingPage) {
     const round = openPageRoundOf(this.pages(), missing.id);
     if (round) {
       this.closePrototype();
+      this.pointToStudio(missing);
       this.variantsAsk.emit({ pageId: missing.id, round });
 
       return;
     }
     const on = shownPageIdOf(this.prototypeFrame()?.page?.component);
+    this.pageInStudio.set(null);
     this.pageOffer.set(pageOfferOf(missing, { pages: this.pages(), on }));
     // Never on „Ja“: an Enter still held from the link would accept.
     afterNextRender(() => this.pageOfferBox()?.nativeElement.focus({ preventScroll: true }), {

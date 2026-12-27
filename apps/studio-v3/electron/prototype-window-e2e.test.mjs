@@ -1,13 +1,16 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
 import { CLUB, SHOP, shotDir } from './fixtures/further-canvas.mjs';
+import { pageTurnOf } from './fixtures/further-studio.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
@@ -37,6 +40,44 @@ const withComponent = (files) => ({
   'components/marke/marke.html': '<b>Seit 1974</b>',
   'components/marke/marke.css': ':host { display: block; padding: 12px; }',
 });
+const KONTAKT = {
+  name: 'Kontakt',
+  id: 'kontakt',
+  html: '<section data-section="wege" data-name="Wege"><h1>So erreichst du uns</h1></section>',
+};
+const WISH = 'Baue die Seite, zu der „Kontakt“ führt.';
+const withMissingPage = (files) => ({
+  ...files,
+  'pages/start/page.html': `${files['pages/start/page.html']}<a class="fehlt" href="#" data-page="kontakt">Kontakt</a>`,
+});
+
+/** Puts a scripted agent on the PATH that builds the missing page once `goOn` was called. */
+const pageAgent = async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-window-agent-'));
+  const [log, gate, script] = ['turns.jsonl', 'gate', 'script.json'].map((file) => join(dir, file));
+  const agent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+  await mkdir(join(dir, 'bin'));
+  await writeFile(join(dir, 'bin/claude'), `#!/bin/sh\nexec "${process.execPath}" "${agent}" "$@"\n`);
+  await chmod(join(dir, 'bin/claude'), 0o755);
+  await writeFile(script, JSON.stringify([{ ...pageTurnOf(KONTAKT), said: WISH, gate }]));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [join(dir, 'bin'), process.env.PATH].join(delimiter),
+    FAKE_AGENT_SCRIPT: script,
+    FAKE_AGENT_TURN_LOG: log,
+    FAKE_AGENT_NAMES: '{"names":{},"same":[]}',
+  });
+  t.after(() => (process.env = previous));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  return {
+    prepare: (design) => {
+      process.env.FAKE_AGENT_PROJECT = join(design, '../..');
+    },
+    goOn: () => writeFile(gate, ''),
+    turns: () => readFile(log, 'utf8').catch(() => ''),
+  };
+};
 const canvasIn = (window) => window.frames().find((frame) => frame.url().includes('canvas.html'));
 
 const openPrototype = async (t, files, { prepare } = {}) => {
@@ -276,6 +317,104 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     await waitFor(async () => !(await canvas().locator('.weiter').count()), 'a component in Studio', 20_000);
     await changeAll('teil');
     assert.equal(await screen.locator('.team-da').count(), 0, 'the window stays at its page');
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: a page still to come is asked for and reached from the window`, { timeout: 420_000 }, async (t) => {
+    const agent = await pageAgent(t);
+    const app = await openPrototype(t, withMissingPage(files), { prepare: agent.prepare });
+    const { page, canvas, pick, inspect, toggle, main, openWindow, errors } = app;
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const isVariantShown = async (id) =>
+      (await canvas().locator(`[data-frame-box="r1:${id}:desktop"] [data-ready]`).count()) > 0;
+    const variantsShow = async () => {
+      for (const id of ['a', 'b']) await waitFor(() => isVariantShown(id), `variant ${id} in Studio`, 60_000);
+    };
+    const showStart = async () => {
+      await pick('Startseite');
+      await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .fehlt').count(), 'the start page', 20_000);
+      await waitFor(async () => !(await isVariantShown('a')), 'no variant in Studio', 20_000);
+    };
+    await toggle.click();
+    await waitFor(() => main.locator('.fehlt').isVisible(), 'the prototype', 10_000);
+    const { window, screen } = await openWindow();
+    await canvasIn(window).evaluate(() => (globalThis.isSame = true));
+    const offer = window.locator('[data-page-offer]');
+    const pointer = window.locator('[data-studio-pointer]');
+    const inWindow = (name) => window.getByRole('button', { name, exact: true });
+    const windowsInMain = `const [studio, own] = ['http', 'about:blank'].map((start) => require('electron').BrowserWindow.getAllWindows().find((one) => one.isVisible() && one.webContents.getURL().startsWith(start)));`;
+    const workInWindow = () => inMain(inspect, `{ ${windowsInMain} own.show(); own.focus(); }`);
+    const isInFront = (which) =>
+      inMain(inspect, `{ ${windowsInMain} require('node:assert')(${which}.isFocused()); }`).then(
+        () => true,
+        () => false,
+      );
+    const comesToFront = () => waitFor(() => isInFront('studio'), 'Studio comes to the front', 5000);
+    const goToWindow = async () => {
+      await workInWindow();
+      await waitFor(() => isInFront('own'), 'the window is in front', 5000);
+    };
+
+    await goToWindow();
+    await screen.locator('.fehlt').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await inWindow('Nein').click();
+    await waitFor(async () => !(await offer.count()), 'the offer closes', 5000);
+    assert.equal(await pointer.count(), 0);
+    assert.equal((await agent.turns()).includes(WISH), false, '„Nein“ asks for nothing');
+
+    await screen.locator('.fehlt').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await inWindow('Ja, bauen').click();
+    await waitFor(
+      async () => (await pointer.innerText()).includes('im Chat'),
+      'the window says where it goes on',
+      5000,
+    );
+    assert.equal(await offer.count(), 0);
+    await page.getByText(WISH).first().waitFor({ timeout: 10_000 });
+    await waitFor(async () => (await agent.turns()).includes(WISH), 'the wish arrives', 30_000);
+    if (shotDir) {
+      await window.screenshot({ path: join(shotDir, `${name}-window-asked.png`) });
+      await page.screenshot({ path: join(shotDir, `${name}-main-asked.png`) });
+    }
+    assert.equal(await isInFront('own'), true, 'the person stays in the prototype');
+    await inWindow('Zum Chat').click();
+    await comesToFront();
+
+    await agent.goOn();
+    await waitFor(async () => (await pointer.innerText()).includes('Varianten'), 'the variants are there', 60_000);
+    await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn ends', 60_000);
+    await variantsShow();
+    await showStart();
+    await goToWindow();
+    await inWindow('Zu den Varianten').click();
+    await variantsShow();
+    await comesToFront();
+    await inWindow('Schließen').click();
+    await waitFor(async () => !(await pointer.count()), 'the note closes', 5000);
+
+    await showStart();
+    await toggle.click();
+    await waitFor(() => main.locator('.fehlt').isVisible(), 'the prototype in Studio too', 10_000);
+    await goToWindow();
+    await screen.locator('.fehlt').click();
+    await waitFor(async () => !(await main.count()), 'the prototype in Studio gives way', 10_000);
+    await variantsShow();
+    await comesToFront();
+    assert.ok((await pointer.innerText()).includes('Varianten'), 'the window says so too');
+    assert.equal(await offer.count(), 0);
+    assert.equal(await screen.locator('.fehlt').isVisible(), true, 'the window keeps its page');
+
+    await button('Einpassen').click();
+    await page.waitForTimeout(1000);
+    await page.locator('[data-chip="r1:a:desktop"] [role="button"]:not([aria-disabled])').click({ timeout: 60_000 });
+    await button('Übernehmen').click();
+    await waitFor(async () => !(await pointer.count()), 'nothing waits in Studio any more', 60_000);
+    await screen.locator('.fehlt').click();
+    await waitFor(async () => (await screen.innerText()).includes('So erreichst du uns'), 'the built page', 15_000);
+    assert.equal(await offer.count(), 0);
+    assert.equal(await canvasIn(window).evaluate(() => globalThis.isSame), true, 'without a reload');
     assert.deepEqual(errors, []);
   });
 

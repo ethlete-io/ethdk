@@ -1,4 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { MissingPage } from './missing-page';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { OutlineRow } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { OpenRound, PageEntry } from './studio-state';
@@ -31,6 +33,15 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
 /** The open round of the page `pageId` as a whole. */
 export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
   pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
+
+/** Where the missing page goes on in Studio: at its open round, before that in the chat; null once it is built. */
+export const studioPointerOf = ({ id, name }: MissingPage, pages: readonly PageEntry[]) => {
+  const round = openPageRoundOf(pages, id);
+
+  return !round && pages.find((entry) => entry.id === id)?.page ? null : { id, name, round };
+};
+
+export type StudioPointer = NonNullable<ReturnType<typeof studioPointerOf>>;
 
 export type RoundElsewhere = { pageId: string; round: OpenRound; text: string };
 

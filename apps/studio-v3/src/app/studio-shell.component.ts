@@ -2734,6 +2734,12 @@ export class StudioShellComponent {
           const chat = this.chat();
           if (chat) this.askForPage(chat, offer);
         }),
+        outputBinding<Pick<RoundElsewhere, 'pageId' | 'round'>>('variantsAsk', (asked) => {
+          this.canvas()?.closePrototype();
+          this.openRoundOf(asked);
+          this.bridge.showStudio();
+        }),
+        outputBinding('studioAsk', () => this.bridge.showStudio()),
       ],
       closed: () => this.openedWindow.set(null),
     });

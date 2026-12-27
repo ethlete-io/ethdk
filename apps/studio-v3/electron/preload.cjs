@@ -45,6 +45,7 @@ if (isShellEntry)
     placeDrawing: (request) => ipcRenderer.invoke('component:place', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
     canvasWork: (place) => ipcRenderer.invoke('canvas:work', place),
+    showStudio: () => ipcRenderer.invoke('window:show'),
     showBrowserStates: () => ipcRenderer.invoke('canvas:browser-states'),
     answerNamedStates: (answer) => ipcRenderer.invoke('canvas:named-states', answer),
     onEvent: (listener) => {
