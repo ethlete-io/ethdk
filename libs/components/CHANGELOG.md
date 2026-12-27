@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.139
+
+### Patch Changes
+
+- Making a list, heading, quote or code block in the rich text editor keeps the caret and the selection, and adds no empty line in a Markdown value.
+- A list, heading, quote or code block in the rich text editor takes only the chosen lines of a paragraph with line breaks. The other lines stay paragraphs.
+- Editing over a selection across two lines of the rich text editor keeps the spaces beside it and all code block text, adds no extra line to a code block, and redo restores the caret.
+
 ## 1.0.0-next.138
 
 ### Patch Changes
