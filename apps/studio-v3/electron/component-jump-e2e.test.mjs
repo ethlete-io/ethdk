@@ -4,8 +4,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { componentRowsIn } from './fixtures/explorer-rows.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { componentRowsIn, markSectionIn } from './fixtures/explorer-rows.mjs';
+import { copyOf, openProduct, writeRound } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.COMPONENT_JUMP_SHOTS;
 
@@ -20,6 +20,7 @@ const placed = (id, name) => `<section studio-element-${id} data-section="${id}"
 const PRODUCTS = [
   {
     name: 'dispatch',
+    host: { id: 'touren', name: 'Touren' },
     outer: { id: 'tour', name: 'Tour', text: 'Tour Nord' },
     inner: { id: 'fahrer', name: 'Fahrer', text: 'Frau Yilmaz' },
     bare: 'Lage heute',
@@ -37,6 +38,7 @@ const PRODUCTS = [
   },
   {
     name: 'orchard',
+    host: { id: 'sorten', name: 'Sorten' },
     outer: { id: 'apfel', name: 'Apfel', text: 'Boskoop' },
     inner: { id: 'reife', name: 'Reife', text: 'Ab Oktober' },
     bare: 'So kommst du her',
@@ -59,6 +61,12 @@ const cameraIn = (page) =>
     const view = window.ng.getComponent(document.querySelector('et-canvas'));
 
     return { scale: view.scale(), tx: view.tx(), ty: view.ty(), scrolls: view.scrolls() };
+  });
+const isShown = (page) =>
+  page.evaluate(() => {
+    const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+
+    return window.ng.getComponent(document.querySelector('et-canvas')).shows(shell.viewKey());
   });
 const markIn = (page) =>
   page.evaluate(() => {
@@ -197,4 +205,57 @@ for (const { name, files, outer, inner, bare } of PRODUCTS) {
       await back.waitFor({ state: 'detached', timeout: 10_000 });
     },
   );
+}
+
+for (const { name, files, host, outer } of PRODUCTS) {
+  test(`the ${name}: an older round opened on the page is open after the way back`, { timeout: 300_000 }, async (t) => {
+    const { page, product, canvas, shot } = await openProduct(t, files);
+    const older = page.locator('[data-row="round-1"] button');
+    const olderFrame = canvas().locator(`[data-frame-box="section:${host.id}:r1:a:desktop"]`);
+    const isOpen = async () => (await older.getAttribute('aria-expanded')) === 'true';
+    const rested = async () => {
+      let last = '';
+      await waitFor(async () => {
+        const now = JSON.stringify(await cameraIn(page));
+        const isSame = now === last;
+        last = now;
+        await page.waitForTimeout(400);
+
+        return isSame;
+      }, 'the view rests');
+
+      return cameraIn(page);
+    };
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await canvas().locator('[data-frame-box="page:desktop"]').getByText(outer.text, { exact: true }).waitFor();
+    await markSectionIn(page, host.name);
+    for (const round of [1, 2]) await writeRound(product, `${host.id}-round-${round}`, { a: copyOf(files, host.id) });
+    await older.waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await rested();
+    assert.equal(await isOpen(), false, 'the older round is closed at first');
+    await older.click();
+    await olderFrame.waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    const left = await rested();
+    await shot(`${name}-round-1-left`);
+
+    const drawn = canvas().locator('[data-frame-box="page:desktop"]').getByText(outer.text, { exact: true });
+    const box = await drawn.boundingBox();
+    await page.mouse.click(box.x + 4, box.y + box.height / 2, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Zur Komponente' }).click();
+    await waitFor(async () => (await markIn(page)).alone === outer.id, 'the component stands alone');
+    await waitFor(() => isShown(page), 'the canvas shows the component');
+    await rested();
+    await page.locator('[data-jump-back]').click();
+    await waitFor(async () => (await markIn(page)).alone === null, 'the page is back');
+    await waitFor(() => isShown(page), 'the canvas shows the page');
+    await older.waitFor({ timeout: 30_000 });
+    const back = await rested();
+    await shot(`${name}-round-2-back`);
+
+    assert.equal(await isOpen(), true, 'the older round is still open');
+    await olderFrame.waitFor({ timeout: 30_000 });
+    assert.deepEqual(back, left, 'the page stands as it was left');
+  });
 }

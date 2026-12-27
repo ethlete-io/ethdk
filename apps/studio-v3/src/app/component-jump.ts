@@ -5,8 +5,12 @@ import type { MarkEvent, MarkState } from './shell-mark';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ViewZoom } from './studio-state';
 
-/** The camera of a view, with how far its frames are scrolled. */
-export type LeftView = ViewZoom & { key: string; scrolls: Readonly<Record<string, number>> };
+/** The camera of a view, with how far its frames are scrolled and which older rounds are open. */
+export type LeftView = ViewZoom & {
+  key: string;
+  scrolls: Readonly<Record<string, number>>;
+  expanded: ReadonlySet<number>;
+};
 
 export type JumpTarget = { key: string; pageId: string; id: string };
 

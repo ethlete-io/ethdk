@@ -1434,7 +1434,8 @@ export class CanvasComponent {
       const key = this.held.fitKey();
       untracked(() => {
         const unfolds = this.held.reveal()?.unfolds;
-        this.expanded.set(new Set(unfolds === undefined ? [] : [unfolds]));
+        const left = this.leftView?.key === this.viewKey() ? this.leftView : null;
+        this.expanded.set(new Set([...(left?.expanded ?? []), ...(unfolds === undefined ? [] : [unfolds])]));
         this.cancelComment();
         this.flushView();
         this.pageKey = key;
@@ -2049,11 +2050,19 @@ export class CanvasComponent {
 
     return key === null
       ? null
-      : { key, scale: this.scale(), tx: this.tx(), ty: this.ty(), scrolls: { ...this.scrolls() } };
+      : {
+          key,
+          scale: this.scale(),
+          tx: this.tx(),
+          ty: this.ty(),
+          scrolls: { ...this.scrolls() },
+          expanded: this.expanded(),
+        };
   }
 
   /** Shows `view` again as soon as it stands on the canvas. */
   public returnTo(view: LeftView) {
+    this.expanded.set(view.expanded);
     this.scrollStore.update((store) =>
       scrollStoreWith(store, { scope: this.scrollScope(), offsets: { ...view.scrolls } }),
     );
