@@ -82,6 +82,9 @@ class StudioBridge {
     map(({ key }) => key),
   );
 
+  /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */
+  private running = new Map<string, { count: number; next: keyof Steps | null }>();
+
   private asks$ = new Subject<StatesAsked>();
   /** What a check asks the canvas about its drawings; `asked` is null once the check waits no more. */
   public readonly askedStates$ = this.asks$.asObservable();
@@ -188,6 +191,13 @@ class StudioBridge {
     );
   }
 
+  /** `step` for a key: pressed while a step or a write of the person runs, it waits for the end; of several the last one counts. */
+  public stepByKey(chat: Chat, direction: keyof Steps) {
+    const running = this.running.get(chat.key);
+    if (!running) this.step(chat, direction);
+    else if (!this.chats()[chat.key]?.busy) running.next = direction;
+  }
+
   public goToState({ key }: Chat, state: string) {
     const chat = this.chats()[key];
     const productId = chat?.productId;
@@ -215,18 +225,22 @@ class StudioBridge {
     if (!productId) return;
 
     this.call(chat, (api) =>
-      file
-        .arrayBuffer()
-        .then((buffer) =>
-          api.swapImage({ key: chat.key, productId, id, name: file.name, bytes: new Uint8Array(buffer) }),
-        ),
+      this.untilEnd(
+        chat.key,
+        file
+          .arrayBuffer()
+          .then((buffer) =>
+            api.swapImage({ key: chat.key, productId, id, name: file.name, bytes: new Uint8Array(buffer) }),
+          ),
+      ),
     );
   }
 
   /** Replaces the rows of data set `id`; every section that repeats over it shows them. */
   public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
     const productId = chat.productId;
-    if (productId) this.call(chat, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
+    if (productId)
+      this.call(chat, (api) => this.untilEnd(chat.key, api.setDataRows({ key: chat.key, productId, ...request })));
   }
 
   /** Writes a new order of pieces into the source; a write that is refused for now says why in the chat and gives no reason. */
@@ -245,7 +259,7 @@ class StudioBridge {
 
     return merge(
       written$,
-      defer(() => api.orderPieces({ key, productId, ...request })),
+      defer(() => this.untilEnd(key, api.orderPieces({ key, productId, ...request }))),
     ).pipe(
       take(1),
       catchError((error: unknown) => {
@@ -292,7 +306,7 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'noted', text: `Grundsatz entfernt: „${text}“` });
-    this.call(chat, (api) => api.removePrinciple({ key: chat.key, productId, text }));
+    this.call(chat, (api) => this.untilEnd(chat.key, api.removePrinciple({ key: chat.key, productId, text })));
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {
@@ -505,15 +519,32 @@ class StudioBridge {
     this.call(chat, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
+  private untilEnd<T>(key: string, work: Promise<T>) {
+    const running = this.running.get(key) ?? { count: 0, next: null };
+    running.count++;
+    this.running.set(key, running);
+
+    return work.finally(() => {
+      running.count--;
+      if (running.count) return;
+      this.running.delete(key);
+      const chat = this.chats()[key];
+      if (chat && running.next) this.step(chat, running.next);
+    });
+  }
+
   private takeStep(chat: Chat, step: (api: StudioApi) => Promise<Steps>) {
     const { key } = chat;
     if (chat.busy || chat.stepping) return;
 
     this.local$.next({ key, type: 'stepping', stepping: true });
     this.call(chat, (api) =>
-      step(api)
-        .then(() => undefined)
-        .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
+      this.untilEnd(
+        key,
+        step(api)
+          .then(() => undefined)
+          .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
+      ),
     );
   }
 

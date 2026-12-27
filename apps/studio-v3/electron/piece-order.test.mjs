@@ -302,6 +302,12 @@ test('through the IPC a new order is one step with a name, which undo takes back
   assert.equal(await read(file), before);
   await call('state:redo');
   assert.equal(await read(file), after);
+
+  await call('state:undo');
+  const [ordered, undone] = await Promise.all([call('pieces:order', request), call('state:undo')]);
+  assert.equal(ordered.isWritten, true);
+  assert.deepEqual(undone, { undo: false, redo: true });
+  assert.equal(await read(file), before, 'an undo asked for while the order is written takes back that order');
 });
 
 test('the wish for an unclear place tells the person the place, and only the agent the reason and the order', () => {

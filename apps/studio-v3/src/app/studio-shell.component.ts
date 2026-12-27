@@ -670,7 +670,7 @@ const OPEN_WORDS = 'das Geöffnete';
               (outlineChange)="outlined($event)"
               (inputsShown)="showInputs($event)"
               (frameDevice)="showDevice($event)"
-              (stateStep)="bridge.step(current, $event)"
+              (stateStep)="bridge.stepByKey(current, $event)"
               (pieceMark)="followPiece($event)"
               (pieceMove)="pieceMoves$.next({ chat: current, move: $event })"
               (menuAsk)="askMenu(menu, $event)"
@@ -2789,7 +2789,7 @@ export class StudioShellComponent {
     if (direction) {
       event.preventDefault();
       const chat = this.chat();
-      if (chat && !event.repeat) this.bridge.step(chat, direction);
+      if (chat && !event.repeat) this.bridge.stepByKey(chat, direction);
 
       return;
     }

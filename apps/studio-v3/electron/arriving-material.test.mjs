@@ -65,6 +65,12 @@ const studioOf = async (t) => {
     answer: async (request) => void calls.push(request),
     adopt: () => held('adopt'),
     goToState: () => held('goToState'),
+    orderPieces: () => held('orderPieces'),
+    undoState: () => held('undoState'),
+    redoState: () => held('redoState'),
+    setDataRows: () => held('setDataRows'),
+    removePrinciple: () => held('removePrinciple'),
+    swapImage: () => held('swapImage'),
     moveSection: () => held('moveSection'),
   });
   t.after(close);
@@ -263,3 +269,84 @@ for (const [what, ask] of [
     assert.deepEqual(workOf(studio), { busy: false, status: null });
   });
 }
+
+const stepsOf = ({ reads }) => reads.map(({ what }) => what).filter((what) => /^(?:undo|redo)State$/u.test(what));
+
+for (const [what, write] of [
+  ['an order', ({ bridge, chat }) => bridge.orderPieces(chat(), {}).subscribe()],
+  ['a data set', ({ bridge, chat }) => bridge.setDataRows(chat(), { id: 'd', rows: [] })],
+  ['the brief', ({ bridge, chat }) => bridge.removePrinciple(chat(), 'Ruhig')],
+  ['an image', ({ bridge, chat }) => bridge.swapImage(chat(), { id: 'b', file: FILE })],
+])
+  test(`an undo asked for while ${what} is written goes out once`, async (t) => {
+    const studio = await studioOf(t);
+    const { bridge, chat, reads, emit } = studio;
+    bridge.stepByKey(chat(), 'undo');
+    assert.deepEqual(stepsOf(studio), [], 'nothing to take back');
+
+    write(studio);
+    await settle();
+    emit({ type: 'order-written', place: 'seite.html:1' });
+    for (const direction of ['redo', 'undo', 'undo']) bridge.stepByKey(chat(), direction);
+    await settle();
+    assert.deepEqual(stepsOf(studio), [], 'what the write leads to is not offered yet');
+
+    emit({ type: 'steps', steps: { undo: true, redo: false } });
+    reads.at(-1).resolve({});
+    await settle();
+    assert.deepEqual(stepsOf(studio), ['undoState'], 'the last key counts, once');
+
+    emit({ type: 'steps', steps: { undo: true, redo: true } });
+    reads.at(-1).resolve({});
+    await settle();
+    assert.equal(chat().stepping, false);
+    assert.deepEqual(stepsOf(studio), ['undoState']);
+  });
+
+test('a redo asked for while its undo runs goes out at its end', async (t) => {
+  const studio = await studioOf(t);
+  const { bridge, chat, reads, emit } = studio;
+  emit({ type: 'steps', steps: { undo: true, redo: false } });
+  bridge.stepByKey(chat(), 'undo');
+  bridge.stepByKey(chat(), 'redo');
+  assert.deepEqual(stepsOf(studio), ['undoState']);
+  emit({ type: 'steps', steps: { undo: false, redo: true } });
+  reads.at(-1).resolve({});
+  await settle();
+  assert.deepEqual(stepsOf(studio), ['undoState', 'redoState']);
+
+  bridge.stepByKey(chat(), 'redo');
+  emit({ type: 'steps', steps: { undo: true, redo: false } });
+  reads.at(-1).resolve({});
+  await settle();
+  assert.deepEqual(stepsOf(studio), ['undoState', 'redoState'], 'not offered at the end');
+  assert.equal(chat().stepping, false);
+});
+
+test('a second click on the button while a step runs does not step again', async (t) => {
+  const studio = await studioOf(t);
+  const { bridge, chat, reads, emit } = studio;
+  emit({ type: 'steps', steps: { undo: true, redo: false } });
+  const drawn = chat();
+  bridge.step(drawn, 'undo');
+  bridge.step(drawn, 'undo');
+  reads.at(-1).resolve({});
+  await settle();
+  assert.deepEqual(stepsOf(studio), ['undoState']);
+});
+
+test('a key pressed while the agent works, or before it began, does not step', async (t) => {
+  const studio = await studioOf(t);
+  const { bridge, chat, reads, emit } = studio;
+  emit({ type: 'steps', steps: { undo: true, redo: false } });
+  bridge.setDataRows(chat(), { id: 'd', rows: [] });
+  bridge.stepByKey(chat(), 'undo');
+  emit({ type: 'busy', busy: true });
+  bridge.stepByKey(chat(), 'undo');
+  reads.at(-1).resolve({});
+  await settle();
+  assert.deepEqual(stepsOf(studio), []);
+  emit({ type: 'busy', busy: false });
+  await settle();
+  assert.deepEqual(stepsOf(studio), []);
+});
