@@ -1156,37 +1156,45 @@ export const teile = [Teil];`,
   });
 }
 
-test('a page draws again once the data file it misses in another folder is written, and the window stays', async (t) => {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-missing-')));
-  const product = join(dir, '.ethlete/design/produkt');
-  const page = join(product, 'pages/start/v/a.component.ts');
-  await mkdir(dirname(page), { recursive: true });
-  await mkdir(join(product, 'data'));
-  await writeFile(page, "import zahlen from '../../../data/zahlen.json';\nexport const gezeigt = zahlen;\n");
-  const { server, served } = await designServerOf(dir);
-  const http = createHttpServer(server.middlewares).listen(0, '127.0.0.1');
-  t.after(async () => {
-    http.close();
-    await server.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  await once(http, 'listening');
-  await settle(() => isWatched(server, page), 'the page is watched');
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  await assert.rejects(served(page), /Failed to resolve import/u);
-  const failure = await fetch(`http://127.0.0.1:${http.address().port}/@fs${page}?studio-failure`);
-  assert.equal((await failure.json()).file, page);
-  const sent = [];
-  t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+for (const { added, imports, text } of [
+  { added: 'zahlen.json', imports: "import zahlen from '../../../data/zahlen.json';", text: '[1]' },
+  { added: 'zahlen.ts', imports: "import { zahlen } from '../../../data/zahlen';", text: 'export const zahlen = [1];' },
+]) {
+  test(`a page draws again once the ${added} it misses in another folder is written, and the window stays`, async (t) => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-missing-')));
+    const product = join(dir, '.ethlete/design/produkt');
+    const page = join(product, 'pages/start/v/a.component.ts');
+    await mkdir(dirname(page), { recursive: true });
+    await mkdir(join(product, 'data'));
+    await writeFile(page, `${imports}\nexport const gezeigt = zahlen;\n`);
+    const { server, served } = await designServerOf(dir);
+    const http = createHttpServer(server.middlewares).listen(0, '127.0.0.1');
+    t.after(async () => {
+      http.close();
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    await once(http, 'listening');
+    await settle(() => isWatched(server, page), 'the page is watched');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await assert.rejects(served(page), /Failed to resolve import/u);
+    const failure = await fetch(`http://127.0.0.1:${http.address().port}/@fs${page}?studio-failure`);
+    assert.equal((await failure.json()).file, page);
+    const sent = [];
+    t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
 
-  await writeFile(join(product, 'data/zahlen.json'), '[1]');
-  await settle(
-    () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
-    'the frames of the page mount again',
-  );
-  assert.match(await served(page), /zahlen\.json/u);
-  assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
-});
+    // A late second event of a file the page imports: Vite forgets the failed import, and no frame is told.
+    server.environments.client.moduleGraph.onFileChange(page);
+
+    await writeFile(join(product, 'data', added), text);
+    await settle(
+      () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
+      'the frames of the page mount again',
+    );
+    assert.match(await served(page), new RegExp(`data/${added}`, 'u'));
+    assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
+  });
+}
 
 test('a design component whose template or stylesheet leaves the product is refused before Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-resources-'));

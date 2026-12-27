@@ -31,15 +31,7 @@ import { reachDrawingIds } from './design-drawing-ids.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
-import type {
-  DevEnvironment,
-  EnvironmentModuleNode,
-  FSWatcher,
-  HmrContext,
-  Plugin,
-  PluginOption,
-  ViteDevServer,
-} from 'vite';
+import type { DevEnvironment, FSWatcher, HmrContext, Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
 
@@ -665,7 +657,8 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
 }
 
 const FAILURE_QUERY = 'studio-failure';
-const failedSources = new Set<string>();
+/** The design sources that did not compile, and whether an import was missing: Vite forgets that with any event that invalidates them. */
+const failedSources = new Map<string, { missesImport: boolean }>();
 type FailedFrame = { drawn: { folder: string; version: number }[]; mountedAt: number };
 
 /** The pages whose frame shows a runtime error, with the version of each folder they draw. */
@@ -680,11 +673,12 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
     try {
       await environment.transformRequest(module.url);
     } catch (error) {
-      failedSources.add(module.file ?? file);
+      const message = error instanceof Error ? error.message : String(error);
+      failedSources.set(module.file ?? file, { missesImport: message.includes('Failed to resolve import') });
       toldSources.get(module.file ?? file)?.compiled.add(null);
       untoldHashes.delete(module.file ?? file);
 
-      return { file: module.file ?? file, message: error instanceof Error ? error.message : String(error) };
+      return { file: module.file ?? file, message };
     }
     for (const imported of module.importedModules) {
       if (seen.has(imported) || !imported.file || !isDesignModule(imported.file)) continue;
@@ -703,12 +697,13 @@ const withSource = (paths: string[]) =>
 /** Mounts the frames again whose design source did not compile, once `file` in its folder changes or a new file may be the import it misses: no update reaches them. */
 const remountFailed = (
   environment: DevEnvironment,
-  { file, at, unresolved }: { file: string; at: number; unresolved: EnvironmentModuleNode[] },
+  { file, at, isNew }: { file: string; at: number; isNew: boolean },
 ) => {
-  for (const source of failedSources) {
-    if (dirname(source) !== dirname(file) && !unresolved.some((module) => module.file === source)) continue;
+  for (const [source, { missesImport }] of failedSources) {
+    const modules = [...(environment.moduleGraph.getModulesByFile(source) ?? [])];
+    const isAwaited = isNew && missesImport && source !== file && !modules.some((module) => module.transformResult);
+    if ((isDesignModule(file) || dirname(source) !== dirname(file)) && !isAwaited) continue;
     failedSources.delete(source);
-    const modules = environment.moduleGraph.getModulesByFile(source) ?? [];
     const importers = [...designImportersOf(modules, isDesignModule)];
     for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
     environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file: source, at, importers } });
@@ -909,7 +904,7 @@ export function designComponents(): Plugin {
           type === 'create'
             ? modules.filter((module) => module.file !== file && isDesignModule(module.file ?? ''))
             : [];
-        if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now(), unresolved });
+        remountFailed(this.environment, { file, at: Date.now(), isNew: type === 'create' });
         if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {

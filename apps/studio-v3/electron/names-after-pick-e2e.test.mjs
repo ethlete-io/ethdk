@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { dropSection, moveSection } from './adopt.mjs';
@@ -398,6 +398,44 @@ for (const one of CASES) {
       await failed;
       await writeFile(join(product, 'pages/start/layouts-round-1/notiz.json'), '{}');
       await page.waitForTimeout(3_000);
+
+      assert.deepEqual(loads, [], 'neither the window nor the canvas loads again');
+      assert.equal(await typed.inputValue(), 'Noch nicht gesendet');
+    },
+  );
+}
+
+for (const [index, one] of CASES.entries()) {
+  const missing = ['helfer/stand', 'elements/spaeter/teil.component'][index];
+
+  test(
+    `${one.id}: an alternative draws again once the script it misses is written in another folder`,
+    { timeout: 300_000 },
+    async (t) => {
+      const studio = await studioOf(t, one);
+      const { page, product, canvas } = studio;
+      const frameOf = (device) => studio.frame(`r1:zweite:${device}`);
+      await assertDrawn(frameOf, 'the round');
+      const typed = page.locator('textarea').last();
+      await typed.fill('Noch nicht gesendet');
+      const loads = [];
+      page.on('framenavigated', (frame) => loads.push(frame.url()));
+      const failed = page.waitForEvent('console', {
+        predicate: (message) => message.text().includes('Failed to resolve import'),
+        timeout: 60_000,
+      });
+      const alternative = join(product, 'pages/start/layouts-round-1/zweite.component.ts');
+      await writeFile(alternative, `import '../../../${missing}';\n${await readFile(alternative, 'utf8')}`);
+      await failed;
+      const box = canvas.locator('[data-frame-box="r1:zweite:desktop"]');
+      await box.getByText('Wegen eines Fehlers').waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(2_000);
+      await studio.shot('missing-script');
+      const script = join(product, `${missing}.ts`);
+      await mkdir(dirname(script), { recursive: true });
+      await writeFile(script, 'export const taken = true;\n');
+      await assertDrawn(frameOf, 'the round with its script');
+      await studio.shot('script-taken');
 
       assert.deepEqual(loads, [], 'neither the window nor the canvas loads again');
       assert.equal(await typed.inputValue(), 'Noch nicht gesendet');
