@@ -16,8 +16,10 @@ import { installPageClocks } from './page-clock';
 import { keepLateMoments, provideHookMoments } from './page-clock-sources';
 import { watchPageTimers } from './page-rest';
 import './canvas.css';
+import { installPointerHold } from './pointer-hold';
 import './design-tailwind.css';
 
+installPointerHold(globalThis.window);
 watchPageTimers();
 installPageClocks();
 keepLateMoments();

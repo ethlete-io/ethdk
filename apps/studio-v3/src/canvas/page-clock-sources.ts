@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { SIGNAL } from '@angular/core/primitives/signals';
 import { clockOf, inClockOf, inPageMoment, momentOfView, pageMoment, PageMoment } from './page-clock';
+import { heardOf } from './quiet-moves';
 
 type Handler = (this: unknown, event: Event) => unknown;
 
@@ -92,7 +93,10 @@ const keepObservers = () => {
   };
   globalThis.MutationObserver = class extends MutationObserver {
     public constructor(report: MutationCallback) {
-      super((records, observer) => inClockOf(records[0]?.target ?? null, () => report(records, observer)));
+      super((records, observer) => {
+        const heard = heardOf(records);
+        if (heard.length) inClockOf(heard[0]?.target ?? null, () => report(heard, observer));
+      });
     }
   };
 };
