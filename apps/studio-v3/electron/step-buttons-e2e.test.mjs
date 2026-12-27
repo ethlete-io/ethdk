@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { markSectionIn, pageRowIn } from './fixtures/explorer-rows.mjs';
 import { askMove, BACK, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 const FOREIGN = 'assets/images/fremd.svg';
@@ -22,25 +23,11 @@ const LONG_PAGE = 'Alles über unsere Arbeitsweise und die Menschen dahinter';
 const LONG_PRODUCT = 'Produkt A mit einem Namen, der länger ist als der Platz in der Leiste';
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
-/** The files below `dir` whose path matches `wanted`, as text. */
-const readAll = async (dir, wanted) => {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  const paths = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
-    .filter((path) => wanted.test(path))
-    .sort();
-
-  return Object.fromEntries(
-    await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'latin1')])),
-  );
-};
-
 const filesOf = async (t, one, wanted = /^(?:elements|components|data)\/|^pages\/start\/page\.|^parts\.json$/u) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-steps-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeSectionPick(dir, one, { replaces: true });
-  const files = await readAll(dir, wanted);
+  const files = await storedFilesIn(dir, { wanted, encoding: 'latin1' });
 
   return Object.fromEntries(
     Object.entries(files).map(([path, text]) => [path, Buffer.from(text, 'latin1').toString('utf8')]),
@@ -220,7 +207,10 @@ for (const one of PICKS) {
       const { header, undo, redo, areOn, changes } = barOf(page);
       const shot = shotOf(page, one);
       const read = () =>
-        readAll(product, /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^parts\.json$/u);
+        storedFilesIn(product, {
+          wanted: /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^parts\.json$/u,
+          encoding: 'latin1',
+        });
       const isAt = async (files, what) => {
         let now;
         await waitFor(async () => JSON.stringify((now = await read())) === JSON.stringify(files), what, 15_000).catch(

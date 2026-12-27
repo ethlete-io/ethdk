@@ -9,6 +9,7 @@ import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs
 import { HOSTILE_SVG, pngOf } from './fixtures/own-logo.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 
 const HALF = 'elements/halbes/element.html';
@@ -32,20 +33,8 @@ const useAgent = async (t, dir, entries) => {
   });
 };
 
-const filesIn = async (folder) => {
-  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
-  const paths = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-
-  return Object.fromEntries(
-    await Promise.all(
-      paths.sort().map(async (path) => [path.slice(folder.length + 1), await readFile(path, 'latin1')]),
-    ),
-  );
-};
-
 const LOGO_FILES = /^(?:assets\/logo|foundations\/logo\/)/u;
-const logoFilesIn = async (folder) =>
-  Object.fromEntries(Object.entries(await filesIn(folder)).filter(([path]) => LOGO_FILES.test(path)));
+const logoFilesIn = (folder) => storedFilesIn(folder, { wanted: LOGO_FILES, encoding: 'latin1' });
 
 const logoOnCanvasOf = async (page) => {
   const image = page.frameLocator('iframe').first().locator('et-logo-view img').first();
@@ -268,18 +257,18 @@ for (const pick of PICKS)
     await row('Logo').click();
     await logoOnCanvasOf(page);
     const before = await logoFilesIn(folder);
-    const pagesBefore = await filesIn(join(folder, 'pages'));
+    const pagesBefore = await storedFilesIn(join(folder, 'pages'), { encoding: 'latin1' });
 
     await sendFile(page, join(dir, 'marke.png'), 'Nimm das als Logo.');
     await waitFor(async () => (await logoOnCanvasOf(page)).includes('image%2Fpng'), 'the own logo is shown', 30_000);
-    assert.deepEqual(await filesIn(join(folder, 'pages')), pagesBefore);
+    assert.deepEqual(await storedFilesIn(join(folder, 'pages'), { encoding: 'latin1' }), pagesBefore);
     await row('Startseite').click();
     await frame.waitFor();
     assert.equal(await frame.innerText(), pageText);
 
     await stepButtonsOf(page).undoOnce();
     assert.deepEqual(await logoFilesIn(folder), before);
-    assert.deepEqual(await filesIn(join(folder, 'pages')), pagesBefore);
+    assert.deepEqual(await storedFilesIn(join(folder, 'pages'), { encoding: 'latin1' }), pagesBefore);
   });
 
 test('the canvas is never white while it loads', async (t) => {

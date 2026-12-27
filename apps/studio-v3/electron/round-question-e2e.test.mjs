@@ -1,10 +1,11 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CASES, studioOf } from './fixtures/further-studio.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 
 const SECTIONS = {
   lagerleitstand: { id: 'kennzahlen', name: 'Kennzahlen' },
@@ -28,13 +29,7 @@ const questionOf = (text) => ({
   }),
 });
 
-const filesIn = async (folder) => {
-  const names = (await readdir(folder)).filter((name) => !name.includes('.page.')).sort();
-
-  return Object.fromEntries(
-    await Promise.all(names.map(async (name) => [name, await readFile(join(folder, name), 'utf8')])),
-  );
-};
+const filesIn = (folder) => storedFilesIn(folder, { wanted: /^(?!.*\.page\.)/u });
 
 /** Two alternatives of the part in `from`, each the part as it stands with one more line. */
 const alternativesOf = async (product, from, id, to) => {

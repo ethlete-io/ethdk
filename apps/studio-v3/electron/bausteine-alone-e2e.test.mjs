@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { canvasProductOf, drawingFrameOf, launchCanvasApp, startPageTreeOf, wait
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { openRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -261,15 +262,6 @@ const TRIED_SHOP = {
   }`,
 };
 
-const filesIn = async (product) => {
-  const entries = await readdir(product, { recursive: true, withFileTypes: true });
-  const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-
-  return Object.fromEntries(
-    await Promise.all(files.sort().map(async (file) => [file, await readFile(file, 'base64')])),
-  );
-};
-
 for (const { name, files } of CASES) {
   test(
     `an input of a component of the ${name} page is tried out and writes no file`,
@@ -285,7 +277,7 @@ for (const { name, files } of CASES) {
       assert.equal(await inputs.count(), 0);
       await pick(row);
       await expectAlone({ id, text: start });
-      const before = await filesIn(product);
+      const before = await storedFilesIn(product, { encoding: 'base64' });
       const control = inputs.locator(`[data-input-field="${field}"] input`);
       const toggle = inputs.locator(`[data-input-field="${field}"]`).getByRole('switch');
       const change = () => (value ? control.fill(value) : toggle.click());
@@ -306,7 +298,7 @@ for (const { name, files } of CASES) {
       await open();
       await pick(row);
       await expectAlone({ id, text: start });
-      assert.deepEqual(await filesIn(product), before);
+      assert.deepEqual(await storedFilesIn(product, { encoding: 'base64' }), before);
       if (name !== 'shop') return;
       const drawnColors = () =>
         canvas()

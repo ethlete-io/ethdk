@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { markSectionIn } from './fixtures/explorer-rows.mjs';
 import { CLUB, copyOf, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
@@ -45,17 +46,8 @@ const agentOf = async (t, script) => {
 
 const textOf = (markup) => markup.replace(/<[^>]+>/gu, '');
 
-const pageFilesIn = async (product) =>
-  Object.fromEntries(
-    await Promise.all(
-      (await readdir(product, { recursive: true, withFileTypes: true }))
-        .filter((entry) => entry.isFile())
-        .map((entry) => join(entry.parentPath, entry.name).slice(product.length + 1))
-        .filter((path) => /^(?:elements|components|pages)\//u.test(path) && !/-round-|\.page\./u.test(path))
-        .sort()
-        .map(async (path) => [path, await readFile(join(product, path), 'utf8')]),
-    ),
-  );
+const pageFilesIn = (product) =>
+  storedFilesIn(product, { wanted: /^(?!.*(?:-round-|\.page\.))(?:elements|components|pages)\//u });
 
 for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
   test(

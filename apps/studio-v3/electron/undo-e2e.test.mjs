@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,7 @@ import { askMove, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { writeSources } from './product-state.mjs';
@@ -19,18 +20,6 @@ import { writeSources } from './product-state.mjs';
 const TYPE_ROUND = await readFile(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
 const OTHER_TYPE = JSON.parse(TYPE_ROUND).pairings.find(({ id }) => id === 'b').name;
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
-
-const readAll = async (dir, wanted, encoding = 'utf8') =>
-  Object.fromEntries(
-    await Promise.all(
-      (await readdir(dir, { recursive: true, withFileTypes: true }))
-        .filter((entry) => entry.isFile())
-        .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
-        .filter((path) => wanted.test(path))
-        .sort()
-        .map(async (path) => [path, await readFile(join(dir, path), encoding)]),
-    ),
-  );
 
 /** A `claude` that moves the section of `one` when asked and answers every pick with one sentence. */
 const agentOf = async (one) => {
@@ -66,8 +55,8 @@ const productOf = async (t, one) => {
   await writeSectionPick(sectionDir, one, { replaces: true });
 
   return {
-    ...(await readAll(dir, /^(?:elements|components|data)\/|^pages\/start\/page\.|^parts\.json$/u)),
-    ...(await readAll(sectionDir, /^pages\/start\/[^/]+-round-1\/(?!.*seite\.)/u)),
+    ...(await storedFilesIn(dir, { wanted: /^(?:elements|components|data)\/|^pages\/start\/page\.|^parts\.json$/u })),
+    ...(await storedFilesIn(sectionDir, { wanted: /^pages\/start\/[^/]+-round-1\/(?!.*seite\.)/u })),
     'pages/zweite/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite' }),
     'pages/zweite/content.html': '<section data-section="dort" data-name="Dort"><h1>Dort</h1></section>',
     'pages/zweite/content.css': '',
@@ -86,11 +75,10 @@ const studioOf = async (t, one) => {
   const { page, product, canvas } = app;
   // Studio draws an opened component from a place it holds only in memory, so a fresh write in a copy lacks that drawing.
   const read = async (folder = product) => {
-    const all = await readAll(
-      folder,
-      /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^(?:parts|start\/adopted)\.json$/u,
-      'latin1',
-    );
+    const all = await storedFilesIn(folder, {
+      wanted: /^(?:elements|components|data|pages|foundations|assets\/fonts)\/|^(?:parts|start\/adopted)\.json$/u,
+      encoding: 'latin1',
+    });
     const isOwnDrawing = (path) => {
       const id = path.split('/')[1];
 

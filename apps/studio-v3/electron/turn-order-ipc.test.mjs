@@ -1,12 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
+import { storedFilesIn } from './fixtures/stored-files.mjs';
 import { ownFilesOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
@@ -137,8 +138,7 @@ test('a path of the shown copy reaches neither the agent nor a stored file', asy
   const message = typed();
   for (const mark of [`Kommentar zu ${project}`, `${TYPED} ${project}`, `Fehler in http://localhost/@fs${project}`])
     assert.ok(message.includes(mark), mark);
-  const stored = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
-  const texts = await Promise.all(stored.map(({ parentPath, name }) => readFile(join(parentPath, name), 'utf8')));
+  const texts = Object.values(await storedFilesIn(folder));
   assert.deepEqual(
     [...messages(), ...texts].filter((text) => text.includes(shown)),
     [],
