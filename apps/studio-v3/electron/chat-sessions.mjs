@@ -1,4 +1,5 @@
 import { anyWritesOf, turnWritesOf } from './turn-writes.mjs';
+import { pagesLineOf } from './page-links.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -933,7 +934,7 @@ export const chatSessionsOf = ({
 
   const deliver = (session, message, flags, images = []) => {
     const isFresh = session.fresh;
-    const themed = withThemesNowOf(session, firstTurnOf(session, message));
+    const themed = withPagesNowOf(session, withThemesNowOf(session, firstTurnOf(session, message)));
     const sent = withStateNowOf(session, themed, { isFresh });
     recorder?.sent({
       key: session.key,
@@ -965,6 +966,16 @@ export const chatSessionsOf = ({
     void serialized(folder, () => storeToldThemes(folder, session.resumeKey, line)).catch(() => undefined);
 
     return message.includes(line) ? message : `Jetzt gilt ${line}\n\n${message}`;
+  };
+
+  /** Puts the pages a link can lead to before `message` when the session was last told others. */
+  const withPagesNowOf = (session, message) => {
+    if (!session.productId || session.step !== 'startseite') return message;
+    const line = pagesLineOf(join(session.root, session.productId));
+    if (!line || line === session.toldPages) return message;
+    session.toldPages = line;
+
+    return `${line}\n\n${message}`;
   };
 
   const toldKeyOf = ({ root, productId, resumeKey }) => `${join(root, productId)}|${resumeKey}`;

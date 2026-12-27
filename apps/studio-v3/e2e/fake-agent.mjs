@@ -167,7 +167,7 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. `edits` (`{ [file]: { of, from, to } }`) writes the file `of` as it is in that turn, with `from` replaced by `to`. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
@@ -185,6 +185,13 @@ const writeAll = (files, folder) => {
   }
 };
 
+const editedOf = (edits, folder) =>
+  Object.fromEntries(
+    Object.entries(edits)
+      .filter(([, { of }]) => existsSync(join(folder, of)))
+      .map(([file, { of, from = '', to = '' }]) => [file, readFileSync(join(folder, of), 'utf8').replace(from, to)]),
+  );
+
 const scripted = (entry, folder, steps = entry.steps ?? []) => {
   const [step, ...rest] = steps;
   const { gate, notes = [], visits = [], starts = [], files = {} } = step ?? entry;
@@ -197,6 +204,7 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
       writeAll(file in files ? { [file]: files[file] } : {}, folder),
     );
   writeAll(Object.fromEntries(Object.entries(files).filter(([file]) => !starts.includes(file))), folder);
+  if (!step) writeAll(editedOf(entry.edits ?? {}, folder), folder);
 
   return step ? scripted(entry, folder, rest) : reply(entry.say, entry.tokens);
 };

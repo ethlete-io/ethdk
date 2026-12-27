@@ -92,6 +92,7 @@ import {
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
+import { openLinksLineOf } from './page-links.mjs';
 import { openDirectPathsOf, picksInTurnOf } from './picks-in-turn.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
 import { productWritesSettled, queueOf, serialized } from './queue.mjs';
@@ -1281,7 +1282,8 @@ export function registerStudioIpc({
         chat.holdLine(change.id);
         emit({ key, type: 'noted', text, changeId: change.id });
       }
-      const isFollowed = replyRepeatsEvent && !(await isWorkedOnOnceBound(productId));
+      const isFurtherPage = step === 'startseite' && !section && pageId !== START_PAGE_ID;
+      const isFollowed = (replyRepeatsEvent || isFurtherPage) && !(await isWorkedOnOnceBound(productId));
       await keepShown(productId, { page: pageId, ids: [change.id], isFollowed });
       await leaveGonePages(productId, picked?.written ?? []);
       if (step === 'startseite' && !section) repairs.picked(key);
@@ -1310,6 +1312,7 @@ export function registerStudioIpc({
             // The session of an earlier step would end the one that plans or draws the first start page round.
             step: again && !isDrawn && !firstRound.fanOut ? step : null,
             round: drawn,
+            instruction: isFurtherPage ? openLinksLineOf(folder) : null,
             ...firstRound,
             place,
             at,
