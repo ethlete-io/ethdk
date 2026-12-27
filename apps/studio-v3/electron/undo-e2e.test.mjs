@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import { askMove, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
-import { storedFilesIn } from './fixtures/stored-files.mjs';
+import { copyStoredFiles, storedFilesIn } from './fixtures/stored-files.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { writeSources } from './product-state.mjs';
@@ -95,7 +95,7 @@ const studioOf = async (t, one) => {
         try {
           const now = await read();
           const folder = join(copy, '.ethlete/design/produkt-a');
-          await cp(dirname(product), dirname(folder), { recursive: true });
+          await copyStoredFiles(dirname(product), dirname(folder));
           await writeSources(folder, { setsChange: true });
 
           return JSON.stringify(await read(folder)) === JSON.stringify(now) && now;
