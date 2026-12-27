@@ -106,6 +106,9 @@ export type RichTextMarkStates = {
 export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRenderer) => {
   const root = signal<HTMLElement | null>(null);
 
+  /** Paragraphs made from lines without a block: a command still takes their lines one by one. */
+  const packedLines = new WeakSet<Node>();
+
   let lastRange: Range | null = null;
 
   const getSelection = (): EditableSelection | null => {
@@ -374,10 +377,39 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     let after: Node | null = container.childNodes[offset - 1] ?? null;
 
     if (!after || (before && (!isInlineRunNode(after) || isInlineRunNode(before)))) return { before };
+    if (!isInlineRunNode(after)) return { after };
 
     while (after.lastChild) after = after.lastChild;
 
     return { after };
+  };
+
+  /** The end of a range, moved back to the line before when it is at the very start of a line. */
+  const endWithoutNextLine = (range: Range): [Node, number] => {
+    const el = root();
+    const end: [Node, number] = [range.endContainer, range.endOffset];
+    let [parent, offset] = end;
+
+    if (range.collapsed || (parent instanceof Text && offset > 0)) return end;
+
+    while (true) {
+      const previous = parent.childNodes[offset - 1];
+
+      if (previous instanceof Text && !previous.data.trim()) {
+        offset--;
+      } else if (previous) {
+        const isLineEnd = previous instanceof HTMLElement && previous.matches(ROOT_BLOCK_SELECTOR);
+
+        return isLineEnd && range.comparePoint(parent, offset) === 0 ? [parent, offset] : end;
+      } else {
+        const outer = parent.parentNode;
+
+        if (parent === el || !outer) return end;
+
+        offset = Array.prototype.indexOf.call(outer.childNodes, parent);
+        parent = outer;
+      }
+    }
   };
 
   /** Moving a node drops the range boundaries in it, so they are put back after the change. */
@@ -392,9 +424,10 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     change(el);
     range.setStart(...pointBoundary(el, start));
     range.setEnd(...pointBoundary(el, end));
+    range.setEnd(...endWithoutNextLine(range));
   };
 
-  const liftToRoot = (el: HTMLElement, node: Node) => {
+  const liftTo = (el: HTMLElement, node: Node) => {
     while (node.parentElement && node.parentElement !== el) {
       const mark = node.parentElement;
       const rest = mark.cloneNode() as HTMLElement;
@@ -412,7 +445,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     let nodes: ChildNode[] = [];
 
     const endLine = (lineBreak: HTMLBRElement | null) => {
-      if (nodes.length > 0) lines.push({ nodes, lineBreak });
+      if (nodes.length > 0 || lineBreak) lines.push({ nodes, lineBreak });
 
       nodes = [];
     };
@@ -435,7 +468,9 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     return looseLines(el).filter(({ nodes, lineBreak }) =>
       caretAt === null
         ? [...nodes, lineBreak].some((node) => node && range.intersectsNode(node))
-        : nodes.some((node) => node === el.childNodes[caretAt] || node === el.childNodes[caretAt - 1]),
+        : nodes.length === 0
+          ? lineBreak === el.childNodes[caretAt]
+          : nodes.some((node) => node === el.childNodes[caretAt] || node === el.childNodes[caretAt - 1]),
     );
   };
 
@@ -445,6 +480,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     const paragraph = renderer.createElement('p');
 
+    packedLines.add(paragraph);
     renderer.insertBefore(el, paragraph, first);
 
     while (paragraph.nextSibling && isLooseLine(paragraph.nextSibling)) {
@@ -458,29 +494,107 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     }
   };
 
-  const wrapLooseLines = (el: HTMLElement, range: Range) => {
-    const breaksInMarks = looseLinesInRange(el, range).flatMap(({ nodes }) =>
+  const liftBreaksInRange = (parent: HTMLElement, range: Range) => {
+    const breaksInMarks = looseLinesInRange(parent, range).flatMap(({ nodes }) =>
       nodes.flatMap((node) => (node instanceof HTMLElement ? collectDescendants(node, 'br') : [])),
     );
 
-    keepRangeAcross(range, (el) => breaksInMarks.forEach((lineBreak) => liftToRoot(el, lineBreak)));
+    keepRangeAcross(range, () => breaksInMarks.forEach((lineBreak) => liftTo(parent, lineBreak)));
+  };
+
+  const moveLine = ({ nodes, lineBreak }: LooseLine, options: { to: HTMLElement; keepBreak: boolean }) => {
+    const { to, keepBreak } = options;
+
+    nodes.forEach((node) => renderer.appendChild(to, node));
+
+    if (!lineBreak) return;
+    if (keepBreak || nodes.every(isEmptyInline)) renderer.appendChild(to, lineBreak);
+    else renderer.removeChild(lineBreak.parentNode as Node, lineBreak);
+  };
+
+  const splitPackedLines = (packed: HTMLElement, range: Range) => {
+    liftBreaksInRange(packed, range);
+
+    const lines = looseLines(packed);
+    const taken = looseLinesInRange(packed, range).map(({ nodes, lineBreak }) => nodes[0] ?? lineBreak);
+    const isTaken = ({ nodes, lineBreak }: LooseLine) => taken.includes(nodes[0] ?? lineBreak);
+
+    if (lines.length < 2 || taken.length === 0) return;
+
+    const groups: LooseLine[][] = [];
+
+    lines.forEach((line, index) => {
+      const above = lines[index - 1];
+
+      if (!above || isTaken(above) || isTaken(line)) groups.push([line]);
+      else groups.at(-1)?.push(line);
+    });
+
+    keepRangeAcross(range, (el) => {
+      for (const group of groups) {
+        const paragraph = renderer.createElement('p');
+
+        packedLines.add(paragraph);
+        copyBlockStyle(packed, paragraph);
+        renderer.insertBefore(el, paragraph, packed);
+        group.forEach((line) => moveLine(line, { to: paragraph, keepBreak: line !== group.at(-1) }));
+      }
+
+      renderer.removeChild(el, packed);
+    });
+  };
+
+  const wrapLooseLines = (el: HTMLElement, range: Range) => {
+    liftBreaksInRange(el, range);
 
     const lines = looseLinesInRange(el, range);
 
     keepRangeAcross(range, (el) => {
-      const paragraphs = lines.map(({ nodes, lineBreak }) => {
+      const paragraphs = lines.map((line) => {
         const paragraph = renderer.createElement('p');
 
-        renderer.insertBefore(el, paragraph, nodes[0] ?? null);
-        nodes.forEach((node) => renderer.appendChild(paragraph, node));
-
-        if (lineBreak && nodes.every(isEmptyInline)) renderer.appendChild(paragraph, lineBreak);
-        else if (lineBreak) renderer.removeChild(el, lineBreak);
+        renderer.insertBefore(el, paragraph, line.nodes[0] ?? line.lineBreak);
+        moveLine(line, { to: paragraph, keepBreak: false });
 
         return paragraph;
       });
 
       for (const { nextSibling } of paragraphs) if (nextSibling) wrapLinesFrom(el, nextSibling);
+    });
+  };
+
+  const contentBlocks = (el: HTMLElement) => {
+    const blocks: { node: ChildNode; isLines: boolean }[] = [];
+    let inLines = false;
+
+    for (const node of el.childNodes) {
+      const isLines = isLooseLine(node);
+      const isBlank = isEmptyInline(node) || (node instanceof Text && !node.data.trim());
+
+      if (!isBlank && !(isLines && inLines)) blocks.push({ node, isLines: isLines || packedLines.has(node) });
+
+      inLines = isLines && (inLines || !isBlank);
+    }
+
+    return blocks;
+  };
+
+  /** For each block with content, whether a command takes its lines one by one. */
+  const readPackedLines = () => {
+    const el = root();
+
+    return el ? contentBlocks(el).map(({ isLines }) => isLines) : [];
+  };
+
+  /** Puts back what {@link readPackedLines} read, after the same content was rendered again. */
+  const restorePackedLines = (isLines: boolean[]) => {
+    const el = root();
+    const blocks = el ? contentBlocks(el) : [];
+
+    if (blocks.length !== isLines.length) return;
+
+    blocks.forEach(({ node }, index) => {
+      if (isLines[index] && node instanceof HTMLParagraphElement) packedLines.add(node);
     });
   };
 
@@ -523,7 +637,15 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     const el = root();
     const blocks: ChildNode[] = [];
 
-    if (el) wrapLooseLines(el, range);
+    if (el) {
+      wrapLooseLines(el, range);
+
+      for (const child of [...el.children]) {
+        if (child instanceof HTMLElement && packedLines.has(child) && range.intersectsNode(child)) {
+          splitPackedLines(child, range);
+        }
+      }
+    }
 
     el?.childNodes.forEach((child) => {
       if (range.intersectsNode(child)) {
@@ -531,16 +653,16 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
       }
     });
 
-    // A range at the root never intersects the lone <br> a cleared editor keeps as its empty line.
-    const emptyLine = range.collapsed && range.startContainer === el ? el.childNodes[range.startOffset] : null;
-
-    if (blocks.length === 0 && emptyLine instanceof HTMLBRElement) blocks.push(emptyLine);
-
     return blocks;
   };
 
-  const rangeTouches = (range: Range, tags: ReadonlySet<string>) =>
-    Array.from(root()?.children ?? []).some((child) => tags.has(child.tagName) && range.intersectsNode(child));
+  const rangeTouches = (range: Range, tags: ReadonlySet<string>) => {
+    const lines = range.cloneRange();
+
+    lines.setEnd(...endWithoutNextLine(range));
+
+    return Array.from(root()?.children ?? []).some((child) => tags.has(child.tagName) && lines.intersectsNode(child));
+  };
 
   const isBlockEmpty = (el: HTMLElement) => (el.textContent ?? '').trim().length === 0;
 
@@ -757,6 +879,8 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     collectDescendants,
     childrenByTag,
     blocksInRange,
+    readPackedLines,
+    restorePackedLines,
     rangeTouches,
     wrapLineBefore,
     isLastInBlock,

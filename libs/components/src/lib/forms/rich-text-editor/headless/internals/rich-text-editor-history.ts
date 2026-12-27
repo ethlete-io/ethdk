@@ -12,6 +12,7 @@ export type RichTextEditorCaretOffset = { text: number; line: number };
 export type RichTextEditorHistoryEntry = {
   value: string;
   selection: RichTextEditorSelectionOffsets | null;
+  packedLines?: boolean[];
 };
 
 const COALESCE_WINDOW_MS = 500;
@@ -62,7 +63,8 @@ export const createRichTextEditorHistory = () => {
     if (current) current.selection = selection;
   };
 
-  const commit = ({ value, selection }: RichTextEditorHistoryEntry, boundary = false) => {
+  const commit = (entry: RichTextEditorHistoryEntry, boundary = false) => {
+    const { value, selection } = entry;
     const current = entries[index];
 
     if (!current) return;
@@ -83,13 +85,13 @@ export const createRichTextEditorHistory = () => {
     lastCommitAt = now;
 
     if (extendBurst) {
-      entries[index] = { value, selection };
+      entries[index] = entry;
       syncFlags();
 
       return;
     }
 
-    entries.push({ value, selection });
+    entries.push(entry);
 
     if (entries.length > MAX_ENTRIES) entries.shift();
 

@@ -77,6 +77,63 @@ const apply = async (page: Page, root: Locator, name: string) => {
   await page.getByRole('menuitemradio', { name, exact: true }).click();
 };
 
+const lineRect = (root: Locator, text: string) =>
+  root.locator('.et-rte-content').evaluate((element, text) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+
+    while (walker.nextNode()) {
+      if (walker.currentNode.textContent?.trim() !== text) continue;
+
+      const range = document.createRange();
+
+      range.selectNodeContents(walker.currentNode);
+
+      const { x, y, width, height } = range.getBoundingClientRect();
+
+      return { x, y: y + height / 2, width };
+    }
+
+    throw new Error(`No line "${text}"`);
+  }, text);
+
+const clickLine = async (page: Page, root: Locator, text: string, options?: { clickCount: number }) => {
+  const { x, y, width } = await lineRect(root, text);
+
+  await page.mouse.click(x + width / 2, y, options);
+};
+
+const LINE_SELECTIONS: { name: string; select: (page: Page, root: Locator) => Promise<void> }[] = [
+  { name: 'a triple click', select: (page, root) => clickLine(page, root, 'one', { clickCount: 3 }) },
+  {
+    name: 'Shift+Down',
+    select: async (page, root) => {
+      await clickLine(page, root, 'one');
+      await press(page, 'Home', 'Shift+ArrowDown');
+    },
+  },
+  {
+    name: 'a drag to the start of the next line',
+    select: async (page, root) => {
+      const one = await lineRect(root, 'one');
+      const two = await lineRect(root, 'two');
+
+      await page.mouse.move(one.x + 1, one.y);
+      await page.mouse.down();
+      await page.mouse.move(two.x + 1, two.y, { steps: 5 });
+      await page.mouse.up();
+    },
+  },
+];
+
+const ORDERS = [
+  ['one', 'two', 'three'],
+  ['one', 'three', 'two'],
+  ['two', 'one', 'three'],
+  ['two', 'three', 'one'],
+  ['three', 'one', 'two'],
+  ['three', 'two', 'one'],
+];
+
 const expectValue = (root: Locator, value: string) =>
   expect.poll(async () => ((await root.locator('pre.whitespace-pre-wrap').textContent()) ?? '').trim()).toBe(value);
 
@@ -129,6 +186,116 @@ for (const format of ['html', 'markdown'] as const) {
         await expectValue(root, join([...text(['one']), block[format](['twox']), ...text(['three'])]));
       });
     }
+
+    const valueOf = (block: Command['block'], taken: string[]) => {
+      const parts: string[] = [];
+      let rest: string[] = [];
+
+      for (const line of ['one', 'two', 'three']) {
+        if (!taken.includes(line)) {
+          rest.push(line);
+          continue;
+        }
+
+        parts.push(...text(rest), block[format]([line]));
+        rest = [];
+      }
+
+      return join([...parts, ...text(rest)]);
+    };
+
+    for (const { name, block } of COMMANDS.filter(({ name }) => name !== 'Numbered list')) {
+      for (const order of ORDERS) {
+        test(`${name} on ${order.join(', then on ')}`, async ({ page }) => {
+          const root = await openEditor(page);
+
+          await writeLines(page, ['one', 'two', 'three']);
+
+          for (const count of [1, 2]) {
+            await clickLine(page, root, order[count - 1] ?? '');
+            await apply(page, root, name);
+            await expectValue(root, valueOf(block, order.slice(0, count)));
+          }
+        });
+      }
+
+      test(`${name} on a line after undo and redo`, async ({ page }) => {
+        const root = await openEditor(page);
+
+        await writeLines(page, ['one', 'two', 'three']);
+        await clickLine(page, root, 'one');
+        await apply(page, root, name);
+        await expectValue(root, valueOf(block, ['one']));
+        await press(page, UNDO);
+        await expectValue(root, valueOf(block, []));
+        await clickLine(page, root, 'two');
+        await apply(page, root, name);
+        await expectValue(root, valueOf(block, ['two']));
+        await press(page, UNDO, REDO);
+        await expectValue(root, valueOf(block, ['two']));
+        await press(page, UNDO, UNDO, REDO);
+        await expectValue(root, valueOf(block, []));
+        await clickLine(page, root, 'one');
+        await apply(page, root, name);
+        await press(page, UNDO, REDO);
+        await expectValue(root, valueOf(block, ['one']));
+        await clickLine(page, root, 'three');
+        await apply(page, root, name);
+        await expectValue(root, valueOf(block, ['one', 'three']));
+      });
+
+      for (const { name: how, select } of LINE_SELECTIONS) {
+        test(`${name} on a line selected by ${how}`, async ({ page }) => {
+          const root = await openEditor(page);
+
+          await writeLines(page, ['one', 'two', 'three']);
+          await select(page, root);
+          await apply(page, root, name);
+          await expectValue(root, valueOf(block, ['one']));
+        });
+      }
+    }
+
+    for (const { name: how, select } of LINE_SELECTIONS) {
+      test(`a paragraph selected by ${how}`, async ({ page }) => {
+        const root = await openEditor(page);
+
+        await page.keyboard.type('one');
+        await press(page, 'Enter');
+        await page.keyboard.type('two');
+        await select(page, root);
+        await apply(page, root, 'Heading 2');
+        await expectValue(root, format === 'html' ? '<h2>one</h2><p>two</p>' : '## one\n\ntwo');
+      });
+
+      test(`a line above a list selected by ${how}`, async ({ page }) => {
+        const root = await openEditor(page);
+
+        await writeLines(page, ['one', 'two']);
+        await apply(page, root, 'Bulleted list');
+        await select(page, root);
+        await apply(page, root, 'Block quote');
+        await expectValue(
+          root,
+          format === 'html' ? '<blockquote>one</blockquote><ul><li>two</li></ul>' : '> one\n\n- two',
+        );
+      });
+    }
+
+    test('Enter in a line below a taken one', async ({ page }) => {
+      const root = await openEditor(page);
+
+      await writeLines(page, ['one', 'two', 'three']);
+      await clickLine(page, root, 'one');
+      await apply(page, root, 'Heading 2');
+      await clickLine(page, root, 'three');
+      await press(page, 'End', 'Enter');
+      await page.keyboard.type('four');
+      await expectValue(
+        root,
+        join([COMMANDS[2]?.block[format](['one']) ?? '', ...text(['two', 'three']), ...text(['four'])]),
+      );
+    });
 
     test('a blank line below the line stays', async ({ page }) => {
       const root = await openEditor(page);

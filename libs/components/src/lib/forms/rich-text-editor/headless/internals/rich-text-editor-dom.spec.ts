@@ -1477,6 +1477,15 @@ describe('RichTextEditorDom', () => {
       }
     });
 
+    it('leaves a list alone when the caret stands beside it', () => {
+      const { root, dom } = setup('<ul><li>a</li><li>b</li></ul>');
+      selectRange(root, 1, root, 1);
+
+      dom.codeBlock!.toggleCodeBlock();
+
+      expect(root.innerHTML).toContain('<ul><li>a</li><li>b</li></ul>');
+    });
+
     it('leaves loose lines alone when a selected list cannot be quoted', () => {
       const html = 'one<br>two<ul><li>a</li></ul>';
       const { root, dom } = setup(html);
