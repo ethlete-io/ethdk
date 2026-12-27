@@ -1,5 +1,12 @@
 # @ethlete/core
 
+## 5.0.0-next.98
+
+### Patch Changes
+
+- Apps that do not use the rich text sanitizer, the rich text editor or the sortable list no longer bundle their constants.
+- `signalElementScrollState` only triggers a render when the measured size changes, not for every DOM mutation inside the element.
+
 ## 5.0.0-next.97
 
 ### Minor Changes
