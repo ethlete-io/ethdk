@@ -117,7 +117,7 @@ for (const { one, open, linked } of PRODUCTS)
       assert.ok((await read(`${header}.html`)).includes(open), 'and the link with it');
       await redo.click();
       await waitFor(async () => (await textAt(`${header}.html`)).includes(linked), 'the link is back', 30_000);
-      assert.notEqual(await textAt(newPage), '', 'with the page');
+      await waitFor(() => textAt(newPage), 'with the page', 30_000);
       await waitFor(() => undo.isEnabled(), 'the step is done', 30_000);
       await studio.row(first.name).first().click();
       await studio.shows('page:desktop', first.text);
