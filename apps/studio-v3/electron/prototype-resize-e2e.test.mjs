@@ -51,16 +51,28 @@ for (const name of ['shop', 'club'])
     };
     const postsOf = (where) =>
       where.evaluate(() => window.posted.splice(0).filter((kind) => kind === 'content' || kind === 'measure'));
-    const drag = async (by) => {
-      const box = await page.locator('[data-screen-edge="right"]').boundingBox();
-      const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      const edge = await edgeOf();
-      await page.mouse.move(from.x, from.y);
+    const handle = page.locator('[data-screen-edge="right"]');
+    const gap = (await handle.boundingBox()).x - (await edgeOf());
+    const pressEdge = async () => {
+      // A release fits the screen anew, first in Studio (`hover` waits for it), then in the canvas.
+      await handle.hover();
+      const box = await handle.boundingBox();
+      const edge = box.x - gap;
+      await waitFor(async () => Math.abs((await edgeOf()) - edge) < 1, 'the edge stands at its handle', 10_000);
       await page.mouse.down();
+
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, edge };
+    };
+    const drag = async (by) => {
+      const from = await pressEdge();
       await postsOf(page);
       await postsOf(canvas());
       await page.mouse.move(from.x + by, from.y, { steps: MOVES });
-      await waitFor(async () => Math.abs((await edgeOf()) - edge - by) < 2, 'the edge stands at the pointer', 10_000);
+      await waitFor(
+        async () => Math.abs((await edgeOf()) - from.edge - by) < 2,
+        'the edge stands at the pointer',
+        10_000,
+      );
       await page.waitForTimeout(500);
       const posts = { shell: await postsOf(page), canvas: await postsOf(canvas()) };
       await page.mouse.up();
@@ -87,10 +99,7 @@ for (const name of ['shop', 'club'])
       { isSame: true, text: 'bleibt', pauses: 0, isPlaying: true, scrollTop: 40, gap: 0 },
     );
 
-    const box = await page.locator('[data-screen-edge="right"]').boundingBox();
-    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
+    const from = await pressEdge();
     await screen.evaluate((element) => {
       window.widths = [];
       new MutationObserver(() => {
