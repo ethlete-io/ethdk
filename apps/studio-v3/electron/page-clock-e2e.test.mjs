@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, SHOP } from './fixtures/further-canvas.mjs';
-import { openPrototype } from './fixtures/prototype.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const CLASS_FILE = 'pages/start/page.component.ts';
@@ -157,6 +157,16 @@ const slideOf = (box) =>
       return slide.left <= left + width / 2 && slide.right > left + width / 2;
     })?.textContent;
   });
+/** So slow that the pages behind the prototype are still drawn while its carousel starts to count. */
+const SLOW_RATES = [15, 10, 8, 15, 10, 8];
+const carouselPlays = async (screen, how) => {
+  const seen = new Set();
+  await waitFor(
+    async () => seen.add(await slideOf(screen)).size > 1,
+    `the carousel plays in the prototype, ${how}`,
+    10_000,
+  );
+};
 
 for (const [name, files, element] of [
   ['shop', SHOP, 'regal'],
@@ -196,9 +206,18 @@ for (const [name, files, element] of [
     );
     assert.equal(await slideOf(frameOf(canvas, 'desktop')), 'Eins');
 
+    const slowed = await page
+      .context()
+      .newCDPSession(page.frames().find((frame) => frame.url().includes('canvas.html')));
+    for (const rate of SLOW_RATES) {
+      await slowed.send('Emulation.setCPUThrottlingRate', { rate });
+      const opened = await openPrototype({ page, canvas: canvas() });
+      await slowed.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await carouselPlays(opened, `opened ${rate} times slower`);
+      await leavePrototype({ page, canvas: canvas() });
+    }
     const screen = await openPrototype({ page, canvas: canvas() });
-    const seen = new Set();
-    await waitFor(async () => seen.add(await slideOf(screen)).size > 1, 'the carousel plays in the prototype', 10_000);
+    await carouselPlays(screen, 'opened at full speed');
     await screen.locator('.oeffner').click();
     const menu = canvas().locator('et-menu');
     await waitFor(() => menu.count(), 'the menu', 10_000);

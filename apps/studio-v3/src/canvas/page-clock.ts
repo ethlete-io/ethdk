@@ -181,7 +181,8 @@ export class PageClock {
       at(null, () => {
         for (const prototype of prototypes) prototype.detectChanges();
       });
-      this.app.tick();
+      // The tick also draws the prototype: a timer it starts there must not wait on the clock of a page behind it.
+      at(prototypes.size ? null : current, () => this.app.tick());
     } catch (error) {
       reportError(error);
     }
