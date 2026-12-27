@@ -80,9 +80,42 @@ const pageAgent = async (t) => {
 };
 const canvasIn = (window) => window.frames().find((frame) => frame.url().includes('canvas.html'));
 
-const openPrototype = async (t, files, { prepare } = {}) => {
+const viewIn = (page) =>
+  page.evaluate(() => {
+    const view = window.ng.getComponent(document.querySelector('et-canvas'));
+
+    return [view.scale(), view.tx(), view.ty()];
+  });
+/** The canvas draws its frames before it knows their sizes; only then it fits them into the view. */
+const isFitted = (page) =>
+  page.evaluate(() => {
+    const host = document.querySelector('et-canvas');
+    const view = window.ng.getComponent(host);
+    const width = view.layout().bounds.width * view.scale();
+
+    return width > 0 && view.tx() >= 0 && view.tx() + width <= host.clientWidth;
+  });
+/** Opens the prototype as soon as the canvas takes a click: its frames are there, but not fitted yet. */
+const clickBeforeFit = (page) =>
+  page.evaluate(() => {
+    const wait = setInterval(() => {
+      const host = document.querySelector('et-canvas');
+      if (!host) return;
+      clearInterval(wait);
+      const view = window.ng.getComponent(host);
+      const finishSwap = view.finishSwap;
+      view.finishSwap = (measure) => {
+        finishSwap.call(view, measure);
+        if (globalThis.clickedAt || view.isPreparing()) return;
+        globalThis.clickedAt = [view.scale(), view.tx(), view.ty()];
+        [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Prototyp').click();
+      };
+    }, 1);
+  });
+
+const openPrototype = async (t, files, { prepare, beforeProduct } = {}) => {
   const inspect = await freePort();
-  const app = await openProduct(t, withLink(files), { args: [`--inspect=${inspect}`], prepare });
+  const app = await openProduct(t, withLink(files), { args: [`--inspect=${inspect}`], prepare, beforeProduct });
   const { page, canvas } = app;
   await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .weg').count(), 'the page', 60_000);
   const windows = () =>
@@ -110,13 +143,8 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
   test(`${name}: the prototype opens in a window of its own and closes`, { timeout: 300_000 }, async (t) => {
     const app = await openPrototype(t, files);
     const { page, canvas, windows, toggle, own, main, openWindow, errors } = app;
-    const viewOf = () =>
-      page.evaluate(() => {
-        const view = window.ng.getComponent(document.querySelector('et-canvas'));
-
-        return [view.scale(), view.tx(), view.ty()];
-      });
-    const view = await viewOf();
+    await waitFor(() => isFitted(page), 'the canvas fits its page', 10_000);
+    const view = await viewIn(page);
     const chosen = await page.locator('[data-canvas-header]').innerText();
     assert.equal(await own.count(), 0, 'only from the open prototype');
 
@@ -171,7 +199,7 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
 
     await opened.window.close({ runBeforeUnload: true });
     await waitFor(() => !windows().length, 'the window is gone', 10_000);
-    assert.deepEqual(await viewOf(), view, 'zoom and place');
+    assert.deepEqual(await viewIn(page), view, 'zoom and place');
     assert.equal(await page.locator('[data-canvas-header]').innerText(), chosen, 'the mark');
 
     await toggle.click();
@@ -180,6 +208,22 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     await waitFor(() => again.screen.getByText(start).first().isVisible(), 'the page it was opened at', 10_000);
     await page.reload();
     await waitFor(() => !windows().length, 'a Studio that starts anew leaves no window', 10_000);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: a canvas first fitted under the prototype stands right after it`, { timeout: 300_000 }, async (t) => {
+    const app = await openPrototype(t, files, { beforeProduct: clickBeforeFit });
+    const { page, windows, main, openWindow, errors } = app;
+    const clicked = await waitFor(() => page.evaluate(() => globalThis.clickedAt), 'the click', 20_000);
+    assert.equal(clicked[0], 1, 'not fitted yet');
+    await waitFor(() => main.locator('section').count(), 'the prototype', 20_000);
+    await waitFor(async () => (await viewIn(page))[0] !== 1, 'the fit under the prototype', 10_000);
+    const { window } = await openWindow();
+    await window.close({ runBeforeUnload: true });
+    await waitFor(() => !windows().length, 'the window is gone', 10_000);
+    const view = await viewIn(page);
+    await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).fit('width'));
+    assert.deepEqual(view, await viewIn(page), 'zoom and place');
     assert.deepEqual(errors, []);
   });
 

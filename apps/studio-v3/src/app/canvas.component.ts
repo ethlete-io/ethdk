@@ -1713,6 +1713,8 @@ export class CanvasComponent {
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.held.focusRow()) {
     if (mode === 'all') this.viewMovedByHand();
     this.stepViews = null;
+    // The open prototype widens the viewport: with a held width its end would keep a fit made for that width.
+    if (this.prototype()) this.heldWidth = null;
     const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });
     this.scale.set(scale);
     this.tx.set(tx);
