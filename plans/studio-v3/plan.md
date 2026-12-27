@@ -1356,6 +1356,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   (agent-prompt.md). Not tried: a product that is one window with areas side by side, each with its own scrolling and many states.
 - Way (proposal of the doc, Tom 27.12.: "klingt solide"): no "program" mode and no set of window layouts (principle 1), Studio reads what the agent drew. First a
   run with an unlike program, to see where the flow assumes a website; only general causes are fixed. Then Studio itself.
+- First run (Tom 27.12., ok to the night runs): one of the two products of the next real runs is a program.
 - To settle in a round of its own: start from the existing app or from nothing, and how the result gets into Studio's code.
 
 ## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
