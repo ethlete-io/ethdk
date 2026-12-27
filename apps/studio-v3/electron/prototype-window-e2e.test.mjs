@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp } from 'node:fs/promises';
+import { cp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,22 +8,40 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
 import { CLUB, SHOP, shotDir } from './fixtures/further-canvas.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
+import { chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
 const PRODUCTS = {
-  shop: { files: SHOP, start: 'Huila' },
-  club: { files: CLUB, start: 'Spieltag' },
+  shop: { files: SHOP, start: 'Huila', section: 'regal' },
+  club: { files: CLUB, start: 'Spieltag', section: 'spieltag' },
 };
 const withLink = (files) => ({
   ...files,
   'pages/start/page.html': `${files['pages/start/page.html']}<a class="weg" href="#" data-page="team">Weiter</a>`,
   'pages/team/content.html': `${files['pages/team/content.html']}<p class="team-da">Da</p>`,
 });
+const PICTURE =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#789"/></svg>';
+const LONG = `<img alt="" [src]="'assets/bild.svg' | assetUrl"><div style="height:2600px"></div>`;
+const WAYS = 'position:fixed;top:90px;z-index:9;background:white;padding:8px';
+const withLongPages = (files) => ({
+  ...files,
+  'assets/bild.svg': PICTURE,
+  'pages/start/page.html': `${files['pages/start/page.html']}${LONG}<a class="weiter" style="${WAYS};left:10px" href="#" data-page="team">Weiter</a>`,
+  'pages/team/content.html': `${files['pages/team/content.html']}<section data-section="lang" data-name="Lang">${LONG}<a class="heim" style="${WAYS};left:210px" href="#" data-page="start">Heim</a><a class="fehlt" style="${WAYS};left:410px" href="#" data-page="kontakt">Kontakt</a></section>`,
+});
+const withComponent = (files) => ({
+  ...files,
+  'pages/start/page.html': `${files['pages/start/page.html']}<p studio-component-marke></p>`,
+  'components/marke/marke.json': JSON.stringify({ name: 'Marke', tag: 'p', page: 'start' }),
+  'components/marke/marke.html': '<b>Seit 1974</b>',
+  'components/marke/marke.css': ':host { display: block; padding: 12px; }',
+});
 const canvasIn = (window) => window.frames().find((frame) => frame.url().includes('canvas.html'));
 
-const openPrototype = async (t, files) => {
+const openPrototype = async (t, files, { prepare } = {}) => {
   const inspect = await freePort();
-  const app = await openProduct(t, withLink(files), { args: [`--inspect=${inspect}`] });
+  const app = await openProduct(t, withLink(files), { args: [`--inspect=${inspect}`], prepare });
   const { page, canvas } = app;
   await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .weg').count(), 'the page', 60_000);
   const windows = () =>
@@ -47,7 +65,7 @@ const openPrototype = async (t, files) => {
   return { ...app, inspect, windows, toggle, own, main: screen, openWindow };
 };
 
-for (const [name, { files, start }] of Object.entries(PRODUCTS)) {
+for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
   test(`${name}: the prototype opens in a window of its own and closes`, { timeout: 300_000 }, async (t) => {
     const app = await openPrototype(t, files);
     const { page, canvas, windows, toggle, own, main, openWindow, errors } = app;
@@ -145,6 +163,137 @@ for (const [name, { files, start }] of Object.entries(PRODUCTS)) {
     assert.equal(await main.count(), 0, 'the main window is back at its canvas');
     assert.equal(page.isClosed(), false);
     assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: the window goes on at the place of every step`, { timeout: 300_000 }, async (t) => {
+    const { toggle, own, main, openWindow, errors } = await openPrototype(t, withLongPages(files));
+    const scrollerOf = (screen) => screen.locator('[data-frame-scroll]');
+    const scrollTo = async (screen, top) => {
+      await scrollerOf(screen).evaluate((e, to) => e.scrollTo(0, to), top);
+      await new Promise((done) => setTimeout(done, 300));
+    };
+    const hasPicture = (screen) =>
+      waitFor(
+        () => screen.locator('img').evaluateAll((all) => all.every((e) => e.naturalHeight === 900)),
+        'the picture',
+        10_000,
+      );
+    const stands = (screen, { page, top }, what) =>
+      waitFor(
+        async () =>
+          (await screen.locator('.team-da').count()) === (page === 'team' ? 1 : 0) &&
+          Math.abs((await scrollerOf(screen).evaluate((e) => e.scrollTop)) - top) <= 1,
+        `${what}: ${page} at ${top}`,
+        10_000,
+      ).catch(async (error) => {
+        const found = await scrollerOf(screen).evaluate((e) => e.scrollTop);
+        throw new Error(`${error.message}, found ${await screen.locator('.team-da').count()} at ${found}`);
+      });
+    const steps = [
+      { page: 'start', top: 500 },
+      { page: 'team', top: 2100 },
+      { page: 'start', top: 900 },
+      { page: 'team', top: 300 },
+    ];
+    await toggle.click();
+    await waitFor(() => main.locator('.weiter').isVisible(), 'the prototype', 10_000);
+    await hasPicture(main);
+    for (const [index, step] of steps.entries()) {
+      if (index) {
+        await main.locator(step.page === 'team' ? '.weiter' : '.heim').click();
+        await stands(main, { ...step, top: 0 }, 'a new step');
+      }
+      await scrollTo(main, step.top);
+    }
+    await main.press('Alt+ArrowLeft');
+    await stands(main, steps[2], 'Studio');
+    await main.press('Alt+ArrowLeft');
+    await stands(main, steps[1], 'Studio');
+
+    const { window, screen } = await openWindow();
+    await hasPicture(screen);
+    await stands(screen, steps[1], 'the window opens');
+    await window.keyboard.press('Alt+ArrowLeft');
+    await stands(screen, steps[0], 'back in the page');
+    const leavePage = () => window.evaluate(() => document.activeElement?.blur());
+    for (const step of steps.slice(1)) {
+      await leavePage();
+      assert.equal(await window.evaluate(() => document.activeElement === document.body), true);
+      await window.keyboard.press('Alt+ArrowRight');
+      await stands(screen, step, 'forward outside the page');
+    }
+    await scrollTo(screen, 700);
+    const offer = window.locator('[data-page-offer]');
+    await screen.locator('.fehlt').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await waitFor(() => offer.evaluate((e) => e.contains(document.activeElement)), 'the offer has the focus', 5000);
+    await window.keyboard.press('Alt+ArrowLeft');
+    await stands(screen, steps[2], 'back from the offer');
+    await waitFor(async () => !(await offer.count()), 'the offer closes', 5000);
+    await window.keyboard.press('Alt+ArrowRight');
+    await stands(screen, { page: 'team', top: 700 }, 'where the window left it');
+
+    await toggle.click();
+    await waitFor(() => main.locator('.weiter').isVisible(), 'the prototype again', 10_000);
+    await scrollTo(main, 1200);
+    await own.click();
+    await stands(screen, { page: 'start', top: 1200 }, 'the second click');
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: a change of the agent arrives in the window`, { timeout: 300_000 }, async (t) => {
+    const app = await openPrototype(t, withComponent(withLongPages(files)));
+    const { page, product, canvas, pick, toggle, main, openWindow, errors } = app;
+    await toggle.click();
+    await waitFor(() => main.locator('.weiter').isVisible(), 'the prototype', 10_000);
+    const { window, screen } = await openWindow();
+    const scroller = screen.locator('[data-frame-scroll]');
+    await scroller.evaluate((e) => e.scrollTo(0, 1700));
+    await canvasIn(window).evaluate(() => (globalThis.isSame = true));
+    const writeInto = async (path, word) => {
+      const file = join(product, path);
+      const text = await readFile(file, 'utf8');
+      await writeFile(file, text.replace(/(?: wort-\w+)?<\/(h1|h2|b)>/u, ` wort-${word}</$1>`));
+      await waitFor(async () => (await screen.innerText()).includes(`wort-${word}`), `${path}: ${word}`, 30_000);
+      await new Promise((done) => setTimeout(done, 700));
+      assert.equal(await scroller.evaluate((e) => Math.round(e.scrollTop)), 1700, `${word}: the place stays`);
+      assert.equal(await canvasIn(window).evaluate(() => globalThis.isSame), true, `${word}: without a reload`);
+    };
+    const template = `elements/${section}/${section}.html`;
+    const changeAll = async (word) => {
+      await writeInto(template, `${word}1`);
+      await writeInto('components/marke/marke.html', `${word}2`);
+      const file = join(product, 'pages/start/page.html');
+      await writeFile(file, `${await readFile(file, 'utf8')}<i>seite-${word}</i>`);
+      await waitFor(async () => (await screen.innerText()).includes(`seite-${word}`), `the page: ${word}`, 30_000);
+    };
+
+    await changeAll('gleich');
+    await pick('Team');
+    await waitFor(() => canvas().locator('.team-da').count(), 'another page in Studio', 20_000);
+    await changeAll('andere');
+    await componentRowsIn(page, 'Marke').first().click();
+    await waitFor(async () => !(await canvas().locator('.weiter').count()), 'a component in Studio', 20_000);
+    await changeAll('teil');
+    assert.equal(await screen.locator('.team-da').count(), 0, 'the window stays at its page');
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${name}: another product closes the window`, { timeout: 300_000 }, async (t) => {
+    const { page, windows, toggle, main, openWindow } = await openPrototype(t, files, {
+      prepare: async (design) => {
+        await cp(join(design, 'produkt-a'), join(design, 'produkt-b'), { recursive: true });
+        await writeFile(join(design, 'produkt-b/product.json'), JSON.stringify({ name: 'Produkt B' }));
+        const config = JSON.parse(await readFile(join(design, 'config.json'), 'utf8'));
+        config.products['produkt-b'] = config.products['produkt-a'];
+        await writeFile(join(design, 'config.json'), JSON.stringify(config));
+      },
+    });
+    await toggle.click();
+    await waitFor(() => main.locator('.weg').isVisible(), 'the prototype', 10_000);
+    await openWindow();
+    await chooseProduct(page, /Produkt B/u);
+    await waitFor(() => !windows().length, 'the window is gone', 10_000);
   });
 
   test(`${name}: a change of the project closes the window`, { timeout: 300_000 }, async (t) => {

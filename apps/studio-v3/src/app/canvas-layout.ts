@@ -117,7 +117,7 @@ export type CanvasFrame = {
   /** A state of the page still being drawn below it, which nobody sees yet. */
   late?: true;
   /** The step of the prototype this screen shows, and the place on its page it leads to. */
-  visit?: { id: number; fragment: string | null };
+  visit?: { id: number; fragment: string | null; top?: number };
 };
 
 export type FrameDevice = 'desktop' | 'phone';

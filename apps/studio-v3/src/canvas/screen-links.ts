@@ -2,6 +2,8 @@
 import { KbdPlatform, matchesKbdChord } from '@ethlete/components';
 import { MissingPage } from '../app/missing-page';
 
+/** A step through the prototype; `top` is where it was left in another window. */
+export type ScreenVisit = { id: number; fragment: string | null; top?: number };
 export type ScreenLink = { pageId: string | null; fragment: string | null };
 
 const PAGE_ID = /^[a-z0-9][a-z0-9-]*$/u;
@@ -105,8 +107,13 @@ export const createScreenVisits = () => {
   let shown: number | null = null;
 
   return {
-    scrolled: (top: number) => shown !== null && tops.set(shown, top),
-    show: ({ id, fragment }: { id: number; fragment: string | null }, scroller: HTMLElement) => {
+    scrolled: (top: number) => {
+      if (shown === null) return null;
+      tops.set(shown, top);
+
+      return { id: shown, top };
+    },
+    show: ({ id, fragment, top }: ScreenVisit, scroller: HTMLElement) => {
       if (shown === id) return;
       shown = id;
       const target = fragment === null ? null : fragmentTargetOf(scroller, fragment);
@@ -117,7 +124,7 @@ export const createScreenVisits = () => {
           (target.getBoundingClientRect().top - outer.top) / scale -
           (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
         : 0;
-      scroller.scrollTop = tops.get(id) ?? targetTop;
+      scroller.scrollTop = tops.get(id) ?? top ?? targetTop;
       tops.set(id, scroller.scrollTop);
     },
   };

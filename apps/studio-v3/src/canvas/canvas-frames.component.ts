@@ -927,8 +927,9 @@ export class CanvasFramesComponent {
   }
 
   protected frameScrolled(frameId: string, event: Event) {
-    if (frameId === this.screenId() && event.target instanceof HTMLElement)
-      this.visits.scrolled(event.target.scrollTop);
+    if (frameId !== this.screenId() || !(event.target instanceof HTMLElement)) return;
+    const left = this.visits.scrolled(event.target.scrollTop);
+    if (left) this.input?.({ type: 'visit-top', ...left });
   }
 
   /** A mark stands in the state it was made in, on both devices. */

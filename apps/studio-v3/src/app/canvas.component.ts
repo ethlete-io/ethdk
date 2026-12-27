@@ -26,6 +26,7 @@ import {
   ICON_IMPORTS,
   INPUT_IMPORTS,
   IconDefinition,
+  KBD_PLATFORM,
   MINUS_ICON,
   PLUS_ICON,
   provideIcons,
@@ -52,6 +53,7 @@ import {
 } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
+import { visitStepOfKeys } from '../canvas/screen-links';
 import {
   CanvasHold,
   drawsRoundOn,
@@ -231,7 +233,7 @@ const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 const SCROLLBAR_GAP = 4;
 const SCREEN_PADDING = 24;
-type Visit = { id: number; pageId: string | null; fragment: string | null };
+type Visit = { id: number; pageId: string | null; fragment: string | null; top?: number };
 type Visits = { at: number; list: readonly Visit[] };
 export type OpenedPrototype = { source: CanvasFrame; screen: ScreenSize; visits: Visits };
 
@@ -720,6 +722,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
 })
 export class CanvasComponent {
   private document = inject(DOCUMENT);
+  private platform = inject(KBD_PLATFORM);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private destroyRef = inject(DestroyRef);
   private injector = inject(Injector);
@@ -991,6 +994,8 @@ export class CanvasComponent {
   private visits = signal<Visits>({ at: 0, list: [] });
   private visit = computed(() => this.visits().list[this.visits().at] ?? null);
   private visitCount = 0;
+  /** Where the page of each step is scrolled to. */
+  private visitTops = new Map<number, number>();
   private heldWidth: number | null = null;
   private openedFrame = linkedSignal<CanvasFrame | null, CanvasFrame | null>({
     source: this.openedSource,
@@ -1016,7 +1021,7 @@ export class CanvasComponent {
     if (!frame || !visit) return frame;
     const page = visit.pageId === null ? null : this.pages().find(({ id }) => id === visit.pageId)?.page;
 
-    return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment } };
+    return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment, top: visit.top } };
   });
   // Not inline as the source below: Angular reruns the computation for an equal key too, so each new read of the product would end the offer.
   private offerPlace = computed(
@@ -1330,6 +1335,7 @@ export class CanvasComponent {
       const visits = this.alone();
       if (!visits) return;
       untracked(() => {
+        this.visitTops.clear();
         this.visits.set({ ...visits, list: visits.list.map((visit) => ({ ...visit, id: ++this.visitCount })) });
         this.prototypeRun.update((run) => run + 1);
         this.prototype.set(true);
@@ -1342,6 +1348,20 @@ export class CanvasComponent {
       .pipe(
         switchMap((alone) => (alone && ownWindow ? fromEvent(ownWindow, 'resize').pipe(startWith(null)) : EMPTY)),
         tap(() => ownWindow && this.screen.set({ w: ownWindow.innerWidth, h: ownWindow.innerHeight })),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    // Studio's own keys are heard on its document only.
+    toObservable(this.alone)
+      .pipe(
+        switchMap((alone) => (alone && ownWindow ? fromEvent<KeyboardEvent>(ownWindow, 'keydown') : EMPTY)),
+        tap((event) => {
+          const step = visitStepOfKeys(event, this.platform);
+          if (!step) return;
+          event.preventDefault();
+          this.stepVisit(step);
+        }),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -1712,6 +1732,7 @@ export class CanvasComponent {
       if (this.isPreparing()) return;
       this.heldWidth = this.viewportSize().client?.width ?? null;
       this.prototypeRun.update((run) => run + 1);
+      this.visitTops.clear();
       this.visits.set({ at: 0, list: [{ id: ++this.visitCount, pageId: null, fragment: null }] });
     }
     this.resizing.set(null);
@@ -1730,7 +1751,10 @@ export class CanvasComponent {
   public openedPrototype(): OpenedPrototype | null {
     const source = this.openedSource();
 
-    return source && { source, screen: this.screen(), visits: this.visits() };
+    const { at, list } = this.visits();
+    const left = list.map((visit) => ({ ...visit, top: this.visitTops.get(visit.id) ?? visit.top }));
+
+    return source && { source, screen: this.screen(), visits: { at, list: left } };
   }
 
   public closePrototype() {
@@ -2456,6 +2480,11 @@ export class CanvasComponent {
     }
     if (input.type === 'visit-step') {
       this.stepVisit(input.by);
+
+      return;
+    }
+    if (input.type === 'visit-top') {
+      this.visitTops.set(input.id, input.top);
 
       return;
     }

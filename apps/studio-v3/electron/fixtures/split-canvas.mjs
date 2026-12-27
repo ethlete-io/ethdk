@@ -123,7 +123,7 @@ export const chooseProduct = async (page, name) => {
 export const openProduct = async (
   t,
   files,
-  { args, exactPixels, launcher, beforeProduct, sdkBase = true } = {},
+  { args, exactPixels, launcher, beforeProduct, prepare, sdkBase = true } = {},
 ) => {
   const dir = await studioDirOf(t, 'studio-section-round-');
   const { project } = await canvasProductOf(dir);
@@ -134,6 +134,7 @@ export const openProduct = async (
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
+  await prepare?.(join(project, '.ethlete', 'design'));
   const { app, page, output, stop } = await launchCanvasApp(t, { dir, project, args, exactPixels, launcher });
   const errors = [];
   page.on('console', (message) => {

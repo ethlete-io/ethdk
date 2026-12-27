@@ -75,7 +75,8 @@ export type CanvasInput =
   | { type: 'step'; direction: 'undo' | 'redo' }
   | { type: 'link'; pageId: string | null; fragment: string | null }
   | ({ type: 'missing-page' } & MissingPage)
-  | { type: 'visit-step'; by: -1 | 1 };
+  | { type: 'visit-step'; by: -1 | 1 }
+  | { type: 'visit-top'; id: number; top: number };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
 export type AloneInputs = {
@@ -352,6 +353,11 @@ const inputOf = (value: unknown): CanvasInput | null => {
     const by = input['by'];
 
     return by === -1 || by === 1 ? { type: 'visit-step', by } : null;
+  }
+  if (input['type'] === 'visit-top') {
+    const [id, top] = [integerOf(input['id']), sizeOf(input['top'])];
+
+    return id === null || top === null ? null : { type: 'visit-top', id, top };
   }
   return pointerInputOf(input);
 };
@@ -783,7 +789,11 @@ const visitOf = (value: unknown): CanvasFrame['visit'] => {
   const id = integerOf(visit?.['id']);
   const fragment = nullableOf(visit?.['fragment'], textOf);
 
-  return id === null || fragment === undefined ? undefined : { id, fragment };
+  const top = visit?.['top'] === undefined ? undefined : sizeOf(visit['top']);
+
+  return id === null || fragment === undefined || top === null
+    ? undefined
+    : { id, fragment, ...(top !== undefined && { top }) };
 };
 
 const frameOf = (value: unknown): CanvasFrame | null => {
