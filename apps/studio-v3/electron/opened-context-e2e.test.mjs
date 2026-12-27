@@ -127,7 +127,7 @@ for (const [name, product] of Object.entries(PRODUCTS))
       assert.equal(cut, 0, `${what}: "${name}" is fully visible`);
     };
     const fieldTop = async () => (await page.getByLabel('Nachricht an den Agent').boundingBox()).y;
-    const alone = canvas().locator('[data-studio-alone]');
+    const alone = canvas().locator('[data-frame-box] [data-studio-alone]');
     const clickOn = async (tag) => {
       let box = null;
       await waitFor(async () => {

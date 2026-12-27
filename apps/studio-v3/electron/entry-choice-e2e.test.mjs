@@ -71,7 +71,7 @@ for (const [name, { files, names, texts, field, mixed, isSdkToo }] of Object.ent
     const entry = inputs.locator('[data-input-entry] et-select');
     const drawn = () =>
       canvas()
-        .locator('[data-studio-alone]')
+        .locator('[data-frame-box] [data-studio-alone]')
         .evaluateAll((all) => all.map((one) => one.textContent.replace(/\s+/gu, ' ').trim()));
     const shows = async (text) => {
       let last;
@@ -122,7 +122,7 @@ for (const [name, { files, names, texts, field, mixed, isSdkToo }] of Object.ent
       canvas()
         .locator('body')
         .evaluate((body, wanted) => {
-          const all = [...body.querySelectorAll('[data-studio-alone]')];
+          const all = [...body.querySelectorAll('[data-frame-box] [data-studio-alone]')];
           const isDrawn = all.every((one) => one.textContent.trim() === wanted && one.getBoundingClientRect().height);
 
           return isDrawn && all.length ? Math.min(...all.map((one) => one.offsetHeight)) : null;
