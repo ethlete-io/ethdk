@@ -5,6 +5,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { moveSection } from './adopt.mjs';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { writeSectionPick } from './fixtures/section-pick.mjs';
 import { handledCommentsOf } from '../src/app/chat-reduce.ts';
@@ -285,7 +286,9 @@ for (const one of CASES) {
     await studio.open('chat');
     await studio.pick(1, { id: 'fresh', section });
     await studio.idle();
-    await studio.call('section:move', { section, delta: -1, text: 'Nach oben.' });
+    const html = await readFile(join(studio.folder, 'pages/start/page.html'), 'utf8');
+    const ids = [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, one]) => one);
+    await moveSection(studio.folder, section, { after: ids[ids.indexOf(section) - 2] ?? null });
     await studio.call('state:undo');
     const undone = await stepsOf();
     assert.equal(undone.count, 3);

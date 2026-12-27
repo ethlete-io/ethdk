@@ -705,15 +705,12 @@ export const settleNewSections = async (folder, drawn) => {
   return written;
 };
 
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1), or directly after the section `delta.after` (null: first), in the html that holds its own sections; the frame stays. The files `more` (path to text) are written in the same step. */
-export const moveSection = async (folder, section, delta, pageId = START_PAGE_ID, change = null, more = {}) => {
+/** Moves a section of page `pageId` (the start page by default) directly after the section `after` (null: first), in the html that holds its own sections; the frame stays. The files `more` (path to text) are written in the same step. */
+export const moveSection = async (folder, section, { after }, pageId = START_PAGE_ID, change = null, more = {}) => {
   await finishReplaceFiles(folder);
   await ownSectionsOf(folder, pageId, section);
-  const isPlaced = typeof delta === 'object';
-  const html = isPlaced
-    ? (await import('./split-moves.mjs')).placedPageOf(folder, { pageId, section, after: delta.after })
-    : (await import('./split-edit.mjs')).movedPageOf(folder, { pageId, section, delta });
-  const next = { ...more, [ownFilesOf(pageId).html]: html };
+  const { placedPageOf } = await import('./split-moves.mjs');
+  const next = { ...more, [ownFilesOf(pageId).html]: placedPageOf(folder, { pageId, section, after }) };
   await writeChange(folder, change, { next, remove: [], draws: false });
 };
 

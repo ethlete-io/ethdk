@@ -1,4 +1,3 @@
-import { StandingSections } from './standing-sections';
 import { SoughtPlaces } from './used-places';
 import {
   afterRenderEffect,
@@ -68,7 +67,7 @@ import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionR
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
 import { AloneInputs, finishedKeyOf, NEXT_FRAME } from './canvas-messages';
-import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
+import { framePickOf, renderedSectionsByFileOf } from './explorer-tree';
 import {
   isInspecting,
   CanvasInput,
@@ -288,7 +287,6 @@ type LiveView = {
   markedComponent: ReturnType<CanvasComponent['markedComponent']>;
   markedElement: ReturnType<CanvasComponent['markedElement']>;
   soughtPlaces: ReturnType<CanvasComponent['soughtPlaces']>;
-  sectionTools: ReturnType<CanvasComponent['sectionTools']>;
   changeMode: ReturnType<CanvasComponent['changeMode']>;
   adoptRefusal: ReturnType<CanvasComponent['adoptRefusal']>;
   designImageUrls: ReturnType<CanvasComponent['designImageUrls']>;
@@ -581,151 +579,99 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         <span class="w-14 text-center text-sm" data-screen-percent>{{ screenPercent() }}%</span>
       </div>
     }
-    @for (tools of toolBars(); track tools.isNext) {
-      <div
-        #bottomTools
-        [class.invisible]="tools.isNext || prototype()"
-        [inert]="tools.isNext"
-        class="pointer-events-none absolute inset-x-0 bottom-0 @container flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
-      >
+    <div
+      #bottomTools
+      [class.invisible]="prototype()"
+      class="pointer-events-none absolute inset-x-0 bottom-0 @container flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
+    >
+      <div class="flex w-full flex-col-reverse items-center gap-x-4 gap-y-3.5 @3xl:grid @3xl:grid-cols-[1fr_auto_1fr]">
         <div
-          class="flex w-full flex-col-reverse items-center gap-x-4 gap-y-3.5 @3xl:grid @3xl:grid-cols-[1fr_auto_1fr]"
+          (pointerdown)="$event.stopPropagation()"
+          class="pointer-events-auto col-start-2 flex max-w-full flex-wrap @5xl:flex-nowrap items-center justify-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+          etAutoSurface
         >
-          <div
-            (pointerdown)="$event.stopPropagation()"
-            class="pointer-events-auto col-start-2 flex max-w-full flex-wrap @5xl:flex-nowrap items-center justify-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-            etAutoSurface
+          <button
+            [pressed]="tool() === 'move'"
+            (click)="tool.set('move')"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Bewegen (V)"
           >
-            <button
-              [pressed]="tool() === 'move'"
-              (click)="tool.set('move')"
-              et-button
-              type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-              aria-label="Bewegen (V)"
-            >
-              <i etIcon="studio-cursor"></i>
-            </button>
-            <button
-              [pressed]="tool() === 'comment'"
-              (click)="tool.set('comment')"
-              et-button
-              type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-              aria-label="Kommentar (C)"
-            >
-              <i etIcon="studio-comment"></i>
-            </button>
-            @if (tools.view.selection?.variant; as variant) {
-              <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-              <button
-                [disabled]="isPreparing() || (busy() && tools.view.step !== 'startseite') || selectionInWork()"
-                (click)="adopt.emit()"
-                et-button
-                type="button"
-                size="xs"
-              >
-                {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
-              </button>
-            }
-            @if (tools.view.adoptRefusal; as refusal) {
-              <span class="max-w-80 px-2 text-xs text-et-surface-text-muted" role="alert">{{ refusal }}</span>
-            }
-          </div>
-          <div
-            (pointerdown)="$event.stopPropagation()"
-            class="pointer-events-auto col-start-3 flex justify-self-end items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-            etAutoSurface
+            <i etIcon="studio-cursor"></i>
+          </button>
+          <button
+            [pressed]="tool() === 'comment'"
+            (click)="tool.set('comment')"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Kommentar (C)"
           >
+            <i etIcon="studio-comment"></i>
+          </button>
+          @if (shown().selection?.variant; as variant) {
+            <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
             <button
-              (click)="zoomBy(1 / 1.25)"
+              [disabled]="isPreparing() || (busy() && shown().step !== 'startseite') || selectionInWork()"
+              (click)="adopt.emit()"
               et-button
               type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-              aria-label="Verkleinern"
+              size="xs"
             >
-              <i etIcon="et-minus"></i>
+              {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
             </button>
-            <span class="w-11 text-center text-sm">{{ percent() }}%</span>
-            <button
-              (click)="zoomBy(1.25)"
-              et-button
-              type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-              aria-label="Vergrößern"
-            >
-              <i etIcon="et-plus"></i>
-            </button>
-            <button
-              (click)="fit()"
-              et-button
-              type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-              aria-label="Einpassen"
-            >
-              <i etIcon="studio-fit"></i>
-            </button>
-          </div>
+          }
+          @if (shown().adoptRefusal; as refusal) {
+            <span class="max-w-80 px-2 text-xs text-et-surface-text-muted" role="alert">{{ refusal }}</span>
+          }
         </div>
-        @if (!tools.view.selection?.variant && tools.view.sectionTools; as section) {
-          <div
-            [inert]="isPreparing()"
-            (pointerdown)="$event.stopPropagation()"
-            class="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-            etAutoSurface
+        <div
+          (pointerdown)="$event.stopPropagation()"
+          class="pointer-events-auto col-start-3 flex justify-self-end items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+          etAutoSurface
+        >
+          <button
+            (click)="zoomBy(1 / 1.25)"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Verkleinern"
           >
-            @if (!section.isFixed) {
-              <button
-                [disabled]="busy() || !section.up"
-                (click)="sectionMove.emit(-1)"
-                et-button
-                type="button"
-                size="xs"
-                variant="transparent"
-                color="surface"
-              >
-                Nach oben
-              </button>
-              <button
-                [disabled]="busy() || !section.down"
-                (click)="sectionMove.emit(1)"
-                et-button
-                type="button"
-                size="xs"
-                variant="transparent"
-                color="surface"
-              >
-                Nach unten
-              </button>
-              <button
-                [disabled]="busy() || !section.drop"
-                (click)="sectionDrop.emit()"
-                et-button
-                type="button"
-                size="xs"
-                variant="transparent"
-                color="surface"
-              >
-                Weglassen
-              </button>
-            }
-            <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
-              Durch etwas anderes ersetzen
-            </button>
-          </div>
-        }
+            <i etIcon="et-minus"></i>
+          </button>
+          <span class="w-11 text-center text-sm">{{ percent() }}%</span>
+          <button
+            (click)="zoomBy(1.25)"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Vergrößern"
+          >
+            <i etIcon="et-plus"></i>
+          </button>
+          <button
+            (click)="fit()"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Einpassen"
+          >
+            <i etIcon="studio-fit"></i>
+          </button>
+        </div>
       </div>
-    }
+    </div>
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
@@ -770,13 +716,11 @@ export class CanvasComponent {
   public markedComponent = input<MarkedComponent | null>(null);
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
-  public standing = input<StandingSections | null>(null);
   public busy = input(false);
   public adoptRefusal = input<string | null>(null);
   public begun = input(0);
   public changing = input<readonly WorkPlace[]>([]);
   public changeMode = input(false);
-  public sectionTools = input<SectionTools | null>(null);
   /** Names what stands on the canvas. A new one is drawn unseen first and takes the place of the shown one once all its frames are finished. */
   public viewKey = input('');
   /** The view to show is not there yet: the shown one stays, and nothing is prepared until it arrives. */
@@ -809,9 +753,6 @@ export class CanvasComponent {
     /** Names what is open over the page there. */
     open?: string;
   }>();
-  public sectionMove = output<-1 | 1>();
-  public sectionDrop = output();
-  public sectionReplace = output();
   public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   public outlineChange = output<FrameOutline>();
@@ -823,7 +764,6 @@ export class CanvasComponent {
   private canvasLabels = viewChildren<ElementRef<HTMLElement>>('canvasLabel');
   private bottomTools = viewChild<ElementRef<HTMLElement>>('bottomTools');
   private screenTools = viewChild<ElementRef<HTMLElement>>('screenTools');
-  private everyBottomTools = viewChildren<ElementRef<HTMLElement>>('bottomTools');
   private shownKey = signal<string | null>(null);
   public isPreparing = computed(
     () => (this.shownKey() !== null || this.isMeasuring()) && this.shownKey() !== this.viewKey(),
@@ -850,7 +790,6 @@ export class CanvasComponent {
     markedComponent: this.markedComponent(),
     markedElement: this.markedElement(),
     soughtPlaces: this.soughtPlaces(),
-    sectionTools: this.sectionTools(),
     changeMode: this.changeMode(),
     adoptRefusal: this.adoptRefusal(),
     designImageUrls: this.designImageUrls(),
@@ -858,20 +797,13 @@ export class CanvasComponent {
     sdkBase: this.sdkBase(),
   }));
 
-  private shown = linkedSignal<{ live: LiveView; isHeld: boolean }, LiveView>({
+  protected shown = linkedSignal<{ live: LiveView; isHeld: boolean }, LiveView>({
     source: () => ({ live: this.live(), isHeld: this.isPreparing() }),
     computation: ({ live, isHeld }, previous) => {
       if (!isHeld) return live;
 
       return previous?.value ?? { ...live, layoutAt: (zoom) => ({ ...live.layoutAt(zoom), frames: [] }) };
     },
-  });
-  /** The bar of the shown view and, unseen, that of a next view with a section to reveal, whose place depends on its height. */
-  protected toolBars = computed(() => {
-    const live = this.live();
-    const isNextMeasured = this.isPreparing() && !!live.reveal && 'section' in live.reveal;
-
-    return [{ isNext: false, view: this.shown() }, ...(isNextMeasured ? [{ isNext: true, view: live }] : [])];
   });
   /** The view the canvas was told to show; Studio follows once the canvas answers that it does. */
   private swapping = signal<{ key: string; live: LiveView; view: CanvasView; reveal: NextReveal | null } | null>(null);
@@ -894,7 +826,6 @@ export class CanvasComponent {
     markedComponent: computed(() => this.shown().markedComponent),
     markedElement: computed(() => this.shown().markedElement),
     soughtPlaces: computed(() => this.shown().soughtPlaces),
-    sectionTools: computed(() => this.shown().sectionTools),
     changeMode: computed(() => this.shown().changeMode),
     adoptRefusal: computed(() => this.shown().adoptRefusal),
     designImageUrls: computed(() => this.shown().designImageUrls),
@@ -1508,14 +1439,12 @@ export class CanvasComponent {
       const soughtPlaces = next && this.live().soughtPlaces;
       const prototype = swap ? null : this.prototypeFrame();
       const pageIds = prototype && this.linkedPageIds();
-      const standing = this.standing();
       const scope = canvasScopeOf(live.viewTarget, live.step);
       const content = {
         selectedId: live.selection?.id ?? null,
         markedComponent: live.markedComponent,
         markedElement: live.markedElement,
         soughtPlaces: live.soughtPlaces,
-        standing,
         designImageUrls: live.designImageUrls,
         dataSets: live.dataSets,
         sdkBase: live.sdkBase,
@@ -2126,7 +2055,7 @@ export class CanvasComponent {
     if (!plan || plan.kind === 'none') return null;
     const storedOf = (frame: CanvasFrame) => Math.min(stored[frame.id] ?? 0, scrollMaxOf(frame));
     const { clientWidth, clientHeight } = this.viewport().nativeElement;
-    const toolsHeight = this.everyBottomTools().at(1)?.nativeElement.clientHeight ?? 0;
+    const toolsHeight = this.bottomToolsHeight();
     const pannedTo = (
       from: CanvasPlace,
       { boxes, ...how }: RevealMove & { boxes: readonly CanvasRect[] },

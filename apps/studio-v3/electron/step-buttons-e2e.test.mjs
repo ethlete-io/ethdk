@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { markSectionIn, pageRowIn } from './fixtures/explorer-rows.mjs';
+import { askMove, BACK, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
@@ -46,8 +47,8 @@ const filesOf = async (t, one, wanted = /^(?:elements|components|data)\/|^pages\
   );
 };
 
-/** A `claude` that answers every pick at once and works on `LONG` until the returned function is called. */
-const agentOf = async (t) => {
+/** A `claude` that answers by `entries`, then every pick at once, and works on `LONG` until the returned function is called. */
+const agentOf = async (t, entries = []) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-steps-agent-'));
   const [bin, script, gate] = ['bin', 'script.json', 'gate'].map((name) => join(dir, name));
   await mkdir(bin);
@@ -57,6 +58,7 @@ const agentOf = async (t) => {
     script,
     JSON.stringify([
       { when: LONG, gate, files: {}, say: 'Fertig.' },
+      ...entries,
       { when: 'bernommen', files: {}, say: 'Gut.' },
     ]),
   );
@@ -124,12 +126,6 @@ const shotOf = (page, one) => async (name) => {
 
 const labelOf = (files, { section }) => JSON.parse(files[`elements/${section}/${section}.json`]).name;
 
-const moveSection = async (page, label) => {
-  await markSectionIn(page, label);
-  const down = page.getByRole('button', { name: /nach unten/iu });
-  await ((await down.isEnabled()) ? down : page.getByRole('button', { name: /nach oben/iu })).click();
-};
-
 const focusOn = (frame) =>
   frame.evaluate(() => {
     document.body.tabIndex = -1;
@@ -154,6 +150,7 @@ for (const one of PICKS) {
 
   test(`${one.name}: the buttons and the keys step back and forward, a text field keeps its keys`, async (t) => {
     const files = await filesOf(t, one);
+    await agentOf(t, movesOf(one));
     const { page, product, canvas } = await openProduct(t, files);
     const { undo, redo, areOn } = barOf(page);
     const shot = shotOf(page, one);
@@ -163,10 +160,10 @@ for (const one of PICKS) {
     await areOn(false, false);
     await shot('both-off');
     const before = await order();
-    await moveSection(page, labelOf(files, one));
+    await askMove(page, THERE);
+    await waitFor(async () => (await order()) !== before, 'the move is written');
     await areOn(true, false);
     const moved = await order();
-    assert.notEqual(moved, before);
     await mkdir(join(product, 'assets/images'), { recursive: true });
     await writeFile(join(product, FOREIGN), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
 
@@ -321,10 +318,10 @@ for (const one of PICKS) {
     { timeout: 240_000 },
     async (t) => {
       const files = await filesOf(t, one);
+      await agentOf(t, movesOf(one));
       const { page, dir, project, product, canvas, stop } = await openProduct(t, files);
       const { undo, areOn } = barOf(page);
       const order = () => readFile(join(product, 'pages/start/page.html'), 'utf8');
-      const label = labelOf(files, one);
       const before = await order();
       const back = async () => {
         await undo.click();
@@ -336,10 +333,11 @@ for (const one of PICKS) {
         await areOn(true, false);
       };
 
-      await moveSection(page, label);
+      await askMove(page, THERE);
+      await waitFor(async () => (await order()) !== before, 'the first move is written');
       await areOn(true, false);
       const moved = await order();
-      await moveSection(page, label);
+      await askMove(page, BACK);
       await waitFor(async () => (await order()) !== moved, 'the second move is written');
       await areOn(true, false);
 

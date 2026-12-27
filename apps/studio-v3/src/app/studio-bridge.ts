@@ -1,4 +1,4 @@
-import { DOCUMENT, inject, signal } from '@angular/core';
+import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import {
@@ -49,7 +49,6 @@ import {
   StatesAsked,
   ViewState,
 } from './studio-state';
-import { begunSteps, endedSteps, SectionChange, SectionSteps, StandingSections } from './standing-sections';
 import { zoomKeyOf } from './view-key';
 
 const errorOf = (key: string, error: unknown): Action => ({
@@ -68,7 +67,6 @@ class StudioBridge {
   private local$ = new Subject<Action>();
   private arrived$ = new Subject<string>();
   private view: ViewState | null = null;
-  private sectionSteps = signal<Readonly<Record<string, SectionSteps | null>>>({});
 
   public readonly available = this.api !== null;
   public readonly canvasUrl = this.api?.canvasUrl ?? 'canvas.html';
@@ -109,11 +107,6 @@ class StudioBridge {
 
   public chats() {
     return this.state().chats;
-  }
-
-  /** The sections of the open page of chat `key` as the last direct change leaves them. */
-  public standing(key: string): StandingSections | null {
-    return this.sectionSteps()[key] ?? null;
   }
 
   public openProject() {
@@ -177,41 +170,15 @@ class StudioBridge {
     );
   }
 
-  public moveSection(chat: Chat, request: { section: string; delta: -1 | 1; text: string }) {
-    const productId = chat.productId;
-    if (!productId) return;
-
-    const { section, delta } = request;
-    this.call(chat, (api) =>
-      this.arranged(chat.key, {
-        change: { kind: 'move', section, delta },
-        request: () => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }),
-      }),
-    );
-  }
-
-  public dropSection(chat: Chat, request: { section: string; text: string }) {
-    const productId = chat.productId;
-    if (!productId) return;
-
-    this.call(chat, (api) =>
-      this.arranged(chat.key, {
-        change: { kind: 'drop', section: request.section },
-        request: () => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }),
-      }),
-    );
-  }
-
   public step({ key }: Chat, direction: keyof Steps) {
     // The chat of a template is as old as its last render: a second click before the next one would step again.
     const chat = this.chats()[key];
     const productId = chat?.productId;
     if (!productId || !chat.steps[direction]) return;
 
-    this.takeStep(chat, {
-      change: { kind: direction },
-      step: (api) => (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId })),
-    });
+    this.takeStep(chat, (api) =>
+      direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId }),
+    );
   }
 
   public goToState({ key }: Chat, state: string) {
@@ -219,7 +186,7 @@ class StudioBridge {
     const productId = chat?.productId;
     if (!productId) return;
 
-    this.takeStep(chat, { change: { kind: 'go' }, step: (api) => api.goToState({ key, productId, state }) });
+    this.takeStep(chat, (api) => api.goToState({ key, productId, state }));
   }
 
   /** `ended` runs once the page is shown or the request failed. */
@@ -499,13 +466,13 @@ class StudioBridge {
     this.call(chat, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
-  private takeStep(chat: Chat, { change, step }: { change: SectionChange; step: (api: StudioApi) => Promise<Steps> }) {
+  private takeStep(chat: Chat, step: (api: StudioApi) => Promise<Steps>) {
     const { key } = chat;
     if (chat.busy || chat.stepping) return;
 
     this.local$.next({ key, type: 'stepping', stepping: true });
     this.call(chat, (api) =>
-      this.arranged(key, { change, request: () => step(api) })
+      step(api)
         .then(() => undefined)
         .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
     );
@@ -574,42 +541,6 @@ class StudioBridge {
           return EMPTY;
         }),
       ),
-    );
-  }
-
-  /** Shows what `change` leaves of the page's sections at once, and the page as read again once `request` has ended. */
-  private arranged<T>(key: string, { change, request }: { change: SectionChange; request: () => Promise<T> }) {
-    const chat = this.chats()[key];
-    const steps = this.sectionSteps()[key] ?? null;
-    const begun = chat?.page && begunSteps(steps, { page: chat.page, change, mark: chat.items.length });
-    const stepsWith = (next: SectionSteps | null) => this.sectionSteps.update((all) => ({ ...all, [key]: next }));
-    if (!begun) {
-      stepsWith(steps?.open ? { ...steps, past: [], future: [] } : null);
-
-      return request();
-    }
-    stepsWith(begun);
-    const ended = (isWritten: boolean) => {
-      const now = this.chats()[key];
-      stepsWith(
-        endedSteps(this.sectionSteps()[key] ?? null, {
-          page: now?.page ?? null,
-          mark: now?.items.length ?? 0,
-          isWritten,
-        }),
-      );
-    };
-
-    return request().then(
-      (result) => {
-        ended(true);
-
-        return result;
-      },
-      (error: unknown) => {
-        ended(false);
-        throw error;
-      },
     );
   }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -257,3 +257,36 @@ test('the paths ahead of the copy are the files written, added and lost since th
   await syncShown(from, to);
   assert.deepEqual(await pathsAheadOf(from, to), []);
 });
+
+for (const [name, part] of [
+  ['shop', 'elements/regal'],
+  ['club', 'components/spiel'],
+])
+  test(`a page of the copy never asks for a part that is already gone (${name})`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-shown-order-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
+    const page = 'pages/start/page.component.ts';
+    const others = Array.from({ length: 40 }, (_, at) => `pages/start/other-${at}.css`);
+    await Promise.all(
+      [page, `${part}/part.component.ts`].map((path) => mkdir(dirname(join(from, path)), { recursive: true })),
+    );
+    await writeFile(join(from, `${part}/part.component.ts`), 'export class Part {}');
+    for (const path of [page, ...others]) await writeFile(join(from, path), `old ${part}`);
+    await syncShown(from, to);
+    await rm(join(from, part), { recursive: true });
+    for (const path of [...others, page]) await writeFile(join(from, path), 'new');
+
+    let isOver = false;
+    const states = new Set();
+    const sync = syncShown(from, to).finally(() => (isOver = true));
+    while (!isOver) {
+      const hasPart = existsSync(join(to, `${part}/part.component.ts`));
+      states.add(`${readFileSync(join(to, page), 'utf8')}, part ${hasPart}`);
+      await new Promise((done) => setImmediate(done));
+    }
+    await sync;
+    assert.ok(!states.has(`old ${part}, part false`), [...states].join('; '));
+    assert.equal(existsSync(join(to, part)), false);
+    assert.equal(readFileSync(join(to, page), 'utf8'), 'new');
+  });

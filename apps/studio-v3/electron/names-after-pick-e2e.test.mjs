@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { dropSection, moveSection } from './adopt.mjs';
 import { componentRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
@@ -258,12 +259,10 @@ for (const one of CASES.slice(1)) {
       };
 
       await sectionRow(section.next).first().click();
-      const replace = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
-      await replace.click();
       await page.locator('textarea').last().fill('Etwas Ruhigeres.');
       await page.getByRole('button', { name: 'Senden', exact: true }).click();
       await page.getByText('Etwas Ruhigeres.').first().waitFor();
-      await waitFor(() => replace.isEnabled(), 'the agent is idle');
+      await page.getByRole('button', { name: 'Senden', exact: true }).waitFor();
       const round = join(product, `pages/start/${section.id}-round-1`);
       await mkdir(round, { recursive: true });
       for (const key of ['a', 'b']) {
@@ -335,12 +334,12 @@ for (const one of CASES.slice(1)) {
           await mounted[device].evaluate((element) => element.isConnected),
           `the pick changes the page in place, it is not mounted again (${device})`,
         );
-      await page.getByRole('button', { name: 'Nach oben' }).click();
+      await moveSection(product, section.id, { after: before[at - 2] ?? null });
       await waitFor(async () => (await order()).indexOf(section.id) === at - 1, 'the section moved up');
       await paintsItsOrder('the move');
       await waitFor(async () => (await heightOf()) < height, 'its row moved up');
       await shot('10-moved');
-      await page.getByRole('button', { name: 'Weglassen' }).click();
+      await dropSection(product, section.id);
       await waitFor(async () => !(await order()).includes(section.id), 'the section is left out');
       assert.deepEqual(
         await order(),

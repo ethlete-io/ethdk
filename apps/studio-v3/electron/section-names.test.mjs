@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import {
-  changeRepliesOf,
-  noteSendOf,
-  replaceWishOf,
-  sectionLabelOf,
-  sectionRoundsOf,
-} from '../src/app/explorer-tree.ts';
+import { changeRepliesOf, noteSendOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { withShownContextOf } from './agent-session.mjs';
 
 const teetime = JSON.parse(readFileSync(new URL('./fixtures/teetime-page.json', import.meta.url), 'utf8'));
@@ -63,7 +57,6 @@ test('a note chip and a replace wish name the section they are about', () => {
     [second.id, second.id],
   );
   assert.deepEqual(noteSendOf(notes[0], 'x'), { text: 'x', lead: 'Weiter an „Karten“:' });
-  assert.equal(replaceWishOf({ page: teetime, section: second, wish: 'x' }).contextSection, second.id);
 });
 
 test('a round without a note is headed by the section name, not the catalog label', () => {

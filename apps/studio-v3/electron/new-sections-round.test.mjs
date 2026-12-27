@@ -133,7 +133,7 @@ for (const pick of PICKS) {
       a: { id: 'neu', after: fourth },
     }));
     const [first, second, third, fourth, ...rest] = before;
-    await moveSection(product, fourth, -1);
+    await moveSection(product, fourth, { after: second });
     await writeFiles(product, {
       [`pages/start/${fourth}-round-1/z.json`]: JSON.stringify({ name: 'Z', why: 'Weil.', replace: true }),
       [`pages/start/${fourth}-round-1/z.html`]: '<h2>Ersetzt</h2>',

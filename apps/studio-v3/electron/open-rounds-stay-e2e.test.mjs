@@ -169,7 +169,6 @@ for (const { name, files, id, label, other, otherId } of PRODUCTS) {
       const box = await canvas().locator(`[data-frame-box="page:desktop"] [data-section="${section}"]`).boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
-    const bar = page.getByRole('button', { name: 'Durch etwas anderes ersetzen', exact: true });
     const contextIs = (wanted) =>
       waitFor(
         async () => (await page.locator('et-chat-panel').getByText('Im Kontext:').innerText()).includes(wanted),
@@ -206,7 +205,6 @@ for (const { name, files, id, label, other, otherId } of PRODUCTS) {
       await mark();
       await waitFor(async () => (await markedIn(page)) === is, `${what}: "${is}" is what „Aufbau“ marks`, 10_000);
       await contextIs(is || 'Startseite');
-      if (is) await bar.waitFor({ timeout: 10_000 });
       await page.waitForTimeout(1500);
       await shot(`${name}-page-${at + 2}`);
       const now = await standingIn(canvas);

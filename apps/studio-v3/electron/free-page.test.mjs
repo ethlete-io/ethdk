@@ -315,7 +315,7 @@ test('a move and a drop on a free start page that is not split yet name the reas
   t.after(() => rm(dir, { recursive: true, force: true }));
   const unsplit = { message: 'Die Startseite ist noch nicht in Abschnitte aufgeteilt' };
 
-  await assert.rejects(moveSection(folder, 'buehne', 1), unsplit);
+  await assert.rejects(moveSection(folder, 'buehne', { after: null }), unsplit);
   await assert.rejects(dropSection(folder, 'buehne'), unsplit);
 });
 

@@ -4,13 +4,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { droppedSectionOf } from './split-drop.mjs';
-import { movedPageOf } from './split-edit.mjs';
-import { sectionMovesOf } from './split-moves.mjs';
+import { placedPageOf } from './split-moves.mjs';
 
 const TEAM = '{ "free": true, "split": true, "name": "Team" }';
 const element = (id, html, tag = 'section') => ({
@@ -76,18 +74,13 @@ const openWith = async (t, files) => {
 const orderIn = (html) => [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
 
 for (const { name, files, first, last, broken, css } of PAGES) {
-  test(`${name}: a move on a further page is a swap in its content.html`, async (t) => {
+  test(`${name}: a move on a further page changes the order in its content.html`, async (t) => {
     const { folder } = await openWith(t, files);
-    if (name === 'club') {
-      assert.deepEqual(orderIn(movedPageOf(folder, { pageId: 'team', section: last, delta: -1 })), [last, first]);
-      assert.deepEqual(sectionMovesOf(folder, 'team'), {
-        [first]: { up: false, down: true },
-        [last]: { up: true, down: false },
-      });
-    } else assert.equal(sectionMovesOf(folder, 'team')[last].up, false);
-    assert.throws(() => movedPageOf(folder, { pageId: 'team', section: first, delta: -1 }), /kann nicht weiter/u);
+    const placed = () => placedPageOf(folder, { pageId: 'team', section: last, after: null });
+    if (name === 'club') assert.deepEqual(orderIn(placed()), [last, first]);
+    else assert.throws(placed, /kann nicht an .* vorbei/u);
     assert.throws(
-      () => movedPageOf(folder, { pageId: 'team', section: 'kopf', delta: 1 }),
+      () => placedPageOf(folder, { pageId: 'team', section: 'kopf', after: first }),
       /gibt es in pages\/team\/content\.html nicht/u,
     );
   });
@@ -114,7 +107,7 @@ for (const { name, files, first, last, broken, css } of PAGES) {
 test("a rule of the start page's css counts for a move on the further page", async (t) => {
   const [, { files, last }] = PAGES;
   const { folder } = await openWith(t, { ...files, 'pages/start/page.css': 'header+* { margin-top: 40px; }' });
-  assert.equal(sectionMovesOf(folder, 'team')[last].up, false);
+  assert.throws(() => placedPageOf(folder, { pageId: 'team', section: last, after: null }), /kann nicht an .* vorbei/u);
 });
 
 test('a dropped element that the start page still places keeps its folder', async (t) => {
@@ -153,17 +146,17 @@ for (const { name, files, first, last } of PAGES) {
     const onStart = await idsOn(folder, 'start');
     const before = await idsOn(folder, 'team');
 
-    await moveSection(folder, last, -1, 'team');
+    await moveSection(folder, last, { after: null }, 'team');
     assert.deepEqual(orderIn(await read('pages/team/content.html')), [last, first]);
     assert.deepEqual(
       await idsOn(folder, 'team'),
       before.map((id) => ({ [first]: last, [last]: first })[id] ?? id),
     );
-    await moveSection(folder, last, 1, 'team');
+    await moveSection(folder, last, { after: first }, 'team');
     assert.equal(await read('pages/team/content.html'), content);
 
     for (const section of before.filter((id) => id !== first && id !== last)) {
-      await assert.rejects(moveSection(folder, section, 1, 'team'), /gehört zum Rahmen aller Seiten/u);
+      await assert.rejects(moveSection(folder, section, { after: first }, 'team'), /gehört zum Rahmen aller Seiten/u);
       await assert.rejects(dropSection(folder, section, 'team'), /gehört zum Rahmen aller Seiten/u);
     }
 
@@ -185,12 +178,11 @@ for (const { name, files, last } of PAGES) {
     await rm(join(folder, 'pages/team/content.html'));
     const missing = { message: 'pages/team/content.html fehlt' };
     const pick = { step: 'startseite', section: last, round: 1, id: 'a', pageId: 'team' };
-    await assert.rejects(moveSection(folder, last, -1, 'team'), missing);
+    await assert.rejects(moveSection(folder, last, { after: null }, 'team'), missing);
     await assert.rejects(dropSection(folder, last, 'team'), missing);
     await assert.rejects(adoptOption(folder, pick), missing);
-    const { errors, page } = await startStateOf(folder, { pageId: 'team' });
+    const { errors } = await startStateOf(folder, { pageId: 'team' });
     assert.match(errors.join(), /content\.html fehlt/u);
-    assert.deepEqual(page.moves, {});
   });
 }
 
@@ -206,19 +198,3 @@ test('an element dropped from the start page loses its folder although generated
   const { page, errors } = await startStateOf(folder, { pageId: 'team' });
   assert.deepEqual([errors, page.component.error], [[], undefined]);
 });
-
-for (const { name, files, first, last } of PAGES) {
-  test(`${name}: the tree offers move and drop on the own sections of a further page only`, async (t) => {
-    const { folder } = await openWith(t, {
-      ...files,
-      'pages/team/content.html': files['pages/team/content.html'].replace(' #weg', '').replace('{{ weg.titel }}', ''),
-    });
-    const { page } = await startStateOf(folder, { pageId: 'team' });
-    assert.deepEqual(sectionToolsOf(page, first), { up: false, down: true, drop: true });
-    assert.deepEqual(sectionToolsOf(page, last), { up: true, down: false, drop: true });
-    for (const { id } of page.sections.filter((section) => section.id !== first && section.id !== last))
-      assert.deepEqual(sectionToolsOf(page, id), { up: false, down: false, drop: false, isFixed: true });
-    const start = (await startStateOf(folder)).page;
-    assert.equal(sectionToolsOf(start, 'kopf').isFixed, undefined);
-  });
-}

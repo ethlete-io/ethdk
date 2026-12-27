@@ -377,7 +377,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     await adoptOption(folder, { ...request, section: 'new-sections', after: true });
     assert.deepEqual(await ownIds(), ['leute', 'dazu', 'karten']);
 
-    await moveSection(folder, 'karten', -1, 'team');
+    await moveSection(folder, 'karten', { after: 'leute' }, 'team');
     assert.deepEqual(await ownIds(), ['leute', 'karten', 'dazu']);
     await dropSection(folder, 'dazu', 'team');
     assert.deepEqual(await ownIds(), ['leute', 'karten']);

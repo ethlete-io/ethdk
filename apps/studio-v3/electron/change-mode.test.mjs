@@ -12,12 +12,8 @@ import {
   markedSectionOf,
   markForRounds,
   noteSendOf,
-  replaceContextOf,
-  replaceWishOf,
   sectionContextOf,
-  sectionEventOf,
   sectionRoundsOf,
-  sectionToolsOf,
 } from '../src/app/explorer-tree.ts';
 import { rectHolds, roundHeadingOf } from '../src/app/canvas-layout.ts';
 import { startStateOf } from './product-state.mjs';
@@ -68,10 +64,8 @@ const splitFixture = async (sections = SECTIONS) => {
 };
 
 const { page, headerRound } = await splitFixture();
-const { page: headerOnlyPage } = await splitFixture(SECTIONS.slice(0, 1));
 const header = page.sections[0];
 const hero = page.sections[1];
-const footer = page.sections.at(-1);
 const replaceRound = {
   section: 'hero',
   replace: true,
@@ -119,28 +113,6 @@ test('a change-mode click on the page frame picks the section, never the whole f
   assert.deepEqual(framePickOf({ changeMode: true, frame: pageFrame, section: null }), { kind: 'none' });
   assert.deepEqual(framePickOf({ changeMode: true, frame: { page, round: 2 }, section: 'hero' }), { kind: 'frame' });
   assert.deepEqual(framePickOf({ changeMode: false, frame: pageFrame, section: 'hero' }), { kind: 'frame' });
-});
-
-test('moving stops at the page ends and the last section cannot be dropped', () => {
-  assert.deepEqual(sectionToolsOf(page, header.id), { up: false, down: true, drop: true });
-  assert.deepEqual(sectionToolsOf(page, hero.id), { up: true, down: true, drop: true });
-  assert.deepEqual(sectionToolsOf(page, footer.id), { up: true, down: false, drop: true });
-  assert.deepEqual(sectionToolsOf(headerOnlyPage, header.id), { up: false, down: false, drop: false });
-  assert.equal(sectionToolsOf(page, 'dropped'), null);
-});
-
-test('move, drop and replace send the texts of the spec', () => {
-  assert.equal(sectionEventOf({ page, section: hero, action: 'up' }), '„Bühne“ nach oben verschoben.');
-  assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), '„Bühne“ nach unten verschoben.');
-  assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), '„Bühne“ weggelassen.');
-  assert.deepEqual(replaceWishOf({ page, section: hero, wish: 'ein Aufruf zum Shop' }), {
-    text: 'ein Aufruf zum Shop',
-    lead: 'Bühne: Durch etwas anderes ersetzen. Stattdessen:',
-    about: 'Startseite › Bühne',
-    context: 'Startseite › Bühne › ersetzen',
-    contextSection: 'hero',
-  });
-  assert.equal(replaceContextOf(page, hero), 'Startseite › Bühne › ersetzen');
 });
 
 test('a replace round renders each alternative with its own name under the section name', () => {
@@ -210,18 +182,13 @@ test('note fields send the texts of the spec', () => {
   assert.deepEqual(noteSendOf(instead, 'Ein Video'), { text: 'Ein Video', lead: 'Stattdessen:' });
 });
 
-test('two sections of one name are told apart by a number, never an id, in context, events and replace request', () => {
+test('two sections of one name are told apart by a number, never an id in the context', () => {
   const twin = { ...page.sections.find((section) => section.id === 'fragen'), id: 'fragen-2' };
   const twinPage = { ...page, sections: [...page.sections, twin] };
   const first = twinPage.sections.find((section) => section.id === 'fragen');
 
   assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen');
   assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen 2');
-  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), '„Fragen 2“ weggelassen.');
-  assert.equal(
-    replaceWishOf({ page: twinPage, section: twin, wish: 'x' }).lead,
-    'Fragen 2: Durch etwas anderes ersetzen. Stattdessen:',
-  );
   assert.equal(sectionContextOf(page, first), 'Startseite › Fragen');
 });
 

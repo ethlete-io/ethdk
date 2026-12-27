@@ -284,7 +284,7 @@ for (const one of CASES) {
           await writeFile(join(product, 'data/reihe.json'), JSON.stringify(setOf(PRODUCT_ROW)));
         },
       });
-      const { page, box, button, row } = studio;
+      const { page, box, row } = studio;
       const [further] = one.pages;
       const { id: section, name } = further.section;
       const textsOf = (frame, title) => box(frame).locator(`b[title="${title}"]`).allTextContents();
@@ -338,7 +338,6 @@ for (const one of CASES) {
       await studio.take('r1:b');
       await studio.shows('page:desktop', 'Nur im zweiten Weg');
       await row(name).last().click();
-      await button('Durch etwas anderes ersetzen').click();
       await studio.say(wish);
       for (const id of ['a', 'b']) {
         const frame = `section:${section}:r1:${id}`;

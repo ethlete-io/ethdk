@@ -114,15 +114,13 @@ test('the words Studio puts before a wish reach the agent only; the chat keeps t
       key: 'ersetzen',
       productId: 'ersetzen',
       text: 'ein Terminkalender',
-      lead: 'Vorteile: Durch etwas anderes ersetzen. Stattdessen:',
+      lead: 'Stattdessen:',
       about: 'Startseite › Vorteile',
       step: 'startseite',
-      context: 'Startseite › Vorteile › ersetzen',
+      context: 'Startseite › Vorteile',
     });
     await until(async () =>
-      (await readFile(stdinLog, 'utf8').catch(() => '')).includes(
-        'Vorteile: Durch etwas anderes ersetzen. Stattdessen: ein Terminkalender',
-      ),
+      (await readFile(stdinLog, 'utf8').catch(() => '')).includes('Stattdessen: ein Terminkalender'),
     );
 
     const [asked] = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8')).filter(

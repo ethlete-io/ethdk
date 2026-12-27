@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tree.ts';
+import { sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
@@ -87,20 +87,14 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   assert.equal(after.page.sections[2].name, 'Spielplan der Woche');
 });
 
-test('moving a free section reorders the page, the first and last cannot go further', async () => {
+test('moving a free section reorders the page', async () => {
   const folder = splitFreePage('move');
-  const before = await startStateOf(folder);
-  assert.deepEqual(sectionToolsOf(before.page, 'kopf'), { up: false, down: true, drop: true });
-  assert.deepEqual(sectionToolsOf(before.page, 'news'), { up: true, down: false, drop: true });
-
-  await moveSection(folder, 'news', -1);
+  await moveSection(folder, 'news', { after: 'turnier' });
   const moved = await startStateOf(folder);
   assert.deepEqual(
     moved.page.sections.map((section) => section.name),
     ['Schwebender Kopf', 'Spiele heute', 'Nächstes Turnier', 'News', 'Wettbewerbe'],
   );
-  assert.deepEqual(sectionToolsOf(moved.page, 'pokale'), { up: true, down: false, drop: true });
-  await assert.rejects(moveSection(folder, 'pokale', 1), /kann nicht weiter/);
 });
 
 test('dropping a free section takes it off the page', async () => {

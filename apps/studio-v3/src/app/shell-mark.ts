@@ -23,14 +23,12 @@ type OutlinePick = {
   /** The rows the marked element had when it was marked. */
   stood?: StoodRow;
 };
-type Replacing = { key: string; section: string };
 
 export type MarkPicks = {
   nodePick: NodePick | null;
   board: BoardSelection | null;
   outlinePick: OutlinePick | null;
   componentRowPick: string | null;
-  replacing: Replacing | null;
 };
 
 export type MarkState = { canvas: CanvasMark; picks: MarkPicks };
@@ -52,16 +50,13 @@ export type MarkEvent =
   | { type: 'pageRoundsOpened' }
   | { type: 'variantChosen'; selection: CanvasSelection | null; changeMode: boolean }
   | { type: 'selectionCleared' }
-  | { type: 'escaped'; place?: Place }
-  | { type: 'replaceStarted'; replacing: Replacing }
-  | { type: 'replaceEnded' };
+  | { type: 'escaped'; place?: Place };
 
 export const NOTHING_PICKED: MarkPicks = {
   nodePick: null,
   board: null,
   outlinePick: null,
   componentRowPick: null,
-  replacing: null,
 };
 
 export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
@@ -112,7 +107,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
     case 'sectionPicked':
       return {
         canvas: { ...canvas, ...placedAt(event.place, canvas), selection: event.selection ?? null },
-        picks: { ...picks, outlinePick: null, replacing: null },
+        picks: { ...picks, outlinePick: null },
       };
     case 'placeMarked':
       return { canvas: { ...unselected, ...placedAt(event.place, canvas) }, picks };
@@ -140,12 +135,8 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
 
       return {
         canvas: { ...canvas, place: event.place === undefined ? canvas.place : event.place, selection },
-        picks: { ...picks, replacing: null, outlinePick: picks.outlinePick?.inspected ? null : picks.outlinePick },
+        picks: { ...picks, outlinePick: picks.outlinePick?.inspected ? null : picks.outlinePick },
       };
     }
-    case 'replaceStarted':
-      return { canvas, picks: { ...picks, replacing: event.replacing } };
-    case 'replaceEnded':
-      return { canvas, picks: { ...picks, replacing: null } };
   }
 };

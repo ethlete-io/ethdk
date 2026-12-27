@@ -36,8 +36,6 @@ import {
   checkedPageIdOf,
   markComponentAsked,
   settleNewSections,
-  moveSection,
-  dropSection,
   removePrinciple,
 } from './adopt.mjs';
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
@@ -1186,32 +1184,6 @@ export function registerStudioIpc({
       const id = checkedPageIdOf(pageId);
       await watch.openPage(key, productId, id);
     },
-    'section:move': async (_event, { key, productId, section, delta, text, pageId = null }) => {
-      const change = changeOf(text, actedPageIdOf(key, productId, pageId));
-      const at = run.generation;
-      const folder = productFolderOf(productId);
-      await refuseDuringTurn(productId, 'Verschieben');
-      await moveSection(folder, section, delta, change.pageId, change);
-      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
-      await keepShown(productId, { page: change.pageId, ids: [change.id] });
-
-      return () => emitStart(key, productId);
-    },
-    'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
-      const change = changeOf(text, actedPageIdOf(key, productId, pageId));
-      const at = run.generation;
-      const folder = productFolderOf(productId);
-      await refuseDuringTurn(productId, 'Weglassen');
-      const broken = await dropSection(folder, section, change.pageId, change);
-      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
-      if (broken && isCurrent(at)) {
-        await recordEvent(key, productId, broken);
-        emit({ key, type: 'noted', text: broken });
-      }
-      await keepShown(productId, { page: change.pageId, ids: [change.id] });
-
-      return () => emitStart(key, productId);
-    },
     'option:adopt': async (
       _event,
       {
@@ -1595,7 +1567,7 @@ export function registerStudioIpc({
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
   const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
-  const writesState = ['section:move', 'section:drop', 'chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
+  const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];
   const queued = {
     ...handlers,
@@ -1619,8 +1591,6 @@ export function registerStudioIpc({
     'state:redo',
     'state:go',
     'option:adopt',
-    'section:move',
-    'section:drop',
     'image:swap',
     'data:rows',
     'chat:stop',

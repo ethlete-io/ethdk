@@ -221,7 +221,6 @@ test('a message holds its place from the click on and lets it go when its chat i
 for (const [what, ask] of [
   ['pick', ({ bridge, chat }) => bridge.adopt(chat(), { step: 'startseite', round: 1, id: 'a', text: 'Gewählt.' })],
   ['way back', ({ bridge, chat }) => bridge.goToState(chat(), 's1')],
-  ['move', ({ bridge, chat }) => bridge.moveSection(chat(), { section: 's', delta: 1, text: 'Verschoben.' })],
 ]) {
   const workOf = ({ chat }) => ({ busy: chat().busy, status: chat().status });
 

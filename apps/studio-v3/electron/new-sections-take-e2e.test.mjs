@@ -140,14 +140,10 @@ for (const one of PICKS) {
       const { page, canvas, framesOf, errors } = app;
       await page.setViewportSize({ width: 2400, height: 1500 });
 
-      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen', exact: true });
       const pageIsMarked = async () => {
         await selectedRowIn(page, 'Seiten').filter({ hasText: 'Startseite' }).waitFor();
         assert.equal(await selectedRowIn(page, 'Aufbau').count(), 0);
         assert.equal(await page.getByText(/^Im Kontext: Startseite(?: \([^)]*\))?$/u).count(), 1);
-        for (const name of ['Nach oben', 'Weglassen', 'Durch etwas anderes ersetzen']) {
-          assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0);
-        }
       };
       const fit = () => page.getByRole('button', { name: 'Einpassen' }).click();
       const takeButton = page.getByRole('button', { name: 'Einfügen', exact: true });
@@ -233,7 +229,6 @@ for (const one of PICKS) {
         .getAttribute('data-name');
       await sectionRowsIn(page, old).first().click();
       await page.getByText(`Im Kontext: Startseite › ${old}`, { exact: true }).waitFor();
-      await tools.waitFor();
       const idsNow = async () => (await framesOf()).map(({ id }) => id);
       const idsBefore = await idsNow();
       const input = page.getByLabel('Nachricht an den Agent');
@@ -269,7 +264,6 @@ for (const one of PICKS) {
       await waitFor(() => takeButton.isEnabled(), 'the second can be taken again');
       await sectionRowsIn(page, PROPOSALS[0].name).first().click();
       await page.getByText('Im Kontext: Startseite › Neu Eins', { exact: true }).waitFor();
-      await tools.waitFor();
       assert.deepEqual(errors, []);
     },
   );
@@ -286,8 +280,6 @@ for (const one of PICKS) {
       const name = await marked.getAttribute('data-name', { timeout: 60_000 });
       await sectionRowsIn(page, name).first().click();
       await page.getByText(`Im Kontext: Startseite › ${name}`, { exact: true }).waitFor();
-      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen', exact: true });
-      await tools.waitFor();
 
       await writeRound(product, 'layouts-round-2', {
         a: {
@@ -298,9 +290,8 @@ for (const one of PICKS) {
       const markOf = async () => [
         await selectedRowIn(page, 'Aufbau').count(),
         (await page.getByText(/^Im Kontext:/u).innerText()).replace(/ \([^)]*\)$/u, ''),
-        await tools.count(),
       ];
-      const pageMark = [0, 'Im Kontext: Startseite', 0];
+      const pageMark = [0, 'Im Kontext: Startseite'];
       await waitFor(async () => isDeepStrictEqual(await markOf(), pageMark), 'the page is marked', 30_000).catch(
         () => null,
       );

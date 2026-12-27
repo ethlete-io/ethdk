@@ -501,7 +501,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number) and adds the id its
   round files take: „Gezeigt in Studio: Startseite › <Abschnitt> (Abschnitt <id>).“
-- Studio moves and drops sections in `page.html` (on a further page in `content.html`): always read that file fresh. Never write `changes.json`.
+- Always read `page.html` (on a further page `content.html`) fresh. Never write `changes.json`.
 - A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
   frame width (1280 desktop, 390 phone). One round per section or component.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with

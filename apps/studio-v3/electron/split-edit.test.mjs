@@ -3,11 +3,10 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, moveSection } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
-import { sectionMovesOf } from './split-moves.mjs';
+import { placedPageOf } from './split-moves.mjs';
 
 const SECTIONS = { shop: 'regal', club: 'kalender' };
 const HINT = "import { HINWEIS } from './hinweis';\nexport class Neu { protected readonly hinweis = HINWEIS; }";
@@ -203,20 +202,19 @@ for (const { name, files, split } of PRODUCTS) {
   test(`${name}: a section moved up and back leaves page.html byte for byte as it was`, async (t) => {
     const product = await openWith(t, {});
     const before = await textsUnder(product);
-    const toolsOf = async (id) => sectionToolsOf((await startStateOf(product)).page, id);
-    assert.deepEqual(await toolsOf(section), { up: false, down: true, drop: true });
-    await moveSection(product, 'fuss', -1);
+    await moveSection(product, 'fuss', { after: null });
     const state = await startStateOf(product);
     assert.deepEqual(
       state.page.sections.map(({ id }) => id),
       ['fuss', section],
     );
     assert.equal(state.page.component.error, undefined);
-    assert.deepEqual(sectionToolsOf(state.page, section), { up: true, down: false, drop: true });
-    await assert.rejects(moveSection(product, 'fuss', -1), /kann nicht weiter/u);
-    await assert.rejects(moveSection(product, 'fuss', 1, 'kontakt'), /^Error: pages\/kontakt\/content\.html fehlt$/u);
-    await assert.rejects(moveSection(product, 'fehlt', 1), /gibt es in pages\/start\/page\.html nicht/u);
-    await moveSection(product, 'fuss', 1);
+    await assert.rejects(
+      moveSection(product, 'fuss', { after: section }, 'kontakt'),
+      /^Error: pages\/kontakt\/content\.html fehlt$/u,
+    );
+    await assert.rejects(moveSection(product, 'fehlt', { after: null }), /gibt es in pages\/start\/page\.html nicht/u);
+    await moveSection(product, 'fuss', { after: section });
     await startStateOf(product);
     assert.deepEqual(await textsUnder(product), before);
   });
@@ -273,7 +271,7 @@ const MOVES = [
 ];
 
 for (const { what, html, css = '', own = '', moves } of MOVES) {
-  test(`up and down of two sections, ${what}: ${moves ? 'offered' : 'not offered'}`, async (t) => {
+  test(`the second section goes before the first, ${what}: ${moves ? 'done' : 'refused'}`, async (t) => {
     const product = await mkdtemp(join(tmpdir(), 'studio-split-moves-'));
     t.after(() => rm(product, { recursive: true, force: true }));
     await writeSplitPage(product, {
@@ -284,10 +282,9 @@ for (const { what, html, css = '', own = '', moves } of MOVES) {
       'elements/b/b.html': '<p>B</p>',
       'elements/b/b.css': '',
     });
-    assert.deepEqual(sectionMovesOf(product, 'start'), {
-      a: { up: false, down: moves },
-      b: { up: moves, down: false },
-    });
+    const place = () => placedPageOf(product, { pageId: 'start', section: 'b', after: null });
+    if (moves) assert.match(place(), /data-section="b"[^]*data-section="a"/u);
+    else assert.throws(place, /kann nicht an "a" vorbei/u);
   });
 }
 

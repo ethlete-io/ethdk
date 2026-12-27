@@ -11,7 +11,6 @@ import { ownFilesOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
-import { historyOf, statesDirOf } from './states.mjs';
 
 const LONG = 'Lange Aufgabe.';
 const TYPED = 'Direkt danach getippt.';
@@ -109,22 +108,6 @@ const orderIn = (messages, texts) =>
   );
 
 const pickOf = (section) => ({ step: 'startseite', round: 1, id: 'fresh', section, text: PICKED });
-
-test('a section is neither moved nor dropped while the turn of the agent is open', async (t) => {
-  const { call, project, folder, section, messages } = await studioWith(t);
-  const page = join(folder, ownFilesOf('start').html);
-  const before = await readFile(page, 'utf8');
-  await call('chat:send', { text: LONG });
-  await until(() => messages().length, 'the long turn');
-
-  await assert.rejects(
-    call('section:move', { section, delta: -1, text: 'Verschoben.' }),
-    /sobald der Agent fertig ist/u,
-  );
-  await assert.rejects(call('section:drop', { section, text: 'Weggelassen.' }), /sobald der Agent fertig ist/u);
-  assert.equal(await readFile(page, 'utf8'), before);
-  assert.equal((await historyOf(statesDirOf(project, project, 'a'))).undo, null);
-});
 
 test('a message typed right after a pick reaches the agent after it', async (t) => {
   const { call, section, messages } = await studioWith(t);

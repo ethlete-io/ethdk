@@ -206,8 +206,8 @@ test('overlapping moves and drops all land and page.html stays whole', async () 
   const before = await walkSectionIdsOf(folder);
 
   await Promise.all([
-    serialized(folder, () => moveSection(folder, before[1], -1)),
-    serialized(folder, () => moveSection(folder, before[3], -1)),
+    serialized(folder, () => moveSection(folder, before[1], { after: null })),
+    serialized(folder, () => moveSection(folder, before[3], { after: before[0] })),
     serialized(folder, () => dropSection(folder, before[5])),
   ]);
   const after = await walkSectionIdsOf(folder);
@@ -243,14 +243,4 @@ test('round files of a dropped section are skipped without an error', async () =
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.sectionRounds, []);
   assert.equal((await walkSectionIdsOf(folder)).includes('header'), false);
-});
-
-test('a move past the last place or by another delta is refused', async () => {
-  const folder = await splitProductWithPage('move');
-  const ids = () => walkSectionIdsOf(folder);
-  const before = await ids();
-
-  await assert.rejects(moveSection(folder, before.at(-1), 1), /kann nicht weiter/);
-  await assert.rejects(moveSection(folder, before[0], 2), /delta/);
-  assert.deepEqual(await ids(), before);
 });

@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -59,10 +58,6 @@ test("a further page is read in the start page's frame and a second read writes 
     ['kopf', 'leute', 'fuss'],
   );
   assert.equal(state.page.component.error, undefined);
-  for (const { id } of state.page.sections) {
-    const { up, down, drop, isFixed = false } = sectionToolsOf(state.page, id);
-    assert.deepEqual([up, down, drop, isFixed], [false, false, false, id !== 'leute']);
-  }
   assert.deepEqual(
     state.page.components.map(({ id, pages }) => [id, pages]),
     [['logo', ['start', 'team']]],

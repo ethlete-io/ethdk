@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { dropSection, moveSection } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, CLUB, element, openProduct, paintedOf, SHOP, WIDTHS } from './fixtures/further-canvas.mjs';
@@ -235,7 +236,6 @@ for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_S
     async (t) => {
       const app = await openProduct(t, files, { exactPixels: true });
       const [first, last] = own;
-      const button = (label) => app.page.getByRole('button', { name: label, exact: true });
       const paint = async (sections) => {
         const painted = {};
         for (const [id, devices] of Object.entries(sections))
@@ -285,28 +285,17 @@ for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_S
       await pickUnderTeam('kopf');
       await app.page.getByText('Team › Kopf').waitFor({ timeout: 10_000 });
       await app.page.waitForTimeout(500);
-      for (const label of ['Nach oben', 'Nach unten', 'Weglassen']) assert.equal(await button(label).count(), 0, label);
       await shoot('header');
 
-      await pickUnderTeam(first);
-      await button('Nach unten').waitFor({ timeout: 10_000 });
-      assert.deepEqual([await button('Nach oben').isEnabled(), await button('Nach unten').isEnabled()], [false, true]);
       await pickUnderTeam(last);
-      await waitFor(() => button('Nach oben').isEnabled(), 'the last section can move up');
-      assert.equal(await button('Nach unten').isEnabled(), false);
       await shoot('before');
-      await button('Nach oben').click();
+      await moveSection(app.product, last, { after: null }, 'team');
       await ownOrderIs([last, first]);
       await shoot('moved');
       await assertSame(frameBefore, frame, 'the frame after the move');
 
-      await pickUnderTeam(last);
-      await waitFor(() => button('Weglassen').isEnabled(), 'the section can be dropped');
-      await button('Weglassen').click();
+      await dropSection(app.product, last, 'team');
       await ownOrderIs([first]);
-      await pickUnderTeam(first);
-      await button('Weglassen').waitFor({ timeout: 10_000 });
-      assert.equal(await button('Weglassen').isEnabled(), false);
       await shoot('dropped');
       await assertSame(frameBefore, frame, 'the frame after the drop');
       if (placed) assert.equal(existsSync(join(app.product, 'elements', placed)), false);

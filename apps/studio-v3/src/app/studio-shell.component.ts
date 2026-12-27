@@ -64,7 +64,6 @@ import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { prototypeSourceOf } from './prototype-screen';
-import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
 import { ComponentPlace } from './canvas-messages';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
@@ -146,14 +145,10 @@ import {
   nodeStepOf,
   NoteChip,
   noteSendOf,
-  replaceContextOf,
-  replaceWishOf,
-  sectionEventOf,
   sectionLabelOf,
   changeComponentRepliesOf,
   isRoundsOf,
   roundKindOf,
-  sectionToolsOf,
   selectedNodeOf,
   waitingNodeOf,
   nodeTargetOf,
@@ -618,8 +613,6 @@ const OPEN_WORDS = 'das Geöffnete';
             [markedComponent]="markedComponent()"
             [markedElement]="markedElement()"
             [soughtPlaces]="soughtPlaces()"
-            [standing]="bridge.standing(current.key)"
-            [sectionTools]="sectionTools()"
             [adoptRefusal]="adoptRefusal()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
@@ -627,9 +620,6 @@ const OPEN_WORDS = 'das Geöffnete';
             (pickElement)="pickElement($event)"
             (drawnUses)="usesDrawn($event)"
             (designChange)="designChanged()"
-            (sectionMove)="moveSection(current, $event)"
-            (sectionDrop)="dropSection(current)"
-            (sectionReplace)="replaceSection(current)"
             (commentAdd)="addComment(current, $event)"
             (commentEdit)="bridge.updateComment(current, $event)"
             (commentDelete)="bridge.deleteComment(current, $event)"
@@ -952,17 +942,9 @@ export class StudioShellComponent {
     source: this.triedOn,
     computation: () => null,
   });
-  private replacing = computed(() => this.markPicks().replacing);
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
-  private replacingSection = computed(() => {
-    const chat = this.chat();
-    const replacing = this.replacing();
-    const section = this.markedPageSection();
-
-    return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
-  });
   /** The device whose drawing the page tree lists. */
   private outlineDevice = signal<FrameOutline['device']>('desktop');
   private elementPick = signal<{ value: string; image?: string; drawing?: DrawingFile } | null>(null);
@@ -1132,20 +1114,6 @@ export class StudioShellComponent {
     if (inspected.length) return inspected.map(({ label }) => label);
 
     return [use ? markedUseLabelOf(use, place) : place?.label, ...open];
-  });
-  protected sectionTools = computed(() => {
-    const chat = this.chat();
-    const page = chat?.page;
-    const marked = this.markedSection();
-
-    return this.changeMode() &&
-      page &&
-      marked &&
-      !this.markedPlace() &&
-      !this.markedUse() &&
-      !this.inspectedWay().length
-      ? sectionToolsOf(page, marked)
-      : null;
   });
   protected markedComponent = computed(() => {
     const marked = this.markedPlace();
@@ -1744,8 +1712,7 @@ export class StudioShellComponent {
       device: this.outlineDevice(),
     };
   });
-  protected chatContext = computed(() => this.contextOf(true));
-  private plainContext = computed(() => this.contextOf(false));
+  protected chatContext = computed(() => this.contextOf());
   private newSectionVariant = computed(() => {
     const variant = this.selection()?.variant;
 
@@ -1770,7 +1737,7 @@ export class StudioShellComponent {
           component: placed,
           rounds: this.chat()?.sectionRounds ?? [],
           selected: null,
-          marked: { context: this.plainContext() ?? '', section: marked.id },
+          marked: { context: this.chatContext() ?? '', section: marked.id },
         }),
         { openWishes: open, turn },
       );
@@ -1814,9 +1781,7 @@ export class StudioShellComponent {
     const step = this.step();
     if (step !== 'startseite') return null;
 
-    return (
-      this.replacingSection()?.id ?? (this.newSectionVariant() ? null : (this.markedSection() ?? this.aloneSection()))
-    );
+    return this.newSectionVariant() ? null : (this.markedSection() ?? this.aloneSection());
   });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
@@ -1883,16 +1848,6 @@ export class StudioShellComponent {
           project.products.find((candidate) => candidate.id === project.view.productId) ?? project.products[0];
         if (product) this.select(product.id);
       });
-    });
-
-    effect(() => {
-      const replacing = this.replacing();
-      const kept = replacingKeptOf(replacing, {
-        key: this.chat()?.key,
-        step: this.step(),
-        section: this.markedSection(),
-      });
-      if (replacing && !kept) untracked(() => this.mark({ type: 'replaceEnded' }));
     });
 
     effect(() => {
@@ -2384,11 +2339,11 @@ export class StudioShellComponent {
   }
 
   protected send(chat: Chat, text: string) {
-    this.deliver(chat, { text, typed: true });
+    this.deliver(chat, text);
   }
 
   protected reply(chat: Chat, text: string) {
-    this.deliver(chat, { text, typed: false });
+    this.deliver(chat, text);
   }
 
   protected answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
@@ -2400,14 +2355,12 @@ export class StudioShellComponent {
     }
     const [picked] = Object.values(input.answers)[0] ?? [];
     this.bridge.answerNextPage(chat, input);
-    if (picked?.startsWith('wish:')) this.deliver(chat, { text: picked.slice('wish:'.length), typed: false });
+    if (picked?.startsWith('wish:')) this.deliver(chat, picked.slice('wish:'.length));
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
     const message = noteSendOf(chip, note);
     if (message) {
-      if (!replaceSendOf({ replacing: !!this.replacingSection(), text: message.text, typed: false }).keeps)
-        this.mark({ type: 'replaceEnded' });
       this.keepAskedPlace(chat);
       this.bridge.send(chat, {
         ...message,
@@ -2415,7 +2368,7 @@ export class StudioShellComponent {
         context: chip.context,
         contextSection: chip.contextSection,
         contextComponent: chip.contextComponent,
-        contextElement: chip.context === this.plainContext() ? this.markedSelector() : null,
+        contextElement: chip.context === this.chatContext() ? this.markedSelector() : null,
         frameErrors: this.frameErrors(),
         comments: this.drafts(),
       });
@@ -2477,33 +2430,6 @@ export class StudioShellComponent {
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value: this.outlineValue() }));
     }
     if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
-  }
-
-  protected moveSection(chat: Chat, delta: -1 | 1) {
-    const section = this.markedPageSection();
-    if (section && chat.page) {
-      this.bridge.moveSection(chat, {
-        section: section.id,
-        delta,
-        text: pageEventOf(chat.page, sectionEventOf({ page: chat.page, section, action: delta < 0 ? 'up' : 'down' })),
-      });
-    }
-  }
-
-  protected dropSection(chat: Chat) {
-    const section = this.markedPageSection();
-    if (!section || !chat.page) return;
-
-    this.mark({ type: 'placeMarked', place: null });
-    this.bridge.dropSection(chat, {
-      section: section.id,
-      text: pageEventOf(chat.page, sectionEventOf({ page: chat.page, section, action: 'drop' })),
-    });
-  }
-
-  protected replaceSection(chat: Chat) {
-    const section = this.markedPageSection();
-    if (section && chat.page) this.mark({ type: 'replaceStarted', replacing: { key: chat.key, section: section.id } });
   }
 
   protected measured(heights: PageHeights) {
@@ -2701,7 +2627,7 @@ export class StudioShellComponent {
     const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
     this.canvasMark.set(canvas);
     this.markPicks.set(picks);
-    if (['selectionCleared', 'replaceEnded', 'usesMarked', 'placeMarked'].includes(event.type)) return;
+    if (['selectionCleared', 'usesMarked', 'placeMarked'].includes(event.type)) return;
     this.marks++;
     this.adoptRefusal.set(null);
   }
@@ -2901,26 +2827,12 @@ export class StudioShellComponent {
       .find((node) => node.step === step && (!node.pageId || node.pageId === shownPageId))?.result;
   }
 
-  private deliver(chat: Chat, { text, typed }: { text: string; typed: boolean }) {
-    const replacing = this.replacingSection();
-    const flow = replaceSendOf({ replacing: !!replacing, text, typed });
+  private deliver(chat: Chat, text: string) {
     this.keepAskedPlace(chat);
-    if (replacing && chat.page && flow.wish) {
-      this.mark({ type: 'replaceEnded' });
-      this.bridge.send(chat, {
-        ...replaceWishOf({ page: chat.page, section: replacing, wish: flow.wish }),
-        step: this.step(),
-        frameErrors: this.frameErrors(),
-        comments: this.drafts(),
-      });
-
-      return;
-    }
-    if (!flow.keeps) this.mark({ type: 'replaceEnded' });
     this.bridge.send(chat, {
       text,
       step: this.step(),
-      context: this.plainContext(),
+      context: this.chatContext(),
       openRound: openRoundsTextOf(this.roundsToTell()),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.openComponentId() ?? this.markedComponentId()) : null,
@@ -2999,14 +2911,14 @@ export class StudioShellComponent {
     return this.design()?.page?.drawings?.find(({ id }) => drawingFrameOf(id) === selection?.id) ?? null;
   }
 
-  private contextOf(replaceAware: boolean) {
-    const context = this.shownContextOf(replaceAware);
+  private contextOf() {
+    const context = this.shownContextOf();
     const inside = this.step() === 'startseite' ? this.elementWay().map(({ label }) => label) : [];
 
     return context && wayLineOf([context, ...inside]);
   }
 
-  private shownContextOf(replaceAware: boolean) {
+  private shownContextOf() {
     const step = this.step();
     const stepWords = STEP_WORDS[step];
     const variant = this.selection()?.variant;
@@ -3020,9 +2932,6 @@ export class StudioShellComponent {
     }
     const sdkRow = step === 'startseite' ? this.aloneSdkRow() : null;
     if (sdkRow) return `SDK-Komponente „${sdkRow.label}“`;
-    const replacing = replaceAware ? this.replacingSection() : null;
-    const page = this.chat()?.page;
-    if (replacing && page) return replaceContextOf(page, replacing);
     const added = this.newSectionVariant();
     if (added) return `Neuer Abschnitt „${added.label}“ aus Runde ${added.round}`;
     const section =

@@ -266,25 +266,3 @@ export const placesPlanOf = (folder, { pageId, places, frame }) => {
 
   return errors.size ? { errors, order: [] } : { errors, order: [...order, ...drops].map(({ section }) => section) };
 };
-
-/** The `html` that holds the own sections of the split page `pageId` and the `spans` (`[start, end]` offsets, the upper one first) of `section` and its neighbour above (`delta` -1) or below (1); `spans` is null when the two cannot trade places without a change to anything but their place. */
-export function neighbourSpansOf(folder, { pageId, section, delta }) {
-  const page = readPage(folder, pageId);
-  const at = page.ids.indexOf(section);
-  if (at < 0) throw new Error(`Abschnitt "${section}" gibt es in ${ownFilesOf(pageId).html} nicht`);
-  const pair = page.ids.slice(Math.min(at, at + delta), Math.max(at, at + delta) + 1);
-
-  const isFree = at + delta >= 0 && pair.length === 2 && canSwap(page, pair);
-
-  return { html: page.own, spans: isFree ? spansIn(page.own, pair) : null };
-}
-
-/** Whether each own section of the split page `pageId`, by id, can trade places with the one above (`up`) and below it (`down`). */
-export function sectionMovesOf(folder, pageId) {
-  const page = readPage(folder, pageId);
-  const swaps = page.ids.slice(1).map((id, at) => canSwap(page, [page.ids[at], id]));
-
-  return Object.fromEntries(
-    page.ids.map((id, at) => [id, { up: at > 0 && swaps[at - 1], down: at < swaps.length && swaps[at] }]),
-  );
-}

@@ -425,44 +425,6 @@ export const framePickOf = ({
   return section !== null ? { kind: 'section', section } : { kind: 'none' };
 };
 
-export type SectionTools = { up: boolean; down: boolean; drop: boolean; isFixed?: true };
-
-/** Up and down move a section only where the page's `moves` allows it; the page keeps at least one section of its own. A section without `moves` is one of the start page's frame and stays in its place (`isFixed`). */
-export const sectionToolsOf = (page: StartPage, id: string): SectionTools | null => {
-  if (!page.sections.some((section) => section.id === id)) return null;
-  const move = page.moves?.[id];
-  if (!move) return { up: false, down: false, drop: false, isFixed: true };
-
-  return { ...move, drop: page.sections.filter((section) => page.moves?.[section.id]).length > 1 };
-};
-
-export const sectionEventOf = ({
-  page,
-  section,
-  action,
-}: {
-  page: StartPage;
-  section: PageSection;
-  action: 'up' | 'down' | 'drop';
-}) => {
-  const name = `„${sectionLabelOf(page, section)}“`;
-
-  return { up: `${name} nach oben verschoben.`, down: `${name} nach unten verschoben.`, drop: `${name} weggelassen.` }[
-    action
-  ];
-};
-
-export const replaceContextOf = (page: StartPage, section: PageSection) =>
-  `${sectionContextOf(page, section)} › ersetzen`;
-
-export const replaceWishOf = ({ page, section, wish }: { page: StartPage; section: PageSection; wish: string }) => ({
-  text: wish,
-  lead: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen. Stattdessen:`,
-  about: sectionContextOf(page, section),
-  context: replaceContextOf(page, section),
-  contextSection: section.id,
-});
-
 type RoundOwner = { section: string; after?: boolean; component?: boolean };
 
 /** Whether `round` belongs to `owner`: a component can have the id of a section, so its id alone does not tell. */

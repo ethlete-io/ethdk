@@ -62,6 +62,7 @@ const filesOf = async (component) => {
 
 for (const product of SPACING_PAGES) {
   const original = spacingPageOf(product);
+  const afterIn = (ids) => ids[product.delta < 0 ? product.moveAt - 2 : product.moveAt + 1] ?? null;
   test(`${product.name}: splitting keeps the whole pair rule in the compiled page scope`, async () => {
     const recorded = (ending) =>
       read(
@@ -77,8 +78,8 @@ for (const product of SPACING_PAGES) {
     const folder = await mkdtemp(join(tmpdir(), 'studio-section-spacing-'));
     t.after(() => rm(folder, { recursive: true, force: true }));
     const { ids, html, css } = original;
-    const { moveAt, delta } = product;
-    const move = () => moveSection(folder, ids[moveAt], delta, 'start', change('hin', 'start'));
+    const { moveAt } = product;
+    const move = () => moveSection(folder, ids[moveAt], { after: afterIn(ids) }, 'start', change('hin', 'start'));
     await writeFiles(folder, {
       'pages/start/page.json': '{ "free": true, "split": true }',
       'pages/start/page.html': html,
@@ -90,7 +91,7 @@ for (const product of SPACING_PAGES) {
     await writeFiles(folder, {
       'pages/start/page.css': `${css}\nsection + section:nth-child(${moveAt + 1}) { color: red; }`,
     });
-    await assert.rejects(move, /kann nicht weiter/u);
+    await assert.rejects(move, /kann nicht an .* vorbei/u);
   });
 
   for (const pageId of ['start', 'weiter']) {
@@ -145,13 +146,13 @@ for (const product of SPACING_PAGES) {
       const to = moveAt + delta;
       const moved = ids.with(moveAt, ids[to]).with(to, ids[moveAt]);
       const beforeMove = await keptIn(t, folder);
-      await moveSection(folder, ids[moveAt], delta, pageId, change('hin', pageId));
+      await moveSection(folder, ids[moveAt], { after: afterIn(ids) }, pageId, change('hin', pageId));
       await current(moved, []);
       await beforeMove();
       await current(ids, [right]);
-      await moveSection(folder, ids[moveAt], delta, pageId);
+      await moveSection(folder, ids[moveAt], { after: afterIn(ids) }, pageId);
       await current(moved, []);
-      await moveSection(folder, ids[moveAt], -delta, pageId);
+      await moveSection(folder, ids[moveAt], { after: ids[moveAt - 1] ?? null }, pageId);
       await current(ids, [right]);
 
       const beforeAdded = await keptIn(t, folder);

@@ -19,7 +19,6 @@ import {
 import { pickedSetsOf } from './round-sets.mjs';
 import { cutWithKnownOf } from './split-kept.mjs';
 import { componentNamesIn, filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
-import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
 import { withStandingOf } from './split-standing.mjs';
 import { tailwindSectionOf, utilityTestOf } from './split-tailwind.mjs';
@@ -250,14 +249,4 @@ export async function pickedSectionOf(
     ],
     settled: after ? { [own.id]: newestRoundOf(join(folder, pageFilesOf(pageId).dir), own.id) } : {},
   };
-}
-
-/** The html that holds the own sections of the split page `pageId` with `section` and its neighbour above (`delta` -1) or below (1) in each other's place, every other character kept. */
-export function movedPageOf(folder, { pageId, section, delta }) {
-  if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
-  const { html, spans } = neighbourSpansOf(folder, { pageId, section, delta });
-  if (!spans) throw new Error(`Abschnitt "${section}" kann nicht weiter dorthin`);
-  const [[from, to], [nextFrom, nextTo]] = spans;
-
-  return `${html.slice(0, from)}${html.slice(nextFrom, nextTo)}${html.slice(to, nextFrom)}${html.slice(from, to)}${html.slice(nextTo)}`;
 }

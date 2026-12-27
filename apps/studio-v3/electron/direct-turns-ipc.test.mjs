@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { moveSection } from './adopt.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -137,13 +138,21 @@ const studioWith = async (
   const call = (name, more = {}) => handlers.get(name)({}, { key: 'tomflix', productId: 'tomflix', ...more });
   await call('product:watch');
 
+  const pageHtml = () => readFile(join(folder, 'pages/start/page.html'), 'utf8');
+
   return {
     call,
     drawRound,
     events,
     round,
     exitAgent: () => writeFile(join(dir, 'exit'), ''),
-    pageHtml: () => readFile(join(folder, 'pages/start/page.html'), 'utf8'),
+    pageHtml,
+    /** The section goes behind the one after it, as a direct change of the agent writes it. */
+    moveBelowNext: async () => {
+      const ids = [...(await pageHtml()).matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
+      await moveSection(folder, section, { after: ids[ids.indexOf(section) + 1] });
+      await call('page:show', { pageId: 'start' });
+    },
     drawings: () => readFile(`${element}.drawings.html`, 'utf8').catch(() => null),
     pageCss: () => readFile(`${element}.css`, 'utf8'),
   };
@@ -264,7 +273,7 @@ for (const section of ['angebot', 'stoerungen']) {
     test(`${section}: the answer to a direct change given up shows once, before the line about it${diesOnRepair ? ', also when the agent dies' : ''}`, async (t) => {
       const saidAtLook = [];
       const said = () => events.filter(({ type }) => type === 'text').map(({ text }) => text);
-      const { call, events, round, pageCss, pageHtml } = await studioWith(t, {
+      const { call, events, moveBelowNext, round, pageCss, pageHtml } = await studioWith(t, {
         section,
         renderBitmaps: async ({ layoutRounds }, cssPath) => {
           const isChange = layoutRounds[0].variants[0].id.startsWith(`${section}-`);
@@ -278,7 +287,7 @@ for (const section of ['angebot', 'stoerungen']) {
         isRoundOfAgent: true,
       });
       const before = { css: await pageCss(), html: await pageHtml() };
-      await call('section:move', { section, delta: 1, text: 'Verschoben', pageId: 'start' });
+      await moveBelowNext();
       const moved = await pageHtml();
       const stepsOf = () => events.findLast(({ type, steps }) => type === 'start' && steps)?.steps;
       await until(() => stepsOf()?.undo, 'the move can be undone');
@@ -340,9 +349,9 @@ for (const section of ['angebot', 'stoerungen']) {
     const { held, renderBitmaps } = heldRecheckOf(section);
     t.after(held.release);
     const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false });
-    const { call, drawRound, events, pageCss, pageHtml } = studio;
+    const { call, drawRound, events, moveBelowNext, pageCss, pageHtml } = studio;
     const before = await pageHtml();
-    await call('section:move', { section, delta: 1, text: 'Verschoben', pageId: 'start' });
+    await moveBelowNext();
     const moved = await pageHtml();
     assert.notEqual(moved, before);
     await drawRound();

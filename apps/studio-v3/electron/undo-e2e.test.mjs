@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, markSectionIn } from './fixtures/explorer-rows.mjs';
+import { askMove, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
@@ -31,14 +32,17 @@ const readAll = async (dir, wanted, encoding = 'utf8') =>
     ),
   );
 
-/** A `claude` that answers every turn with one sentence. */
-const agentOf = async () => {
+/** A `claude` that moves the section of `one` when asked and answers every pick with one sentence. */
+const agentOf = async (one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-undo-agent-'));
   const [bin, scriptPath] = ['bin', 'script.json'].map((name) => join(dir, name));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
-  await writeFile(scriptPath, JSON.stringify([{ when: 'bernommen', say: 'Gut.', files: {} }]));
+  await writeFile(
+    scriptPath,
+    JSON.stringify([...movesOf(one, { round: 2 }), { when: 'bernommen', say: 'Gut.', files: {} }]),
+  );
   const previous = { ...process.env };
   Object.assign(process.env, {
     PATH: [bin, process.env.PATH].join(delimiter),
@@ -77,7 +81,7 @@ const diffOf = (one, other) => frameDiffOf(...[one, other].map((png) => PNG.sync
 const studioOf = async (t, one) => {
   const { name, section } = one;
   const files = await productOf(t, one);
-  const clear = await agentOf();
+  const clear = await agentOf(one);
   const app = await openProduct(t, files, { exactPixels: true }).finally(() => t.after(clear));
   const { page, product, canvas } = app;
   // Studio draws an opened component from a place it holds only in memory, so a fresh write in a copy lacks that drawing.
@@ -183,16 +187,10 @@ const studioOf = async (t, one) => {
 
   const lastChange = () => page.locator('et-chat-panel div.self-center').last().innerText();
   const move = async () => {
-    const down = page.getByRole('button', { name: /nach unten/iu });
-    const up = page.getByRole('button', { name: /nach oben/iu });
-    const label = labelOf(`elements/${section}/${section}.json`);
-    await markSectionIn(page, label);
-    await ((await down.isEnabled()) ? down : up).click();
-    // The chat the fixture brings along ends with a move of another section.
-    await waitFor(
-      async () => /verschoben\.$/u.test(await lastChange()) && (await lastChange()).includes(`„${label}“`),
-      'it moved',
-    );
+    const order = () => readFile(join(product, 'pages/start/page.html'), 'utf8');
+    const before = await order();
+    await askMove(page, THERE);
+    await waitFor(async () => (await order()) !== before, 'it moved');
   };
 
   await markSectionIn(page, labelOf(`elements/${section}/${section}.json`));

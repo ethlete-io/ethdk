@@ -270,8 +270,6 @@ export type StartPage = {
   drawings?: { id: string; name: string; condition: FrameCondition; error?: string }[];
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
-  /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */
-  moves?: Record<string, { up: boolean; down: boolean }>;
   /** Set on the page of a frame that shows one component alone: the attribute that places it, or the paths of its places, of which the first the page draws shows. */
   alone?: string | SdkPartPlace['path'][];
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
@@ -702,7 +700,6 @@ export type StopResult =
 /** A waiting message that was taken back; not `isTaken` when the agent has it. */
 export type TakeBackResult =
   { isTaken: true; text: string; pictures: PickedPicture[]; commentIds: string[] } | { isTaken: false };
-type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
 export type Stand = { state: string | null; undone: boolean };
 
@@ -769,8 +766,6 @@ export type StudioApi = {
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
-  moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
-  dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
   undoState: (request: { key: string; productId: string }) => Promise<Steps>;
   redoState: (request: { key: string; productId: string }) => Promise<Steps>;
   goToState: (request: { key: string; productId: string; state: string }) => Promise<Steps>;

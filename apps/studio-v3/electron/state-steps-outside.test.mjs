@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { begun, editOutside } from './fixtures/state-steps-studio.mjs';
-import { startStateOf } from './product-state.mjs';
 
 const PRINCIPLE = 'Weniger ist genug.';
 const LIST = { name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] };
@@ -97,16 +96,11 @@ for (const one of CASES) {
     await studio.pickPage();
     await until(studio.isNamed, 'the names');
     await studio.settled();
-    const { sections } = (await startStateOf(studio.folder)).page;
-    const at = sections.findIndex(({ name }) => name === 'Neuer Bereich');
-    const { id } = sections[at];
-    const delta = at === sections.length - 1 ? -1 : 1;
     const bytes = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n');
-    const move = () => studio.call('section:move', { section: id, delta, text: 'Verschoben.' });
+    const swap = (more = '') =>
+      studio.call('image:swap', { id: 'platz', name: 'foto.png', bytes: Buffer.concat([bytes, Buffer.from(more)]) });
     const writers = {
-      'section:move': move,
-      'section:drop': () => studio.call('section:drop', { section: id, text: 'Weggelassen.' }),
-      'image:swap': () => studio.call('image:swap', { id: 'platz', name: 'foto.png', bytes }),
+      'image:swap': () => swap(),
       'data:rows': () => studio.call('data:rows', { id: 'liste', rows: [{ titel: 'Zwei' }] }),
       'principle:remove': () => studio.call('principle:remove', { text: PRINCIPLE }),
     };
@@ -122,8 +116,8 @@ for (const one of CASES) {
       assert.deepEqual(await studio.settled(), base, channel);
     }
 
-    const unmoved = await studio.settled();
-    await move();
+    const unswapped = await studio.settled();
+    await swap('\n');
     const base = await studio.settled();
     await editOutside(studio.folder, 'state-undo');
     const edited = await studio.settled();
@@ -131,7 +125,7 @@ for (const one of CASES) {
     assert.deepEqual(await studio.settled(), base, 'state:undo');
     await studio.call('state:redo');
     assert.deepEqual(await studio.settled(), edited, 'state:undo');
-    for (const files of [base, unmoved]) {
+    for (const files of [base, unswapped]) {
       await studio.call('state:undo');
       assert.deepEqual(await studio.settled(), files, 'state:undo');
     }

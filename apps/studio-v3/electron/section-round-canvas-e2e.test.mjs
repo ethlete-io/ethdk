@@ -1,7 +1,11 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { dropSection, moveSection } from './adopt.mjs';
 import { DESIGN_DEVICES } from '../src/app/design-devices.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { readInFrame } from './fixtures/read-in-frame.mjs';
@@ -24,6 +28,29 @@ import {
 } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { splitOf } from './split-start-page.mjs';
+
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+
+/** A `claude` that answers by `entries`. */
+const agentOf = async (t, entries) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-section-agent-'));
+  const [bin, script] = ['bin', 'script.json'].map((name) => join(dir, name));
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  await writeFile(script, JSON.stringify(entries));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: dir,
+    FAKE_AGENT_SCRIPT: script,
+    STUDIO_V3_RECORD: '',
+  });
+  t.after(async () => {
+    process.env = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+};
 
 const BROKEN_FRAME_SENTENCE =
   'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
@@ -135,7 +162,7 @@ for (const product of SPACING_PAGES) {
       await pageBoxes(ids, [0, OVERLAP, 0]);
       await app.pick(labels[moveAt]);
       await shot('before');
-      await button(delta < 0 ? 'Nach oben' : 'Nach unten').click({ timeout: 30_000 });
+      await moveSection(app.product, ids[moveAt], { after: ids[delta < 0 ? moveAt - 2 : moveAt + 1] ?? null });
       const to = moveAt + delta;
       await pageBoxes(ids.with(moveAt, ids[to]).with(to, ids[moveAt]), [0, 0, 0]);
       await shot('moved');
@@ -180,8 +207,7 @@ for (const product of SPACING_PAGES) {
       for (const device of BOTH) await measure(`${prefix}:${device}`, added, [0, 0, 0, 0]);
       await take(prefix);
       await pageBoxes(added, [0, 0, 0, 0]);
-      await app.pick('Dazu');
-      await button('Weglassen').click();
+      await dropSection(app.product, 'dazu');
       await pageBoxes(ids, [0, OVERLAP, 0]);
     },
   );
@@ -555,9 +581,9 @@ for (const [name, files, id, others, newName] of [
   );
 }
 
-for (const [name, files, { id, there, back, others }] of [
-  ['shop', SHOP, { id: 'regal', there: 'Nach oben', back: 'Nach unten', others: ['kopf', 'fuss'] }],
-  ['club', CLUB, { id: 'spieltag', there: 'Nach unten', back: 'Nach oben', others: ['verein'] }],
+for (const [name, files, { id, by, others }] of [
+  ['shop', SHOP, { id: 'regal', by: -1, others: ['kopf', 'fuss'] }],
+  ['club', CLUB, { id: 'spieltag', by: 1, others: ['verein'] }],
 ]) {
   test(`a moved section trades places with its neighbour and comes back (${name})`, { timeout: 300_000 }, async (t) => {
     const app = await openProduct(t, files, { exactPixels: true });
@@ -617,14 +643,14 @@ for (const [name, files, { id, there, back, others }] of [
     await app.pick(id[0].toUpperCase() + id.slice(1));
     await shoot('before');
     const at = order.indexOf(id);
-    const to = there === 'Nach oben' ? at - 1 : at + 1;
+    const to = at + by;
     const moved = order.with(at, order[to]).with(to, id);
-    await app.page.getByRole('button', { name: there }).click({ timeout: 30_000 });
+    await moveSection(app.product, id, { after: order[by < 0 ? at - 2 : at + 1] ?? null });
     await waitFor(async () => (await orderOf()).join() === moved.join(), 'the section stands in its new place');
     await waitFor(async () => (await pageHtml()) !== html, 'the move is written');
     same(before, { ...before, ...(await pixelsOf(others)) }, 'the other sections stay');
     await shoot('after');
-    await app.page.getByRole('button', { name: back }).click({ timeout: 30_000 });
+    await stepButtonsOf(app.page).undo.click();
     await waitFor(async () => (await orderOf()).join() === order.join(), 'the section is back');
     await waitFor(async () => (await pageHtml()) === html, 'the page is written as before');
     same(before, await pixelsOf(all), 'every section is as before');
@@ -680,6 +706,11 @@ test(
   'a page still paints without an error after a section that others read is left out',
   { timeout: 300_000 },
   async (t) => {
+    const wish = 'Lass das weg';
+    const place = { name: 'Regal weggelassen', why: 'Weil.', direct: true, drop: true };
+    await agentOf(t, [
+      { said: wish, files: { 'pages/start/regal-round-1/a.json': JSON.stringify(place) }, say: 'Fertig.' },
+    ]);
     const app = await openProduct(t, READ);
     const pageIn = (device) => app.canvas().locator(`[data-frame-box="page:${device}"]`);
     const textOf = async (device) => squeezed(await pageIn(device).innerText());
@@ -694,7 +725,9 @@ test(
     assert.deepEqual(app.errors, [], 'no error before');
     await app.pick('Regal');
     await app.shot('read-before');
-    await app.page.getByRole('button', { name: 'Weglassen' }).click({ timeout: 30_000 });
+    const input = app.page.getByLabel('Nachricht an den Agent');
+    await input.fill(wish);
+    await input.press('Enter');
     for (const device of BOTH) await painted(device, WITHOUT);
     await app.page.waitForTimeout(1500);
     for (const device of BOTH) assert.doesNotMatch(await textOf(device), /NaN|undefined|null/u);
@@ -708,7 +741,6 @@ test(
     assert.deepEqual(app.errors, [], 'no error in the shell or the frame');
     const sentence = 'Ohne „Regal“ funktioniert das nicht mehr:';
     await waitFor(async () => (await app.page.getByText(sentence).count()) === 1, 'the chat says it once');
-    t.diagnostic(await app.page.getByText(sentence).innerText());
   },
 );
 
@@ -756,7 +788,7 @@ for (const [name, files, { id, others, wider }] of [
     const width = wider && (await widthOf(wider));
     await app.pick(id[0].toUpperCase() + id.slice(1));
     await shoot('before');
-    await app.page.getByRole('button', { name: 'Weglassen' }).click({ timeout: 30_000 });
+    await dropSection(app.product, id);
     for (const device of BOTH) {
       await waitFor(
         async () =>

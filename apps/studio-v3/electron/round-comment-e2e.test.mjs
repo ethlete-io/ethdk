@@ -328,7 +328,6 @@ for (const one of CASES.slice(1)) {
       const { page, sectionRow, field, boxOf, pinOf, shot, pickVariant } = await studioOf(t, one);
       await pickVariant('r1:seite');
       await sectionRow(section.name).first().click({ timeout: 30_000 });
-      await page.getByRole('button', { name: 'Durch etwas anderes ersetzen' }).waitFor();
       await page.waitForTimeout(1_000);
 
       const view = await page.locator('iframe[title="Canvas"]').boundingBox();
@@ -356,7 +355,7 @@ for (const one of CASES.slice(1)) {
       await page.getByRole('button', { name: 'Abbrechen' }).click();
       const box = await boxAt(height + 12);
       await shot('8-box-near-the-bottom');
-      for (const name of ['Durch etwas anderes ersetzen', 'Bewegen (V)', 'Verkleinern']) {
+      for (const name of ['Bewegen (V)', 'Verkleinern']) {
         const tool = await page.getByRole('button', { name }).boundingBox();
         assert.ok(box.y + box.height <= tool.y, `the box ends at ${box.y + box.height}, ${name} starts at ${tool.y}`);
       }
@@ -377,8 +376,6 @@ for (const one of CASES.slice(1)) {
         'the pick splits the page',
       );
       await sectionRow(section.name).first().click({ timeout: 30_000 });
-      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
-      await tools.waitFor();
       await page.waitForTimeout(1_000);
 
       const view = await page.locator('iframe[title="Canvas"]').boundingBox();
@@ -490,7 +487,7 @@ for (const one of CASES.slice(1)) {
     },
   );
 
-  test(`${id}: the fit keeps the lowest row above the section tools`, { timeout: 300_000 }, async (t) => {
+  test(`${id}: the fit keeps the lowest row above the tools`, { timeout: 300_000 }, async (t) => {
     const { page, product, sectionRow, painted, fit, shot, pickVariant } = await studioOf(t, one);
     await pickVariant('r1:seite');
     await waitFor(
@@ -501,7 +498,7 @@ for (const one of CASES.slice(1)) {
     await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
     await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
     await sectionRow(section.name).first().click({ timeout: 30_000 });
-    const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
+    const tools = page.getByRole('button', { name: 'Bewegen (V)' });
     await tools.waitFor();
     const lowest = page.locator('[data-row="round-1"] button');
     await lowest.waitFor({ timeout: 30_000 });

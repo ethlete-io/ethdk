@@ -57,7 +57,10 @@ const studioWith = async (t, productIds) => {
 };
 const scaleIds = JSON.parse(await readFile(fixture('spacing-round-1.json'), 'utf8')).scales.map(({ id }) => id);
 const spacingPick = (id) => ({ step: 'abstaende', round: 1, id, text: `Abstand ${id}.` });
-const moved = { section: 'footer', delta: -1, text: 'Fuß verschoben.' };
+const PRINCIPLE = 'Ruhig bleiben.';
+const removed = { text: PRINCIPLE };
+const withPrinciple = (folder) =>
+  writeFile(join(folder, 'start', 'brief.json'), JSON.stringify({ principles: [PRINCIPLE] }));
 
 test('two foundation picks at once leave the files of one of them', async (t) => {
   const { folderOf, call } = await studioWith(t, ['a']);
@@ -70,13 +73,13 @@ test('two foundation picks at once leave the files of one of them', async (t) =>
   }
 });
 
-test('a section moved while a pick lands is a step of its own to go back', async (t) => {
+test('a pick made while another one lands is a step of its own to go back', async (t) => {
   const products = Array.from({ length: 12 }, (_, index) => `p${index}`);
   const { project, call } = await studioWith(t, products);
   for (const [index, productId] of products.entries()) {
     const pick = call('option:adopt', productId, spacingPick(scaleIds[0]));
     await delay(index);
-    await Promise.all([pick, call('section:move', productId, moved)]);
+    await Promise.all([pick, call('option:adopt', productId, spacingPick(scaleIds[1]))]);
 
     const { states, current } = await historyOf(statesDirOf(project, project, productId));
     const last = states.find(({ id }) => id === current);
@@ -107,13 +110,14 @@ test('a chat line written while a session starts stays', async (t) => {
 test('a write of one product does not wait for another product', async (t) => {
   const { folderOf, call } = await studioWith(t, ['a', 'b']);
   const { serialized } = await import('./queue.mjs');
+  await Promise.all(['a', 'b'].map((id) => withPrinciple(folderOf(id))));
   const held = Promise.withResolvers();
   const holding = serialized(folderOf('a'), () => held.promise);
-  let isMoved = false;
-  const waiting = call('section:move', 'a', moved).then(() => (isMoved = true));
-  await call('section:move', 'b', moved);
+  let isRemoved = false;
+  const waiting = call('principle:remove', 'a', removed).then(() => (isRemoved = true));
+  await call('principle:remove', 'b', removed);
 
-  assert.equal(isMoved, false);
+  assert.equal(isRemoved, false);
   held.resolve();
   await Promise.all([holding, waiting]);
 });

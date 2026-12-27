@@ -25,8 +25,6 @@ if (isShellEntry)
     watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
     showPage: (request) => ipcRenderer.invoke('page:show', request),
     adopt: (request) => ipcRenderer.invoke('option:adopt', request),
-    moveSection: (request) => ipcRenderer.invoke('section:move', request),
-    dropSection: (request) => ipcRenderer.invoke('section:drop', request),
     undoState: (request) => ipcRenderer.invoke('state:undo', request),
     redoState: (request) => ipcRenderer.invoke('state:redo', request),
     goToState: (request) => ipcRenderer.invoke('state:go', request),

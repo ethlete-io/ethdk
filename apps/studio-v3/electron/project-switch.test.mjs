@@ -125,6 +125,7 @@ test('an action of the old project UI during a pending switch never applies to t
     'pages/start/page.html': ['eins', 'zwei']
       .map((id) => `<section studio-element-${id} data-section="${id}" data-name="${id}"></section>`)
       .join('\n'),
+    'data/liste.json': '[]',
     'pages/start/page.css': '',
     'pages/start/page.component.ts': 'export class Seite {}',
     ...Object.fromEntries(
@@ -135,7 +136,7 @@ test('an action of the old project UI during a pending switch never applies to t
       ]),
     ),
   });
-  const pagePath = join(inB, 'pages', 'start', 'page.html');
+  const dataPath = join(inB, 'data', 'liste.json');
   let release;
   const pending = new Promise((resolve) => (release = resolve));
   const studio = openStudio(dir, b, undefined, () => pending);
@@ -143,15 +144,12 @@ test('an action of the old project UI during a pending switch never applies to t
     const opening = studio.call('project:open');
     await wait(50);
     await assert.rejects(
-      studio.call('section:move', { key: 'frischling', productId: 'frischling', section: 'eins', delta: 1, text: 't' }),
+      studio.call('data:rows', { key: 'frischling', productId: 'frischling', id: 'liste', rows: [{ titel: 'Zwei' }] }),
       /gewechselt/,
     );
     release();
     await opening;
-    assert.deepEqual(
-      [...(await readFile(pagePath, 'utf8')).matchAll(/data-section="([^"]+)"/gu)].map((match) => match[1]),
-      ['eins', 'zwei'],
-    );
+    assert.equal(await readFile(dataPath, 'utf8'), '[]');
   } finally {
     release();
     await studio.stop();

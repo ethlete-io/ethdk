@@ -104,7 +104,7 @@ test('move, drop and adopt on a further page leave the start page untouched', as
   const before = startFilesOf(folder);
 
   await adoptOption(folder, { step: 'startseite', pageId: 'bibliotheksseite', section: 'regal', round: 1, id: 'b' });
-  await moveSection(folder, 'hero', -1, 'bibliotheksseite');
+  await moveSection(folder, 'hero', { after: null }, 'bibliotheksseite');
 
   assert.deepEqual(startFilesOf(folder), before);
   assert.deepEqual(ownSectionsOf(folder), ['hero', 'regal']);
@@ -198,11 +198,6 @@ test('page:show switches the shown page, a new page becomes the shown one, and a
     await call('page:show', { pageId: 'bibliotheksseite' });
     await shows('bibliotheksseite');
     assert.equal(events.filter((event) => event.type === 'start').at(-1).page.name, 'Bibliotheksseite');
-
-    const before = startFilesOf(folder);
-    await call('section:move', { section: 'hero', delta: -1, text: 'Bibliotheksseite: Abschnitt verschoben.' });
-    assert.deepEqual(startFilesOf(folder), before);
-    assert.deepEqual(ownSectionsOf(folder), ['hero', 'regal']);
 
     await call('page:show', { pageId: 'start' });
     await shows('start');

@@ -132,8 +132,14 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   const isGone = (path) => !kept.has(path);
   if (writes.length + removed.length) writeBegins(to);
   if (writes.length + removed.length > 1) await replace(journal, JSON.stringify({ writer: process.pid }));
-  await Promise.all(removed.map((path) => rm(join(to, path), { force: true })));
-  for (const path of copy.folders.filter(isGone)) await rm(join(to, path), { recursive: true, force: true });
+  const goneFolders = copy.folders.filter(isGone);
+  const needed = [...product.folders, ...product.files];
+  const isInTheWay = (path) => needed.some((one) => one === path || one.startsWith(`${path}/`));
+  const removeWhere = async (isMeant) => {
+    await Promise.all(removed.filter(isMeant).map((path) => rm(join(to, path), { force: true })));
+    for (const path of goneFolders.filter(isMeant)) await rm(join(to, path), { recursive: true, force: true });
+  };
+  await removeWhere(isInTheWay);
   const standingFolders = new Set(copy.folders);
   for (const path of product.folders.filter((one) => !standingFolders.has(one)))
     await mkdir(join(to, path), { recursive: true });
@@ -144,6 +150,8 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
       after[path] = entry;
     }),
   );
+  // Ordering: a load that runs now may still read the old page source, which imports what goes; that goes once the new one stands.
+  await removeWhere((path) => !isInTheWay(path));
   if (JSON.stringify(Object.entries(after).sort()) !== JSON.stringify(Object.entries(before).sort()))
     await replace(list, JSON.stringify(after));
   const failed = [...reads, ...written].find(({ status }) => status === 'rejected');

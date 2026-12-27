@@ -6,8 +6,6 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { freePort } from './fixtures/free-port.mjs';
-import { inMain } from './fixtures/in-main.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -193,73 +191,6 @@ for (const one of PICKS)
     },
   );
 
-for (const { id, files, row, section, next } of [
-  { id: 'the shop', files: SHOP, row: 'Filter', section: 'filter', next: 'regal' },
-  { id: 'the club', files: CLUB, row: 'Spieltag', section: 'spieltag', next: 'verein' },
-])
-  test(`${id}: an undo after the way back paints no order from before it`, { timeout: 240_000 }, async (t) => {
-    const path = `elements/${section}/${section}.html`;
-    await agentOf(t, [{ when: 'Bitte Erstens', files: { [path]: `<p>Erstens</p>${files[path]}` }, say: 'Fertig.' }]);
-    const inspect = await freePort();
-    const { page, canvas, pick, product } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
-    const button = (name) => page.getByRole('button', { name, exact: true });
-    const undo = page.locator('[data-canvas-header]').getByRole('button', { name: 'Rückgängig', exact: true });
-    const way = page
-      .locator('et-chat-panel [class~="group/line"]')
-      .filter({ hasText: 'Bitte Erstens' })
-      .getByRole('button', { name: WAY });
-    const hasWords = async (isWanted) => (await readFile(join(product, path), 'utf8')).includes('Erstens') === isWanted;
-    const input = page.getByLabel('Nachricht an den Agent');
-    await input.fill('Bitte Erstens');
-    await input.press('Enter');
-    await waitFor(() => hasWords(true), 'the work of the message');
-    await waitFor(() => undo.isEnabled(), 'the work has ended');
-
-    await pick(row);
-    await button('Nach unten').click();
-    await waitFor(() => button('Nach oben').isEnabled(), 'the section below');
-    await button('Nach oben').click();
-    await waitFor(() => button('Nach unten').isEnabled(), 'the section in its old place');
-    await waitFor(() => way.isEnabled(), 'the way back');
-    await way.click();
-    await waitFor(async () => (await way.count()) === 0, 'the state of the message');
-    await waitFor(() => undo.isEnabled(), 'the step back');
-
-    await inMain(
-      inspect,
-      `(() => {
-          const handlers = require('electron').ipcMain._invokeHandlers;
-          const undo = handlers.get('state:undo');
-          handlers.set('state:undo', async (...request) => {
-            await new Promise((resolve) => (globalThis.letUndo = resolve));
-            return undo(...request);
-          });
-        })()`,
-    );
-    await canvas().evaluate(
-      (ids) => {
-        const seen = [];
-        globalThis.paintedOrders = seen;
-        const look = () => {
-          const now = [...document.querySelectorAll('[data-frame-box="page:desktop"] [data-section]')]
-            .map((one) => one.dataset.section)
-            .filter((one) => ids.includes(one))
-            .join();
-          if (now && now !== seen.at(-1)) seen.push(now);
-          requestAnimationFrame(look);
-        };
-        look();
-      },
-      [section, next],
-    );
-    await undo.click();
-    await page.waitForTimeout(1000);
-    await inMain(inspect, 'globalThis.letUndo()');
-    await waitFor(() => hasWords(false), 'the state before the message');
-    await waitFor(async () => !(await canvas().locator('body').innerText()).includes('Erstens'), 'its page');
-    assert.deepEqual(await canvas().evaluate(() => globalThis.paintedOrders), [`${section},${next}`]);
-  });
-
 const textsBesideWaysOf = (panel) =>
   panel.evaluate((element, way) => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
@@ -283,7 +214,7 @@ const boxOf = (locator) => locator.evaluate((element) => element.getBoundingClie
 const covers = (one, other) =>
   one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
 
-for (const { id, files, row, section } of [
+for (const { id, files, section } of [
   { id: 'shop', files: SHOP, row: 'Filter', section: 'filter' },
   { id: 'club', files: CLUB, row: 'Spieltag', section: 'spieltag' },
 ])
@@ -306,7 +237,7 @@ for (const { id, files, row, section } of [
       { when: 'Ruhig und klar', files: drawn('Antwort'), say: 'Antwort ist da.' },
       { when: 'Schluss', files: drawn('Ende'), say: 'Ende ist da.' },
     ]);
-    const { page, product, pick } = await openProduct(t, files);
+    const { page, product } = await openProduct(t, files);
     const panel = page.locator('et-chat-panel');
     const input = page.getByLabel('Nachricht an den Agent');
     const undo = page.locator('[data-canvas-header]').getByRole('button', { name: 'Rückgängig', exact: true });
@@ -331,17 +262,13 @@ for (const { id, files, row, section } of [
     await panel.getByRole('button', { name: 'Antworten', exact: true }).click();
     await isDrawn('Antwort');
     await waitFor(() => undo.isEnabled(), 'the answer has ended');
-    await pick(row);
-    await page.getByRole('button', { name: 'Nach unten', exact: true }).click();
     const lineOf = (text) => panel.locator('[class~="group/line"]').filter({ hasText: text });
-    await lineOf(`„${row}“ nach unten verschoben.`).waitFor();
     await send('Schluss', 'Ende');
 
     const lines = {
       short: panel.locator('[class~="group/line"]').filter({ has: page.getByText('Ja', { exact: true }) }),
       long: lineOf('mehrere Zeilen'),
       answers: lineOf(question.text),
-      change: lineOf(`„${row}“ nach unten verschoben.`),
     };
     const wayOf = (line) => line.getByRole('button', { name: WAY, exact: true });
     for (const line of Object.values(lines)) await wayOf(line).waitFor({ state: 'attached' });
@@ -375,7 +302,7 @@ for (const { id, files, row, section } of [
     await panel.evaluate((element) => (element.parentElement.style.width = ''));
 
     for (let tries = 0; tries < 12; tries++) {
-      if (await wayOf(lines.change).evaluate((one) => one === document.activeElement)) break;
+      if (await wayOf(lines.answers).evaluate((one) => one === document.activeElement)) break;
       await page.keyboard.press('Shift+Tab');
     }
     const tooltip = page.getByRole('tooltip').filter({ hasText: WAY });

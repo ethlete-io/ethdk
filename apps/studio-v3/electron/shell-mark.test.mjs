@@ -15,7 +15,6 @@ const full = {
   board: { view: 'daten', id: 'preise' },
   outlinePick: { section: 'startseite/liste', value: 'aufbau:startseite/liste>titel' },
   componentRowPick: 'komponente:karte',
-  replacing: { key: 'p', section: 'liste' },
 };
 const variantOf = (kind) => ({ id: 'v', label: 'A', variant: { round: 1, id: 'a', label: 'A', kind, targetId: 'x' } });
 
@@ -62,7 +61,6 @@ const rows = [
       place: { ...page, section: 'kopf' },
       selection: null,
       outlinePick: null,
-      replacing: null,
     },
   ],
   [
@@ -71,7 +69,6 @@ const rows = [
       place: { ...page, section: 'kopf' },
       selection: { id: 'page-drawing-a', label: 'A' },
       outlinePick: null,
-      replacing: null,
     },
   ],
   [
@@ -94,13 +91,11 @@ const rows = [
     { place: null, selection: variantOf(kind) },
   ]),
   [{ type: 'selectionCleared' }, { selection: null }],
-  [{ type: 'escaped' }, { selection: null, replacing: null }],
+  [{ type: 'escaped' }, { selection: null }],
   [
     { type: 'escaped', place: null },
-    { place: null, selection: null, replacing: null },
+    { place: null, selection: null },
   ],
-  [{ type: 'replaceStarted', replacing: { key: 'p', section: 'kopf' } }, { replacing: { key: 'p', section: 'kopf' } }],
-  [{ type: 'replaceEnded' }, { replacing: null }],
 ];
 
 test('each event changes only its own fields of what is marked', () => {
@@ -123,7 +118,7 @@ test('Escape leaves the section first and then the condition it is marked in', (
   const inCondition = { ...full, selection };
   const once = reduced(inCondition, { type: 'escaped', place: null });
 
-  assert.deepEqual(once, { ...inCondition, place: null, replacing: null });
+  assert.deepEqual(once, { ...inCondition, place: null });
   assert.deepEqual(reduced(once, { type: 'escaped' }), { ...once, selection: null });
 });
 

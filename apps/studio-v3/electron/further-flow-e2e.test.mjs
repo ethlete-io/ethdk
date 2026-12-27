@@ -9,7 +9,7 @@ for (const one of CASES.slice(0, 1)) {
     { timeout: 600_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, row, button, shows, read, shot } = studio;
+      const { page, row, shows, read, shot } = studio;
       const [first, second] = one.pages;
       const assertPage = async ({ name, section }, step) => {
         await page.waitForTimeout(1_000);
@@ -57,7 +57,6 @@ for (const one of CASES.slice(0, 1)) {
         pageTurnOf(second),
       ]);
       await row(name).last().click();
-      await button('Durch etwas anderes ersetzen').click();
       await studio.say(wish);
       for (const device of BOTH) await shows(`section:${id}:r1:b:${device}`, 'Ruhig und klar');
       await assertPage(first, 'section round');
