@@ -75,6 +75,7 @@ export type CanvasInput =
   | { type: 'step'; direction: 'undo' | 'redo' }
   | { type: 'link'; pageId: string | null; fragment: string | null }
   | ({ type: 'missing-page' } & MissingPage)
+  | { type: 'menu'; x: number; y: number; byKey: boolean }
   | { type: 'visit-step'; by: -1 | 1 }
   | { type: 'visit-top'; id: number; top: number };
 
@@ -129,6 +130,7 @@ export type CheckedStates = { key: string; missing: Record<string, string> };
 export type CanvasQuery =
   | { kind: 'point'; frameId: string; point: CanvasPoint; inspects?: boolean }
   | { kind: 'section-rects'; sectionId: string }
+  | { kind: 'marked-rects' }
   | { kind: 'work-rects'; sectionIds: readonly string[] };
 
 export type CanvasView = {
@@ -348,6 +350,11 @@ const inputOf = (value: unknown): CanvasInput | null => {
     const [id, name, section] = [textOf(input['id']), textOf(input['name']), nullableOf(input['section'], textOf)];
 
     return id && name && section !== undefined ? { type: 'missing-page', id, name, section } : null;
+  }
+  if (input['type'] === 'menu') {
+    const point = pointOf(input);
+
+    return point && { type: 'menu', ...point, byKey: input['byKey'] === true };
   }
   if (input['type'] === 'visit-step') {
     const by = input['by'];
@@ -747,6 +754,7 @@ const queryOf = (value: unknown): CanvasQuery | null => {
 
     return sectionId !== null ? { kind: 'section-rects', sectionId } : null;
   }
+  if (query?.['kind'] === 'marked-rects') return { kind: 'marked-rects' };
   if (query?.['kind'] === 'work-rects') {
     const sectionIds = listOf(query['sectionIds'], stringOf);
 

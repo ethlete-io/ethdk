@@ -30,6 +30,7 @@ import {
 import { injectCanvasZoom } from './canvas-zoom';
 import { workRectsIn } from './work-rects-dom';
 import { AloneInputs, CheckedStates, finishedKeyOf, NEXT_FRAME, shellOriginOf } from '../app/canvas-messages';
+import { isMenuKey } from '../app/component-jump';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -662,6 +663,19 @@ export class CanvasFramesComponent {
         ...(open && { open }),
       };
     },
+    markedRects: () => {
+      const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
+
+      return this.pageSites().flatMap(({ site }) =>
+        site.markBoxes().flatMap(({ nativeElement }) => {
+          const rect = nativeElement.getBoundingClientRect();
+          const [left, top] = [Math.max(0, rect.left), Math.max(0, rect.top)];
+          const [right, bottom] = [Math.min(clientWidth, rect.right), Math.min(clientHeight, rect.bottom)];
+
+          return right > left && bottom > top ? [{ frameId: site.frameId(), left, top, right, bottom }] : [];
+        }),
+      );
+    },
     sectionRectsOf: (sectionId) =>
       this.pageSites().flatMap(({ site, element }) =>
         site.sectionDom.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({
@@ -791,6 +805,9 @@ export class CanvasFramesComponent {
           tap((event) => {
             event.preventDefault();
             event.stopImmediatePropagation();
+            if (event.type === 'contextmenu') {
+              this.input?.({ type: 'menu', x: event.clientX, y: event.clientY, byKey: isMenuKey(event) });
+            }
           }),
           takeUntilDestroyed(),
         )

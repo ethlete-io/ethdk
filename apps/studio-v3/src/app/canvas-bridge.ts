@@ -85,6 +85,8 @@ export type CanvasBridge = {
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint & { inspects?: boolean }): CanvasPointInfo;
   sectionRectsOf(sectionId: string): SectionRect[];
+  /** The box of what carries the mark, as far as it is on the canvas. */
+  markedRects(): SectionRect[];
   workRectsOf(sectionIds: readonly string[]): WorkRect[];
   /** The frames whose design code is loading or running and has not painted yet. */
   unsettled(): string[];
@@ -111,6 +113,7 @@ export type CanvasRemote = {
     point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
   ): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<SectionRect[]>;
+  markedRects$(): Observable<SectionRect[]>;
   workRectsOf$(sectionIds: readonly string[], options?: { retryStale?: () => boolean }): Observable<WorkRect[]>;
 };
 
@@ -176,6 +179,7 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
       ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
+    markedRects$: () => ask$({ kind: 'marked-rects' }, { decode: sectionRectsOf }),
     sectionRectsOf$: (sectionId, { retryStale } = {}) =>
       ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf, retryStale }),
     workRectsOf$: (sectionIds, { retryStale } = {}) =>
@@ -432,6 +436,8 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
       if (query.kind === 'point') {
         return bridge.pointInfoAt(query.frameId, { ...query.point, inspects: query.inspects });
       }
+
+      if (query.kind === 'marked-rects') return bridge.markedRects();
 
       return query.kind === 'work-rects'
         ? bridge.workRectsOf(query.sectionIds)

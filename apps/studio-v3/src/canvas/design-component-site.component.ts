@@ -272,6 +272,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
     <div class="contents in-data-screen:invisible">
       @for (rect of markedRects(); track $index) {
         <div
+          #markBox
           [style.left.px]="rect.left"
           [style.top.px]="rect.top"
           [style.width.px]="rect.width"
@@ -362,6 +363,8 @@ export class DesignComponentSiteComponent {
   private firstHost = viewChild.required<ElementRef<HTMLElement>>('host');
   private spareHost = viewChild.required<ElementRef<HTMLElement>>('spare');
   private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
+  /** The boxes drawn around what is marked. */
+  public markBoxes = viewChildren<ElementRef<HTMLElement>>('markBox');
   /** The words that name a browser state nothing in the drawing can have; null when there are none or it is not known, undefined until then. */
   public missingState = signal<string | null | undefined>(undefined);
   protected layer = signal<0 | 1>(0);

@@ -69,6 +69,7 @@ import {
   StepView,
   stepViewsOn,
 } from './canvas-hold';
+import { isMenuKey, LeftView } from './component-jump';
 import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
@@ -312,6 +313,17 @@ type WaitingClick = {
   scope: string;
   tool: 'move' | 'comment';
 };
+/** What stands under a point the person asked for a menu at: its component places, or its element in a component alone. */
+export type MenuAsk = { x: number; y: number } & (
+  | { marked: true }
+  | {
+      marked?: false;
+      components: readonly ComponentPlace[];
+      drawing: { file: string; device: 'desktop' | 'phone' } | null;
+      path: readonly number[] | null;
+    }
+);
+
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
@@ -325,6 +337,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       (pointermove)="pointerOnShell = $event.isTrusted"
       (wheel)="zoomWheel($event)"
       (scroll)="resetScroll()"
+      (contextmenu)="askMenuByPointer($event)"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
       @for (load of [canvasLoad()]; track load) {
@@ -788,6 +801,8 @@ export class CanvasComponent {
   public isAwaited = input(false);
   /** The frames of the view are only measured: they are prepared like the next view and never shown. */
   public isMeasuring = input(false);
+  /** Null when the person asked where there is nothing to open. */
+  public menuAsk = output<MenuAsk | null>();
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
   /** The select id of the frame whose name was clicked, of a page or one of its states. */
@@ -988,6 +1003,9 @@ export class CanvasComponent {
   private lastHold: CanvasHold | null = null;
   private placedRow: PlacedRow | null = null;
   private restoredKey: string | null = null;
+  private leftView: LeftView | null = null;
+  /** The section marked in a view the person came back to: it stands where they left it. */
+  private leftMark: string | null = null;
   private pageKey = '';
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
@@ -1430,6 +1448,7 @@ export class CanvasComponent {
         if (swapped) {
           this.swapped = null;
           if (!this.restoreView()) this.fit('width');
+          this.leftView = null;
           if (swapped.reveal) this.takeRevealed(swapped.reveal);
           this.fittedKey.set(key);
 
@@ -1439,6 +1458,7 @@ export class CanvasComponent {
           requestAnimationFrame(() => {
             if (run !== this.fitRun) return;
             if (!this.restoreView()) this.fit('width');
+            this.leftView = null;
             this.fittedKey.set(key);
           }),
         );
@@ -1507,7 +1527,9 @@ export class CanvasComponent {
 
     effect(() => {
       const marked = this.markedSection();
-      if (!marked) return;
+      const isLeft = marked === this.leftMark;
+      this.leftMark = null;
+      if (!marked || isLeft) return;
       untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.scrollToMarked(marked))));
     });
 
@@ -2015,6 +2037,82 @@ export class CanvasComponent {
   /** Whether the view named `key` stands on the canvas, not one that is still prepared. */
   public shows(key: string) {
     return this.shownKey() === key;
+  }
+
+  public viewNow(): LeftView | null {
+    const key = this.shownKey();
+
+    return key === null
+      ? null
+      : { key, scale: this.scale(), tx: this.tx(), ty: this.ty(), scrolls: { ...this.scrolls() } };
+  }
+
+  /** Shows `view` again as soon as it stands on the canvas. */
+  public returnTo(view: LeftView) {
+    this.scrollStore.update((store) =>
+      scrollStoreWith(store, { scope: this.scrollScope(), offsets: { ...view.scrolls } }),
+    );
+    if (!this.shows(view.key)) {
+      this.leftView = view;
+
+      return;
+    }
+    this.viewMoved = true;
+    this.scale.set(view.scale);
+    this.tx.set(view.tx);
+    this.ty.set(view.ty);
+  }
+
+  public askMenuForMarked() {
+    const bridge = this.bridge();
+    if (!bridge || this.prototype() || this.isPreparing()) return;
+    bridge
+      .markedRects$()
+      .pipe(
+        filter(() => this.bridge() === bridge),
+        tap(([rect]) => {
+          const { left, top } = this.canvasOffset();
+          this.menuAsk.emit(rect ? { x: left + rect.left, y: top + rect.top, marked: true } : null);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  protected askMenuByPointer(event: MouseEvent) {
+    if (this.prototype() || isMenuKey(event) || this.isTyping()) return;
+    event.preventDefault();
+    this.askMenuAt(event);
+  }
+
+  private askMenuAt({ clientX: x, clientY: y }: ClientPoint) {
+    const hit = this.canvasHitOf({ clientX: x, clientY: y });
+    const bridge = this.bridge();
+    if (!hit || !bridge || hit.frame.inWork || this.prototype() || this.isPreparing()) {
+      this.menuAsk.emit(null);
+
+      return;
+    }
+    const { frame } = hit;
+    const made = { frame, bridge, fitKey: this.held.fitKey(), tool: this.tool() };
+    const file = frame.page?.alone ? frame.page.component?.file : null;
+    bridge
+      .pointInfoAt$(frame.id, this.canvasPointOf({ clientX: x, clientY: y }))
+      .pipe(
+        filter(() => this.isShownAsMade(made)),
+        tap(({ components, element }) =>
+          this.menuAsk.emit({
+            x,
+            y,
+            components,
+            drawing: file ? { file, device: frame.device ?? 'desktop' } : null,
+            path: element ?? null,
+          }),
+        ),
+        takeUntil(this.clickDropped$),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   private checkStates({ id, asked }: StatesAsked) {
@@ -2553,6 +2651,13 @@ export class CanvasComponent {
 
       return;
     }
+    if (input.type === 'menu') {
+      const { left, top } = this.canvasOffset();
+      if (input.byKey) this.askMenuForMarked();
+      else this.askMenuAt({ clientX: input.x + left, clientY: input.y + top });
+
+      return;
+    }
     if (input.type === 'visit-step') {
       this.stepVisit(input.by);
 
@@ -3035,7 +3140,9 @@ export class CanvasComponent {
     if (!target || !saved) return false;
 
     const key = zoomKeyOf(target);
-    if (this.restoredKey === key) return false;
+    const isLeft = saved === this.leftView;
+    if (this.restoredKey === key && !isLeft) return false;
+    if (isLeft) this.leftMark = this.markedSection();
 
     this.restoredKey = key;
     this.viewMoved = true;
@@ -3046,7 +3153,8 @@ export class CanvasComponent {
     return true;
   }
 
-  private savedViewOf({ savedView, viewTarget, layoutAt }: LiveView) {
+  private savedViewOf({ savedView: remembered, viewTarget, layoutAt }: LiveView) {
+    const savedView = this.leftView?.key === this.viewKey() ? this.leftView : remembered;
     if (!viewTarget || !savedView || !layoutAt(1).frames.length) return null;
     const { clientWidth: width, clientHeight: height } = this.viewport().nativeElement;
 

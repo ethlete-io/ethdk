@@ -20,6 +20,8 @@ import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
   INPUT_IMPORTS,
+  MENU_IMPORTS,
+  MenuDirective,
   RADIO_GROUP_IMPORTS,
   SEGMENTED_BUTTON_IMPORTS,
   ICON_IMPORTS,
@@ -69,8 +71,9 @@ import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.compon
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { prototypeSourceOf, ScreenSize, windowFramesOf } from './prototype-screen';
 import { injectPrototypeWindow } from './prototype-window';
-import { CommentEvent, CanvasComponent, OpenedPrototype, ViewTarget } from './canvas.component';
+import { CommentEvent, CanvasComponent, MenuAsk, OpenedPrototype, ViewTarget } from './canvas.component';
 import { ComponentPlace } from './canvas-messages';
+import { isMenuKey, Jump, jumpsAfter, jumpsWithStart } from './component-jump';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   FrameOutline,
@@ -541,6 +544,19 @@ const OPEN_WORDS = 'das Geöffnete';
               </button>
             }
             <et-state-list [chat]="current" (goToState)="bridge.goToState(current, $event)" />
+            @if (jumpBackName(); as name) {
+              <button
+                (click)="jumpBack()"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+                data-jump-back
+              >
+                <span class="block max-w-48 truncate">Zurück zu „{{ name }}“</span>
+              </button>
+            }
           </div>
           <span class="truncate text-et-surface-text-muted">{{ productName() }} /</span>
           @if (shownBoard()) {
@@ -605,55 +621,63 @@ const OPEN_WORDS = 'das Geöffnete';
               class="absolute inset-0 z-10"
             />
           }
-          <et-canvas
-            [(tool)]="tool"
-            [(expanded)]="expanded"
-            [layoutAt]="layoutAt()"
-            [step]="step()"
-            [fitKey]="fitKey()"
-            [viewKey]="viewKey()"
-            [isAwaited]="isPageAwaited()"
-            [isMeasuring]="isMeasuring()"
-            [focusRow]="focusRow()"
-            [newRound]="newRound()"
-            [reveal]="reveal()"
-            [viewTarget]="viewTarget()"
-            [savedView]="savedView()"
-            [selection]="selection()"
-            [pins]="openComments()"
-            [designImageUrls]="current.designImageUrls"
-            [dataSets]="current.dataSets"
-            [sdkBase]="current.base === 'sdk'"
-            [pages]="current.pages"
-            [busy]="current.busy"
-            [begun]="current.begun"
-            [changing]="chat()?.changing ?? []"
-            [changeMode]="changeMode()"
-            [markedComponent]="markedComponent()"
-            [markedElement]="markedElement()"
-            [soughtPlaces]="soughtPlaces()"
-            [adoptRefusal]="adoptRefusal()"
-            (viewChange)="rememberZoom($event)"
-            (choose)="choose($event)"
-            (pickName)="pickFrameName($event)"
-            (pickSection)="pickSection($event)"
-            (pickElement)="pickElement($event)"
-            (drawnUses)="usesDrawn($event)"
-            (designChange)="designChanged()"
-            (variantsAsk)="openRoundOf($event)"
-            (pageAsk)="askForPage(current, $event)"
-            (commentAdd)="addComment(current, $event)"
-            (commentEdit)="bridge.updateComment(current, $event)"
-            (commentDelete)="bridge.deleteComment(current, $event)"
-            (adopt)="adopt(current)"
-            (heights)="measured($event)"
-            (renderedSections)="rendered($event)"
-            (outlineChange)="outlined($event)"
-            (inputsShown)="showInputs($event)"
-            (frameDevice)="showDevice($event)"
-            (stateStep)="bridge.step(current, $event)"
-          >
-          </et-canvas>
+          <div #menu="etMenu" class="contents" etMenu>
+            <et-canvas
+              [(tool)]="tool"
+              [(expanded)]="expanded"
+              [layoutAt]="layoutAt()"
+              [step]="step()"
+              [fitKey]="fitKey()"
+              [viewKey]="viewKey()"
+              [isAwaited]="isPageAwaited()"
+              [isMeasuring]="isMeasuring()"
+              [focusRow]="focusRow()"
+              [newRound]="newRound()"
+              [reveal]="reveal()"
+              [viewTarget]="viewTarget()"
+              [savedView]="savedView()"
+              [selection]="selection()"
+              [pins]="openComments()"
+              [designImageUrls]="current.designImageUrls"
+              [dataSets]="current.dataSets"
+              [sdkBase]="current.base === 'sdk'"
+              [pages]="current.pages"
+              [busy]="current.busy"
+              [begun]="current.begun"
+              [changing]="chat()?.changing ?? []"
+              [changeMode]="changeMode()"
+              [markedComponent]="markedComponent()"
+              [markedElement]="markedElement()"
+              [soughtPlaces]="soughtPlaces()"
+              [adoptRefusal]="adoptRefusal()"
+              (viewChange)="rememberZoom($event)"
+              (choose)="choose($event)"
+              (pickName)="pickFrameName($event)"
+              (pickSection)="pickSection($event)"
+              (pickElement)="pickElement($event)"
+              (drawnUses)="usesDrawn($event)"
+              (designChange)="designChanged()"
+              (variantsAsk)="openRoundOf($event)"
+              (pageAsk)="askForPage(current, $event)"
+              (commentAdd)="addComment(current, $event)"
+              (commentEdit)="bridge.updateComment(current, $event)"
+              (commentDelete)="bridge.deleteComment(current, $event)"
+              (adopt)="adopt(current)"
+              (heights)="measured($event)"
+              (renderedSections)="rendered($event)"
+              (outlineChange)="outlined($event)"
+              (inputsShown)="showInputs($event)"
+              (frameDevice)="showDevice($event)"
+              (stateStep)="bridge.step(current, $event)"
+              (menuAsk)="askMenu(menu, $event)"
+            >
+            </et-canvas>
+            <ng-template etMenuSurface>
+              <et-menu aria-label="Komponente">
+                <button (activate)="jumpToAsked()" et-menu-item type="button">Zur Komponente</button>
+              </et-menu>
+            </ng-template>
+          </div>
         </div>
       }
     </section>
@@ -692,6 +716,7 @@ const OPEN_WORDS = 'das Geöffnete';
     ComponentInputsPanelComponent,
     FORM_FIELD_IMPORTS,
     INPUT_IMPORTS,
+    MENU_IMPORTS,
     RADIO_GROUP_IMPORTS,
     PartBoardComponent,
     SEGMENTED_BUTTON_IMPORTS,
@@ -710,7 +735,11 @@ const OPEN_WORDS = 'das Geöffnete';
     StateListComponent,
   ],
   providers: [provideIcons(UNDO_ICON, REDO_ICON)],
-  host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
+  host: {
+    class: 'flex h-full',
+    '(document:keydown)': 'handleKey($event)',
+    '(document:contextmenu)': 'handleMenuKey($event)',
+  },
 })
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
@@ -974,6 +1003,31 @@ export class StudioShellComponent {
   /** The device whose drawing the page tree lists. */
   private outlineDevice = signal<FrameOutline['device']>('desktop');
   private elementPick = signal<{ value: string; image?: string; drawing?: DrawingFile } | null>(null);
+  /** The jumps to a component the person can take back, the last one at the end. */
+  private jumps = signal<readonly Jump<ReturnType<typeof this.elementPick>>[]>([]);
+  private jumpsBack = computed(() => {
+    const chat = this.design();
+    if (!chat) return [];
+
+    return jumpsWithStart(this.jumps(), {
+      page: (pageId) => !chat.pages.length || chat.pages.some(({ id }) => id === pageId),
+      component: (id, renamesBefore) =>
+        !!pickedComponentOf(pagePartsOf(chat.page), { id, renames: chat.renames.slice(renamesBefore) }),
+    });
+  });
+  protected jumpBackName = computed(() => {
+    const jump = this.jumpsBack().at(-1);
+    const chat = this.design();
+    if (!jump || !chat) return null;
+    const { place } = jump.mark.canvas;
+    const part =
+      place && 'id' in place
+        ? pickedComponentOf(pagePartsOf(chat.page), { id: place.id, renames: chat.renames.slice(place.renamesBefore) })
+        : null;
+
+    return part?.name ?? chat.pages.find(({ id }) => id === jump.pageId)?.name ?? this.shownPageName();
+  });
+  private askedComponent: string | null = null;
   /** The click on „Verwendet“ whose place is not in view yet. */
   private soughtKey = signal<string | null>(null);
   private soughtSet = computed(() => {
@@ -2628,6 +2682,62 @@ export class StudioShellComponent {
     canvas?.closePrototype();
   }
 
+  protected askMenu(menu: MenuDirective, asked: MenuAsk | null) {
+    this.askedComponent = asked && this.openableComponentOf(asked);
+    if (asked && this.askedComponent) menu.openAt({ x: asked.x, y: asked.y });
+    else menu.hide();
+  }
+
+  protected handleMenuKey(event: MouseEvent) {
+    const { activeElement } = this.document;
+    if (
+      !isMenuKey(event) ||
+      event.defaultPrevented ||
+      activeElement?.matches('input, textarea, [contenteditable], [role^=menu]')
+    )
+      return;
+    event.preventDefault();
+    this.canvas()?.askMenuForMarked();
+  }
+
+  protected jumpToAsked() {
+    const id = this.askedComponent;
+    const key = this.chat()?.key;
+    if (!id || !key || !pagePartsOf(this.design()?.page).some((part) => part.id === id)) return;
+    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
+    const jumps = this.jumpsBack();
+    const jump = {
+      opened: { key, pageId, id },
+      pageId,
+      mark: { canvas: this.canvasMark(), picks: this.markPicks() },
+      device: this.outlineDevice(),
+      element: this.elementPick(),
+      view: this.canvas()?.viewNow() ?? null,
+    };
+    this.openComponent(pageId, id);
+    this.jumps.set([...jumps, jump]);
+  }
+
+  protected jumpBack() {
+    const jumps = this.jumpsBack();
+    const jump = jumps.at(-1);
+    const chat = this.chat();
+    if (!jump || !chat) return;
+    const canvas = this.canvas();
+    canvas?.dropClick();
+    if (jump.view) canvas?.returnTo(jump.view);
+    this.pendingReveal.set(null);
+    this.soughtKey.set(null);
+    if (chat.pages.length && jump.pageId !== (chat.pageId ?? START_PAGE_ID)) this.showPage(chat, jump.pageId);
+    this.outlineDevice.set(jump.device);
+    this.canvasMark.set(jump.mark.canvas);
+    this.markPicks.set(jump.mark.picks);
+    this.elementPick.set(jump.element);
+    this.marks++;
+    this.adoptRefusal.set(null);
+    this.jumps.set(jumps.slice(0, -1));
+  }
+
   public handleKey(event: KeyboardEvent) {
     const visitStep = this.canvas()?.prototype() ? visitStepOfKeys(event, this.platform) : null;
     if (visitStep) {
@@ -2753,6 +2863,7 @@ export class StudioShellComponent {
     const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
     this.canvasMark.set(canvas);
     this.markPicks.set(picks);
+    this.jumps.update((jumps) => jumpsAfter(jumps, { event, place: canvas.place }));
     if (['selectionCleared', 'usesMarked', 'placeMarked'].includes(event.type)) return;
     this.marks++;
     this.adoptRefusal.set(null);
@@ -2794,6 +2905,37 @@ export class StudioShellComponent {
     const [entry] = placesOfComponent(this.componentRows(), component);
     this.openComponentRows(entry?.around ?? []);
     this.pickNode(componentNodeValueOf(pageId, component));
+  }
+
+  /** The innermost component there that has a view of its own and is not the one already open. */
+  private openableComponentOf(asked: MenuAsk) {
+    const alone = this.aloneComponent();
+    const isOpenable = (id: string | undefined) => {
+      const shown = pagePartsOf(this.design()?.page).find((part) => part.id === id)?.alone;
+
+      return id !== alone?.id && !!(shown?.desktop || shown?.phone);
+    };
+    if (this.board() || !this.changeMode()) return null;
+    if (!alone && asked.marked) {
+      const id = this.markedComponentId();
+
+      return id && isOpenable(id) ? id : null;
+    }
+    if (!alone) return asked.marked ? null : (asked.components.filter(({ id }) => isOpenable(id)).at(-1)?.id ?? null);
+
+    return (
+      this.wayInAlone(asked)
+        .filter(({ component }) => isOpenable(component))
+        .at(-1)?.component ?? null
+    );
+  }
+
+  private wayInAlone(asked: MenuAsk) {
+    if (asked.marked) return this.elementWay();
+    const rows = (asked.drawing && this.furtherOutlineOf(asked.drawing)?.rows) ?? this.elementOutline()?.rows ?? [];
+    const row = asked.path && elementRowAt(rows, asked.path);
+
+    return row ? outlineSelectionWayOf(rows, { value: row.value }) : [];
   }
 
   private revealMarkedRow(value: string) {
