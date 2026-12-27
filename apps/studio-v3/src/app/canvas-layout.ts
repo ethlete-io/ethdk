@@ -1267,8 +1267,9 @@ export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
     }),
     rect,
   );
+  const { left, top } = cut;
 
-  return { ...cut, right: Math.max(cut.left, cut.right), bottom: Math.max(cut.top, cut.bottom) };
+  return { left, top, right: Math.max(left, cut.right), bottom: Math.max(top, cut.bottom) };
 };
 
 /** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */

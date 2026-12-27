@@ -570,6 +570,8 @@ export type SectionPick = PageScope & {
   section: string;
   components?: readonly ComponentPlace[];
   used?: MarkedUse | null;
+  /** Names what is open over the page and was clicked in; `isInside` when something in it carries the mark. */
+  open?: { key: string; isInside: boolean };
 };
 type ComponentPick = PageScope & {
   id: string;

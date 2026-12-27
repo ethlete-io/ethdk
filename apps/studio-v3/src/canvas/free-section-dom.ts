@@ -65,7 +65,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
   return {
     shownLocalRectOf,
-    localRectOf: (element: Element) => localRectOf(element),
+    localRectOf: (element: Element, shown?: ReturnType<typeof shownRectOf>) => localRectOf(element, shown),
     markedElementsOf: (id: string | null, component: MarkedComponent | null): Element[] => {
       if (id !== null && component?.opened) return openedElementsOf(component);
       const section = sectionElementOf(id);

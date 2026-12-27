@@ -62,6 +62,8 @@ import {
 } from '../app/studio-state';
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
+import { LocalRect } from './free-page-frame';
+import { clipAround, openAreaOf, openAreasIn, openAreasOver } from './open-areas-dom';
 import { pageElementAt } from './opened-outline';
 import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
 import { drawnValuesOf } from './drawn-values';
@@ -275,6 +277,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
           [style.top.px]="rect.top"
           [style.width.px]="rect.width"
           [style.height.px]="rect.height"
+          [style.clip-path]="rect.clip"
           class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
         ></div>
       }
@@ -343,6 +346,8 @@ export class DesignComponentSiteComponent {
   public markedUses = input<SoughtPlaces | null>(null);
   /** The element that carries the mark: its path in the Baustein shown alone, or its place in the page. */
   public markedElement = input<readonly number[] | string | null>(null);
+  /** What is open over the page and carries the mark, or holds what does. */
+  public markedOpen = input<{ key: string; isInside: boolean } | null>(null);
   /** What to show alone, out of the page it is placed on. */
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
@@ -520,7 +525,7 @@ export class DesignComponentSiteComponent {
 
     return this.ready() && !this.error() && !this.alone() ? (this.sectionDom.read()?.error ?? null) : null;
   });
-  protected markedRects = computed(() => {
+  protected markedRects = computed((): (LocalRect & { clip?: string | null })[] => {
     this.layoutCount();
     this.motionCount();
 
@@ -530,17 +535,24 @@ export class DesignComponentSiteComponent {
       return [element && this.sectionDom.shownLocalRectOf(element)].filter((rect) => !!rect);
     }
     if (!this.freePage()) return [];
+    const open = this.markedOpen();
+    const area = open && openAreaOf(this.elementRef.nativeElement, open.key);
+    const areaRect = area && this.sectionDom.localRectOf(area.element, area.rect);
+    const areaRects = area && areaRect ? this.uncovered([areaRect], [area.element]) : [];
+    if (open && !open.isInside) return areaRects;
     const inPage = this.markedPageElement();
     const shown = inPage && this.sectionDom.shownLocalRectOf(inPage);
-    if (shown) return [shown];
-    const uses = this.markedUseElements().flatMap((element) => this.sectionDom.shownLocalRectOf(element) ?? []);
-    if (uses.length) return uses;
+    if (shown) return this.uncovered([shown], [inPage]);
+    const uses = this.markedUseElements();
+    const useRects = uses.flatMap((element) => this.sectionDom.shownLocalRectOf(element) ?? []);
+    if (useRects.length) return this.uncovered(useRects, uses);
     const component = this.markedComponent();
+    if (open && !component) return areaRects;
     const rect = component
       ? this.sectionDom.componentRectOf(this.marked(), component)
       : this.sectionDom.markedRectOf(this.marked());
 
-    return rect ? [rect] : [];
+    return rect ? this.uncovered([rect], this.sectionDom.markedElementsOf(this.marked(), component)) : areaRects;
   });
   /** The marked element with its values by the names of the foundations; null while no element is marked. */
   public markedValues = signal<{ element: HTMLElement; rows: ValueRow[] } | null>(null, {
@@ -560,7 +572,8 @@ export class DesignComponentSiteComponent {
   protected dataBlocks = computed(() => {
     this.layoutCount();
     this.motionCount();
-    if (!this.freePage()) return [];
+    const open = this.markedOpen();
+    if (!this.freePage() || (open && !open.isInside)) return [];
 
     const blocks = this.sectionDom.dataBlocksOf(this.marked()).sort((a, b) => a.rect.top - b.rect.top);
     if (!blocks.length) return [];
@@ -635,6 +648,7 @@ export class DesignComponentSiteComponent {
               ? [alone]
               : [
                   ...(inPage ? [inPage] : []),
+                  ...openAreasIn(this.elementRef.nativeElement).map(({ element }) => element),
                   ...this.markedUseElements(),
                   ...this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()),
                 ],
@@ -899,6 +913,14 @@ export class DesignComponentSiteComponent {
     if (!standing.held && !this.isArranged) return;
     this.isArranged = standing.held;
     arrangeSections(this.sectionDom.sectionElementsOf(), { standing, renderer: this.renderer });
+  }
+
+  private uncovered(rects: LocalRect[], elements: readonly Element[]) {
+    const holes = openAreasOver(this.elementRef.nativeElement, elements).flatMap(
+      ({ element, rect }) => this.sectionDom.localRectOf(element, rect) ?? [],
+    );
+
+    return rects.map((rect) => ({ ...rect, clip: clipAround(rect, holes) }));
   }
 
   private markedUseElements() {

@@ -97,10 +97,13 @@ export type MarkedComponent = { id: string; places: readonly number[]; opened?: 
 
 /**
  * An element of a component standing alone, whose `path` fits only the render of `file` on `device` it was read from, or one
- * of the page, by the place `at` where every drawing of the page draws it.
+ * of the page, by the place `at` where every drawing of the page draws it. `open` names what is open over the page
+ * and holds the mark; without `at` and `isInside` it carries the mark itself.
  */
 export type MarkedElement =
-  { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] } | { at: string };
+  | { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] }
+  | { at: string; open?: string }
+  | { open: string; isInside?: true };
 
 export type CanvasPointInfo = {
   sectionId: string | null;
@@ -114,6 +117,8 @@ export type CanvasPointInfo = {
   element?: readonly number[];
   /** Where the page draws the innermost named element there and what it stands in, the innermost first; only when asked to inspect. */
   inspected?: readonly string[];
+  /** Names what is open over the page there. */
+  open?: string;
 };
 
 /** The words of each frame of `CanvasContent.checked` that name a browser state nothing in it can have. */
@@ -849,7 +854,9 @@ const markedElementOf = (value: unknown): MarkedElement | null => {
   const device = marked?.['device'];
   const path = listOf(marked?.['path'], revisionOf);
   const at = textOf(marked?.['at']);
-  if (at !== null) return { at };
+  const open = textOf(marked?.['open']);
+  if (at !== null) return { at, ...(open !== null && { open }) };
+  if (open !== null) return { open, ...(marked?.['isInside'] === true && { isInside: true }) };
 
   return file !== null && component !== null && path && (device === 'desktop' || device === 'phone')
     ? { file, device, component, path }
@@ -977,7 +984,9 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
   const inspected = info['inspected'] === undefined ? undefined : listOf(info['inspected'], textOf);
+  const open = info['open'] === undefined ? undefined : textOf(info['open']);
   if (
+    open === null ||
     sectionId === undefined ||
     sectionName === undefined ||
     sdkPart === null ||
@@ -997,6 +1006,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     sectionTop,
     ...(element && { element }),
     ...(inspected && { inspected }),
+    ...(open && { open }),
   };
 };
 

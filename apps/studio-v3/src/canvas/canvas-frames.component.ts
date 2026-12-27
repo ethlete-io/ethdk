@@ -58,6 +58,7 @@ import {
   shownHeightKeyOf,
   shownRectOf,
   sectionTopInFrameOf,
+  drawingFrameOf,
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
@@ -83,6 +84,7 @@ import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, isDrawn, outlineOf } from './page-outline-dom';
 import { openedOutlineOf, openedPlacesAt, pageElementKeysOf, PageMemory } from './opened-outline';
+import { openAreaKeyAt } from './open-areas-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
 import { canvasTimer$ } from './page-rest';
@@ -339,10 +341,11 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [typography]="frame.typography"
                 [spacing]="frame.spacing"
                 [page]="frame.page"
-                [marked]="frame.marked"
+                [marked]="isInMarkedState(frame) ? frame.marked : null"
                 [markedComponent]="content().markedComponent"
                 [markedUses]="content().soughtPlaces ?? null"
                 [markedElement]="markedElementIn(frame)"
+                [markedOpen]="markedOpenIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
                 [aloneUse]="frame.page.aloneUse ?? null"
@@ -635,6 +638,8 @@ export class CanvasFramesComponent {
       const sections = pageSite?.sectionDom ?? null;
       const inSection = sections?.componentPlacesAt(point) ?? [];
       const opened = this.openedAt(frameId, { point, inSection });
+      const shown = this.pageSites().find(({ site }) => site.frameId() === frameId);
+      const open = shown && !shown.site.alone() ? openAreaKeyAt(shown.element, point) : null;
       const sectionName = this.siteOf(frameId)?.sectionAt(point) ?? null;
       const sdkPart = sectionName && pageSite?.sdkPartAt(point);
       const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
@@ -647,6 +652,7 @@ export class CanvasFramesComponent {
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
         ...(element && { element }),
         ...(inspected?.keys && { inspected: inspected.keys }),
+        ...(open && { open }),
       };
     },
     sectionRectsOf: (sectionId) =>
@@ -920,10 +926,26 @@ export class CanvasFramesComponent {
       this.visits.scrolled(event.target.scrollTop);
   }
 
+  /** A mark stands in the state it was made in, on both devices. */
+  protected isInMarkedState({ selectId }: CanvasFrame) {
+    const stateOf = (id: string | null) => (id?.startsWith(drawingFrameOf('')) ? id : null);
+
+    return stateOf(selectId.replace(NEXT, '')) === stateOf(this.content().selectedId);
+  }
+
+  protected markedOpenIn(frame: CanvasFrame) {
+    const marked = this.content().markedElement;
+
+    return marked && 'open' in marked && marked.open && this.isInMarkedState(frame)
+      ? { key: marked.open, isInside: 'at' in marked || !!marked.isInside }
+      : null;
+  }
+
   protected markedElementIn({ device, page }: CanvasFrame) {
     const marked = this.content().markedElement;
     if (marked && 'at' in marked) return typeof page?.alone === 'string' ? null : marked.at;
-    if (!marked || typeof page?.alone !== 'string' || page.component?.file !== marked.file) return null;
+    if (!marked || !('file' in marked) || typeof page?.alone !== 'string' || page.component?.file !== marked.file)
+      return null;
 
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.drawingOf ?? page.alone) === marked.component
       ? marked.path

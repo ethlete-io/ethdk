@@ -802,6 +802,8 @@ export class CanvasComponent {
     frame: CanvasSelection;
     /** Where the page draws the inspected element and what it stands in, the innermost first. */
     inspected?: readonly string[];
+    /** Names what is open over the page there. */
+    open?: string;
   }>();
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
@@ -1941,7 +1943,7 @@ export class CanvasComponent {
       .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, retryStale })
       .pipe(
         filter(() => !this.waitsForView(frame, on) && isShown()),
-        tap(({ sectionId, components, element, inspected }) => {
+        tap(({ sectionId, components, element, inspected, open }) => {
           if (frame.page?.alone)
             this.pickElement.emit({
               device: frame.device ?? 'desktop',
@@ -1954,6 +1956,7 @@ export class CanvasComponent {
               components,
               changeMode,
               inspected,
+              open,
             });
         }),
         takeUntil(this.clickDropped$),
@@ -2238,11 +2241,13 @@ export class CanvasComponent {
       components,
       changeMode,
       inspected,
+      open,
     }: {
       section: string | null;
       components: readonly ComponentPlace[];
       changeMode: boolean;
       inspected?: readonly string[];
+      open?: string;
     },
   ) {
     const pick = framePickOf({ changeMode, frame, section });
@@ -2252,6 +2257,7 @@ export class CanvasComponent {
         components,
         frame: { id: frame.selectId, label: frame.selectLabel },
         ...(inspected && { inspected }),
+        ...(open && { open }),
       });
     if (pick.kind !== 'frame') return;
 

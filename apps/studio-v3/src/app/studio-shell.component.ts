@@ -250,6 +250,9 @@ const rowsValueOf = (pageId: string | null | undefined, section: string) =>
 
 type DrawingFile = { file: string; device: 'desktop' | 'phone' };
 
+/** Stands in the context line and in what the agent gets, after the section that opens it. */
+const OPEN_WORDS = 'das Geöffnete';
+
 @Component({
   selector: 'et-studio-shell',
   template: `
@@ -1125,9 +1128,10 @@ export class StudioShellComponent {
     const use = this.markedUse();
     const place = this.markedPlace();
     const inspected = this.inspectedWay();
+    const open = this.sectionPick()?.open ? [OPEN_WORDS] : [];
     if (inspected.length) return inspected.map(({ label }) => label);
 
-    return [use ? markedUseLabelOf(use, place) : place?.label];
+    return [use ? markedUseLabelOf(use, place) : place?.label, ...open];
   });
   protected sectionTools = computed(() => {
     const chat = this.chat();
@@ -1457,7 +1461,10 @@ export class StudioShellComponent {
   });
   protected markedElement = computed(() => {
     const at = this.inspectedWay().at(-1)?.at;
-    if (at) return { at };
+    const open = this.sectionPick()?.open;
+    const isOpenMarked = open && this.markedIn() !== null && this.step() === 'startseite' && !this.selection()?.variant;
+    if (at) return { at, ...(isOpenMarked && { open: open.key }) };
+    if (isOpenMarked) return { open: open.key, ...(open.isInside && { isInside: true as const }) };
     const outline = this.pickedOutline();
     const path = markedPathOf(this.elementRow());
 
@@ -2252,6 +2259,8 @@ export class StudioShellComponent {
       return;
     }
     const target = nodeTargetOf(value);
+    const isShownPage = !target.pageId || target.pageId === (chat.pageId ?? START_PAGE_ID);
+    const marked = isShownPage ? this.drawingSelectionOf(this.selection()?.id) : null;
     if (target.pageId && chat.pages.length && target.pageId !== (chat.pageId ?? START_PAGE_ID)) {
       this.showPage(chat, target.pageId);
     }
@@ -2259,10 +2268,11 @@ export class StudioShellComponent {
       const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
       const only = page?.sections.find(({ id }) => id === target.section)?.only;
       if (only) this.outlineDevice.set(only);
-      const selection = this.drawingSelectionOf(
+      const drawn = this.drawingSelectionOf(
         page?.component &&
           this.outlines()[page.component.file]?.[this.outlineDevice()]?.sectionDrawings?.[target.section],
       );
+      const selection = drawn ?? marked;
       this.mark({
         type: 'placeOpened',
         place: { key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section },
@@ -2427,12 +2437,14 @@ export class StudioShellComponent {
     used = null,
     frame = null,
     inspected,
+    open,
   }: {
     section: string;
     components: readonly ComponentPlace[];
     used?: MarkedUse | null;
     frame?: CanvasSelection | null;
     inspected?: readonly string[];
+    open?: string;
   }) {
     const key = this.chat()?.key;
     if (!key) return;
@@ -2450,7 +2462,14 @@ export class StudioShellComponent {
 
     this.mark({
       type: 'sectionPicked',
-      place: { key, pageId, section, components: places, used },
+      place: {
+        key,
+        pageId,
+        section,
+        components: places,
+        used,
+        ...(open && { open: { key: open, isInside: !!inspected } }),
+      },
       selection: frame && this.drawingOf(frame) ? { ...frame, step: this.step() } : null,
     });
     if (inspected) {
