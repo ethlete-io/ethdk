@@ -14,11 +14,12 @@ const SEARCH_STAND_IN_RE = /<(\/?)section\/\u{FDD0}(search)/giu;
 
 const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
-const BLOCK_TAGS = /* @__PURE__ */ new Set([
-  ...['p', 'div', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'table'],
-  ...['dl', 'dt', 'dd'],
-  ...HEADING_TAGS,
-]);
+const BLOCK_TAGS = /* @__PURE__ */ (() =>
+  new Set([
+    ...['p', 'div', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'table'],
+    ...['dl', 'dt', 'dd'],
+    ...HEADING_TAGS,
+  ]))();
 
 const INLINE_TAGS = /* @__PURE__ */ new Set([
   ...['strong', 'b', 'em', 'i', 'u', 's', 'del', 'strike', 'sub', 'sup', 'code'],
@@ -53,9 +54,17 @@ const REMOVED_WITH_CONTENT_TAGS = /* @__PURE__ */ new Set([
 
 const PARAGRAPH_BOUNDARIES = ['table', 'caption', 'th', 'td'];
 const LINK_BOUNDARIES = ['caption', 'th', 'td'];
-const ITEM_BOUNDARIES = ['ul', 'ol', 'dl', 'blockquote', 'pre', ...PARAGRAPH_BOUNDARIES, ...HEADING_TAGS];
-const LIST_ITEM_BOUNDARIES = [...ITEM_BOUNDARIES, 'dt', 'dd'];
-const TERM_BOUNDARIES = [...ITEM_BOUNDARIES, 'li'];
+const ITEM_BOUNDARIES = /* @__PURE__ */ (() => [
+  'ul',
+  'ol',
+  'dl',
+  'blockquote',
+  'pre',
+  ...PARAGRAPH_BOUNDARIES,
+  ...HEADING_TAGS,
+])();
+const LIST_ITEM_BOUNDARIES = /* @__PURE__ */ (() => [...ITEM_BOUNDARIES, 'dt', 'dd'])();
+const TERM_BOUNDARIES = /* @__PURE__ */ (() => [...ITEM_BOUNDARIES, 'li'])();
 
 /** The parser of some browsers flattens deeper trees, which would change the result on a second run. */
 const MAX_DEPTH = 100;

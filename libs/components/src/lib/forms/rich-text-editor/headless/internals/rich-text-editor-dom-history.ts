@@ -1,7 +1,8 @@
 import { BLOCK_SELECTOR, HEADING_SELECTOR, RichTextEditorDomCore } from './rich-text-editor-dom-core';
 import { RichTextEditorCaretOffset, RichTextEditorSelectionOffsets } from './rich-text-editor-history';
 
-const LINE_BLOCK_SELECTOR = `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, dl, dt, dd, table, td, th`;
+const LINE_BLOCK_SELECTOR = /* @__PURE__ */ (() =>
+  `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, dl, dt, dd, table, td, th`)();
 
 type DomPoint = { node: Node; offset: number };
 

@@ -57,7 +57,7 @@ import { SORTABLE_LIST_TOKEN } from './sortable.tokens';
 import { SortableSortChangeEvent } from './sortable.types';
 
 const SLIDE_DURATION_MS = 160;
-const SLIDE_TRANSITION = `translate ${SLIDE_DURATION_MS}ms ease`;
+const SLIDE_TRANSITION = /* @__PURE__ */ (() => `translate ${SLIDE_DURATION_MS}ms ease`)();
 
 type SortablePress = {
   event: PointerEvent;

@@ -15,8 +15,10 @@ export const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
  *  bare `<strong>` under the root has to be wrapped by the heading rather than turned into one. */
 export const BLOCK_SELECTOR = 'p, div, blockquote, pre, li, figure, section, article';
 
-const ROOT_BLOCK_SELECTOR = `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, dl, table, hr, br`;
-const INLINE_SLICE_BLOCK_SELECTOR = `li, dt, dd, p, td, th, div, blockquote, ${HEADING_SELECTOR}`;
+const ROOT_BLOCK_SELECTOR = /* @__PURE__ */ (() =>
+  `${BLOCK_SELECTOR}, ${HEADING_SELECTOR}, ul, ol, dl, table, hr, br`)();
+const INLINE_SLICE_BLOCK_SELECTOR = /* @__PURE__ */ (() =>
+  `li, dt, dd, p, td, th, div, blockquote, ${HEADING_SELECTOR}`)();
 
 const isInlineRunNode = (node: Node) =>
   node.nodeType === Node.TEXT_NODE || (node instanceof HTMLElement && !node.matches(ROOT_BLOCK_SELECTOR));

@@ -2,7 +2,7 @@ import { EditorRenderer, HEADING_SELECTOR } from './rich-text-editor-dom-core';
 import { INERT_STYLE_ATTRIBUTE, isBlankText, isRootBlock, wrapInlineRuns } from './rich-text-editor-html-value';
 
 const CONTAINER_SELECTOR = 'ul, ol, dl, blockquote, table, thead, tbody, tfoot, tr';
-const LINE_SELECTOR = `p, div, li, dt, dd, ${HEADING_SELECTOR}`;
+const LINE_SELECTOR = /* @__PURE__ */ (() => `p, div, li, dt, dd, ${HEADING_SELECTOR}`)();
 const CELL_SELECTOR = 'td, th, caption';
 
 type EditorCopy = { text: string; html: string };
