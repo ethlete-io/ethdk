@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-next.136
+
+### Patch Changes
+
+- - Date range inputs: half-typed masked text survives a form write of the same range.
+  - Scheduler edit surface: a refetched `appointment` no longer discards the draft.
+  - Query devtools: unfolded older runs stay open.
+- Apps that do not use the rich text sanitizer, the rich text editor or the sortable list no longer bundle their constants.
+- `et-toolbar` and the rich text editor no longer freeze the page with NG0103 inside an `et-overlay-body`.
+- `et-rich-text-editor`: Text typed after switching a format off, or into a list, heading or quote made from an empty line, keeps its place, letters, spaces and line breaks. A block command keeps the caret.
+- `et-rich-text-editor`: Undo and redo put the caret back at the start of a paragraph, list item or line, no longer at the end of the line before.
+
 ## 1.0.0-next.135
 
 ### Minor Changes
