@@ -75,6 +75,10 @@ export const bausteineIn = (folder, product) =>
       .map((id) => bausteinOf(folder, product, { dir, kind, id, ...storedOf(join(folder, dir, id, `${id}.json`)) })),
   );
 
+/** The ids of the components of the product `folder`. */
+export const componentIdsIn = (folder) =>
+  bausteineIn(folder, basename(folder)).flatMap(({ id, kind }) => (kind === 'component' ? [id] : []));
+
 /** True for an html file (`path` in the product `folder`) Studio writes from others, which places nothing itself: the page of a `content.html`, the page around a round's alternative, and a drawing of a component. */
 export const isGeneratedPage = (folder, path) =>
   (path.endsWith('.html') && isGeneratedDrawing(path)) ||

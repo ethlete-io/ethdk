@@ -73,8 +73,8 @@ const objectEndOf = (text, from) => {
   return -1;
 };
 
-/** The last `{ names, same }` in what an agent wrote, also with words or a code fence around it; null when there is none. */
-export function namesAnswerIn(text) {
+/** The last JSON object in what an agent wrote that `isAnswer` takes, also with words or a code fence around it; null when there is none. */
+export function jsonIn(text, isAnswer) {
   let answer = null;
   for (let from = text.indexOf('{'); from !== -1; from = text.indexOf('{', from)) {
     const end = objectEndOf(text, from);
@@ -84,6 +84,47 @@ export function namesAnswerIn(text) {
   }
 
   return answer;
+}
+
+/** The last `{ names, same }` in what an agent wrote; null when there is none. */
+export const namesAnswerIn = (text) => jsonIn(text, isAnswer);
+
+/** A session with one agent in an empty folder, beside every chat: `ask(text)` resolves with what it wrote, `stop()` breaks it off, `end()` closes it. `spawn({ cwd, onEvent })` starts the agent with the first question. */
+export function quietSessionOf({ spawn, timeoutMs }) {
+  const texts = new Map();
+  let cwd = null;
+  let session = null;
+  let isStopped = false;
+
+  return {
+    ask: async (text) => {
+      cwd ??= await mkdtemp(join(tmpdir(), 'studio-names-'));
+      if (isStopped) throw new Error('stopped');
+      session ??= liftSessionOf(
+        (onEvent) =>
+          spawn({
+            cwd,
+            onEvent: (event) => {
+              if (event.type === 'text') texts.set(event.id, event.text);
+              onEvent(event);
+            },
+          }),
+        { timeoutMs },
+      );
+      texts.clear();
+      await session.send(text);
+
+      return [...texts.values()].join('\n\n');
+    },
+    stop: () => {
+      isStopped = true;
+      session?.stop();
+    },
+    end: async () => {
+      session?.stop();
+      if (cwd) await rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+    },
+  };
 }
 
 /** `answer` with the whole key where the agent wrote a block of `split` without its kind (`<id>` for `components/<id>`); an id of two blocks stays as it is. */
@@ -121,34 +162,17 @@ export const namesAgentOf =
  * `finishedSplitOf` returns it, or null with the `reason` for the log. `stop()` ends the turn without an answer.
  */
 export function namesTurnOf(split, { spawn, timeoutMs = NAMES_TURN_TIMEOUT_MS }) {
-  let session = null;
-  let isStopped = false;
+  const session = quietSessionOf({ spawn, timeoutMs });
   const ask = async () => {
     if (!split.prompt) throw new Error('nothing to name');
-    const cwd = await mkdtemp(join(tmpdir(), 'studio-names-'));
     try {
-      if (isStopped) throw new Error('stopped');
-      const texts = new Map();
-      session = liftSessionOf(
-        (onEvent) =>
-          spawn({
-            cwd,
-            onEvent: (event) => {
-              if (event.type === 'text') texts.set(event.id, event.text);
-              onEvent(event);
-            },
-          }),
-        { timeoutMs },
-      );
-      await session.send(split.prompt);
-      const given = namesAnswerIn([...texts.values()].join('\n\n'));
+      const given = namesAnswerIn(await session.ask(split.prompt));
       if (!given) throw new Error('no JSON in the answer');
       const answer = keyedAnswerOf(split, given);
 
       return { answer, finished: finishedSplitOf(split, answer), reason: null };
     } finally {
-      session?.stop();
-      await rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+      await session.end();
     }
   };
   const from = performance.now();
@@ -156,11 +180,5 @@ export function namesTurnOf(split, { spawn, timeoutMs = NAMES_TURN_TIMEOUT_MS })
     .catch((error) => ({ answer: null, finished: null, reason: error.message }))
     .then((result) => ({ ...result, turnMs: Math.round(performance.now() - from) }));
 
-  return {
-    done,
-    stop: () => {
-      isStopped = true;
-      session?.stop();
-    },
-  };
+  return { done, stop: session.stop };
 }

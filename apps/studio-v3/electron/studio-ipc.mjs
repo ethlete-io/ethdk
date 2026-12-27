@@ -90,6 +90,7 @@ import {
   variantOfPath,
 } from './round-starts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
+import { componentIdsIn } from './bausteine.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { openLinksLineOf } from './page-links.mjs';
@@ -575,8 +576,11 @@ export function registerStudioIpc({
       },
     };
   };
-  const nameParts = (key, productId, picked, more) =>
-    names.start(productFolderOf(productId), { ...namesRequestOf(key, productId, more), picked });
+  const nameParts = (key, productId, picked, { before, ...more }) => {
+    const folder = productFolderOf(productId);
+    const created = componentIdsIn(folder).filter((id) => !before.includes(id));
+    names.start(folder, { ...namesRequestOf(key, productId, more), picked, created });
+  };
   const nameLeft = (when, key, productId, more) =>
     void names[when](productFolderOf(productId), namesRequestOf(key, productId, more)).catch((error) =>
       console.error(`Studio v3: names of ${productId}: ${error.message}`),
@@ -739,12 +743,13 @@ export function registerStudioIpc({
         check.isTaking = true;
         const drawn = dir ? readdirSync(join(folder, dir)).map((name) => join(folder, dir, name)) : [];
         const writes = writesSince(session, drawn);
+        const before = componentIdsIn(folder);
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
           changed.add(part);
           addAtLanding(productId, change.id);
-          if (taken.picked) nameParts(key, productId, taken.picked);
+          if (taken.picked) nameParts(key, productId, taken.picked, { before });
           tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
           if (taken.broken) {
             await recordEvent(key, productId, taken.broken);
@@ -1249,6 +1254,7 @@ export function registerStudioIpc({
         folder,
         { pageId, section, component },
       );
+      const before = componentIdsIn(folder);
       const adopted = await adoptOption(shownFolder, {
         into: folder,
         toProduct: shownPaths().toProduct,
@@ -1290,7 +1296,7 @@ export function registerStudioIpc({
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage && !(picked && isCurrent(at))) names.stop(folder);
       const handed = Promise.withResolvers();
-      if (picked && isCurrent(at)) nameParts(key, productId, picked, { handed: handed.promise });
+      if (picked && isCurrent(at)) nameParts(key, productId, picked, { before, handed: handed.promise });
 
       return async () => {
         try {

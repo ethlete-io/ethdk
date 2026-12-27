@@ -55,9 +55,15 @@ process.on('SIGTERM', async () => {
 process.stdin.setEncoding('utf8').on('data', async (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     const text = JSON.parse(line).message.content;
-    kind = JSON.stringify(text).includes('Give names to the building blocks') ? 'names' : 'chat';
+    const said = JSON.stringify(text);
+    const isStates = said.includes('Draw the states of') || said.includes('This is missing in your answer');
+    kind = said.includes('Give names to the building blocks') ? 'names' : isStates ? 'states' : 'chat';
     log({ kind, text: JSON.stringify(text) });
-    await gate(kind);
+    await gate(kind === 'states' ? 'states-open' : kind);
+    if (kind === 'states') {
+      const isAgain = said.includes('This is missing in your answer');
+      return reply(fs.readFileSync(path.join(dir, isAgain ? 'states-again.txt' : 'states.txt'), 'utf8'));
+    }
     reply(kind === 'chat' ? 'Gut.' : fs.readFileSync(path.join(dir, 'answer.txt'), 'utf8'));
   }
 });
@@ -153,6 +159,8 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     answer: (names) => writeFile(join(dir, 'answer.txt'), JSON.stringify({ names, same: [] })),
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
+    states: async () => (await lines()).filter(({ kind, end }) => kind === 'states' && !end),
+    statesWith: (states, name = 'states.txt') => writeFile(join(dir, name), JSON.stringify({ states })),
     chats: async () => (await lines()).filter(({ kind, end }) => kind === 'chat' && !end),
     call,
     pick: (round, more = {}) =>
