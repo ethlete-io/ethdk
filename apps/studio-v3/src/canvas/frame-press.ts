@@ -16,6 +16,8 @@ type PressOptions = {
   measuresOpened: boolean;
   renderer: AngularRenderer;
   draw: () => void;
+  /** Runs the click and what it draws, so that a script that never ends is known by its frame. */
+  run: (press: () => void) => void;
 };
 
 export type Pressed = {
@@ -87,7 +89,7 @@ export const openerIdOf = (element: Element) => openers.get(element);
 const shownIn = (box: HTMLElement) =>
   [...box.querySelectorAll('*')].filter((element) => element.checkVisibility({ visibilityProperty: true }));
 
-export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer, draw }: PressOptions) =>
+export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer, draw, run }: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
     const missing: string[] = [];
@@ -109,13 +111,14 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer
               opener = element;
               scroll = scrollTo(element, box);
             }
-            if (element) element.click();
+            if (element)
+              run(() => {
+                element.click();
+                draw();
+              });
             else missing.push(id);
-            if (skipsMotion) {
-              // Before the next paint: a frame later the person sees the first step of the open animation again.
-              draw();
-              finishMotionIn(box);
-            }
+            // Before the next paint: a frame later the person sees the first step of the open animation again.
+            if (skipsMotion) finishMotionIn(box);
 
             return still$(box, skipsMotion).pipe(
               tap(() => {

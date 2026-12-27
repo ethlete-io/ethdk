@@ -121,6 +121,7 @@ import {
   draftAtOf,
   draftHeldBy,
   labelledYOf,
+  lateStatesOf,
   layoutGeometryKey,
   revealShiftOf,
   rowPanOf,
@@ -229,6 +230,7 @@ const SCROLLBAR_GAP = 4;
 const SCREEN_PADDING = 24;
 type Visit = { id: number; pageId: string | null; fragment: string | null };
 
+const NO_LATE: ReadonlySet<string> = new Set();
 const DEFAULT_SCREEN: ScreenSize = { w: 1280, h: 800 };
 const FRAME_BORDERS = 2;
 
@@ -835,14 +837,33 @@ export class CanvasComponent {
     },
   });
   /** The view the canvas was told to show; Studio follows once the canvas answers that it does. */
-  private swapping = signal<{ key: string; live: LiveView; view: CanvasView; reveal: NextReveal | null } | null>(null);
+  private swapping = signal<{
+    key: string;
+    live: LiveView;
+    view: CanvasView;
+    reveal: NextReveal | null;
+    late: ReadonlySet<string>;
+  } | null>(null);
+  /** The states of the shown page that are still being drawn: neither their frames nor their names are there yet. */
+  private late = signal(NO_LATE);
+  private finishedLate = signal<readonly string[]>([]);
   /** Ends before the swap: a spinner that leaves in the swap would delay the frame of the new names. */
   public isDrawingNext = computed(() => this.isPreparing() && !this.swapping());
   private checked = signal<NonNullable<CanvasContent['checked']> | null>(null);
   private sentContent: readonly unknown[] = [];
   /** The inputs as the shown view has them. */
   private held = {
-    layoutAt: computed(() => this.shown().layoutAt),
+    layoutAt: computed(() => {
+      const { layoutAt } = this.shown();
+      const late = this.late();
+      if (!late.size) return layoutAt;
+
+      return (zoom: number) => {
+        const layout = layoutAt(zoom);
+
+        return { ...layout, frames: layout.frames.filter(({ id }) => !late.has(id)) };
+      };
+    }),
     step: computed(() => this.shown().step),
     fitKey: computed(() => this.shown().fitKey),
     focusRow: computed(() => this.shown().focusRow),
@@ -1250,10 +1271,33 @@ export class CanvasComponent {
       const key = this.viewKey();
       const bridge = this.bridge();
       const isPreparing = this.isPreparing();
-      if (isPreparing && (this.isAwaited() || this.swapping() || !this.isNextFinished(key))) return;
+      if (isPreparing && (this.isAwaited() || this.swapping())) return;
+      const late = isPreparing ? this.nextLateOf(key) : NO_LATE;
+      if (!late) return;
       untracked(() => {
-        if (isPreparing && bridge) this.swapping.set({ key, live: this.live(), ...this.nextViewOf(this.live()) });
-        else this.shownKey.set(key);
+        const live = this.live();
+        if (!isPreparing || !bridge) {
+          this.shownKey.set(key);
+
+          return;
+        }
+        const next = this.nextViewOf(live);
+        if (!late.size || this.standsWithout(late, { live, ...next })) this.swapping.set({ key, live, late, ...next });
+      });
+    });
+
+    effect(() => {
+      const late = this.late();
+      const finished = new Set(this.finishedLate());
+      if (!late.size || this.isPreparing()) return;
+      const { frames } = this.shown().layoutAt(this.scale());
+      const states = this.contentFramesOf(frames.filter(({ id }) => late.has(id)));
+      if (!states.every((frame) => !!frame.drawing || finished.has(finishedKeyOf(frame)))) return;
+      const offsets = standScrollsOf(states, { ...this.measure(), scrolls: this.scrolls() });
+      untracked(() => {
+        // Before the frames appear: scrolled only after that, a state would jump once.
+        this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets }));
+        this.late.set(NO_LATE);
       });
     });
 
@@ -1427,6 +1471,7 @@ export class CanvasComponent {
           measure: (measure, scope) => {
             if (measure.key === this.swapping()?.key) this.finishSwap(measure);
             if (measure.key !== this.shownKey()) return;
+            this.finishedLate.set(measure.finished ?? []);
             if (this.isPreparing()) {
               if (measure.next) this.nextMeasured(measure.next);
 
@@ -1467,6 +1512,7 @@ export class CanvasComponent {
       if (!bridge) return;
       const swap = this.swapping();
       const live = swap?.live ?? this.shown();
+      const late = swap?.late ?? this.late();
       const key = swap?.key ?? this.shownKey() ?? '';
       const next = this.viewKey() === key ? null : this.nextFrames();
       const nextScale = next && untracked(() => this.nextScaleOf(this.live()));
@@ -1493,6 +1539,7 @@ export class CanvasComponent {
         key,
         scope,
         live.layoutAt,
+        late,
         ...Object.values(content),
         this.hungFrames(),
         next,
@@ -1521,7 +1568,10 @@ export class CanvasComponent {
               ...(nextScale !== null && { scale: nextScale }),
             },
           }),
-          frames: this.contentFramesOf([...live.layoutAt(1).frames, ...(prototype ? [prototype] : [])]),
+          frames: this.contentFramesOf([
+            ...live.layoutAt(1).frames.map((frame) => (late.has(frame.id) ? { ...frame, late: true as const } : frame)),
+            ...(prototype ? [prototype] : []),
+          ]),
           ...content,
           ...(pageIds && { pageIds }),
           ...(this.checked() && { checked: this.checked() ?? undefined }),
@@ -2030,16 +2080,31 @@ export class CanvasComponent {
     return frames.map((frame) => (hung.has(hungKeyOf(frame)) ? hungFrameOf(frame) : frame));
   }
 
-  private isNextFinished(key: string) {
-    if (this.isMeasuring()) return false;
+  /** The frames of the next view that may follow it; null while it cannot be shown. */
+  private nextLateOf(key: string): ReadonlySet<string> | null {
+    if (this.isMeasuring()) return null;
     const next = this.nextMeasure();
     const frames = this.nextFrames() ?? [];
-    if (!frames.length) return true;
+    if (!frames.length) return NO_LATE;
     const measure = next?.key === key ? next.measure : null;
-    if (measure?.noteScale !== undefined && measure.noteScale !== this.sentNextScale) return false;
+    if (measure?.noteScale !== undefined && measure.noteScale !== this.sentNextScale) return null;
     const finished = new Set(measure?.finished);
 
-    return frames.every((frame) => frame.drawing || finished.has(finishedKeyOf(frame)));
+    const late = lateStatesOf(frames, (frame) => !!frame.drawing || finished.has(finishedKeyOf(frame)));
+
+    return late && new Set(late.map(({ id }) => id));
+  }
+
+  /** Whether the person misses nothing they asked for, or see already, while `late` is still being drawn. */
+  private standsWithout(late: ReadonlySet<string>, { live, view }: { live: LiveView; view: CanvasView }) {
+    if (this.isSameView(live) || live.reveal || live.focusRow) return false;
+    const frames = live.layoutAt(view.scale).frames.filter(({ id }) => !late.has(id));
+    const { clientWidth: width, clientHeight: height } = this.viewport().nativeElement;
+
+    return (
+      frames.some(({ selectId }) => !live.selection || selectId === live.selection.id) &&
+      showsOneOf(frames, { ...view, width, height })
+    );
   }
 
   /** Never read from the heights: those of the notes follow this zoom, and the two would chase each other. */
@@ -2185,6 +2250,7 @@ export class CanvasComponent {
     const left = this.shown();
     this.swapped = this.isSameView(swap.live) ? null : { reveal: swap.reveal };
     this.shown.set(swap.live);
+    this.late.set(swap.late);
     this.shownKey.set(swap.key);
     this.swapping.set(null);
     this.nextMeasure.set(null);
@@ -2207,7 +2273,9 @@ export class CanvasComponent {
 
   private reloadHungCanvas({ unsettled, stack }: { unsettled: string[]; stack: string }) {
     const files = designFilesIn(stack);
-    const shown = this.layout().frames.map((frame) => ({ frame, canvasId: frame.id }));
+    const shown = this.shown()
+      .layoutAt(1)
+      .frames.map((frame) => ({ frame, canvasId: frame.id }));
     const next = this.isPreparing() ? this.layoutAt()(1).frames : [];
     const frames = [...shown, ...next.map((frame) => ({ frame, canvasId: `${NEXT_FRAME}${frame.id}` }))].filter(
       ({ frame }) => frame.page?.component && !frame.drawing,
@@ -2216,6 +2284,7 @@ export class CanvasComponent {
       (frame) => [hungKeyOf(frame), [frame.page?.component?.file ?? '', ...files]] as const,
     );
     this.hungFrames.update((current) => new Map([...current, ...hung]));
+    this.finishedLate.set([]);
     this.bridge.set(null);
     this.canvasLoad.update((load) => load + 1);
   }
@@ -2228,7 +2297,7 @@ export class CanvasComponent {
 
   /** A view the person left gets a new try when it is opened again. */
   private forgetLeftHangs() {
-    const shown = new Set(this.layout().frames.map(hungKeyOf));
+    const shown = new Set(this.shown().layoutAt(1).frames.map(hungKeyOf));
     const hung = [...this.hungFrames()];
     const kept = hung.filter(([key]) => shown.has(key));
     if (kept.length < hung.length) this.hungFrames.set(new Map(kept));
@@ -2559,7 +2628,15 @@ export class CanvasComponent {
     // Read before the return below: a settled request still has to see the layout its measured place arrives with.
     const layout = this.layout();
     const isSettled = request === this.settledReveal && request !== this.placeAwaited;
-    if (!request || isSettled || !bridge || this.isPreparing() || this.fittedKey() !== this.held.fitKey()) return;
+    if (
+      !request ||
+      isSettled ||
+      !bridge ||
+      this.isPreparing() ||
+      this.late().size ||
+      this.fittedKey() !== this.held.fitKey()
+    )
+      return;
 
     const plan = revealPlanOf(layout, {
       request,

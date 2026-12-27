@@ -63,7 +63,7 @@ const openedWith = async (t, { files, codeFile }, code) => {
   const { page, product, pick } = await openProduct(t, files(code));
   const canvas = () => page.frames().findLast((frame) => frame.url().startsWith('studio-canvas://canvas/'));
   const drawn = (mark, ms = 60_000) =>
-    waitFor(() => canvas().locator(`[data-ready] ${mark}`).count(), `${mark} is drawn`, ms);
+    waitFor(() => canvas().locator(`[data-frame-box] [data-ready] ${mark}`).count(), `${mark} is drawn`, ms);
   await drawn('.ruhig');
 
   return {
@@ -140,3 +140,97 @@ for (const one of PRODUCTS) {
     },
   );
 }
+
+/** The second page has two states: one opens, `code` runs once the other is pressed. In the club the page runs it, in the store an element while it draws. */
+const STATES = [
+  {
+    name: 'club',
+    codeFile: 'pages/mitglieder/content.component.ts',
+    files: (code) => ({
+      ...pageOf('start', { html: '<section data-section="plan" data-name="Plan"><h1>Training</h1></section>' }),
+      ...pageOf('mitglieder', {
+        name: 'Zweite',
+        html: `<section class="schwer" data-section="liste" data-name="Liste"><button type="button" id="gut" (click)="offen.set(true)">Ada</button>
+<button type="button" id="endlos" (click)="lade()">Alle</button>@if (offen()) {<p>Ada spielt</p>}</section>`,
+      }),
+      'pages/mitglieder/content.component.ts': `import { signal } from '@angular/core';
+export class Seite { public offen = signal(false); public lade() { ${code} } }`,
+      'pages/mitglieder/content.drawings.html': statesOf(),
+    }),
+  },
+  {
+    name: 'store',
+    codeFile: 'elements/tabelle/tabelle.component.ts',
+    files: (code) => ({
+      ...pageOf('start', {
+        html: '<form data-section="suche" data-name="Suche"><label>Suche <input /></label></form>',
+      }),
+      ...pageOf('bestand', {
+        name: 'Zweite',
+        html: '<section studio-element-tabelle data-section="tabelle" data-name="Tabelle"></section>',
+      }),
+      'pages/bestand/content.drawings.html': statesOf(),
+      'elements/tabelle/tabelle.json': '{ "name": "Tabelle", "page": "bestand", "tag": "section" }',
+      'elements/tabelle/tabelle.html': `<table class="schwer"><tr><td>Schrauben</td></tr></table>
+<button type="button" id="gut" (click)="offen.set(true)">Mehr</button><button type="button" id="endlos" (click)="alle.set(true)">Alle</button>
+@if (offen()) {<p>Dübel</p>} @if (alle()) {<p>{{ summe() }}</p>}`,
+      'elements/tabelle/tabelle.css': ':host { display: block; }',
+      'elements/tabelle/tabelle.component.ts': `import { computed, signal } from '@angular/core';
+export class Tabelle { public offen = signal(false); public alle = signal(false); public summe = computed(() => { ${code} return 'Summe'; }); }`,
+    }),
+  },
+];
+const statesOf = () =>
+  ['gut', 'endlos'].map((id) => `<page data-drawing="Zustand ${id}" data-press="${id}"></page>`).join('\n');
+
+for (const { name, codeFile, files } of STATES)
+  test(
+    `${name}: an endless state is left out alone, the page and its other state stand`,
+    { timeout: 420_000 },
+    async (t) => {
+      const { page, product, pick, shot } = await openProduct(t, files(ENDLESS));
+      const canvas = () => page.frames().findLast((frame) => frame.url().startsWith('studio-canvas://canvas/'));
+      await waitFor(() => canvas().locator('[data-ready]').count(), 'the start page', 60_000);
+      const boxes = () =>
+        canvas()
+          .locator('[data-frame-box]')
+          .evaluateAll((all) =>
+            Object.fromEntries(
+              all.map((box) => [
+                box.dataset.frameBox,
+                box.querySelector('[data-drawing]') ? 'out' : box.querySelector('[data-ready]') ? 'drawn' : 'empty',
+              ]),
+            ),
+          )
+          .catch(() => ({}));
+      const both = (id, look) => ({ [`${id}:desktop`]: look, [`${id}:phone`]: look });
+      const shows = async (endless, what) => {
+        const wanted = {
+          ...both('page', 'drawn'),
+          ...both('page-drawing-zustand-gut', 'drawn'),
+          ...both('page-drawing-zustand-endlos', endless),
+        };
+        let last;
+        await waitFor(
+          async () => {
+            last = await boxes();
+
+            return Object.keys(last).length === 6 && Object.entries(wanted).every(([id, look]) => last[id] === look);
+          },
+          what,
+          90_000,
+        ).catch((error) => assert.fail(`${error.message} ${JSON.stringify(last)}`));
+      };
+      const first = canvas();
+      await pick('Zweite');
+      await waitFor(() => first.isDetached(), 'the endless state ends its canvas', 120_000);
+      await shows('out', 'only the endless state is left out');
+      await shot(`page-hung-state-${name}`);
+      const second = canvas();
+      await pause(20_000);
+      assert.equal(second.isDetached(), false, 'no loop of reloads');
+      await shows('out', 'and it stays so');
+      await writeFile(join(product, codeFile), files('')[codeFile]);
+      await shows('drawn', 'repaired, it comes back by itself');
+    },
+  );

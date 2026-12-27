@@ -960,6 +960,7 @@ export class DesignComponentSiteComponent {
       measuresOpened: this.measuresOpened(),
       renderer: this.renderer,
       draw: () => inClockOf(this.host().nativeElement, () => this.appRef.tick()),
+      run: (press) => this.frames.runPress(this.frameKey(), press),
     }).pipe(
       tap((pressed) => {
         this.pressed = pressed;

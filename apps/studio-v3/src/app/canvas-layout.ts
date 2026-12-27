@@ -112,6 +112,8 @@ export type CanvasFrame = {
   fit: boolean;
   /** The frame is a screen of `w` by `h` its page scrolls in; it covers every other frame. */
   screen?: true;
+  /** A state of the page still being drawn below it, which nobody sees yet. */
+  late?: true;
   /** The step of the prototype this screen shows, and the place on its page it leads to. */
   visit?: { id: number; fragment: string | null };
 };
@@ -361,6 +363,20 @@ const PAGE_PHONE_GAP = 160;
 
 /** The key in the measured heights of the width of the component that the frame `frameId` shows alone. */
 export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
+
+const isStateOfPage = ({ page, variant }: CanvasFrame) =>
+  !variant && !page?.alone && !page?.drawingOf && !!page?.component?.condition;
+
+/** The states that may appear below the finished frames later without moving one of them, all together; null while the view has to wait. */
+export const lateStatesOf = (frames: readonly CanvasFrame[], isFinished: (frame: CanvasFrame) => boolean) => {
+  if (frames.every(isFinished)) return [];
+  const states = frames.filter(isStateOfPage);
+  const standing = frames.filter((frame) => !isStateOfPage(frame));
+  const top = Math.min(...states.map(({ y }) => y));
+  const isBelowAll = standing.length > 0 && standing.every(({ y, h }) => y + h <= top);
+
+  return isBelowAll && standing.every(isFinished) ? states : null;
+};
 
 /** The key in the measured heights of how much of its page the frame `frameId` may show in its condition: one screen while something lies over it. */
 export const shownHeightKeyOf = (frameId: string) => `${frameId}:shown`;

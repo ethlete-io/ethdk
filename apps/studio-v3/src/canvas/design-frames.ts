@@ -47,6 +47,7 @@ class DesignFrames {
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
   private unsettledFrames = new Map<string, { redraws: boolean }>();
+  private pressedFrame: string | null = null;
   private unsettledListeners = new Set<() => void>();
   private statesListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
@@ -158,8 +159,21 @@ class DesignFrames {
     );
   }
 
+  /** While a frame runs what its press starts, only that one: the others wait for it. */
   public unsettled() {
-    return [...this.unsettledFrames.keys()];
+    return this.pressedFrame === null ? [...this.unsettledFrames.keys()] : [this.pressedFrame];
+  }
+
+  /** Runs `press`, the design code a press in the frame `frameId` starts, and tells every listener before it. */
+  public runPress(frameId: string, press: () => void) {
+    this.pressedFrame = frameId;
+    this.tellUnsettled();
+    try {
+      press();
+    } finally {
+      this.pressedFrame = null;
+      this.tellUnsettled();
+    }
   }
 
   public watchUnsettled(listener: () => void) {

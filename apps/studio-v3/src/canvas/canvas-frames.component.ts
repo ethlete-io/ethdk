@@ -285,15 +285,15 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
         @let isNext = one.isNext;
         <div
           #frameBox
-          [class.opacity-0]="isNext"
-          [class.pointer-events-none]="isNext"
-          [inert]="isNext"
+          [class.opacity-0]="isNext || frame.late"
+          [class.pointer-events-none]="isNext || frame.late"
+          [inert]="isNext || !!frame.late"
           [style.left.px]="frameLefts()[frame.id] ?? frame.x"
           [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
           [class.outline-2]="!frame.screen && frame.selectId === content().selectedId"
-          [attr.data-frame-box]="isNext ? null : frame.id"
+          [attr.data-frame-box]="isNext || frame.late ? null : frame.id"
           [attr.data-frame-key]="one.key"
           [style.--studio-device]="frame.device ?? 'desktop'"
           [style.--studio-vh.px]="frame.screen ? frame.h / 100 : designVhOf(frame.device)"
@@ -577,13 +577,17 @@ export class CanvasFramesComponent {
         this.shownSites().map(({ site, element }) => [element.dataset['frameId'] ?? '', site] as const),
       );
 
-      return (this.content().next?.frames ?? []).flatMap((frame) => {
-        const site = sites.get(`${NEXT_FRAME}${frame.id}`);
+      const finishedOf = (frames: readonly CanvasFrame[], prefix = '') =>
+        frames.flatMap((frame) => {
+          const site = sites.get(`${prefix}${frame.id}`);
 
-        return site && (!isPageSite(site) || site.isFinished()) ? [finishedKeyOf(frame)] : [];
-      });
+          return site && (!isPageSite(site) || site.isFinished()) ? [finishedKeyOf(frame)] : [];
+        });
+      const { frames, next } = this.content();
+
+      return { late: finishedOf(frames.filter(({ late }) => late)), next: finishedOf(next?.frames ?? [], NEXT_FRAME) };
     },
-    { equal: (a, b) => a.join() === b.join() },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
   public readonly bridge: CanvasBridge = {
@@ -1381,12 +1385,13 @@ export class CanvasFramesComponent {
     return {
       ...shown,
       key: content.key ?? '',
+      finished: this.finishedFrames().late,
       ...(content.next && {
         next: {
           key: content.next.key,
           measure: {
             ...next,
-            finished: this.finishedFrames(),
+            finished: this.finishedFrames().next,
             ...(this.isNextNoted() && { noteScale: this.zoom.next() }),
           },
         },

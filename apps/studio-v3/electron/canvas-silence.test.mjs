@@ -41,6 +41,21 @@ test('the frames of the endless file are left out, else those still drawing, els
   assert.notEqual(hungKeyOf(a), hungKeyOf(b));
 });
 
+test('of a page whose state hangs only that state is left out, on both devices', () => {
+  const frameOf = (selectId, device, condition) => ({
+    frame: { id: `${selectId}:${device}`, selectId, page: { component: { file: '/a/x.ts', condition } } },
+    canvasId: `next:${selectId}:${device}`,
+  });
+  const frames = ['desktop', 'phone'].flatMap((device) => [
+    frameOf('page', device),
+    ...['one', 'two'].map((id) => frameOf(id, device, { press: [id] })),
+  ]);
+  const hungIds = (unsettled, files = ['/a/x.ts']) => hungFramesOf(frames, { unsettled, files }).map(({ id }) => id);
+  assert.deepEqual(hungIds(['next:two:desktop']), ['two:desktop', 'two:phone']);
+  assert.deepEqual(hungIds(['next:two:phone'], ['/e/t.ts']), ['two:desktop', 'two:phone']);
+  assert.equal(hungIds([]).length, 6);
+});
+
 test('a change beside one of its files can end a hang', () => {
   assert.equal(canEndHang(['/a/x.ts', '/e/t.ts'], ['/e/t.html']), true);
   assert.equal(canEndHang(['/a/x.ts'], ['/b/x.ts']), false);

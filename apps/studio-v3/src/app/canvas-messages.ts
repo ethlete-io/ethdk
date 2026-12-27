@@ -828,6 +828,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     fit: flag('fit'),
     ...(frame['pageW'] === undefined ? {} : { pageW: number('pageW') }),
     ...(frame['screen'] === true && { screen: true as const }),
+    ...(frame['late'] === true && { late: true as const }),
     ...(frame['visit'] === undefined ? {} : { visit: visitOf(frame['visit']) }),
   };
 

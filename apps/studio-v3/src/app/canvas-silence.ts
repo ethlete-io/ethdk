@@ -36,20 +36,31 @@ export const designFilesIn = (stack: string) => [
   ...new Set([...stack.matchAll(DESIGN_FILE)].map(([, path = '']) => decoded(path))),
 ];
 
-type HungFrame = { id: string; page: { component?: { file: string } | null } | null };
+type HungFrame = {
+  id: string;
+  selectId?: string;
+  page: { component?: { file: string; condition?: unknown } | null } | null;
+};
 
 /** The key of a frame that hung. Frame ids like `page:desktop` are shared by all pages, so its file is part of it. */
 export const hungKeyOf = ({ id, page }: HungFrame) => `${page?.component?.file ?? ''}|${id}`;
 
-/** The frames to take out: those whose file the endless script is in, else those that were still drawing, else all. */
+/**
+ * The frames to take out: of those whose file the endless script is in the ones still drawing, else all of them; without
+ * such a file those still drawing, else all. A state goes on both devices, or the other one would hang next.
+ */
 export const hungFramesOf = <T extends HungFrame>(
   frames: readonly { frame: T; canvasId: string }[],
   { unsettled, files }: { unsettled: readonly string[]; files: readonly string[] },
 ) => {
   const named = frames.filter(({ frame }) => files.includes(frame.page?.component?.file ?? ''));
-  const drawing = frames.filter(({ canvasId }) => unsettled.includes(canvasId));
+  const candidates = named.length ? named : frames;
+  const drawing = candidates.filter(({ canvasId }) => unsettled.includes(canvasId));
+  const keyOf = ({ selectId, page }: T) => `${page?.component?.file ?? ''}|${selectId ?? ''}`;
+  const states = new Set(drawing.flatMap(({ frame }) => (frame.page?.component?.condition ? [keyOf(frame)] : [])));
+  const hung = candidates.filter((one) => drawing.includes(one) || states.has(keyOf(one.frame)));
 
-  return (named.length ? named : drawing.length ? drawing : frames).map(({ frame }) => frame);
+  return (hung.length ? hung : candidates).map(({ frame }) => frame);
 };
 
 /** Whether a change of `paths` can end the hang of a frame that runs `files`. */
