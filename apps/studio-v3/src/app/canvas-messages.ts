@@ -131,6 +131,8 @@ export type CanvasView = {
   frameTops?: Readonly<Record<string, number>>;
   frameLefts?: Readonly<Record<string, number>>;
   scrolls?: Readonly<Record<string, number>>;
+  /** The size of the frame that is a screen, whatever size it has in `CanvasContent.frames`. */
+  screen?: { w: number; h: number };
 };
 
 /** A frame with the use it looks for: the answer for an older use does not finish it. */
@@ -671,6 +673,14 @@ const pointOf = (value: unknown): CanvasPoint | null => {
   return x !== null && y !== null ? { x, y } : null;
 };
 
+const screenOf = (value: unknown): CanvasView['screen'] | null => {
+  const screen = plainOf(value);
+  const w = sizeOf(screen?.['w']);
+  const h = sizeOf(screen?.['h']);
+
+  return w && h ? { w, h } : null;
+};
+
 const viewOf = (value: unknown): CanvasView | null => {
   const view = plainOf(value);
   const tx = finiteOf(view?.['tx']);
@@ -681,7 +691,8 @@ const viewOf = (value: unknown): CanvasView | null => {
   const frameTops = view['frameTops'] === undefined ? undefined : contentRecordOf(view['frameTops'], finiteOf);
   const frameLefts = view['frameLefts'] === undefined ? undefined : contentRecordOf(view['frameLefts'], finiteOf);
   const scrolls = view['scrolls'] === undefined ? undefined : contentRecordOf(view['scrolls'], sizeOf);
-  if (frameTops === null || frameLefts === null || scrolls === null) return null;
+  const screen = view['screen'] === undefined ? undefined : screenOf(view['screen']);
+  if (frameTops === null || frameLefts === null || scrolls === null || screen === null) return null;
 
   return {
     tx,
@@ -690,6 +701,7 @@ const viewOf = (value: unknown): CanvasView | null => {
     ...(frameTops && { frameTops }),
     ...(frameLefts && { frameLefts }),
     ...(scrolls && { scrolls }),
+    ...(screen && { screen }),
   };
 };
 

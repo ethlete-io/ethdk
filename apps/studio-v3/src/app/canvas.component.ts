@@ -153,6 +153,7 @@ import {
   prototypeFrameOf,
   prototypeSourceAt,
   prototypeSourceOf,
+  screenDeviceOf,
   SCREEN_SHORTCUTS,
   screenPlaceOf,
   screenSideOf,
@@ -335,17 +336,8 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
             (pointermove)="resizeScreen($event, edge)"
             (pointerup)="endResize()"
             (pointercancel)="resizing.set(null)"
-            class="absolute flex items-center justify-center"
-          >
-            <span
-              [class.h-10]="!edge.y"
-              [class.w-10]="!edge.x"
-              [class.w-1]="edge.x && !edge.y"
-              [class.h-1]="edge.y && !edge.x"
-              [class.size-2]="edge.x && edge.y"
-              class="rounded-full bg-et-surface-text-muted"
-            ></span>
-          </div>
+            class="absolute"
+          ></div>
         }
       }
       <div
@@ -985,11 +977,12 @@ export class CanvasComponent {
     { name: 'corner', x: true, y: true, cursor: 'nwse-resize' },
   ] as const;
   protected screen = signal(DEFAULT_SCREEN);
+  private screenDevice = computed(() => screenDeviceOf(this.screen().w));
   private prototypeSource = computed(() => {
     const layout = this.held.layoutAt()(1);
     const source = prototypeSourceOf(layout, this.held.selection()?.id ?? null);
 
-    return source && prototypeSourceAt(layout, { source, w: this.screen().w });
+    return source && prototypeSourceAt(layout, { source, device: this.screenDevice() });
   });
   private openedSource = computed(() => (this.prototype() ? this.prototypeSource() : null));
   /** The place of the screen when its drag began: a scale that changed under the pointer would run away from it. */
@@ -1004,9 +997,12 @@ export class CanvasComponent {
     source: this.openedSource,
     computation: (source, previous) => {
       if (!this.prototype()) return null;
+      // The size goes to the canvas with the view: read tracked, each step of a drag would send every frame anew.
+      const size = untracked(this.screen);
+      this.screenDevice();
       const id = `prototyp:${this.prototypeRun()}`;
 
-      return source ? prototypeFrameOf(source, { id, ...this.screen() }) : (previous?.value ?? null);
+      return source ? prototypeFrameOf(source, { id, ...size }) : (previous?.value ?? null);
     },
   });
   private linkedPageIds = computed(() => this.pages().flatMap(({ id, page }) => (page?.component ? [id] : [])), {
@@ -1053,6 +1049,7 @@ export class CanvasComponent {
       tx: place ? place.left : this.tx(),
       ty: place ? place.top : this.ty(),
       scale: place ? place.scale : this.scale(),
+      ...(place && { screen: this.screen() }),
       frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
       frameLefts: Object.fromEntries(frames.map(({ id, x }) => [id, x])),
       scrolls: Object.fromEntries(frames.map(({ id }) => [id, this.scrolls()[id] ?? 0])),

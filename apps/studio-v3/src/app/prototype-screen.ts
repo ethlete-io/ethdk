@@ -18,7 +18,7 @@ const DESKTOP_FROM = DEFAULT_VIEWPORT_CONFIG.breakpoints.md[0];
 export const screenSideOf = (value: number) =>
   Number.isFinite(value) ? Math.round(Math.min(LARGEST, Math.max(SMALLEST, value))) : null;
 
-const deviceOf = (w: number): FrameDevice => (w < DESKTOP_FROM ? 'phone' : 'desktop');
+export const screenDeviceOf = (w: number): FrameDevice => (w < DESKTOP_FROM ? 'phone' : 'desktop');
 
 const usableFramesOf = ({ frames }: CanvasLayout) =>
   frames.filter(({ page, drawing, inWork }) => page?.component && !drawing && !inWork);
@@ -35,8 +35,11 @@ export const prototypeSourceOf = (layout: CanvasLayout, selectedId: string | nul
   );
 };
 
-/** The frame of the same component for a screen `w` wide: each device can show it from another place on its page. */
-export const prototypeSourceAt = (layout: CanvasLayout, { source, w }: { source: CanvasFrame; w: number }) => {
+/** The frame of the same component on `device`: each device can show it from another place on its page. */
+export const prototypeSourceAt = (
+  layout: CanvasLayout,
+  { source, device }: { source: CanvasFrame; device: FrameDevice },
+) => {
   if (!source.component) return source;
   const { round, selectId } = source;
 
@@ -44,7 +47,7 @@ export const prototypeSourceAt = (layout: CanvasLayout, { source, w }: { source:
     usableFramesOf(layout).find(
       (frame) =>
         frame.component?.id === source.component?.id &&
-        frame.device === deviceOf(w) &&
+        frame.device === device &&
         frame.round === round &&
         (round === null || frame.selectId === selectId),
     ) ?? source
@@ -58,7 +61,7 @@ export const prototypeFrameOf = (source: CanvasFrame, { id, w, h }: ScreenSize &
   label: '',
   marked: null,
   variant: true,
-  device: deviceOf(w),
+  device: screenDeviceOf(w),
   x: 0,
   y: 0,
   w,

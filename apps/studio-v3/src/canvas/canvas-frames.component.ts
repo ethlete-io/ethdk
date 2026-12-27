@@ -215,6 +215,19 @@ const splitMeasureOf = (measure: CanvasMeasure) => {
 
 const FRAME_BORDER_TOP = 1;
 
+type ScreenView = { tx: number; ty: number; scale: number; w: number; h: number };
+
+/** The grips beside the right and the lower edge of the screen, drawn here so that they move in one paint with its page. */
+const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
+  const [right, bottom] = [tx + w * scale, ty + h * scale];
+
+  return [
+    { edge: 'right', left: right + 8, top: (ty + bottom) / 2 - 20, width: 4, height: 40 },
+    { edge: 'bottom', left: (tx + right) / 2 - 20, top: bottom + 8, width: 40, height: 4 },
+    { edge: 'corner', left: right + 6, top: bottom + 6, width: 8, height: 8 },
+  ];
+};
+
 @Component({
   selector: 'et-canvas-frames',
   template: `
@@ -408,6 +421,17 @@ const FRAME_BORDER_TOP = 1;
         </div>
       }
     </div>
+    @for (grip of screenGrips(); track grip.edge) {
+      <div
+        [style.left.px]="grip.left"
+        [style.top.px]="grip.top"
+        [style.width.px]="grip.width"
+        [style.height.px]="grip.height"
+        [attr.data-screen-grip]="grip.edge"
+        class="pointer-events-none fixed rounded-full bg-et-surface-text-muted"
+        aria-hidden="true"
+      ></div>
+    }
     <et-element-values [values]="marked()" />
     <et-inspect-mark [mark]="inspected()" />
     <div
@@ -457,7 +481,9 @@ export class CanvasFramesComponent {
     const partOf = (part: { key: string; frames: readonly CanvasFrame[] }, isNext: boolean) =>
       part.frames.map((frame) => ({
         key: `${part.key}|${frame.id}`,
-        frame: isNext ? { ...frame, id: `${NEXT}${frame.id}`, selectId: `${NEXT}${frame.selectId}` } : frame,
+        frame: isNext
+          ? { ...frame, id: `${NEXT}${frame.id}`, selectId: `${NEXT}${frame.selectId}` }
+          : this.atScreenSize(frame),
         isNext,
         product: (isNext && next?.product) || content,
       }));
@@ -465,6 +491,17 @@ export class CanvasFramesComponent {
     return [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : [])];
   });
   protected screenId = computed(() => this.content().frames.find(({ screen }) => screen)?.id ?? null);
+  /** Where the screen stands and how large it is, as the last view said. */
+  private screenView = signal<ScreenView | null>(null, {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  /** The newest view of the screen: a heavy page lays out once per paint, however many came in meanwhile. */
+  private waitingView: CanvasView | null = null;
+  protected screenGrips = computed(() => {
+    const view = this.screenView();
+
+    return view && this.screenId() ? screenGripsOf(view) : [];
+  });
   private visits = createScreenVisits();
   protected frameTops = signal<Readonly<Record<string, number>>>(
     {},
@@ -521,6 +558,11 @@ export class CanvasFramesComponent {
   });
   private pageSites = computed(() =>
     this.shownSites().flatMap(({ site, element }) => (isPageSite(site) ? [{ site, element }] : [])),
+  );
+
+  /** The page in use tells Studio nothing by its size: measured, each step of a drag would lay out Studio too. */
+  private measuredSites = computed(() =>
+    this.shownSites().filter(({ element }) => element.dataset['frameId'] !== this.screenId()),
   );
 
   private finishedFrames = computed(
@@ -804,7 +846,10 @@ export class CanvasFramesComponent {
       const observer = new MutationObserver(() => this.outlineChanges$.next());
       const elements = this.pageSites().map(({ element }) => element);
       for (const element of elements) observer.observe(element, OUTLINE_MUTATIONS);
-      const stopSizes = observeBorderBoxes(elements, () => this.outlineChanges$.next());
+      const stopSizes = observeBorderBoxes(
+        this.measuredSites().map(({ element }) => element),
+        () => this.outlineChanges$.next(),
+      );
       this.outlineChanges$.next();
       onCleanup(() => {
         observer.disconnect();
@@ -835,8 +880,9 @@ export class CanvasFramesComponent {
     });
 
     effect((onCleanup) => {
-      const elements = this.shownSites().map(({ element }) => element);
-      const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
+      const sites = this.measuredSites();
+      const elements = sites.map(({ element }) => element);
+      const sections = sites.flatMap(({ site }) => (isPageSite(site) ? site.sectionDom.sectionElementsOf() : []));
       onCleanup(
         observeBorderBoxes([...elements, ...sections], () => {
           this.applyScrolls();
@@ -952,18 +998,42 @@ export class CanvasFramesComponent {
       : { keys: pageElementKeysOf(shown.element, hit.element), element: hit.element };
   }
 
-  private setView({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
+  private atScreenSize(frame: CanvasFrame): CanvasFrame {
+    const size = frame.screen && this.screenView();
+    if (!size) return frame;
+    const { w, h } = size;
+
+    return { ...frame, w, h, pageW: w, minH: h, contentH: h };
+  }
+
+  private setView(view: CanvasView) {
+    const isWaiting = !!this.waitingView;
+    this.waitingView = view.screen && this.screenId() ? view : null;
+    if (!this.waitingView) this.applyView(view);
+    else if (!isWaiting) requestAnimationFrame(() => this.waitingView && this.applyView(this.waitingView));
+  }
+
+  private applyView(view: CanvasView) {
+    this.waitingView = null;
+    const { scale } = view;
     const rescaled = this.scale !== (scale || 1);
     const previousTops = this.frameTops();
     const previousLefts = this.frameLefts();
-    this.placeLayer({ tx, ty, scale, frameTops, frameLefts, scrolls });
-    if (this.frameTops() !== previousTops || this.frameLefts() !== previousLefts) this.appRef.tick();
+    const previousScreen = this.screenView();
+    this.placeLayer(view);
+    if (
+      this.frameTops() !== previousTops ||
+      this.frameLefts() !== previousLefts ||
+      this.screenView() !== previousScreen
+    )
+      this.appRef.tick();
     this.endFramesOnWholePixels();
     const scrolled = this.applyScrolls();
-    if (rescaled || scrolled) this.sendMeasure({ includeReach: scrolled });
+    if ((rescaled || scrolled) && !this.screenId()) this.sendMeasure({ includeReach: scrolled });
   }
 
-  private placeLayer({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {} }: CanvasView) {
+  private placeLayer({ tx, ty, scale, frameTops = {}, frameLefts = {}, scrolls = {}, screen }: CanvasView) {
+    this.screenView.set(screen ? { tx, ty, scale, ...screen } : null);
     this.frameTops.set(frameTops);
     this.frameLefts.set(frameLefts);
     this.scale = scale || 1;
@@ -979,7 +1049,10 @@ export class CanvasFramesComponent {
     const isOther = key !== content.key;
     if (isOther && key !== undefined) this.answerAfterPaint();
     this.content.update((previous) => sharedContentOf(previous, content));
-    if (content.view) this.placeLayer(content.view);
+    if (content.view) {
+      this.waitingView = null;
+      this.placeLayer(content.view);
+    }
     this.zoom.next.set(content.next?.scale ?? this.scale);
     this.appRef.tick();
     if (isOther) this.outlineChanges$.next();
@@ -990,7 +1063,7 @@ export class CanvasFramesComponent {
 
   private endFramesOnWholePixels() {
     const tops = this.frameTops();
-    const frames = new Map(this.content().frames.map((frame) => [frame.id, frame]));
+    const frames = new Map(this.content().frames.map((frame) => [frame.id, this.atScreenSize(frame)]));
     for (const { nativeElement } of this.frameScrolls()) {
       const frame = frames.get(nativeElement.dataset['frameScroll'] ?? '');
       if (!frame) continue;
@@ -1008,12 +1081,14 @@ export class CanvasFramesComponent {
   }
 
   private applyScrolls() {
+    // Reading a scroll place lays out the page in use at once; the frames behind it get theirs when it closes.
+    if (this.screenId()) return false;
     let scrolled = false;
     for (const ref of this.frameScrolls()) {
       const element = ref.nativeElement;
       const frameId = element.dataset['frameScroll'] ?? '';
       const top = this.scrollOffsets[frameId] ?? 0;
-      if (frameId === this.screenId() || element.scrollTop === top) continue;
+      if (element.scrollTop === top) continue;
       const previous = element.scrollTop;
       element.scrollTop = top;
       scrolled ||= element.scrollTop !== previous;
@@ -1288,7 +1363,7 @@ export class CanvasFramesComponent {
       ...(errors.length && { errors: Object.fromEntries(errors) }),
       heights: includeHeights
         ? Object.fromEntries([
-            ...this.shownSites().map(({ element }) => [
+            ...this.measuredSites().map(({ element }) => [
               element.dataset['frameId'] ?? '',
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),
