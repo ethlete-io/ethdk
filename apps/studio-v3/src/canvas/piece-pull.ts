@@ -1,0 +1,102 @@
+import { signal } from '@angular/core';
+import { CanvasInput, PieceDrop, PRESS_SLOP } from '../app/canvas-messages';
+import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
+import { SectionDrop, startSectionDrag } from './section-drag';
+import { piecesIn, Point } from './sibling-places';
+import { SOURCE_PLACE_ATTRIBUTE } from './source-mark';
+
+export type PulledPiece = { frameId: string; piece: HTMLElement };
+
+const MAX_NAME = 60;
+
+const nameOf = (piece: HTMLElement) =>
+  (piece.dataset['name'] ?? piece.innerText).replace(/\s+/gu, ' ').trim().slice(0, MAX_NAME);
+
+export const createPiecePull = ({
+  pieceAt,
+  send,
+}: {
+  pieceAt: (point: Point) => PulledPiece | null;
+  send: (input: CanvasInput) => void;
+}) => {
+  const isHeld = signal(false);
+  /** The hash alone would not do: an undo brings the old text back, and with it the old hash. */
+  const outdated = new WeakSet<Element>();
+  const sent = new Map<number, { drop: SectionDrop; drawn: Element[] }>();
+  let pressed: (PulledPiece & { id: number; at: Point }) | null = null;
+  let running: { cancel: () => void } | null = null;
+  let lastId = 0;
+
+  const release = () => {
+    running = null;
+    isHeld.set(false);
+    send({ type: 'piece-drag', isHeld: false });
+  };
+  const drawnWith = (piece: HTMLElement, text: string) => [
+    // eslint-disable-next-line ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them
+    ...piece.ownerDocument.querySelectorAll(`[${SOURCE_TEXT_ATTRIBUTE}=${JSON.stringify(text)}]`),
+  ];
+
+  const start = ({ frameId, piece, id, at }: NonNullable<typeof pressed>) => {
+    const text = piece.getAttribute(SOURCE_TEXT_ATTRIBUTE);
+    if (!text || !piece.parentElement || outdated.has(piece)) return false;
+    const siblings = piecesIn(piece.parentElement);
+    const pieces = siblings.map((one) => one.getAttribute(SOURCE_PLACE_ATTRIBUTE) ?? '');
+    const names = siblings.map(nameOf);
+
+    running = startSectionDrag({
+      piece,
+      pointer: { id, ...at },
+      panBy: (by) => send({ type: 'pan-by', ...by }),
+      cancelled: release,
+      dropped: (drop) => {
+        release();
+        const { from, to } = drop;
+        if (from === to) return;
+        const drawn = drawnWith(piece, text);
+        for (const element of drawn) outdated.add(element);
+        const dropId = ++lastId;
+        sent.set(dropId, { drop, drawn });
+        send({ type: 'piece-drop', id: dropId, frameId, pieces, names, text, from, to } satisfies PieceDrop);
+      },
+    });
+    if (!running) return false;
+    isHeld.set(true);
+    send({ type: 'piece-drag', isHeld: true });
+
+    return true;
+  };
+
+  return {
+    isHeld: isHeld.asReadonly(),
+    press: (event: PointerEvent) => {
+      const at = { x: event.clientX, y: event.clientY };
+      const pulled = event.button === 0 ? pieceAt(at) : null;
+      pressed = pulled && { ...pulled, id: event.pointerId, at };
+    },
+    forget: () => {
+      pressed = null;
+    },
+    move: (event: PointerEvent) => {
+      if (!pressed || event.pointerId !== pressed.id) return false;
+      if (!event.buttons) {
+        pressed = null;
+
+        return false;
+      }
+      if (Math.hypot(event.clientX - pressed.at.x, event.clientY - pressed.at.y) <= PRESS_SLOP) return false;
+      const pulled = pressed;
+      pressed = null;
+
+      return start(pulled);
+    },
+    cancel: () => running?.cancel(),
+    answered: ({ id, isWritten }: { id: number; isWritten: boolean }) => {
+      const answer = sent.get(id);
+      sent.delete(id);
+      if (!answer || isWritten) return;
+      for (const element of answer.drawn) outdated.delete(element);
+      answer.drop.putBack();
+    },
+  };
+};

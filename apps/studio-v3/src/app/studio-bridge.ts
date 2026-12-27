@@ -224,6 +224,23 @@ class StudioBridge {
     if (productId) this.call(chat, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
   }
 
+  /** Writes a new order of pieces into the source; a write that is refused for now says why in the chat and gives no reason. */
+  public orderPieces(
+    { key, productId }: Chat,
+    request: Omit<Parameters<StudioApi['orderPieces']>[0], 'key' | 'productId'>,
+  ): Observable<{ isWritten: boolean; reason?: string }> {
+    const api = this.api;
+    if (!api || !productId) return of({ isWritten: false });
+
+    return defer(() => api.orderPieces({ key, productId, ...request })).pipe(
+      catchError((error: unknown) => {
+        this.requests$.next(of(errorOf(key, error)));
+
+        return of({ isWritten: false });
+      }),
+    );
+  }
+
   /** Has the own drawing of a component made from `place`; false when it does not stand there any more, then it is measured again. */
   public placeDrawing({ key, productId }: Chat, place: DrawingPlace): Observable<boolean> {
     const api = this.api;

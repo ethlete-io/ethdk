@@ -69,6 +69,23 @@ export type CanvasPointerInput = {
   inspects?: boolean;
 };
 
+/** How far the pointer may move, in px of the window, before a press is no click any more. */
+export const PRESS_SLOP = 3;
+
+/** A piece let go at another place among its siblings; every list is in the order before the drag. */
+export type PieceDrop = {
+  type: 'piece-drop';
+  id: number;
+  frameId: string;
+  /** The places in the source, empty for a piece that has none. */
+  pieces: string[];
+  names: string[];
+  /** The mark of the source text the pieces were drawn from. */
+  text: string;
+  from: number;
+  to: number;
+};
+
 export type CanvasInput =
   | CanvasPointerInput
   | { type: 'escape' }
@@ -77,7 +94,10 @@ export type CanvasInput =
   | ({ type: 'missing-page' } & MissingPage)
   | { type: 'menu'; x: number; y: number; byKey: boolean }
   | { type: 'visit-step'; by: -1 | 1 }
-  | { type: 'visit-top'; id: number; top: number };
+  | { type: 'visit-top'; id: number; top: number }
+  | { type: 'piece-drag'; isHeld: boolean }
+  | { type: 'pan-by'; x: number; y: number }
+  | PieceDrop;
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
 export type AloneInputs = {
@@ -188,7 +208,10 @@ export type CanvasContent = CanvasProduct & {
   measuresOpened?: boolean;
 };
 
-export type CanvasInputMode = { cursor: 'grabbing' | 'crosshair' | 'default' };
+export type CanvasInputMode = {
+  cursor: 'grabbing' | 'crosshair' | 'default';
+  busy?: boolean;
+};
 
 /** `revision` counts the view and content commands the shell sent; every other command repeats the latest one. */
 export type ShellMessage = { revision: number } & (
@@ -198,6 +221,8 @@ export type ShellMessage = { revision: number } & (
   | { kind: 'ask'; id: number; query: CanvasQuery }
   | { kind: 'control'; isHeld: boolean }
   | { kind: 'pointer-left' }
+  | { kind: 'piece-cancel' }
+  | { kind: 'piece-answer'; id: number; isWritten: boolean }
   | { kind: 'beat' }
 );
 
@@ -333,6 +358,18 @@ const pointerInputOf = (input: Plain): CanvasPointerInput | null => {
   };
 };
 
+const pieceDropOf = (input: Plain): PieceDrop | null => {
+  const [id, from, to] = [integerOf(input['id']), integerOf(input['from']), integerOf(input['to'])];
+  const [frameId, text] = [textOf(input['frameId']), textOf(input['text'])];
+  const [pieces, names] = [listOf(input['pieces'], textOf), listOf(input['names'], textOf)];
+  if (id === null || from === null || to === null || !frameId || !text || !pieces || !names) return null;
+  const isPlace = (index: number) => index >= 0 && index < pieces.length;
+
+  return names.length === pieces.length && isPlace(from) && isPlace(to)
+    ? { type: 'piece-drop', id, frameId, pieces, names, text, from, to }
+    : null;
+};
+
 const inputOf = (value: unknown): CanvasInput | null => {
   const input = plainOf(value);
   if (!input) return null;
@@ -368,6 +405,18 @@ const inputOf = (value: unknown): CanvasInput | null => {
 
     return id === null || top === null ? null : { type: 'visit-top', id, top };
   }
+  if (input['type'] === 'piece-drag') {
+    const isHeld = booleanOf(input['isHeld']);
+
+    return isHeld === null ? null : { type: 'piece-drag', isHeld };
+  }
+  if (input['type'] === 'pan-by') {
+    const [x, y] = [extentOf(input['x']), extentOf(input['y'])];
+
+    return x === null || y === null ? null : { type: 'pan-by', x, y };
+  }
+  if (input['type'] === 'piece-drop') return pieceDropOf(input);
+
   return pointerInputOf(input);
 };
 
@@ -738,7 +787,7 @@ const inputModeOf = (value: unknown): CanvasInputMode | null => {
   const mode = plainOf(value);
   const cursor = oneOf<CanvasInputMode['cursor']>(mode?.['cursor'], CURSORS);
 
-  return cursor ? { cursor } : null;
+  return cursor ? { cursor, ...(mode?.['busy'] === true && { busy: true }) } : null;
 };
 
 const queryOf = (value: unknown): CanvasQuery | null => {
@@ -973,6 +1022,12 @@ export const shellMessageOf = (data: unknown): ShellMessage | null => {
     return content ? { kind: 'content', revision, content } : null;
   }
   if (message['kind'] === 'pointer-left') return { kind: 'pointer-left', revision };
+  if (message['kind'] === 'piece-cancel') return { kind: 'piece-cancel', revision };
+  if (message['kind'] === 'piece-answer') {
+    const [id, isWritten] = [integerOf(message['id']), booleanOf(message['isWritten'])];
+
+    return id === null || isWritten === null ? null : { kind: 'piece-answer', revision, id, isWritten };
+  }
   if (message['kind'] === 'control') {
     const isHeld = message['isHeld'];
 

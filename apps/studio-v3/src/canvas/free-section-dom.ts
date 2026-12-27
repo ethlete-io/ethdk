@@ -63,6 +63,18 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     return drawn.flatMap(({ element }) => (opened.includes(places.get(element)?.place ?? '') ? [element] : []));
   };
 
+  const componentElementOf = (id: string | null, marked: MarkedComponent): Element | null => {
+    const { id: component, places, opened } = marked;
+    const section = sectionElementOf(id);
+    const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
+    const elements =
+      id !== null && opened
+        ? openedElementsOf(marked)
+        : places.flatMap((at) => drawn.find((place) => place.at === at)?.element ?? []);
+
+    return elements.find((element) => !!shownLocalRectOf(element)) ?? null;
+  };
+
   return {
     shownLocalRectOf,
     localRectOf: (element: Element, shown?: ReturnType<typeof shownRectOf>) => localRectOf(element, shown),
@@ -128,24 +140,13 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
       return element ? localRectOf(element) : null;
     },
+    sectionElementOf,
+    componentElementOf,
     /** The shown rect of the first of `places` that a section shows. */
     componentRectOf: (id: string | null, marked: MarkedComponent): LocalRect | null => {
-      if (id !== null && marked.opened)
-        return (
-          openedElementsOf(marked)
-            .map(shownLocalRectOf)
-            .find((rect) => !!rect) ?? null
-        );
-      const { id: component, places } = marked;
-      const section = sectionElementOf(id);
-      const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
-      for (const at of places) {
-        const element = drawn.find((place) => place.at === at)?.element;
-        const rect = element && shownLocalRectOf(element);
-        if (rect) return rect;
-      }
+      const element = componentElementOf(id, marked);
 
-      return null;
+      return element && shownLocalRectOf(element);
     },
     /** One block per data set around its visible rows, in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {

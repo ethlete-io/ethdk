@@ -12,7 +12,13 @@ const EDGE_INTENT = 12;
 const STIFFNESS = 26;
 const LONGEST_FRAME_MS = 50;
 
-export type SectionDrop = { parent: HTMLElement; piece: HTMLElement; from: number; to: number };
+export type SectionDrop = {
+  parent: HTMLElement;
+  piece: HTMLElement;
+  from: number;
+  to: number;
+  putBack: () => void;
+};
 
 export type SectionDragOptions = {
   piece: HTMLElement;
@@ -215,7 +221,16 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled }: 
       order.put(order.from);
       order.put(index);
     }
-    dropped({ parent, piece, from: order.from, to: index });
+    dropped({
+      parent,
+      piece,
+      from: order.from,
+      to: index,
+      putBack: () => {
+        end();
+        if (isInPlace()) order.put(order.from);
+      },
+    });
   };
   const hear = (event: Event) => {
     if (!isHeld) return false;

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
+import { orderWishOf } from '../src/app/piece-move.ts';
 import { reorderedHtmlOf, writePieceOrder } from './piece-order.mjs';
 import { startStateOf } from './product-state.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
@@ -295,4 +296,21 @@ test('through the IPC a new order is one step with a name, which undo takes back
   assert.equal(await read(file), before);
   await call('state:redo');
   assert.equal(await read(file), after);
+});
+
+test('the wish for an unclear place tells the person the place, and only the agent the reason and the order', () => {
+  const reason = 'Die Stücke sind Zeilen einer Schleife: ihre Reihenfolge steht in den Daten.';
+  const wish = (names) =>
+    orderWishOf({ move: { pieces: ['a.html:3', 'a.html:9', ''], names, from: 0, to: 1 }, reason });
+  const order = (first, second, third) =>
+    `${reason}\nDie neue Reihenfolge, mit Datei und Stelle vor der Änderung:\n1. ${first}\n2. ${second}\n3. ${third}`;
+
+  assert.deepEqual(wish(['Hobel', 'Leim', '']), {
+    text: 'Setze „Hobel“ an Platz 2 von 3.',
+    lead: order('„Leim“ (a.html:9)', '„Hobel“ (a.html:3)', 'bisher Platz 3'),
+  });
+  assert.deepEqual(wish(['', '', 'Säge']), {
+    text: 'Setze das markierte Stück an Platz 2 von 3.',
+    lead: order('(a.html:9)', '(a.html:3)', '„Säge“'),
+  });
 });

@@ -77,6 +77,8 @@ export type CanvasBridge = {
   setControlHeld(isHeld: boolean): void;
   /** The pointer is over Studio now: the canvas document gets no leave event of its own. */
   pointerLeft(): void;
+  cancelPieceDrag(): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean }): void;
   onInput(callback: (input: CanvasInput) => void): () => void;
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   /** Calls `callback` with what a page frame shows, each time that changed. */
@@ -108,6 +110,8 @@ export type CanvasRemote = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
+  cancelPieceDrag(): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean }): void;
   pointInfoAt$(
     frameId: string,
     point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
@@ -177,6 +181,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
       send({ kind: 'content', revision, content });
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
+    cancelPieceDrag: () => send({ kind: 'piece-cancel', revision }),
+    pieceAnswered: ({ id, isWritten }) => send({ kind: 'piece-answer', revision, id, isWritten }),
     pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
       ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
     markedRects$: () => ask$({ kind: 'marked-rects' }, { decode: sectionRectsOf }),
@@ -426,6 +432,8 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     }
     if (data.kind === 'control') bridge.setControlHeld(data.isHeld);
     if (data.kind === 'pointer-left') bridge.pointerLeft();
+    if (data.kind === 'piece-cancel') bridge.cancelPieceDrag();
+    if (data.kind === 'piece-answer') bridge.pieceAnswered(data);
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
     if (!started) return;
     if (data.kind === 'beat') sendBeat();

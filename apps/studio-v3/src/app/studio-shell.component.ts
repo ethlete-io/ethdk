@@ -15,7 +15,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, filter, fromEvent, of, switchMap, tap } from 'rxjs';
+import { catchError, concatMap, EMPTY, filter, fromEvent, of, Subject, switchMap, tap } from 'rxjs';
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
@@ -182,6 +182,7 @@ import { handledCommentsOf, heldCommentIdsOf, openRoundsKeyOf } from './chat-red
 import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { PageOffer, pageWishOf } from './missing-page';
+import { orderWishOf, PieceMove } from './piece-move';
 import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
 import {
@@ -669,6 +670,7 @@ const OPEN_WORDS = 'das Geöffnete';
               (inputsShown)="showInputs($event)"
               (frameDevice)="showDevice($event)"
               (stateStep)="bridge.step(current, $event)"
+              (pieceMove)="pieceMoves$.next({ chat: current, move: $event })"
               (menuAsk)="askMenu(menu, $event)"
             >
             </et-canvas>
@@ -1914,7 +1916,24 @@ export class StudioShellComponent {
     },
   });
 
+  protected pieceMoves$ = new Subject<{ chat: Chat; move: PieceMove }>();
+
   constructor() {
+    this.pieceMoves$
+      .pipe(
+        concatMap(({ chat, move }) => {
+          const { answered, names, ...request } = move;
+
+          return this.bridge.orderPieces(chat, request).pipe(
+            tap(({ isWritten, reason }) => {
+              answered(isWritten);
+              if (reason) this.deliver(chat, orderWishOf({ move, reason }));
+            }),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     toObservable(this.measuredPlace)
       .pipe(
         switchMap((place) => {
@@ -3095,10 +3114,10 @@ export class StudioShellComponent {
       .find((node) => node.step === step && (!node.pageId || node.pageId === shownPageId))?.result;
   }
 
-  private deliver(chat: Chat, text: string) {
+  private deliver(chat: Chat, message: string | { text: string; lead: string }) {
     this.keepAskedPlace(chat);
     this.bridge.send(chat, {
-      text,
+      ...(typeof message === 'string' ? { text: message } : message),
       step: this.step(),
       context: this.chatContext(),
       openRound: openRoundsTextOf(this.roundsToTell()),

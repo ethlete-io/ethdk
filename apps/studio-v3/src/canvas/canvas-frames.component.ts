@@ -30,6 +30,7 @@ import {
 import { injectCanvasZoom } from './canvas-zoom';
 import { workRectsIn } from './work-rects-dom';
 import { AloneInputs, CheckedStates, finishedKeyOf, NEXT_FRAME, shellOriginOf } from '../app/canvas-messages';
+import { createPiecePull } from './piece-pull';
 import { isMenuKey } from '../app/component-jump';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
@@ -588,11 +589,6 @@ export class CanvasFramesComponent {
   );
   private scrollOffsets: Readonly<Record<string, number>> = {};
   private inputMode = signal<CanvasInputMode>({ cursor: 'default' });
-  protected hitSurfaceCursor = computed(() => {
-    const { cursor } = this.inputMode();
-
-    return cursor === 'default' || this.screenId() ? null : cursor;
-  });
   private scale = 1;
   /** Above zero while a new view waits for its paint. */
   private paintRun = 0;
@@ -618,6 +614,15 @@ export class CanvasFramesComponent {
   private sentOutlines = new Map<string, string>();
   private openedMemories = new Map<string, PageMemory>();
   private input: ((input: CanvasInput) => void) | null = null;
+  private pull = createPiecePull({
+    pieceAt: (point) => this.draggableAt(point),
+    send: (input) => this.input?.(input),
+  });
+  protected hitSurfaceCursor = computed(() => {
+    const cursor = this.pull.isHeld() ? 'grabbing' : this.inputMode().cursor;
+
+    return cursor === 'default' || this.screenId() ? null : cursor;
+  });
   /** Who got the last press; it keeps the release and its click too, wherever the pointer is by then. */
   private press: 'frame' | 'studio' | null = null;
   private pressedBox: HTMLElement | null = null;
@@ -664,6 +669,8 @@ export class CanvasFramesComponent {
       this.pointer = null;
       this.inspects$.next();
     },
+    cancelPieceDrag: () => this.pull.cancel(),
+    pieceAnswered: (answer) => this.pull.answered(answer),
     onInput: (callback) => {
       this.input = callback;
 
@@ -1395,6 +1402,7 @@ export class CanvasFramesComponent {
 
     if (event.type !== 'pointerdown') event.preventDefault();
     event.stopImmediatePropagation();
+    if (this.isPulled(event)) return;
     this.input?.({
       type: event.type as CanvasPointerInput['type'],
       x: event.clientX,
@@ -1408,6 +1416,41 @@ export class CanvasFramesComponent {
       deltaY: wheel?.deltaY ?? 0,
       ...(isInspecting(event) && { inspects: true }),
     });
+  }
+
+  private isPulled(event: MouseEvent) {
+    if (!(event instanceof PointerEvent)) return false;
+    if (event.type === 'pointerdown') this.pull.press(event);
+    if (event.type === 'pointerup' || event.type === 'pointercancel') this.pull.forget();
+    if (event.type !== 'pointermove' || !this.pull.move(event)) return false;
+    this.input?.({
+      type: 'pointercancel',
+      x: event.clientX,
+      y: event.clientY,
+      button: event.button,
+      buttons: 0,
+      pointerId: event.pointerId,
+      ctrlKey: false,
+      shiftKey: false,
+      deltaX: 0,
+      deltaY: 0,
+    });
+    this.appRef.tick();
+
+    return true;
+  }
+
+  private draggableAt(point: { x: number; y: number }) {
+    const { cursor, busy } = this.inputMode();
+    if (cursor !== 'default' || busy || this.isControlHeld || this.screenId()) return null;
+    for (const { site } of this.pageSites()) {
+      const frame = this.content().frames.find(({ id }) => id === site.frameId());
+      if (!frame || frame.variant || frame.inWork || site.isNext()) continue;
+      const piece = site.draggableAt(point);
+      if (piece) return { frameId: frame.id, piece };
+    }
+
+    return null;
   }
 
   private siteOf(frameId: string) {

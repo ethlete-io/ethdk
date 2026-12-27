@@ -65,6 +65,9 @@ import {
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { LocalRect } from './free-page-frame';
+import { isDrawn } from './page-outline-dom';
+import { rectHolds, shownRectOf } from '../app/canvas-layout';
+import { shownPageIdOf } from '../app/current-page';
 import { clipAround, openAreaOf, openAreasIn, openAreasOver } from './open-areas-dom';
 import { pageElementAt } from './opened-outline';
 import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
@@ -107,7 +110,7 @@ import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { sdkSettingsOf } from './sdk-settings';
-import { sourcePlaceTextOf } from './source-mark';
+import { SOURCE_PLACE_ATTRIBUTE, sourcePlaceOfText, sourcePlaceTextOf } from './source-mark';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
 const STANDING_WAIT = 3000;
@@ -917,6 +920,43 @@ export class DesignComponentSiteComponent {
   /** The offset at which the page shows what was pressed to open what lies over it. */
   public openedScroll() {
     return this.pressed?.scroll() ?? 0;
+  }
+
+  public draggableAt(point: { x: number; y: number }): HTMLElement | null {
+    const root = this.elementRef.nativeElement;
+    const piece = this.markedPieces().find(
+      (one): one is HTMLElement => one instanceof HTMLElement && isDrawn(one) && rectHolds(shownRectOf(one), point),
+    );
+    if (!piece || openAreasOver(root, [piece]).some(({ rect }) => rectHolds(rect, point))) return null;
+    const place = sourcePlaceOfText(piece.getAttribute(SOURCE_PLACE_ATTRIBUTE) ?? '');
+
+    return place && this.isOpenFile(place.file) ? piece : null;
+  }
+
+  private markedPieces(): readonly Element[] {
+    const one = (element: Element | null | undefined) => (element ? [element] : []);
+    if (this.alone()) return one(this.markedAloneElement());
+    const open = this.markedOpen();
+    if (!this.freePage() || (open && !open.isInside)) return [];
+    const inPage = this.markedPageElement();
+    if (inPage && this.sectionDom.shownLocalRectOf(inPage)) return [inPage];
+    const uses = this.markedUseElements().filter((element) => this.sectionDom.shownLocalRectOf(element));
+    if (uses.length) return uses;
+    const component = this.markedComponent();
+    if (component) return one(this.sectionDom.componentElementOf(this.marked(), component));
+
+    return open ? [] : one(this.sectionDom.sectionElementOf(this.marked()));
+  }
+
+  private isOpenFile(file: string) {
+    const alone = this.alone();
+    if (!alone) return file === `pages/${shownPageIdOf(this.page()?.component)}/page.html`;
+
+    return [alone, this.page()?.drawingOf].some((attribute) => {
+      const folder = typeof attribute === 'string' ? bausteinFolderOf(this.file(), attribute) : null;
+
+      return !!folder && folder.endsWith(`/${file.slice(0, file.lastIndexOf('/') + 1)}`);
+    });
   }
 
   private uncovered(rects: LocalRect[], elements: readonly Element[]) {

@@ -74,7 +74,8 @@ import { isMenuKey, LeftView } from './component-jump';
 import { CanvasContent, ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
-import { AloneInputs, finishedKeyOf, NEXT_FRAME } from './canvas-messages';
+import { AloneInputs, finishedKeyOf, NEXT_FRAME, PieceDrop, PRESS_SLOP } from './canvas-messages';
+import { PieceMove } from './piece-move';
 import { framePickOf, renderedSectionsByFileOf } from './explorer-tree';
 import {
   isInspecting,
@@ -231,7 +232,6 @@ const FIT_ICON: IconDefinition = {
 
 const FIT_PADDING = 72;
 const FIT_TOOLS_GAP = 10;
-const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 const SCROLLBAR_GAP = 4;
@@ -811,6 +811,7 @@ export class CanvasComponent {
   /** The select id of the frame whose name was clicked, of a page or one of its states. */
   public pickName = output<string>();
   public frameDevice = output<FrameDevice>();
+  public pieceMove = output<PieceMove>();
   public stateStep = output<'undo' | 'redo'>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
@@ -1314,6 +1315,9 @@ export class CanvasComponent {
   /** The views to go back through after steps of undo and redo; null once anything else moved the view. */
   private stepViews: readonly StepView[] | null = null;
   private handMove = NO_HAND_MOVE;
+  private isPieceHeld = false;
+  /** The release can reach the canvas before the Escape that Studio hears first: the drop that then comes is refused. */
+  private isPieceDragCancelled = false;
 
   private start = { x: 0, y: 0 };
 
@@ -1322,6 +1326,13 @@ export class CanvasComponent {
     fromEvent(this.host.nativeElement, 'pointerdown', { capture: true })
       .pipe(
         tap(() => this.dropClick()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    fromEvent<KeyboardEvent>(this.document, 'keydown', { capture: true })
+      .pipe(
+        tap((event) => this.cancelPieceDrag(event)),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -1622,7 +1633,10 @@ export class CanvasComponent {
         },
       })
         .pipe(
-          tap((bridge) => this.bridge.set(bridge)),
+          tap((bridge) => {
+            this.isPieceHeld = false;
+            this.bridge.set(bridge);
+          }),
           takeUntilDestroyed(),
         )
         .subscribe();
@@ -1630,7 +1644,7 @@ export class CanvasComponent {
 
     effect(() => {
       const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
-      this.bridge()?.setInputMode({ cursor });
+      this.bridge()?.setInputMode({ cursor, busy: this.busy() });
       const frame = this.canvasFrame()?.nativeElement;
       if (!this.prototypeFrame() && frame && frame.ownerDocument.activeElement === frame) frame.blur();
     });
@@ -2229,7 +2243,7 @@ export class CanvasComponent {
   }
 
   private isAtPress(event: PointerEvent) {
-    return Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP;
+    return Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= PRESS_SLOP;
   }
 
   private endPan(event: PointerEvent) {
@@ -2675,6 +2689,28 @@ export class CanvasComponent {
     });
   }
 
+  private dropPiece({ id, frameId, pieces, names, text, from, to }: PieceDrop) {
+    const bridge = this.bridge();
+    const frame = this.layout().frames.find((one) => one.id === frameId);
+    const answered = (isWritten: boolean) => bridge?.pieceAnswered({ id, isWritten });
+    if (!frame || this.isPieceDragCancelled) {
+      answered(false);
+
+      return;
+    }
+    const pageId = frame.page?.alone ? null : shownPageIdOf(frame.page?.component);
+    this.pieceMove.emit({ pageId, pieces, names, text, from, to, answered });
+  }
+
+  /** Studio holds the focus while the canvas drags, so the canvas does not hear the key itself. */
+  private cancelPieceDrag(event: KeyboardEvent) {
+    if (!this.isPieceHeld || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.isPieceDragCancelled = true;
+    this.bridge()?.cancelPieceDrag();
+  }
+
   private canvasInput(input: CanvasInput) {
     const viewport = this.viewport().nativeElement;
     if (input.type === 'escape') {
@@ -2713,6 +2749,26 @@ export class CanvasComponent {
     }
     if (input.type === 'step') {
       this.stateStep.emit(input.direction);
+
+      return;
+    }
+
+    if (input.type === 'piece-drag') {
+      this.isPieceHeld = input.isHeld;
+      if (input.isHeld) this.isPieceDragCancelled = false;
+
+      return;
+    }
+    if (input.type === 'pan-by') {
+      this.viewMovedByHand();
+      this.viewMoved = true;
+      this.tx.update((value) => value + input.x);
+      this.ty.update((value) => value + input.y);
+
+      return;
+    }
+    if (input.type === 'piece-drop') {
+      this.dropPiece(input);
 
       return;
     }
