@@ -81,8 +81,6 @@ export const createRichTextEditorHeadings = (core: RichTextEditorDomCore) => {
         return;
       }
 
-      // A bare text node or inline element directly under the root has no wrapping block, so it must
-      // be moved into a fresh heading rather than re-tagged, which would drop its inline markup.
       const heading = renderer.createElement(tag);
       const ref = block.nextSibling;
 

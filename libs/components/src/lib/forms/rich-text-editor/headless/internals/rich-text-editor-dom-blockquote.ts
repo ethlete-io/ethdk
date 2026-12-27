@@ -19,6 +19,7 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
     replaceWith,
     collectDescendants,
     blocksInRange,
+    rangeTouches,
     wrapLineBefore,
   } = core;
 
@@ -94,9 +95,9 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
       return;
     }
 
-    const blocks = blocksInRange(editable.range);
+    if (rangeTouches(editable.range, NOT_QUOTABLE)) return;
 
-    if (blocks.some((block) => block instanceof HTMLElement && NOT_QUOTABLE.has(block.tagName))) return;
+    const blocks = blocksInRange(editable.range);
 
     const quote = renderer.createElement('blockquote');
 
@@ -112,7 +113,8 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
 
     renderer.insertBefore(el, quote, blocks[0] ?? null);
     blocks.forEach((block, index) => {
-      if (index > 0) renderer.appendChild(quote, renderer.createElement('br'));
+      if (index > 0 && !(quote.lastChild instanceof HTMLBRElement))
+        renderer.appendChild(quote, renderer.createElement('br'));
 
       if (isLooseLine(block)) {
         renderer.appendChild(quote, block);

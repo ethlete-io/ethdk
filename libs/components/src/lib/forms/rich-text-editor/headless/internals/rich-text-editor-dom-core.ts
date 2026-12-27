@@ -35,7 +35,12 @@ export const nextNonEmptySibling = (node: Node) => {
   return next;
 };
 
-type RangePoint = { container: Node; offset: number } | { before: Node | null };
+const isEmptyInline = (node: Node) =>
+  !node.textContent?.replaceAll('\u200b', '') && !(node instanceof Element && node.matches('img, :has(img)'));
+
+type LooseLine = { nodes: ChildNode[]; lineBreak: HTMLBRElement | null };
+
+type RangePoint = { container: Node; offset: number } | { before: Node | null } | { after: Node };
 
 /** Alignment persists as a class, not an inline `text-align`, so rendered content passes a strict `style-src`. */
 export const ALIGN_CLASS_PREFIX = 'et-rte-align-';
@@ -352,42 +357,131 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
   };
 
   const pointBoundary = (el: HTMLElement, point: RangePoint): [Node, number] => {
-    if (!('before' in point)) return [point.container, point.offset];
-    if (!point.before?.parentNode) return [el, el.childNodes.length];
+    if ('container' in point) return [point.container, point.offset];
 
-    const parent = point.before.parentNode;
+    const node = 'after' in point ? point.after : point.before;
+    const parent = node?.parentNode;
 
-    return [parent, Array.prototype.indexOf.call(parent.childNodes, point.before)];
+    if (!parent) return [el, el.childNodes.length];
+
+    return [parent, Array.prototype.indexOf.call(parent.childNodes, node) + ('after' in point ? 1 : 0)];
   };
 
-  // Chrome keeps the first typed line as loose nodes under the root; a block command must see that
-  // line as one block, not one per text node or mark.
-  const wrapLooseRuns = (el: HTMLElement, range: Range) => {
-    const runs: ChildNode[][] = [[]];
+  const pointOf = (container: Node, offset: number): RangePoint => {
+    if (!container.firstChild) return { container, offset };
 
-    el.childNodes.forEach((child) => {
-      if (isInlineRunNode(child)) runs[runs.length - 1]?.push(child);
-      else runs.push([]);
-    });
+    const before = container.childNodes[offset] ?? null;
+    let after: Node | null = container.childNodes[offset - 1] ?? null;
 
-    const loose = runs.filter((run) => run.length > 1 && run.some((node) => range.intersectsNode(node)));
+    if (!after || (before && (!isInlineRunNode(after) || isInlineRunNode(before)))) return { before };
 
-    if (loose.length === 0) return;
+    while (after.lastChild) after = after.lastChild;
 
-    const pointOf = (container: Node, offset: number): RangePoint =>
-      container === el ? { before: el.childNodes[offset] ?? null } : { container, offset };
+    return { after };
+  };
+
+  /** Moving a node drops the range boundaries in it, so they are put back after the change. */
+  const keepRangeAcross = (range: Range, change: (el: HTMLElement) => void) => {
+    const el = root();
+
+    if (!el) return;
+
     const start = pointOf(range.startContainer, range.startOffset);
     const end = pointOf(range.endContainer, range.endOffset);
 
-    for (const run of loose) {
-      const paragraph = renderer.createElement('p');
-
-      renderer.insertBefore(el, paragraph, run[0] ?? null);
-      run.forEach((node) => renderer.appendChild(paragraph, node));
-    }
-
+    change(el);
     range.setStart(...pointBoundary(el, start));
     range.setEnd(...pointBoundary(el, end));
+  };
+
+  const liftToRoot = (el: HTMLElement, node: Node) => {
+    while (node.parentElement && node.parentElement !== el) {
+      const mark = node.parentElement;
+      const rest = mark.cloneNode() as HTMLElement;
+
+      while (node.nextSibling) renderer.appendChild(rest, node.nextSibling);
+
+      renderer.insertBefore(mark.parentNode as Node, node, mark.nextSibling);
+      if (rest.firstChild) renderer.insertBefore(mark.parentNode as Node, rest, node.nextSibling);
+      if (!mark.firstChild) renderer.removeChild(mark.parentNode as Node, mark);
+    }
+  };
+
+  const looseLines = (el: HTMLElement): LooseLine[] => {
+    const lines: LooseLine[] = [];
+    let nodes: ChildNode[] = [];
+
+    const endLine = (lineBreak: HTMLBRElement | null) => {
+      if (nodes.length > 0) lines.push({ nodes, lineBreak });
+
+      nodes = [];
+    };
+
+    el.childNodes.forEach((child) => {
+      if (isInlineRunNode(child)) nodes.push(child);
+      else endLine(child instanceof HTMLBRElement ? child : null);
+    });
+
+    endLine(null);
+
+    return lines;
+  };
+
+  // Chrome keeps the first typed lines as loose nodes under the root; a block command must see each
+  // line as one block, not one per text node or mark, and without the break to the next line.
+  const looseLinesInRange = (el: HTMLElement, range: Range) => {
+    const caretAt = range.collapsed && range.startContainer === el ? range.startOffset : null;
+
+    return looseLines(el).filter(({ nodes, lineBreak }) =>
+      caretAt === null
+        ? [...nodes, lineBreak].some((node) => node && range.intersectsNode(node))
+        : nodes.some((node) => node === el.childNodes[caretAt] || node === el.childNodes[caretAt - 1]),
+    );
+  };
+
+  /** Markdown joins a line without a block to the list or quote before it, so it needs its own paragraph. */
+  const wrapLinesFrom = (el: HTMLElement, first: ChildNode) => {
+    if (!isLooseLine(first)) return;
+
+    const paragraph = renderer.createElement('p');
+
+    renderer.insertBefore(el, paragraph, first);
+
+    while (paragraph.nextSibling && isLooseLine(paragraph.nextSibling)) {
+      renderer.appendChild(paragraph, paragraph.nextSibling);
+    }
+
+    const { lastChild } = paragraph;
+
+    if (lastChild instanceof HTMLBRElement && lastChild.previousSibling && isInlineRunNode(lastChild.previousSibling)) {
+      renderer.removeChild(paragraph, lastChild);
+    }
+  };
+
+  const wrapLooseLines = (el: HTMLElement, range: Range) => {
+    const breaksInMarks = looseLinesInRange(el, range).flatMap(({ nodes }) =>
+      nodes.flatMap((node) => (node instanceof HTMLElement ? collectDescendants(node, 'br') : [])),
+    );
+
+    keepRangeAcross(range, (el) => breaksInMarks.forEach((lineBreak) => liftToRoot(el, lineBreak)));
+
+    const lines = looseLinesInRange(el, range);
+
+    keepRangeAcross(range, (el) => {
+      const paragraphs = lines.map(({ nodes, lineBreak }) => {
+        const paragraph = renderer.createElement('p');
+
+        renderer.insertBefore(el, paragraph, nodes[0] ?? null);
+        nodes.forEach((node) => renderer.appendChild(paragraph, node));
+
+        if (lineBreak && nodes.every(isEmptyInline)) renderer.appendChild(paragraph, lineBreak);
+        else if (lineBreak) renderer.removeChild(el, lineBreak);
+
+        return paragraph;
+      });
+
+      for (const { nextSibling } of paragraphs) if (nextSibling) wrapLinesFrom(el, nextSibling);
+    });
   };
 
   const isLastInBlock = (node: Node) => {
@@ -429,7 +523,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     const el = root();
     const blocks: ChildNode[] = [];
 
-    if (el) wrapLooseRuns(el, range);
+    if (el) wrapLooseLines(el, range);
 
     el?.childNodes.forEach((child) => {
       if (range.intersectsNode(child)) {
@@ -444,6 +538,9 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     return blocks;
   };
+
+  const rangeTouches = (range: Range, tags: ReadonlySet<string>) =>
+    Array.from(root()?.children ?? []).some((child) => tags.has(child.tagName) && range.intersectsNode(child));
 
   const isBlockEmpty = (el: HTMLElement) => (el.textContent ?? '').trim().length === 0;
 
@@ -660,6 +757,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     collectDescendants,
     childrenByTag,
     blocksInRange,
+    rangeTouches,
     wrapLineBefore,
     isLastInBlock,
     isBlockEmpty,

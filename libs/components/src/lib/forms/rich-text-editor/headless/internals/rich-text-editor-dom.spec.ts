@@ -1439,6 +1439,55 @@ describe('RichTextEditorDom', () => {
       expect(root.innerHTML).toBe('<pre><code>foo bar baz</code></pre><p>next</p>');
     });
 
+    it.each([
+      ['one<br>two<br>three', '<p>one</p>two<p>three</p>'],
+      ['one<br>two<br><br>three', '<p>one</p>two<p><br>three</p>'],
+      ['one<br>two<br>', '<p>one</p>two'],
+      ['<em>one<br>two<br>three</em>', '<p><em>one</em></p><em>two</em><p><em>three</em></p>'],
+    ])('takes one loose line out of %s without its line break', (html, expected) => {
+      for (const [toggle, open, close] of [
+        ['ul', '<ul><li>', '</li></ul>'],
+        ['h2', '<h2>', '</h2>'],
+      ] as const) {
+        const { root, dom } = setup(html);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode() && walker.currentNode.textContent !== 'two');
+        selectRange(walker.currentNode, 1, walker.currentNode, 1);
+
+        if (toggle === 'ul') dom.toggleList('ul');
+        else dom.headings!.toggleHeading('h2');
+
+        const line = expected.includes('<em>two') ? '<em>two</em>' : 'two';
+
+        expect(root.innerHTML.replace(/^(<em>one<\/em>|one)<br>/, '<p>$1</p>')).toBe(
+          expected.replace(line, `${open}${line}${close}`),
+        );
+        expect(document.getSelection()?.anchorNode?.textContent).toBe('two');
+      }
+    });
+
+    it('takes the line of a caret that stands at the root', () => {
+      for (const offset of [2, 3]) {
+        const { root, dom } = setup('one<br>two<br>three');
+        selectRange(root, offset, root, offset);
+
+        dom.toggleList('ul');
+
+        expect(root.innerHTML).toBe('one<br><ul><li>two</li></ul><p>three</p>');
+      }
+    });
+
+    it('leaves loose lines alone when a selected list cannot be quoted', () => {
+      const html = 'one<br>two<ul><li>a</li></ul>';
+      const { root, dom } = setup(html);
+      selectRange(root.firstChild as Node, 0, root.querySelector('li')?.firstChild as Node, 1);
+
+      dom.blockquote!.toggleBlockquote();
+      dom.codeBlock!.toggleCodeBlock();
+
+      expect(root.innerHTML).toBe(html);
+    });
+
     it('leaves a list or heading prefix inside a quote alone', () => {
       for (const html of ['<blockquote>-</blockquote><p>x</p>', '<blockquote><p>#</p></blockquote><p>x</p>']) {
         const { root, dom } = setup(html);

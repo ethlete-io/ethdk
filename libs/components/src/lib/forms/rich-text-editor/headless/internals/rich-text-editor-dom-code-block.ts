@@ -3,8 +3,18 @@ import { RichTextEditorDomCore } from './rich-text-editor-dom-core';
 const NOT_FENCEABLE = /* @__PURE__ */ new Set(['TABLE', 'UL', 'OL', 'BLOCKQUOTE']);
 
 export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
-  const { doc, renderer, root, getSelection, closestWithin, collapseInto, replaceWith, childrenByTag, blocksInRange } =
-    core;
+  const {
+    doc,
+    renderer,
+    root,
+    getSelection,
+    closestWithin,
+    collapseInto,
+    replaceWith,
+    childrenByTag,
+    blocksInRange,
+    rangeTouches,
+  } = core;
 
   const codeAtCaret = () => {
     const editable = getSelection();
@@ -75,9 +85,9 @@ export const createRichTextEditorCodeBlock = (core: RichTextEditorDomCore) => {
       return;
     }
 
-    const blocks = blocksInRange(editable.range);
+    if (rangeTouches(editable.range, NOT_FENCEABLE)) return;
 
-    if (blocks.some((block) => block instanceof HTMLElement && NOT_FENCEABLE.has(block.tagName))) return;
+    const blocks = blocksInRange(editable.range);
 
     const pre = renderer.createElement('pre');
     const code = renderer.createElement('code');
