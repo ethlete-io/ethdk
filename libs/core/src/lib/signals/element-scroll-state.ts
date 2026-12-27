@@ -9,11 +9,11 @@ import {
   effect,
   inject,
   linkedSignal,
+  untracked,
 } from '@angular/core';
 import { equal } from '../utils/comparison';
 import { SignalElementBindingType, buildElementSignal, firstElementSignal } from './element';
 import { NullableElementDimensions, createElementDimensions, observeElementResize } from './element-dimensions';
-import { signalElementMutations } from './element-mutations';
 import { signalIsRendered } from './render-utils';
 
 export type SignalElementScrollStateOptions = {
@@ -32,6 +32,9 @@ export type SignalElementScrollStateOptions = {
 
 const DEFAULT_SCROLL_STATE_MUTATIONS: MutationObserverInit = { childList: true, subtree: true, attributes: true };
 
+const sameSizes = (a: NullableElementDimensions, b: NullableElementDimensions) =>
+  equal(a.client, b.client) && equal(a.scroll, b.scroll) && equal(a.offset, b.offset);
+
 export type ElementScrollState = {
   canScroll: boolean;
   canScrollHorizontally: boolean;
@@ -44,23 +47,28 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
   const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   const elements = buildElementSignal(el);
   const observedEl = firstElementSignal(elements);
-  const elementMutations = signalElementMutations(elements, options?.mutations ?? DEFAULT_SCROLL_STATE_MUTATIONS);
+  const mutations = options?.mutations ?? DEFAULT_SCROLL_STATE_MUTATIONS;
   const isRendered = signalIsRendered();
   const emptyDimensions = createElementDimensions(null);
   const dimensions = linkedSignal({
     source: () => (isRendered() ? observedEl().currentElement : null),
     computation: (element) => (element && isBrowser ? createElementDimensions(element) : emptyDimensions),
-    equal: (a, b) => equal(a.client, b.client) && equal(a.scroll, b.scroll) && equal(a.offset, b.offset),
+    equal: (a, b) => sameSizes(a, b),
   });
 
   let frame: number | undefined;
   const scheduleMeasurement = () => {
     if (!isBrowser || frame !== undefined || typeof requestAnimationFrame === 'undefined') return;
 
-    frame = requestAnimationFrame(() => {
-      frame = undefined;
-      dimensions.set(createElementDimensions(observedEl().currentElement));
-    });
+    frame = zone.runOutsideAngular(() =>
+      requestAnimationFrame(() => {
+        frame = undefined;
+
+        const measured = createElementDimensions(untracked(observedEl).currentElement);
+
+        if (!sameSizes(untracked(dimensions), measured)) zone.run(() => dimensions.set(measured));
+      }),
+    );
   };
 
   effect((onCleanup) => {
@@ -74,11 +82,16 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
     }
   });
 
-  effect(() => {
-    if (!isRendered()) return;
+  effect((onCleanup) => {
+    const element = isRendered() ? observedEl().currentElement : null;
 
-    elementMutations();
-    scheduleMeasurement();
+    if (!element || typeof MutationObserver === 'undefined') return;
+
+    // Not signalElementMutations: a render per mutation loops forever with content that writes an attribute per render.
+    const observer = zone.runOutsideAngular(() => new MutationObserver(scheduleMeasurement));
+
+    observer.observe(element, mutations);
+    onCleanup(() => observer.disconnect());
   });
 
   inject(DestroyRef).onDestroy(() => {

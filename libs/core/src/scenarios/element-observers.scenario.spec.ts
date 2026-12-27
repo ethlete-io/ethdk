@@ -1,6 +1,6 @@
-import { Component, ElementRef, viewChild } from '@angular/core';
+import { afterEveryRender, Component, ElementRef, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { signalElementDimensions, signalElementMutations } from '../index';
+import { signalElementDimensions, signalElementMutations, signalElementScrollState } from '../index';
 import { useScenario } from './harness';
 
 @Component({
@@ -19,6 +19,20 @@ class ScenarioRequiredDimensionsComponent {
 class ScenarioMutationsComponent {
   list = viewChild.required<ElementRef<HTMLElement>>('list');
   mutations = signalElementMutations(this.list, { childList: true, attributes: true });
+}
+
+@Component({
+  selector: 'et-scenario-scroll-state',
+  template: '<div #body [class.can-scroll]="scrollState().canScroll"><button>Bold</button></div>',
+})
+class ScenarioScrollStateComponent {
+  body = viewChild.required<ElementRef<HTMLElement>>('body');
+  scrollState = signalElementScrollState(this.body);
+  renders = 0;
+
+  constructor() {
+    afterEveryRender(() => this.renders++);
+  }
 }
 
 describe('element observers scenario', () => {
@@ -55,6 +69,37 @@ describe('element observers scenario', () => {
       'childList',
       'attributes',
     ]);
+
+    fixture.destroy();
+  });
+
+  it('renders for a scroll state change only, not for every attribute written inside the element', async () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(ScenarioScrollStateComponent);
+    const app = fixture.componentInstance;
+
+    s.appRef.attachView(fixture.componentRef.hostView);
+    s.flush();
+    await s.settle();
+
+    const body = app.body().nativeElement;
+    const button = body.firstElementChild as HTMLElement;
+    const settled = app.renders;
+
+    button.setAttribute('data-owned', '');
+    await s.settle();
+
+    expect(app.renders).toBe(settled);
+
+    Object.defineProperties(body, {
+      clientHeight: { configurable: true, value: 100 },
+      scrollHeight: { configurable: true, value: 300 },
+    });
+    button.setAttribute('data-owned', 'tall');
+    await s.settle();
+
+    expect(app.renders).toBeGreaterThan(settled);
+    expect(body.classList.contains('can-scroll')).toBe(true);
 
     fixture.destroy();
   });

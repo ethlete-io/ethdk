@@ -148,7 +148,7 @@ export class ToolbarDirective {
     for (const control of controls) {
       const tabIndex = control === this.tabStop ? 0 : -1;
 
-      this.renderer.setAttribute(control, OWNED_ATTRIBUTE, '');
+      if (!control.hasAttribute(OWNED_ATTRIBUTE)) this.renderer.setAttribute(control, OWNED_ATTRIBUTE, '');
       if (control.tabIndex !== tabIndex) control.tabIndex = tabIndex;
     }
   }

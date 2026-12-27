@@ -232,4 +232,29 @@ describe('toolbar scenarios', () => {
     expect(focused()).toBe('Out');
     expect(tabStops(zoom)).toEqual(['Out']);
   });
+
+  it('writes nothing to its controls on a render that changes none of them', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(EditorToolbarComponent);
+    const host = fixture.nativeElement as HTMLElement;
+
+    document.body.appendChild(host);
+    s.tick();
+
+    const observer = new MutationObserver(() => undefined);
+
+    observer.observe(host, { attributes: true, subtree: true });
+    fixture.componentInstance.log = ['rendered again'];
+    fixture.changeDetectorRef.markForCheck();
+    s.tick();
+
+    expect(observer.takeRecords()).toEqual([]);
+
+    fixture.componentInstance.extraTools.set(['Link', 'Quote']);
+    s.tick();
+
+    expect(observer.takeRecords().map((record) => text(record.target as Element))).toEqual(['Quote', 'Quote']);
+
+    observer.disconnect();
+  });
 });
