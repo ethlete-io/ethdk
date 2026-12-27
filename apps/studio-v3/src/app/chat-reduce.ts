@@ -209,6 +209,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             round: null,
             items: withoutActivityLines(chat.items),
           };
+    case 'steps':
+      return { ...chat, steps: action.steps };
     case 'stands':
       return { ...chat, stands: action.stands, states: action.states };
     case 'stepping':

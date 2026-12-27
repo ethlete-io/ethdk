@@ -196,16 +196,20 @@ export function registerStudioIpc({
       return marked;
     },
     isWorkedOn: (productId, own) => isWorkedOn(productId, own),
-    stepsOf: (productId, shown) =>
-      stepsOf(statesDirOf(app.getPath('userData'), run.project, productId), {
+    stepsOf: async (productId, shown) => {
+      const none = { undo: false, redo: false };
+      if (landings.has(productId)) return none;
+
+      return stepsOf(statesDirOf(app.getPath('userData'), run.project, productId), {
         folder:
           isWorkedOn(productId) || names.isWriting(productFolderOf(productId)) ? null : productFolderOf(productId),
         shown,
       }).catch((error) => {
         console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);
 
-        return { undo: false, redo: false };
-      }),
+        return none;
+      });
+    },
     onLanding: (productId) => tellLanded(productId),
     questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
     renderBitmaps,
@@ -352,7 +356,7 @@ export function registerStudioIpc({
   /** Per product the state kept last; `isFollowed`: the running turn only follows up on it. */
   const lastKept = new Map();
   const idsAtLanding = new Map();
-  /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside. */
+  /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside, and no step is offered, or the next edit would join that work. */
   const landings = new Map();
   const addAtLanding = (productId, id) => idsAtLanding.set(productId, [...(idsAtLanding.get(productId) ?? []), id]);
   /** Tells the chats on `productId` which state each of their messages leads back to. */
@@ -636,7 +640,11 @@ export function registerStudioIpc({
     beginLanding(key, productId);
     const { generation } = run;
     const landing = Symbol(productId);
-    const landed = () => landings.get(productId) === landing && landings.delete(productId);
+    const landed = () => {
+      if (landings.get(productId) !== landing) return;
+      landings.delete(productId);
+      void watch.tellSteps(productId);
+    };
     landings.set(productId, landing);
     try {
       await before;
@@ -916,6 +924,7 @@ export function registerStudioIpc({
       const dir = statesDirOf(app.getPath('userData'), run.project, productId);
       await refuseDuringTurn(productId, what);
       await finishStep(dir, folder);
+      await keepLanding(productId);
       await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
       const before = await historyOf(dir);
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];

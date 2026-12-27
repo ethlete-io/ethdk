@@ -652,6 +652,7 @@ export type StudioEvent =
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
+  | { key: string; type: 'steps'; steps: Steps }
   | { key: string; type: 'stands'; stands: Record<string, Stand>; states: KeptState[] }
   | { key: string; type: 'delivered'; ids: string[]; isPick?: boolean; isRound?: boolean; isBeside?: boolean }
   | { key: string; type: 'waiting'; ids: string[] }

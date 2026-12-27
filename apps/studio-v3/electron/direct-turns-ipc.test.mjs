@@ -289,7 +289,7 @@ for (const section of ['angebot', 'stoerungen']) {
       const before = { css: await pageCss(), html: await pageHtml() };
       await moveBelowNext();
       const moved = await pageHtml();
-      const stepsOf = () => events.findLast(({ type, steps }) => type === 'start' && steps)?.steps;
+      const stepsOf = () => events.findLast(({ steps }) => steps)?.steps;
       await until(() => stepsOf()?.undo, 'the move can be undone');
       events.length = 0;
       await call('chat:send', { text: 'Mehr Platz am Handy' });
@@ -304,6 +304,7 @@ for (const section of ['angebot', 'stoerungen']) {
       assert.equal(events.filter(({ type }) => type === 'noted').length, 0);
       assert.equal(existsSync(round), false);
       assert.deepEqual({ css: await pageCss(), html: await pageHtml() }, { css: before.css, html: moved });
+      await until(() => stepsOf()?.undo, 'the work is kept');
       assert.deepEqual(stepsOf(), { undo: true, redo: false });
 
       await call('state:undo');

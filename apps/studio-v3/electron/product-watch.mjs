@@ -461,6 +461,23 @@ export const productWatchOf = ({
       [...(watchers.get(productFolderOf(productId))?.shown.keys() ?? [])].map((key) => refresh(key, productId)),
     );
   const keysOn = (productId) => [...(watchers.get(productFolderOf(productId))?.shown.keys() ?? [])];
+  /** Sends the steps of `productId` alone, once they can have changed without its files. */
+  const tellSteps = (productId) =>
+    tracked(async () => {
+      const at = run.generation;
+      // A state read before would reach the window later and take the steps away again.
+      await Promise.allSettled(keysOn(productId).map((key) => latestReads.get(shownPageKeyOf(key, productId))?.shown));
+      if (at !== run.generation) return;
+      const { undo, redo } = (await stepsOf(productId, shownCopyOf(productId)?.folder)) ?? {};
+      if (at !== run.generation || undo === undefined) return;
+      knownStates.delete(productId);
+      const { shown } = watchers.get(productFolderOf(productId)) ?? { shown: new Map() };
+      for (const [key, state] of shown) {
+        if (!state) continue;
+        shown.set(key, JSON.stringify({ ...JSON.parse(state), steps: { undo, redo } }));
+        emit({ key, type: 'steps', steps: { undo, redo } });
+      }
+    });
   const releaseRoundFindings = (productId, keys) => {
     const folder = productFolderOf(productId);
     if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
@@ -619,6 +636,7 @@ export const productWatchOf = ({
     releaseRoundFindings,
     workEnded,
     keysOn,
+    tellSteps,
     renamed,
     idNow,
     renamedSince,
