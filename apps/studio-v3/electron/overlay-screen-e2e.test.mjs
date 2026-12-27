@@ -31,6 +31,7 @@ const NOTE_FIELDS = `export class Seite {
 const ON_THE_SCREEN = { Hinweis: 'Gespeichert', Blatt: 'Filter wählen', Frage: 'Wirklich löschen?' };
 const SCALE = 0.65;
 const MENU_GAP = 10;
+const SCREEN = { desktop: 800, phone: 844 };
 /** How far under the top of the view the last row stands: at the lower edge of the device's screen, and of the canvas. */
 const LOW_IN_VIEW = { 'screen edge': 730, 'view edge': 1290 };
 
@@ -90,6 +91,20 @@ const placeOf = (element) =>
       width: box.clientWidth,
     };
   });
+
+/** Waits until the press in `box` is over, what it opened ended its entrance and, with a `height`, the page is cut to it. */
+const stands = (box, key, height) =>
+  waitFor(
+    () =>
+      box.evaluate((node, cut) => {
+        const opened = [...node.querySelectorAll('.et-overlay')];
+        const isIn = opened.length > 0 && opened.every((pane) => pane.matches('.et-animation-enter-done'));
+
+        return isIn && !node.inert && (cut === undefined || node.clientHeight === cut);
+      }, height),
+    `${key} stands`,
+    20_000,
+  );
 
 /** A page on the canvas takes no pointer, so a hit test finds nothing in it. This changes no pixel. */
 const HIT_TEST_CSS = `:is(#hit, [data-frame-box]) * { pointer-events: auto !important; }
@@ -197,7 +212,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         const trigger = row.getByRole('button', { name: 'Aktionen', exact: true });
         const menu = box.locator('et-menu');
         await waitFor(async () => (await menu.count()) === 1, `${key} opens`, 20_000);
-        await page.waitForTimeout(1200);
+        await stands(box, key);
         await shot(name);
         const [at, by] = [await placeOf(menu), await placeOf(trigger)];
         const gap = Math.max(at.content.top - by.content.bottom, by.content.top - at.content.bottom);
@@ -252,7 +267,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
             const content = box.getByText(text, { exact: true });
             await pressMark(row, name);
             await waitFor(async () => (await content.count()) === 1, `${key} opens`, 20_000);
-            await page.waitForTimeout(1500);
+            await stands(box, key, SCREEN[device]);
             await shot(`${product}-${device}-${part}-${name}`);
             const place = await placeOf(content);
             t.diagnostic(`${key}: ${JSON.stringify(place)}`);
@@ -301,7 +316,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
             await click(row.getByRole('button', { name, exact: true }));
             await waitFor(async () => (await content.count()) === 1, `${key} opens`, 10_000);
             await page.mouse.move(5, 5);
-            await page.waitForTimeout(900);
+            await stands(box, key);
             await shot(`${product}-${key.replaceAll(' ', '-')}`);
             const place = await placeOf(content);
             t.diagnostic(`${key}: ${JSON.stringify(place)}`);

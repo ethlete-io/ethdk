@@ -171,26 +171,33 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     { timeout: 300_000 },
     async (t) => {
       const { page, product: folder, canvas, shot, errors } = await openProduct(t, withVariant(await filesOf(product)));
-      const heights = () =>
+      const heights = (pressed) =>
         Promise.all(
           BOTH.map((device) =>
             canvas()
               .locator(`[data-frame-box="${variantFrame(device)}"]`)
-              .evaluate((box) => {
+              .evaluate((box, id) => {
                 const outer = box.getBoundingClientRect();
-                const { top, bottom } = box.querySelector('#unten').getBoundingClientRect();
+                const { top, bottom } = box.querySelector(`#${id}`).getBoundingClientRect();
 
                 return { height: box.clientHeight, isShown: top >= outer.top && bottom <= outer.bottom };
-              }),
+              }, pressed),
           ),
         );
-      const are = (check, what) => waitFor(async () => (await heights().catch(() => null))?.every(check), what, 60_000);
+      const are = (check, what, pressed = 'unten') =>
+        waitFor(async () => (await heights(pressed).catch(() => null))?.every(check), what, 60_000);
       await are(({ height }) => height > 2400, 'whole variants');
-      await pressVariant(folder, 'unten');
-      await are(({ height, isShown }, index) => height === [800, 844][index] && isShown, 'cut to what was pressed');
-      await shot(`${product}-variant`);
-      await pressVariant(folder);
-      await are(({ height }) => height > 2400, 'whole again');
+      for (const pressed of ['oben', 'unten']) {
+        await pressVariant(folder, pressed);
+        await are(
+          ({ height, isShown }, index) => height === [800, 844][index] && isShown,
+          `cut to "${pressed}"`,
+          pressed,
+        );
+        await shot(`${product}-variant-${pressed}`);
+        await pressVariant(folder);
+        await are(({ height }) => height > 2400, `whole again after "${pressed}"`);
+      }
       await page.waitForTimeout(500);
       assert.deepEqual(errors, []);
     },
