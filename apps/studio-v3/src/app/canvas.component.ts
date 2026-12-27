@@ -958,6 +958,8 @@ export class CanvasComponent {
   private draft = signal<CommentBoxState | null>(null);
   /** Whether the open page is used at real size in place of the canvas, whose zoom, place and mark stay. */
   public prototype = signal(false);
+  /** Whether the prototype was asked for while the view is prepared: it opens once that view stands. */
+  public prototypeAsked = signal(false);
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -1363,7 +1365,10 @@ export class CanvasComponent {
     effect(() => {
       this.fitKey();
       if (this.alone()) return;
-      untracked(() => this.prototype.set(false));
+      untracked(() => {
+        this.prototype.set(false);
+        this.prototypeAsked.set(false);
+      });
     });
 
     effect(() => {
@@ -1700,6 +1705,14 @@ export class CanvasComponent {
         this.answerWaiting(click);
       });
     });
+
+    effect(() => {
+      if (!this.prototypeAsked() || this.isPreparing()) return;
+      untracked(() => {
+        this.prototypeAsked.set(false);
+        if (this.prototypeSource()) this.togglePrototype();
+      });
+    });
   }
 
   /** The errors the frames of the shown view draw instead of, or over, their design. */
@@ -1765,8 +1778,12 @@ export class CanvasComponent {
   }
 
   public togglePrototype() {
+    if (this.prototypeAsked() || (!this.prototype() && this.isPreparing())) {
+      this.prototypeAsked.update((asked) => !asked);
+
+      return;
+    }
     if (!this.prototype()) {
-      if (this.isPreparing()) return;
       this.heldWidth = this.viewportSize().client?.width ?? null;
       this.prototypeRun.update((run) => run + 1);
       this.visitTops.clear();
@@ -1774,7 +1791,7 @@ export class CanvasComponent {
     }
     this.resizing.set(null);
     this.prototype.update((shown) => !shown);
-    if (this.prototype()) this.focusPage();
+    if (this.prototype() && !this.isTyping()) this.focusPage();
   }
 
   /** Goes back or forward through the pages opened in the prototype. */
@@ -1795,7 +1812,7 @@ export class CanvasComponent {
   }
 
   public closePrototype() {
-    if (!this.prototype() || this.alone()) return false;
+    if (!(this.prototype() || this.prototypeAsked()) || this.alone()) return false;
     this.togglePrototype();
 
     return true;
@@ -2155,6 +2172,10 @@ export class CanvasComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  private isTyping() {
+    return !!this.document.activeElement?.matches('input, textarea, [contenteditable]');
   }
 
   /** Chooses what the press began on: the view can move under a resting pointer before the release. */

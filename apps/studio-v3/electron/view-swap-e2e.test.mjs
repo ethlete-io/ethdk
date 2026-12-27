@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
+import { CLUB as FURTHER_CLUB, SHOP as FURTHER_SHOP } from './fixtures/further-canvas.mjs';
+import { leavePrototype } from './fixtures/prototype.mjs';
 import { CLUB, SHOP, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -87,7 +89,7 @@ const holdMeasures = async (canvas) => {
     const { postMessage } = MessagePort.prototype;
     const held = [];
     MessagePort.prototype.postMessage = function (message, ...rest) {
-      if (message.kind === 'measure') held.push(() => postMessage.call(this, message, ...rest));
+      if (message?.kind === 'measure') held.push(() => postMessage.call(this, message, ...rest));
       else postMessage.call(this, message, ...rest);
     };
     globalThis.releaseMeasures = () => {
@@ -196,26 +198,88 @@ test('another view asked for closes the prototype before that view is ready', { 
   assert.equal(await screen.count(), 0);
 });
 
-test('the prototype does not open while a view is prepared', { timeout: 120_000 }, async (t) => {
-  const { page, pick } = await openProduct(t, pageWith(button('Kaufen', 'filled'), 'white'));
-  await pause(4000);
-  const { canvas, screen, toggle, spinner } = prototypeIn(page);
-  await pick('Button');
-  await canvas.locator('[data-frame-box^="sdk-button-"]').first().waitFor();
-  await pause(1000);
-  const release = await holdMeasures(canvas);
-  await pick('Startseite');
-  await spinner.waitFor();
-  await toggle.click();
-  await pause(500);
-  assert.equal(await page.locator('aside.-ml-80').count(), 0, 'the left column stays');
-  await release();
-  await canvas.locator('[data-frame-box="page:desktop"]').waitFor();
-  await pause(500);
-  assert.equal(await screen.count(), 0, 'the prototype stays closed');
-  await toggle.click();
-  await screen.waitFor();
-});
+const withSecondProduct = async (design) => {
+  const config = join(design, 'config.json');
+  const { products } = JSON.parse(await readFile(config, 'utf8'));
+  await cp(join(design, 'produkt-a'), join(design, 'produkt-b'), { recursive: true });
+  await writeFile(join(design, 'produkt-b/product.json'), JSON.stringify({ name: 'Produkt B' }));
+  await writeFile(config, JSON.stringify({ products: { ...products, 'produkt-b': products['produkt-a'] } }));
+};
+for (const [name, files, start, team] of [
+  ['shop', FURTHER_SHOP, 'Frisch geröstet', 'Wir rösten'],
+  ['club', FURTHER_CLUB, 'SV Hafen', 'Der Kader'],
+]) {
+  test(`${name}: a click on the prototype while a view is prepared is kept`, { timeout: 240_000 }, async (t) => {
+    const rows = JSON.stringify({ name: 'Posten', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] });
+    const path = 'pages/start/page.html';
+    const list = '@for (one of posten(); track one.titel) {<p>{{ one.titel }}</p>}';
+    const product = { ...files, [path]: files[path] + list, 'data/posten.json': rows };
+    const { page, pick, errors } = await openProduct(t, product, { prepare: withSecondProduct });
+    await pause(4000);
+    const { canvas, screen, toggle, spinner } = prototypeIn(page);
+    const isAsked = async () => (await toggle.getAttribute('aria-pressed')) === 'true';
+    const askWhilePreparing = async (row) => {
+      const release = await holdMeasures(canvas);
+      await pick(row);
+      await spinner.waitFor();
+      await toggle.click();
+      await waitFor(isAsked, `${row}: the button is pressed`, 5000);
+      await pause(500);
+      assert.equal(await screen.count(), 0, `${row}: the prototype waits for the view`);
+      assert.equal(await page.locator('aside.-ml-80').count(), 0, `${row}: the left column stays`);
+
+      return release;
+    };
+    const staysClosed = async (release, what, text) => {
+      await waitFor(async () => !(await isAsked()), `${what}: the button is not pressed`, 5000);
+      await release();
+      await canvas.locator('[data-frame-box="page:desktop"]').getByText(text).first().waitFor();
+      await pause(1000);
+      assert.equal(await screen.count(), 0, `${what}: the prototype stays closed`);
+    };
+
+    const opens = await askWhilePreparing('Team');
+    await opens();
+    await screen.getByText(team).first().waitFor();
+    assert.equal(await isAsked(), true, 'the button stays pressed');
+    await leavePrototype({ page, canvas });
+
+    const twice = await askWhilePreparing('Startseite');
+    await toggle.click();
+    await staysClosed(twice, 'a second click', start);
+
+    const escaped = await askWhilePreparing('Team');
+    await page.keyboard.press('Escape');
+    await staysClosed(escaped, 'Escape', team);
+
+    const left = await askWhilePreparing('Startseite');
+    await pick('Team');
+    await staysClosed(left, 'another page', team);
+
+    const board = await askWhilePreparing('Startseite');
+    await page.locator('[data-board-group="daten"]').click();
+    await page.locator('[data-part-board]').waitFor();
+    await pick('Startseite');
+    await toggle.waitFor();
+    await staysClosed(board, 'a board', start);
+
+    const typing = await askWhilePreparing('Team');
+    const field = page.locator('et-chat-panel textarea').last();
+    await field.click();
+    await page.keyboard.type('Hallo');
+    await typing();
+    await screen.getByText(team).first().waitFor();
+    await page.keyboard.type(' du');
+    assert.equal(await field.inputValue(), 'Hallo du', 'the prototype does not take the keys of a message');
+    await toggle.click();
+    await waitFor(async () => !(await screen.count()), 'the prototype closes', 10_000);
+
+    const otherProduct = await askWhilePreparing('Startseite');
+    await chooseProduct(page, /Produkt B/u);
+    await staysClosed(otherProduct, 'another product', start);
+    assert.deepEqual(errors, []);
+  });
+}
 
 /** Where everything in a row stands, measured from the row, and whether its texts are cut. */
 const placesIn = (row) =>

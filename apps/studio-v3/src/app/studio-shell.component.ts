@@ -577,7 +577,7 @@ const OPEN_WORDS = 'das Geöffnete';
             }
             @if (hasPrototype()) {
               <button
-                [pressed]="!!canvas()?.prototype()"
+                [pressed]="!!canvas()?.prototype() || !!canvas()?.prototypeAsked()"
                 (click)="canvas()?.togglePrototype()"
                 et-button
                 type="button"
@@ -1897,6 +1897,9 @@ export class StudioShellComponent {
     effect(() => {
       const opened = this.openedWindow();
       if (opened && opened.product !== this.shownProduct()) this.prototypeWindow.close();
+    });
+    effect(() => {
+      if (this.board()) untracked(() => this.canvas()?.prototypeAsked.set(false));
     });
     const closeWindow = () => this.prototypeWindow.close();
     inject(DestroyRef).onDestroy(closeWindow);
