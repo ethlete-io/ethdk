@@ -1326,11 +1326,14 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - Way (Tom 27.12.): step by step, the basics first, then more; the hard cases above are not all of them.
 - Decided (Tom 27.12. 11:3x, after the clickable prototype edit-proto; not built yet):
   - Rows that come from data can be dragged too; Studio then reorders the data ("fühlt sich komisch an, wenn wir das nicht erlauben").
+    Only static data, which goes live as it is, is dragged freely; the new order holds on every page that shows it, and Studio shows
+    where while dragging. Data that stands in for a server is demo only, so its rows are not dragged and Studio says why.
   - One order for every screen size. An own order per screen would mean sorting several times and forgetting one; a size differs only
     on purpose.
   - The inside of a component is not edited on the page. "Go to component" (context menu) opens it, there a change holds everywhere;
     dragging the whole component on a page changes only that page. After "Go to component" a button leads back to where the person came
     from, until they navigate themselves.
+    This jump and the way back are built before the edit mode (Tom, ok), as slice component-jump.
   - Studio writes the source itself on release; the agent only where the place in the source is not clear.
 
 ## Motion editor, later, open (Tom 27.12. 00:4x)
@@ -1345,6 +1348,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   places, values from the foundations, reduced motion. v1 had a keyframe strip and a timeline: only the model may be taken (principle 9).
 - Decided (Tom 27.12. 11:3x, after the clickable prototype motion-proto; not built yet):
   - It belongs to the edit mode, for a page and for a component alike, not to the prototype: the prototype is a read-only preview.
+  - Only the chosen motion runs, and only on play; the rest of the page stands still.
   - One motion used in many places: a change holds for all, Studio marks them; one place alone only on request.
   - Durations and curves snap to the values of the foundations, a free value stays possible.
   - Reduced motion: a switch in the same bar shows that version, with values of its own.
