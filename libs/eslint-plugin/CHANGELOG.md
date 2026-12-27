@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.36
+
+### Patch Changes
+
+- `inject-member-accessibility`: `--fix` no longer makes an injected member without a modifier `private`, which broke other classes that read it; the modifier is now an editor suggestion.
+
 ## 1.0.0-next.35
 
 ### Minor Changes
