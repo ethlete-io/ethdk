@@ -1009,9 +1009,13 @@ export class CanvasComponent {
 
     return { ...frame, page: page ?? frame.page, visit: { id: visit.id, fragment: visit.fragment } };
   });
+  // Not inline as the source below: Angular reruns the computation for an equal key too, so each new read of the product would end the offer.
+  private offerPlace = computed(
+    () => `${this.prototype()}:${this.visit()?.id}:${this.openedFrame()?.page?.component?.file}`,
+  );
   /** The page a link meant and the product lacks; any step through the prototype ends the offer. */
   private pageOffer = linkedSignal<string, PageOffer | null>({
-    source: () => `${this.prototype()}:${this.visit()?.id}:${this.openedFrame()?.page?.component?.file}`,
+    source: this.offerPlace,
     computation: () => null,
   });
   protected shownOffer = computed(() => {

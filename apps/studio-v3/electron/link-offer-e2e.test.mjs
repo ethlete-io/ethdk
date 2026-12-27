@@ -13,17 +13,19 @@ const [lager, tischlerei] = CASES;
 const PRODUCTS = [
   {
     one: lager,
+    part: 'werkzeuge',
     name: 'Unser Dienst heute',
     link: '<a title="weg" href="#" data-page="schichten">Unser Dienst heute</a>',
   },
   {
     one: tischlerei,
+    part: 'auftakt',
     name: 'Die Menschen der Werkstatt',
     link: '<button type="button" title="weg" data-page="team" aria-label="Die Menschen der Werkstatt">Mehr</button>',
   },
 ];
 
-for (const { one, name, link } of PRODUCTS)
+for (const { one, part, name, link } of PRODUCTS)
   test(`${one.id}: a link to a page still to come offers to build it`, { timeout: 420_000 }, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-v3-link-offer-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
@@ -51,6 +53,20 @@ for (const { one, name, link } of PRODUCTS)
     await phone.locator('[title=weg]').click();
     await offer.waitFor({ timeout: 10_000 });
     await file('offer-phone');
+    const source = join(studio.product, `elements/${part}/${part}.html`);
+    const pages = await page.evaluateHandle(() => window.ng.getComponent(document.querySelector('et-canvas')).pages());
+    await writeFile(source, (await readFile(source, 'utf8')).replace('title="weg"', '$& lang="de"'));
+    await waitFor(() => phone.locator('[title=weg][lang=de]').count(), 'the changed page', 20_000);
+    await waitFor(
+      () => page.evaluate((was) => window.ng.getComponent(document.querySelector('et-canvas')).pages() !== was, pages),
+      'the new read of the product',
+      20_000,
+    );
+    assert.equal(await offer.count(), 1, 'a new read of the product leaves the question open');
+    const { width } = await phone.boundingBox();
+    await page.getByRole('button', { name: 'Tablet', exact: true }).and(page.locator('button')).click();
+    await waitFor(async () => (await phone.boundingBox()).width !== width, 'the other size', 5_000);
+    assert.equal(await offer.count(), 1, 'another size leaves it open');
     await button('Nein').click();
     await isGone();
     const screen = await openPrototype({ page, canvas });
