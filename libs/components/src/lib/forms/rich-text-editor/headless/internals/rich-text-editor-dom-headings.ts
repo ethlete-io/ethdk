@@ -13,9 +13,8 @@ export const createRichTextEditorHeadings = (core: RichTextEditorDomCore) => {
     root,
     getSelection,
     closestWithin,
-    selectNodeContents,
-    selectAcross,
     collapseInto,
+    trackSelection,
     replaceWith,
     blocksInRange,
     isBlockEmpty,
@@ -60,6 +59,7 @@ export const createRichTextEditorHeadings = (core: RichTextEditorDomCore) => {
     }
 
     const produced: Node[] = [];
+    const select = trackSelection(editable.range);
 
     blocks.forEach((block) => {
       // A heading cannot contain list items, so a selected list is left untouched.
@@ -96,11 +96,7 @@ export const createRichTextEditorHeadings = (core: RichTextEditorDomCore) => {
     const last = produced[produced.length - 1];
 
     if (first && last) {
-      if (first === last) {
-        selectNodeContents(first);
-      } else {
-        selectAcross(first, last);
-      }
+      select(first, last);
     }
 
     el.normalize();

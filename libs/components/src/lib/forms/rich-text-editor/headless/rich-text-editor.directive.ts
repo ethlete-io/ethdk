@@ -111,14 +111,16 @@ const hasContent = (node: Node) =>
   (node.textContent ?? '').trim().length > 0 || (node instanceof Element && node.tagName !== 'BR');
 
 // Chrome's native Enter after a first line typed into an empty editor leaves that line a bare text
-// run and puts the next one in a `<div>`; unwrapped, the paragraph break serializes as a soft one.
-const wrapLineBeforeNativeDiv = (root: HTMLElement, renderer: EditorRenderer) => {
+// run and puts the next one in a `<div>`; unwrapped, the paragraph break serializes as a soft one, and
+// a list made from the next line reads back as text of the first.
+const wrapFirstLine = (root: HTMLElement, renderer: EditorRenderer) => {
   const nodes = [...root.childNodes];
   const boundary = nodes.findIndex((node) => node instanceof Element && INLINE_RUN_BOUNDARY.test(node.tagName));
   const run = nodes.slice(0, boundary);
   const [first] = run;
 
-  if (!first || boundary < 1 || (nodes[boundary] as Element).tagName !== 'DIV' || !run.some(hasContent)) return;
+  if (!first || boundary < 1 || !/^(?:DIV|UL|OL)$/.test((nodes[boundary] as Element).tagName) || !run.some(hasContent))
+    return;
 
   const paragraph = renderer.createElement('p') as HTMLElement;
 
@@ -619,6 +621,9 @@ export class RichTextEditorDirective
     if (pending === null) return false;
 
     this.pendingMarks.set(null);
+
+    if (!this.editorDom.getSelection()?.range.collapsed) return false;
+
     this.runCommand(() => this.editorDom.insertInlineText(text, pending));
 
     return true;
@@ -1423,7 +1428,7 @@ export class RichTextEditorDirective
 
     // Must run before the HTML→markdown pass strips unknown tags, which would flatten a chip to its label.
     this.serializeTokens(clone);
-    wrapLineBeforeNativeDiv(clone, this.renderer);
+    wrapFirstLine(clone, this.renderer);
 
     let removed = true;
 

@@ -1,4 +1,4 @@
-import { copyBlockStyle, RichTextEditorDomCore, ListTag } from './rich-text-editor-dom-core';
+import { copyBlockStyle, isLooseLine, RichTextEditorDomCore, ListTag } from './rich-text-editor-dom-core';
 
 export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
   const {
@@ -7,12 +7,12 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
     root,
     getSelection,
     closestWithin,
-    selectNodeContents,
-    selectAcross,
     collapseInto,
+    trackSelection,
     replaceWith,
     childrenByTag,
     blocksInRange,
+    wrapLineBefore,
   } = core;
 
   const listToParagraphs = (list: HTMLElement): Node[] =>
@@ -39,7 +39,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
       return paragraphs.filter((node, index) => index === 0 || node.firstChild);
     });
 
-  const unwrapList = (list: HTMLElement) => {
+  const unwrapList = (list: HTMLElement, range: Range) => {
+    const select = trackSelection(range);
     const paragraphs = listToParagraphs(list);
 
     replaceWith(list, paragraphs);
@@ -48,7 +49,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
     const last = paragraphs[paragraphs.length - 1];
 
     if (first && last) {
-      selectAcross(first, last);
+      wrapLineBefore(first);
+      select(first, last);
     }
   };
 
@@ -154,7 +156,7 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
     const existingList = closestWithin(editable.range.startContainer, listTag);
 
     if (existingList) {
-      unwrapList(existingList);
+      unwrapList(existingList, editable.range);
       el.normalize();
 
       return;
@@ -166,6 +168,7 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
 
     if (otherList) {
       const converted = renderer.createElement(listTag);
+      const select = trackSelection(editable.range);
 
       copyBlockStyle(otherList, converted);
 
@@ -174,7 +177,7 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
       }
 
       replaceWith(otherList, [converted]);
-      selectNodeContents(converted);
+      select(converted);
       el.normalize();
 
       return;
@@ -199,6 +202,9 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
       return;
     }
 
+    const select = trackSelection(editable.range);
+
+    renderer.insertBefore(el, list, blocks[0] ?? null);
     blocks.forEach((block) => {
       // A block that is itself a list contributes its items directly - wrapping it would nest its
       // <li>s inside a new <li>.
@@ -210,8 +216,8 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
 
       const li = renderer.createElement('li');
 
-      if (block.nodeType === Node.TEXT_NODE) {
-        renderer.appendChild(li, block.cloneNode(true));
+      if (isLooseLine(block)) {
+        renderer.appendChild(li, block);
       } else {
         copyBlockStyle(block, li);
 
@@ -220,17 +226,18 @@ export const createRichTextEditorLists = (core: RichTextEditorDomCore) => {
         }
       }
 
+      if (!li.firstChild) renderer.appendChild(li, renderer.createElement('br'));
+
       renderer.appendChild(list, li);
     });
 
-    renderer.insertBefore(el, list, blocks[0] ?? null);
     blocks.forEach((block) => {
       if (block.parentNode === el) {
         renderer.removeChild(el, block);
       }
     });
 
-    selectNodeContents(list);
+    select(list);
     el.normalize();
   };
 

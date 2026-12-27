@@ -1,6 +1,12 @@
 import { RichTextEditorDomCore } from './rich-text-editor-dom-core';
 import { RichTextEditorSelectionOffsets } from './rich-text-editor-history';
 
+// Rendered Markdown has line breaks between its blocks and list items that typed content does not have.
+const isLayoutText = (text: Text, root: HTMLElement) =>
+  !text.data.trim() &&
+  text.data.includes('\n') &&
+  (text.parentNode === root || !!text.parentElement?.matches('ul, ol'));
+
 const locateTextOffset = (root: HTMLElement, target: number): { node: Node; offset: number } => {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let consumed = 0;
@@ -8,6 +14,8 @@ const locateTextOffset = (root: HTMLElement, target: number): { node: Node; offs
 
   while (walker.nextNode()) {
     const text = walker.currentNode as Text;
+
+    if (isLayoutText(text, root)) continue;
 
     if (consumed + text.length >= target) return { node: text, offset: target - consumed };
 
@@ -28,15 +36,29 @@ export const createRichTextEditorDomHistory = (core: RichTextEditorDomCore) => {
     if (!el || !editable) return null;
 
     const { range } = editable;
-    const prefix = doc.createRange();
 
-    prefix.setStart(el, 0);
-    prefix.setEnd(range.startContainer, range.startOffset);
+    const offsetOf = (container: Node, offset: number) => {
+      const prefix = doc.createRange();
 
-    // Range.toString() concatenates the text nodes it spans - the same metric locateTextOffset walks.
-    const start = prefix.toString().length;
+      prefix.setStart(el, 0);
+      prefix.setEnd(container, offset);
 
-    return { start, end: start + range.toString().length };
+      const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let length = prefix.toString().length;
+
+      while (walker.nextNode() && prefix.intersectsNode(walker.currentNode)) {
+        const text = walker.currentNode as Text;
+
+        if (isLayoutText(text, el)) length -= text.length;
+      }
+
+      return Math.max(0, length);
+    };
+
+    return {
+      start: offsetOf(range.startContainer, range.startOffset),
+      end: offsetOf(range.endContainer, range.endOffset),
+    };
   };
 
   const restoreSelectionOffsets = (offsets: RichTextEditorSelectionOffsets | null) => {

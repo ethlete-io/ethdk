@@ -111,6 +111,33 @@ describe('RichTextEditorDom', () => {
       expect(root.querySelector('a')?.textContent).toBe('abXcd');
     });
 
+    it.each([
+      ['a mark', '<p><strong>x<br></strong>rest</p>', '<p><strong>x</strong>Y<br>rest</p>'],
+      ['nested marks', '<p><strong><em>x<br></em></strong>rest</p>', '<p><strong><em>x</em></strong>Y<br>rest</p>'],
+      ['a link', '<p><a href="#">x<br></a>rest</p>', '<p><a href="#">xY<br></a>rest</p>'],
+    ])('keeps a line break that ends %s when text follows it', (_name, html, expected) => {
+      const { root, dom } = setup(html);
+      const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() as Node;
+      selectRange(text, 1, text, 1);
+
+      dom.insertInlineText('Y', []);
+
+      expect(root.innerHTML).toBe(expected);
+    });
+
+    it.each([
+      ['a paragraph', '<p><strong>x<br></strong></p><p>next</p>', '<p><strong>x</strong>Y</p><p>next</p>'],
+      ['a link', '<p><a href="#">x<br></a></p><p>next</p>', '<p><a href="#">xY</a></p><p>next</p>'],
+    ])('removes the line break that only holds the line open at the end of %s', (_name, html, expected) => {
+      const { root, dom } = setup(html);
+      const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() as Node;
+      selectRange(text, 1, text, 1);
+
+      dom.insertInlineText('Y', []);
+
+      expect(root.innerHTML).toBe(expected);
+    });
+
     it('reports the inline marks wrapping the caret', () => {
       const { root, dom } = setup('<strong><em>x</em></strong>');
       const text = (root.querySelector('em') as HTMLElement).firstChild as Node;

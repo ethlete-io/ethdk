@@ -1,4 +1,4 @@
-import { RichTextEditorDomCore } from './rich-text-editor-dom-core';
+import { isLooseLine, RichTextEditorDomCore } from './rich-text-editor-dom-core';
 
 const NOT_QUOTABLE = /* @__PURE__ */ new Set(['TABLE', 'UL', 'OL', 'PRE']);
 
@@ -13,12 +13,13 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
     root,
     getSelection,
     closestWithin,
-    selectNodeContents,
     collapseInto,
+    trackSelection,
     collapseAfter,
     replaceWith,
     collectDescendants,
     blocksInRange,
+    wrapLineBefore,
   } = core;
 
   const quoteAtCaret = () => {
@@ -72,7 +73,10 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
 
     const first = produced[0];
 
-    if (first) collapseInto(first, 0);
+    if (first) {
+      wrapLineBefore(first);
+      collapseInto(first, 0);
+    }
   };
 
   const toggleBlockquote = () => {
@@ -104,11 +108,14 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
       return;
     }
 
+    const select = trackSelection(editable.range);
+
+    renderer.insertBefore(el, quote, blocks[0] ?? null);
     blocks.forEach((block, index) => {
       if (index > 0) renderer.appendChild(quote, renderer.createElement('br'));
 
-      if (block.nodeType === Node.TEXT_NODE) {
-        renderer.appendChild(quote, block.cloneNode(true));
+      if (isLooseLine(block)) {
+        renderer.appendChild(quote, block);
 
         return;
       }
@@ -118,12 +125,11 @@ export const createRichTextEditorBlockquote = (core: RichTextEditorDomCore) => {
 
     if (!quote.firstChild) renderer.appendChild(quote, renderer.createElement('br'));
 
-    renderer.insertBefore(el, quote, blocks[0] ?? null);
     blocks.forEach((block) => {
       if (block.parentNode === el) renderer.removeChild(el, block);
     });
 
-    selectNodeContents(quote);
+    select(quote);
     el.normalize();
   };
 

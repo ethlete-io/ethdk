@@ -21,6 +21,17 @@ const INLINE_SLICE_BLOCK_SELECTOR = `li, dt, dd, p, td, th, div, blockquote, ${H
 const isInlineRunNode = (node: Node) =>
   node.nodeType === Node.TEXT_NODE || (node instanceof HTMLElement && !node.matches(ROOT_BLOCK_SELECTOR));
 
+/** Whether a child of the root is a line of its own without a block around it. */
+export const isLooseLine = (node: Node) => isInlineRunNode(node) || node instanceof HTMLBRElement;
+
+export const nextNonEmptySibling = (node: Node) => {
+  let next = node.nextSibling;
+
+  while (next instanceof Text && !next.data) next = next.nextSibling;
+
+  return next;
+};
+
 type RangePoint = { container: Node; offset: number } | { before: Node | null };
 
 /** Alignment persists as a class, not an inline `text-align`, so rendered content passes a strict `style-src`. */
@@ -233,6 +244,41 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     selection.addRange(range);
   };
 
+  /**
+   * Remembers a selection across a command that moves its nodes into other blocks. The returned
+   * function puts a caret back where it was and selects the content of the new blocks otherwise.
+   */
+  const trackSelection = ({ collapsed, startContainer, startOffset }: Range) => {
+    const isText = startContainer.nodeType === Node.TEXT_NODE;
+    const next = isText ? null : (startContainer.childNodes[startOffset] ?? null);
+    const previous = isText ? null : (startContainer.childNodes[startOffset - 1] ?? null);
+
+    return (first: Node, last: Node = first) => {
+      const el = root();
+      const selection = doc.getSelection();
+
+      if (!el || !selection) return;
+
+      // Firefox types beside a list whose items are selected from the list element itself.
+      const start =
+        first instanceof HTMLElement && first.matches('ul, ol') ? (first.firstElementChild ?? first) : first;
+      const end = last instanceof HTMLElement && last.matches('ul, ol') ? (last.lastElementChild ?? last) : last;
+      const range = doc.createRange();
+
+      range.setStart(start, 0);
+
+      if (!collapsed) range.setEnd(end, end.childNodes.length);
+      else if (isText && el.contains(startContainer)) range.setStart(startContainer, startOffset);
+      else if (next && el.contains(next)) range.setStartBefore(next);
+      else if (previous && el.contains(previous)) range.setStartAfter(previous);
+
+      if (collapsed) range.collapse(true);
+
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+  };
+
   const unwrapElement = (el: HTMLElement) => {
     const parent = el.parentNode;
 
@@ -325,6 +371,41 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     range.setEnd(...pointBoundary(el, end));
   };
 
+  const isLastInBlock = (node: Node) => {
+    const el = root();
+    let current: Node = node;
+
+    while (true) {
+      const next = nextNonEmptySibling(current);
+      const parent = current.parentElement;
+
+      if (next) return !isLooseLine(next);
+      if (!parent || parent === el) return true;
+      if (parent.matches(`${ROOT_BLOCK_SELECTOR}, ${INLINE_SLICE_BLOCK_SELECTOR}`)) return true;
+
+      current = parent;
+    }
+  };
+
+  /** Markdown joins a line without a block to the paragraph after it, so it needs its own paragraph. */
+  const wrapLineBefore = (block: Node) => {
+    const parent = block.parentNode;
+    let first = block.previousSibling;
+
+    if (!parent || parent !== root() || !first || !isInlineRunNode(first)) return;
+
+    const paragraph = renderer.createElement('p');
+
+    renderer.insertBefore(parent, paragraph, block);
+
+    while (first && isInlineRunNode(first)) {
+      const previous: ChildNode | null = first.previousSibling;
+
+      renderer.insertBefore(paragraph, first, paragraph.firstChild);
+      first = previous;
+    }
+  };
+
   const blocksInRange = (range: Range): ChildNode[] => {
     const el = root();
     const blocks: ChildNode[] = [];
@@ -336,6 +417,11 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
         blocks.push(child);
       }
     });
+
+    // A range at the root never intersects the lone <br> a cleared editor keeps as its empty line.
+    const emptyLine = range.collapsed && range.startContainer === el ? el.childNodes[range.startOffset] : null;
+
+    if (blocks.length === 0 && emptyLine instanceof HTMLBRElement) blocks.push(emptyLine);
 
     return blocks;
   };
@@ -549,11 +635,14 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     collapseAfterInline,
     selectAcross,
     collapseInto,
+    trackSelection,
     unwrapElement,
     replaceWith,
     collectDescendants,
     childrenByTag,
     blocksInRange,
+    wrapLineBefore,
+    isLastInBlock,
     isBlockEmpty,
     trimRangeWhitespace,
     blockSlices,

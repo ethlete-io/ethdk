@@ -1,4 +1,4 @@
-import { INLINE_TAGS, RichTextEditorDomCore, InlineTag } from './rich-text-editor-dom-core';
+import { INLINE_TAGS, InlineTag, nextNonEmptySibling, RichTextEditorDomCore } from './rich-text-editor-dom-core';
 
 export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => {
   const {
@@ -14,6 +14,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     collectDescendants,
     trimRangeWhitespace,
     resolveBoundaryNode,
+    isLastInBlock,
     blockSlices,
   } = core;
 
@@ -269,7 +270,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
 
     trimRangeWhitespace(editable.range);
 
-    if (editable.range.collapsed) {
+    if (editable.range.collapsed || editable.range.toString().trim().length === 0) {
       return;
     }
 
@@ -336,6 +337,12 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
         const clone = mark.cloneNode(false) as HTMLElement;
         while (frag.firstChild) renderer.appendChild(clone, frag.firstChild);
         renderer.insertBefore(mark.parentNode as Node, clone, mark.nextSibling);
+      } else {
+        const following = mark.nextSibling;
+
+        for (const lineBreak of collectDescendants(frag, 'br')) {
+          renderer.insertBefore(mark.parentNode as Node, lineBreak, following);
+        }
       }
 
       range.setStartAfter(mark);
@@ -366,12 +373,15 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     let deepest: Node = content;
     while (deepest.firstChild) deepest = deepest.firstChild;
 
-    const next = content.nextSibling;
-    const endsLine = !next || (next instanceof Text && next.data.length === 0);
+    const next = nextNonEmptySibling(content);
+    const endsLine = !next || next instanceof HTMLBRElement;
 
     if (endsLine && deepest instanceof Text && deepest.data.endsWith(' ')) {
       deepest.data = deepest.data.replace(/ +$/, (spaces) => '\u00a0'.repeat(spaces.length));
     }
+
+    // The <br> that held an empty line open would stay in an HTML value.
+    if (next instanceof HTMLBRElement && isLastInBlock(next)) renderer.removeChild(next.parentNode as Node, next);
 
     const caret = doc.createRange();
     caret.setStart(deepest, (deepest.textContent ?? '').length);
