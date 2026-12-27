@@ -1333,6 +1333,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
     The prototype is approved as a whole (Tom 27.12., "funktioniert wie expected").
   - The dragged piece stays visible in full outside its page and its list too, not only its outline (Tom 27.12., edit-proto clips it
     there). Part of step 1, with the real look: same size, fonts, colours and backgrounds as in its place.
+  - Open (Tom 27.12. 12:3x, seen in edit-proto): free space that hangs on one piece travels with it. A piece at the left edge with
+    `margin-right: auto` was dragged to the right end; all pieces then stood packed on the left. He wants such classics solved by
+    Studio. Proposal of the doc: the free space belongs to the row, not to the piece. Studio reads before the drag where the row is
+    open, and writes margins or gaps so that it stays open there: a piece that moves from one edge to the other gets the space on its
+    inner side, dropped between others the space stays at the edge it left. Read from the layout, no list of cases; shown live
+    while dragging. Asked: whether a drag inserts (proposal) or swaps two pieces.
   - One order for every screen size. An own order per screen would mean sorting several times and forgetting one; a size differs only
     on purpose.
   - The inside of a component is not edited on the page. "Go to component" (context menu) opens it, there a change holds everywhere;
