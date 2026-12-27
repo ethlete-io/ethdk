@@ -615,6 +615,13 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     }
   };
 
+  /** The <br> that held an empty line open would stay in an HTML value once the line has content. */
+  const removeFillerBreakAfter = (content: Node) => {
+    const next = nextNonEmptySibling(content);
+
+    if (next instanceof HTMLBRElement && isLastInBlock(next)) renderer.removeChild(next.parentNode as Node, next);
+  };
+
   /** Markdown joins a line without a block to the paragraph after it, so it needs its own paragraph. */
   const wrapLineBefore = (block: Node) => {
     const parent = block.parentNode;
@@ -903,6 +910,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     rangeTouches,
     wrapLineBefore,
     isLastInBlock,
+    removeFillerBreakAfter,
     isBlockEmpty,
     trimRangeWhitespace,
     blockSlices,

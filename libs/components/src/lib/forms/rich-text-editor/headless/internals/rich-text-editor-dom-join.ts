@@ -91,7 +91,7 @@ const edgeText = (nodes: ChildNode[], edge: 'firstChild' | 'lastChild'): Text | 
  * the joined block (seen in Firefox 153).
  */
 export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
-  const { doc, renderer, root, getSelection, closestWithin, collapseInto } = core;
+  const { doc, renderer, root, getSelection, closestWithin, collapseInto, removeFillerBreakAfter } = core;
 
   const lineRange = ({ parent, nodes }: Line) => {
     const range = doc.createRange();
@@ -132,6 +132,8 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
   const isPreformatted = (line: Line) => !!closestWithin(line.parent, 'pre');
 
   const isEmptyLine = (line: Line) => line.nodes.every(isBlank);
+
+  const holdsCodeSpaces = (line: Line) => isPreformatted(line) && line.nodes.some((node) => /\s/.test(leafText(node)));
 
   const remove = (node: ChildNode) => {
     if (node.parentNode) renderer.removeChild(node.parentNode, node);
@@ -223,7 +225,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
   const fillEmpty = (line: Line) => {
     const { parent, nodes } = attached(line);
 
-    if (!nodes.every(isBlank) || nodes.some(holdsBreak)) return;
+    if (!nodes.every(isBlank) || nodes.some(holdsBreak) || holdsCodeSpaces(line)) return;
 
     renderer.insertBefore(parent, renderer.createElement('br'), nodes[0] ?? parent.firstChild);
   };
@@ -328,7 +330,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
 
   const joinLines = ({ first, second, cutSpaces }: { first: Line; second: Line; cutSpaces?: CutSpaces }) => {
     const intoCode = isPreformatted(first);
-    const wasEmpty = isEmptyLine(first);
+    const wasEmpty = isEmptyLine(first) && !holdsCodeSpaces(first);
 
     if (intoCode && second.nodes.some(holdsAtom)) {
       caretAtEnd(first);
@@ -470,6 +472,7 @@ export const createRichTextEditorDomJoin = (core: RichTextEditorDomCore) => {
       const newline = renderer.createText(rest.toString() ? '\n' : '\n\n');
 
       range.insertNode(newline);
+      removeFillerBreakAfter(newline);
       collapseInto(newline, 1);
 
       return;

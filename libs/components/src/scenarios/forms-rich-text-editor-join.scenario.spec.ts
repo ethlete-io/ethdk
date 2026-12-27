@@ -155,6 +155,19 @@ describe('forms rich-text-editor block join scenarios', () => {
     expect(page.body()).toBe('<pre><code>alpha \n delta</code></pre>');
   });
 
+  it('leaves no extra line in a code block that is replaced as a whole together with the paragraph below', () => {
+    const { page, select, edit, undo } = open('<pre><code>alpha</code></pre><p>beta</p><p>gamma</p>', 'html');
+
+    select(['code', 0], ['p', 4]);
+    edit('insertText', { data: 'x' });
+    expect(page.body()).toBe('<pre><code>x</code></pre><p>gamma</p>');
+
+    undo();
+    select(['code', 0], ['p', 4]);
+    edit('insertLineBreak');
+    expect(page.body()).toBe('<pre><code>\n\n</code></pre><p>gamma</p>');
+  });
+
   it('puts the caret at the start of the second line on redo when Markdown trimmed the first one', () => {
     const { editable, select, edit, undo } = open('alpha beta\n\ngamma delta');
 

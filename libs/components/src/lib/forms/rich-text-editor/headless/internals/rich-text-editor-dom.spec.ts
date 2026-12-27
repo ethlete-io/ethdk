@@ -42,6 +42,16 @@ describe('RichTextEditorDom', () => {
       );
     });
 
+    it('keeps the line breaks of stored code after the caret', () => {
+      const { root, dom } = setup('<pre><code>one<br>two</code></pre>');
+      const text = root.querySelector('code')?.firstChild as Node;
+      selectRange(text, 3, text, 3);
+
+      dom.insertInlineText('x', []);
+
+      expect(root.innerHTML).toBe('<pre><code>onex<br>two</code></pre>');
+    });
+
     it('splits a mark and inserts unformatted text mid-word', () => {
       const { root, dom } = setup('<strong>abcd</strong>');
       const text = (root.firstChild as HTMLElement).firstChild as Node;

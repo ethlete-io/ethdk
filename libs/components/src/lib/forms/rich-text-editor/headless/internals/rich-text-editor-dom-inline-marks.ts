@@ -21,7 +21,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
     collectDescendants,
     trimRangeWhitespace,
     resolveBoundaryNode,
-    isLastInBlock,
+    removeFillerBreakAfter,
     blockSlices,
   } = core;
 
@@ -345,6 +345,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
       const literal = renderer.createText(text);
 
       range.insertNode(literal);
+      removeFillerBreakAfter(literal);
       collapseInto(literal, text.length);
 
       return;
@@ -374,8 +375,7 @@ export const createRichTextEditorInlineMarks = (core: RichTextEditorDomCore) => 
       deepest.data = deepest.data.replace(/ +$/, (spaces) => '\u00a0'.repeat(spaces.length));
     }
 
-    // The <br> that held an empty line open would stay in an HTML value.
-    if (next instanceof HTMLBRElement && isLastInBlock(next)) renderer.removeChild(next.parentNode as Node, next);
+    removeFillerBreakAfter(content);
 
     const caret = doc.createRange();
     caret.setStart(deepest, (deepest.textContent ?? '').length);

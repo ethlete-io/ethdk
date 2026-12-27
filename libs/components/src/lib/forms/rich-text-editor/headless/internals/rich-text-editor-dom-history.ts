@@ -65,6 +65,8 @@ const collectLineStarts = (root: HTMLElement) => {
       opening = { node: before.node, offset: before.offset + 1 };
     } else if (node instanceof HTMLImageElement) {
       begin(pointBefore(node));
+    } else if (!node.firstChild && node.parentElement?.matches('pre')) {
+      begin({ node, offset: 0 });
     }
   }
 

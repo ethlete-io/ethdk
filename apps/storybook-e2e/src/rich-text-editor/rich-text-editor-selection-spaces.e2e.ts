@@ -64,6 +64,8 @@ const CODE_VALUE: Record<Format, (code: string) => string> = {
   markdown: (code) => `\`\`\`\n${code}\n\`\`\``,
 };
 
+const GAMMA_BELOW: Record<Format, string> = { html: '<p>gamma</p>', markdown: '\n\ngamma' };
+
 const inBoth = (lines: string[]) => ({ html: lines, markdown: lines });
 
 /** Markdown stores no space at the edge of a line, and shows two spaces in a row as one. */
@@ -93,6 +95,28 @@ const CODE_EDITS: { edit: string; key: string; lines: string[] }[] = [
   { edit: 'a letter', key: 'x', lines: ['alpha x delta'] },
   { edit: 'paste', key: 'ControlOrMeta+v', lines: ['alpha pasted delta'] },
   { edit: 'Shift+Enter', key: 'Shift+Enter', lines: ['alpha ', ' delta'] },
+];
+
+/** Markdown stores no empty line at the edge of a code block. */
+const EMPTIED_CODE_EDITS: {
+  edit: string;
+  key: string;
+  code: Record<Format, string>;
+  typed: Record<Format, string>;
+}[] = [
+  { edit: 'a letter', key: 'x', code: { html: 'x', markdown: 'x' }, typed: { html: 'xy', markdown: 'xy' } },
+  {
+    edit: 'paste',
+    key: 'ControlOrMeta+v',
+    code: { html: 'pasted', markdown: 'pasted' },
+    typed: { html: 'pastedy', markdown: 'pastedy' },
+  },
+  {
+    edit: 'Shift+Enter',
+    key: 'Shift+Enter',
+    code: { html: '\n\n', markdown: '' },
+    typed: { html: '\ny', markdown: 'y' },
+  },
 ];
 
 const write = async (page: Page, content: Locator, html: string) => {
@@ -297,5 +321,62 @@ test.describe('rich-text-editor / spaces beside a selection across two lines', (
         expect((await shownLines(content)).map((text) => text.trim())).toEqual(lines.map((text) => text.trim()));
       });
     }
+
+    for (const { edit, key, code, typed } of EMPTIED_CODE_EDITS) {
+      test(`${format}: ${edit} over a whole code block and the paragraph below leaves no extra line`, async ({
+        page,
+      }) => {
+        const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+        const content = root.locator('.et-rte-content');
+        const value = root.locator('pre').last();
+        const readValue = () => value.evaluate((element) => element.textContent);
+        const valueOf = (text: string) => CODE_VALUE[format](text) + GAMMA_BELOW[format];
+
+        await copyText(page, 'pasted');
+        await write(page, content, '<pre><code>alpha</code></pre><p>beta</p><p>gamma</p>');
+
+        const before = (await readValue()) ?? '';
+
+        await selectWithMouse(page, content, { from: 'alpha', to: 'beta' });
+        await pressKey(page, key);
+        await expect.poll(readValue).toBe(valueOf(code[format]));
+
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect.poll(readValue).toBe(before);
+        await expect.poll(() => selectedText(page)).toBe('alpha beta');
+
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect.poll(readValue).toBe(valueOf(code[format]));
+        await page.keyboard.type('y');
+        // Firefox keeps the newline after the typed letter, Chromium and WebKit drop it.
+        await expect
+          .poll(async () => (await readValue())?.replace('\n</code>', '</code>'))
+          .toBe(valueOf(typed[format]));
+      });
+    }
+
+    test(`${format}: a letter over a selection from an indented line of code keeps the indent and adds no line`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+      const content = root.locator('.et-rte-content');
+
+      await write(page, content, '<pre><code>  alpha</code></pre><p>beta</p><p>gamma</p>');
+      await selectWithMouse(page, content, { from: 'alpha', to: 'beta' });
+      await pressKey(page, 'x');
+      await page.keyboard.type('y');
+      await expect.poll(() => shownLines(content)).toEqual(['  xy', 'gamma']);
+      await expect(content.locator('br')).toHaveCount(0);
+    });
+
+    test(`${format}: a line break of the code above the selection stays`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_ID, { args: { valueFormat: format } });
+      const content = root.locator('.et-rte-content');
+
+      await write(page, content, '<pre><code>one<br>two alpha</code></pre><p>beta</p><p>gamma</p>');
+      await selectWithMouse(page, content, { from: 'alpha', to: 'beta' });
+      await pressKey(page, 'x');
+      await expect.poll(() => shownLines(content)).toEqual(['one', 'two x', 'gamma']);
+    });
   }
 });
