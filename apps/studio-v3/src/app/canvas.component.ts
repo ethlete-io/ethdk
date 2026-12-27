@@ -757,6 +757,8 @@ export class CanvasComponent {
   public isMeasuring = input(false);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
+  /** The select id of the frame whose name was clicked, of a page or one of its states. */
+  public pickName = output<string>();
   public frameDevice = output<FrameDevice>();
   public stateStep = output<'undo' | 'redo'>();
   public commentAdd = output<CommentEvent>();
@@ -1974,7 +1976,13 @@ export class CanvasComponent {
 
     const changeMode = this.held.changeMode();
     const bridge = this.bridge();
-    if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
+    const isPicked = framePickOf({ changeMode, frame, section: null }).kind !== 'none';
+    if (!event && !isPicked) {
+      this.pickName.emit(frame.selectId);
+
+      return;
+    }
+    if (!event || !bridge || isPicked) {
       this.pickFrame(frame, { section: null, components: [], changeMode });
 
       return;

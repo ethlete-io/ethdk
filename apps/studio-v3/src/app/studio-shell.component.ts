@@ -152,6 +152,7 @@ import {
   selectedNodeOf,
   waitingNodeOf,
   nodeTargetOf,
+  drawingNodeValueOf,
   drawingTargetOf,
   nodeValueOf,
   pageEventOf,
@@ -617,6 +618,7 @@ const OPEN_WORDS = 'das Geöffnete';
             [adoptRefusal]="adoptRefusal()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
+            (pickName)="pickFrameName($event)"
             (pickSection)="pickSection($event)"
             (pickElement)="pickElement($event)"
             (drawnUses)="usesDrawn($event)"
@@ -2394,6 +2396,15 @@ export class StudioShellComponent {
       selection: selection && { ...selection, step: this.step() },
       changeMode: this.changeMode(),
     });
+  }
+
+  protected pickFrameName(selectId: string) {
+    if (this.aloneComponent() || this.aloneSdkRow()) return;
+    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
+    const drawing = this.drawingOf({ id: selectId, label: '' });
+    const row = pageNodeValueOf(pageId);
+    if (drawing) this.openComponentRows([row]);
+    this.pickNode(drawing ? drawingNodeValueOf(pageId, drawing.id) : row);
   }
 
   protected pickSection({
