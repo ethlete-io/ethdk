@@ -144,6 +144,9 @@ const CASES = [
   },
 ];
 
+/** A page at rest or one that is only measured stands in the canvas too, and may come first there. */
+const SHOWN_HOST = '[data-frame-box] [data-design-host]';
+
 const openProduct = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-alone-'));
   const { project } = await canvasProductOf(dir);
@@ -427,7 +430,7 @@ test(
       'the note of a component the page does not show',
       30_000,
     );
-    assert.equal(await canvas().locator('[data-design-host]').first().innerText(), '');
+    assert.equal(await canvas().locator(SHOWN_HOST).first().innerText(), '');
     await edit('elements/regal/regal.html', '.slice(grenze)', '.slice(0)');
     await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit('elements/regal/regal.html', '.slice(0)', '');
@@ -442,7 +445,7 @@ test(
     let shown = null;
     await waitFor(
       async () => {
-        await canvas().locator('[data-design-host] .name').first().dispatchEvent('spaet');
+        await canvas().locator(`${SHOWN_HOST} .name`).first().dispatchEvent('spaet');
         shown = await errors.first().textContent({ timeout: 500 });
 
         return shown.endsWith('Sorte lädt nicht');
@@ -454,38 +457,42 @@ test(
   },
 );
 
+const THROWING_SHOP = {
+  ...SHOP,
+  'components/sorte/sorte.component.ts': SHOP['components/sorte/sorte.component.ts'].replace(
+    'public name',
+    "protected spaeter() { void Promise.resolve().then(() => { throw new Error('Sorte lädt nicht'); }); } public name",
+  ),
+  'components/sorte/sorte.html': SHOP['components/sorte/sorte.html'].replace(
+    '<b class="name"',
+    '<b class="name" (spaet)="spaeter()"',
+  ),
+};
+
 test(
   'a late error of a component alone stays while its files stay, also after its template was drawn in place',
   { timeout: 300_000 },
   async (t) => {
-    const source = SHOP['components/sorte/sorte.component.ts'].replace(
-      'public name',
-      "protected spaeter() { void Promise.resolve().then(() => { throw new Error('Sorte lädt nicht'); }); } public name",
-    );
-    const html = SHOP['components/sorte/sorte.html'].replace('<b class="name"', '<b class="name" (spaet)="spaeter()"');
-    const { product, canvas, pick, expectAlone } = await openProduct(t, {
-      ...SHOP,
-      'components/sorte/sorte.component.ts': source,
-      'components/sorte/sorte.html': html,
-    });
+    const html = THROWING_SHOP['components/sorte/sorte.html'];
+    const { product, canvas, pick, expectAlone } = await openProduct(t, THROWING_SHOP);
     const [sorte] = CASES[0].alone;
     const template = join(product, 'components/sorte/sorte.html');
     await pick(sorte.row);
     await expectAlone(sorte);
     const errorsAfterClick = () =>
-      canvas().evaluate(async () => {
+      canvas().evaluate(async (shownHost) => {
         const shown = () => document.querySelectorAll('[data-design-error]').length;
         const seen = [];
         const observer = new MutationObserver(() => {
           if (seen.at(-1) !== shown()) seen.push(shown());
         });
         observer.observe(document.body, { subtree: true, childList: true });
-        document.querySelector('[data-design-host] .name').dispatchEvent(new Event('spaet'));
+        document.querySelector(`${shownHost} .name`).dispatchEvent(new Event('spaet'));
         await new Promise((resolve) => setTimeout(resolve, 2_000));
         observer.disconnect();
 
         return seen;
-      });
+      }, SHOWN_HOST);
     assert.deepEqual(await errorsAfterClick(), [1], 'a component drawn once');
     await writeFile(template, html.replace('{{ name() }}', '{{ name() }} neu'));
     await expectAlone({ ...sorte, text: 'Huila neu14 Euro' });
@@ -498,6 +505,48 @@ test(
     assert.equal(await canvas().locator('[data-design-error]').count(), 1, 'one more event of the drawn template');
     await writeFile(template, html);
     await expectAlone(sorte);
+  },
+);
+
+test(
+  'a late error of a component alone never ends the measuring of its page after an edit',
+  { timeout: 300_000 },
+  async (t) => {
+    const html = THROWING_SHOP['components/sorte/sorte.html'];
+    const { product, canvas, pick, expectAlone } = await openProduct(t, THROWING_SHOP);
+    const [sorte] = CASES[0].alone;
+    await pick(sorte.row);
+    await expectAlone(sorte);
+    await canvas().evaluate((shownHost) => {
+      const seen = { errors: [], measured: [], missing: 'a measured page' };
+      const add = (list, value) => list.includes(value) || list.push(value);
+      globalThis.lateError = seen;
+      // No timer in here: it would belong to the page the observer reports, and end with it.
+      new MutationObserver(() => {
+        for (const site of document.querySelectorAll('[data-frame-id*="measure-"]')) {
+          add(seen.measured, site.dataset.frameId);
+          if (!seen.missing) continue;
+          const name = document.querySelector(`${shownHost} .name`);
+          const isMeasuredDrawn = !!site.querySelector('[data-design-host] .name');
+          seen.missing = [!name && 'the shown drawing', !isMeasuredDrawn && 'the component on the measured page']
+            .filter(Boolean)
+            .join(' and ');
+          if (!seen.missing) name.dispatchEvent(new Event('spaet'));
+        }
+        for (const error of document.querySelectorAll('[data-design-error]'))
+          add(seen.errors, error.dataset.designError);
+      }).observe(document.body, { subtree: true, childList: true });
+    }, SHOWN_HOST);
+    const seen = () => canvas().evaluate(() => globalThis.lateError);
+    await writeFile(join(product, 'components/sorte/sorte.html'), html.replace('{{ name() }}', '{{ name() }} neu'));
+    await waitFor(async () => !(await seen()).missing, 'the click beside a measured page', 60_000).catch(async () =>
+      assert.equal((await seen()).missing, '', 'missing for the click beside a measured page'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    const { errors, measured } = await seen();
+    assert.deepEqual(errors, [drawingFrameOf('sorte')], 'only the shown drawing says it');
+    assert.equal(measured.length, 1, `measured once: ${measured}`);
+    assert.match(measured[0], /:desktop$/u);
   },
 );
 

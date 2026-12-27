@@ -13,6 +13,8 @@ type DesignFrame = {
   fail: (error: unknown, inChangeDetection: boolean) => void;
   remount: (at: number) => void;
   hasRuntimeError: () => boolean;
+  /** Whether the frame is only measured and never shown. */
+  isMeasured: () => boolean;
 };
 
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
@@ -230,7 +232,10 @@ class DesignFrames {
     const matching = [...this.frames].filter((frame) => frame.folders().some((folder) => text.includes(folder)));
     // The variants of a round share their folder; only the file in the stack tells them apart.
     const named = matching.filter((frame) => text.includes(frame.file()));
-    const candidates = named.length ? named : matching;
+    const alike = named.length ? named : matching;
+    const shown = alike.filter((frame) => !frame.isMeasured());
+    // A measured page that took the error of a shown one would end without the place it is measured for.
+    const candidates = shown.length ? shown : alike;
     const recent = this.lastInteraction;
     // Every state of a page has the same file and stack.
     const pressed = candidates.filter((frame) => frame.key() === this.pressedFrame);

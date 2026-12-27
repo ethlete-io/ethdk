@@ -968,6 +968,7 @@ export class DesignComponentSiteComponent {
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
       remount: () => this.remount(),
       hasRuntimeError: () => this.hasRuntimeError,
+      isMeasured: () => !!this.aloneUse()?.isMeasured,
     });
   }
 
