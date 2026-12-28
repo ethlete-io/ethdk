@@ -1436,3 +1436,14 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   H116: one wish took 212 s, nearly all of it one agent thinking and writing piece after piece). The agent decides what is
   independent; Studio names no kinds of pieces. It stays only if it is clearly faster on that wish and looks as good.
 - Order: 2, 4, 1, then 3. No tips and no animations to fill the time.
+
+## Nothing hidden that nobody asked for (Tom 28.12., Q2 ok with a change; test 16, H120; B2048)
+
+- Tom: "nichts einfach so bauen was ich erst durch zufall finden muss. eher markieren als todo intern fürs tool damit er weiß da muss
+  noch was hin". The agent builds nothing the person would find only by chance, such as a thing that opens on a click.
+- Where a wish needs a place of its own, the control stands on the page and leads nowhere yet. The agent keeps a note for itself that
+  something still belongs there; the person sees no todo list of the tool (principle 8).
+- That wish stays open until its place is designed; the open wishes Studio offers already are the way there. What opens comes when the
+  person asks for it.
+- Suspect: `meets` in agent-prompt.md pushes the other way, it counts a wish only when it works on the page itself. Change the
+  sentence there instead of adding a rule beside it (principle 6), and look first at "Links ohne Seite", which may already be the note.
