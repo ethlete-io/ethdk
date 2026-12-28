@@ -269,8 +269,8 @@ digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
   exactly one variant `"recommended": true`, in a round of one none. That one also holds the round's `"note"` (a few words: what the round shows)
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
-- `meets` names, word for word, each open wish of `start/brief.json` the person can do on this page itself, `[]` for none; a link to
-  a page still to come meets none. Studio marks them as met when the person picks the variant. Every variant and alternative of any round has it, a direct change too.
+- `meets` names, word for word, each open wish of `start/brief.json` the person can do on this page, `[]` for none; a link to
+  a place still to come meets none. Every variant and alternative has it, a direct change too.
 - `why` says what the person finds first and why that serves them by the brief; the first screen gives that. Then it says in your own words
   what things are made of, how light falls on them and what moves: the look serves what comes
   first, never replaces it; flat and still is a full answer.
@@ -407,6 +407,10 @@ Rules for every page and section file:
   `[data-row="<Wert>"]`. The person edits the rows in Teile under „Daten“.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
+- Every link or button that means a page carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one
+  that means a page still to come carries the id that page would get, and its text or `aria-label` names it. The control of a
+  wish that needs a place of its own, even one that opens on this page, is such a link until the person asks for that place. A place
+  on the same page stays `href="#<id>"`; in a part other pages show too, it also carries the `data-page` of the page that has it.
 
 Studio renders each variant as a desktop (1280 px) and a phone (390 px) frame, side by side, and sends you what it measures
 broken (overflow, cut text, a missing picture, content covered on the phone).
@@ -538,10 +542,7 @@ sections stand in `content.html`, the frame's in `pages/start/`.
   when the person picks a variant, Studio writes the page's files and sends
   you the event. Reply which
   variants you offer and why.
-- „Seiten: …“ in a message lists the pages that exist. In all you build or change, every link or button that means a page
-  carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one that means a page still to come
-  carries the id that page would get, and its text or `aria-label` says which page it means. A place on the same page stays `href="#<id>"`;
-  in a part that other pages show too, that link also carries the `data-page` of the page that has the place.
+- „Seiten: …“ in a message lists the pages that exist.
 - After a pick a message can name files with links that lead nowhere yet („Links ohne Seite: …“), files with links to a place
   that a page showing them lacks („Links zu einem Ort, den die Seite nicht hat: …“) and pages that no other page links to
   („Seiten, zu denen kein Link führt: …“). In that turn give each link that means a page that exists now its `data-page`, and

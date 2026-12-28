@@ -38,7 +38,7 @@ const VERSION_FILES = ['html', 'css', 'component.ts'];
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file. Name a different idea for each variant and answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>", "meets": ["<wish>"]}]}
-Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. "meets" as under „Start page“: the wishes this page will meet.`;
+Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. "meets" as under „Start page“; "direction" plans no place for a wish it leaves out.`;
 
 const LOOK_FORMAT = `"foundations": {
   "colors": {"primary": "<#rrggbb>", "accent": "<#rrggbb>", "background": "<#rrggbb>", "surface": "<#rrggbb>", "border": "<#rrggbb>", "text": "<#rrggbb>", "textMuted": "<#rrggbb>", "success": "<#rrggbb>", "warning": "<#rrggbb>", "danger": "<#rrggbb>", "material": {"alpha": <number>, "blur": <px>, "edge": <number>}},

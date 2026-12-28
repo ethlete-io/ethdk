@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import { adoptDirect, adoptOption } from './adopt.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { openLinksLineOf } from './page-links.mjs';
 import { startStateOf } from './product-state.mjs';
+import { roundFindingsOf } from './round-check.mjs';
 
 const PRODUCTS = {
   tischlerei: ['Gleich wissen, wie lange es dauert', 'Herausfinden, welches Holz zu mir passt', 'Anrufen'],
@@ -38,6 +40,17 @@ const productOf = async (t, name) => {
 };
 
 for (const name of Object.keys(PRODUCTS)) {
+  test(`${name}: a control that leads nowhere yet is no fault, keeps its wish open and stays known after the pick`, async (t) => {
+    const { folder, wishes, pick, open } = await productOf(t, name);
+    const control = '<button type="button" data-page="spaeter">Mehr dazu</button>';
+    await writeFile(join(folder, 'pages/start/layouts-round-1/a.html'), pageOf('a').replace('</h1>', `$&${control}`));
+    assert.deepEqual(roundFindingsOf({ state: await startStateOf(folder) }), []);
+    await pick('a');
+    assert.deepEqual(await open(), wishes.slice(1));
+    assert.deepEqual(roundFindingsOf({ state: await startStateOf(folder) }), []);
+    assert.equal(openLinksLineOf(folder), 'Links ohne Seite: elements/inhalt/inhalt.html.');
+  });
+
   test(`${name}: only the picked page meets its wishes, and undo of the pick opens them again`, async (t) => {
     const { folder, wishes, pick, open } = await productOf(t, name);
     const brief = await readFile(join(folder, 'start/brief.json'), 'utf8');
