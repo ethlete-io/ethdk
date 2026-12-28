@@ -1501,3 +1501,11 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   `frame-themes-e2e.test.mjs` was changed to expect the inherited font for select and dialog. Decided: the page's body in Studio carries
   the product's font as in the app; the prompt line about `font-sans` goes; that test expects the product's font in every overlay again.
   To check when building: the same page after a pick, and the text colour, which the reset takes away as well.
+- H128 (29.12. 00:01, "rechts hat der scrollable button margin links aber nicht zum viewport"): in a row that runs to the edges of the
+  screen the left scroll button touches the edge, the right one stands 4 px off it. Cause, read in the code: an SDK fault, not the page.
+  `scrollable-buttons.component.css` places the end button by an assumed box of icon button size + 0.4rem
+  (`--et-scrollable-buttons-extent`), but the button is only its own size (`icon-button.component.css`); the start button is placed at
+  the offset, default 0. The same 0.4rem puts both buttons 2 px too high. The docs name `extent` as a workaround. Decided: the box is
+  the real button size, and the default offset is 0.4rem, so both sides stand 4 px off the edge and the right one stays where it is. To
+  check when building: consumers that set `extent` or `offset`, the vertical direction (its offset default changes too), rtl, all sizes,
+  the docs table and Studio's own SDK page, a changeset.
