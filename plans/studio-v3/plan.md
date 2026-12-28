@@ -1509,3 +1509,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   the real button size, and the default offset is 0.4rem, so both sides stand 4 px off the edge and the right one stays where it is. To
   check when building: consumers that set `extent` or `offset`, the vertical direction (its offset default changes too), rtl, all sizes,
   the docs table and Studio's own SDK page, a changeset.
+- H129 (29.12. 00:18, "was geht hier ab mit den gestrichelten linien gerade"): after he picked the start page, two sections stood in a
+  dashed box and both frames said "in Arbeit", while nothing on the page changed. Cause, read in the transcript and the code: after a
+  pick the agent derives, unasked, what each part shows while its data loads, is empty or fails, and writes it as a direct change per
+  part (`agent-prompt.md`, "Reply which layouts you offer"). Studio marks every place whose files change (`workMarksOf`, B2033), but the
+  loaded page stays as it is. The chat says nothing of it, and its line "Zeichnet eine Alternative" is wrong: any file in a round
+  folder gets it (`agent-status.mjs`), also a direct change. Decided: work nobody asked for leaves the page unmarked and usable; the
+  mark stays for a place the person's own message changes; the agent says first, in one sentence, what it prepares; the status line
+  names a direct change as a change. Suspect, to check when building: the line under the header is a box of its own although only the
+  section below was being written.
