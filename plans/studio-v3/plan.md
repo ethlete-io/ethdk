@@ -1586,3 +1586,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - H138 (29.12. 00:4x, "unschön dass da andauernd neu reihgenfolge geändert erscheint"): every drop writes its own line "Reihenfolge geändert." into
   the chat, six in a row, none of which says what moved. Decided: what the person does by hand on the canvas writes no line in the chat;
   they see it there, and undo and the history hold each step. The agent still learns of it with the next message.
+- H139 (29.12. 00:4x, "studio laggt mega nach einem drag n drop eines elements"): Suspect, his own too, not measured: the start page and its 16
+  states (H131) stand on the canvas on two devices, 34 full pages, and a drop makes the canvas draw the page anew (`pieces:order`,
+  studio-ipc.mjs). Decided: H131 first, then measure a drop on a copy of this project with 1, 4 and 17 page views, before and after; if one
+  page alone still lags, or the time grows with the number of views, a drop must redraw only what changed and is in sight.
+- H131, second source (ground check, 29.12.): `agent-prompt.md:451-457` sends whatever does not show at first into drawings of the page, also in
+  the direct change with the server cases, and `agent-session.mjs:386` forbids writing where the cases belong. The fix covers all three places.
