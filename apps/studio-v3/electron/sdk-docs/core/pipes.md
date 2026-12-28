@@ -1,0 +1,225 @@
+# core/pipes
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `getGroupMatchPoints(match: MatchListView | null | undefined): { home: { score: number; isWinner: boolean; }; away: { score: number; isWinner: boolean; }; }`
+- `getGroupMatchScore(match: MatchListView | null | undefined): { home: { score: number; isWinner: boolean; }; away: { score: number; isWinner: boolean; }; }`
+- `getKnockoutMatchScore(score: MatchRankingView | null | undefined): "match-score.knockout.won" | "match-score.knockout.lost" | "match-score.knockout.tie"`
+- `getMatchScoreSubLine(match: MatchListView | null | undefined): string`
+- `inferMimeType(srcset: string): string` Infers the mime type of a given url or srcset. If a srcset is provided, it will infer the mime type of the first url in the srcset. If the srcset contains a query parameter `?fm=`, it will use the value of that parameter, since it is often used to specify the file format in image api's like contentful.
+- `initials(value: string | null | undefined, maxLength?: number): string` Extracts the initials from a name (or any whitespace separated string). Words are split on whitespace, and the first character of each word is taken. At most `maxLength` initials are returned (defaults to 2), always uppercased.
+  - `maxLength`: default `2`.
+- `isGroupMatch(match: MatchListView | null | undefined): boolean`
+- `isKnockoutMatch(match: MatchListView | null | undefined): boolean`
+- `normalizeGameResultType(type: string | null): NormalizedGameResultType | null`
+- `normalizeMatchParticipant(match: MatchListView | null, side: 'home' | 'away'): NormalizedMatchParticipant | null`
+- `normalizeMatchParticipants(match: MatchListView | null): NormalizedMatchParticipants | null`
+- `normalizeMatchScore(match: MatchListView | null | undefined): NormalizedMatchScore | null`
+- `normalizeMatchState(match: MatchListView | null | undefined): "live" | "preparingRound" | "preMatch" | "postMatch" | "autoWin"`
+- `normalizeMatchType(matchType: StageType | null | undefined): Translatable | null`
+- `slugify(value: string | null | undefined): string` Converts a string into a URL-friendly slug. Diacritics are stripped, the string is lowercased, and any run of non-alphanumeric characters becomes a single hyphen. Leading/trailing hyphens are trimmed.
+- `toArray(value: number): number[]`
+- `toArrayTrackByFn<U extends T>(index: number, item: T & U): any`
+
+## Types
+
+- `AbstractParticipantView`:
+  - `type`: `player`, `team`.
+  - `id`: `string`.
+  - `name`: `string | null`.
+  - `slug`: `string | null`.
+  - `code`: `string | null`.
+  - `emblem`: `MediaView | null`.
+  - `countryOfResidence`: `CountryView | null`.
+  - `countryOfRepresentation`: `CountryView | null`.
+  - `identity`: `IdentityView | null`.
+  - `mediaCollection`: `any[]`.
+  - `footballClubEmblem`: `MediaView | null`.
+- `BaseSeasonView`:
+  - `id`: `string`.
+  - `name`: `string`.
+  - `identifier`: `string`.
+  - `status`: `archived`, `in_progress`, `new`.
+- `ClubListView`:
+  - `id`: `string`.
+  - `name`: `string | null`.
+  - `emblem`: `MediaView | null`.
+- `CountryView`:
+  - `id`: `string`.
+  - `code`: `string | null`.
+  - `shortName`: `string | null`.
+  - `flag`: `MediaView | null`.
+- `EventListView`:
+  - `id`: `string`.
+  - `side`: `away`, `home`.
+  - `name`: `string`.
+  - `identifier`: `string`.
+  - `time`: `number | null`.
+  - `extraTime`: `number | null`.
+  - `position`: `number | null`.
+- `EventListViewUnion`: `EventListView | SubstitutionEventView | PlayerEventView`.
+- `FootballPlayerListView`:
+  - `id`: `string`.
+  - `type`: `string | null`.
+  - `rating`: `number | null`.
+  - `position`: `string | null`.
+  - `clubName`: `string | null`.
+  - `firstName`: `string`.
+  - `lastName`: `string`.
+- `FormationStructureView`:
+  - `position`: `string`.
+- `GameDetailView`: All of `GameListView` and:
+  - `events`: `EventListViewUnion[]`.
+  - `homeLineup`: `LineupListView | null`.
+  - `awayLineup`: `LineupListView | null`.
+  - `homeMetrics`: `MetricListView[]`.
+  - `awayMetrics`: `MetricListView[]`.
+- `GameListView`:
+  - `id`: `string`.
+  - `status`: `string`.
+  - `match`: `string`.
+  - `homePlayers`: `PlayerListViewUnion[]`.
+  - `awayPlayers`: `PlayerListViewUnion[]`.
+  - `homeScore`: `GameRankingView | null`.
+  - `awayScore`: `GameRankingView | null`.
+  - `judged`: `boolean`.
+  - `resultType`: `string | null`.
+  - `gameType`: `string | null`.
+  - `platform`: `PlatformListView | null`.
+  - `isActive`: `boolean`.
+  - `matchGameNumber`: `number | null`.
+  - `groupName`: `string | null`.
+- `GameListViewUnion`: `GameListView | GameDetailView`.
+- `GameRankingView`:
+  - `status`: `lost`, `tie`, `won`.
+  - `score`: `number | null`.
+- `IdentityView`:
+  - `name`: `string`.
+  - `id`: `string`.
+  - `identifier`: `string`.
+  - `type`: `string`.
+  - `mediaView`: `MediaView | null`.
+- `LineupListView`:
+  - `id`: `string`.
+  - `name`: `string`.
+  - `formation`: `FormationStructureView[]`.
+  - `players`: `LineupPlayerView[]`.
+- `LineupPlayerView`:
+  - `id`: `string`.
+  - `position`: `string | null`.
+  - `rating`: `number | null`.
+  - `firstName`: `string | null`.
+  - `lastName`: `string | null`.
+- `MatchListView`:
+  - `id`: `string`.
+  - `status`: `finished`, `hidden`, `preparing`, `published`, `started`.
+  - `number`: `number | null`.
+  - `matchNumber`: `number | null`.
+  - `type`: `best_of_five`, `best_of_three`, `custom`, `group_game`, `group_match`, `knockout_game`, `knockout_match`, `league_game`, `league_match`, `swiss_game`, `swiss_match`.
+  - `startTime`: `string | null`.
+  - `home`: `ParticipantViewUnion | null`.
+  - `away`: `ParticipantViewUnion | null`.
+  - `games`: `GameListViewUnion[]`.
+  - `judged`: `boolean`.
+  - `homeScore`: `MatchRankingView | null`.
+  - `awayScore`: `MatchRankingView | null`.
+  - `tournamentGroup`: `TournamentGroupListView | null`.
+  - `tournament`: `TournamentListView | null`.
+  - `round`: `RoundListView`.
+  - `winningSide`: `away`, `home`.
+  - `matchType`: `double_elimination`, `fifa_swiss`, `groups`, `league`, `pools`, `single_elimination`.
+  - `isCompletedByReferee`: `boolean`.
+  - `matchCategory`: `number`.
+- `MatchRankingView`:
+  - `score`: `number | null`.
+  - `status`: `lost`, `tie`, `won`.
+  - `gameAmount`: `number`.
+  - `gameWins`: `number`.
+  - `gameTies`: `number`.
+  - `gameLosses`: `number`.
+  - `ownPoints`: `number`.
+  - `enemyPoints`: `number`.
+  - `minPoints`: `number`.
+  - `maxPoints`: `number`.
+  - `place`: `number | null`.
+- `MatchStatus`: `finished`, `hidden`, `preparing`, `published`, `started`.
+- `MatchType`: `best_of_five`, `best_of_three`, `custom`, `group_game`, `group_match`, `knockout_game`, `knockout_match`, `league_game`, `league_match`, `swiss_game`, `swiss_match`.
+- `MediaView`:
+  - `id`: `number`.
+  - `name`: `string`.
+  - `copyright`: `string | null`.
+  - `description`: `string | null`.
+  - `providerReference`: `string | null`.
+  - `path`: `string | null`.
+  - `original`: `string | null`.
+- `MetricListView`:
+  - `value`: `number | null`.
+  - `identifier`: `string`.
+- `NormalizedGameResultType`: All of `Translatable` and: Made by `normalizeGameResultType`.
+  - `shortCode`: `string`.
+- `NormalizedMatchParticipant`: `({ type: 'tbd'; participantType: NormalizedParticipantType; data: ParticipantViewUnion | null; } & Translatable) | { type: 'participant'; participantType: NormalizedParticipantType; data: ParticipantViewUnion; } | ({ type: 'none'; participantType: NormalizedParticipantType; data: ParticipantViewUnion | null; } & Translatable)`. Made by `normalizeMatchParticipant`.
+- `NormalizedMatchParticipants`: Made by `normalizeMatchParticipants`.
+  - `home`: `NormalizedMatchParticipant | null`.
+  - `away`: `NormalizedMatchParticipant | null`.
+- `NormalizedMatchScore`: Made by `normalizeMatchScore`.
+  - `home`: `{ score: string | number | null; isWinner: boolean; }`.
+  - `away`: `{ score: string | number | null; isWinner: boolean; }`.
+  - `subLine`: `string | null`.
+  - `isNumeric`: `boolean`.
+- `NormalizedParticipantType`: `player`, `team`, `unknown`.
+- `OpponentSide`: `away`, `home`.
+- `ParticipantType`: `player`, `team`.
+- `ParticipantViewUnion`: `PlayerParticipantView | TeamParticipantView`.
+- `PlatformListView`:
+  - `id`: `string`.
+  - `title`: `string`.
+  - `logo`: `MediaView | null`.
+  - `identifier`: `string | null`.
+- `PlayerEventView`: All of `EventListView` and:
+  - `player`: `FootballPlayerListView | null`.
+- `PlayerListViewUnion`:
+  - `id`: `string`.
+  - `name`: `string | null`.
+  - `displayName`: `string | null`.
+  - `gamertag`: `string | null`.
+  - `active`: `boolean`.
+  - `slug`: `string | null`.
+  - `participant`: `ParticipantViewUnion | null`.
+  - `identity`: `IdentityView | null`.
+  - `image`: `MediaView | null`.
+  - `mediaCollection`: `any[]`.
+- `PlayerParticipantView`: All of `AbstractParticipantView` and:
+  - `gamertag`: `string | null`.
+  - `club`: `ClubListView | null`.
+- `RankingStatus`: `lost`, `tie`, `won`.
+- `RoundListView`:
+  - `id`: `string`.
+  - `date`: `string | null`.
+  - `displayName`: `string`.
+  - `number`: `number | null`.
+  - `state`: `string | null`.
+- `SeasonStatus`: `archived`, `in_progress`, `new`.
+- `StageType`: `double_elimination`, `fifa_swiss`, `groups`, `league`, `pools`, `single_elimination`.
+- `SubstitutionEventView`: All of `EventListView` and:
+  - `inPlayer`: `FootballPlayerListView | null`.
+  - `outPlayer`: `FootballPlayerListView | null`.
+- `TeamParticipantView`: All of `AbstractParticipantView`.
+- `TournamentGroupListView`:
+  - `id`: `string`.
+  - `title`: `string`.
+  - `shortTitle`: `string`.
+  - `slug`: `string`.
+  - `current`: `boolean`.
+  - `season`: `BaseSeasonView`.
+- `TournamentListView`:
+  - `id`: `string`.
+  - `title`: `string | null`.
+  - `shortTitle`: `string | null`.
+  - `slug`: `string | null`.
+  - `status`: `finished`, `hidden`, `preparing`, `published`, `started`.
+- `TournamentStatus`: `finished`, `hidden`, `preparing`, `published`, `started`.
+- `Translatable`: Made by `normalizeMatchType`.
+  - `i18n`: `string`.
+  - `text`: `string`.

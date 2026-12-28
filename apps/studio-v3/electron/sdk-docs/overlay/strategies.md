@@ -6,6 +6,355 @@ Hosts the cloned origin element during a fullscreen overlay transition.
 
 Takes as content: anything.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `anchoredDialogOverlayStrategy(options?: AnchoredDialogOverlayStrategyOptions): (() => OverlayStrategyBreakpoint[])`
+- `anchoredOverlayStrategy(options?: AnchoredOverlayStrategyOptions): (() => OverlayStrategyBreakpoint[])`
+- `bottomSheetOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `buildAnchoredRuntimePositionStrategy(options?: AnchoredPositionOptions): (origin?: Element) => OverlayRuntimePositionStrategy`
+- `centeredOverlayStrategy(options?: CenteredOverlayStrategyOptions): (() => OverlayStrategyBreakpoint[])`
+- `createOverlayStrategyController(config: OverlayConfig, parentInjector: EnvironmentInjector): OverlayStrategyController`
+- `dialogOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `enableDragToDismiss(context: DragToDismissContext): DragToDismissRef` Enables drag-to-dismiss functionality on an overlay element. Returns a cleanup function to disable the feature.
+- `findNextRelevantHtmlElement(element: HTMLElement | null, depth?: number): HTMLElement | null`
+  - `depth`: default `0`.
+- `fullScreenDialogOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `getOriginCoordinatesAndDimensions(origin: Element | Event | undefined): { x: number; y: number; width: number; height: number; element: HTMLElement; }`
+- `injectAnchoredDialogStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectBottomSheetStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectDialogStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectFullscreenDialogStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectLeftSheetStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectRightSheetStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `injectTopSheetStrategy(): { build: (config?: Partial<OverlayBreakpointConfig>) => OverlayStrategy; }` Only in a field or the constructor.
+- `isHtmlElement(element: unknown): element is HTMLElement`
+- `isPointerEvent(event: Event): event is PointerEvent`
+- `isTouchEvent(event: Event): event is TouchEvent`
+- `leftSheetOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `mergeOverlayBreakpointConfigs(...configs: OverlayBreakpointConfig[]): OverlayBreakpointConfig`
+- `rightSheetOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `topSheetOverlayStrategy(config?: Partial<OverlayBreakpointConfig>): (() => OverlayStrategyBreakpoint[])`
+- `transformingBottomSheetToDialogOverlayStrategy(customConfig?: { bottomSheet?: OverlayBreakpointConfig; dialog?: OverlayBreakpointConfig; breakpoint?: Breakpoint | number; }): (() => OverlayStrategyBreakpoint[])`
+- `transformingFullScreenDialogToDialogOverlayStrategy(customConfig?: { fullScreenDialog?: OverlayBreakpointConfig; dialog?: OverlayBreakpointConfig; breakpoint?: Breakpoint | number; }): (() => OverlayStrategyBreakpoint[])`
+- `transformingFullScreenDialogToRightSheetOverlayStrategy(customConfig?: { fullScreenDialog?: OverlayBreakpointConfig; rightSheet?: OverlayBreakpointConfig; breakpoint?: Breakpoint | number; }): (() => OverlayStrategyBreakpoint[])`
+
+## Types
+
+- `AnchoredDialogOverlayStrategyOptions`: All of `AnchoredPositionOptions` and:
+  - `minWidth?`: `number | string`. Min-width of the overlay.
+  - `maxWidth?`: `number | string`. Max-width of the overlay.
+  - `minHeight?`: `number | string`. Min-height of the overlay.
+  - `maxHeight?`: `number | string`. Max-height of the overlay.
+  - `width?`: `number | string`. Width of the overlay.
+  - `height?`: `number | string`. Height of the overlay.
+  - `positionStrategy?`: `(origin?: Element) => OverlayRuntimePositionStrategy`. Position strategy to be used for the overlay.
+  - `containerClass?`: `string | string[]`. Custom class for the overlay container (the runtime pane element hosting the overlay content).
+  - `stylesComponent?`: `Type<unknown>`. Styles-only component carrying the CSS that the strategy's `containerClass` selects.
+  - `hostClass?`: `string | string[]`. Custom class for the runtime host element wrapping backdrop and pane.
+  - `backdropClass?`: `string | string[]`. Custom class for the backdrop.
+  - `documentClass?`: `string | string[]`. Custom class for the document (`<html>` element).
+  - `bodyClass?`: `string | string[]`. Custom class for the `<body>` element.
+  - `dragToDismiss?`: `OverlayDragToDismissConfig`. Determine if and in what direction the overlay should be able to be dragged to dismiss it.
+  - `hasBackdrop?`: `boolean`; default `undefined // falls back to the overlay config / modal behavior`. Whether a backdrop element is rendered behind the overlay, re-applied on every breakpoint switch.
+  - `applyTransformOrigin?`: `boolean`; default `false`. Whether the transform origin should be set using the config's `origin` property value.
+  - `arrow?`: `boolean`; default `false`. Renders a floating-ui-positioned arrow on the overlay container that points at the origin.
+- `AnchoredOverlayStrategyOptions`: Options of an anchored overlay strategy.
+  - `containerClass?`: `string | string[]`.
+  - `hostClass?`: `string | string[]`.
+  - `maxWidth?`: `number | string`.
+  - `maxHeight?`: `number | string`.
+  - `minWidth?`: `number | string`.
+  - `minHeight?`: `number | string`.
+  - `placement?`: `bottom`, `bottom-end`, `bottom-start`, `left`, `left-end`, `left-start`, `right`, `right-end`, `right-start`, `top`, `top-end`, `top-start`.
+  - `fallbackPlacements?`: `Placement[]`.
+  - `offset?`: `OffsetOptions | null`.
+  - `arrowPadding?`: `Padding | null`.
+  - `arrowAnchor?`: `Element | ((origin: Element) => Element | null | undefined)`. The element the arrow points at, when it is not the origin the pane is placed against - e.g. a pane anchored to a toolbar whose arrow points at the button inside it.
+  - `viewportPadding?`: `Padding | null`.
+  - `shift?`: `boolean | OverlayRuntimeShiftOptions`.
+  - `autoResize?`: `boolean`.
+  - `minAvailableSpace?`: `number`. Minimum space (px) the placement's own side must offer before the pane moves to the opposite one.
+  - `autoHide?`: `boolean`.
+  - `autoCloseIfReferenceHidden?`: `boolean`.
+  - `mirrorWidth?`: `boolean`.
+  - `arrow?`: `boolean`. Render a floating-ui-positioned arrow on the container pointing at the origin.
+- `AnchoredPositionOptions`:
+  - `offset?`: `OffsetOptions | null`.
+  - `shift?`: `boolean | OverlayRuntimeShiftOptions`.
+  - `placement?`: `bottom`, `bottom-end`, `bottom-start`, `left`, `left-end`, `left-start`, `right`, `right-end`, `right-start`, `top`, `top-end`, `top-start`.
+  - `fallbackPlacements?`: `Placement[]`.
+  - `arrowPadding?`: `Padding | null`.
+  - `arrowAnchor?`: `Element | ((origin: Element) => Element | null | undefined)`. The element the arrow points at, when it is not the origin the pane is placed against - e.g. a pane anchored to a toolbar whose arrow points at the button inside it.
+  - `viewportPadding?`: `Padding | null`.
+  - `autoResize?`: `boolean`.
+  - `minAvailableSpace?`: `number`. Minimum space (px) the placement's own side must offer before the pane moves to the opposite one.
+  - `autoHide?`: `boolean`.
+  - `autoCloseIfReferenceHidden?`: `boolean`.
+  - `mirrorWidth?`: `boolean`.
+- `AngularRenderer`:
+  - `addClass`: `(element: HTMLElement, ...classes: string[]) => void`.
+  - `removeClass`: `(element: HTMLElement, ...classes: string[]) => void`.
+  - `toggleClass`: `(element: HTMLElement, className: string, force?: boolean) => boolean`.
+  - `setStyle`: `(element: HTMLElement, style: Partial<Record<keyof CSSStyleDeclaration, string>>, flags?: RendererStyleFlags2) => void`.
+  - `removeStyle`: `(element: HTMLElement, style: string | number | typeof iterator, flags?: RendererStyleFlags2) => void`.
+  - `removeStyles`: `(element: HTMLElement, ...styles: (string | number | typeof iterator)[]) => void`.
+  - `setAttribute`: `(element: Element, name: string, value: string, namespace?: string) => void`.
+  - `removeAttribute`: `(element: Element, ...names: string[]) => void`.
+  - `setProperty`: `(element: HTMLElement, name: string, value: unknown) => void`.
+  - `setProperties`: `(element: HTMLElement, properties: Record<string, unknown>) => void`.
+  - `createElement`: `<K extends keyof HTMLElementTagNameMap>(tagName: K, namespace?: string) => HTMLElementTagNameMap[K]`.
+  - `createText`: `(value: string) => Text`.
+  - `createComment`: `(value: string) => Comment`.
+  - `appendChild`: `(parent: HTMLElement, newChild: Node) => void`.
+  - `insertBefore`: `(parent: Node, newChild: Node, refChild: Node) => void`.
+  - `removeChild`: `(parent: Node, oldChild: Node, isHostElement?: boolean) => void`.
+  - `selectRootElement`: `(selectorOrNode: string | HTMLElement, preserveContent?: boolean) => HTMLElement`.
+  - `parentNode`: `(node: Node) => Node`.
+  - `nextSibling`: `(node: Node) => Node`.
+  - `setValue`: `(node: Node, value: string) => void`.
+  - `listen`: `(target: HTMLElement | Document | "body" | Window | "window" | "document", eventName: string, callback: (event: Event) => boolean | void) => () => void`.
+  - `destroyNode`: `(node: Node) => void`.
+  - `replaceChild`: `(parent: Node, newChild: Node, oldChild: Node) => void`.
+  - `empty`: `(element: HTMLElement) => void`.
+  - `setTextContent`: `(element: HTMLElement, text: string) => void`.
+  - `setAttributes`: `(element: HTMLElement, attributes: Record<string, string>, namespace?: string) => void`.
+  - `setDataAttributes`: `(element: HTMLElement, data: Record<string, string>) => void`.
+  - `setCssProperty`: `(element: HTMLElement, name: string, value: string) => void`.
+  - `setCssProperties`: `(element: HTMLElement, properties: Record<string, string>) => void`.
+  - `moveBefore`: `(config: { newParent: HTMLElement; child: HTMLElement; before?: Node; }) => void`.
+  - `renderer`: `Renderer2`.
+- `Breakpoint`: `2xl`, `lg`, `md`, `sm`, `xl`, `xs`.
+- `CenteredOverlayStrategyOptions`:
+  - `containerClass?`: `string | string[]`.
+  - `hostClass?`: `string | string[]`.
+  - `maxWidth?`: `number | string`.
+  - `maxHeight?`: `number | string`.
+  - `minWidth?`: `number | string`.
+  - `minHeight?`: `number | string`.
+- `DragDismissMomentum`: The momentum a dismissing gesture had when the pointer let go, so the exit can carry it.
+  - `speed`: `number`. Release speed along the dismiss axis in px/s.
+  - `remainingDistance`: `number`. How far the overlay still has to travel to clear its docked edge, in px.
+  - `exitTransform`: `string`. The CSS transform that places the overlay fully past its docked edge.
+- `DragToDismissContext`:
+  - `element`: `HTMLElement`.
+  - `overlayRef`: `Pick<OverlayRef, 'beforeClosed' | 'afterClosed' | 'close'>`.
+  - `config`: `OverlayDragToDismissConfig`.
+  - `renderer`: `AngularRenderer`.
+  - `onDismiss?`: `(momentum: DragDismissMomentum) => void`. Called immediately before the gesture closes the overlay, with the momentum of the release.
+  - `onDismissVetoed?`: `() => void`. Called when a close guard vetoes the close a dismissing gesture requested.
+  - `backdrop?`: `() => HTMLElement | null`. The backdrop to fade with the drag offset.
+- `DragToDismissRef`: Made by `enableDragToDismiss`.
+  - `unsubscribe`: `() => void`.
+- `OverlayAutoFocusTarget`: `container`, `first-heading`, `first-tabbable`.
+- `OverlayBreakpointConfig`: Made by `mergeOverlayBreakpointConfigs`.
+  - `minWidth?`: `number | string`. Min-width of the overlay.
+  - `maxWidth?`: `number | string`. Max-width of the overlay.
+  - `minHeight?`: `number | string`. Min-height of the overlay.
+  - `maxHeight?`: `number | string`. Max-height of the overlay.
+  - `width?`: `number | string`. Width of the overlay.
+  - `height?`: `number | string`. Height of the overlay.
+  - `positionStrategy?`: `(origin?: Element) => OverlayRuntimePositionStrategy`. Position strategy to be used for the overlay.
+  - `containerClass?`: `string | string[]`. Custom class for the overlay container (the runtime pane element hosting the overlay content).
+  - `stylesComponent?`: `Type<unknown>`. Styles-only component carrying the CSS that the strategy's `containerClass` selects.
+  - `hostClass?`: `string | string[]`. Custom class for the runtime host element wrapping backdrop and pane.
+  - `backdropClass?`: `string | string[]`. Custom class for the backdrop.
+  - `documentClass?`: `string | string[]`. Custom class for the document (`<html>` element).
+  - `bodyClass?`: `string | string[]`. Custom class for the `<body>` element.
+  - `dragToDismiss?`: `OverlayDragToDismissConfig`. Determine if and in what direction the overlay should be able to be dragged to dismiss it.
+  - `hasBackdrop?`: `boolean`; default `undefined // falls back to the overlay config / modal behavior`. Whether a backdrop element is rendered behind the overlay, re-applied on every breakpoint switch.
+  - `applyTransformOrigin?`: `boolean`; default `false`. Whether the transform origin should be set using the config's `origin` property value.
+  - `arrow?`: `boolean`; default `false`. Renders a floating-ui-positioned arrow on the overlay container that points at the origin.
+- `OverlayCloseGuard`: `OverlayRuntimeCloseGuard<TResult | undefined>`. A synchronous veto for a pending overlay close - see `OverlayRuntimeCloseGuard`.
+- `OverlayConfig`: Made by `mergeOverlayConfigs` (`overlay`).
+  - `viewContainerRef?`: `ViewContainerRef`.
+  - `injector?`: `Injector`.
+  - `id?`: `string`.
+  - `origin?`: `Element | Event | null`. The element or event the overlay was opened from.
+  - `role?`: `alertdialog`, `dialog`.
+  - `hasBackdrop?`: `boolean`.
+  - `disableClose?`: `boolean`.
+  - `zIndex?`: `number`. The stacking level the overlay mounts at.
+  - `container?`: `HTMLElement`. The element the overlay mounts into instead of the document body, e.g. a scaled preview frame.
+  - `bindings?`: `Binding[]`. Bindings applied to the overlay component, using Angular's native binding API (`inputBinding`, `outputBinding`, `twoWayBinding`).
+  - `directives?`: `(Type<unknown> | DirectiveWithBindings<unknown>)[]`. Directives applied to the overlay component, using Angular's `createComponent` directive API.
+  - `ariaDescribedBy?`: `string | null`.
+  - `ariaLabelledBy?`: `string | null`.
+  - `ariaLabel?`: `string | null`.
+  - `autoFocus?`: `OverlayAutoFocusTarget | string | false`.
+  - `restoreFocus?`: `boolean`.
+  - `providers?`: `StaticProvider[]`.
+  - `hostClass?`: `string | string[]`.
+  - `backdropClass?`: `string | string[]`.
+  - `panelClass?`: `string | string[]`.
+  - `mode?`: `modal`, `non-modal`.
+  - `closeOnOutsidePointer?`: `boolean | 'except-origin'`.
+  - `closeOnEscape?`: `boolean`.
+  - `closeOnNavigation?`: `boolean`; default `true, or false when disableClose is set`. Closes the overlay with the source `'navigation'` when an Angular Router navigation to another path starts.
+  - `passive?`: `boolean`; default `false`. Marks an overlay that never owns the interaction - a tooltip, a hover card, a drag preview.
+  - `strategies?`: `() => OverlayStrategyBreakpoint[]`. Breakpoint-driven overlay strategies (dialog, sheets, full-screen, …).
+  - `customAnimated?`: `boolean`; default `false`. Disables the default overlay animations so custom ones can be applied.
+- `OverlayDragToDismissConfig`:
+  - `direction`: `to-bottom`, `to-inline-end`, `to-inline-start`, `to-left`, `to-right`, `to-top`. Direction in which the overlay can be dragged.
+  - `minDistanceToDismiss?`: `number`; default `150 // 150px`. The minimum distance in pixels that the user must swipe to dismiss the overlay.
+  - `minVelocityToDismiss?`: `number`; default `150 // 150px/s`. The minimum velocity in pixels per second that the user must swipe to dismiss the overlay.
+  - `snapPoints?`: `number[]`; default `undefined // no intermediate resting positions`. Resting positions the overlay can be dragged between, as fractions of its own size along the dismiss axis - `0` is fully open, `0.5` is dragged halfway out.
+- `OverlayDragToDismissDirection`: `to-bottom`, `to-inline-end`, `to-inline-start`, `to-left`, `to-right`, `to-top`. A drag direction.
+- `OverlayLayout`: `'dialog' | 'bottom-sheet' | 'top-sheet' | 'left-sheet' | 'right-sheet' | 'full-screen-dialog' | 'anchored-dialog' | (string & {})`. The layout an overlay currently shows as - the `et-overlay--<name>` class of its active strategy.
+- `OverlayMode`: `modal`, `non-modal`.
+- `OverlayRef`: The handle to an open overlay, returned by an opener and injectable inside the overlay via `OVERLAY_REF`. Made by `getClosestOverlay` (`overlay`), `resolveClosestOverlay` (`overlay`).
+  - `id`: `string`.
+  - `elements`: `OverlayRuntimeElements | null`.
+  - `config`: `OverlayConfig`.
+  - `headerTemplate`: `Signal<TemplateRef<unknown> | null>`. The header template registered by `etOverlayHeaderTemplate`, if any.
+  - `layout`: `Signal<OverlayLayout | null>`. The layout the active strategy shows the overlay as, e.g. `'bottom-sheet'`.
+  - `componentInstance`: `() => TComponent | null`.
+  - `close`: `(result?: TResult) => void`.
+  - `busy`: `WritableSignal<boolean>`. While `true`, every close source except `api` (`close()` / `forceClose()` from code) is blocked, the pane reports `aria-busy="true"` and every `etOverlayClose` inside renders disabled.
+  - `registerCloseGuard`: `(guard: OverlayCloseGuard<TResult>) => () => void`. Register a synchronous veto for pending closes.
+  - `forceClose`: `(result?: TResult, source?: OverlayRuntimeCloseSource) => void`. Close the overlay bypassing every registered close guard, e.g. after an async confirm resolved.
+  - `updatePositionStrategy`: `(strategy: OverlayRuntimePositionStrategy) => void`. Re-applies positioning with a new strategy in place, without remounting the overlay.
+  - `updateSize`: `(size: OverlaySizeUpdate) => void`. Resizes the open overlay, e.g. `overlayRef.updateSize({ maxWidth: 1220 })`.
+  - `afterOpened`: `() => Observable<void>`.
+  - `beforeClosed`: `() => Observable<TResult | undefined>`.
+  - `beforeClosedEvent`: `() => Observable<OverlayRuntimeCloseEvent<TResult | undefined>>`. Like `beforeClosed`, but also reports how the close was initiated.
+  - `afterClosed`: `() => Observable<TResult | undefined>`.
+  - `afterClosedEvent`: `() => Observable<OverlayRuntimeCloseEvent<TResult | undefined>>`. Like `afterClosed`, but also reports how the close was initiated (`escape`, `outside-pointer`, `api`, …) - e.g. to restore focus on an explicit dismiss without stealing it from whatever an outside-pointer close was aimed at.
+  - `backdropClick`: `() => Observable<MouseEvent>`. Emits for every click on the backdrop, whether or not it closes the overlay.
+- `OverlayRole`: `alertdialog`, `dialog`.
+- `OverlayRuntimeAnchoredPosition`: Made by `buildAnchoredRuntimePositionStrategy`.
+  - `kind`: `anchored`.
+  - `referenceElement`: `Element | VirtualElement`.
+  - `placement?`: `bottom`, `bottom-end`, `bottom-start`, `left`, `left-end`, `left-start`, `right`, `right-end`, `right-start`, `top`, `top-end`, `top-start`.
+  - `fallbackPlacements?`: `Placement[]`.
+  - `offset?`: `OffsetOptions | null`.
+  - `arrowPadding?`: `Padding | null`.
+  - `arrowAnchor?`: `Element | null`. The element the arrow points at.
+  - `viewportPadding?`: `Padding | null`.
+  - `autoResize?`: `boolean`.
+  - `minAvailableSpace?`: `number`. Keeps the pane on its placement's own side while that side offers at least this much space (px along the placement's main axis), instead of flipping as soon as the pane's content would overflow.
+  - `shift?`: `boolean | OverlayRuntimeShiftOptions`.
+  - `autoHide?`: `boolean`.
+  - `autoCloseIfReferenceHidden?`: `boolean`.
+  - `mirrorWidth?`: `boolean`.
+  - `boundary?`: `Element | Element[]`. Clipping element(s) the pane must stay within when flipping/shifting, instead of the default viewport (`clippingAncestors`).
+- `OverlayRuntimeAnimationDelegate`: Overrides the runtime's default enter/leave animation handling.
+  - `enter?`: `(context: OverlayRuntimeAnimationDelegateEnterContext) => void`.
+  - `leave?`: `(context: OverlayRuntimeAnimationDelegateLeaveContext) => void`.
+- `OverlayRuntimeAnimationDelegateEnterContext`:
+  - `lifecycle`: `AnimatedLifecycleDirective`.
+  - `elements`: `OverlayRuntimeElements`.
+- `OverlayRuntimeAnimationDelegateLeaveContext`: All of `OverlayRuntimeAnimationDelegateEnterContext` and:
+  - `closeEvent`: `OverlayRuntimeCloseEvent`.
+- `OverlayRuntimeAutoFocusTarget`: `container`, `first-heading`, `first-tabbable`.
+- `OverlayRuntimeCenteredPosition`: Made by `buildAnchoredRuntimePositionStrategy`.
+  - `kind`: `center`.
+- `OverlayRuntimeCloseEvent`:
+  - `result`: `TResult | undefined`.
+  - `source`: `api`, `drag`, `escape`, `navigation`, `outside-pointer`, `reference-detached`, `replace`.
+- `OverlayRuntimeCloseGuard`: `(event: OverlayRuntimeCloseEvent<TResult>) => boolean`. A synchronous veto for a pending close.
+- `OverlayRuntimeCloseSource`: `api`, `drag`, `escape`, `navigation`, `outside-pointer`, `reference-detached`, `replace`.
+- `OverlayRuntimeElements`:
+  - `rootElement`: `HTMLElement`.
+  - `hostElement`: `HTMLElement`.
+  - `backdropElement`: `Signal<HTMLElement | null>`. Present only while the overlay has a backdrop - a strategy switch can add or remove it.
+  - `paneElement`: `HTMLElement`.
+- `OverlayRuntimeGlobalPosition`: Made by `buildAnchoredRuntimePositionStrategy`.
+  - `kind`: `global`.
+  - `horizontal?`: `center`, `end`, `start`, `stretch`. Horizontal placement of the pane inside the viewport.
+  - `vertical?`: `center`, `end`, `start`, `stretch`. Vertical placement of the pane inside the viewport.
+  - `padding?`: `string`. Padding applied to the host element.
+- `OverlayRuntimeGlobalPositionAlignment`: `center`, `end`, `start`, `stretch`.
+- `OverlayRuntimeMountConfig`:
+  - `id`: `string`.
+  - `component`: `Type<TComponent>`.
+  - `viewContainerRef?`: `ViewContainerRef`.
+  - `injector?`: `Injector`.
+  - `providers?`: `Array<Provider | EnvironmentProviders>`.
+  - `role?`: `alertdialog`, `dialog`.
+  - `positionStrategy?`: `OverlayRuntimePositionStrategy`.
+  - `hasBackdrop?`: `boolean`.
+  - `modal?`: `boolean`.
+  - `autoFocus?`: `OverlayRuntimeAutoFocusTarget | string | false`.
+  - `restoreFocus?`: `boolean`.
+  - `closeOnEscape?`: `boolean`.
+  - `closeOnOutsidePointer?`: `boolean | 'except-origin'`. Closes the overlay on a pointer press outside its pane.
+  - `passive?`: `boolean`. Marks an overlay that never owns the interaction - a tooltip, a hover card, a drag preview.
+  - `ariaDescribedBy?`: `string | null`.
+  - `ariaLabelledBy?`: `string | null`.
+  - `ariaLabel?`: `string | null`.
+  - `hostClass?`: `string[]`.
+  - `backdropClass?`: `string[]`.
+  - `paneClass?`: `string[]`.
+  - `bindings?`: `Binding[]`. Bindings applied to the mounted component, using Angular's native binding API (`inputBinding`, `outputBinding`, `twoWayBinding`).
+  - `animationDelegate?`: `OverlayRuntimeAnimationDelegate`.
+  - `document?`: `Document`. The document the overlay mounts into, when it is not the application's own - e.g. an overlay opened from an element that was adopted by a same-origin pop-up window.
+  - `container?`: `HTMLElement`. The element the overlay mounts into instead of the document body, e.g. a scaled preview frame.
+  - `zIndex?`: `number`. The stacking level of the runtime root this overlay mounts into.
+- `OverlayRuntimePositionStrategy`: `OverlayRuntimeCenteredPosition | OverlayRuntimeAnchoredPosition | OverlayRuntimeGlobalPosition`. Made by `buildAnchoredRuntimePositionStrategy`.
+- `OverlayRuntimeRef`: The handle `OverlayRuntime.mount()` returns.
+  - `id`: `string`.
+  - `config`: `Omit<OverlayRuntimeMountConfig<TComponent>, 'component'>`.
+  - `elements`: `OverlayRuntimeElements`.
+  - `state`: `Signal<OverlayRuntimeState>`.
+  - `componentInstance`: `Signal<TComponent | null>`.
+  - `close`: `(result?: TResult, source?: OverlayRuntimeCloseSource) => void`.
+  - `forceClose`: `(result?: TResult, source?: OverlayRuntimeCloseSource) => void`. Closes while bypassing every registered close guard, e.g. to commit a close a guard vetoed earlier.
+  - `registerCloseGuard`: `(guard: OverlayRuntimeCloseGuard<TResult>) => () => void`. Registers a synchronous veto for pending closes.
+  - `beforeOpened`: `() => Observable<void>`.
+  - `afterOpened`: `() => Observable<void>`.
+  - `beforeClosed`: `() => Observable<OverlayRuntimeCloseEvent<TResult>>`.
+  - `afterClosed`: `() => Observable<OverlayRuntimeCloseEvent<TResult>>`.
+  - `backdropClick`: `() => Observable<MouseEvent>`. Emits for every click on the backdrop, whether or not it closes the overlay.
+  - `updatePositionStrategy`: `(strategy: OverlayRuntimePositionStrategy) => void`.
+  - `updateBackdrop`: `(hasBackdrop: boolean) => void`. Adds or removes the backdrop of an open overlay.
+- `OverlayRuntimeRole`: `alertdialog`, `dialog`.
+- `OverlayRuntimeShiftOptions`:
+  - `crossAxis?`: `boolean`. Also shift along the placement's cross axis (e.g. horizontally for a `right-*` placement) when no placement fits the viewport.
+- `OverlayRuntimeState`: `closed`, `closing`, `mounted`, `mounting`.
+- `OverlaySizeUpdate`: `{ [K in 'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight']?: number | string | null; }`. A size change for `OverlayRef.updateSize`.
+- `OverlayStrategy`:
+  - `id`: `string`. Unique identifier for the strategy.
+  - `config`: `OverlayBreakpointConfig`. Configuration for the overlay when this strategy is applied.
+  - `onSwitchedTo?`: `(context: OverlayStrategyContext) => void`. Called when the overlay transitions FROM another strategy TO this strategy.
+  - `onSwitchedAwayFrom?`: `(context: OverlayStrategyContext) => void`. Called when the overlay transitions FROM this strategy TO another strategy.
+  - `onBeforeEnter?`: `(context: OverlayStrategyContext) => void`. Called when the overlay is first opened with this strategy.
+  - `onAfterEnter?`: `(context: OverlayStrategyContext) => void`. Called after the overlay has completed its enter animation.
+  - `onBeforeLeave?`: `(context: OverlayStrategyContext) => void`. Called when the overlay is about to close (beforeClosed).
+  - `onAfterLeave?`: `(context: OverlayStrategyContext) => void`. Called after the overlay has been closed (afterClosed).
+- `OverlayStrategyBreakpoint`: Made by `anchoredDialogOverlayStrategy`, `anchoredOverlayStrategy`, `bottomSheetOverlayStrategy`, `centeredOverlayStrategy`, `dialogOverlayStrategy`, `fullScreenDialogOverlayStrategy`, `leftSheetOverlayStrategy`, `rightSheetOverlayStrategy`, `topSheetOverlayStrategy`, `transformingBottomSheetToDialogOverlayStrategy`, `transformingFullScreenDialogToDialogOverlayStrategy`, `transformingFullScreenDialogToRightSheetOverlayStrategy`.
+  - `breakpoint?`: `Breakpoint | number`; default `'xs' // 0px`. Breakpoint to apply the strategy for.
+  - `strategy`: `OverlayStrategy`. Overlay strategy to be applied when the breakpoint is active.
+- `OverlayStrategyContext`:
+  - `overlayRef`: `OverlayRef<object, unknown>`.
+  - `runtimeRef`: `OverlayRuntimeRef<object, unknown>`.
+  - `containerEl`: `HTMLElement`. The mounted container component's host element (the runtime pane element).
+  - `hostEl`: `HTMLElement`. The runtime host element wrapping backdrop and pane.
+  - `backdropEl`: `HTMLElement | null`.
+  - `lifecycle`: `AnimatedLifecycleDirective`. The container's animated lifecycle, driving enter/leave transitions.
+  - `config`: `OverlayBreakpointConfig`.
+  - `previousConfig?`: `OverlayBreakpointConfig`.
+  - `origin?`: `Element | Event`.
+- `OverlayStrategyController`: Made by `createOverlayStrategyController`.
+  - `initialMountConfig`: `OverlayStrategyControllerMountConfig`. Values the overlay manager merges into the runtime mount config before mounting.
+  - `renderArrow`: `Signal<boolean>`. Whether the active strategy renders an arrow - follows breakpoint switches.
+  - `renderDragHandle`: `Signal<boolean>`. Whether the active strategy renders a drag handle - follows breakpoint switches.
+  - `layout`: `Signal<OverlayLayout | null>`. The `et-overlay--<name>` layout of the active strategy - follows breakpoint switches.
+  - `hasBackdrop`: `Signal<boolean>`. Whether the overlay renders a backdrop under the active strategy - follows breakpoint switches.
+  - `attach`: `(runtimeRef: OverlayRuntimeRef<object, unknown>, overlayRef: OverlayRef<object, unknown>) => void`. Wires strategy lifecycle hooks and breakpoint switching.
+  - `updateSize`: `(size: OverlaySizeUpdate) => void`. Overrides sizing of the active strategy until the overlay closes - see `OverlayRef.updateSize`.
+  - `reapplySizing`: `() => void`. Puts the active strategy's sizing back on the pane after positioning cleared it.
+  - `destroy`: `() => void`. Releases the controller when the overlay never mounted.
+- `OverlayStrategyControllerMountConfig`:
+  - `positionStrategy`: `OverlayRuntimePositionStrategy`.
+  - `paneClass`: `string[]`.
+  - `hostClass`: `string[]`.
+  - `animationDelegate`: `OverlayRuntimeAnimationDelegate`.
+  - `renderArrow`: `boolean`.
+  - `renderDragHandle`: `boolean`.
+  - `hasBackdrop`: `boolean`.
+
 ## Variables
 
 `--et-floating-arrow-translate`, `--et-overlay-arrow-background`, `--et-overlay-arrow-border`, `--et-overlay-arrow-shadow`, `--et-overlay-surface-border-width`, `--et-radius-xs`

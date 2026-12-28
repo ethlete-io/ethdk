@@ -47,6 +47,23 @@ The tel field of a phone input - displays the national number, grouped while unf
 
 Replaces the emoji flags of `et-phone-input` (in the country trigger and the option list) with custom art: `html <et-phone-input> <ng-template etPhoneInputFlag let-country> <img [src]="'/flags/' + country.iso2 + '.svg'" [alt]="''" /> </ng-template> </et-phone-input> `
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `matchCountryByDialCode(digits: string): PhoneCountry | null` The country with the longest prefix of `+<digits>` (primary country wins shared codes).
+- `matchedDialPrefix(country: PhoneCountry, digits: string): string | null` The longest of the country's `dialCode` and `additionalDialCodes` that `digits` starts with.
+- `phoneCountryFlag(iso2: string): string` Regional-indicator emoji for an ISO alpha-2 code (`'de'` → 🇩🇪).
+- `phoneCountryName(iso2: string, locale?: string): string` Localized display name via `Intl.DisplayNames` - falls back to the upper-cased code.
+- `stripTrunkZero(nationalDigits: string, iso2: string): string` Strips the national trunk prefix `0` (`'0171…'` → `'171…'`) - in most countries it replaces the dial code in national notation and is never part of the international number. Countries that keep their leading `0` are exempt. A `00…` international prefix must be handled before calling this.
+
+## Types
+
+- `PhoneCountry`: Made by `matchCountryByDialCode`.
+  - `iso2`: `string`. ISO 3166-1 alpha-2, lower case.
+  - `dialCode`: `string`. International dialing code without the `+`.
+  - `additionalDialCodes?`: `readonly string[]`. More prefixes (dial code plus leading digits, without the `+`) that identify this country: another NANP area code (`1829` → DO) or a range inside a shared dial code (`441481` → GG).
+
 ## Variables
 
 `--et-select-option-gap`

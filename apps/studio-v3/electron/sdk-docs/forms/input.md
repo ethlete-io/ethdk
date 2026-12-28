@@ -129,6 +129,12 @@ Headless password input: a `value` that can be `revealed` as plain text.
 - `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
 - `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `numberInputStepMultiplierFrom(event: { shiftKey: boolean; altKey: boolean }): 1 | 10 | 0.1` The step multiplier a modifier-carrying event asks for: `Shift` steps 10x, `Alt`/`Option` steps a tenth, and no modifier steps a plain `step`. `Ctrl`/`Cmd` is deliberately unused - it is a browser-zoom shortcut on several platforms.
+
 ## Variables
 
 `--et-number-input-stepper-size`, `--et-password-input-reveal-size`

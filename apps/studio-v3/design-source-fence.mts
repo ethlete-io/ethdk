@@ -122,7 +122,8 @@ const productFolderOf = (file: string) => {
 
 const STUDIO_DESIGN_FILE = fileURLToPath(new URL('./src/canvas/studio-design.ts', import.meta.url));
 
-const isAllowedPackage = (specifier: string) =>
+/** Whether design code may import from `specifier`. */
+export const isAllowedPackage = (specifier: string) =>
   ALLOWED_PACKAGES.has(specifier) ||
   specifier === ALLOWED_PACKAGE_PREFIX ||
   (specifier.startsWith(`${ALLOWED_PACKAGE_PREFIX}/`) &&

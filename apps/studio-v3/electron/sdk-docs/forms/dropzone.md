@@ -120,6 +120,81 @@ Handles file selection, drag state and validation, and stores uploaded or existi
 - `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
 - `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `createDefaultDropzoneArgs(file: File): { body: FormData }` Builds the default upload args for one file: a `FormData` body with the file appended as `"file"`.
+- `createExistingDropzoneEntry<TValue>(options: CreateExistingDropzoneEntryOptions<TValue>): DropzoneEntry<TValue>`
+- `createFileDropzoneEntry<TValue>(options: CreateFileDropzoneEntryOptions<TValue>): DropzoneEntry<TValue>`
+- `defaultDropzoneRejectionMessage(rejection: DropzoneFileRejection, constraints: DropzoneFileConstraints | undefined): string`
+- `disposeDropzoneEntry<TValue>(entry: DropzoneEntry<TValue>): void` Releases all resources held by an entry (preview read, in-flight upload).
+- `dropzoneFiles<TValue, TPathKind extends PathKind = PathKind.Root>(path: SchemaPath<TValue, SchemaPathRules.Supported, TPathKind>, constraints: DropzoneFileConstraints | (() => DropzoneFileConstraints)): void` Schema rule that validates the files selected in a dropzone bound to this field. Files violating the constraints are never uploaded; each violation surfaces as a regular validation error (`kind: 'dropzoneFiles'`) on the field until the next selection, removal or clear. Count and emptiness constraints are plain value validation - use `required()`, `minLength()` and `maxLength()` for those.
+- `formatFileSize(bytes: number): string` Formats a byte count as a short human readable string (e.g. `1.5 MB`).
+- `isFileAccepted(file: File, accept: string): boolean` Checks a file against the native `accept` attribute semantics (`.ext`, `type/subtype`, `type/*`).
+
+## Types
+
+- `AnyDropzoneUploadConfig`:
+  - `selectValue`: `(response: unknown) => TValue`. Maps the upload response to the value that gets pushed into the form control (e.g. `(media) => media.uuid`).
+  - `resolveExisting?`: `(value: TValue) => DropzoneExistingFileInfo`. Maps a value that is already part of the form control (edit forms) to display info.
+  - `createUploadHandle`: `(options: DropzoneUploadHandleOptions) => DropzoneUploadHandle<TValue>`. Creates the upload handle for one file.
+- `CreateExistingDropzoneEntryOptions`:
+  - `value`: `TValue`.
+  - `upload`: `Signal<AnyDropzoneUploadConfig<TValue>>`.
+- `CreateFileDropzoneEntryOptions`:
+  - `file`: `File`.
+  - `handle`: `DropzoneUploadHandle<TValue>`.
+  - `maxPreviewFileSize?`: `number`; default `DEFAULT_DROPZONE_MAX_PREVIEW_FILE_SIZE`. Images larger than this many bytes get no preview.
+- `DropzoneEntry`: Made by `createExistingDropzoneEntry`, `createFileDropzoneEntry`.
+  - `id`: `string`. Unique id of this entry.
+  - `source`: `DropzoneEntrySource<TValue>`. What this entry was created from - a picked/dropped file or an existing form control value.
+  - `name`: `Signal<string>`. Human readable name (file name or resolved from the existing value).
+  - `size`: `Signal<number | null>`. File size in bytes.
+  - `mimeType`: `Signal<string | null>`. The file's MIME type, e.g. `image/png`.
+  - `uploadedAt`: `Signal<Date | null>`. When the file was uploaded, as far as the server's display info says.
+  - `previewUrl`: `Signal<string | null>`. Preview URL: a `data:` URL for image files, read asynchronously so it starts as `null`, or the resolver-provided URL for existing values.
+  - `status`: `Signal<DropzoneEntryStatus>`.
+  - `progress`: `Signal<number | null>`. Upload progress in percent.
+  - `error`: `Signal<DropzoneUploadError | null>`. The upload error, if the last upload attempt failed.
+  - `errorMessage`: `Signal<string | null>`. The first human readable error message of a failed upload, normalized across query flavors.
+  - `value`: `Signal<TValue | null>`. The form control value of this entry.
+  - `response`: `Signal<TResponse | null>`. The server's response to this entry's upload.
+- `DropzoneEntrySource`: `{ type: 'file'; file: File } | { type: 'existing'; value: TValue }`.
+- `DropzoneEntryStatus`: `error`, `existing`, `success`, `uploading`.
+- `DropzoneExistingFileInfo`: Display information for a file: one already part of the form control (from `resolveExisting`, e.g. media uploaded in a previous session inside an edit form) or one uploaded in this session (from `selectFileInfo`).
+  - `previewUrl?`: `string | null`. URL rendered as a preview thumbnail.
+  - `name?`: `string`. Human readable name of the file.
+  - `size?`: `number | null`. File size in bytes.
+  - `mimeType?`: `string | null`. The file's MIME type, e.g. `image/png`.
+  - `uploadedAt?`: `Date | string | number | null`. When the file was uploaded, as a `Date`, an ISO string or epoch milliseconds.
+- `DropzoneFileConstraints`:
+  - `accept?`: `string`. Accepted file types using the native `accept` attribute semantics (`.png`, `image/png`, `image/*`).
+  - `maxFileSize?`: `number`. Maximum size of a single file in bytes.
+  - `minFileSize?`: `number`. Minimum size of a single file in bytes.
+  - `minImageWidth?`: `number`. Minimum width of a picked raster image in pixels.
+  - `minImageHeight?`: `number`. Minimum height of a picked raster image in pixels.
+  - `message?`: `(rejection: DropzoneFileRejection) => string`. Overrides the built-in per-rejection error message (e.g. for i18n).
+- `DropzoneFileRejection`:
+  - `file`: `File`.
+  - `reason`: `accept`, `imageTooSmall`, `maxFileSize`, `maxFiles`, `minFileSize`.
+- `DropzoneFileRejectionReason`: `accept`, `imageTooSmall`, `maxFileSize`, `maxFiles`, `minFileSize`.
+- `DropzoneUploadError`: `QueryErrorResponse | RequestError`. The upload error of a failed entry.
+- `DropzoneUploadHandle`: A per-file upload handle.
+  - `state`: `Signal<DropzoneUploadState>`.
+  - `progress`: `Signal<number | null>`. Upload progress in percent.
+  - `error`: `Signal<DropzoneUploadError | null>`. The raw upload error of the last failed attempt.
+  - `errorMessage`: `Signal<string | null>`. The first human readable error message, normalized across query flavors.
+  - `value`: `Signal<TValue | null>`. The resolved form control value.
+  - `response?`: `Signal<unknown>`. The server's response to the upload.
+  - `fileInfo?`: `Signal<DropzoneExistingFileInfo | null>`. Display information mapped from the response by `selectFileInfo`.
+  - `execute`: `() => void`. (Re)runs the upload with the frozen request args.
+  - `dispose`: `() => void`. Releases the underlying query (aborts an in-flight request).
+- `DropzoneUploadHandleOptions`:
+  - `file`: `File`.
+  - `injector`: `Injector`.
+- `DropzoneUploadState`: `error`, `success`, `uploading`. The lifecycle state of a single file upload, abstracted away from the query flavor.
+
 ## Variables
 
 `--et-dropzone-border-color`, `--et-dropzone-border-radius`, `--et-dropzone-border-width`, `--et-dropzone-crop-handle-size`, `--et-dropzone-crop-max-height`, `--et-dropzone-disabled-opacity`, `--et-dropzone-error-font-size`, `--et-dropzone-gap`, `--et-dropzone-hint-font-size`, `--et-dropzone-label-font-size`, `--et-dropzone-min-height`, `--et-dropzone-readonly-min-height`, `--et-dropzone-row-height`, `--et-dropzone-support-duration`, `--et-dropzone-thumbnail-size`, `--et-dropzone-transition-duration`, `--et-dropzone-warning-font-size`, `--et-on-scrim-color`, `--et-scrim-color`, `--et-surface-control-text-hover`

@@ -1,0 +1,99 @@
+# core/utils
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `applyHostListener<K extends keyof HTMLElementEventMap>(eventName: K, handler: (event: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions): Subscription` Only in a field or the constructor.
+- `applyHostListeners(listeners: Partial<{ [K in keyof HTMLElementEventMap]: (event: HTMLElementEventMap[K]) => void; }>, options?: AddEventListenerOptions): void` Only in a field or the constructor.
+- `canUseSessionMemory(): boolean`
+- `clamp(value: number, min?: number, max?: number): number`
+  - `min`: default `0`.
+  - `max`: default `100`.
+- `clone<T>(original: T): T`
+- `cloneFormGroup<T extends FormGroup<any>>(formGroup: T): T`
+- `copyToClipboard(text: string): Observable<boolean>`
+- `createAutoSessionMemoryKey(options: { element: HTMLElement; prefix: string }): string`
+- `createComponentId(prefix: string): string`
+- `createLogger(config: CreateLoggerConfig): { log: (...args: unknown[]) => void; warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void; }`
+- `createObjectUrlHandle(object: Blob | MediaSource): ObjectUrlHandle` Creates an object URL for a `Blob`/`File` and hands back a handle that owns it. Keep the handle for as long as the URL is on screen and call `revoke()` when it is not - the browser holds the blob in memory until then. A handle rather than a bare string, so the URL and the call that frees it cannot drift apart. Use `injectFileDownload()` instead when the URL only has to survive a single click.
+- `createRxHostListener<K extends keyof HTMLElementEventMap>(eventName: K, options?: AddEventListenerOptions): Observable<unknown>` Only in a field or the constructor.
+- `createSessionMemory<TValue>(options: CreateSessionMemoryConfig<TValue>): { read: () => TValue; write: (value: TValue) => boolean; remove: () => boolean; }`
+- `createSwipeTracker(startEvent: TouchEvent | MouseEvent): SwipeTracker`
+- `deleteCookie(name: string, path?: string, domain?: string | null): void`
+  - `path`: default `'/'`.
+- `equal(foo: any, bar: any): boolean`
+- `formatRuntimeError<T extends number>(code: T, message: null | false | string): string`
+- `getCookie(name: string): string`
+- `getDomain(): string`
+- `getFormGroupValue<T extends FormGroup>(formGroup: T): Record<string, unknown>`
+- `getObjectProperty(obj: Record<string, unknown>, prop: string): unknown`
+- `hasCookie(name: string): boolean`
+- `htmlToMarkdown(html: string): string` Converts an HTML string to markdown. Covers headings, bold, italic, strikethrough, inline code, fenced code blocks, links, images, block quotes, unordered/ordered lists, tables, horizontal rules, and paragraphs. Text that would read as Markdown is backslash-escaped (code and `MARKDOWN_VERBATIM_ATTR` elements are left as is), and a link whose URL fails `isSafeLinkUrl` keeps only its text.
+- `injectHostElement<T = HTMLElement>(): T` Only in a field or the constructor.
+- `injectTemplateRef<C = unknown>(): TemplateRef<C>` Only in a field or the constructor.
+- `isArray(value: unknown): value is unknown[]`
+- `IsArrayNotEmpty(control: AbstractControl): ValidationErrors | null`
+- `IsEmail(control: AbstractControl): ValidationErrors | null`
+- `isObject(value: unknown): value is Record<string, unknown>`
+- `isSafeLinkUrl(url: string): boolean` Whether `url` may become a link: `http:`, `https:`, `mailto:` and `tel:` URLs, relative paths and fragments pass; any other scheme (`javascript:`, `data:`, `vbscript:`, ...) is refused, however it is cased, spaced or entity-encoded.
+- `isSafeUrl(url: string): boolean` Whether `url` may be embedded as an image `src`: everything except `javascript:` and `vbscript:` URLs and non-image `data:` URLs, however they are cased, spaced or entity-encoded.
+- `markdownToHtml(markdown: string, options?: { verbatim?: RegExp }): string` Converts a markdown string to HTML. Covers headings, bold, italic, strikethrough, inline code, fenced code blocks, links, images, block quotes, unordered/ordered (and nested) lists, tables, horizontal rules, and paragraphs. A backslash before a punctuation character keeps that character literal. Text matching `options.verbatim` is emitted as plain text, untouched by any Markdown syntax: `markdownToHtml('{{field:__x__}}', { verbatim: /\{\{[^}]+\}\}/ })` returns `<p>{{field:__x__}}</p>`.
+- `MustMatch(controlName: string, matchingControlName: string): (formGroup: AbstractControl<any, any, any>) => { mustMatch: boolean; }`
+- `optionalBooleanAttribute(value: null): null` or `optionalBooleanAttribute(value: undefined): undefined` or `optionalBooleanAttribute(value: unknown): boolean` Like Angular's `booleanAttribute`, but keeps `null` and `undefined` so a tri-state input can tell "not set" apart from `false`. A bare attribute (`<et-x closeOnActivate>`) reads as `true`.
+- `randomId(): string` A unique id string. Uses `crypto.randomUUID()` when available, but falls back gracefully when it is not - crucially in **insecure contexts** (a plain-HTTP page served from a LAN IP, not `localhost`), where `crypto.randomUUID` is `undefined`. Calling it there throws, so anything using it during e.g. an overlay/menu open would break on such hosts. Prefer this over `crypto.randomUUID()` directly.
+- `readFromClipboard(): Observable<string | null>`
+- `round(value: number, precision?: number): number`
+  - `precision`: default `0`.
+- `sanitizeRichTextHtml(html: string, options?: { document?: Document }): string` Reduces untrusted HTML to the formatting of rich text, so that the result is safe to write as HTML. Any other tag is dropped and its text stays, on a line of its own if the tag was a block; scripts, styles, frames, media, SVG and MathML go with their content. Pass Angular's `DOCUMENT` as `document` to run it on the server. `ts sanitizeRichTextHtml('<p onclick="x()">Hi <label>there</label></p>'); // <p>Hi there</p> `.
+- `setCookie(name: string, data: string, expiresInDays?: number | null, domain?: string | null, path?: string, sameSite?: 'strict' | 'none' | 'lax'): void`
+  - `path`: default `'/'`.
+  - `sameSite`: default `'lax'`.
+- `setInputSignal<T>(input: InputSignal<T> | InputSignalWithTransform<T, unknown>, value: T): void` Sets the value of an input signal. See issue: https://github.com/angular/angular/issues/54782.
+- `suppressTextSelection(doc: Document): (() => void)` Stop the browser from starting a text selection, until the returned function is called. Pointer-driven gestures (drag, resize, scrub) otherwise sweep a selection across everything the pointer passes over. Call this when the gesture starts and release it when the gesture ends - including when it is cancelled, or the page stays unselectable. Nested or concurrent calls are counted, so the last release restores the document's original inline `user-select`. Releasing twice is a no-op.
+- `switchQueryListChanges(): <T extends TypedQueryList<unknown> | null | undefined>(source: Observable<T>) => Observable<T>`
+- `toInjectFn<TDefinition extends { readonly inject: unknown }>(definition: TDefinition): TDefinition['inject']` The `injectX` half of a provider definition.
+- `toProvideFn<TDefinition extends { readonly provide: unknown }>(definition: TDefinition): TDefinition['provide']` The `provideX` half of a provider definition. A call, so a `__PURE__` annotation makes it droppable.
+- `toToken<TDefinition extends { readonly token: unknown }>(definition: TDefinition): TDefinition['token']` The token behind a provider definition.
+- `ValidateAtLeastOneRequired(config: ValidateAtLeastOneRequiredConfig): ValidatorFn`
+
+## Types
+
+- `CreateLoggerConfig`:
+  - `scope`: `string`.
+  - `feature`: `string`.
+- `CreateSessionMemoryConfig`:
+  - `key`: `string`.
+  - `parse`: `(storedValue: string) => TValue | null`.
+  - `serialize`: `(value: TValue) => string`.
+- `ObjectUrlHandle`: A `blob:` URL together with the only call that releases it again. Made by `createObjectUrlHandle`.
+  - `url`: `string | null`. The `blob:` URL, or `null` where there is no browser to mint one.
+  - `revoke`: `() => void`. Releases the URL.
+- `SwipeEndEvent`:
+  - `positivePixelPerSecondX`: `number`. Speed at the moment of release, measured over the trailing `SWIPE_VELOCITY_WINDOW_MS` of the gesture - not the whole-gesture average.
+  - `positivePixelPerSecondY`: `number`.
+  - `pixelPerSecondX`: `number`.
+  - `pixelPerSecondY`: `number`.
+  - `movementX`: `number`.
+  - `movementY`: `number`.
+  - `positiveMovementX`: `number`.
+  - `positiveMovementY`: `number`.
+  - `originClientX`: `number`.
+  - `originClientY`: `number`.
+- `SwipeTracker`: Made by `createSwipeTracker`.
+  - `update`: `(event: MouseEvent | TouchEvent) => SwipeUpdateEvent`.
+  - `end`: `() => SwipeEndEvent`.
+  - `cancel`: `() => void`.
+- `SwipeUpdateEvent`:
+  - `originClientX`: `number`.
+  - `originClientY`: `number`.
+  - `timestamp`: `number`.
+  - `movementX`: `number`.
+  - `movementY`: `number`.
+  - `positiveMovementX`: `number`.
+  - `positiveMovementY`: `number`.
+  - `isScrolling`: `boolean`.
+  - `isSwiping`: `boolean`.
+- `ValidateAtLeastOneRequiredConfig`:
+  - `keys`: `string[]`. Keys of form controls to validate in the supplied form group.
+  - `checkFalse?`: `boolean`; default `false`. If true, the value `false` will result in a validation error.

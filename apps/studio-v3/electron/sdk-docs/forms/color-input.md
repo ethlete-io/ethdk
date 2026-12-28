@@ -60,6 +60,32 @@ The button that opens a color control's picker overlay, and the field's single t
 
 - `fallbackAriaLabel`: `string`; not set by default. The accessible name used while the color input has no `aria-label` of its own.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `colorContrast(path: ColorFieldPath, options2: ColorContrastOptions): void` Signal-forms rule: reports the field while its color does not reach `min` contrast against another color - a second field of the same form (`against: s.background`) or a fixed color (`against: '#ffffff'`). `severity: 'warning'` routes the same check through `warn` instead, which leaves the field valid and lets `submit()` through. Either way it reports `kind: 'colorContrast'`. Passes while **either** color is blank or unparseable. Alpha is ignored - see `getColorContrastRatio`. `ts form(model, (s) => { colorContrast(s.textColor, { against: s.backgroundColor }); colorContrast(s.iconColor, { against: s.backgroundColor, min: WCAG_CONTRAST_RATIOS.nonText }); colorContrast(s.brandColor, { against: '#ffffff', severity: 'warning' }); colorContrast(s.headingColor, { against: s.backgroundColor, min: ({ valueOf }) => (valueOf(s.largeText) ? WCAG_CONTRAST_RATIOS.aaLarge : WCAG_CONTRAST_RATIOS.aaNormal), }); }); `. Only in a field or the constructor.
+  - `options2`: defaults: `min` `WCAG_CONTRAST_RATIOS.aaNormal`, `severity` `'error'`.
+- `getColorContrastRatio(color: string | null, other: string | null): number | null` The WCAG contrast ratio between two colors, as the `n` in `n:1` - 1 for a color against itself, 21 for black against white. Accepts hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and functional `rgb()`/`rgba()` in either the comma or the space form, and returns `null` if either color is blank or unparseable. **Alpha is ignored**: the result is for the two colors at full opacity. `ts getColorContrastRatio('#767676', '#ffffff'); // 4.54 `.
+- `hexColor(path: ColorFieldPath, options2?: HexColorOptions): void` Signal-forms validator: fails the field unless the value is a hex color. Strict `#rrggbb` by default. An empty or `null` value passes; pair it with `required()` if the field is mandatory. `ts form(model, (s) => { hexColor(s.brandColor); hexColor(s.overlayTint, { allowAlpha: true }); }); `. Only in a field or the constructor.
+- `rgbColor(path: ColorFieldPath, options2?: RgbColorOptions): void` Signal-forms validator: fails the field unless the value is a functional `rgb()` color, in either the comma or the space form, with each channel in 0-255. An empty or `null` value passes; pair it with `required()` if the field is mandatory. `ts form(model, (s) => { rgbColor(s.overlayTint, { allowAlpha: true }); }); `. Only in a field or the constructor.
+
+## Types
+
+- `ColorContrastOptions`:
+  - `against`: `ColorFieldPath | string`. The color to measure against: another color field's path, or a fixed color string.
+  - `min?`: `number | LogicFn<string | null, number>`; default `4.5`. The contrast ratio the pair has to reach, as the `n` in `n:1`, or a function returning it.
+  - `severity?`: `error`, `warning`; default `'error'`. `'error'` fails the field and blocks `submit()`; `'warning'` reports through `warn`, which leaves the field valid.
+  - `message?`: `string`. Overrides the default "Contrast is …" message.
+- `ColorFieldPath`: `Parameters<typeof validate<string | null>>[0]`.
+- `HexColorOptions`:
+  - `allowShorthand?`: `boolean`; default `false`. Also accept the three-digit form (`#f00`), and `#f00c` when `allowAlpha` is on.
+  - `allowAlpha?`: `boolean`; default `false`. Also accept a trailing alpha pair (`#ff0000cc`).
+  - `message?`: `string`. Overrides the default "Enter a color as …" message.
+- `RgbColorOptions`:
+  - `allowAlpha?`: `boolean`; default `false`. Also accept `rgba(…)` and a fourth alpha component.
+  - `message?`: `string`. Overrides the default "Enter a color as …" message.
+
 ## Variables
 
 `--et-color-input-swatch-radius`, `--et-color-input-swatch-size`, `--et-color-picker-area-size`, `--et-color-picker-font-size`, `--et-color-picker-thumb-size`, `--et-color-picker-track-size`

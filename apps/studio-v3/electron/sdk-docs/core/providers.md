@@ -1,0 +1,21 @@
+# core/providers
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `injectAngularRootElement(): WritableSignal<HTMLElement>` Only in a field or the constructor.
+- `injectBreakpointObserver(): { observeBreakpoint: (options: BuildMediaQueryOptions) => Signal<boolean>; isBreakpointMatched: (options: BuildMediaQueryOptions) => boolean; getBreakpointSize: (type: "xs" | "sm" | "md" | "lg" | "xl" | "2xl", option: "min" | "max") => number; buildMediaQueryString: (options: BuildMediaQueryOptions) => string; observeMediaQuery: (mediaQuery: string) => Signal<boolean>; isMediaQueryMatched: (mediaQuery: string) => boolean; }` Only in a field or the constructor.
+- `injectFileDownload(): (options: FileDownloadOptions) => void` Hands the user a file the browser downloads. Call it once from an injection context - a field initializer - and the function it hands back can then be called from anywhere, including a click handler. A no-op where there is no browser (server-side rendering), so a toolbar button needs no platform check of its own. Use `createObjectUrlHandle` instead when the URL has to outlive the call. Only in a field or the constructor.
+- `injectFocusVisibleTracker(): { isFocusVisible: Signal<boolean>; }` Only in a field or the constructor.
+- `injectLocale(): Locale` Only in a field or the constructor.
+- `injectRenderer(): { addClass: (element: HTMLElement, ...classes: string[]) => void; removeClass: (element: HTMLElement, ...classes: string[]) => void; toggleClass: (element: HTMLElement, className: string, force?: boolean) => boolean; setStyle: (element: HTMLElement, style: Partial<Record<keyof CSSStyleDeclaration, string>>, flags?: RendererStyleFlags2) => void; removeStyle: (element: HTMLElement, style: string | number | typeof iterator, flags?: RendererStyleFlags2) => void; removeStyles: (element: HTMLElement, ...styles: (string | number | typeof iterator)[]) => void; setAttribute: (element: Element, name: string, value: string, namespace?: string) => void; removeAttribute: (element: Element, ...names: string[]) => void; setProperty: (element: HTMLElement, name: string, value: unknown) => void; setProperties: (element: HTMLElement, properties: Record<string, unknown>) => void; createElement: <K extends keyof HTMLElementTagNameMap>(tagName: K, namespace?: string) => HTMLElementTagNameMap[K]; createText: (value: string) => Text; createComment: (value: string) => Comment; appendChild: (parent: HTMLElement, newChild: Node) => void; insertBefore: (parent: Node, newChild: Node, refChild: Node) => void; removeChild: (parent: Node, oldChild: Node, isHostElement?: boolean) => void; selectRootElement: (selectorOrNode: string | HTMLElement, preserveContent?: boolean) => HTMLElement; parentNode: (node: Node) => Node; nextSibling: (node: Node) => Node; setValue: (node: Node, value: string) => void; listen: (target: HTMLElement | Document | "body" | Window | "window" | "document", eventName: string, callback: (event: Event) => boolean | void) => () => void; destroyNode: (node: Node) => void; replaceChild: (parent: Node, newChild: Node, oldChild: Node) => void; empty: (element: HTMLElement) => void; setTextContent: (element: HTMLElement, text: string) => void; setAttributes: (element: HTMLElement, attributes: Record<string, string>, namespace?: string) => void; setDataAttributes: (element: HTMLElement, data: Record<string, string>) => void; setCssProperty: (element: HTMLElement, name: string, value: string) => void; setCssProperties: (element: HTMLElement, properties: Record<string, string>) => void; moveBefore: (config: { newParent: HTMLElement; child: HTMLElement; before?: Node; }) => void; renderer: Renderer2; }` Only in a field or the constructor.
+- `injectStyleManager(): StyleManager` Only in a field or the constructor.
+- `mountVisuallyHidden(): ComponentRef<VisuallyHiddenStylesComponent>` Mounts `VisuallyHiddenStylesComponent`. Call from an injection context. Only in a field or the constructor.
+
+## Types
+
+- `Locale`: Made by `injectLocale`.
+  - `currentLocale`: `WritableSignal<string>`.
+- `StyleManager`: Made by `injectStyleManager`.
+  - `mount`: `<TComponent>(component: Type<TComponent>) => ComponentRef<TComponent>`.

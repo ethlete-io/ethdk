@@ -1,0 +1,159 @@
+# core/seo
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `applyAlternateBinding(hreflang: string, binding: MaybeSignal<string | null | undefined>): void` Only in a field or the constructor.
+- `applyAlternateLanguagesBindings(config: AlternateLanguagesConfig): void`
+- `applyArticleBindings(config: ArticleConfig): void`
+- `applyAuthorBinding(binding: MaybeSignal<string | null | undefined>): void`
+- `applyCanonicalBinding(binding: MaybeSignal<string | null | undefined>): void`
+- `applyDescriptionBinding(binding: MaybeSignal<string | null | undefined>): void`
+- `applyFaviconOverlay(binding: MaybeSignal<FaviconOverlay | null | undefined>): void` Draw an overlay on the site's favicon while the binding has a value - an unsaved-changes dot, an upload's progress ring. The favicon is restored when the binding goes empty or the injector is destroyed. No-op during SSR. `ts applyFaviconOverlay(computed(() => (this.saving() ? { kind: 'progress', value: this.percent() } : null))); `. Only in a field or the constructor.
+- `applyHeadBinding<T>(binding: MaybeSignal<T | null | undefined>, applyFn: (value: T) => void, removeFn: () => void, isValid?: (value: T | null | undefined) => value is T): void` Only in a field or the constructor.
+- `applyHeadTitleBinding(binding: MaybeSignal<string | number | null | undefined>, options?: Omit<TitlePart, 'text'> & HeadLayerOptions): void` Adds a title part; the part bound last is the deepest. Pass `{ layer: 'overlay' }` to place it after every page part, whatever the creation order. Only in a field or the constructor.
+- `applyHeadTitleMarker(binding: MaybeSignal<string | null | undefined>): void` Prefix the tab title with a short marker (`● Page | App`) while the binding has a value - the unsaved-changes dot, a pending-count badge, and the like. The marker is removed when the binding goes empty and on destroy. Unlike a title part, it is not joined by the divider. Only in a field or the constructor.
+- `applyKeywordsBinding(binding: MaybeSignal<string[] | null | undefined>): void` Only in a field or the constructor.
+- `applyLinkBinding(binding: MaybeSignal<LinkConfig | null | undefined>, options?: HeadLayerOptions): void` Binds a link tag. Only removes the elements it created; pre-existing links are left in place, unlike meta bindings. Pass `{ layer: 'overlay' }` to outrank every page binding. Only in a field or the constructor.
+- `applyMetaBinding(binding: MaybeSignal<MetaTagConfig | null | undefined>, options?: HeadLayerOptions): void` Binds a meta tag. While it is bound, pre-existing tags matching the same selector (e.g. from `index.html`) are removed; they come back once the last binding for that selector is released. Link bindings leave pre-existing links alone. Pass `{ layer: 'overlay' }` to outrank every page binding. Only in a field or the constructor.
+- `applyNextBinding(binding: MaybeSignal<string | null | undefined>): void`
+- `applyOgBinding(property: string, binding: MaybeSignal<string | null | undefined>): void`
+- `applyOpenGraphBindings(config: OpenGraphConfig): void`
+- `applyPrevBinding(binding: MaybeSignal<string | null | undefined>): void`
+- `applyResourceHintsBindings(config: ResourceHintsConfig): void`
+- `applyRobotsBinding(binding: MaybeSignal<RobotsConfig | null | undefined>): void` Only in a field or the constructor.
+- `applySocialMediaBindings(config: SocialMediaConfig): void` Only in a field or the constructor.
+- `applyStructuredDataBinding(binding: MaybeSignal<JsonLD.WithContext<JsonLD.Thing> | JsonLD.Graph | null | undefined>): void` Only in a field or the constructor.
+- `applyTwitterCardBindings(config: TwitterCardConfig): void`
+- `createArrayPropertyBinding<TConfig>(configBuilder: (value: string, index: number) => TConfig, applyConfigFn: (config: MaybeSignal<TConfig | null | undefined>) => void): (binding: MaybeSignal<string[]>) => void`
+- `createPropertyBinding<TConfig>(configBuilder: (value: string) => TConfig, applyConfigFn: (config: MaybeSignal<TConfig | null | undefined>) => void): (binding: MaybeSignal<string>) => void`
+- `injectFaviconStore(): { activeOverlay: Signal<FaviconOverlay>; addOverlay: (id: symbol, overlay: FaviconOverlay) => void; removeOverlay: (id: symbol) => void; }` Only in a field or the constructor.
+- `injectLinkStore(): { addLink: (id: symbol, linkConfig: LinkConfig, priority?: number) => void; removeLink: (id: symbol, key?: string) => void; getLinkKey: (linkConfig: LinkConfig) => string; claimPriority: () => number; }` Only in a field or the constructor.
+- `injectMetaStore(): { addTag: (id: symbol, rawConfig: MetaTagConfig, priority?: number) => void; removeTag: (id: symbol, selector?: string) => void; getSelector: (config: MetaTagConfig) => string; claimPriority: () => number; }` Only in a field or the constructor.
+- `injectStructuredDataStore(): { addStructuredData: (id: symbol, data: StructuredData) => void; removeStructuredData: (id: symbol) => void; }` Only in a field or the constructor.
+- `injectTitleStore(): { title: Signal<string>; addPart: (id: symbol, part: TitlePart, priority?: number) => void; removePart: (id: symbol) => void; addMarker: (id: symbol, marker: string) => void; removeMarker: (id: symbol) => void; claimPriority: () => number; }` Only in a field or the constructor.
+- `toStringBinding(binding: MaybeSignal<string | number | null | undefined>): MaybeSignal<string | null | undefined>`
+
+## Types
+
+- `AlternateLanguagesConfig`: `{ [hreflang: string]: MaybeSignal<string | null | undefined>; }`.
+- `ArticleConfig`:
+  - `publishedTime?`: `MaybeSignal<string | null | undefined>`.
+  - `modifiedTime?`: `MaybeSignal<string | null | undefined>`.
+  - `expirationTime?`: `MaybeSignal<string | null | undefined>`.
+  - `author?`: `MaybeSignal<string | null | undefined>`.
+  - `authors?`: `MaybeSignal<string[] | null | undefined>`.
+  - `section?`: `MaybeSignal<string | null | undefined>`.
+  - `tag?`: `MaybeSignal<string | null | undefined>`.
+  - `tags?`: `MaybeSignal<string[] | null | undefined>`.
+- `Context`:
+  - `@context`: `https://schema.org`.
+- `FaviconOverlay`: `{ kind: 'dot'; color?: string } | { kind: 'progress'; value: number; color?: string; trackColor?: string }`. Something drawn on top of the site's favicon.
+- `Graph`:
+  - `@context`: `https://schema.org`.
+  - `@graph`: `Thing[]`.
+- `HeadLayerOptions`:
+  - `layer?`: `overlay`, `page`; default `'page'`. `'overlay'` bindings always outrank `'page'` bindings, whatever the creation order.
+- `LinkConfig`:
+  - `rel`: `string`.
+  - `href`: `string`.
+  - `hreflang?`: `string`.
+  - `type?`: `string`.
+  - `sizes?`: `string`.
+  - `media?`: `string`.
+  - `as?`: `string`.
+  - `crossorigin?`: `string`.
+  - `integrity?`: `string`.
+  - `referrerpolicy?`: `string`.
+  - `key?`: `string`. Unique identifier for the link.
+  - `allowMultiple?`: `boolean`. Whether multiple instances of this link are allowed.
+- `MaybeSignal`: `T | Signal<T>`. Made by `toStringBinding`.
+- `MetaTagConfig`:
+  - `key?`: `string`. Unique identifier for the tag.
+  - `allowMultiple?`: `boolean`. Whether multiple instances of this tag are allowed.
+  - `charset?`: `string`.
+  - `content?`: `string`.
+  - `httpEquiv?`: `string`.
+  - `id?`: `string`.
+  - `itemprop?`: `string`.
+  - `name?`: `string`.
+  - `property?`: `string`.
+  - `scheme?`: `string`.
+  - `url?`: `string`.
+- `OpenGraphConfig`:
+  - `title?`: `MaybeSignal<string | null | undefined>`.
+  - `description?`: `MaybeSignal<string | null | undefined>`.
+  - `url?`: `MaybeSignal<string | null | undefined>`.
+  - `type?`: `MaybeSignal<string | null | undefined>`.
+  - `siteName?`: `MaybeSignal<string | null | undefined>`.
+  - `locale?`: `MaybeSignal<string | null | undefined>`.
+  - `image?`: `MaybeSignal<string | null | undefined>`.
+  - `images?`: `MaybeSignal<string[] | null | undefined>`.
+  - `imageUrl?`: `MaybeSignal<string | null | undefined>`.
+  - `imageSecureUrl?`: `MaybeSignal<string | null | undefined>`.
+  - `imageType?`: `MaybeSignal<string | null | undefined>`.
+  - `imageWidth?`: `MaybeSignal<string | number | null | undefined>`.
+  - `imageHeight?`: `MaybeSignal<string | number | null | undefined>`.
+  - `imageAlt?`: `MaybeSignal<string | null | undefined>`.
+  - `video?`: `MaybeSignal<string | null | undefined>`.
+  - `videos?`: `MaybeSignal<string[] | null | undefined>`.
+  - `videoUrl?`: `MaybeSignal<string | null | undefined>`.
+  - `videoSecureUrl?`: `MaybeSignal<string | null | undefined>`.
+  - `videoType?`: `MaybeSignal<string | null | undefined>`.
+  - `videoWidth?`: `MaybeSignal<string | number | null | undefined>`.
+  - `videoHeight?`: `MaybeSignal<string | number | null | undefined>`.
+  - `audio?`: `MaybeSignal<string | null | undefined>`.
+  - `audios?`: `MaybeSignal<string[] | null | undefined>`.
+- `ResourceHintsConfig`:
+  - `preconnect?`: `MaybeSignal<string[] | null | undefined>`.
+  - `dnsPrefetch?`: `MaybeSignal<string[] | null | undefined>`.
+  - `prefetch?`: `MaybeSignal<string[] | null | undefined>`.
+  - `prerender?`: `MaybeSignal<string[] | null | undefined>`.
+- `RobotsConfig`:
+  - `index?`: `boolean`.
+  - `follow?`: `boolean`.
+  - `noarchive?`: `boolean`.
+  - `nosnippet?`: `boolean`.
+  - `noimageindex?`: `boolean`.
+  - `maxSnippet?`: `number`.
+  - `maxImagePreview?`: `large`, `none`, `standard`.
+  - `maxVideoPreview?`: `number`.
+- `SocialMediaConfig`:
+  - `title?`: `MaybeSignal<string | null | undefined>`.
+  - `description?`: `MaybeSignal<string | null | undefined>`.
+  - `image?`: `MaybeSignal<string | null | undefined>`.
+  - `url?`: `MaybeSignal<string | null | undefined>`.
+  - `openGraph?`: `Partial<OpenGraphConfig>`.
+  - `twitter?`: `Partial<TwitterCardConfig>`.
+  - `article?`: `Partial<ArticleConfig>`.
+- `Thing`:
+  - `@type`: `string`.
+  - `name?`: `string`.
+  - `description?`: `string`.
+  - `url?`: `string`.
+  - `image?`: `string | string[]`.
+- `TitlePart`:
+  - `text`: `string`. The text to be displayed as the title.
+  - `useAsStart?`: `boolean`. Whether this part should be used as the starting point for the title construction.
+- `TwitterCardConfig`:
+  - `card?`: `MaybeSignal<'summary' | 'summary_large_image' | 'app' | 'player' | null | undefined>`.
+  - `site?`: `MaybeSignal<string | null | undefined>`.
+  - `siteId?`: `MaybeSignal<string | null | undefined>`.
+  - `creator?`: `MaybeSignal<string | null | undefined>`.
+  - `creatorId?`: `MaybeSignal<string | null | undefined>`.
+  - `title?`: `MaybeSignal<string | null | undefined>`.
+  - `description?`: `MaybeSignal<string | null | undefined>`.
+  - `image?`: `MaybeSignal<string | null | undefined>`.
+  - `images?`: `MaybeSignal<string[] | null | undefined>`.
+  - `imageAlt?`: `MaybeSignal<string | null | undefined>`.
+  - `player?`: `MaybeSignal<string | null | undefined>`.
+  - `playerWidth?`: `MaybeSignal<string | number | null | undefined>`.
+  - `playerHeight?`: `MaybeSignal<string | number | null | undefined>`.
+  - `playerStream?`: `MaybeSignal<string | null | undefined>`.
+- `WithContext`: All of `Context` and:
+  - `@type`: `string`.
+  - `name?`: `string`.
+  - `description?`: `string`.
+  - `url?`: `string`.
+  - `image?`: `string | string[]`.

@@ -1,0 +1,256 @@
+# core/signals
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `boolBreakpointTransform(defaultValue?: boolean): ((value: BreakpointInput<boolean> | string) => boolean)` Transform factory for boolean inputs. Coerces plain values with `booleanAttribute`; resolves `BreakpointMap` mobile-first. Only in a field or the constructor.
+  - `defaultValue`: default `false`.
+- `boundingClientRectToElementRect(rect: DOMRectReadOnly): ElementRect`
+- `breakpointTransformBase<T, WriteT = BreakpointInput<T>>(coerce: (value: WriteT) => T, defaultValue: T): ((value: WriteT) => T)` Builds an input transform that coerces a value or a per-breakpoint map to `T` for the current breakpoint. Only in a field or the constructor.
+- `buildElementSignal(el: SignalElementBindingType | null | undefined): ElementSignal`
+- `buildSignalEffects<T extends Record<string, Signal<unknown>>>(el: SignalElementBindingType, config: BuildSignalEffectsConfig<T>): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `computedTillFalsy<T>(source: Signal<T>): Signal<T>` A computed that will only be reactive until the source signal contains a falsy value. All subsequent changes inside the computation will be ignored. Only in a field or the constructor.
+- `computedTillTruthy<T>(source: Signal<T>): Signal<T>` A computed that will only be reactive until the source signal contains a truthy value. All subsequent changes inside the computation will be ignored. Only in a field or the constructor.
+- `controlValueSignal<TControlInput extends Signal<AbstractControl | null> | AbstractControl, TControl extends (TControlInput extends Signal<infer TSignalControl> ? TSignalControl : TControlInput)>(control: TControlInput, options?: ControlValueSignalOptions): any` Only in a field or the constructor.
+- `controlValueSignalWithPrevious<T extends Signal<AbstractControl | null> | AbstractControl>(control: T, options?: ControlValueSignalOptions): Signal<[ReturnType<NonNullable<T extends Signal<infer TSignalControl> ? TSignalControl : T>["getRawValue"]>, ReturnType<NonNullable<T extends Signal<infer TSignalControl> ? TSignalControl : T>["getRawValue"]>]>` The first item in the pair is the previous value and the second item is the current value. Only in a field or the constructor.
+- `createCanAnimateSignal(): { state: Signal<boolean>; }` Only in a field or the constructor.
+- `createDocumentElementSignal(): ElementSignal` Only in a field or the constructor.
+- `createElementDimensions(el: HTMLElement | null, rect?: DOMRect): NullableElementDimensions`
+- `createEmptyElementSignal(): ElementSignal`
+- `createIsRenderedSignal(): { state: WritableSignal<boolean>; bind: () => EffectRef; }`
+- `deferredSignal<T extends () => unknown>(valueFn: T): WritableSignal<ReturnType<T>>` A writeable signal that will be set to the provided value once all inputs are set. During that time, the signal will be set to `null`. Only in a field or the constructor.
+- `easeElastic(t: number): number` Elastic easing function (overshoots).
+- `easeIn(t: number): number`
+- `easeInOut(t: number): number`
+- `easeLinear(t: number): number`
+- `easeOut(t: number): number`
+- `easeOutBack(t: number): number` Back easing function (overshoots slightly then settles).
+- `easeOutBackStrong(t: number): number` Back easing function with more overshoot.
+- `firstElementSignal(el: ElementSignal): Signal<{ currentElement: HTMLElement; previousElement: HTMLElement; }>`
+- `holdScrollRestoration(isPending: () => boolean): void` Suspend scroll restoration while `isPending` reads `true`. Restoration already waits for the scroll container to grow tall enough to reach the saved offset, so this is only needed when the content may take longer than `restore.timeout` to get there - a slow list request, for instance. Registers for the lifetime of the current injection context. Only in a field or the constructor.
+- `injectAnimatedBlockSize(config: AnimatedBlockSizeConfig): void` Smoothly animates an element's `block-size` (and optionally `inline-size`, via `axes`) when its content changes size (e.g. a list filtering, a loading state resolving, a column being added). Set up once in an injection context; it observes the given content element(s) and animates the host from its previous size to its new natural size. Robustness notes: the baseline size is captured on the first render (via `afterNextRender`) and only later changes animate, so the initial layout settling never plays as a grow-from-0. A change that interrupts an in-flight animation continues from the current animated size, and zero/pre-layout measurements are ignored. Respects `prefers-reduced-motion`. The animation starts synchronously inside the `ResizeObserver` callback - it runs after layout but **before paint**, so the host never paints a frame at its new natural size. Routing the resize through a signal + effect instead would apply the animation one change-detection cycle (= one painted frame) late: a growing panel would flash at its final size, snap back, and only then animate. Only in a field or the constructor.
+- `injectAnimatedListItems(config: AnimatedListItemsConfig): void` Animates the items of a list when its content changes: an item that stays slides from its old spot to its new one, a new item fades in, and a removed item fades out where it was. Set up once in an injection context. A change during a running move starts from where the item is now. With `prefers-reduced-motion`, items only fade. Only in a field or the constructor.
+- `injectBreakpointInput<T>(inputSignal: Signal<BreakpointInput<T>>, defaultValue: T): Signal<T>`
+- `injectBreakpointIsMatched(options: BuildMediaQueryOptions): boolean` Inject a boolean value indicating if the viewport is matching the provided options. This value is not reactive. If you want to react to changes, use the `injectObserveBreakpoint` function instead. Only in a field or the constructor.
+- `injectCanHover(): Signal<boolean>` Inject a signal containing a boolean value indicating if the user can hover (eg. using a mouse).
+- `injectCurrentBreakpoint(): Signal<"xs" | "sm" | "md" | "lg" | "xl" | "2xl">` Inject a signal containing the current breakpoint.
+- `injectDeviceInputType(): Signal<"touch" | "mouse">` Inject a signal containing the current device input type.
+- `injectDisplayOrientation(): Signal<"portrait" | "landscape">` Inject a signal containing the current display orientation.
+- `injectFragment<T = string | null>(config?: InjectUtilConfig & InjectUtilTransformConfig<string | null, T>): Signal<T>` Inject a signal containing the current route fragment (the part after the # inside the url if present).
+- `injectHasPrecisionInput(): Signal<boolean>` Inject a signal that indicates if the device has a fine input (mouse or stylus).
+- `injectHasTouchInput(): Signal<boolean>` Inject a signal that indicates if the device has a touch input.
+- `injectIs2Xl(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is 2xl.
+- `injectIsDocumentVisible(): Signal<boolean>` A signal for whether this page is the one the reader is actually looking at - `false` for a backgrounded tab or a minimised window. Not the same question as whether an element is on screen: an IntersectionObserver reports a fully visible element in a background tab, because the tab's own visibility is no part of what it measures. Anything that moves on its own needs to ask both, and a timer is not a substitute - browsers throttle timers in a hidden tab rather than stopping them, so work keeps piling up out of sight.
+- `injectIsLandscape(): Signal<boolean>` Inject a signal that indicates if the user is using a landscape display.
+- `injectIsLg(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is lg.
+- `injectIsMd(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is md.
+- `injectIsPortrait(): Signal<boolean>` Inject a signal that indicates if the user is using a portrait display.
+- `injectIsRouterInitialized(): Signal<boolean>` Signal that indicates whether the router has been initialized. It turns true once the first navigation has ended (completed, was cancelled, failed or was skipped), so a component created while the first navigation runs still sees `false`. Injected after that point, it is `true` right away.
+- `injectIsSm(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is sm.
+- `injectIsXl(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is xl.
+- `injectIsXs(): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is xs.
+- `injectMediaQueryIsMatched(mediaQuery: string): boolean` Inject a boolean value indicating if the media query is matched. This value is not reactive. If you want to react to changes, use the `injectObserveMediaQuery` function instead. Only in a field or the constructor.
+- `injectObserveBreakpoint(options: BuildMediaQueryOptions): Signal<boolean>` Inject a signal containing a boolean value indicating if the viewport is matching the provided options. Only in a field or the constructor.
+- `injectObserveMediaQuery(mediaQuery: string): Signal<boolean>` Inject a signal containing a boolean value indicating if the media query is matched. Only in a field or the constructor.
+- `injectPathParam<T = string | null>(key: string, config?: InjectUtilConfig & InjectUtilTransformConfig<string | null, T>): Signal<T>` Inject a specific path parameter as a signal.
+- `injectPathParamChanges(): Signal<Record<string, unknown>>` Inject path params that changed during navigation. Unchanged path params will be ignored. Removed path params will be represented by the symbol `ET_PROPERTY_REMOVED`.
+- `injectPathParams(config?: InjectUtilConfig): Signal<Params>` Inject all currently available path parameters as a signal.
+- `injectPrefersReducedMotion(): Signal<boolean>` Inject a signal that indicates if the user prefers reduced motion.
+- `injectQueryParam<T = string | null>(key: string, config?: InjectQueryParamConfig<T>): Signal<T>` Inject a specific query parameter as a signal. A repeated parameter (`?tag=a&tag=b`) resolves to its first value; use `injectQueryParamAll` to read every value.
+- `injectQueryParamAll<T = string[]>(key: string, config?: InjectQueryParamAllConfig<T>): Signal<T>` Inject every value of a specific query parameter as a signal. Resolves to an empty array when it is absent.
+- `injectQueryParamChanges(): Signal<Record<string, unknown>>` Inject query params that changed during navigation. Unchanged query params will be ignored. Removed query params will be represented by the symbol `ET_PROPERTY_REMOVED`.
+- `injectQueryParams(config?: InjectUtilConfig): Signal<Params>` Inject all currently available query parameters as a signal.
+- `injectRoute(): Signal<string>` Inject the current route.
+- `injectRouteData(config?: InjectUtilConfig): Signal<Data>` Inject all currently available route data as a signal.
+- `injectRouteDataItem<T = unknown>(key: string, config?: InjectUtilConfig & InjectUtilTransformConfig<unknown, T>): Signal<T>` Inject a specific route data item as a signal.
+- `injectRouterEvent(): Signal<unknown>` Inject the current router event.
+- `injectRouterNavigationState<T>(config?: InjectUtilConfig): T` The state handed to the navigation that is currently in progress, i.e. what `router.navigate(…, { state })` passed - typed to whatever you expect. Read **synchronously**, in a constructor or a resolver, and deliberately not a signal: navigation state exists only for the duration of the navigation that carries it. By the time an effect flushed, the navigation would be over and the answer always `null`. Returns `null` when there is no navigation in flight or it carried no state - which is the normal case for a page arrived at by typing its URL, so always handle it. Use it for the things a URL should not carry: a "you were redirected because…" reason, a pre-fetched object the previous page already had, a scroll intent. Anything the page needs to survive a reload belongs in the URL.
+- `injectRouterState(): Signal<RouterState>` Inject the complete router state. This includes the current route data, path params, query params, title and fragment, plus the `id` and `trigger` of the current navigation (the last one once it has ended).
+- `injectRouteTitle<T = string | null>(config?: InjectUtilConfig & InjectUtilTransformConfig<string | null, T>): Signal<T>` Inject the current route title as a signal.
+- `injectScrollbarDimensions(): Signal<{ width: number; height: number; }>` Inject a signal containing the scrollbar dimensions. Dimensions will be 0 if scrollbars overlap the page contents (like on mobile).
+- `injectUrl(): Signal<string>` Inject the current url. The url includes query params as well as the fragment. Use `injectRoute` instead if you are not intrusted in those.
+- `injectViewportDimensions(): Signal<NullableElementDimensions>` Inject a signal containing the viewport dimensions.
+- `injectViewportSize(): Signal<ElementSize>`
+- `isElementSignal(el: unknown): el is ElementSignal`
+- `maybeSignalValue<T>(value: MaybeSignal<T>): T`
+- `memoizeSignal<T>(factory: () => Signal<T>): () => Signal<T>`
+- `numberBreakpointTransform(defaultValue?: number): ((value: BreakpointInput<number> | string) => number)` Transform factory for number inputs. Coerces plain values with `numberAttribute`; resolves `BreakpointMap` mobile-first. Only in a field or the constructor.
+  - `defaultValue`: default `0`.
+- `previousSignalValue<T>(signal: Signal<T>): any` Only in a field or the constructor.
+- `registerScrollRestorationState<T>(config: ScrollRestorationStateConfig<T>): void` Remember a piece of page state with the scroll entry, and restore it before the offset is applied - the number of loaded pages of a paged list, for instance, without which the saved offset points at the wrong items. Registers for the lifetime of the current injection context. Needs `restore.enabled` on `setupScrollRestoration`. Only in a field or the constructor.
+- `routerDisableScrollTop(config?: RouterDisableScrollTopConfig): { [ET_DISABLE_SCROLL_TOP_ON_PATH_PARAM_CHANGE]?: boolean; [ET_DISABLE_SCROLL_TOP]: boolean; } | { [ET_DISABLE_SCROLL_TOP_ON_PATH_PARAM_CHANGE]?: boolean; [ET_DISABLE_SCROLL_TOP_AS_RETURN_ROUTE]: boolean; }`
+- `routerRestoreScroll(): { [ET_RESTORE_SCROLL]: boolean; }` Marks a navigation as a return to a page the user has already seen, so it restores that page's last scroll offset instead of scrolling to top - what a "back to the overview" link means, as opposed to a link that opens the overview fresh. Spread into `NavigationExtras.state`; for a `routerLink`, use `RestoreScrollDirective` instead. Needs `restore.enabled` on `setupScrollRestoration`, and only ever restores an offset the session actually recorded - the first visit to a page has none, so it scrolls to top as usual.
+- `setupScrollRestoration(config?: SetupScrollRestorationConfig): void` Only in a field or the constructor.
+- `signalAnimatedNumber(source: MaybeSignal<number>, options?: SignalAnimatedNumberOptions): AnimatedNumberSignal` Creates a signal that animates the transition of a numeric signal's value over time. Only in a field or the constructor.
+- `signalAttributes<T extends Record<string, Signal<unknown>>>(el: SignalElementBindingType, attributeMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `signalClasses<T extends Record<string, Signal<unknown>>>(el: SignalElementBindingType, classMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `signalCountdown(deadline: () => CountdownDeadline): Signal<Countdown | null>` The time left until `deadline`, recounted on every whole second and broken down into days, hours, minutes and seconds. `null` while the deadline is missing or not a valid date. The timer stops once the deadline has passed, and never runs on the server. Call in an injection context. `ts protected timeLeft = signalCountdown(computed(() => this.round()?.startsAt)); `. Only in a field or the constructor.
+- `signalDeferredLoading(source: () => boolean, options?: SignalDeferredLoadingOptions): Signal<boolean>` Gates a loading indicator on a loading flag, so work that finishes quickly never flashes one: the returned signal turns true only once `source` has been true for `delay` ms, and then stays true for `minDuration` ms even if the work has already finished. Use it for what the reader _sees_ - a spinner, a busy bar, a skeleton - and keep the raw flag for everything else (`aria-busy`, whether a request is in flight, geometry that must not jump). Call in an injection context. `ts protected showSpinner = signalDeferredLoading(this.loading); `. Only in a field or the constructor.
+- `signalElementChildren(el: SignalElementBindingType, options?: SignalElementChildrenOptions): Signal<HTMLElement[]>` Only in a field or the constructor.
+- `signalElementDimensions(el: SignalElementBindingType): Signal<NullableElementDimensions>` Only in a field or the constructor.
+- `signalElementIntersection(el: SignalElementBindingType, options?: SignalElementIntersectionOptions): Signal<IntersectionObserverEntryWithDetails[]>` Only in a field or the constructor.
+- `signalElementLastScrollDirection(el: SignalElementBindingType): Signal<ElementLastScrollDirection>` Only in a field or the constructor.
+- `signalElementMutations(el: SignalElementBindingType, options?: MutationObserverInit): Signal<MutationRecord[]>` Only in a field or the constructor.
+- `signalElementScrollState(el: SignalElementBindingType, options?: SignalElementScrollStateOptions): Signal<ElementScrollState>` Only in a field or the constructor.
+- `signalHostAttributes<T extends Record<string, Signal<unknown>>>(attributeMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `signalHostClasses<T extends Record<string, Signal<unknown>>>(classMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `signalHostElementDimensions(): Signal<NullableElementDimensions>` Only in a field or the constructor.
+- `signalHostElementIntersection(options?: SignalElementIntersectionOptions): Signal<IntersectionObserverEntryWithDetails[]>` Only in a field or the constructor.
+- `signalHostElementLastScrollDirection(): Signal<ElementLastScrollDirection>` Only in a field or the constructor.
+- `signalHostElementMutations(options?: MutationObserverInit): Signal<MutationRecord[]>` Only in a field or the constructor.
+- `signalHostElementScrollState(): Signal<ElementScrollState>` Only in a field or the constructor.
+- `signalHostStyles<T extends Record<string, Signal<unknown>>>(styleMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `signalIsRendered(): Signal<boolean>` Only in a field or the constructor.
+- `signalStyles<T extends Record<string, Signal<unknown>>>(el: SignalElementBindingType, styleMap: T): { remove: (tokens: string) => void; removeMany: (tokens: string[]) => void; has: (tokens: string) => boolean; push: (tokens: string, signal: Signal<unknown>) => void; pushMany: (map: Record<string, Signal<unknown>>) => void; }` Only in a field or the constructor.
+- `syncSignal<T>(from: Signal<T>, to: WritableSignal<T>, options?: SyncSignalOptions): EffectRef` Only in a field or the constructor.
+- `transformOrReturn<In, Out>(src: Signal<In>, config?: InjectUtilTransformConfig<In, Out>): Signal<Out>`
+- `typedBreakpointTransform<T>(defaultValue: T): ((value: BreakpointInput<T>) => T)` Transform factory for any typed input (string unions, arrays, objects, etc.). Passes plain values through as-is; resolves `BreakpointMap` mobile-first. A value is treated as a `BreakpointMap` only when all its keys are valid breakpoint names. Only in a field or the constructor.
+- `useCursorDragScroll(el: SignalElementBindingType, options?: CursorDragScrollOptions): { isDragging: Signal<boolean>; currentDragAmount: Signal<{ x: number; y: number; }>; releaseVelocity: Signal<CursorDragScrollVelocity>; }` A function to apply cursor drag scroll behavior to an element. Only in a field or the constructor.
+- `writeScrollbarSizeToCssVariables(): void` Applies scrollbar size CSS variables to the documentElement (html tag) in pixels. - `--et-sw`: scrollbar width - `--et-sh`: scrollbar height. Only in a field or the constructor.
+- `writeViewportSizeToCssVariables(): void` Applies viewport size CSS variables to the documentElement (html tag) in pixels. - `--et-vw`: viewport width excluding scrollbar width - `--et-vh`: viewport height excluding scrollbar height. Only in a field or the constructor.
+
+## Types
+
+- `AnimatedBlockSizeConfig`:
+  - `host?`: `SignalElementBindingType`. The element whose size is animated.
+  - `observe`: `SignalElementBindingType | SignalElementBindingType[]`. The content element(s) whose size changes drive the animation.
+  - `axes?`: `AnimatedSizeAxis[] | Signal<AnimatedSizeAxis[]>`; default `['block']`. The axes to animate.
+  - `duration?`: `number`; default `160`. Animation duration in ms.
+  - `easing?`: `string`; default `'ease'`. Animation easing.
+  - `resizingClass?`: `string`. Class toggled on the host while animating - use it to `overflow: clip` during the resize.
+- `AnimatedListItemsConfig`:
+  - `host?`: `SignalElementBindingType`. The element that holds the items.
+  - `items`: `string`. Selector for the items that move.
+  - `attributes?`: `string[]`. Attributes that hide an item without removing it, e.g. a filter flag.
+  - `moveDuration?`: `number`; default `300`. Duration in ms of a move.
+  - `moveEasing?`: `string`; default `'ease'`. Easing of a move.
+  - `enterDuration?`: `number`; default `150`. Duration in ms of the fade-in of a new item.
+  - `leaveDuration?`: `number`; default `100`. Duration in ms of the fade-out of a removed item.
+  - `movingClass?`: `string`. Class on the host while items move or fade out - use it to clip the overflow of moved items.
+  - `maxMoves?`: `number`; default `30`. Above this number of moved items, items do not move and only fade.
+  - `animateChange?`: `() => boolean`. Called on every list change.
+- `AnimatedNumberSignal`: `Signal<number> & { play: () => AnimatedNumberSignal; reset: () => AnimatedNumberSignal; stop: () => AnimatedNumberSignal; }`. Made by `signalAnimatedNumber`.
+- `AnimatedSizeAxis`: `block`, `inline`.
+- `Breakpoint`: `2xl`, `lg`, `md`, `sm`, `xl`, `xs`.
+- `BreakpointInput`: `T | BreakpointMap<T>`. Made by `boolBreakpointTransform`, `numberBreakpointTransform`, `typedBreakpointTransform`.
+- `BreakpointMap`: `Partial<Record<Breakpoint, T>>`.
+- `BuildMediaQueryOptions`:
+  - `min?`: `number | Breakpoint`.
+  - `max?`: `number | Breakpoint`.
+- `BuildSignalEffectsConfig`:
+  - `tokenMap`: `T`. The tokens to apply and their signal value.
+  - `cleanupFn`: `(el: HTMLElement, tokens: string[]) => void`. This function will be invoked for elements that were removed from the signal effects.
+  - `updateFn`: `(el: HTMLElement, tokens: string[], conditionResult: unknown) => void`. This function will be invoked for elements that were added to the signal effects or when their signal value changes.
+- `ControlValueSignalOptions`:
+  - `debounceTime?`: `number`.
+  - `debounceFirst?`: `boolean`; default `false`.
+- `Countdown`: Made by `signalCountdown`.
+  - `totalSeconds`: `number`. Whole seconds left, rounded up - `0` once the deadline has passed.
+  - `days`: `number`.
+  - `hours`: `number`. `0` - `23`.
+  - `minutes`: `number`. `0` - `59`.
+  - `seconds`: `number`. `0` - `59`.
+  - `hasPassed`: `boolean`.
+- `CountdownDeadline`: `Date | string | number | null | undefined`.
+- `CursorDragScrollDirection`: `both`, `horizontal`, `vertical`.
+- `CursorDragScrollOptions`:
+  - `enabled?`: `Signal<boolean>`. If true, cursor drag scrolling will be enabled.
+  - `allowedDirection?`: `MaybeSignal<CursorDragScrollDirection>`. The allowed scroll direction.
+  - `canScroll?`: `Signal<boolean>`. Whether the element overflows in the allowed direction - there is nothing to drag if it does not.
+- `ElementLastScrollDirection`: Made by `signalElementLastScrollDirection`, `signalHostElementLastScrollDirection`.
+  - `type`: `down`, `left`, `right`, `up`.
+  - `time`: `number`.
+- `ElementLastScrollDirectionType`: `down`, `left`, `right`, `up`.
+- `ElementRect`: Made by `boundingClientRectToElementRect`.
+  - `bottom`: `number`.
+  - `height`: `number`.
+  - `left`: `number`.
+  - `right`: `number`.
+  - `top`: `number`.
+  - `width`: `number`.
+  - `x`: `number`.
+  - `y`: `number`.
+- `ElementScrollState`: Made by `signalElementScrollState`, `signalHostElementScrollState`.
+  - `canScroll`: `boolean`.
+  - `canScrollHorizontally`: `boolean`.
+  - `canScrollVertically`: `boolean`.
+  - `elementDimensions`: `NullableElementDimensions`.
+- `ElementSignal`: `Signal<{ currentElements: HTMLElement[]; previousElements: HTMLElement[]; }>`. Made by `buildElementSignal`, `createDocumentElementSignal`, `createEmptyElementSignal`, `isElementSignal`.
+- `ElementSize`: Made by `injectViewportSize`.
+  - `width`: `number`.
+  - `height`: `number`.
+- `InjectQueryParamAllConfig`: All of `InjectUtilConfig`, `InjectUtilTransformConfig` and:
+  - `requireSync?`: `boolean`. If true, the values are read from the browser's url while the router has none.
+- `InjectQueryParamConfig`: All of `InjectUtilConfig`, `InjectUtilTransformConfig` and:
+  - `requireSync?`: `boolean`. If true, the initial value will be read from the browser's url.
+- `InjectUtilConfig`:
+  - `injector?`: `Injector`. The injector to use for the injection.
+- `InjectUtilTransformConfig`:
+  - `transform?`: `(value: In) => Out`. A transform function similar to the `transform` function in Angular input bindings.
+- `IntersectionObserverEntryWithDetails`: Made by `signalElementIntersection`, `signalHostElementIntersection`.
+  - `isAbove`: `boolean`.
+  - `isBelow`: `boolean`.
+  - `isLeft`: `boolean`.
+  - `isRight`: `boolean`.
+  - `isVisible`: `boolean`.
+- `MaybeSignal`: `T | Signal<T>`. Made by `toStringBinding` (`core/seo`).
+- `NullableElementDimensions`: Made by `createElementDimensions`, `injectViewportDimensions`, `signalElementDimensions`, `signalHostElementDimensions`.
+  - `rect`: `() => ElementRect`.
+  - `client`: `ElementSize`.
+  - `scroll`: `ElementSize`.
+  - `offset`: `ElementSize`.
+- `RouterDisableScrollTopConfig`:
+  - `asReturnRoute?`: `boolean`; default `false`. Whether to disable scroll to top ONLY when navigating back to this route.
+  - `onPathParamChange?`: `boolean`; default `false`. Whether to disable scroll to top when a path param changes.
+- `RouterNavigationTrigger`: `hashchange`, `imperative`, `popstate`.
+- `RouterState`: Made by `injectRouterState`.
+  - `data`: `Data`.
+  - `pathParams`: `Params`.
+  - `queryParams`: `Params`.
+  - `title`: `string | null`.
+  - `fragment`: `string | null`.
+  - `id`: `number | null`. The id of the current navigation, or of the last one that started.
+  - `trigger`: `hashchange`, `imperative`, `popstate`. What triggered that navigation.
+- `ScrollRestorationRestoreConfig`:
+  - `enabled?`: `boolean`; default `false`. Restore the previous scroll offset when the user navigates back or forward through the browser history, instead of scrolling to top.
+  - `timeout?`: `number`; default `1000`. How long to keep waiting (in ms) for the content to grow tall enough to reach the saved offset.
+  - `maxTimeout?`: `number`; default `10000`. Absolute upper bound (in ms) for a single restoration attempt, regardless of `holdScrollRestoration` registrations.
+  - `clampOnTimeout?`: `boolean`; default `true`. Whether to apply the saved offset clamped to the reachable maximum once `timeout` elapsed without the content getting tall enough.
+  - `restoreOnReload?`: `boolean`; default `false`. Also restore the offset, and every `registerScrollRestorationState` value, when the page is reloaded.
+- `ScrollRestorationScrollElement`: `HTMLElement | (() => HTMLElement | null | undefined)`. The element that gets scrolled.
+- `ScrollRestorationStateConfig`:
+  - `key`: `string`. Identifies the value within a history entry.
+  - `save`: `() => T`. Reads the value to remember.
+  - `restore`: `(value: T) => Observable<unknown> | void`. Re-applies a remembered value on back/forward (and reload, see `restoreOnReload`).
+- `SetupScrollRestorationConfig`:
+  - `scrollElement?`: `ScrollRestorationScrollElement`; default `document.documentElement`. The scrollable container.
+  - `queryParamTriggerList?`: `string[]`; default `[]`. A list of query params that should trigger a scroll to top.
+  - `fragment?`: `{ enabled?: boolean; smooth?: boolean; }`. Config for fragment scrolling.
+  - `restore?`: `ScrollRestorationRestoreConfig`. Config for restoring the previous scroll offset on browser back/forward navigation.
+- `SignalAnimatedNumberOptions`:
+  - `initialValue?`: `number`. The initial value to start animating from.
+  - `duration?`: `number`; default `1000`. Duration of the animation in milliseconds.
+  - `easing?`: `(t: number) => number`; default `easeOut()`. Easing function that takes a progress value (0 to 1) and returns an eased value (0 to 1).
+  - `round?`: `(value: number) => number`; default `(v: number) => Math.round(v)`. Function to round the animated value.
+  - `onAnimationStart?`: `() => void`. Callback invoked when the animation starts.
+  - `onAnimationEnd?`: `() => void`. Callback invoked when the animation ends.
+- `SignalDeferredLoadingOptions`:
+  - `delay?`: `number`; default `200`. How long the source must stay truthy before the indicator turns on, in ms.
+  - `minDuration?`: `number`; default `300`. How long the indicator stays on once it turned on, in ms.
+- `SignalElementBindingComplexType`: `HTMLElement | ElementRef<HTMLElement> | QueryList<ElementRef<HTMLElement> | HTMLElement> | ReadonlyArray<ElementRef<HTMLElement> | HTMLElement> | null | undefined`.
+- `SignalElementBindingType`: `HTMLElement | ElementRef<HTMLElement> | Observable<SignalElementBindingComplexType> | Signal<SignalElementBindingComplexType> | QueryList<ElementRef<HTMLElement> | HTMLElement> | ElementSignal`.
+- `SignalElementChildrenOptions`:
+  - `mutations?`: `MutationObserverInit`. What the underlying `MutationObserver` watches for.
+- `SignalElementIntersectionOptions`:
+  - `root?`: `SignalElementBindingType`.
+  - `rootMargin?`: `MaybeSignal<string>`.
+  - `threshold?`: `MaybeSignal<number | number[]>`.
+  - `enabled?`: `Signal<boolean>`.
+  - `skipInitialMeasure?`: `boolean`. With no root margin, the first value is measured right after render.
+- `SignalElementScrollStateOptions`:
+  - `initialScrollPosition?`: `Signal<ScrollToOptions | null>`. The initial scroll position to scroll to.
+  - `mutations?`: `MutationObserverInit`. What the underlying `MutationObserver` watches for - a proxy for "the content may have changed size, so re-measure whether it still overflows".
+- `SyncSignalOptions`:
+  - `skipSyncRead?`: `boolean`; default `false`. If true, the target signal will not be updated with the source signal's value in a sync operation.
+  - `skipFirstRun?`: `boolean`; default `false`. If true, the first time the effect will be triggered will be skipped.

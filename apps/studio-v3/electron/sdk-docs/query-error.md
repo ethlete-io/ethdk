@@ -26,3 +26,17 @@ Turns a failed query into something renderable: a title, the messages, and wheth
 ## `ng-template[etQueryErrorTitle]`
 
 Replaces the title.
+
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `queryErrorLabelsForLocale(locale: string): QueryErrorLabels` The label set for a locale. Only English and German ship with the SDK, since those are the only status tables `@ethlete/query` carries; any other locale needs `provideQueryErrorLabels`. Not the default: referencing it bundles both languages' status tables, so a German (or bilingual) app opts in with `provideQueryErrorLabels(queryErrorLabelsForLocale)`.
+
+## Types
+
+- `QueryErrorLabels`: Every string a query error renders. Made by `queryErrorLabelsForLocale`.
+  - `title`: `(status: number) => string`. The heading for a status code, e.g. `'Not found'`.
+  - `message`: `(status: number) => string`. The message for a status code.
+  - `messageWithCode`: `(message: string, status: number) => string`. Appends the status code to the fallback message, e.g. `'Not found (Code: 404)'`.
+  - `retry`: `string`. The retry button's label.

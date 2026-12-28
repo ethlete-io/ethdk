@@ -2,14 +2,21 @@ import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angula
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
-import { SDK_DOCS_DIR } from './sdk-docs.mjs';
+import { SDK_DOCS_DIR, sdkFunctionPagesBeside } from './sdk-docs.mjs';
 import { sdkClasses, sdkClassesOn } from './sdk-hosts.mjs';
 
 const EXAMPLES_FILE = fileURLToPath(new URL('./sdk-tag-examples.json', import.meta.url));
 
 const examplesOfFile = () => JSON.parse(readFileSync(EXAMPLES_FILE, 'utf8'));
 
-const TAGS = `Every SDK part has a page with all its inputs (values, default, what each does), content places, headless directives and variables: \`${SDK_DOCS_DIR}/<part>.md\`. An example below shows one use of its kind, not what its inputs are for: when you need a part to look or behave in any way the example does not show, read its page first; \`|\` parts the values an input takes, and \`more:\` names the parts in it, each with the inputs the example does not show. Studio refuses an input or value a tag does not take and names the ones it takes. In a page the copy, the links and the state are yours: a value in \`[(value)]\` or \`[(checked)]\` is a signal of the class.`;
+const tagsIntroOf = () =>
+  `Every SDK part has a page with all its inputs (values, default, what each does), content places, headless directives, variables and the functions a class calls (more of them: ${sdkFunctionPagesBeside(
+    new Set(sdkClasses().map(({ part }) => part)),
+  )
+    .map((page) => `\`${page}\``)
+    .join(
+      ', ',
+    )}): \`${SDK_DOCS_DIR}/<part>.md\`. An example below shows one use of its kind, not what its inputs are for: when you need a part to look or behave in any way the example does not show, read its page first; \`|\` parts the values an input takes, and \`more:\` names the parts in it, each with the inputs the example does not show. Studio refuses an input or value a tag does not take and names the ones it takes. In a page the copy, the links and the state are yours: a value in \`[(value)]\` or \`[(checked)]\` is a signal of the class.`;
 
 const valuesOf = (inputs) =>
   Object.entries(inputs)
@@ -75,5 +82,5 @@ export const sdkTagsPromptOf = (rows = SDK_PARTS, examples = examplesOfFile()) =
   const told = new Set();
   const tags = Object.entries(examples).map(([kind, example]) => tagOf(kind, example, rows[kind]?.inputs ?? {}, told));
 
-  return [TAGS, ...tags, otherPartsOf(examples)].join('\n');
+  return [tagsIntroOf(), ...tags, otherPartsOf(examples)].join('\n');
 };

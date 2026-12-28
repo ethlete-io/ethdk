@@ -107,6 +107,101 @@ Renders a stored `et-rich-text-editor` value read-only, styled like the editor's
 - `value`: `string`; default `''`. The value an `et-rich-text-editor` produced.
 - `valueFormat`: `html`, `markdown`; default `markdown`. The format of `value`, the same as on the editor that produced it.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `createRichTextEditorTrigger(trigger: RichTextEditorTrigger): RichTextEditorTrigger` Declares a trigger for the rich text editor's building-block autocomplete. A thin identity helper - kept as a function so the config type is inferred and the call site reads intentionally. Pass the results to `[etRichTextEditorTriggers]`. `ts createRichTextEditorTrigger({ char: '#', type: 'block', items: MERGE_FIELDS }) `.
+- `richTextEditorToolLabel(labels: RichTextEditorLabels, tool: { token: string; label: string }): string` A toolbar button's accessible name: the label set's entry for its tool token, or the `label` on the definition itself for a tool this library doesn't ship (an app's own tool, already in its language). The cast is the price of an extensible token: tool tokens are open strings, so no index signature can describe "the built-in ones happen to be keys of `RichTextEditorLabels`".
+
+## Types
+
+- `RichTextEditorLabels`: Every string the rich text editor renders or announces itself.
+  - `toolbar`: `string`. Accessible label for the toolbar.
+  - `selectionToolbar`: `string`. Accessible label for the toolbar that follows a selection (`floatingToolbar`).
+  - `textStyle`: `(currentStyle: string) => string`. Accessible name for the block-style menu's trigger, given the current style's own label.
+  - `paragraph`: `string`. Block-style menu entry: a normal paragraph.
+  - `heading`: `(level: number) => string`. Block-style menu entry for a heading level.
+  - `linkEditor`: `string`. Accessible label for the link editor popover.
+  - `linkEditorEdit`: `string`. The link editor's heading while the caret sits on an existing link.
+  - `linkEditorAdd`: `string`. The link editor's heading while adding a new link.
+  - `linkEditorClose`: `string`. Accessible label for the link editor's close button.
+  - `linkTextLabel`: `string`. Label for the link editor's text field.
+  - `linkTextPlaceholder`: `string`. Placeholder for the link editor's text field.
+  - `linkUrlLabel`: `string`. Label for the link editor's URL field.
+  - `linkUrlPlaceholder`: `string`. Placeholder for the link editor's URL field.
+  - `linkUrlUnsupported`: `string`. The link editor's URL field error for a scheme the editor refuses (`javascript:`, `ftp:`, …).
+  - `linkNewTab`: `string`. The link editor's "open in a new tab" checkbox.
+  - `linkRemove`: `string`. The link editor's action that strips the link, shown only for an existing one.
+  - `linkAdd`: `string`. The link editor's confirm action while adding a link.
+  - `linkUpdate`: `string`. The link editor's confirm action while editing an existing link.
+  - `linkPrompt`: `string`. The browser `prompt()` the link tool asks for a URL with when no link editor is provided.
+  - `imageEditor`: `string`. Accessible label for the image popover.
+  - `imageEditorClose`: `string`. Accessible label for the image popover's close button.
+  - `imageAltLabel`: `string`. Label for the image popover's alt-text field.
+  - `imageAltPlaceholder`: `string`. Placeholder for the image popover's alt-text field.
+  - `imageAltHint`: `string`. Hint under the image popover's alt-text field.
+  - `imageRemove`: `string`. The image popover's action that takes the image out of the document.
+  - `imageUpdate`: `string`. The image popover's confirm action.
+  - `imageUploading`: `string`. Accessible name of the placeholder shown while an image uploads.
+  - `imageUploadFailed`: `string`. Accessible name of the placeholder left behind by a failed upload.
+  - `insertToken`: `string`. The token palette's trigger.
+  - `noResults`: `string`. Shown by a token popup or palette that has nothing to offer.
+  - `loadFailed`: `string`. Shown by a token popup whose items failed to load without a message of their own.
+  - `tableSize`: `(rows: number, columns: number) => string`. Accessible label for a cell in the table tool's size picker, e.g. `'3 by 4'`.
+  - `tableSizePreview`: `(rows: number, columns: number) => string`. The size picker's readout while a size is hovered, e.g. `'3 × 4'`.
+  - `tableInsert`: `string`. The size picker's readout before any size is hovered.
+  - `tableInsertHeaderRow`: `string`. Table menu entry: add a header row to a table that has none.
+  - `tableInsertRowAbove`: `string`. Table menu entry: insert a row above the caret's.
+  - `tableInsertRowBelow`: `string`. Table menu entry: insert a row below the caret's.
+  - `tableInsertColumnLeft`: `string`. Table menu entry: insert a column left of the caret's.
+  - `tableInsertColumnRight`: `string`. Table menu entry: insert a column right of the caret's.
+  - `tableDeleteRow`: `string`. Table menu entry: delete the caret's row.
+  - `tableDeleteColumn`: `string`. Table menu entry: delete the caret's column.
+  - `tableDeleteTable`: `string`. Table menu entry: delete the whole table.
+  - `undo`: `string`. Toolbar tool: undo the last edit.
+  - `redo`: `string`. Toolbar tool: reapply the last undone edit.
+  - `bold`: `string`. Toolbar tool: bold.
+  - `italic`: `string`. Toolbar tool: italic.
+  - `strike`: `string`. Toolbar tool: strikethrough.
+  - `underline`: `string`. Toolbar tool: underline.
+  - `code`: `string`. Toolbar tool: inline code.
+  - `bulletedList`: `string`. Toolbar tool: bulleted list.
+  - `numberedList`: `string`. Toolbar tool: numbered list.
+  - `blockquote`: `string`. Toolbar tool: block quote.
+  - `codeBlock`: `string`. Toolbar tool: fenced code block.
+  - `link`: `string`. Toolbar tool: link.
+  - `align`: `string`. Toolbar tool: the opt-in alignment menu.
+  - `alignTrigger`: `string`. Accessible label for the alignment menu's trigger.
+  - `alignLeft`: `string`. Alignment menu entry: align left.
+  - `alignCenter`: `string`. Alignment menu entry: center.
+  - `alignRight`: `string`. Alignment menu entry: align right.
+  - `alignJustify`: `string`. Alignment menu entry: justify.
+  - `table`: `string`. Toolbar tool: the opt-in table menu, and its trigger.
+  - `image`: `string`. Toolbar tool: the opt-in image tool.
+  - `language`: `string`. Toolbar tool: the multi-language editor's language switcher.
+  - `languageTrigger`: `(currentLanguage: string) => string`. Accessible name for the language switcher's trigger, given the active language's own name.
+  - `languageMissing`: `(count: number) => string`. Appended to the language switcher trigger's accessible name while `count` languages still lack content.
+  - `languageFilled`: `string`. Accessible label for a language switcher entry's status dot while that language has content.
+  - `languageEmpty`: `string`. Accessible label for a language switcher entry's status dot while that language is still empty.
+- `RichTextEditorTrigger`: A single trigger character and the domain-specific items it offers. Made by `createRichTextEditorTrigger`.
+  - `char`: `string`. The single character that opens the popup at a word boundary (e.g. `'#'`, `'@'`).
+  - `type`: `RichTextEditorTriggerType`. Namespaces the inserted token.
+  - `items`: `RichTextEditorTriggerItemSource`. The items offered while this trigger is active.
+  - `resolveItem?`: `RichTextEditorTriggerItemResolver`. Renders stored `{{type:id}}` tokens as labelled chips.
+  - `allowSpaces?`: `boolean`; default `false`. Keep the popup open when the query contains spaces.
+  - `minQueryLength?`: `number`; default `0`. Minimum query length before items are requested.
+  - `debounceTime?`: `number`; default `150`. Debounce applied to async (function) sources, in ms.
+- `RichTextEditorTriggerItem`: A single row shown in the trigger popup and the source of an inserted token.
+  - `id`: `string`. Stable identity, embedded in the token as `{{type:id}}`.
+  - `label`: `string`. Text shown in the popup row and rendered inside the inserted chip.
+  - `description?`: `string`. Optional secondary line rendered under the label in the popup.
+  - `data?`: `unknown`. Arbitrary passthrough for consumers that render custom rows/chips.
+  - `disabled?`: `boolean`. When `true`, the row is shown but cannot be selected.
+- `RichTextEditorTriggerItemResolver`: `( id: string, ) => | RichTextEditorTriggerItem | null | Promise<RichTextEditorTriggerItem | null> | Observable<RichTextEditorTriggerItem | null>`. Resolves a stored token id back to an item so a `{{type:id}}` value can render as a labelled chip in display/read contexts.
+- `RichTextEditorTriggerItemSource`: `readonly RichTextEditorTriggerItem[] | (( query: string, ) => RichTextEditorTriggerItem[] | Promise<RichTextEditorTriggerItem[]> | Observable<RichTextEditorTriggerItem[]>)`. Where a trigger gets its items from.
+- `RichTextEditorTriggerType`: `'block' | 'mention' | 'link' | (string & {})`. Namespaces a token in the serialized Markdown (`{{type:id}}`).
+
 ## Variables
 
 `--et-divider-color`, `--et-divider-inset`, `--et-divider-spacing`, `--et-font-family-mono`, `--et-form-field-control-border-width`, `--et-form-field-control-padding-block`, `--et-form-field-control-padding-inline`, `--et-progress-bar-border-radius`, `--et-progress-bar-height`, `--et-progress-bar-indicator-color`, `--et-progress-bar-track-color`, `--et-rich-text-editor-button-radius`, `--et-rich-text-editor-code-block-radius`, `--et-rich-text-editor-content-gap`, `--et-rich-text-editor-image-editor-gap`, `--et-rich-text-editor-image-editor-padding`, `--et-rich-text-editor-image-editor-radius`, `--et-rich-text-editor-image-editor-thumb-size`, `--et-rich-text-editor-image-editor-width`, `--et-rich-text-editor-link-editor-gap`, `--et-rich-text-editor-link-editor-padding`, `--et-rich-text-editor-link-editor-radius`, `--et-rich-text-editor-link-editor-width`, `--et-rich-text-editor-min-height`, `--et-rich-text-editor-quote-bar-width`, `--et-rich-text-editor-quote-indent`, `--et-rich-text-editor-token-padding-inline`, `--et-rich-text-editor-token-palette-gap`, `--et-rich-text-editor-token-radius`, `--et-rich-text-editor-toolbar-gap`, `--et-rich-text-editor-toolbar-padding`, `--et-scrollbar-thickness`, `--et-scrollbar-thumb-thickness`

@@ -176,6 +176,17 @@ Marks the `ng-template` that holds the menu content rendered in the overlay.
 
 Opens its `[etMenu]` on click and gives the host the matching ARIA attributes.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `injectMenuConfig(): MenuConfig | null` Only in a field or the constructor.
+
+## Types
+
+- `MenuConfig`: Made by `injectMenuConfig`.
+  - `offset?`: `OffsetOptions`. Replaces the default offset of root menus (4px).
+
 ## Variables
 
 `--et-menu-border-radius`, `--et-menu-group-label-font-size`, `--et-menu-item-border-radius`, `--et-menu-item-font-size`, `--et-menu-item-font-weight`, `--et-menu-item-gap`, `--et-menu-item-height`, `--et-menu-item-icon-size`, `--et-menu-item-padding-inline`, `--et-menu-item-submenu-icon-size`, `--et-menu-max-height`, `--et-menu-min-width`, `--et-menu-padding-block`, `--et-menu-padding-inline`, `--et-menu-scroll-fade-size`, `--et-menu-search-height`, `--et-menu-separator-margin-block`, `--et-radius-md`

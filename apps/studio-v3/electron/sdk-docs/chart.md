@@ -182,6 +182,21 @@ A node or link of an `etSankeyChart`.
 - `etSankeyChartMark`: `node`, `link`; required.
 - `etSankeyChartMarkKey`: `string`; required. The node's id or the link's `key`.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `defaultSankeyChartLinkKeyHint(context: SankeyChartLinkKeyHintContext): string` The English key hint, e.g. `"1 of 2 · ↑↓ next link · Esc back to Reserve"`.
+
+## Types
+
+- `SankeyChartDirection`: `horizontal`, `vertical`. Which way the flow runs: left to right in columns, or top to bottom in rows.
+- `SankeyChartLinkKeyHintContext`: Where a keyboard-focused link sits among its source's outgoing links.
+  - `position`: `number`.
+  - `count`: `number`.
+  - `sourceLabel`: `string`.
+  - `direction`: `horizontal`, `vertical`.
+
 ## Variables
 
 `--et-bar-chart-axis-gap`, `--et-bar-chart-enter-duration`, `--et-bar-chart-font-size`, `--et-line-chart-area-opacity`, `--et-line-chart-axis-gap`, `--et-line-chart-enter-duration`, `--et-line-chart-focus-ring-min-width`, `--et-line-chart-font-size`, `--et-line-chart-line-width`, `--et-line-chart-stacked-area-mix`, `--et-pie-chart-enter-duration`, `--et-pie-chart-enter-stagger`, `--et-pie-chart-font-size`, `--et-pie-chart-legend-gap`, `--et-sankey-chart-enter-duration`, `--et-sankey-chart-font-size`, `--et-sankey-chart-link-dim-opacity`, `--et-sankey-chart-link-highlight-opacity`, `--et-sankey-chart-link-opacity`, `--et-sankey-chart-min-width`

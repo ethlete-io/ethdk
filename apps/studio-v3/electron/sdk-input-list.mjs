@@ -17,6 +17,8 @@ const SOURCE = fileURLToPath(new URL('../../../libs/components/src', import.meta
 const LIB = join(SOURCE, 'lib');
 const CORE_SOURCE = fileURLToPath(new URL('../../../libs/core/src', import.meta.url));
 const CORE_LIB = join(CORE_SOURCE, 'lib');
+const ENTRY_FILE = join(SOURCE, 'index.ts');
+const CORE_ENTRY_FILE = join(CORE_SOURCE, 'index.ts');
 /** A variable named by more folders than this is a shared token, listed once. */
 const SHARED_FROM = 3;
 
@@ -323,19 +325,22 @@ const variablesOf = async () => {
   return groups;
 };
 
+/** The SDK sources as TypeScript reads them: `{ program, checker }`. */
+export const sdkProgramOf = () => {
+  const program = ts.createProgram([ENTRY_FILE, CORE_ENTRY_FILE], compilerOptionsOf());
+
+  return { program, checker: program.getTypeChecker() };
+};
+
 /**
  * Every exported component and directive of `@ethlete/components` with its public inputs, and every public `--et-*`
  * variable, grouped by source folder: `{ sharedVariables, parts: { <folder>: { classes, variables } } }`. The
  * attribute directives of `@ethlete/core` stand in the groups `core/<folder>`, each with `from: '@ethlete/core'`.
  */
-export const sdkInputListOf = async () => {
-  const entryFile = join(SOURCE, 'index.ts');
-  const coreEntryFile = join(CORE_SOURCE, 'index.ts');
-  const program = ts.createProgram([entryFile, coreEntryFile], compilerOptionsOf());
-  const checker = program.getTypeChecker();
-  const classes = exportedClassesOf(checker, program.getSourceFile(entryFile), LIB);
-  const coreClasses = exportedClassesOf(checker, program.getSourceFile(coreEntryFile), CORE_LIB).filter((declaration) =>
-    propertyOf(decoratorArgOf(declaration), 'selector')?.text.startsWith('['),
+export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
+  const classes = exportedClassesOf(checker, program.getSourceFile(ENTRY_FILE), LIB);
+  const coreClasses = exportedClassesOf(checker, program.getSourceFile(CORE_ENTRY_FILE), CORE_LIB).filter(
+    (declaration) => propertyOf(decoratorArgOf(declaration), 'selector')?.text.startsWith('['),
   );
   const variables = await variablesOf();
 

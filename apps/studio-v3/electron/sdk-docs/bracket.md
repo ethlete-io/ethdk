@@ -189,6 +189,685 @@ Reserves space for a round title in `et-bracket-skeleton`.
 - `bracketRound`: `BracketRound<TRoundData, TMatchData>`; required.
 - `bracketRoundSwissGroup`: `BracketRoundSwissGroup<TRoundData, TMatchData>`; not set by default.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `bracketFitsWidth<TRoundData, TMatchData>(source: BracketDataSource<TRoundData, TMatchData>, config: BracketConfig<TRoundData, TMatchData>, availableWidth: number): boolean` Whether the bracket fits into `availableWidth` px without scrolling - the decision behind swapping `<et-bracket>` for [`<et-bracket-rounds-list>`](/components/bracket#narrow-screens) on a narrow screen. Measure a container that does **not** grow with its content (a scroll container's parent, not the scroll container), or the answer is always yes.
+- `bracketNaturalWidth<TRoundData, TMatchData>(source: BracketDataSource<TRoundData, TMatchData>, config?: BracketConfig<TRoundData, TMatchData>): number` How wide `<et-bracket>` would draw this source, in px - the width it needs before it starts scrolling sideways. It answers the question by laying the bracket out for real rather than estimating from the round count, because a double-elimination grid's width is not a multiple of anything: a wider final column, a continue column, and front-padded rounds all move it. Cheap enough to call from a `computed()` over the source, and no more expensive than the render it predicts - but it is not free, so key it on the source rather than on the observed width.
+  - `source`: The same source you would pass to `<et-bracket>`.
+  - `config`: The settings the bracket will run with - the object you pass to `provideBracketConfig`, or the subset you bind as inputs, **including its `layouts`** (the width of a bracket is the layout's answer). Anything else left out uses `BRACKET_DEFAULTS`.
+- `bracketSectionLabel(key: BracketSectionKey, labels: BracketLabels): string` The label a section of the bracket is headed with, by its key.
+- `describeBracketSlot(source: BracketSlotSource | null | undefined, labels: BracketLabels): string` What a slot with no participant in it is, in one line - the winner of an earlier match, a place in a standing, a seed, a bye. `source.label` always wins: where the competition worded the slot itself, this repeats that word rather than inventing one. A slot with no source at all reads as unknown.
+- `doubleEliminationBracketLayout<TRoundData = any, TMatchData = any>(): BracketLayout< TRoundData, TMatchData >` Draws a double elimination source left to right - upper bracket over lower bracket, converging on the grand final (and the bracket reset, when the source has one). What a `mode` of `'double-elimination'` renders once this is registered.
+- `generateBracketDataForEthlete<TRound extends EthleteRoundInput, TMatch extends EthleteBracketMatchInput>(source: readonly EthleteRoundWithMatchesInput<TRound, TMatch>[], options?: GenerateBracketDataForEthleteOptions): BracketDataSource<TRound, TMatch>` Builds a bracket source from an Ethlete stage. A stage published with its rounds but no matches yet draws empty rounds; pass `{ mode }` when the round types cannot tell the mode (a swiss stage before its draw).
+- `generateRoundTypeFromEthleteRoundType(type: EthleteRoundTypeInput, tournamentMode: TournamentMode, isLastRound: boolean): BracketRoundType` Maps an Ethlete round kind onto a bracket round type. A single elimination `normal` round is the `FINAL` only when `isLastRound` says it has no later round other than a third place one.
+- `generateTournamentModeFromEthleteRounds(source: readonly EthleteRoundWithMatchesInput[], options?: GenerateBracketDataForEthleteOptions): TournamentMode` Reads the tournament mode of a stage: `options.mode` when given, else the `matchType` of the first match that has one, else the round types - `winner_bracket`, `loser_bracket` or `reverse_final` make it double elimination, anything else single elimination. A swiss stage without matches needs `options.mode`.
+- `mirroredDoubleEliminationBracketLayout<TRoundData = any, TMatchData = any>(): BracketLayout< TRoundData, TMatchData >` The mirrored variant of `doubleEliminationBracketLayout`: two stacked blocks, the winners bracket above the losers bracket, each folded around its own centre. A block's deciding rounds - the grand final and the bracket reset above, the third-place playoff below - hang vertically under the round its two halves converge on.
+- `mirroredSingleEliminationBracketLayout<TRoundData = any, TMatchData = any>(): BracketLayout< TRoundData, TMatchData >` The mirrored variant of `singleEliminationBracketLayout`: the bracket folds in half up to the first round it cannot halve, which - with every round after it - is drawn whole in the middle. Half the height, roughly double the width, the shape a poster or a broadcast graphic wants.
+- `normalizeEthleteBracketMatch<TRound, TMatch extends EthleteMatchInput>(match: BracketMatch<TRound, TMatch>): NormalizedMatch` The normalizer the bracket's default cards need, for a source built by `generateBracketDataForEthlete` - the two halves of the same integration, kept apart because the layout engine has no business knowing what a `MatchListView` is.
+- `resolveBracketLayoutSettings(config: BracketLayoutConfig, layoutDefaults?: BracketLayoutConfig): BracketLayoutSettings` Resolves a partial config in the order the bracket documents: what you set, then the density preset, then the layout defaults, then `BRACKET_DEFAULTS`. Use it to position your own UI around a bracket before the grid renders.
+- `singleEliminationBracketLayout<TRoundData = any, TMatchData = any>(): BracketLayout< TRoundData, TMatchData >` Draws a single elimination source left to right, converging on the final - what a `mode` of `'single-elimination'` renders once this is registered.
+
+## Types
+
+- `Bracket`:
+  - `rounds`: `BracketMap<BracketRoundId, BracketRound<TRoundData, TMatchData>>`.
+  - `roundsByType`: `BracketMap<BracketRoundType, BracketMap<BracketRoundId, BracketRound<TRoundData, TMatchData>>>`.
+  - `matches`: `BracketMap<BracketMatchId, BracketMatch<TRoundData, TMatchData>>`.
+  - `participants`: `BracketMap<MatchParticipantId, BracketParticipant<TRoundData, TMatchData>>`.
+  - `mode`: `double-elimination`, `single-elimination`, `swiss`, `swiss-with-elimination`.
+- `BracketByeSlotSource`: All of `BracketSlotSourceShared` and:
+  - `kind`: `bye`.
+- `BracketComponentInput`: `() => TValue`.
+- `BracketComponentOverrides`: The cards a host component was told to draw with, each `undefined` where its input was left unset.
+  - `roundHeader?`: `BracketRoundHeaderComponent<TRoundData, TMatchData>`.
+  - `match?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `finalMatch?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `continue?`: `BracketContinueComponent<TRoundData, TMatchData>`.
+- `BracketComponents`:
+  - `roundHeader`: `BracketRoundHeaderComponent<TRoundData, TMatchData>`.
+  - `match`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `finalMatch`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `continue?`: `BracketContinueComponent<TRoundData, TMatchData>`.
+- `BracketComponentType`: `new (...args: never[]) => TInputs`.
+- `BracketConfig`: Defaults for et-bracket and et-bracket-skeleton.
+  - `layouts?`: `readonly BracketLayout<TRoundData, TMatchData>[]`. The ways of drawing a bracket this app ships, one per tournament mode - see `BracketLayout`.
+  - `columnWidth?`: `number`.
+  - `matchHeight?`: `number`.
+  - `finalMatchHeight?`: `number`.
+  - `finalColumnWidth?`: `number`.
+  - `roundHeaderHeight?`: `number`.
+  - `roundHeaderGap?`: `number`.
+  - `columnGap?`: `number`.
+  - `rowGap?`: `number`.
+  - `rowRoundGap?`: `number`.
+  - `rowSpanRoundId?`: `string | null`. The round whose density determines vertical spacing.
+  - `thirdPlaceTopOffset?`: `number | null`. How far below the top of the final's card a third place match sits, in px, folding it into the final's column and moving its round header above its own card.
+  - `finalRoundHeaderGap?`: `number | null`. What the final keeps between its round header and its card, in px, where that is more than `roundHeaderGap` - room for a trophy line or a stage label.
+  - `alignRoundHeaders?`: `center`, `start`. Where a round header sits over its column.
+  - `focusInset?`: `number`. How much room to keep to the inline start of `focusRoundId`, in px - the gutter a one-round panel puts its navigation in, and that a card badge may straddle the card's edge into.
+  - `lineStartingCurveAmount?`: `number`.
+  - `lineEndingCurveAmount?`: `number`.
+  - `lineTurnOffset?`: `number | null`. Where a connector turns, in px from the card that feeds it.
+  - `lineWidth?`: `number`.
+  - `lineDashArray?`: `number`.
+  - `lineDashOffset?`: `number`.
+  - `disableJourneyHighlight?`: `boolean`.
+  - `swissGroupPadding?`: `number`.
+  - `swissGroupBorderRadius?`: `number`.
+  - `swissGroupBorderWidth?`: `number`.
+  - `density?`: `compact`, `default`. The size everything is drawn at - `'default'`, or `'compact'` for a bracket in an article column or a phone.
+  - `hideRoundHeaders?`: `boolean`.
+  - `showSectionTitles?`: `boolean`. Draws a title over each part of the bracket - a double elimination's upper bracket, lower bracket and finals - that stays at the inline start of the scroll container while the bracket scrolls sideways.
+  - `sectionTitleHeight?`: `number`. The band each section title gets above its part of the bracket, in px.
+  - `sectionTitleGap?`: `number`. The space between each section title band and the first row of its part, in px.
+  - `finalAlignment?`: `center`, `upper`. Where a left-to-right double elimination draws its final and bracket reset: `'upper'` level with the upper bracket final, or `'center'` on the midpoint between the upper and the lower bracket final.
+  - `showContinueElement?`: `boolean`.
+  - `continueColumnWidth?`: `number`.
+  - `continueElementHeight?`: `number`.
+  - `continueLineDashArray?`: `number`.
+  - `roundHeaderComponent?`: `BracketRoundHeaderComponent<TRoundData, TMatchData>`.
+  - `matchComponent?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `finalMatchComponent?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `continueComponent?`: `BracketContinueComponent<TRoundData, TMatchData>`.
+  - `sectionTitleComponent?`: `BracketSectionTitleComponent<TRoundData, TMatchData>`.
+  - `skeletonMatchComponent?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `skeletonFinalMatchComponent?`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `skeletonSectionTitleComponent?`: `BracketSectionTitleComponent<TRoundData, TMatchData>`.
+  - `swiss?`: `{ roundHeaderComponent?: BracketRoundHeaderComponent<TRoundData, TMatchData>; }`. Cards for swiss sources only.
+  - `matchNormalizer?`: `BracketMatchNormalizer<TRoundData, TMatchData>`. How to read your match data - required by the **default** cards, ignored by cards of your own.
+  - `roundHeaderLevel?`: `number`. The `aria-level` the default round headers announce themselves at.
+- `BracketContinueComponent`: `BracketComponentType<{ bracketMatches: BracketComponentInput<BracketMatch<TRoundData, TMatchData>[]>; }>`.
+- `BracketDataLayout`: `left-to-right`, `mirrored`.
+- `BracketDataSource`: Made by `generateBracketDataForEthlete`.
+  - `rounds`: `BracketRoundSource<TRoundData>[]`.
+  - `matches`: `BracketMatchSource<TMatchData>[]`.
+  - `mode`: `double-elimination`, `single-elimination`, `swiss`, `swiss-with-elimination`.
+- `BracketDensity`: `compact`, `default`.
+- `BracketDrawEdgesContext`: What `BracketLayout.drawEdges` gets to work with: the grid it is connecting and the resolved settings of the host that built it.
+  - `grid`: `ComputedBracketGrid<TRoundData, TMatchData>`.
+  - `settings`: `BracketLayoutSettings`. Every layout setting in effect on the host, resolved - inputs, config, density preset, defaults.
+  - `idPrefix`: `string`. Unique per host instance - prefix any `id` the SVG mints (gradients) so two brackets can coexist.
+  - `colors?`: `BracketSwissColors`. The host's `swissColors` input, when set.
+- `BracketDrawing`: Everything a layout draws between the cells, as data rather than as SVG markup: the host renders it with `@for`, so nothing has to be trusted past the sanitizer and a connector can animate.
+  - `edges`: `BracketEdge[]`.
+  - `rects`: `BracketRect[]`.
+  - `gradients`: `BracketGradient[]`.
+- `BracketEdge`: One connector between two cards, ready for an SVG `<path>`.
+  - `id`: `string`. Stable while only the geometry changes, so a template's `@for` moves the same `<path>` instead of replacing it - which is what lets the `d` transition run.
+  - `d`: `string`. The `d` attribute, which is what draws the line.
+  - `cssPath`: `string`. The same path as a value for the CSS `d` property - the one a transition can animate.
+  - `cssClass`: `string`. The participant short ids the journey highlight matches on, space separated.
+  - `strokeWidth`: `number`.
+  - `dashArray`: `number`.
+  - `dashOffset`: `number`.
+  - `stroke`: `string`. A color, or `url(#id)` naming one of the drawing's `BracketGradient`s.
+- `BracketElement`: `HeaderBracketElement<TRoundData, TMatchData> | MatchBracketElement<TRoundData, TMatchData> | GapBracketElement | ContinueBracketElement<TRoundData, TMatchData>`.
+- `BracketElementBase`:
+  - `area`: `string`.
+  - `dimensions`: `Dimensions`.
+  - `containerDimensions`: `Dimensions`.
+  - `parts`: `ReadonlyArray<BracketElementPart>`.
+  - `span?`: `BracketElementSpanCoordinates`.
+- `BracketElementPart`:
+  - `dimensions`: `Dimensions`.
+- `BracketElementSpanCoordinates`:
+  - `masterColumnStart`: `number`.
+  - `masterColumnEnd`: `number`.
+  - `sectionStart`: `number`.
+  - `sectionEnd`: `number`.
+  - `subColumnStart`: `number`.
+  - `subColumnEnd`: `number`.
+- `BracketExternalSlotSource`: All of `BracketSlotSourceShared` and:
+  - `kind`: `external`.
+- `BracketFinalAlignment`: `center`, `upper`. Where a left-to-right double elimination puts its finals: `'upper'` level with the upper bracket final, `'center'` on the midpoint between the centres of the upper bracket final and the lower bracket final.
+- `BracketGradient`: A horizontal gradient in user space, which an edge's `stroke` names by `url(#id)`.
+  - `id`: `string`.
+  - `fromX`: `number`.
+  - `toX`: `number`.
+  - `stops`: `BracketGradientStop[]`.
+- `BracketGradientStop`:
+  - `offset`: `string`. A CSS/SVG offset, e.g. `'50%'`.
+  - `color`: `string`.
+- `BracketGrid`:
+  - `masterColumns`: `ReadonlyArray<BracketMasterColumn<TRoundData, TMatchData>>`.
+  - `dimensions`: `Dimensions`.
+- `BracketGridSection`: One part of a bracket - double elimination's upper bracket, lower bracket or finals - as a grid builder placed it.
+  - `key`: `finals`, `lower`, `upper`.
+  - `name`: `string`.
+  - `rounds`: `BracketRound<TRoundData, TMatchData>[]`.
+  - `dimensions`: `Dimensions`. The box around the section's round headers and matches, from the top of the grid rows it occupies.
+  - `titleDimensions`: `Dimensions`. The band the grid reserved for the section's title, `sectionTitleHeight` high and `sectionTitleGap` above `dimensions`.
+- `BracketLabels`: Every string the bracket's default cards render or announce.
+  - `roundMatchCount`: `(matches: number) => string`. A round header's match count, e.g. `'4 matches'`.
+  - `winnersAdvance`: `(winners: number) => string`. The continue card's headline, e.g. `'2 winners advance'`.
+  - `continueLabel`: `(winners: number) => string`. Names the continue card for assistive tech, since its own text is a fragment.
+  - `champion`: `(participant: string) => string`. Announced on the final's card once it has a winner.
+  - `championPending`: `string`. Announced on the final's card while it is still to be played.
+  - `upperBracketSection`: `string`. Heads the winners-bracket rounds in a double-elimination `et-bracket-rounds-list` and its section title.
+  - `lowerBracketSection`: `string`. Heads the losers-bracket rounds in a double-elimination `et-bracket-rounds-list` and its section title.
+  - `finalsSection`: `string`. Heads the deciding rounds - grand final, bracket reset, third place - in a rounds list and the grid.
+  - `slotMatchWinner`: `string`. A slot an earlier match's winner walks into.
+  - `slotMatchLoser`: `string`. A slot an earlier match's loser drops into.
+  - `slotStandingRank`: `(standing: string | null, rank: number | null) => string`. A slot a place in a standing feeds, e.g. `'Group A position 2'`.
+  - `slotSeed`: `(seed: number | null) => string`. A slot reserved for a seeding position, e.g. `'Seed 3'`.
+  - `slotSwissBucket`: `string`. A slot a swiss round's draw fills, which only happens once the round is scheduled.
+  - `slotBye`: `string`. A slot nobody plays in.
+  - `slotExternal`: `string`. A slot whoever qualifies from another competition arrives in.
+  - `slotUnknown`: `string`. A slot the competition says nothing at all about.
+  - `slotPredictEarlierRound`: `string`. A pick-card side the viewer could reach by predicting the round that feeds it, and hasn't.
+  - `slotNotPredicted`: `string`. The same side once no earlier round is left to predict, so the invitation would be a dead end.
+  - `participantsLegend`: `string`. Names the `et-bracket-participants` legend for assistive tech.
+  - `pickCardPicked`: `string`. Announced on the picked side of a locked, disabled or readonly pick card, which has no pressed button.
+  - `pickCardPredicted`: `string`. Announced after the participant on a predicted pick-card side.
+- `BracketLayout`: Everything one way of drawing a bracket knows how to do, as a plain value: how to position the matches into a grid and how to draw the lines between them, plus the optional hooks the rounds list and the card resolution ask for. Made by `doubleEliminationBracketLayout`, `mirroredDoubleEliminationBracketLayout`, `mirroredSingleEliminationBracketLayout`, `singleEliminationBracketLayout`, `swissBracketLayout` (`bracket/layouts/swiss`).
+  - `name`: `string`. Names the layout in errors and devtools - `'single-elimination-mirrored'`.
+  - `mode`: `double-elimination`, `single-elimination`, `swiss`, `swiss-with-elimination`. The tournament mode this layout draws; what `resolveBracketLayout` keys on.
+  - `extraModes?`: `readonly TournamentMode[]`. More tournament modes this layout draws - `swissBracketLayout()` draws `'swiss'` too.
+  - `createGrid`: `( bracket: Bracket<TRoundData, TMatchData>, options: CreateBracketGridConfig, components: BracketComponents<TRoundData, TMatchData>, ) => ComputedBracketGrid<TRoundData, TMatchData>`. Positions the linked bracket's rounds and matches into a grid of columns.
+  - `drawEdges`: `(context: BracketDrawEdgesContext<TRoundData, TMatchData>) => BracketDrawing`. Describes what goes between the cells - the connectors, and any group borders behind them - as data the host renders with `@for`.
+  - `listGrouping?`: `( bracket: Bracket<TRoundData, TMatchData>, ) => BracketRoundMapWithSwissData<TRoundData, TMatchData> | null`. Splits rounds into standings groups for `<et-bracket-rounds-list>` - a swiss round lists each win/loss group under its own header.
+  - `listSection?`: `( round: BracketRound<TRoundData, TMatchData>, bracket: Bracket<TRoundData, TMatchData>, labels: BracketLabels, ) => BracketListSection`. Sections a round under a heading in `<et-bracket-rounds-list>` - double elimination separates upper bracket, lower bracket and finals.
+  - `components?`: `BracketComponentOverrides<TRoundData, TMatchData>`. Per-layout cards, sitting between the host's inputs and the app config: input → these → `configComponents` → `defaultComponents` → `provideBracketConfig` components.
+  - `configComponents?`: `( config: BracketConfig<TRoundData, TMatchData>, ) => BracketComponentOverrides<TRoundData, TMatchData> | undefined`. The cards this layout reads from its own slot of the app config, e.g. `provideBracketConfig({ swiss })`.
+  - `defaultComponents?`: `BracketComponentOverrides<TRoundData, TMatchData>`. The cards this layout draws when neither the host, the layout options nor its config slot name one.
+  - `rectsComponent?`: `Type<unknown>`. Draws the drawing's `rects` inside the bracket's `<svg>`: a component whose selector starts with `svg`, with a `rects` input.
+  - `styles?`: `readonly Type<unknown>[]`. Styles-only components the host mounts (once, app-wide) while this layout renders - CSS only brackets with this layout need, kept out of every other consumer's document.
+  - `defaults?`: `BracketLayoutConfig`. Settings this layout defaults differently from the shipped defaults; the density preset and anything you set still win.
+- `BracketLayoutConfig`: The settings that describe how a bracket is _drawn_, as opposed to what draws it - everything in `BracketConfig` except the layouts, the component slots and the normalizer.
+  - `columnWidth?`: `number`.
+  - `matchHeight?`: `number`.
+  - `finalMatchHeight?`: `number`.
+  - `finalColumnWidth?`: `number`.
+  - `roundHeaderHeight?`: `number`.
+  - `roundHeaderGap?`: `number`.
+  - `columnGap?`: `number`.
+  - `rowGap?`: `number`.
+  - `rowRoundGap?`: `number`.
+  - `rowSpanRoundId?`: `string | null`. The round whose density determines vertical spacing.
+  - `thirdPlaceTopOffset?`: `number | null`. How far below the top of the final's card a third place match sits, in px, folding it into the final's column and moving its round header above its own card.
+  - `finalRoundHeaderGap?`: `number | null`. What the final keeps between its round header and its card, in px, where that is more than `roundHeaderGap` - room for a trophy line or a stage label.
+  - `alignRoundHeaders?`: `center`, `start`. Where a round header sits over its column.
+  - `focusInset?`: `number`. How much room to keep to the inline start of `focusRoundId`, in px - the gutter a one-round panel puts its navigation in, and that a card badge may straddle the card's edge into.
+  - `lineStartingCurveAmount?`: `number`.
+  - `lineEndingCurveAmount?`: `number`.
+  - `lineTurnOffset?`: `number | null`. Where a connector turns, in px from the card that feeds it.
+  - `lineWidth?`: `number`.
+  - `lineDashArray?`: `number`.
+  - `lineDashOffset?`: `number`.
+  - `disableJourneyHighlight?`: `boolean`.
+  - `swissGroupPadding?`: `number`.
+  - `swissGroupBorderRadius?`: `number`.
+  - `swissGroupBorderWidth?`: `number`.
+  - `density?`: `compact`, `default`. The size everything is drawn at - `'default'`, or `'compact'` for a bracket in an article column or a phone.
+  - `hideRoundHeaders?`: `boolean`.
+  - `showSectionTitles?`: `boolean`. Draws a title over each part of the bracket - a double elimination's upper bracket, lower bracket and finals - that stays at the inline start of the scroll container while the bracket scrolls sideways.
+  - `sectionTitleHeight?`: `number`. The band each section title gets above its part of the bracket, in px.
+  - `sectionTitleGap?`: `number`. The space between each section title band and the first row of its part, in px.
+  - `finalAlignment?`: `center`, `upper`. Where a left-to-right double elimination draws its final and bracket reset: `'upper'` level with the upper bracket final, or `'center'` on the midpoint between the upper and the lower bracket final.
+  - `showContinueElement?`: `boolean`.
+  - `continueColumnWidth?`: `number`.
+  - `continueElementHeight?`: `number`.
+  - `continueLineDashArray?`: `number`.
+  - `roundHeaderLevel?`: `number`. The `aria-level` the default round headers announce themselves at.
+- `BracketLayoutSettings`: Every layout setting, resolved to a concrete value - no `undefined`, no "fall back to the config". Made by `resolveBracketLayoutSettings`.
+  - `columnWidth`: `number`.
+  - `matchHeight`: `number`.
+  - `finalMatchHeight`: `number`.
+  - `finalColumnWidth`: `number`.
+  - `roundHeaderHeight`: `number`.
+  - `roundHeaderGap`: `number`.
+  - `columnGap`: `number`.
+  - `rowGap`: `number`.
+  - `rowRoundGap`: `number`.
+  - `rowSpanRoundId`: `string | null`. The round whose density determines vertical spacing.
+  - `thirdPlaceTopOffset`: `number | null`. How far below the top of the final's card a third place match sits, in px, folding it into the final's column and moving its round header above its own card.
+  - `finalRoundHeaderGap`: `number | null`. What the final keeps between its round header and its card, in px, where that is more than `roundHeaderGap` - room for a trophy line or a stage label.
+  - `alignRoundHeaders`: `center`, `start`. Where a round header sits over its column.
+  - `focusInset`: `number`. How much room to keep to the inline start of `focusRoundId`, in px - the gutter a one-round panel puts its navigation in, and that a card badge may straddle the card's edge into.
+  - `lineStartingCurveAmount`: `number`.
+  - `lineEndingCurveAmount`: `number`.
+  - `lineTurnOffset`: `number | null`. Where a connector turns, in px from the card that feeds it.
+  - `lineWidth`: `number`.
+  - `lineDashArray`: `number`.
+  - `lineDashOffset`: `number`.
+  - `disableJourneyHighlight`: `boolean`.
+  - `swissGroupPadding`: `number`.
+  - `swissGroupBorderRadius`: `number`.
+  - `swissGroupBorderWidth`: `number`.
+  - `density`: `compact`, `default`. The size everything is drawn at - `'default'`, or `'compact'` for a bracket in an article column or a phone.
+  - `hideRoundHeaders`: `boolean`.
+  - `showSectionTitles`: `boolean`. Draws a title over each part of the bracket - a double elimination's upper bracket, lower bracket and finals - that stays at the inline start of the scroll container while the bracket scrolls sideways.
+  - `sectionTitleHeight`: `number`. The band each section title gets above its part of the bracket, in px.
+  - `sectionTitleGap`: `number`. The space between each section title band and the first row of its part, in px.
+  - `finalAlignment`: `center`, `upper`. Where a left-to-right double elimination draws its final and bracket reset: `'upper'` level with the upper bracket final, or `'center'` on the midpoint between the upper and the lower bracket final.
+  - `showContinueElement`: `boolean`.
+  - `continueColumnWidth`: `number`.
+  - `continueElementHeight`: `number`.
+  - `continueLineDashArray`: `number`.
+  - `roundHeaderLevel`: `number`. The `aria-level` the default round headers announce themselves at.
+- `BracketListSection`: A section a round renders under in `<et-bracket-rounds-list>` - the heading is `name`.
+  - `id`: `string`.
+  - `name`: `string | null`.
+- `BracketMasterColumn`:
+  - `sections`: `ReadonlyArray<BracketMasterColumnSection<TRoundData, TMatchData>>`.
+  - `dimensions`: `Dimensions`.
+  - `padding`: `Spacing`.
+- `BracketMasterColumnSection`:
+  - `subColumns`: `ReadonlyArray<BracketSubColumn<TRoundData, TMatchData>>`.
+  - `dimensions`: `Dimensions`.
+  - `type`: `gap`, `round`.
+  - `padding?`: `Spacing`. Overrides the master column padding for this section.
+- `BracketMasterColumnSectionType`: `gap`, `round`.
+- `BracketMatch`: All of `BracketMatchBase` and:
+  - `round`: `BracketRound<TRoundData, TMatchData>`.
+  - `home`: `BracketMatchParticipant<TRoundData, TMatchData> | null`.
+  - `away`: `BracketMatchParticipant<TRoundData, TMatchData> | null`.
+  - `winner`: `BracketMatchParticipant<TRoundData, TMatchData> | null`.
+  - `relation`: `BracketMatchRelation<TRoundData, TMatchData>`.
+- `BracketMatchBase`:
+  - `data`: `TMatchData`.
+  - `indexInRound`: `number`.
+  - `id`: `BracketMatchId`.
+  - `shortId`: `BracketMatchShortId`.
+  - `position`: `BracketMatchPosition`.
+  - `winnerSide`: `away`, `home`.
+  - `status`: `completed`, `pending`.
+  - `homeSource`: `BracketSlotSource | null`.
+  - `awaySource`: `BracketSlotSource | null`.
+- `BracketMatchComponent`: `BracketComponentType<{ bracketRound: BracketComponentInput<BracketRound<TRoundData, TMatchData>>; bracketMatch: BracketComponentInput<BracketMatch<TRoundData, TMatchData>>; bracketRoundSwissGroup?: BracketComponentInput<BracketRoundSwissGroup<TRoundData, TMatchData> | null>; }>`.
+- `BracketMatchId`:
+  - `_brand`: `BracketMatchId`.
+- `BracketMatchNormalizer`: `( match: BracketMatch<TRoundData, TMatchData>, ) => NormalizedMatch`. Turns one of _your_ bracket matches into the shape the default cards draw (`NormalizedMatch`).
+- `BracketMatchOutcomeSlotSource`: All of `BracketSlotSourceShared` and: The winner or loser of an earlier match.
+  - `kind`: `match-outcome`.
+  - `matchId`: `string`.
+  - `role`: `loser`, `winner`.
+- `BracketMatchParticipant`: All of `BracketMatchParticipantBase` and:
+  - `matches`: `BracketMap<BracketMatchId, BracketMatch<TRoundData, TMatchData>>`.
+- `BracketMatchParticipantBase`: All of `BracketParticipantBase` and:
+  - `result`: `loss`, `tie`, `win`.
+  - `isEliminated`: `boolean`.
+  - `isEliminationMatch`: `boolean`.
+  - `tieCount`: `number`.
+  - `winCount`: `number`.
+  - `lossCount`: `number`.
+  - `side`: `away`, `home`.
+- `BracketMatchPosition`:
+  - `_brand`: `BracketMatchPosition`.
+- `BracketMatchRelation`: `BracketMatchRelationNone<TRoundData, TMatchData> | BracketMatchRelationOneToOne<TRoundData, TMatchData> | BracketMatchRelationTwoToOne<TRoundData, TMatchData> | BracketMatchRelationNothingToOne<TRoundData, TMatchData> | BracketMatchRelationOneToNothing<TRoundData, TMatchData> | BracketMatchRelationTwoToNothing<TRoundData, TMatchData>`.
+- `BracketMatchRelationNone`:
+  - `type`: `none`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchRelationNothingToOne`:
+  - `type`: `nothing-to-one`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchRelationOneToNothing`:
+  - `type`: `one-to-nothing`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchRelationOneToOne`:
+  - `type`: `one-to-one`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchRelationTwoToNothing`:
+  - `type`: `two-to-nothing`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousUpperMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousUpperRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousLowerMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousLowerRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchRelationTwoToOne`:
+  - `type`: `two-to-one`.
+  - `currentMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousUpperMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousUpperRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousLowerMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `previousLowerRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextMatch`: `BracketMatch<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketMatchShortId`:
+  - `_brand`: `BracketMatchShortId`.
+- `BracketMatchSource`:
+  - `data`: `TMatchData`.
+  - `id`: `string`.
+  - `roundId`: `string`.
+  - `home`: `string | null`.
+  - `away`: `string | null`.
+  - `homeSource?`: `BracketSlotSource | null`. Where the home participant comes from.
+  - `awaySource?`: `BracketSlotSource | null`. Where the away participant comes from.
+  - `winner`: `away`, `home`.
+  - `status`: `completed`, `pending`.
+- `BracketMatchStatus`: `completed`, `pending`.
+- `BracketParticipant`: All of `BracketParticipantBase` and:
+  - `matches`: `BracketMap<BracketMatchId, BracketParticipantMatch<TRoundData, TMatchData>>`.
+- `BracketParticipantBase`:
+  - `id`: `MatchParticipantId`.
+  - `shortId`: `MatchParticipantShortId`.
+- `BracketParticipantMatch`: All of `BracketMatch` and:
+  - `me`: `BracketMatchParticipant<TRoundData, TMatchData>`.
+  - `opponent`: `BracketMatchParticipant<TRoundData, TMatchData> | null`.
+- `BracketRect`: A box drawn behind the connectors - a swiss layout's group border.
+  - `id`: `string`.
+  - `x`: `number`.
+  - `y`: `number`.
+  - `width`: `number`.
+  - `height`: `number`.
+  - `radius`: `number`. The corner radius, as the `rx` attribute.
+  - `cssClass`: `string`.
+  - `stroke`: `string`.
+  - `strokeWidth`: `number`.
+  - `tone?`: `negative`, `neutral`, `positive`, `warning`. The record tone of the swiss group the box wraps - see `getSwissGroupColorType`.
+- `BracketRound`: All of `BracketRoundBase` and:
+  - `matches`: `BracketMap<BracketMatchId, BracketMatch<TRoundData, TMatchData>>`.
+  - `relation`: `BracketRoundRelation<TRoundData, TMatchData>`.
+- `BracketRoundBase`:
+  - `logicalIndex`: `number`. How deep this round sits in its own bracket - 0 for the opening round, counted separately for the upper and lower halves of a double elimination.
+  - `type`: `final`, `group`, `lower-bracket`, `reverse-final`, `single-elimination-bracket`, `swiss`, `third-place`, `upper-bracket`.
+  - `id`: `BracketRoundId`.
+  - `shortId`: `BracketRoundShortId`.
+  - `data`: `TRoundData`.
+  - `position`: `BracketRoundPosition`.
+  - `name`: `string`.
+  - `matchCount`: `number`.
+  - `mirrorRoundType`: `left`, `right`.
+  - `isFirstRound`: `boolean`.
+  - `isLastRound`: `boolean`.
+  - `isFirstOfType`: `boolean`.
+  - `isLastOfType`: `boolean`.
+- `BracketRoundHeaderAlign`: `center`, `start`.
+- `BracketRoundHeaderComponent`: `BracketComponentType<{ bracketRound: BracketComponentInput<BracketRound<TRoundData, TMatchData>>; bracketRoundSwissGroup?: BracketComponentInput<BracketRoundSwissGroup<TRoundData, TMatchData> | null>; }>`.
+- `BracketRoundId`:
+  - `_brand`: `BracketRoundId`.
+- `BracketRoundMapWithSwissData`: `Map< BracketRoundId, BracketRoundSwissData<TRoundData, TMatchData> >`.
+- `BracketRoundMirrorType`: `left`, `right`.
+- `BracketRoundPosition`:
+  - `_brand`: `BracketRoundPosition`.
+- `BracketRoundRelation`: `BracketRoundRelationNone<TRoundData, TMatchData> | BracketRoundRelationNothingToOne<TRoundData, TMatchData> | BracketRoundRelationOneToNothing<TRoundData, TMatchData> | BracketRoundRelationOneToOne<TRoundData, TMatchData> | BracketRoundRelationTwoToOne<TRoundData, TMatchData> | BracketRoundRelationTwoToNothing<TRoundData, TMatchData>`.
+- `BracketRoundRelationNone`:
+  - `type`: `none`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+- `BracketRoundRelationNothingToOne`:
+  - `type`: `nothing-to-one`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRoundMatchFactor`: `number`.
+- `BracketRoundRelationOneToNothing`:
+  - `type`: `one-to-nothing`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousRoundMatchFactor`: `number`.
+  - `rootRoundMatchFactor`: `number`.
+- `BracketRoundRelationOneToOne`:
+  - `type`: `one-to-one`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRoundMatchFactor`: `number`.
+  - `previousRoundMatchFactor`: `number`.
+  - `rootRoundMatchFactor`: `number`.
+- `BracketRoundRelationTwoToNothing`:
+  - `type`: `two-to-nothing`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousUpperRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousLowerRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousUpperRoundMatchFactor`: `number`.
+  - `previousLowerRoundMatchFactor`: `number`.
+  - `upperRootRoundMatchFactor`: `number`.
+  - `lowerRootRoundMatchFactor`: `number`.
+- `BracketRoundRelationTwoToOne`:
+  - `type`: `two-to-one`.
+  - `currentRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousUpperRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `previousLowerRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRound`: `BracketRound<TRoundData, TMatchData>`.
+  - `nextRoundMatchFactor`: `number`.
+  - `previousUpperRoundMatchFactor`: `number`.
+  - `previousLowerRoundMatchFactor`: `number`.
+  - `upperRootRoundMatchFactor`: `number`.
+  - `lowerRootRoundMatchFactor`: `number`.
+- `BracketRoundShortId`:
+  - `_brand`: `BracketRoundShortId`.
+- `BracketRoundSource`:
+  - `type`: `final`, `group`, `lower-bracket`, `reverse-final`, `single-elimination-bracket`, `swiss`, `third-place`, `upper-bracket`.
+  - `id`: `string`.
+  - `data`: `TRoundData`.
+  - `name`: `string`.
+- `BracketRoundSwissData`:
+  - `groups`: `BracketRoundSwissGroupMap<TRoundData, TMatchData>`.
+- `BracketRoundSwissGroup`:
+  - `id`: `BracketRoundSwissGroupId`.
+  - `name`: `string`.
+  - `matches`: `BracketMap<BracketMatchId, BracketMatch<TRoundData, TMatchData>>`.
+  - `allowedMatchCount`: `number`.
+  - `colorType`: `negative`, `neutral`, `positive`, `warning`. The record tone of the group - see `getSwissGroupColorType`.
+- `BracketRoundSwissGroupId`:
+  - `_brand`: `BracketRoundSwissGroupId`.
+- `BracketRoundSwissGroupMap`: `Map< BracketRoundSwissGroupId, BracketRoundSwissGroup<TRoundData, TMatchData> >`.
+- `BracketRoundType`: `final`, `group`, `lower-bracket`, `reverse-final`, `single-elimination-bracket`, `swiss`, `third-place`, `upper-bracket`. Made by `generateRoundTypeFromEthleteRoundType`.
+- `BracketSectionKey`: `finals`, `lower`, `upper`.
+- `BracketSectionTitleComponent`: `BracketComponentType<{ bracketSection: BracketComponentInput<BracketGridSection<TRoundData, TMatchData>>; }>`. A component that draws a section's title, e.g. "Upper bracket" over a double elimination's upper rounds.
+- `BracketSeedSlotSource`: All of `BracketSlotSourceShared` and:
+  - `kind`: `seed`.
+- `BracketSlotSource`: `BracketMatchOutcomeSlotSource | BracketStandingRankSlotSource | BracketSeedSlotSource | BracketSwissBucketSlotSource | BracketByeSlotSource | BracketExternalSlotSource | BracketUnknownSlotSource`. Where the participant of a match side comes from, discriminated by `kind`.
+- `BracketSlotSourceShared`:
+  - `label?`: `string | null`. Competition wording for the empty slot.
+  - `seed?`: `number | null`. The seeding position this slot is reserved for.
+- `BracketStandingRankSlotSource`: All of `BracketSlotSourceShared` and: A position in a standing, such as "group A, 2nd".
+  - `kind`: `standing-rank`.
+  - `standingId`: `string`.
+  - `rank`: `number`.
+  - `standingName?`: `string | null`. What `standingId` is called, for a slot that has to be worded without a lookup.
+- `BracketSubColumn`:
+  - `dimensions`: `Dimensions`.
+  - `elements`: `ReadonlyArray<BracketElement<TRoundData, TMatchData>>`.
+  - `span`: `BracketSubColumnSpan`.
+- `BracketSubColumnSpan`:
+  - `isStart`: `boolean`.
+  - `isEnd`: `boolean`.
+- `BracketSwissBucketSlotSource`: All of `BracketSlotSourceShared` and:
+  - `kind`: `swiss-bucket`.
+- `BracketSwissColors`: `Partial<Record<BracketSwissGroupColorType, string>>`. Colors for the swiss group borders and connection lines, keyed by the group color type (see `getSwissGroupColorType`).
+- `BracketSwissGroupColorType`: `negative`, `neutral`, `positive`, `warning`. Made by `swissRecordTone` (`bracket/layouts/swiss`).
+- `BracketUnknownSlotSource`: All of `BracketSlotSourceShared` and: A slot whose provenance the data does not describe.
+  - `kind`: `unknown`.
+- `ComputedBracketGrid`:
+  - `raw`: `MutableBracketGrid<TRoundData, TMatchData>`.
+  - `columns`: `FinalizedBracketColumn<TRoundData, TMatchData>[]`.
+  - `matchElementMap`: `FinalizedBracketMatchElementMap<TRoundData, TMatchData>`.
+  - `sections?`: `BracketGridSection<TRoundData, TMatchData>[]`. The parts of the bracket and where they sit.
+- `ContinueBracketElement`: All of `BracketElementBase`, `ContinueBracketElementDetails`.
+- `ContinueBracketElementDetails`:
+  - `type`: `continue`.
+  - `component`: `BracketContinueComponent<TRoundData, TMatchData>`.
+  - `matches`: `BracketMatch<TRoundData, TMatchData>[]`.
+- `CreateBracketGridConfig`:
+  - `includeRoundHeaders`: `boolean`.
+  - `columnWidth`: `number`.
+  - `matchHeight`: `number`.
+  - `roundHeaderHeight`: `number`.
+  - `roundHeaderGap`: `number`.
+  - `columnGap`: `number`.
+  - `rowRoundGap`: `number`.
+  - `rowGap`: `number`.
+  - `rowSpanRoundId`: `string | null`.
+  - `finalMatchHeight`: `number`.
+  - `finalColumnWidth`: `number`.
+  - `finalRoundHeaderGap?`: `number | null`. What the final keeps between its round header and its card, in px, where that is more than `roundHeaderGap`.
+  - `thirdPlaceTopOffset?`: `number | null`. How far below the top of the final's card a third place match sits, in px, when the two share a column.
+  - `swissGroupPadding`: `number`.
+  - `swissGroupBorderWidth`: `number`.
+  - `sectionTitleHeight?`: `number`. The band reserved above each section for its title, in px.
+  - `sectionTitleGap?`: `number`. The space between a section title band and the first row of its section, in px.
+  - `finalAlignment?`: `center`, `upper`. Where the left-to-right double elimination grid puts the final and the bracket reset, see `BracketFinalAlignment`.
+  - `layout`: `left-to-right`, `mirrored`.
+  - `continueElement?`: `{ columnWidth: number; elementHeight: number; } | null`.
+- `Dimensions`:
+  - `width`: `number`.
+  - `height`: `number`.
+  - `top`: `number`.
+  - `left`: `number`.
+- `EthleteBracketMatchInput`: The match fields `generateBracketDataForEthlete` reads.
+  - `id`: `string`.
+  - `home`: `{ id: string } | null`.
+  - `away`: `{ id: string } | null`.
+  - `winningSide`: `away`, `home`.
+  - `status`: `finished`, `hidden`, `preparing`, `published`, `started`.
+  - `matchType`: `double_elimination`, `fifa_swiss`, `groups`, `league`, `pools`, `single_elimination`.
+- `EthleteGameInput`: The game fields `normalizeEthleteMatch` reads to build the series breakdown.
+  - `homeScore`: `EthleteScoreInput | null`.
+  - `awayScore`: `EthleteScoreInput | null`.
+  - `matchGameNumber?`: `number | null`.
+- `EthleteMatchInput`: The match fields `normalizeEthleteMatch` reads.
+  - `id`: `string`.
+  - `status`: `finished`, `hidden`, `preparing`, `published`, `started`.
+  - `startTime`: `string | null`.
+  - `home`: `EthleteParticipantInput | null`.
+  - `away`: `EthleteParticipantInput | null`.
+  - `homeScore`: `EthleteScoreInput | null`.
+  - `awayScore`: `EthleteScoreInput | null`.
+  - `games`: `readonly EthleteGameInput[]`.
+  - `winningSide`: `away`, `home`.
+  - `matchNumber?`: `number | null`.
+- `EthleteMatchStatusInput`: `finished`, `hidden`, `preparing`, `published`, `started`. The match lifecycle states of the Ethlete API.
+- `EthleteMediaInput`: The media fields `normalizeEthleteMedia` reads.
+  - `original?`: `string | null`.
+  - `path`: `string | null`.
+- `EthleteParticipantInput`: The participant fields `normalizeEthleteParticipant` reads; `gamertag` exists on player participants only.
+  - `id`: `string`.
+  - `name`: `string | null`.
+  - `code`: `string | null`.
+  - `emblem`: `EthleteMediaInput | null`.
+  - `footballClubEmblem?`: `EthleteMediaInput | null`.
+  - `gamertag?`: `string | null`.
+- `EthleteRoundInput`: The round fields `generateBracketDataForEthlete` reads.
+  - `id`: `string`.
+  - `name`: `string | null`.
+  - `type`: `final`, `loser_bracket`, `normal`, `reverse_final`, `third_place`, `winner_bracket`.
+- `EthleteRoundTypeInput`: `final`, `loser_bracket`, `normal`, `reverse_final`, `third_place`, `winner_bracket`. The round kinds of the Ethlete API.
+- `EthleteRoundWithMatchesInput`: One round with its matches, as the Ethlete API returns a stage.
+  - `round`: `TRound`.
+  - `matches`: `readonly TMatch[]`.
+- `EthleteScoreInput`: A side's score on a match or a game.
+  - `score`: `number | null`.
+- `EthleteStageTypeInput`: `double_elimination`, `fifa_swiss`, `groups`, `league`, `pools`, `single_elimination`. The stage kinds of the Ethlete API, carried on each match as `matchType`.
+- `FinalizedBracketColumn`:
+  - `dimensions`: `Dimensions`.
+  - `elements`: `FinalizedBracketElement<TRoundData, TMatchData>[]`.
+- `FinalizedBracketElement`: `FinalizedHeaderBracketElement<TRoundData, TMatchData> | FinalizedMatchBracketElement<TRoundData, TMatchData> | FinalizedContinueBracketElement<TRoundData, TMatchData>`.
+- `FinalizedBracketMatchElementMap`:
+  - `getOrThrow`: `(key: string) => FinalizedMatchBracketElement<TRoundData, TMatchData>`.
+  - `first`: `() => FinalizedMatchBracketElement<TRoundData, TMatchData>`.
+  - `last`: `() => FinalizedMatchBracketElement<TRoundData, TMatchData>`.
+- `FinalizedContinueBracketElement`:
+  - `type`: `continue`.
+  - `dimensions`: `Dimensions`.
+  - `component`: `BracketContinueComponent<TRoundData, TMatchData>`.
+  - `matches`: `BracketMatch<TRoundData, TMatchData>[]`.
+- `FinalizedHeaderBracketElement`:
+  - `type`: `header`.
+  - `dimensions`: `Dimensions`.
+  - `component`: `BracketRoundHeaderComponent<TRoundData, TMatchData>`.
+  - `round`: `BracketRound<TRoundData, TMatchData>`.
+  - `roundSwissGroup`: `BracketRoundSwissGroup<TRoundData, TMatchData> | null`.
+- `FinalizedMatchBracketElement`:
+  - `type`: `match`.
+  - `dimensions`: `Dimensions`.
+  - `component`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `match`: `BracketMatch<TRoundData, TMatchData>`.
+  - `round`: `BracketRound<TRoundData, TMatchData>`.
+  - `roundSwissGroup`: `BracketRoundSwissGroup<TRoundData, TMatchData> | null`.
+  - `classes`: `string`.
+- `GapBracketElement`: All of `BracketElementBase`, `GapBracketElementDetails`.
+- `GapBracketElementDetails`:
+  - `type`: `colGap`, `matchGap`, `roundGap`, `roundHeaderGap`.
+- `GenerateBracketDataForEthleteOptions`: Options for `generateBracketDataForEthlete`.
+  - `mode?`: `double-elimination`, `single-elimination`, `swiss`, `swiss-with-elimination`. The stage's tournament mode.
+- `HeaderBracketElement`: All of `BracketElementBase`, `HeaderBracketElementDetails`.
+- `HeaderBracketElementDetails`:
+  - `type`: `header`.
+  - `component`: `BracketRoundHeaderComponent<TRoundData, TMatchData>`.
+  - `round`: `BracketRound<TRoundData, TMatchData>`.
+  - `roundSwissGroup`: `BracketRoundSwissGroup<TRoundData, TMatchData> | null`.
+- `MatchBracketElement`: All of `BracketElementBase`, `MatchBracketElementDetails`.
+- `MatchBracketElementDetails`:
+  - `type`: `match`.
+  - `component`: `BracketMatchComponent<TRoundData, TMatchData>`.
+  - `match`: `BracketMatch<TRoundData, TMatchData>`.
+  - `round`: `BracketRound<TRoundData, TMatchData>`.
+  - `roundSwissGroup`: `BracketRoundSwissGroup<TRoundData, TMatchData> | null`.
+- `MatchParticipantId`:
+  - `_brand`: `MatchParticipantId`.
+- `MatchParticipantShortId`:
+  - `_brand`: `MatchParticipantShortId`.
+- `MatchParticipantSide`: `away`, `home`.
+- `MutableBracketGrid`:
+  - `grid`: `BracketGrid<TRoundData, TMatchData>`.
+  - `pushMasterColumn`: `(...masterColumns: BracketMasterColumn<TRoundData, TMatchData>[]) => void`.
+  - `calculateDimensions`: `() => void`.
+  - `setupElementSpans`: `() => void`.
+- `NormalizedGameScore`: One game of a series (a map, a leg), as its two scores.
+  - `home`: `number`.
+  - `away`: `number`.
+- `NormalizedMatch`: A match, in the shape this library's match components render. Made by `normalizeEthleteBracketMatch`, `normalizeEthleteMatch` (`match`).
+  - `id`: `string`.
+  - `status`: `cancelled`, `finished`, `live`, `scheduled`.
+  - `startTime`: `Date | null`. Kick-off.
+  - `home`: `NormalizedMatchParticipant | null`. The two sides.
+  - `away`: `NormalizedMatchParticipant | null`.
+  - `homeState?`: `occupied`, `predicted`, `unavailable`, `unresolvable`. Defaults to `occupied` when `home` is present and `unavailable` otherwise.
+  - `awayState?`: `occupied`, `predicted`, `unavailable`, `unresolvable`. Defaults to `occupied` when `away` is present and `unavailable` otherwise.
+  - `homeScore`: `number | string | null`. The headline value each side shows, drawn as-is: goals, rounds, games won in a series, or table points - say which in `resultKind`.
+  - `awayScore`: `number | string | null`.
+  - `resultKind`: `outcome`, `points`, `score`. Which of the three result forms this match reports - exactly one of them.
+  - `gameScores`: `NormalizedGameScore[] | null`. Per-game scores, in order.
+  - `winnerSide`: `away`, `home`. Who won, once it is decided.
+  - `label`: `string | null`. Free text naming this match - `'Grand Final'`.
+  - `number?`: `number | null`. The match's number within its round, drawn through the `matchNumber` label when `label` is `null`.
+- `NormalizedMatchCountry`: The country a participant represents, as a national team, a player's nationality, or a club's league.
+  - `code`: `string`. An identifier for the country, e.g. an ISO 3166 code (`'DE'`).
+  - `name`: `string`. The country's display name, drawn next to its flag.
+  - `flag`: `NormalizedMedia | null`. The flag.
+- `NormalizedMatchParticipant`: One side of a match: a team, a player, a club. Made by `normalizeEthleteParticipant` (`match`).
+  - `id`: `string`.
+  - `name`: `string | null`. Display name - team name, gamertag.
+  - `code`: `string | null`. Short code for compact rendering (`'FCB'`).
+  - `subtitle`: `string | null`. A quieter second line under the name: the org behind an esports roster, the club behind a squad, the region behind a player.
+  - `emblem`: `NormalizedMedia | null`. The emblem/avatar.
+  - `seed`: `number | null`. Seeding position, when the competition has one.
+  - `country?`: `NormalizedMatchCountry | null`. The country this side represents, drawn as a flag and a name under the participant's name.
+- `NormalizedMatchResultKind`: `outcome`, `points`, `score`. How a competition reports its results - and therefore the **one** thing a card draws for each side.
+- `NormalizedMatchSideState`: `occupied`, `predicted`, `unavailable`, `unresolvable`. What a match card knows about how one of its participant slots was filled. Made by `resolveNormalizedMatchSideState` (`match`).
+- `NormalizedMatchStatus`: `cancelled`, `finished`, `live`, `scheduled`. How far along a match is: the states presentation turns on. Made by `normalizeEthleteMatchStatus` (`match`).
+- `NormalizedMedia`: An image in the form `et-picture` consumes. Made by `normalizeEthleteMedia` (`match`).
+  - `sources?`: `(PictureSource | string)[]`. Candidate sources, as `et-picture`'s `sources` takes them.
+  - `defaultSrc?`: `PictureSource | string | null`. The fallback the browser uses when no source matches - and the whole image for a plain URL.
+- `ParticipantMatchResult`: `loss`, `tie`, `win`.
+- `PictureSource`: One candidate set for a `<picture>`, i.e. one `<source>` element. Made by `normalizePictureSource` (`picture`), `withPictureBaseUrl` (`picture`).
+  - `type?`: `string | null`. The image's mime type, e.g. `image/webp`.
+  - `srcset`: `string`. A single URL, or a comma-separated candidate list with descriptors.
+  - `sizes?`: `string | null`. How much space the image will take, so the browser can pick a candidate before it has laid the page out.
+  - `media?`: `string | null`. The media query this source applies to - this is what makes art direction possible, as opposed to merely picking a resolution.
+- `Spacing`:
+  - `top`: `number`.
+  - `bottom`: `number`.
+  - `left`: `number`.
+  - `right`: `number`.
+- `TournamentMode`: `double-elimination`, `single-elimination`, `swiss`, `swiss-with-elimination`. Made by `generateTournamentModeFromEthleteRounds`.
+
 ## Variables
 
 `--et-bracket-journey-endpoint-outline`, `--et-bracket-line-color`, `--et-bracket-move-duration`, `--et-bracket-move-easing`, `--et-bracket-participants-gap`, `--et-bracket-pick-card-border-radius`, `--et-bracket-pick-card-gap`, `--et-bracket-pick-card-mark-size`, `--et-bracket-pick-card-note-font-size`, `--et-bracket-pick-card-note-offset`, `--et-bracket-pick-card-padding`, `--et-bracket-pick-card-slot-font-size`, `--et-bracket-rounds-list-match-gap`, `--et-bracket-rounds-list-round-gap`, `--et-bracket-rounds-list-section-gap`, `--et-bracket-section-title-rule-color`, `--et-bracket-section-title-rule-width`, `--et-match-card-border-radius`, `--et-skeleton-radius`

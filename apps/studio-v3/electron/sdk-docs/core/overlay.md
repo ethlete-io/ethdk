@@ -1,0 +1,178 @@
+# core/overlay
+
+## Functions
+
+Called in the class, imported from `@ethlete/core`.
+
+- `applyCenteredPosition(hostElement: HTMLElement, paneElement: HTMLElement, renderer: AngularRenderer, _config: OverlayRuntimeCenteredPosition): void`
+- `applyGlobalPosition(hostElement: HTMLElement, paneElement: HTMLElement, renderer: AngularRenderer, config: OverlayRuntimeGlobalPosition): void`
+- `applyInitialFocus(paneElement: HTMLElement, autoFocus: OverlayRuntimeAutoFocusTarget | string | false, document: Document, containerElement?: HTMLElement): void`
+  - `containerElement`: default `paneElement`.
+- `enableAnchoredOverlayPositionExtras(): void` Installs the floating-ui middleware anchored overlays need for `autoResize`, `autoHide`, `autoCloseIfReferenceHidden` and arrows. Call it once wherever such an overlay is built - an anchored overlay that uses none of those features does not bundle this middleware.
+- `focusElement(element: HTMLElement | null): void`
+- `focusOverlayTextField(container: HTMLElement, resolveTarget: () => HTMLElement | null): void` Focuses the initial editable text field during the current gesture, including in an overlay awaiting enter.
+- `getFocusableElements(container: HTMLElement, document: Document): HTMLElement[]` The elements Tab stops on inside `container`, with each named radio group collapsed to its checked (else first) radio.
+- `getHeadingElement(container: HTMLElement): HTMLElement`
+- `hasAnchoredOverlayPositionExtras(): boolean` Whether `enableAnchoredOverlayPositionExtras()` has run, so `arrow`, `autoResize` and `autoHide` take effect.
+- `injectOverlayRuntime(): OverlayRuntime` Only in a field or the constructor.
+- `isElement(value: unknown): value is Element`
+- `isFocusable(element: HTMLElement, document: Document): boolean`
+- `isHTMLElement(value: unknown): value is HTMLElement`
+- `isHTMLOrSVGElement(value: unknown): value is HTMLElement | SVGElement`
+- `isInsideOverlayContainer(element: Element): boolean` Whether `element` is rendered inside an overlay root mounted in a `container` element instead of on the body.
+- `isOnHigherOverlayLayer(target: EventTarget | null | undefined, layer: number): boolean` Whether `target` sits on a stacking level above `layer` - a press inside the query devtools panel while an application overlay is open, for example. Every outside-pointer close asks this first: a press on a surface that paints over an overlay is aimed at that surface, not at the content the overlay covers, so it must not close the overlay. The level of a press inside another overlay resolves through that overlay's runtime root, so a menu opened from the devtools panel counts as part of the panel's level too.
+- `markInsideOverlay(foreignLayer: Element, owner: Element): () => void` Marks `foreignLayer` - a panel another library renders outside the overlay DOM, e.g. an Angular CDK select panel - as part of the SDK overlay `owner` sits in. A press inside it then counts as a press inside that overlay, so it does not close it. Call the returned function when the layer goes away.
+- `onOverlayViewportInsetsChange(listener: () => void): () => void` Runs `listener` whenever a reservation is made or released, so an already positioned overlay can be laid out again. Returns the unsubscribe callback.
+- `overlayViewportInsets(layer?: number): OverlayViewportInset` What an overlay on this stacking level must keep out of: the largest reservation per edge made by a surface that paints above it. Reservations on or below the level are ignored - they cannot cover it.
+  - `layer`: default `DEFAULT_OVERLAY_LAYER`.
+- `overlayViewportInsetsFor(element: Element): OverlayViewportInset` `overlayViewportInsets` for the stacking level `element` is rendered on. Reservations are window space, so an overlay inside a `container` keeps out of none of them.
+- `ownsActiveElement(hostElement: HTMLElement, document: Document): boolean` Whether the overlay rooted at `hostElement` is still the owner of DOM focus - focus is inside it, or nothing is focused. False once the user has moved focus somewhere else.
+- `reserveOverlayViewportSpace(reservation: OverlayViewportReservation): () => void` Reserves an edge of the viewport, so overlays keep out of it. Returns the release callback. Meant for a surface an application paints over its own content and above the overlay layer - a docked devtools panel, an always-on-top widget. A centered or globally positioned overlay is laid out inside what is left of the viewport, and an anchored one avoids the reserved edge the same way it avoids the viewport edge. Page chrome that nothing can move for you - a sticky action bar, a floating button - reads the published `--et-viewport-inset-*` custom properties instead.
+- `resolveInitialFocusTarget(options: InitialFocusOptions): HTMLElement`
+  - `options`: defaults: `containerElement` `paneElement`.
+- `resolveOverlayLayer(element: Element | null | undefined): number` The stacking level for an overlay opened from `element`: the one declared by the nearest ancestor carrying `data-et-overlay-layer`, or `DEFAULT_OVERLAY_LAYER`. A foreign layer marked with `markInsideOverlay` resolves through its owner. Put the attribute on anything that paints above the default overlay layer - a devtools panel, an always-on-top widget - so a menu, tooltip or dialog opened inside it is not rendered behind the thing that opened it, and so working in it does not close an overlay below it. Overlays sharing a level share a runtime root and stack in open order.
+- `setupFocusTrap(paneElement: HTMLElement, overlayRef: OverlayRuntimeRef<object, unknown>, enabled: boolean, isTopMost: (ref: OverlayRuntimeRef<object, unknown>) => boolean, document: Document): () => any`
+- `setupPositioning(config: OverlayRuntimeMountConfig<object>, hostElement: HTMLElement, paneElement: HTMLElement, overlayRef: OverlayRuntimeRef<object, unknown>, renderer: AngularRenderer): () => any`
+
+## Types
+
+- `AngularRenderer`:
+  - `addClass`: `(element: HTMLElement, ...classes: string[]) => void`.
+  - `removeClass`: `(element: HTMLElement, ...classes: string[]) => void`.
+  - `toggleClass`: `(element: HTMLElement, className: string, force?: boolean) => boolean`.
+  - `setStyle`: `(element: HTMLElement, style: Partial<Record<keyof CSSStyleDeclaration, string>>, flags?: RendererStyleFlags2) => void`.
+  - `removeStyle`: `(element: HTMLElement, style: string | number | typeof iterator, flags?: RendererStyleFlags2) => void`.
+  - `removeStyles`: `(element: HTMLElement, ...styles: (string | number | typeof iterator)[]) => void`.
+  - `setAttribute`: `(element: Element, name: string, value: string, namespace?: string) => void`.
+  - `removeAttribute`: `(element: Element, ...names: string[]) => void`.
+  - `setProperty`: `(element: HTMLElement, name: string, value: unknown) => void`.
+  - `setProperties`: `(element: HTMLElement, properties: Record<string, unknown>) => void`.
+  - `createElement`: `<K extends keyof HTMLElementTagNameMap>(tagName: K, namespace?: string) => HTMLElementTagNameMap[K]`.
+  - `createText`: `(value: string) => Text`.
+  - `createComment`: `(value: string) => Comment`.
+  - `appendChild`: `(parent: HTMLElement, newChild: Node) => void`.
+  - `insertBefore`: `(parent: Node, newChild: Node, refChild: Node) => void`.
+  - `removeChild`: `(parent: Node, oldChild: Node, isHostElement?: boolean) => void`.
+  - `selectRootElement`: `(selectorOrNode: string | HTMLElement, preserveContent?: boolean) => HTMLElement`.
+  - `parentNode`: `(node: Node) => Node`.
+  - `nextSibling`: `(node: Node) => Node`.
+  - `setValue`: `(node: Node, value: string) => void`.
+  - `listen`: `(target: HTMLElement | Document | "body" | Window | "window" | "document", eventName: string, callback: (event: Event) => boolean | void) => () => void`.
+  - `destroyNode`: `(node: Node) => void`.
+  - `replaceChild`: `(parent: Node, newChild: Node, oldChild: Node) => void`.
+  - `empty`: `(element: HTMLElement) => void`.
+  - `setTextContent`: `(element: HTMLElement, text: string) => void`.
+  - `setAttributes`: `(element: HTMLElement, attributes: Record<string, string>, namespace?: string) => void`.
+  - `setDataAttributes`: `(element: HTMLElement, data: Record<string, string>) => void`.
+  - `setCssProperty`: `(element: HTMLElement, name: string, value: string) => void`.
+  - `setCssProperties`: `(element: HTMLElement, properties: Record<string, string>) => void`.
+  - `moveBefore`: `(config: { newParent: HTMLElement; child: HTMLElement; before?: Node; }) => void`.
+  - `renderer`: `Renderer2`.
+- `InitialFocusOptions`:
+  - `paneElement`: `HTMLElement`.
+  - `autoFocus`: `OverlayRuntimeAutoFocusTarget | string`.
+  - `document`: `Document`.
+  - `containerElement?`: `HTMLElement`.
+- `OverlayRuntime`: Made by `injectOverlayRuntime`.
+  - `mount`: `<TComponent extends object, TResult = unknown>( config: OverlayRuntimeMountConfig<TComponent>, onMount?: (ref: OverlayRuntimeRef<TComponent, TResult>) => void, ) => OverlayRuntimeRef<TComponent, TResult>`.
+  - `openEntries`: `Signal<OverlayRuntimeRef<object, unknown>[]>`.
+- `OverlayRuntimeAnchoredPosition`: Made by `buildAnchoredRuntimePositionStrategy` (`overlay/strategies`).
+  - `kind`: `anchored`.
+  - `referenceElement`: `Element | VirtualElement`.
+  - `placement?`: `bottom`, `bottom-end`, `bottom-start`, `left`, `left-end`, `left-start`, `right`, `right-end`, `right-start`, `top`, `top-end`, `top-start`.
+  - `fallbackPlacements?`: `Placement[]`.
+  - `offset?`: `OffsetOptions | null`.
+  - `arrowPadding?`: `Padding | null`.
+  - `arrowAnchor?`: `Element | null`. The element the arrow points at.
+  - `viewportPadding?`: `Padding | null`.
+  - `autoResize?`: `boolean`.
+  - `minAvailableSpace?`: `number`. Keeps the pane on its placement's own side while that side offers at least this much space (px along the placement's main axis), instead of flipping as soon as the pane's content would overflow.
+  - `shift?`: `boolean | OverlayRuntimeShiftOptions`.
+  - `autoHide?`: `boolean`.
+  - `autoCloseIfReferenceHidden?`: `boolean`.
+  - `mirrorWidth?`: `boolean`.
+  - `boundary?`: `Element | Element[]`. Clipping element(s) the pane must stay within when flipping/shifting, instead of the default viewport (`clippingAncestors`).
+- `OverlayRuntimeAnimationDelegate`: Overrides the runtime's default enter/leave animation handling.
+  - `enter?`: `(context: OverlayRuntimeAnimationDelegateEnterContext) => void`.
+  - `leave?`: `(context: OverlayRuntimeAnimationDelegateLeaveContext) => void`.
+- `OverlayRuntimeAnimationDelegateEnterContext`:
+  - `lifecycle`: `AnimatedLifecycleDirective`.
+  - `elements`: `OverlayRuntimeElements`.
+- `OverlayRuntimeAnimationDelegateLeaveContext`: All of `OverlayRuntimeAnimationDelegateEnterContext` and:
+  - `closeEvent`: `OverlayRuntimeCloseEvent`.
+- `OverlayRuntimeAutoFocusTarget`: `container`, `first-heading`, `first-tabbable`.
+- `OverlayRuntimeCenteredPosition`: Made by `buildAnchoredRuntimePositionStrategy` (`overlay/strategies`).
+  - `kind`: `center`.
+- `OverlayRuntimeCloseEvent`:
+  - `result`: `TResult | undefined`.
+  - `source`: `api`, `drag`, `escape`, `navigation`, `outside-pointer`, `reference-detached`, `replace`.
+- `OverlayRuntimeCloseSource`: `api`, `drag`, `escape`, `navigation`, `outside-pointer`, `reference-detached`, `replace`.
+- `OverlayRuntimeElements`:
+  - `rootElement`: `HTMLElement`.
+  - `hostElement`: `HTMLElement`.
+  - `backdropElement`: `Signal<HTMLElement | null>`. Present only while the overlay has a backdrop - a strategy switch can add or remove it.
+  - `paneElement`: `HTMLElement`.
+- `OverlayRuntimeGlobalPosition`: Made by `buildAnchoredRuntimePositionStrategy` (`overlay/strategies`).
+  - `kind`: `global`.
+  - `horizontal?`: `center`, `end`, `start`, `stretch`. Horizontal placement of the pane inside the viewport.
+  - `vertical?`: `center`, `end`, `start`, `stretch`. Vertical placement of the pane inside the viewport.
+  - `padding?`: `string`. Padding applied to the host element.
+- `OverlayRuntimeGlobalPositionAlignment`: `center`, `end`, `start`, `stretch`.
+- `OverlayRuntimeMountConfig`:
+  - `id`: `string`.
+  - `component`: `Type<TComponent>`.
+  - `viewContainerRef?`: `ViewContainerRef`.
+  - `injector?`: `Injector`.
+  - `providers?`: `Array<Provider | EnvironmentProviders>`.
+  - `role?`: `alertdialog`, `dialog`.
+  - `positionStrategy?`: `OverlayRuntimePositionStrategy`.
+  - `hasBackdrop?`: `boolean`.
+  - `modal?`: `boolean`.
+  - `autoFocus?`: `OverlayRuntimeAutoFocusTarget | string | false`.
+  - `restoreFocus?`: `boolean`.
+  - `closeOnEscape?`: `boolean`.
+  - `closeOnOutsidePointer?`: `boolean | 'except-origin'`. Closes the overlay on a pointer press outside its pane.
+  - `passive?`: `boolean`. Marks an overlay that never owns the interaction - a tooltip, a hover card, a drag preview.
+  - `ariaDescribedBy?`: `string | null`.
+  - `ariaLabelledBy?`: `string | null`.
+  - `ariaLabel?`: `string | null`.
+  - `hostClass?`: `string[]`.
+  - `backdropClass?`: `string[]`.
+  - `paneClass?`: `string[]`.
+  - `bindings?`: `Binding[]`. Bindings applied to the mounted component, using Angular's native binding API (`inputBinding`, `outputBinding`, `twoWayBinding`).
+  - `animationDelegate?`: `OverlayRuntimeAnimationDelegate`.
+  - `document?`: `Document`. The document the overlay mounts into, when it is not the application's own - e.g. an overlay opened from an element that was adopted by a same-origin pop-up window.
+  - `container?`: `HTMLElement`. The element the overlay mounts into instead of the document body, e.g. a scaled preview frame.
+  - `zIndex?`: `number`. The stacking level of the runtime root this overlay mounts into.
+- `OverlayRuntimePositionStrategy`: `OverlayRuntimeCenteredPosition | OverlayRuntimeAnchoredPosition | OverlayRuntimeGlobalPosition`. Made by `buildAnchoredRuntimePositionStrategy` (`overlay/strategies`).
+- `OverlayRuntimeRef`: The handle `OverlayRuntime.mount()` returns.
+  - `id`: `string`.
+  - `config`: `Omit<OverlayRuntimeMountConfig<TComponent>, 'component'>`.
+  - `elements`: `OverlayRuntimeElements`.
+  - `state`: `Signal<OverlayRuntimeState>`.
+  - `componentInstance`: `Signal<TComponent | null>`.
+  - `close`: `(result?: TResult, source?: OverlayRuntimeCloseSource) => void`.
+  - `forceClose`: `(result?: TResult, source?: OverlayRuntimeCloseSource) => void`. Closes while bypassing every registered close guard, e.g. to commit a close a guard vetoed earlier.
+  - `registerCloseGuard`: `(guard: OverlayRuntimeCloseGuard<TResult>) => () => void`. Registers a synchronous veto for pending closes.
+  - `beforeOpened`: `() => Observable<void>`.
+  - `afterOpened`: `() => Observable<void>`.
+  - `beforeClosed`: `() => Observable<OverlayRuntimeCloseEvent<TResult>>`.
+  - `afterClosed`: `() => Observable<OverlayRuntimeCloseEvent<TResult>>`.
+  - `backdropClick`: `() => Observable<MouseEvent>`. Emits for every click on the backdrop, whether or not it closes the overlay.
+  - `updatePositionStrategy`: `(strategy: OverlayRuntimePositionStrategy) => void`.
+  - `updateBackdrop`: `(hasBackdrop: boolean) => void`. Adds or removes the backdrop of an open overlay.
+- `OverlayRuntimeRole`: `alertdialog`, `dialog`.
+- `OverlayRuntimeShiftOptions`:
+  - `crossAxis?`: `boolean`. Also shift along the placement's cross axis (e.g. horizontally for a `right-*` placement) when no placement fits the viewport.
+- `OverlayRuntimeState`: `closed`, `closing`, `mounted`, `mounting`.
+- `OverlayViewportInset`: The space each viewport edge has reserved, in px. Made by `overlayViewportInsets`, `overlayViewportInsetsFor`.
+  - `top`: `number`.
+  - `right`: `number`.
+  - `bottom`: `number`.
+  - `left`: `number`.
+- `OverlayViewportReservation`:
+  - `top?`: `number`.
+  - `right?`: `number`.
+  - `bottom?`: `number`.
+  - `left?`: `number`.
+  - `layer?`: `number`. The stacking level the reserving surface paints at.

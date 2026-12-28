@@ -8,7 +8,10 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { agentOf, instructionsOf, pageInstructionsOf } from './agent-process.mjs';
+import { designSourceRefusalOf } from '../design-source-fence.mts';
+import { sdkFunctionsIn } from './sdk-function-list.mjs';
 import { sdkClasses, sdkMatcher } from './sdk-hosts.mjs';
+import { sdkProgramOf } from './sdk-input-list.mjs';
 
 const PAGE_PATH = /`(\/[^`]*)<part>\.md`/u;
 
@@ -66,6 +69,36 @@ test('a page tells a two-way input, the default and the content places', () => {
     entriesOf(prompt, 'empty-state').get('`et-empty-state`'),
     /Takes as content: .*`\[etEmptyStateAction\]`/u,
   );
+});
+
+test('every function a class can call stands on a page the prompt names, and Studio takes its import', () => {
+  const prompt = pageInstructionsOf(true);
+  const pages = [...new Set([...prompt.matchAll(/`([a-z][a-z/-]*)`/gu)].map(([, name]) => name))].filter((name) =>
+    existsSync(`${pagesDirIn(prompt)}${name}.md`),
+  );
+  const shown = pages.map((page) => entriesOf(prompt, page).get('Functions') ?? '').join('\n');
+  const all = sdkFunctionsIn(sdkProgramOf());
+  const callable = all.filter(({ reason }) => !reason);
+  assert.ok(callable.length > 300);
+  for (const { name, from, reason } of all) {
+    assert.equal(
+      new RegExp(`^- \`+ ?${name.replaceAll('$', '\\$')}[<(]`, 'mu').test(shown),
+      !reason,
+      `${name}: ${reason}`,
+    );
+    if (reason) continue;
+    const source = `import { ${name} } from '${from}';\nexport class Page { value = ${name}; }`;
+    assert.equal(designSourceRefusalOf(source, '/p/.ethlete/design/app/pages/start/page.component.ts'), null, name);
+  }
+});
+
+test('a function tells what it takes, with the fields and defaults, and what it returns', () => {
+  const prompt = pageInstructionsOf(true);
+  const page = entriesOf(prompt, 'overlay');
+  assert.match(page.get('Functions'), /`createOverlayOpener<.*OverlayOpener<.*Only in a field or the constructor\./u);
+  assert.match(page.get('Types'), /^- `OverlayConfig`:[\s\S]*?^ {2}- `mode\?`: `modal`, `non-modal`/mu);
+  assert.match(page.get('Types'), /`OverlayStrategyBreakpoint`:.*Made by .*\(`overlay\/strategies`\)/u);
+  assert.doesNotMatch(page.get('Functions') + page.get('Types'), /import\("|\{@link/u);
 });
 
 /** What a fake `cli` gets of a page worker: its arguments and its whole input. */

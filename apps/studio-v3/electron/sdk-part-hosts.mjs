@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 import { SDK_PART_FAMILIES } from '../src/app/sdk-parts.ts';
 import { SDK_DOCS_DIR, sdkDocFilesIn, sdkDocsOf } from './sdk-docs.mjs';
-import { SDK_INPUT_LIST_FILE, sdkInputListOf } from './sdk-input-list.mjs';
+import { sdkFunctionPagesOf } from './sdk-function-list.mjs';
+import { SDK_INPUT_LIST_FILE, sdkInputListOf, sdkProgramOf } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf, sdkPartInputsSourceOf } from './sdk-part-inputs.mjs';
 
 const format = async (text, filepath) =>
@@ -12,8 +13,10 @@ const format = async (text, filepath) =>
 
 /** The generated files for `families`, formatted: `{ inputs, list, docs }`, `docs` keyed by path. */
 export const generatedOf = async (families = SDK_PART_FAMILIES) => {
-  const list = await sdkInputListOf();
-  const docs = Object.entries(sdkDocsOf(list)).map(async ([name, text]) => {
+  const sdk = sdkProgramOf();
+  // TypeScript lists union members in the order it first met them: the functions are read after the list.
+  const list = await sdkInputListOf(sdk);
+  const docs = Object.entries(sdkDocsOf(list, sdkFunctionPagesOf(sdk, list))).map(async ([name, text]) => {
     const file = join(SDK_DOCS_DIR, name);
 
     return [file, await format(text, file)];

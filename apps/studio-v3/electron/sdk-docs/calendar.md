@@ -63,6 +63,29 @@ The ARIA grid hosting the cell rows of whichever view is showing: routes the key
 
 Replaces `et-calendar`'s own header, keeping its grid.
 
+## Functions
+
+Called in the class, imported from `@ethlete/components`.
+
+- `createFixedLengthRangeStrategy(options: CalendarFixedLengthRangeStrategyOptions): CalendarRangeSelectionStrategy` Every pick is a complete range of `days` days starting where it landed - a stay of a fixed length, a reporting window. There is no half-built state, so the picker closes on the first pick.
+- `createWeekRangeStrategy(options?: CalendarWeekRangeStrategyOptions): CalendarRangeSelectionStrategy` Snaps to whole weeks, in the same two picks a range takes: the first opens the range at the start of the week it lands in, the second closes it at the end of its own, and an earlier second pick starts over. One week is picking the same week twice.
+
+## Types
+
+- `CalendarFixedLengthRangeStrategyOptions`:
+  - `days`: `number`. How many days the range covers, the picked day included.
+- `CalendarRange`:
+  - `start`: `Date | null`.
+  - `end`: `Date | null`.
+- `CalendarRangeSelectionContext`: What the calendar tells a range strategy about itself on every pick and preview.
+  - `weekStartsOn`: `0`, `1`, `2`, `3`, `4`, `5`, `6`. The first day of the calendar's rows: its `effectiveFirstDayOfWeek()`.
+- `CalendarRangeSelectionStrategy`: What a pick means in `range` mode. Made by `createFixedLengthRangeStrategy`, `createWeekRangeStrategy`.
+  - `select`: `(date: Date, current: CalendarRange, context: CalendarRangeSelectionContext) => CalendarRange`. The range this pick produces.
+  - `preview?`: `(date: Date, current: CalendarRange, context: CalendarRangeSelectionContext) => CalendarRange | null`. The range to band while the reader is only hovering (or has moved keyboard focus) over `date`.
+- `CalendarWeekRangeStrategyOptions`:
+  - `weekStartsOn?`: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Which day the snapped weeks start on.
+- `CalendarWeekStartsOn`: `0`, `1`, `2`, `3`, `4`, `5`, `6`.
+
 ## Variables
 
 `--et-calendar-cell-size`, `--et-calendar-week-number-size`
