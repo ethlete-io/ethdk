@@ -1526,6 +1526,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   where a place gives the inputs. To check when building: inputs bound to values of the page, which the markup alone does not give.
   Seen in the same shot: Studio names the cut inputs by number ("Anlass", "Aussehen 3"), which tells the person nothing; and the chat
   repeats the name in each line ("Großes Filmbild: Großes Filmbild zeigt Laden, …"), work nobody asked for (H129).
+  Correction (00:23, file times): the empty view was a gap in time. The states of the new components (H100) were written at 00:20:50,
+  after his shot; "Statushinweis" has six drawings since then. So the case left to fix is the time until they are there: the component is
+  drawn with the inputs of its places instead of the message, as decided above.
 - H131 (29.12. 00:21, a shot without words): below the start page stand 16 states of it ("Filmbild lädt", "Neu hinzugefügt mit Fehler", …);
   those in the shot say "Wegen eines Fehlers wird hier nichts gezeichnet" and show the normal page under it. Cause, read in the code and
   the files: Studio sets a value of a part with `.set()` (`frame-condition.ts`), the parts take theirs as `input()`, which has none, so
