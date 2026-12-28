@@ -148,6 +148,32 @@ const HOLD_ANSWERS = `(() => {
   handlers.set('canvas:browser-states', async (...args) => (await gate, answer(...args)));
 })()`;
 
+/** Holds the answers about the states, and so a drawing on its way to the canvas, until a turn asks for its check. */
+const HOLD_UNTIL_ASKED = `(() => {
+  const { ipcMain, webContents } = require('electron');
+  const answer = ipcMain._invokeHandlers.get('canvas:browser-states');
+  const { promise, resolve } = Promise.withResolvers();
+  for (const contents of webContents.getAllWebContents()) {
+    const send = contents.send.bind(contents);
+    contents.send = (channel, event, ...rest) => {
+      send(channel, event, ...rest);
+      if (event?.type === 'states-asked') resolve();
+    };
+  }
+  ipcMain._invokeHandlers.set('canvas:browser-states', async (...args) => (await promise, answer(...args)));
+})()`;
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(`${name}: the agent repairs a state that matches nothing while the drawing is on its way to the canvas`, async (t) => {
+    const inspect = await freePort();
+    const { pick, read, ask, messages } = await studioWith(t, product, { args: [`--inspect=${inspect}`] });
+    await inMain(inspect, HOLD_UNTIL_ASKED);
+    await pick('Zeile');
+    await ask(drawing(product.wrong), drawing('button:hover'));
+    await waitFor(async () => (await read()).hover, 'the repaired drawing', 30_000);
+    assert.equal((await messages()).filter((text) => text.includes(REPAIR)).length, 1);
+  });
+
 for (const [name, product] of Object.entries(PRODUCTS)) {
   test(`${name}: a late answer takes the note away and is no mistake of the drawing`, async (t) => {
     const inspect = await freePort();

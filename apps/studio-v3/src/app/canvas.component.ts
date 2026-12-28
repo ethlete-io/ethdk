@@ -2162,8 +2162,9 @@ export class CanvasComponent {
   }
 
   private checkStates({ id, asked }: StatesAsked) {
-    const frames = asked ? checkedFramesOf(this.layout().frames, asked) : [];
-    const { designImageUrls, sdkBase } = this.shown();
+    // The view on its way, not `shown()`: a drawing still being prepared would count as right and never be asked for again.
+    const { layoutAt, designImageUrls, sdkBase } = this.live();
+    const frames = asked ? checkedFramesOf(layoutAt(this.scale()).frames, asked) : [];
     const isAsked = !!asked && !!frames.length && !!this.bridge();
     this.checked.set(
       isAsked ? { key: `${id}`, frames, product: { designImageUrls, sdkBase, dataSets: asked.dataSets } } : null,
