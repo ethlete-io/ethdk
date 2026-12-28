@@ -66,6 +66,15 @@ const productOf = async (t, one) => {
 /** What differs between two base64 pictures of a frame, or null. */
 const diffOf = (one, other) => frameDiffOf(...[one, other].map((png) => PNG.sync.read(Buffer.from(png, 'base64'))));
 
+/** Fails when two base64 pictures of a frame differ and prints both into the log, the only thing CI keeps of a red run. */
+const assertSameLook = (before, after, message) => {
+  const diff = diffOf(before, after);
+  if (diff) {
+    for (const [name, png] of Object.entries({ before, after })) console.log(`${name}: data:image/png;base64,${png}`);
+  }
+  assert.equal(diff, null, message);
+};
+
 /** Studio in its window on the product of `one`, its section chosen and the names of the opening written. */
 const studioOf = async (t, one) => {
   const { name, section } = one;
@@ -258,7 +267,7 @@ for (const one of PICKS) {
       await markSectionIn(page, labelOf(`elements/${section}/${section}.json`));
       await page.locator(`[data-chip="${chip}"]`).waitFor();
       await app.shot(`undo-${name}-3-round-open`);
-      assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');
+      assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
       assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
     },
   );
@@ -281,7 +290,7 @@ for (const one of PICKS) {
       await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
       const undone = await drawingOf(piece, false);
       assert.deepEqual([undone.text, undone.used], [before.text, before.used]);
-      assert.equal(diffOf(before.picture, undone.picture), null, 'the drawing looks as before the pick');
+      assertSameLook(before.picture, undone.picture, 'the drawing looks as before the pick');
       await app.shot(`undo-${name}-7-drawing-undone`);
 
       await redo.click();
@@ -289,7 +298,7 @@ for (const one of PICKS) {
       await waitFor(() => undo.isEnabled(), 'the pick is done again', 60_000);
       const redone = await drawingOf(piece, true);
       assert.deepEqual([redone.text, redone.used], [picked.text, picked.used]);
-      assert.equal(diffOf(picked.picture, redone.picture), null, 'the drawing looks as after the pick');
+      assertSameLook(picked.picture, redone.picture, 'the drawing looks as after the pick');
       await app.shot(`undo-${name}-8-drawing-redone`);
     },
   );
@@ -318,7 +327,7 @@ for (const one of PICKS) {
 
       await undoOnce();
       assert.deepEqual(await stand(), moved);
-      assert.equal(diffOf(seen, await looks()), null, 'no pixel differs by more than 1 of 255');
+      assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
       assert.ok(await undo.isEnabled(), 'the move can still be undone');
       await app.shot(`undo-${name}-5-type-undone`);
       await undoOnce();
