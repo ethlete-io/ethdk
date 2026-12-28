@@ -1579,26 +1579,26 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   button is a frame of its own that mounts the whole start page and hides the rest (`sdkLayoutOf`, `baustein-alone.ts`); a use the page does
   not draw, such as one in a failure case, is tried on desktop and then on the phone, and the screen waits for all answers
   (`areFramesAnswered`). Decided: goes with H134, drawn itself no page is mounted; measure before and after on this project.
-- H137 (29.12. 00:4x, "unschön dass man beim drag drop den serverdaten platzhalter sieht"): while he drags a marked section, the empty place it
+- H137 (29.12. between 00:31 and 00:37, "unschön dass man beim drag drop den serverdaten platzhalter sieht"): while he drags a marked section, the empty place it
   came from still shows the dashed box and the label "Serverdaten · Titel der Sammlung". Cause, read in the code: a marked section outlines its
   data blocks (`dataBlocks` in `design-component-site.component.ts`), and nothing there looks at whether it is being dragged. Decided: while
   dragging, these outlines and labels are gone in every frame and on the dragged piece; they come back at the new place after the drop.
-- H138 (29.12. 00:4x, "unschön dass da andauernd neu reihgenfolge geändert erscheint"): every drop writes its own line "Reihenfolge geändert." into
+- H138 (29.12. between 00:31 and 00:37, "unschön dass da andauernd neu reihgenfolge geändert erscheint"): every drop writes its own line "Reihenfolge geändert." into
   the chat, six in a row, none of which says what moved. Decided: what the person does by hand on the canvas writes no line in the chat;
   they see it there, and undo and the history hold each step. The agent still learns of it with the next message.
-- H139 (29.12. 00:4x, "studio laggt mega nach einem drag n drop eines elements"): Suspect, his own too, not measured: the start page and its 16
+- H139 (29.12. between 00:31 and 00:37, "studio laggt mega nach einem drag n drop eines elements"): Suspect, his own too, not measured: the start page and its 16
   states (H131) stand on the canvas on two devices, 34 full pages, and a drop makes the canvas draw the page anew (`pieces:order`,
   studio-ipc.mjs). Decided: H131 first, then measure a drop on a copy of this project with 1, 4 and 17 page views, before and after; if one
   page alone still lags, or the time grows with the number of views, a drop must redraw only what changed and is in sight.
 - H131, second source (ground check, 29.12.): `agent-prompt.md:451-457` sends whatever does not show at first into drawings of the page, also in
   the direct change with the server cases, and `agent-session.mjs:386` forbids writing where the cases belong. The fix covers all three places.
-- H140 (29.12. 00:5x, "wieso geht drag drop nicht für sdk komponenten wie hier zb die inputs"): read in the code and the files, not tried: it is
+- H140 (29.12. between 00:31 and 00:37, "wieso geht drag drop nicht für sdk komponenten wie hier zb die inputs"): read in the code and the files, not tried: it is
   not the SDK. The three fields are rows of a loop over `felder`, a `computed` list in the page's class; `row-order.mjs` reorders only a list
   that stands in a `signal`, so the drop is refused. Tom's decision of 27.12. (static data that goes live as it is, is dragged freely)
   covers this list: only the values in it are computed, its order is written down. Narrowed without telling him. Decided: a list whose
   entries stand in the source is reordered wherever it stands; only an order that really comes from a server or a sort stays fixed, and then
   Studio says so at the piece when it is pulled, never a silent refusal. To check: also through an input of a part, and SDK parts outside a loop.
-- H141 (29.12. 00:5x, three shots, "die sections haben noch immer hard baked in spacings die keiner logik folgt"): G20 came back (23.12.,
+- H141 (29.12. between 00:31 and 00:37, three shots, "die sections haben noch immer hard baked in spacings die keiner logik folgt"): G20 came back (23.12.,
   6248acc68a, only a sentence in the prompt). Read in the files: every section brings its own outer space, each another: "Neu hinzugefügt"
   0 above and `--space-5` below plus a fixed `pb-14` inside for the glow, "Vorgemerkt" `--space-5` on both sides, "Schriftzüge" `--space-6`.
   "Neu hinzugefügt" has 0 above since it was drawn below the big picture; moved, its title sticks to the edge. The spacing foundation has a
