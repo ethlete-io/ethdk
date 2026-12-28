@@ -1286,7 +1286,7 @@ export class RichTextEditorDirective
 
     if (this.editorDom.markStates()?.codeBlock) return this.pasteIntoCodeBlock(clipboardPlainText(body));
 
-    if (!options.isEditorCopy) shapeForeignHtml(body, this.renderer);
+    if (!options.isEditorCopy) shapeForeignHtml(body, { renderer: this.renderer, keepsItemBreaks: isHtml });
     if (!isHtml && !this.toolDefs.has(RICH_TEXT_EDITOR_TOOLS.ALIGN)) stripPastedAlignment(body, this.renderer);
 
     const codec = this.tokenCodec();

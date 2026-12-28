@@ -7,6 +7,11 @@ type TextMarks = { shown: ReadonlySet<Mark>; missing: ReadonlySet<Mark> };
 
 type MarkScope = { wanted: ReadonlySet<Mark>; tagged: ReadonlySet<Mark>; implied: ReadonlySet<Mark> };
 
+type ShapeOptions = {
+  renderer: EditorRenderer;
+  keepsItemBreaks: boolean;
+};
+
 const MARKS: readonly Mark[] = ['strong', 'em', 'u', 'del'];
 
 const MARK_OF_TAG: Partial<Record<string, Mark>> = {
@@ -29,6 +34,25 @@ const LIST_LINE_SELECTOR = 'p, div';
 const queryAll = (root: Element, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
 
 const isBlank = (text: string | null) => !text?.trim();
+
+const hasContent = (range: Range) => {
+  const content = range.cloneContents();
+
+  // eslint-disable-next-line ethlete/no-dom-query -- a detached clipboard document, no component tree to query
+  return !isBlank(content.textContent) || !!content.querySelector('img');
+};
+
+const rangesAround = (node: Node, root: Element) => {
+  const before = root.ownerDocument.createRange();
+  const after = root.ownerDocument.createRange();
+
+  before.selectNodeContents(root);
+  before.setEndBefore(node);
+  after.selectNodeContents(root);
+  after.setStartAfter(node);
+
+  return { before, after };
+};
 
 const isElement = (node: Node): node is HTMLElement => node instanceof HTMLElement;
 
@@ -208,9 +232,17 @@ const addMissingMark = (
 const nestStrayLists = (root: HTMLElement) => {
   for (const list of queryAll(root, ':is(ul, ol) > :is(ul, ol)')) {
     const previous = list.previousElementSibling;
+    const outer = list.parentElement;
 
     if (previous?.tagName === 'LI') previous.append(list);
-    else if (!previous) list.parentElement?.before(list);
+    if (previous || !outer) continue;
+
+    if (outer.tagName === list.tagName && !list.nextElementSibling?.matches('ul, ol')) {
+      list.replaceWith(...list.childNodes);
+    } else {
+      outer.before(list);
+      if (!outer.childElementCount) outer.remove();
+    }
   }
 };
 
@@ -240,10 +272,20 @@ const findWordMarker = (line: Element) =>
     (element) => readStyle(element).get('mso-list') === 'ignore',
   );
 
+/** `null` for a letter past the first: whether `i` or `v` counts in Roman numerals is not known. */
+const readMarkerNumber = (text: string) => {
+  const digits = /(\d+)[.)]?$/.exec(text)?.[1];
+
+  if (digits) return Number(digits);
+
+  return /^\(?[ai][.):、]$/i.test(text) ? 1 : null;
+};
+
 const readWordListLine = (node: Node) => {
   if (!isElement(node) || !node.matches(LIST_LINE_SELECTOR) || queryAll(node, BLOCK_SELECTOR).length > 0) return null;
 
-  const level = /\blevel(\d+)/.exec(readStyle(node).get('mso-list') ?? '')?.[1];
+  const style = readStyle(node).get('mso-list') ?? '';
+  const level = /\blevel(\d+)/.exec(style)?.[1];
   const marker = findWordMarker(node);
 
   if (!level && !marker) return null;
@@ -257,13 +299,43 @@ const readWordListLine = (node: Node) => {
     marker,
     level: Number(level ?? 1),
     tag,
-    start: /(\d+)[.)]?$/.exec(text)?.[1] ?? '1',
+    listId: /\blfo\d+/.exec(style)?.[0],
+    number: readMarkerNumber(text),
   };
 };
 
 const listTagOf = (list: Element): ListTag => (list.tagName === 'OL' ? 'ol' : 'ul');
 
-const nestWordLists = (root: HTMLElement, renderer: EditorRenderer) => {
+type WordListLine = NonNullable<ReturnType<typeof readWordListLine>>;
+
+type OpenWordList = { list: HTMLElement; item: HTMLElement; level: number; listId?: string; number: number };
+
+const startsAgain = (read: WordListLine, open: OpenWordList) =>
+  read.tag === 'ol' &&
+  !!read.listId &&
+  !!open.listId &&
+  read.listId !== open.listId &&
+  read.number !== null &&
+  read.number !== open.number + 1;
+
+const takeTextBelowBreak = (item: HTMLElement) => {
+  for (const lineBreak of queryAll(item, 'br')) {
+    const { before, after } = rangesAround(lineBreak, item);
+
+    if (!hasContent(before) || !hasContent(after)) continue;
+
+    const text = after.extractContents();
+
+    lineBreak.remove();
+
+    return text;
+  }
+
+  return null;
+};
+
+const nestWordLists = (root: HTMLElement, options: ShapeOptions) => {
+  const { renderer, keepsItemBreaks } = options;
   const parents = new Set(
     queryAll(root, `[${INERT_STYLE_ATTRIBUTE}*="mso-list" i]`).map(
       // eslint-disable-next-line ethlete/no-dom-query -- a detached clipboard document, no component tree to query
@@ -272,7 +344,7 @@ const nestWordLists = (root: HTMLElement, renderer: EditorRenderer) => {
   );
 
   for (const parent of parents) {
-    let open: { list: HTMLElement; item: HTMLElement; level: number }[] = [];
+    let open: OpenWordList[] = [];
 
     for (const node of [...(parent?.childNodes ?? [])]) {
       const read = readWordListLine(node);
@@ -283,7 +355,7 @@ const nestWordLists = (root: HTMLElement, renderer: EditorRenderer) => {
         continue;
       }
 
-      const { line, marker, level, start } = read;
+      const { line, marker, level, listId } = read;
 
       while (open.length > 1 && (open.at(-1)?.level ?? 0) > level) open.pop();
 
@@ -292,14 +364,15 @@ const nestWordLists = (root: HTMLElement, renderer: EditorRenderer) => {
       const tag = read.tag ?? (isDeeper || !current ? 'ul' : listTagOf(current.list));
       const item = renderer.createElement('li') as HTMLElement;
 
-      if (current && !isDeeper && listTagOf(current.list) === tag) {
+      const number = read.number ?? (current && !isDeeper ? current.number + 1 : 1);
+
+      if (current && !isDeeper && listTagOf(current.list) === tag && !startsAgain(read, current)) {
         current.list.append(item);
-        current.item = item;
-        current.level = level;
+        Object.assign(current, { item, level, listId, number });
       } else {
         const list = renderer.createElement(tag) as HTMLElement;
 
-        if (tag === 'ol' && start !== '1') renderer.setAttribute(list, 'start', start);
+        if (tag === 'ol' && (read.number ?? 1) !== 1) renderer.setAttribute(list, 'start', `${read.number}`);
         if (current && !isDeeper) open.pop();
 
         const outer = open.at(-1);
@@ -308,14 +381,34 @@ const nestWordLists = (root: HTMLElement, renderer: EditorRenderer) => {
         else line.before(list);
 
         list.append(item);
-        open.push({ list, item, level });
+        open.push({ list, item, level, listId, number });
       }
 
       marker?.remove();
       mergeStyles(line, { to: item, renderer });
       item.append(...line.childNodes);
       line.remove();
+
+      const below = keepsItemBreaks ? null : takeTextBelowBreak(item);
+
+      if (!below) continue;
+
+      const paragraph = renderer.createElement('p') as HTMLElement;
+
+      mergeStyles(line, { to: paragraph, renderer });
+      paragraph.append(below);
+      open[0]?.list.after(paragraph);
+      open = [];
     }
+  }
+};
+
+/** WebKit and Google Docs write this break behind the blocks of a copy, WebKit also before a text that starts a line. */
+const removeFillerBreaks = (root: HTMLElement) => {
+  for (const lineBreak of queryAll(root, 'br.Apple-interchange-newline')) {
+    const { before, after } = rangesAround(lineBreak, root);
+
+    if (hasContent(before) && !hasContent(after)) lineBreak.remove();
   }
 };
 
@@ -333,11 +426,12 @@ const replaceForms = (root: HTMLElement, renderer: EditorRenderer) => {
  * Turns the marks and lists that other programs write as styles into tags, while the styles are still there.
  * The result is still untrusted: it has to go through the sanitizer.
  */
-export const shapeForeignHtml = (root: HTMLElement, renderer: EditorRenderer) => {
+export const shapeForeignHtml = (root: HTMLElement, options: ShapeOptions) => {
+  const { renderer } = options;
+
   replaceForms(root, renderer);
-  // WebKit and Google Docs write this break behind the blocks of a copy; it is no line of the text.
-  for (const filler of queryAll(root, 'br.Apple-interchange-newline')) filler.remove();
-  nestWordLists(root, renderer);
+  removeFillerBreaks(root);
+  nestWordLists(root, options);
   nestStrayLists(root);
 
   const texts = readTextMarks(root, renderer);

@@ -507,8 +507,8 @@ describe('RichTextEditorDirective', () => {
       `<li style="font-size:11pt"><p style="line-height:1.38" role="presentation"><span style="${plain}">${text}</span></p></li>`;
     const docs = (html: string) =>
       `<b style="font-weight:normal;" id="docs-internal-guid-1">${html}</b><br class="Apple-interchange-newline">`;
-    const wordItem = (options: { marker: string; level: number; text: string }) =>
-      `<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:l0 level${options.level} lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${options.marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><![endif]><span lang=EN-US>${options.text}<o:p></o:p></span></p>`;
+    const wordItem = (options: { marker: string; level: number; text: string; list?: number }) =>
+      `<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:l0 level${options.level} lfo${options.list ?? 1}'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${options.marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><![endif]><span lang=EN-US>${options.text}<o:p></o:p></span></p>`;
 
     const DOCS_MARKS = docs(
       `<p><span style="${plain}">a </span><span style="font-weight:700">bold</span><span style="${plain}"> </span><span style="font-style:italic">ital</span><span style="${plain}"> </span><span style="text-decoration:underline">under</span><span style="${plain}"> </span><span style="text-decoration:line-through">strike</span></p>`,
@@ -535,10 +535,49 @@ describe('RichTextEditorDirective', () => {
       expect(asMarkdown(DOCS_LISTS)).toBe('- one\n  - nested\n    1. deep\n- two');
     });
 
-    it('starts at the first item when the copy starts in a nested list', () => {
-      expect(asHtml(docs(`<ul><ul>${item('nested')}</ul>${item('two')}</ul>`))).toBe(
-        '<ul><li>nested</li></ul><ul><li>two</li></ul>',
+    it('keeps one list when the copy starts in a nested list of the same kind', () => {
+      const html = docs(`<ul><ul><ul>${item('deep')}</ul>${item('nested')}</ul>${item('two')}</ul>`);
+
+      expect(asHtml(html)).toBe('<ul><li>deep</li><li>nested</li><li>two</li></ul>');
+      expect(asMarkdown(html)).toBe('- deep\n- nested\n- two');
+      expect(asHtml(docs(`<ol><ul>${item('nested')}</ul>${item('two')}</ol>`))).toBe(
+        '<ul><li>nested</li></ul><ol><li>two</li></ol>',
       );
+    });
+
+    it('starts a new list where the numbers of another Word list start again', () => {
+      const html = [
+        wordItem({ marker: '1.', level: 1, text: 'one' }),
+        wordItem({ marker: 'a)', level: 2, text: 'letter', list: 2 }),
+        wordItem({ marker: 'b)', level: 2, text: 'next', list: 2 }),
+        wordItem({ marker: '2.', level: 1, text: 'two' }),
+        wordItem({ marker: '1.', level: 1, text: 'other', list: 3 }),
+        '<p class=MsoNormal>text</p>',
+        wordItem({ marker: '2.', level: 1, text: 'going on', list: 3 }),
+      ].join('');
+
+      expect(asHtml(html)).toBe(
+        '<ol><li>one<ol><li>letter</li><li>next</li></ol></li><li>two</li></ol><ol><li>other</li></ol><p>text</p><ol start="2"><li>going on</li></ol>',
+      );
+      expect(asMarkdown(html)).toBe('1. one\n   1. letter\n   2. next\n2. two\n\n1. other\n\ntext\n\n2. going on');
+    });
+
+    it('keeps the line break in a Word item, in Markdown as a paragraph below it', () => {
+      const html = [
+        wordItem({ marker: '1.', level: 1, text: '<b>one<br>\nbelow</b>' }),
+        wordItem({ marker: '2.', level: 1, text: 'two<br>' }),
+      ].join('');
+
+      expect(asHtml(html)).toMatch(/^<ol><li><strong>one<br>\s*below<\/strong><\/li><li>two(<br>)?<\/li><\/ol>$/);
+      expect(asMarkdown(html)).toBe('1. **one**\n\n**below**\n\n2. two');
+    });
+
+    it('drops the interchange line break only behind the content', () => {
+      const lineBreak = '<br class="Apple-interchange-newline">';
+
+      expect(asHtml(`<p>a</p>${lineBreak}`)).toBe('<p>a</p>');
+      expect(asHtml(`<span>a</span>${lineBreak}<span>b</span>`)).toContain('a<br>b');
+      expect(asMarkdown(`<span>a</span>${lineBreak}<span>b</span>`)).toBe('a  \nb');
     });
 
     it('makes lists of Word paragraphs and drops the marker text', () => {

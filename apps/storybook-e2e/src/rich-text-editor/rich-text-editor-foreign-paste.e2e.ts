@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { openStory, settle } from '../support';
 
 const PLAIN = 'font-weight:400;font-style:normal;text-decoration:none;white-space:pre-wrap';
@@ -22,8 +22,8 @@ const DOCS = `<meta charset='utf-8'><b style="font-weight:normal;" id="docs-inte
   '',
 )}<a href="https://example.com/g" style="text-decoration:none">${span('text-decoration:underline', 'link')}</a></p><ul style="margin-top:0">${docsItem('one')}<ul>${docsItem('nested')}<ol>${docsItem('deep')}</ol></ul>${docsItem('two')}</ul></b><br class="Apple-interchange-newline">`;
 
-const wordItem = (options: { marker: string; level: number; text: string }) =>
-  `<p class=MsoListParagraphCxSpMiddle style='text-indent:-18.0pt;mso-list:l0 level${options.level} lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${options.marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]><span lang=EN-US>${options.text}<o:p></o:p></span></p>`;
+const wordItem = (options: { marker: string; level: number; text: string; list?: number }) =>
+  `<p class=MsoListParagraphCxSpMiddle style='text-indent:-18.0pt;mso-list:l0 level${options.level} lfo${options.list ?? 1}'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${options.marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]><span lang=EN-US>${options.text}<o:p></o:p></span></p>`;
 
 const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset=utf-8><style><!-- @list l0:level1 {mso-level-number-format:bullet;} --></style></head><body lang=EN><!--StartFragment--><p class=MsoNormal><b style='mso-bidi-font-weight:normal'>bold</b> <i>ital</i><o:p></o:p></p>${[
   wordItem({ marker: '·', level: 1, text: 'one' }),
@@ -32,6 +32,55 @@ const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="u
   wordItem({ marker: '1.', level: 1, text: 'first' }),
   wordItem({ marker: '2.', level: 1, text: 'second' }),
 ].join('')}<p class=MsoNormal>end<o:p></o:p></p><!--EndFragment--></body></html>`;
+
+const docsList = (html: string) =>
+  `<b style="font-weight:normal;" id="docs-internal-guid-9a1b2c3d">${html}</b><br class="Apple-interchange-newline">`;
+
+const EDGES = [
+  {
+    name: 'a Docs copy from a nested item on stays one list',
+    html: docsList(`<ul><ul><ul>${docsItem('deep')}</ul>${docsItem('nested')}</ul>${docsItem('outer')}</ul>`),
+    'html-value': '<p>Start</p><ul><li>deep</li><li>nested</li><li>outer</li></ul>',
+    default: 'Start\n\n- deep\n- nested\n- outer',
+  },
+  {
+    name: 'a Docs copy of a nested item alone leaves no empty list',
+    html: docsList(`<ol><ul>${docsItem('nested')}</ul></ol>`),
+    'html-value': '<p>Start</p><ul><li>nested</li></ul>',
+    default: 'Start\n\n- nested',
+  },
+  {
+    name: 'another Word list that starts again is a list of its own',
+    html: [
+      wordItem({ marker: '1.', level: 1, text: 'one' }),
+      wordItem({ marker: '1.', level: 1, text: 'other', list: 2 }),
+    ].join(''),
+    'html-value': '<p>Start</p><ol><li>one</li></ol><ol><li>other</li></ol>',
+    default: 'Start\n\n1. one\n\n1. other',
+  },
+  {
+    name: 'a Word list goes on after a deeper level and after a paragraph',
+    html: [
+      wordItem({ marker: '1.', level: 1, text: 'one' }),
+      wordItem({ marker: 'a)', level: 2, text: 'letter', list: 2 }),
+      wordItem({ marker: '2.', level: 1, text: 'two' }),
+      '<p class=MsoNormal>text</p>',
+      wordItem({ marker: '3.', level: 1, text: 'three' }),
+    ].join(''),
+    'html-value':
+      '<p>Start</p><ol><li>one<ol><li>letter</li></ol></li><li>two</li></ol><p>text</p><ol start="3"><li>three</li></ol>',
+    default: 'Start\n\n1. one\n   1. letter\n2. two\n\ntext\n\n3. three',
+  },
+  {
+    name: 'a line break in a Word item is kept',
+    html: [
+      wordItem({ marker: '1.', level: 1, text: 'one<br>below' }),
+      wordItem({ marker: '2.', level: 1, text: 'two' }),
+    ].join(''),
+    'html-value': '<p>Start</p><ol><li>one<br>below</li><li>two</li></ol>',
+    default: 'Start\n\n1. one\n\nbelow\n\n2. two',
+  },
+] as const;
 
 const FORMATS = [
   {
@@ -72,6 +121,25 @@ const copyForeign = async (page: Page, html: string) => {
   await page.keyboard.press('ControlOrMeta+c');
 };
 
+const setStart = async (page: Page, content: Locator) => {
+  await content.evaluate((element) => {
+    element.focus();
+    element.innerHTML = '<p>Start</p>';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  await settle(page, 600);
+};
+
+const pasteBehindStart = async (page: Page, content: Locator) => {
+  await content.evaluate((element) => {
+    const text = element.querySelector('p')?.firstChild as Text;
+
+    element.focus();
+    getSelection()?.setPosition(text, text.length);
+  });
+  await page.keyboard.press('ControlOrMeta+v');
+};
+
 for (const { story, ...expected } of FORMATS) {
   for (const [name, html] of Object.entries({ docs: DOCS, word: WORD })) {
     test(`rich-text-editor / a paste in the form of ${name} keeps marks and lists (${story})`, async ({
@@ -82,12 +150,7 @@ for (const { story, ...expected } of FORMATS) {
 
       const { content, value } = await openEditor(page, story);
 
-      await content.evaluate((element) => {
-        element.focus();
-        element.innerHTML = '<p>Start</p>';
-        element.dispatchEvent(new InputEvent('input', { bubbles: true }));
-      });
-      await settle(page, 600);
+      await setStart(page, content);
       await copyForeign(page, html);
       await content.evaluate((element) => {
         element.focus();
@@ -98,6 +161,19 @@ for (const { story, ...expected } of FORMATS) {
 
       await page.keyboard.press('ControlOrMeta+z');
       await expect.poll(() => value.textContent()).toBe(story === 'default' ? 'Start' : '<p>Start</p>');
+    });
+  }
+
+  for (const edge of EDGES) {
+    test(`rich-text-editor / ${edge.name} (${story})`, async ({ page, isMobile }) => {
+      test.skip(isMobile, 'pointer-only: keyboard');
+
+      const { content, value } = await openEditor(page, story);
+
+      await setStart(page, content);
+      await copyForeign(page, edge.html);
+      await pasteBehindStart(page, content);
+      await expect.poll(() => value.textContent()).toBe(edge[story]);
     });
   }
 
@@ -139,3 +215,27 @@ for (const { story, ...expected } of FORMATS) {
     );
   });
 }
+
+test('rich-text-editor / a page copy from the end of a line on keeps the line boundary (html-value)', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'pointer-only: keyboard');
+
+  const { content, value } = await openEditor(page, 'html-value');
+
+  await setStart(page, content);
+  await page.evaluate(() => {
+    const outside = document.body.appendChild(document.createElement('div'));
+
+    outside.innerHTML = '<p>First</p><p>Next</p>';
+    (document.activeElement as HTMLElement).blur();
+
+    const [first, next] = [...outside.children].map((line) => line.firstChild as Text);
+
+    getSelection()?.setBaseAndExtent(first as Text, 5, next as Text, 4);
+  });
+  await page.keyboard.press('ControlOrMeta+c');
+  await pasteBehindStart(page, content);
+  await expect.poll(() => value.textContent()).toMatch(/^<p>Start(<br>|<\/p><p>)Next<\/p>$/);
+});
