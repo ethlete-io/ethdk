@@ -26,6 +26,7 @@ export type CarouselScrollSettledConfig = {
   onPointerDown?: (event: PointerEvent) => void;
   /** A wheel, trackpad or scroll key on the track - input that takes over any scroll still running. */
   onScrollInput?: () => void;
+  onScroll?: () => void;
 };
 
 /**
@@ -84,6 +85,9 @@ export const useCarouselScrollSettled = (config: CarouselScrollSettledConfig) =>
 
         return merge(
           settled$.pipe(tap(() => settle())),
+          // the callback compares the offset on the spot, a scroll state signal is a frame late
+          // eslint-disable-next-line ethlete/prefer-scroll-state
+          fromEvent(scrollContainer, 'scroll', { passive: true }).pipe(tap(() => config.onScroll?.())),
           fromEvent<PointerEvent>(scrollContainer, 'pointerdown', { passive: true }).pipe(
             tap((event) => {
               isPointerDown.set(true);
@@ -104,6 +108,4 @@ export const useCarouselScrollSettled = (config: CarouselScrollSettledConfig) =>
       takeUntilDestroyed(),
     )
     .subscribe();
-
-  return { isPointerDown: isPointerDown.asReadonly() };
 };

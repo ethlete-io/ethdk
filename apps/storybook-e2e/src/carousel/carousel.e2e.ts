@@ -8,6 +8,7 @@ const OUTSIDE_CONTROLS_STORY_ID = 'components-media-carousel--outside-controls';
 const DIM_STORY_ID = 'components-media-carousel--dim-transition';
 const WIPE_STORY_ID = 'components-media-carousel--wipe-transition';
 const WIPE_RTL_STORY_ID = 'components-media-carousel--wipe-transition-rtl';
+const SLIDE_COUNT_STORY_ID = 'components-media-carousel--single-slide';
 
 const TRACK = '.et-carousel-track';
 const DOT = '.et-carousel-dot';
@@ -445,6 +446,96 @@ test.describe('carousel / resize', () => {
       await expectActiveSlideAtRest(root);
     });
   }
+
+  for (const navigation of ['Next', 'activeIndex'] as const) {
+    test(`ends on the slide asked for by ${navigation} when slides are appended on the way there`, async ({ page }) => {
+      const root = await openStory(page, SLIDE_COUNT_STORY_ID, { args: { slideCount: 3, autoplay: '!false' } });
+
+      await root.locator(DOT).nth(1).click();
+      await expectActiveSlideAtRest(root);
+      await settle(page, 600);
+
+      await root.locator('.et-carousel').evaluate(async (carousel, by) => {
+        const { __STORYBOOK_ADDONS_CHANNEL__: channel } = window as unknown as {
+          __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void };
+        };
+        const storyId = new URL(location.href).searchParams.get('id');
+        const update = (updatedArgs: Record<string, unknown>) =>
+          channel.emit('updateStoryArgs', { storyId, updatedArgs });
+        const track = carousel.querySelector('.et-scrollable-container') as HTMLElement;
+        const hasMoved = new Promise((resolve) => track.addEventListener('scroll', resolve, { once: true }));
+
+        if (by === 'Next') carousel.querySelector<HTMLElement>('[etCarouselNext]')?.click();
+        else update({ activeIndex: 2 });
+
+        await hasMoved;
+        update({ slideCount: 5 });
+      }, navigation);
+
+      await expect(root.locator(DOT)).toHaveCount(5);
+      await settle(page, 1000);
+      await expect(root.locator(DOT).nth(2)).toHaveAttribute('aria-current', 'true');
+      await expectActiveSlideAtRest(root);
+    });
+  }
+
+  for (const input of ['wheel', 'touch'] as const) {
+    test(`does not return to the slide a ${input} flick left when the track narrows during its momentum`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, DEFAULT_STORY_ID);
+
+      await root.locator(DOT).nth(1).click();
+      await expectActiveSlideAtRest(root);
+      await settle(page, 600);
+
+      await root.locator('.et-carousel').evaluate(async (carousel: HTMLElement, by) => {
+        const track = carousel.querySelector('.et-scrollable-container') as HTMLElement;
+        const from = track.scrollLeft;
+        const width = track.clientWidth;
+
+        if (by === 'wheel') {
+          track.dispatchEvent(new WheelEvent('wheel', { deltaX: 40, bubbles: true }));
+        } else {
+          track.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+          track.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', bubbles: true }));
+        }
+
+        track.scrollTo({ left: from + width, behavior: 'smooth' });
+
+        await new Promise<void>((resolve) => {
+          const check = () => (track.scrollLeft - from > width * 0.7 ? resolve() : requestAnimationFrame(check));
+
+          check();
+        });
+        carousel.style.width = '95%';
+      }, input);
+
+      await settle(page, 1000);
+      await expect(root.locator(DOT).nth(2)).toHaveAttribute('aria-current', 'true');
+    });
+  }
+
+  test('keeps the slide that snapped behind a track inset when the track widens', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID, { args: { loop: '!false', itemSize: 'third' } });
+
+    await page.addStyleTag({
+      content: `.et-carousel { width: 320px; --et-carousel-track-inset: 48px; --et-carousel-slide-gap: 0px !important; }`,
+    });
+    await settle(page, 600);
+    await root
+      .locator('.et-carousel-item')
+      .nth(1)
+      .evaluate((slide: HTMLElement) => {
+        slide.closest('.et-scrollable-container')?.scrollTo({ left: slide.offsetLeft - 48 });
+      });
+    await settle(page, 600);
+    expect((await slideStates(root))[1]).toMatchObject({ offset: 48, isActive: true });
+
+    await root.locator('.et-carousel').evaluate((element: HTMLElement) => (element.style.width = '480px'));
+    await settle(page, 600);
+    expect((await slideStates(root))[1]).toMatchObject({ offset: 48, isActive: true });
+  });
 });
 
 test.describe('carousel / loop in RTL', () => {

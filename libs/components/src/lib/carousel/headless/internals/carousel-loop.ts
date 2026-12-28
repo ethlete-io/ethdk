@@ -10,7 +10,7 @@ export type CarouselLoopConfig = {
   slideAlign: Signal<CarouselSlideAlign>;
   activeIndex: Signal<number>;
   restedSlide: () => number | null;
-  onAligned: (slide: number, trackSize: number) => void;
+  onAligned: (slide: number) => void;
 };
 
 type LoopGeometry = {
@@ -18,7 +18,6 @@ type LoopGeometry = {
   container: HTMLElement;
   horizontal: boolean;
   rtl: boolean;
-  viewport: number;
   children: HTMLElement[];
   trackLength: number;
   restingOffsetOf: (child: HTMLElement) => number;
@@ -28,12 +27,21 @@ const offsetOf = (element: HTMLElement, horizontal: boolean) => (horizontal ? el
 
 const sizeOf = (element: HTMLElement, horizontal: boolean) => (horizontal ? element.offsetWidth : element.offsetHeight);
 
+const scrollOffsetOf = (container: HTMLElement, horizontal: boolean) =>
+  horizontal ? container.scrollLeft : container.scrollTop;
+
+const parseScrollPadding = (value: string, viewport: number) => {
+  const parsed = Number.parseFloat(value) || 0;
+
+  return value.endsWith('%') ? (parsed / 100) * viewport : parsed;
+};
+
 /**
  * The child nearest the current scroll offset. Nearest, not a threshold: snapping against scaled painted boxes
  * leaves the track a few pixels off its computed offset, and any threshold either fires on that or misses the seam.
  */
 const restingChildIndex = ({ container, children, horizontal, restingOffsetOf }: LoopGeometry) => {
-  const scroll = horizontal ? container.scrollLeft : container.scrollTop;
+  const scroll = scrollOffsetOf(container, horizontal);
 
   let nearest = 0;
   let nearestDistance = Number.POSITIVE_INFINITY;
@@ -68,6 +76,20 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
 
   let alignedShape: string | null = null;
 
+  const readTrack = () => {
+    const scrollable = config.scrollable();
+    const container = scrollable?.scrollContainerRef()?.nativeElement;
+
+    if (!container) return null;
+
+    const horizontal = scrollable.direction() !== 'vertical';
+
+    return {
+      size: horizontal ? container.clientWidth : container.clientHeight,
+      offset: scrollOffsetOf(container, horizontal),
+    };
+  };
+
   const readGeometry = (): LoopGeometry | null => {
     const scrollable = config.scrollable();
     const scrollContainer = scrollable?.scrollContainerRef()?.nativeElement;
@@ -82,13 +104,19 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
     if (children.length !== count + cloneCount * 2) return null;
 
     const horizontal = scrollable.direction() !== 'vertical';
-    const rtl = horizontal && getComputedStyle(scrollContainer).direction === 'rtl';
+    const styles = getComputedStyle(scrollContainer);
+    const rtl = horizontal && styles.direction === 'rtl';
 
     const viewport = horizontal ? scrollContainer.clientWidth : scrollContainer.clientHeight;
     const centred = config.slideAlign() === 'center';
+    const paddingBefore = parseScrollPadding(horizontal ? styles.scrollPaddingLeft : styles.scrollPaddingTop, viewport);
+    const paddingAfter = parseScrollPadding(
+      horizontal ? styles.scrollPaddingRight : styles.scrollPaddingBottom,
+      viewport,
+    );
     const restingOffsetOf = (child: HTMLElement) => {
-      const offset = offsetOf(child, horizontal);
-      const slack = viewport - sizeOf(child, horizontal);
+      const offset = offsetOf(child, horizontal) - paddingBefore;
+      const slack = viewport - paddingBefore - paddingAfter - sizeOf(child, horizontal);
 
       if (centred) return offset - slack / 2;
 
@@ -108,7 +136,6 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
       horizontal,
       children,
       rtl,
-      viewport,
       trackLength,
       restingOffsetOf,
     };
@@ -120,7 +147,7 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
     if (!geometry) return null;
 
     const { nearest: resting, nearestDistance, scroll } = restingChildIndex(geometry);
-    const { container, children, horizontal, rtl, viewport, restingOffsetOf } = geometry;
+    const { container, children, horizontal, rtl, restingOffsetOf } = geometry;
     const scrollRange = Math.max(
       horizontal ? container.scrollWidth - container.clientWidth : container.scrollHeight - container.clientHeight,
       0,
@@ -130,8 +157,6 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
     const isAtTrackEnd = !config.cloneCount() && scrollRange > 1 && Math.abs(scroll) >= scrollRange - 1;
 
     return {
-      trackSize: viewport,
-
       restingDomIndex: isAtTrackEnd ? children.length - 1 : resting,
 
       restsOn: (domIndex: number) => {
@@ -153,7 +178,7 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
       crossSeam: () => {
         const { container: scrollContainer, horizontal, trackLength } = geometry;
         const cloneCount = config.cloneCount();
-        const scroll = horizontal ? scrollContainer.scrollLeft : scrollContainer.scrollTop;
+        const scroll = scrollOffsetOf(scrollContainer, horizontal);
 
         if (!trackLength) return false;
 
@@ -214,9 +239,9 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
       // Latched only on success: a failed measurement must not consume the one-shot alignment, or the track
       // stays parked on a clone for as long as the carousel lives.
       alignedShape = shape;
-      config.onAligned(slide, geometry.viewport);
+      config.onAligned(slide);
     });
   });
 
-  return { readSettled };
+  return { readTrack, readSettled };
 };

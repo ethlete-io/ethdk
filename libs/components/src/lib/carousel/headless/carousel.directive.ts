@@ -273,10 +273,9 @@ export class CarouselDirective {
    */
   private requestedDomIndex = signal<number | null>(null);
 
-  private readSettled:
-    (() => { trackSize: number; restingDomIndex: number; restsOn: (domIndex: number) => boolean } | null) | null = null;
+  private loopTrack: Pick<ReturnType<typeof useCarouselLoop>, 'readTrack' | 'readSettled'> | null = null;
 
-  private rested: { slide: number; trackSize: number } | null = null;
+  private rested: { slide: number; size: number; offset: number } | null = null;
 
   /** @internal Which child the intersections say is in view - the truth, a frame or two late. */
   public observedDomIndex = computed(() => {
@@ -357,8 +356,8 @@ export class CarouselDirective {
       domCount: this.domCount,
       slideAlign: this.slideAlign,
       activeIndex: this.currentIndex,
-      restedSlide: () => this.rested?.slide ?? null,
-      onAligned: (slide, trackSize) => (this.rested = { slide, trackSize }),
+      restedSlide: () => (this.requestedDomIndex() === null ? (this.rested?.slide ?? null) : null),
+      onAligned: (slide) => this.rememberSlide(slide),
     });
 
     const slideProgress = useCarouselSlideProgress({
@@ -366,7 +365,7 @@ export class CarouselDirective {
       enabled: computed(() => this.resolvedTransitionDriver() === 'js'),
     });
 
-    const { isPointerDown } = useCarouselScrollSettled({
+    useCarouselScrollSettled({
       scrollable: this.scrollable,
       onSettled: () => {
         const settled = loop.readSettled();
@@ -381,18 +380,12 @@ export class CarouselDirective {
         // A resize can snap the track onto another slide, and that settles before the new size is reported.
         if (requested === null && this.returnToRestedSlide()) return;
 
-        if (settled?.trackSize) {
-          this.rested = {
-            slide: this.slideIndexOf(requested ?? settled.restingDomIndex),
-            trackSize: settled.trackSize,
-          };
-        }
-
         // Trust the intersections again before crossing the seam: the teleport moves the track under the
         // very index that was pending, so holding on to it would name the wrong child.
         this.requestedDomIndex.set(null);
 
         if (settled?.crossSeam()) slideProgress.flush();
+        if (settled) this.rememberSlide(this.slideIndexOf(requested ?? settled.restingDomIndex));
       },
       onPointerDown: (event) => {
         this.requestedDomIndex.set(null);
@@ -402,9 +395,17 @@ export class CarouselDirective {
         if (event.pointerType === 'touch' && loop.readSettled()?.crossSeam()) slideProgress.flush();
       },
       onScrollInput: () => this.requestedDomIndex.set(null),
+      onScroll: () => {
+        const track = loop.readTrack();
+
+        // At another size it is the browser snapping again after a resize, not somebody leaving the slide.
+        if (track && this.rested?.size === track.size && Math.abs(track.offset - this.rested.offset) > 1) {
+          this.rested = null;
+        }
+      },
     });
 
-    this.readSettled = loop.readSettled;
+    this.loopTrack = loop;
 
     const trackSize = signalElementDimensions(computed(() => this.scrollable()?.scrollContainerRef()?.nativeElement));
 
@@ -413,7 +414,6 @@ export class CarouselDirective {
 
       untracked(() => {
         if (this.requestedDomIndex() !== null) this.reachRequestedAfterResize();
-        else if (isPointerDown()) this.rested = null;
         else this.returnToRestedSlide();
       });
     });
@@ -551,7 +551,7 @@ export class CarouselDirective {
     if (
       this.requestedDomIndex() === null &&
       domIndex === this.observedDomIndex() &&
-      this.readSettled?.()?.restsOn(domIndex)
+      this.loopTrack?.readSettled()?.restsOn(domIndex)
     ) {
       return;
     }
@@ -580,21 +580,28 @@ export class CarouselDirective {
     scrollable.scrollToElementByIndex({ index: domIndex, origin });
   }
 
+  private rememberSlide(slide: number) {
+    const track = this.loopTrack?.readTrack();
+
+    if (track?.size) this.rested = { ...track, slide };
+  }
+
   /**
    * The track keeps its offset in pixels, which names another slide at another size. The browser only corrects that
    * for a track it has already snapped, so not right after the loop alignment or after the track was hidden.
    */
   private returnToRestedSlide() {
     const rested = this.rested;
-    const settled = this.readSettled?.();
+    const track = this.loopTrack?.readTrack();
+    const settled = this.loopTrack?.readSettled();
 
-    if (!rested || !settled || settled.trackSize === rested.trackSize) return false;
+    if (!rested || !track || !settled || track.size === rested.size) return false;
 
-    rested.trackSize = settled.trackSize;
+    this.rested = { ...track, slide: rested.slide };
 
     const domIndex = this.cloneCount() + rested.slide;
 
-    if (!settled.trackSize || rested.slide >= this.count() || settled.restsOn(domIndex)) return false;
+    if (!track.size || rested.slide >= this.count() || settled.restsOn(domIndex)) return false;
 
     this.requestedDomIndex.set(domIndex);
     this.reachRequestedAfterResize();
@@ -606,7 +613,7 @@ export class CarouselDirective {
     const requested = this.requestedDomIndex();
     const scrollable = this.scrollable();
 
-    if (requested === null || !scrollable || this.readSettled?.()?.restsOn(requested)) return;
+    if (requested === null || !scrollable || this.loopTrack?.readSettled()?.restsOn(requested)) return;
 
     scrollable.scrollToElementByIndex({
       index: requested,
