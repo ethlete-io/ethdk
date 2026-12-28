@@ -83,7 +83,7 @@ async function readFadePixels(page: Page, track: Locator): Promise<number[]> {
 async function readEndEdgeFade(page: Page, track: Locator): Promise<number> {
   const { x, y, width, height } = await boxOf(track);
   const screenshot = await page.screenshot({
-    clip: { x: Math.floor(x + width) - 60, y: Math.round(y + height / 2), width: 60, height: 1 },
+    clip: { x: Math.floor(x + width) - 35, y: Math.round(y + height / 2), width: 35, height: 1 },
     scale: 'css',
   });
 
@@ -302,6 +302,7 @@ test.describe('scrollable / keyboard', () => {
 
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => readScrollLeft(container)).toBeGreaterThan(0);
+    await settledScrollLeft(container);
 
     await page.keyboard.press('ArrowLeft');
     await expect.poll(() => readScrollLeft(container)).toBe(0);
