@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { changeShotsOf, drawPageNow, variantShotsOf } from './change-shots.mjs';
+import { changeShotsOf, drawPageNow, openedShotsOf, variantShotsOf } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
 import {
   componentRoundsOf,
@@ -25,8 +25,12 @@ const MAX_LOOKS = 2;
 const VARIANT_FILES = ['html', 'css', 'component.ts', 'sets'];
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
-const shotNameOf = ({ device, screen }) =>
-  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
+const shotNameOf = ({ device, screen, state }) =>
+  state
+    ? `${DEVICE_NAME[device]}, „${state}“`
+    : screen
+      ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm`
+      : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
   'Lies alle Bilder, Desktop und Mobil je als ganze Seite: führt, was die Person laut Brief zuerst braucht, was trägt jede Fläche, wo ruht die Seite, was wiederholt sich? Überarbeite sie, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie.';
@@ -37,6 +41,9 @@ const SECOND_LOOK_JUDGEMENT =
 const REQUEST_JUDGEMENT =
   'Das ist der Stand nach deiner Änderung. Lies alle Bilder, auch die der Person, und vergleiche: sieht es so aus, wie sie es oben verlangt, und ist der Rest unverändert? Behebe, was abweicht oder kaputt ist, sonst behalte es.';
 const REQUEST_HEAD = 'Das hat die Person verlangt:';
+
+const OUTCOME =
+  'Sag der Person danach in einem kurzen Satz, was du seit ihrer Nachricht nachgebessert hast, oder dass es passt.';
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
@@ -74,11 +81,11 @@ export const mayRefuse = (variant) => {
   return true;
 };
 
-const contentKeyOf = ({ files, sets, look = null, condition = null }, state) => {
+const contentKeyOf = ({ files, sets, look = null, drawings = [] }, state) => {
   const icons = look ? look.foundations.icons : state.icons;
   const svgs = Object.entries(state.iconSvgs?.[icons?.svgKey] ?? {});
 
-  return JSON.stringify([files, sets, look, condition, svgs.filter(([name]) => files.html.includes(name))]);
+  return JSON.stringify([files, sets, look, drawings, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
 export const nextLookOf = async (variant, { content, state, open = [], render, onFailed }) => {
@@ -444,7 +451,31 @@ export function chatLooksOf({
     };
   };
 
-  const contentOf = async (look, { id, page, look: ownLook = null }, state) => {
+  const drawingsOf = async ({ folder, dir }, id) => {
+    const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
+
+    return pageDrawingsIn(folder, roundDrawingsFileOf(relative(folder, dir), id)).drawings;
+  };
+
+  /** `rendered` with a picture of each state the variant `id` names in its drawings; its other pictures show the first one. */
+  const withOpenedOf = async (look, { id, drawId, state, component, drawn, drawings, shotDir }, rendered) => {
+    if (!drawings.length || !renderBitmaps || !savePng || rendered.findings.some(({ kind }) => kind === 'not-drawn'))
+      return rendered;
+    const input = { state, id, drawId, component, drawn, drawings, dir: shotDir, renderBitmaps, savePng };
+    const opened = await openedShotsOf(input).catch((error) => {
+      console.error(`Studio v3: the opened states of ${id} are not drawn: ${error.message}`);
+
+      return { shots: [], findings: [] };
+    });
+
+    return {
+      ...rendered,
+      findings: [...rendered.findings, ...opened.findings],
+      shots: [...(rendered.shots ?? []), ...opened.shots],
+    };
+  };
+
+  const contentOf = async (look, { id, look: ownLook = null }, state) => {
     const paths = filesOf(look, id);
     const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
 
@@ -453,7 +484,7 @@ export function chatLooksOf({
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
       look: ownLook,
-      condition: page.component?.condition ?? null,
+      drawings: await drawingsOf(look, id),
     };
   };
 
@@ -545,12 +576,15 @@ export function chatLooksOf({
       : await nextLookOf(variant, {
           content,
           state,
-          render: async () =>
-            withPlacesOf(
-              look,
-              { shown, state, before, variant, shotDir },
-              ownOf(look, content, await renderCheck(state, look.number, id, { shotDir })),
-            ),
+          render: async () => {
+            const whole = ownOf(look, content, await renderCheck(state, look.number, id, { shotDir }));
+            const rendered = await withPlacesOf(look, { shown, state, before, variant, shotDir }, whole);
+            const { component } = shown.page;
+            const { drawings } = content;
+            const drawId = `${look.number}-${id}-${variant.looks}`;
+
+            return withOpenedOf(look, { id, drawId, state, component, drawn: shown, drawings, shotDir }, rendered);
+          },
           onFailed: (error) => {
             console.error(`Studio v3: round render of ${id}: ${error.message}`);
             recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
@@ -605,9 +639,10 @@ export function chatLooksOf({
     const isRequested = requestsOf(look.session).length > 0;
     for (const { id, name, component, unreadable } of round.alternatives) {
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
-      const { shots, findings, unchanged, places } = await changeShotsOf({
+      const drawId = `${look.place.section}-${look.number}-${id}`;
+      const changed = await changeShotsOf({
         state,
-        id: `${look.place.section}-${look.number}-${id}`,
+        id: drawId,
         section: look.place.section,
         isNew: look.place.after,
         component,
@@ -621,6 +656,13 @@ export function chatLooksOf({
 
         return { shots: [], findings: [], unchanged: [], places: {} };
       });
+      if (!isLive(look)) return [];
+      const drawings = (await drawingsOf(look, id)).slice(1);
+      const { shots, findings, unchanged, places } = await withOpenedOf(
+        look,
+        { id: drawId, drawId, state, component, drawings, shotDir },
+        changed,
+      );
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
       const lines = renderedFindingLinesOf(findings);
@@ -690,10 +732,11 @@ export function chatLooksOf({
     await chat.send(
       key,
       session.productId,
-      `${[...head, ...wanted.map(({ text }) => text)].join('\n\n')}\n\nAntworte nicht darauf.`,
+      `${[...head, ...wanted.map(({ text }) => text)].join('\n\n')}\n\n${OUTCOME}`,
       {
         silent: true,
         quiet: true,
+        tellsOutcome: true,
         isRepair: true,
         step: session.step,
         only: session,

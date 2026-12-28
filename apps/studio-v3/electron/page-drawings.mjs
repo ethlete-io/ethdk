@@ -123,13 +123,16 @@ const movedMembersOf = (node, { page, elements }) => {
 
 const readIfThere = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
 
+const showsAtRest = (node) => !node.inputs?.length && !node.children?.length && !pressOf(node).length && !whenOf(node);
+
 /**
  * What a pick of the variant or alternative `id` in `roundDir` leaves in the drawings file of page `pageId`, as `[absolute path, text]`;
  * none without drawings. A page variant gives the `files` of its split and replaces the drawings, any other one only those of the same name.
  */
 export const pickedDrawingsOf = (folder, { pageId, roundDir, id, files = null }) => {
   const from = join(folder, roundDrawingsFileOf(roundDir, id));
-  const picked = drawingsIn(from).drawn;
+  const { drawn } = drawingsIn(from);
+  const picked = drawn.filter(({ node }) => !showsAtRest(node));
   if (!picked.length) return [];
   const to = join(folder, pageDrawingsFileOf(pageId));
   if (files) {
@@ -139,7 +142,11 @@ export const pickedDrawingsOf = (folder, { pageId, roundDir, id, files = null })
 
       return own ? [{ attribute: `studio-element-${own}`, members: membersIn(source) }] : [];
     });
-    const edits = picked.flatMap(({ node }) => movedMembersOf(node, { page, elements }));
+    const edits = drawn.flatMap(({ node }) =>
+      showsAtRest(node)
+        ? [{ from: node.sourceSpan.start.offset, to: node.sourceSpan.end.offset, text: '' }]
+        : movedMembersOf(node, { page, elements }),
+    );
 
     return [[to, editedOf(readIfThere(from), edits)]];
   }

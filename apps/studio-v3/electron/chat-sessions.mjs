@@ -187,6 +187,16 @@ export const chatSessionsOf = ({
     // While a round is drawn beside it, a file that only changed during a command may be the round's.
     return ahead.map((path) => join(folder, path)).some(busyHeld ? writes.names : isWrittenIn(writes));
   };
+  const recordAnswer = (session, { id, text }, options) => {
+    session.said.add(id);
+    record(session, (items) => withAgentText(items, id, text), options);
+    if (!heldAnswers.has(session.key)) heldAnswers.set(session.key, new Set());
+    heldAnswers.get(session.key).add(id);
+  };
+  const dropClosingWords = (session) => {
+    session.closingWords = null;
+    for (const turn of session.unanswered) turn.tellsOutcome = false;
+  };
   /** Shows the answer `id` at once unless its turn changed the page. */
   const showUnlessPage = async (session, id) => {
     const isPage = await changesPage(session).catch((error) => {
@@ -197,6 +207,8 @@ export const chatSessionsOf = ({
     if (!isPage && !session.isStopping && isCurrent(session.generation)) showAnswers(session, [id]);
   };
   const publishIdle = (session, outcome = session.outcome) => {
+    if (session.closingWords) recordAnswer(session, session.closingWords);
+    session.closingWords = null;
     showAnswers(session);
     let questions = [];
     if (session.pendingQuestions.size) {
@@ -616,11 +628,10 @@ export const chatSessionsOf = ({
           return;
         }
         if (event.type === 'text' && !session.openTurns.quiet) {
-          session.said.add(event.id);
-          record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
-          if (!heldAnswers.has(key)) heldAnswers.set(key, new Set());
-          heldAnswers.get(key).add(event.id);
+          recordAnswer(session, event, { now: false });
           session.answerId = event.id;
+        } else if (event.type === 'text' && session.unanswered[0]?.tellsOutcome) {
+          session.closingWords = { id: event.id, text: event.text };
         }
       },
     });
@@ -747,6 +758,7 @@ export const chatSessionsOf = ({
       answerId = null,
       silent = false,
       quiet = false,
+      tellsOutcome = false,
       isRepair = false,
       event = false,
       changeId = null,
@@ -797,6 +809,7 @@ export const chatSessionsOf = ({
         if (!isWanted() || (isRepair && session.isStopping)) return;
         if (!silent) {
           session.userTurns++;
+          dropClosingWords(session);
           endChecks(session);
           onPersonWrote(session);
         }
@@ -866,6 +879,7 @@ export const chatSessionsOf = ({
           answerId: answers && answerId,
           silent,
           quiet,
+          tellsOutcome,
           isRepair,
           event,
           before,
@@ -1240,6 +1254,7 @@ export const chatSessionsOf = ({
     const stopped = Promise.withResolvers();
     stops.set(key, stopped.promise);
     session.isStopping = true;
+    dropClosingWords(session);
     // A planned drawing that is left here would start after the stop.
     session.layoutBrief = null;
     const round = isRound ? endRound(session) : null;

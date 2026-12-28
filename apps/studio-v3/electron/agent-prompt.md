@@ -440,8 +440,9 @@ A wish to move a section or leave it out is a direct change too, on every page: 
 a change inside a section is a round of its own beside them, and Studio takes all of one turn over as one step.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`.
-When what a variant or alternative changes does not show at first, `<id>.drawings.html` beside its files holds the
-drawings of the page that show it, written as below: Studio draws it in the first one and adds all to the page after the pick.
+What a variant or alternative draws that does not show at first, `<id>.drawings.html` beside its files holds as drawings of
+the page, one per state, written as below. The person sees it in the first one: `<page data-drawing="Ruhe"></page>`, unless the change
+itself shows only in another. Studio shows you each and adds all to the page after the pick.
 
 Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
 when the person asks to see one or a pick brings data, and keep them in step with what you change. A condition changes everything on the page that

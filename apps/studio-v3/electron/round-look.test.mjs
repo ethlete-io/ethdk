@@ -238,6 +238,7 @@ test(`${lager.id}: a message during the render ends the look`, async (t) => {
   await studio.say(MEANWHILE);
   await until(() => studio.events.some(({ text }) => text === 'Ich kürze sie.'), 'the message is answered');
   await studio.opened();
+  assert.ok(!studio.events.some(({ text }) => text === 'Repariert.'), 'no late sentence of the look');
   gate.open();
   await delay(1_000);
   assert.deepEqual(await studio.looks(), []);
@@ -585,5 +586,102 @@ for (const cli of ['claude', 'codex']) {
     const [look] = await studio.looks();
     assert.match(look, /laut Brief zuerst braucht/u);
     assert.doesNotMatch(look, /Das hat die Person verlangt/u);
+  });
+}
+
+const PROMISE = 'Das prüfe ich gleich.';
+const REPAIRED = 'Ich habe den Rand behoben.';
+const saidIn = ({ events }) => new Set(events.filter(({ type }) => type === 'text').map(({ text }) => text));
+const askedFor = { when: WISH, say: PROMISE, files: alternativeOf(ROUND, 'a', { html: htmlOf('Hallo'), css: FAULTY }) };
+
+/** A window whose page shows a box while its condition presses something. */
+const pressWindow = () => ({
+  savePng: (path) => writeFile(path, 'PNG'),
+  renderBitmaps: async ({ layoutRounds, page }, number, id, { device }) => {
+    const shown = layoutRounds.find((round) => round.number === number).variants.find((variant) => variant.id === id);
+    const isOpen = !!(shown?.page ?? page).component.condition?.press;
+    const bitmap = Buffer.alloc(PAGE.width * PAGE.height * 4, isOpen ? 200 : 10);
+
+    return {
+      shots: [
+        {
+          device,
+          ...PAGE,
+          bitmap,
+          sections: SECTIONS,
+          ...(isOpen && { opened: { top: 100, bottom: 300, screen: 844 } }),
+        },
+      ],
+    };
+  },
+});
+
+for (const cli of ['claude', 'codex']) {
+  test(`${cli}: the chat ends with what the last look repaired, not with a step between`, async (t) => {
+    const studio = await studioWith(t, lager, {
+      cli,
+      render: () => [],
+      script: [
+        { when: 'nach deiner Änderung', say: REPAIRED },
+        { when: LOOK, say: 'Ich ändere den Rand.', files: { [`${ROUND}/a.css`]: CALM } },
+        askedFor,
+      ],
+    });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length === 2, 'both looks');
+    await until(() => saidIn(studio).has(REPAIRED), 'the outcome');
+    assert.deepEqual([...saidIn(studio)], [PROMISE, REPAIRED]);
+  });
+
+  test(`${cli}: the chat ends with the word that the page fits`, async (t) => {
+    const studio = await studioWith(t, lager, {
+      cli,
+      render: () => [],
+      script: [{ when: LOOK, say: 'Passt.' }, askedFor],
+    });
+    await studio.say(WISH);
+    await until(() => saidIn(studio).has('Passt.'), 'the outcome');
+    assert.deepEqual([...saidIn(studio)], [PROMISE, 'Passt.']);
+    assert.equal((await studio.looks()).length, 1);
+  });
+
+  test(`${cli}: a stop during the look leaves no late sentence`, async (t) => {
+    const gate = await gateFileOf(t);
+    const studio = await studioWith(t, lager, {
+      cli,
+      render: () => [],
+      script: [
+        { when: 'nach deiner Änderung', say: REPAIRED, gate },
+        { when: LOOK, say: 'Passt.', files: { [`${ROUND}/a.css`]: CALM } },
+        askedFor,
+      ],
+    });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length === 2, 'the second look');
+    assert.equal((await studio.call('chat:stop', studio.request)).isStopped, true);
+    await writeFile(gate, '');
+    await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the stop');
+    assert.ok(!saidIn(studio).has('Passt.') && !saidIn(studio).has(REPAIRED));
+  });
+
+  test(`${cli}: the look shows each state the drawings of a page variant open`, async (t) => {
+    const drawings = '<page data-drawing="Ruhe"></page><page data-drawing="Teil offen" data-press="auf"></page>';
+    const html = htmlOf('Hallo').replace('</h1>', '</h1><button id="auf">Auf</button>');
+    const files = { ...alternativeOf(ROUND, 'a', { html, css: FAULTY }), [`${ROUND}/a.drawings.html`]: drawings };
+    const studio = await studioWith(t, lager, {
+      cli,
+      render: () => [],
+      window: pressWindow(),
+      script: [
+        { when: LOOK, say: 'Passt.' },
+        { ...askedFor, files },
+      ],
+    });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length, 'the look');
+    const [look] = await studio.looks();
+    assert.match(look, /Desktop, „Teil offen“ \(8×844 px\)/u);
+    assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
+    assert.doesNotMatch(look, /„Ruhe“/u);
   });
 }

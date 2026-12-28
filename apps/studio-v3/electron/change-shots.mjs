@@ -183,6 +183,46 @@ export const variantShotsOf = async ({ before, after, id, drawId, drawnBefore, d
   return { shots, unchanged };
 };
 
+const showsAtRest = ({ members, parts, press, when }) =>
+  !Object.keys(members).length && !parts.length && !press && !when;
+
+/**
+ * `shots`, a picture of each of the `drawings` of the page with `component` where it differs from the page at rest, named by its `state`,
+ * and `findings`, what is broken only there. `drawId` has to differ for each call with another content.
+ */
+export const openedShotsOf = async ({
+  state,
+  id,
+  drawId,
+  component: shown,
+  drawn = null,
+  drawings,
+  dir,
+  renderBitmaps,
+  savePng,
+}) => {
+  const shots = [];
+  const findings = [];
+  const states = drawings.filter(({ condition }) => !showsAtRest(condition));
+  if (!states.length) return { shots, findings };
+  for (const device of DEVICES) {
+    const drawnAs = (name, own) =>
+      shotOf({ state, id: `${drawId}-${name}`, component: own, drawn, device, renderBitmaps });
+    const rest = await drawnAs('zu', { ...shown, condition: undefined });
+    for (const { id: stateId, name, condition } of states) {
+      const after = await drawnAs(`auf-${stateId}`, { ...shown, condition });
+      findings.push(...newFindingsOf(rest, after));
+      const rows = after.opened ? null : changedRowsOf(rest, after);
+      if (!after.opened && !rows) continue;
+      const place = after.opened ? openedPlaceOf(after.height, after.opened) : placeOf(after.height, rows);
+      const saved = await savedShotsOf({ after, shown: [place], id: `${id}-auf-${stateId}`, device, dir, savePng });
+      shots.push(...saved.map((shot) => ({ ...shot, state: name })));
+    }
+  }
+
+  return { shots, findings };
+};
+
 /** Draws the page as it is on each device into `pageNow`, ahead of `changeShotsOf`. */
 export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageShotOf({ ...input, device })));
 
