@@ -9,7 +9,7 @@ import {
   TmplAstTemplate,
   TmplAstText,
 } from '@angular/compiler';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isGeneratedPage } from './bausteine.mjs';
 import { contentOffsetOf } from './further-page.mjs';
@@ -255,6 +255,7 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
       source,
       expression: loops[0].expression,
       read: (path) => textIn(folder, path),
+      templates: templatesIn(folder),
       count: own.length,
       from: from - first,
       to: to - first,
@@ -263,6 +264,22 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
 };
 
 const textIn = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
+
+const namesIn = (folder, kind) => (existsSync(join(folder, kind)) ? readdirSync(join(folder, kind)) : []);
+
+const templatesIn = (folder) => [
+  ...namesIn(folder, 'pages').map((id) => {
+    const { html: template, source } = ownFilesOf(id);
+
+    return { template, source };
+  }),
+  ...['elements', 'components'].flatMap((kind) =>
+    namesIn(folder, kind).map((id) => ({
+      template: `${kind}/${id}/${id}.html`,
+      source: `${kind}/${id}/${id}.component.ts`,
+    })),
+  ),
+];
 
 const pageFrom = (folder, pageId) => {
   const start = pageFilesOf(START_PAGE_ID);
@@ -341,12 +358,12 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
 };
 
 /** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
-export const writePieceOrder = async (folder, { change, ...request }) => {
+export const writePieceOrder = async (folder, request) => {
   const { finishReplaceFiles, replaceFiles } = await import('./start-page-replace.mjs');
   await finishReplaceFiles(folder);
   try {
     const { file, html, placeOf } = orderedFileOf(folder, request);
-    await replaceFiles(folder, { next: { [file]: html }, remove: [], line: change, draws: false });
+    await replaceFiles(folder, { next: { [file]: html }, remove: [], draws: false });
 
     return { place: placeOf() };
   } catch (error) {

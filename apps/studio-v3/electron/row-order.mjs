@@ -1,4 +1,12 @@
-import { Call, ImplicitReceiver, LiteralArray, PropertyRead } from '@angular/compiler';
+import {
+  Call,
+  ImplicitReceiver,
+  LiteralArray,
+  parseTemplate,
+  PropertyRead,
+  TmplAstRecursiveVisitor,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import ts from 'typescript';
 import { classOf } from './split-class.mjs';
 
@@ -46,7 +54,43 @@ const spansOf = (text, elements) =>
     to: one.getEnd(),
   }));
 
-const classRowsOf = ({ html, ast, source, read }) => {
+const INPUT = /^input(?:\.required)?$/u;
+
+const computedListOf = (value) => {
+  const arrow = value.arguments[0];
+  if (!arrow || !ts.isArrowFunction(arrow)) return null;
+  if (!ts.isBlock(arrow.body)) return valueOf(arrow.body);
+  const [only, ...others] = arrow.body.statements;
+
+  return only && !others.length && ts.isReturnStatement(only) ? valueOf(only.expression) : null;
+};
+
+/** The rows an input of a part gets, if every place that draws the part hands it the same list. */
+const handedRowsOf = ({ file, name, read, templates, seen }) => {
+  const selector = /selector:\s*['"`][^'"`]*\[([\w-]+)\]/u.exec(file.text)?.[1];
+  if (!selector) return null;
+  const lists = [];
+  for (const { template, source } of templates) {
+    const html = read(template);
+    if (!html?.includes(selector)) continue;
+    const visitor = new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        if (element.attributes.some((one) => one.name === selector)) {
+          const ast = element.inputs.find((one) => one.name === name)?.value.ast;
+          lists.push(ast ? rowsOf({ html, template, source, ast, read, templates, seen }) : null);
+        }
+        super.visitElement(element);
+      }
+    })();
+    tmplAstVisitAll(visitor, parseTemplate(html, template, { preserveWhitespaces: true }).nodes);
+  }
+  const [first] = lists;
+  const isSame = (one) => one && one.path === first.path && one.spans[0]?.from === first.spans[0]?.from;
+
+  return first && lists.every(isSame) ? first : null;
+};
+
+const classRowsOf = ({ html, ast, source, read, templates, seen }) => {
   const isSignal = ast instanceof Call && !ast.args.length;
   const property = isSignal ? ast.receiver : ast;
   if (!(property instanceof PropertyRead) || !(property.receiver instanceof ImplicitReceiver)) return null;
@@ -57,8 +101,13 @@ const classRowsOf = ({ html, ast, source, read }) => {
   const member = classOf(file)?.members.find((one) => ts.isPropertyDeclaration(one) && one.name.getText() === name);
   let value = valueOf(member?.initializer);
   if (isSignal) {
-    if (!value || !ts.isCallExpression(value) || value.expression.getText() !== 'signal') return null;
-    value = valueOf(value.arguments[0]);
+    if (!value || !ts.isCallExpression(value)) return null;
+    const made = value.expression.getText();
+    const key = `${source}:${name}`;
+    if (INPUT.test(made))
+      return seen.includes(key) ? null : handedRowsOf({ file, name, read, templates, seen: [...seen, key] });
+    if (made !== 'signal' && made !== 'computed') return null;
+    value = made === 'signal' ? valueOf(value.arguments[0]) : computedListOf(value);
   }
   let at = { path: source, text };
   if (value && ts.isIdentifier(value)) {
@@ -90,9 +139,13 @@ const templateRowsOf = ({ html, ast, template }) => {
   };
 };
 
-export const reorderedRowsOf = ({ html, template, source, expression: { ast }, read, count, from, to }) => {
-  const rows =
-    ast instanceof LiteralArray ? templateRowsOf({ html, ast, template }) : classRowsOf({ html, ast, source, read });
+const rowsOf = ({ html, template, source, ast, read, templates, seen = [] }) =>
+  ast instanceof LiteralArray
+    ? templateRowsOf({ html, ast, template })
+    : classRowsOf({ html, ast, source, read, templates, seen });
+
+export const reorderedRowsOf = ({ expression: { ast }, count, from, to, ...where }) => {
+  const rows = rowsOf({ ast, ...where });
   if (!rows || rows.spans.length !== count) return null;
   const { path, text, spans } = rows;
   const gaps = spans.slice(1).map((span, at) => text.slice(spans[at].to, span.from));

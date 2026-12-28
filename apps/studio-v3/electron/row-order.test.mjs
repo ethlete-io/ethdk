@@ -31,7 +31,6 @@ const productOf = async (t, files) => {
     const loop = html.indexOf('@for');
 
     return writePieceOrder(folder, {
-      change: { id: 'c', at: 1, text: 'Reihenfolge geändert.', page: null },
       pieces: [...before.map((one) => `${file}:${html.indexOf(one)}`), ...shown.map(() => mark)],
       rows: [...before.map(() => ''), ...shown.map((index) => `${loop}:${index}`)],
       text: sourceTextMarkOf(html),
@@ -103,6 +102,47 @@ test('an internal tool: a list written in the template of the page', async (t) =
     html.replace("'Offen', 'In Arbeit', 'Fertig'", "'Fertig', 'Offen', 'In Arbeit'"),
   );
 });
+
+const FIELDS = `import { Component, computed, signal } from '@angular/core';
+export class Seite {
+  protected wahl = signal('');
+  protected felder = computed(() => [
+    { name: 'Holz', wert: this.wahl },
+    { name: 'Maß', wert: this.wahl },
+    { name: 'Preis', wert: this.wahl },
+  ]);
+  protected sortiert = computed(() => [...this.felder()].sort());
+}
+`;
+const TAKES = `@Component({ selector: 'section[studio-element-filter]', templateUrl: './filter.html' })
+export class Filter { felder = input.required<Feld[]>(); }`;
+const FILTER = '@for (one of felder(); track one.name) {<label>{{ one.name }}</label>}';
+const filterPage = (...lists) =>
+  lists
+    .map(
+      (list, at) => `<section studio-element-filter [felder]="${list}" data-section="f${at}" data-name="F"></section>`,
+    )
+    .join('\n');
+
+for (const [what, lists, isWritten] of [
+  ['one place', ['felder()'], true],
+  ['two places with the same list', ['felder()', 'felder()'], true],
+  ['two places with different lists', ['felder()', 'sortiert()'], false],
+  ['a sorted list', ['sortiert()'], false],
+])
+  test(`a computed list handed to a part, ${what}: ${isWritten ? 'its entries move' : 'it stays'}`, async (t) => {
+    const { read, pull } = await productOf(t, {
+      'pages/start/page.html': filterPage(...lists),
+      'pages/start/page.component.ts': FIELDS,
+      ...element('filter', FILTER, TAKES),
+    });
+    const { reason } = await pull('elements/filter/filter.html', '<label>', { count: 3, from: 2, to: 0 });
+    const names = [...(await read('pages/start/page.component.ts')).matchAll(/name: '([^']+)'/gu)].map(
+      ([, one]) => one,
+    );
+    assert.equal(!reason, isWritten);
+    assert.deepEqual(names, isWritten ? ['Preis', 'Holz', 'Maß'] : ['Holz', 'Maß', 'Preis']);
+  });
 
 const UNCLEAR = {
   'a computed list': ["liste = computed(() => ['a', 'b', 'c'].toSorted());", 'liste()'],
