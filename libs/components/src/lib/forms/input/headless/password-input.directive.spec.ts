@@ -1,4 +1,5 @@
 import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 import '../../../../test-helpers';
 import { recordValueWrites } from '../../testing/record-value-writes';
@@ -291,5 +292,20 @@ describe('PasswordInputDirective mixed state', () => {
 
     expect(driver.host.mixed()).toBe(true);
     expect(driver.host.value()).toBe('hunter2');
+  });
+});
+
+describe('PasswordInputComponent text entered before the first render', () => {
+  it('keeps the text', () => {
+    const fixture = TestBed.createComponent(PasswordInputTestHost);
+    const field = (fixture.nativeElement as HTMLElement).querySelector('input') as HTMLInputElement;
+
+    field.value = 'Braune';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.autoDetectChanges();
+    TestBed.tick();
+
+    expect(field.value).toBe('Braune');
+    expect(fixture.componentInstance.value()).toBe('Braune');
   });
 });

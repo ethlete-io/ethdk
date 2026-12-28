@@ -82,7 +82,10 @@ export class PasswordInputDirective extends TextFieldControlDirective implements
 
   /** @internal Keeps the model in sync while typing into a standalone native host. */
   protected handleNativeInput(event: Event) {
-    if (event.target !== this.nativeControl()) return;
+    const control = this.nativeControl();
+
+    // Text entered before the first render has no attached control yet; dropping it lets the mirror erase it.
+    if (control && event.target !== control) return;
 
     this.syncFromNativeInput(event.target as HTMLInputElement);
   }
