@@ -51,5 +51,5 @@ export const SDK_PART_INPUTS = {
   breadcrumb: {},
   pagination: { size: { values: ['sm', 'md'], fallback: 'md' } },
   menu: {},
-  'navigation-sheet': {},
+  overlay: {},
 } as const;

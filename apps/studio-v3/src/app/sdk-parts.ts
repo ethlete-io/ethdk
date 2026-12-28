@@ -52,7 +52,7 @@ export const SDK_PART_FAMILIES = {
   breadcrumb: { component: 'BreadcrumbComponent', inputs: {} },
   pagination: { component: 'PaginationComponent', inputs: { size: {} } },
   menu: { component: 'MenuComponent', inputs: {} },
-  'navigation-sheet': { component: 'OverlayBodyComponent', inputs: {} },
+  overlay: { component: 'OverlayDirective', inputs: {} },
 } as const satisfies Record<string, SdkPartFamily>;
 
 export const SDK_PARTS = Object.fromEntries(

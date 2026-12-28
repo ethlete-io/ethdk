@@ -412,8 +412,8 @@ Rules for every page and section file:
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
 - Every link or button that means a page carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one
-  that means a page still to come carries the id that page would get, and its text or `aria-label` names it. The control of a
-  wish that needs a place of its own, even one that opens on this page, is such a link until the person asks for that place. A place
+  that means a page still to come carries the id that page would get, and its text or `aria-label` names it. Build nothing the
+  person finds only by chance, for a wish or not: its control, even if it opens here, is such a link until they ask for it. A place
   on the same page stays `href="#<id>"`; in a part other pages show too, it also carries the `data-page` of the page that has it.
 
 Studio renders each variant as a desktop (1280 px) and a phone (390 px) frame, side by side, and sends you what it measures

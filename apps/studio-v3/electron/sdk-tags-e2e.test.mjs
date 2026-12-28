@@ -64,11 +64,72 @@ test('every SDK part kind has an example, and none needs a Studio name', async (
     assert.doesNotMatch(html.replaceAll('<studio-icon ', '<'), /studio|\|/iu, kind);
 });
 
+test('no example fixes where something opens, on which device or what it holds', () => {
+  for (const [kind, example] of Object.entries(EXAMPLES))
+    assert.doesNotMatch(
+      JSON.stringify(example),
+      /inject\w+Strategy|breakpoint|\bsheet\b|\bphone\b|\bdesktop\b|navigation|<nav\b/iu,
+      kind,
+    );
+});
+
+/** Two products that open their own content from the same example, each at a place of its own. */
+const OPENED = {
+  tischlerei: {
+    section: 'holz',
+    button: 'Eiche ansehen',
+    title: 'Eiche, geölt',
+    place: 'placement="top-start"',
+    isPlaced: (opener, panel) => panel.y + panel.height <= opener.y,
+  },
+  lagerleitstand: {
+    section: 'tore',
+    button: 'Tor 4 sperren',
+    title: 'Tor 4 bis 14:00 sperren',
+    place: 'mode="modal"',
+    isPlaced: (opener, panel, screen) =>
+      Math.abs(panel.x + panel.width / 2 - (screen.x + screen.width / 2)) < 2 && panel.y > opener.y + opener.height,
+  },
+};
+
+for (const [product, { section, button, title, place, isPlaced }] of Object.entries(OPENED))
+  test(
+    `${product}: the overlay example opens at the place the page gives it and closes again`,
+    {
+      timeout: 240_000,
+    },
+    async (t) => {
+      const html = EXAMPLES.overlay.html
+        .replace('<div etOverlay>', `<div etOverlay ${place}>`)
+        .replace('Open<', `${button}<`)
+        .replace('Title<', `${title}<`)
+        .replace('Close<', 'Fertig<');
+      const opened = await openProduct(t, {
+        'pages/start/page.html': `<section data-section="${section}" data-name="Bereich"><h2>${title}</h2>${html}</section>`,
+        'pages/start/page.css': 'section{padding:120px 24px;min-height:600px}h2{margin:0 0 24px}',
+      });
+      const { canvas, page, shot } = opened;
+      await waitFor(async () => (await canvas().locator('[etOverlayTrigger]').count()) === 2, 'both frames');
+      for (const device of BOTH) {
+        const box = await openPrototype({ page, canvas: canvas() }, device);
+        const opener = box.getByRole('button', { name: button });
+        const close = canvas().getByRole('button', { name: 'Fertig' });
+        assert.equal(await opensIn(opened, opener, close), 'the screen');
+        await shot(`${product}-${device}-overlay`);
+        const panel = await canvas().locator('et-overlay-template-host, .et-overlay-template-host').boundingBox();
+        const screen = await canvas().locator('[data-screen]').boundingBox();
+        assert.ok(isPlaced(await opener.boundingBox(), panel, screen), JSON.stringify({ device, panel, screen }));
+        await page.mouse.click(...(await centerOf(close)));
+        await waitFor(async () => (await close.count()) === 0, `${device} closes`, 10_000);
+        await leavePrototype({ page, canvas: canvas() });
+      }
+    },
+  );
+
 test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, async (t) => {
   const opened = await openProduct(t, {
     'pages/start/page.html': PAGE,
     'pages/start/page.css': CSS,
-    'pages/start/page.component.ts': EXAMPLES['navigation-sheet'].source.join('\n'),
   });
   const { page, canvas, shot, errors } = opened;
   const desktop = canvas().locator('[data-frame-box="page:desktop"]');
@@ -116,18 +177,15 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
     await shot(`${device}-menu`);
     assert.deepEqual([place, await entries.count()], ['the screen', 2]);
     await closes(opened, entries);
-    await showOnly('navigation-sheet');
-    const links = canvas().locator('et-overlay-body a');
-    assert.equal(
-      await opensIn(opened, cell('navigation-sheet').getByRole('button', { name: 'Menu' }), links),
-      'the screen',
-    );
-    await shot(`${device}-sheet`);
-    const strategy = await links
-      .first()
-      .evaluate((element) => element.closest('[class*="et-overlay--"]')?.className ?? '');
-    assert.match(strategy, device === 'phone' ? /bottom-sheet/u : /right-sheet/u);
-    await closes(opened, links);
+    await showOnly('overlay');
+    const opener = cell('overlay').getByRole('button', { name: 'Open' });
+    const close = canvas().getByRole('button', { name: 'Close', exact: true });
+    assert.equal(await opensIn(opened, opener, close), 'the screen');
+    await shot(`${device}-overlay`);
+    await closes(opened, close);
+    await opensIn(opened, opener, close);
+    await click(close);
+    await waitFor(async () => (await close.count()) === 0, `${device} its own button closes the overlay`, 10_000);
     await leavePrototype({ page, canvas: canvas() });
   }
 });

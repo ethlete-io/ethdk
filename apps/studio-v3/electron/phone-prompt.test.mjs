@@ -29,12 +29,12 @@ test('the worker brief and the looks hold no list of taste rules, and a look nam
   assert.doesNotMatch(look, /einhändig|Hierarchie|Verbessere das/u);
 });
 
-test('the session that draws one variant also reads what a control carries while its place is still to come', () => {
+test('every session that draws a page builds nothing that is found only by chance, also what no wish asked for', () => {
   for (const sdkBase of [true, false])
     for (const prompt of [pageInstructionsOf(sdkBase), instructionsOf(sdkBase, 'startseite')])
       assert.match(
         prompt.replace(/\s+/gu, ' '),
-        /The control of a wish that needs a place of its own, even one that opens on this page, is such a link until the person asks/u,
+        /Build nothing the person finds only by chance, for a wish or not: its control, even if it opens here, is such a link until they ask/u,
       );
 });
 

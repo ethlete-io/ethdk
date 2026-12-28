@@ -23,10 +23,8 @@ const valuesOf = (inputs) =>
     .map(([name, { values }]) => `\`${name}\` ${values.join('|')}`)
     .join(', ');
 
-const SOURCE_TEMPLATE = /^\s*template: '(.*)',$/mu;
-
-/** The SDK classes of an example, in the order its markup and then the template of its source name them. */
-const classesIn = ({ html, source = [] }) => {
+/** The SDK classes of an example, in the order its markup names them. */
+const classesIn = ({ html }) => {
   const found = new Set();
   class Hosts extends TmplAstRecursiveVisitor {
     visitElement(element) {
@@ -38,8 +36,7 @@ const classesIn = ({ html, source = [] }) => {
       super.visitTemplate(template);
     }
   }
-  for (const text of [html, SOURCE_TEMPLATE.exec(source.join('\n'))?.[1] ?? ''])
-    tmplAstVisitAll(new Hosts(), parseTemplate(text, 'example.html').nodes);
+  tmplAstVisitAll(new Hosts(), parseTemplate(html, 'example.html').nodes);
 
   return found;
 };
@@ -63,11 +60,10 @@ const moreOf = (example, shown, told) => {
 };
 
 const tagOf = (kind, example, inputs, told) => {
-  const { about, html, source } = example;
+  const { about, html } = example;
   const values = valuesOf(inputs);
-  const code = source ? `\n  \`\`\`ts\n${source.map((line) => (line ? `  ${line}` : '')).join('\n')}\n  \`\`\`` : '';
 
-  return `- ${kind}: ${about}${values ? ` ${values}.` : ''} \`${html}\` more: ${moreOf(example, Object.keys(inputs), told)}${code}`;
+  return `- ${kind}: ${about}${values ? ` ${values}.` : ''} \`${html}\` more: ${moreOf(example, Object.keys(inputs), told)}`;
 };
 
 const otherPartsOf = (examples) => {

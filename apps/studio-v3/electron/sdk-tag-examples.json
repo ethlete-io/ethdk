@@ -55,27 +55,9 @@
     "about": "A short list of actions or links below its button; over a list, put `@for` around the entry.",
     "html": "<div etMenu><button et-button etMenuTrigger type=\"button\">More</button><ng-template etMenuSurface><et-menu><a et-menu-item href=\"#\">First</a><a et-menu-item href=\"#\">Second</a></et-menu></ng-template></div>"
   },
-  "navigation-sheet": {
-    "about": "The navigation behind a button: a sheet from below on the phone, from the side on the desktop. Its content is a component of its own above the page's class.",
-    "html": "<button et-button type=\"button\" (click)=\"navigation.open()\">Menu</button>",
-    "source": [
-      "import { Component } from '@angular/core';",
-      "import { BUTTON_IMPORTS, createOverlayOpener, defineOverlay, injectBottomSheetStrategy, injectRightSheetStrategy, OVERLAY_CONTENT_IMPORTS } from '@ethlete/components';",
-      "",
-      "@Component({",
-      "  selector: 'app-navigation',",
-      "  template: '<et-overlay-main><et-overlay-body><nav class=\"flex flex-col items-stretch gap-1 p-4\"><a et-button variant=\"transparent\" href=\"#\">First</a><a et-button variant=\"transparent\" href=\"#\">Second</a></nav></et-overlay-body></et-overlay-main>',",
-      "  imports: [BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS],",
-      "})",
-      "class Navigation {}",
-      "",
-      "export class Page {",
-      "  protected navigation = createOverlayOpener(defineOverlay({",
-      "    component: Navigation,",
-      "    strategies: () => [{ strategy: injectBottomSheetStrategy().build() }, { breakpoint: 'md', strategy: injectRightSheetStrategy().build() }],",
-      "  }));",
-      "}"
-    ]
+  "overlay": {
+    "about": "How a button opens something and how it closes again, nothing else: where it stands on each screen (`mode`, `placement`, or `createOverlayOpener` with a strategy of its own), its ground and what it holds are for you to design.",
+    "html": "<div etOverlay><button et-button etOverlayTrigger type=\"button\">Open</button><ng-template etOverlaySurface><h2 et-overlay-title>Title</h2><button et-button et-overlay-close type=\"button\">Close</button></ng-template></div>"
   },
   "text-field": {
     "about": "A field for text; `et-textarea` stands in the same place for longer text, `et-number-input` for a number. `appearance` box|underline, `fill` transparent|filled|sunken, `size` sm|md|lg.",
