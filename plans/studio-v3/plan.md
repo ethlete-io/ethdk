@@ -1598,3 +1598,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   covers this list: only the values in it are computed, its order is written down. Narrowed without telling him. Decided: a list whose
   entries stand in the source is reordered wherever it stands; only an order that really comes from a server or a sort stays fixed, and then
   Studio says so at the piece when it is pulled, never a silent refusal. To check: also through an input of a part, and SDK parts outside a loop.
+- H141 (29.12. 00:5x, three shots, "die sections haben noch immer hard baked in spacings die keiner logik folgt"): G20 came back (23.12.,
+  6248acc68a, only a sentence in the prompt). Read in the files: every section brings its own outer space, each another: "Neu hinzugefügt"
+  0 above and `--space-5` below plus a fixed `pb-14` inside for the glow, "Vorgemerkt" `--space-5` on both sides, "Schriftzüge" `--space-6`.
+  "Neu hinzugefügt" has 0 above since it was drawn below the big picture; moved, its title sticks to the edge. The spacing foundation has a
+  step for the gap between sections (agent-prompt.md:218), nothing makes a page use it. Decided, replaces the doc decision of G20 "with its own
+  space inside": the distance between sections belongs to the page and stands there once, from the foundation; a section carries none for its
+  neighbours. Space inside it is only what its own ground or content needs, even on both sides; a glow takes no room. Which rhythm a page has,
+  also none or an uneven one, stays the agent's design (principle 1). Not by a prompt sentence alone: the look at the page before the person
+  sees it also reads these distances. Proof: move each section of this page to every place, the distances stay right.
