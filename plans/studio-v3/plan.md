@@ -1560,7 +1560,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   "each once" (bausteine-acceptance.md, "The two trees"). The screen: an SDK part still shows its uses cut out of the pages (`sdk-screen.ts`), the
   same for each of its rows, without names or order. B2041 ("an opened component is drawn itself", for every component) and H100 were built
   only for components of the product. The empty box, Suspect: the button of a component that shows it only on hover. Decided: an SDK part is
-  drawn itself too, in the look of the product, its drawings named and in order. Proposed to Tom, open (Q1): every component has one row; below
+  drawn itself too, in the look of the product, its drawings named and in order. Tom, Q1 ok: every component has one row; below
   another it stands only when it is used nowhere else, and a component of the product never stands below an SDK part.
   To check when building: why "Variant" and "Size" are empty in "Eingaben".
 - H135 (29.12. 00:26, "wieso so große schwarze frames"): the drawings of "Filmplakat" are 768 px wide around a 200 px component. Cause, read in the
