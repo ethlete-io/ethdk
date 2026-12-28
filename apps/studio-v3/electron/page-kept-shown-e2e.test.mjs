@@ -233,30 +233,46 @@ export class Seite {
       ...acts('zwei', 'Zwei Seite'),
     });
     const stands = (id) =>
-      canvas().evaluate((one) => document.querySelector('[data-frame-box] #stand')?.textContent === one, id);
+      canvas().evaluate((one) => !!document.querySelector('[data-frame-box] #stand')?.textContent.startsWith(one), id);
     await page.waitForTimeout(2000);
     await pageRowIn(page, 'Eins Seite').first().click();
     await waitFor(() => stands('eins'), 'Eins Seite stands', 30_000);
     await page.waitForTimeout(1500);
     const { x, y, width, height } = await canvas().locator('[data-frame-box] .los').first().boundingBox();
+    await canvas().evaluate(() => {
+      const paint = globalThis.requestAnimationFrame;
+      globalThis.isPreparing = () =>
+        document.querySelectorAll('[data-frame-key]:not([data-frame-box], [data-kept]) #stand').length === 2;
+      globalThis.isHeld = true;
+      // The preparation ends after a few paints: held back, it lasts until the clicks are made.
+      globalThis.requestAnimationFrame = (draw) =>
+        paint(function next(time) {
+          if (globalThis.isHeld && globalThis.isPreparing()) paint(next);
+          else draw(time);
+        });
+    });
+    const texts = async () =>
+      (
+        await canvas().evaluate(() => [...document.querySelectorAll('#stand')].map((one) => one.textContent))
+      ).toSorted();
+    const press = () => page.mouse.click(x + width / 2, y + height / 2);
+    const isPreparing = async () => (await canvas().evaluate(() => globalThis.isPreparing())) && (await stands('eins'));
     await pageRowIn(page, 'Zwei Seite').first().click();
-    let pressed = 0;
+    await waitFor(isPreparing, 'both pages are mounted', 30_000);
+    for (let count = 0; count < 3; count++) await press();
+    assert.ok(await isPreparing(), 'clicked while both pages were mounted');
+    assert.deepEqual(await texts(), ['eins', 'eins', 'zwei', 'zwei'], 'while both pages were mounted');
+    await canvas().evaluate(() => (globalThis.isHeld = false));
     await waitFor(
       async () => {
-        const isPreparing = await canvas().evaluate(
-          () => !!document.querySelector('[data-frame-key]:not([data-frame-box], [data-kept]) #stand'),
-        );
-        await page.mouse.click(x + width / 2, y + height / 2);
-        if (isPreparing && (await stands('eins'))) pressed++;
+        await press();
 
         return stands('zwei');
       },
       'Zwei Seite stands',
       30_000,
     );
-    assert.ok(pressed > 0, 'clicked while both pages were mounted');
-    const texts = await canvas().evaluate(() => [...document.querySelectorAll('#stand')].map((one) => one.textContent));
-    assert.deepEqual(texts.toSorted(), ['eins', 'eins', 'zwei', 'zwei']);
+    assert.deepEqual(await texts(), ['eins', 'eins', 'zwei', 'zwei']);
   });
 
 const STATED = {
