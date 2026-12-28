@@ -17,7 +17,7 @@ import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishT
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
-import { copyWritten, takenOfProduct } from './shown-copy.mjs';
+import { copyWritten, landsLater, takenOfProduct } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -149,6 +149,14 @@ const variantMetaTextOf = ({ name, why, meets, foundations }, { recommended, pla
   `${JSON.stringify({ name, why, meets, recommended, place, foundations }, null, 2)}\n`;
 
 const setsFileOf = (dir, id) => `${dir}/${DATA_DIR}/${id}.json`;
+
+/** Whether `path` lies in the round folder `dir` as a file of variant `id`: `<id>.<ext>`, or `<id>` as a file or folder one level down. */
+const isOfVariant = (dir, id) => (path) => {
+  if (!path.startsWith(`${dir}/`)) return false;
+  const [first, second = first] = path.slice(dir.length + 1).split('/');
+
+  return second.split('.')[0] === id;
+};
 
 const lookLineOf = (variant) => {
   if (!variant.foundations) return '';
@@ -602,7 +610,7 @@ export function layoutFanOutOf({
     const restored = serialized(round.folder, async () => {
       if (!live(round)) return;
       await finishReplaceFiles(round.folder);
-      await replaceFiles(round.folder, { next, remove });
+      await landsLater(round.folder, () => replaceFiles(round.folder, { next, remove }));
       for (const path of Object.keys(texts)) worker.writes.wrote(join(round.folder, path));
     });
     await writing(round, restored);
@@ -622,8 +630,7 @@ export function layoutFanOutOf({
     // The state changes only after the restore: a round closes as soon as every worker is settled or dropped, and it reads the files then.
     if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
     if (state === 'settled' && live(round)) {
-      const paths = ['json', ...VERSION_FILES].map((ext) => `${round.dir}/${worker.id}.${ext}`);
-      await copyInTurn(round.folder, [...paths, setsFileOf(round.dir, worker.id)], { newOutside: round.dir });
+      await copyInTurn(round.folder, [], { isMeant: isOfVariant(round.dir, worker.id), newOutside: round.dir });
     }
     worker.state = state;
     if (!live(round)) return;

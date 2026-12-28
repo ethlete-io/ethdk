@@ -324,17 +324,18 @@ const filesAt = async (root, path) => {
   return (await treeOf(root, path)).files;
 };
 
-const copyNow = async (from, to, named, newOutside) => {
+const copyNow = async (from, to, named, { isMeant = null, newOutside = null }) => {
   const list = `${to}.copied.json`;
   const known = await orNull(readFile(list, 'utf8'));
   // Without a list there is no copy yet: the first sync makes it whole.
   if (!known) return;
   const copied = JSON.parse(known);
-  const isNew = (path) => !(path in copied) && !path.startsWith(`${newOutside}/`);
-  const paths = [...named, ...(newOutside ? (await treeOf(from)).files.filter(isNew) : [])];
+  const isNew = (path) => !!newOutside && !(path in copied) && !path.startsWith(`${newOutside}/`);
+  const candidates = isMeant || newOutside ? [...Object.keys(copied), ...(await treeOf(from)).files] : [];
+  const paths = new Set([...named, ...candidates.filter((path) => isMeant?.(path) || isNew(path))]);
   const writes = new Map();
   const removed = [];
-  for (const path of paths.map((one) => one.split(sep).join('/'))) {
+  for (const path of [...paths].map((one) => one.split(sep).join('/'))) {
     const standing = new Set(await filesAt(from, path));
     for (const file of standing) {
       const stamp = await stampOf(join(from, file));
@@ -373,12 +374,12 @@ export const takenOfProduct = async (folder) => {
   return to ? takenOf(to) : {};
 };
 
-/** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out; `newOutside` names a folder and adds every file the copy lacks beside it. A failure is left to the next `syncShown`. */
-export const copyWritten = async (folder, paths, { newOutside = null } = {}) => {
+/** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out; `isMeant` adds every file it holds for, `newOutside` names a folder and adds every file the copy lacks beside it. A failure is left to the next `syncShown`. */
+export const copyWritten = async (folder, paths, options = {}) => {
   const to = shownCopyOf(folder);
   if (!to || landingLater.has(folder)) return;
   await syncOf(to)
-    .queue.run(() => (shownCopyOf(folder) === to ? running(to, copyNow(folder, to, paths, newOutside)) : undefined))
+    .queue.run(() => (shownCopyOf(folder) === to ? running(to, copyNow(folder, to, paths, options)) : undefined))
     .catch((error) => console.error(`Studio v3: ${to} is behind: ${error.message}`));
 };
 

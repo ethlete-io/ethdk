@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { adoptOption } from './adopt.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { serialized } from './queue.mjs';
-import { landsLater } from './shown-copy.mjs';
+import { landsLater, shownProjectOf } from './shown-copy.mjs';
 import {
   BRIEF,
   LOGO_PICK,
@@ -307,6 +307,47 @@ test(
         drawnOf(lastStart(studio.events)).map(({ id, inWork: marked, page }) => [id, marked, !!page]),
         [['kopfleiste', false, true]],
       );
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'a finished variant shows with every file it brought while its siblings are still drawn, and none of theirs',
+  { timeout: TEST_LIMIT_MS },
+  async () => {
+    const studio = await studioWith();
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 12h16"/></svg>';
+    const round = 'pages/start/layouts-round-1';
+    const shown = join(
+      shownProjectOf(studio.dir, resolve(studio.folder, '../../..')),
+      '.ethlete/design/tomflix',
+      round,
+    );
+    const bring = async (path) => {
+      await mkdir(dirname(join(studio.roundDir, path)), { recursive: true });
+      await writeFile(join(studio.roundDir, path), svg);
+    };
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      const own = ['icons/kopfleiste/welle.svg', 'icons/kopfleiste/pille.svg', 'later-kind/kopfleiste/welle.svg'];
+      const drawn = ['icons/pille/welle.svg', 'icons/pille/kopfleiste.svg', 'pille.html'];
+      for (const path of [...own, ...drawn]) await bring(path);
+      await studio.open('kopfleiste-1');
+      await until(() => drawnOf(lastStart(studio.events)).length === 1, 'kopfleiste drawn');
+
+      const start = lastStart(studio.events);
+      assert.deepEqual(
+        drawnOf(start).map(({ id }) => id),
+        ['kopfleiste'],
+      );
+      assert.equal(start.iconSvgs['look:1:kopfleiste']?.welle, svg);
+      for (const path of own) assert.equal(await readFile(join(shown, path), 'utf8'), svg, path);
+      for (const path of drawn) await assert.rejects(readFile(join(shown, path)), { code: 'ENOENT' }, path);
     } finally {
       await studio.close();
     }
