@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-next.141
+
+### Patch Changes
+
+- A carousel stays on its slide when its size changes right after it was first shown or while it is hidden
+- Keep text entered into an input, password input or textarea before its first render instead of erasing it.
+- Keep text entered into a number input or OTP input before its first render instead of erasing it.
+- Apply a list, quote, code block or link in the rich text editor when its tool is the first thing pressed, before the text ever had the focus.
+- A paste from Google Docs into the rich text editor keeps bold, italic, underline, strikethrough and nested lists, and list paragraphs from Word become real lists without their marker text.
+- A paste from Google Docs, Word or Safari into the rich text editor keeps nested and renumbered lists, line breaks in list items, and separate lines whole.
+- A paste into the rich text editor that starts at a nested numbered item keeps the numbers of the source, instead of counting on through one joined list.
+- Keep the selection in the rich text editor when the link or image popover is closed without saving, by Escape, the close button, the toolbar button or the backdrop.
+
 ## 1.0.0-next.140
 
 ### Patch Changes
