@@ -18,6 +18,13 @@ const UNHURRIED_STEP_MS = 48;
 /** A flick whose momentum carries a short swipe on to the next slide. */
 const FLICK_STEP_MS = 16;
 
+/** The browser still moves the focus, as with a Tab from its toolbar, whose keydown never reaches the page. */
+function hideKeydownsFromPage(page: Page): Promise<void> {
+  return page.evaluate(() =>
+    window.addEventListener('keydown', (event) => event.stopImmediatePropagation(), { capture: true }),
+  );
+}
+
 interface SlideState {
   isClone: boolean;
   isActive: boolean;
@@ -339,6 +346,24 @@ test.describe('carousel / press on a slide', () => {
     await pressKey(page, 'Tab');
     await expect(root.locator('.et-scrollable-container')).toBeFocused();
     await expect(root.locator(`${DOT}[data-active]`)).toHaveAttribute('data-paused', '');
+  });
+
+  test('autoplay pauses once Tab from the browser toolbar reaches the track, also after a click on it', async ({
+    page,
+  }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+    const keyboardFocusedTrack = root.locator('.et-scrollable-container:focus-visible');
+    const activeDot = root.locator(`${DOT}[data-active]`);
+
+    await hideKeydownsFromPage(page);
+    await pressKey(page, 'Tab');
+    await expect(keyboardFocusedTrack).toBeFocused();
+    await expect(activeDot).toHaveAttribute('data-paused', '');
+
+    await root.locator(TRACK).click({ position: { x: 200, y: 30 } });
+    await page.mouse.move(0, 0);
+    await expect(keyboardFocusedTrack).toBeFocused();
+    await expect(activeDot).toHaveAttribute('data-paused', '');
   });
 });
 

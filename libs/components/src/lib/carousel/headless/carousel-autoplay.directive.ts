@@ -72,6 +72,7 @@ export type CarouselAutoplayPauseReason =
     '(touchcancel)': 'setTouched($event)',
     '(focusin)': 'setFocused($event)',
     '(focusout)': 'isFocusWithin.set(false)',
+    '(keydown)': 'updateTrackFocusVisible()',
   },
 })
 export class CarouselAutoplayDirective {
@@ -139,14 +140,20 @@ export class CarouselAutoplayDirective {
   public isFocusWithin = signal(false);
 
   private isFocusOnTrack = signal(false);
+  private isTrackFocusVisible = signal(false);
+  private trackElement = computed(() => this.carousel?.scrollable()?.scrollContainerRef()?.nativeElement ?? null);
 
   /** @internal The `etCarouselAutoplayHold` elements that share the hover and focus pauses. */
   public outsideHolds = signal<readonly CarouselAutoplayHoldDirective[]>([]);
 
   private isHoverHeld = computed(() => this.isHovered() || this.outsideHolds().some((hold) => hold.isHovered()));
 
+  // The tracker misses a Tab from the browser's toolbar, whose keydown never reaches the page; `:focus-visible`
+  // misses a key pressed after a click in Firefox.
   private isOwnFocusHeld = computed(
-    () => this.isFocusWithin() && (!this.isFocusOnTrack() || this.focusVisibleTracker.isFocusVisible()),
+    () =>
+      this.isFocusWithin() &&
+      (!this.isFocusOnTrack() || this.isTrackFocusVisible() || this.focusVisibleTracker.isFocusVisible()),
   );
 
   private isFocusHeld = computed(
@@ -331,7 +338,12 @@ export class CarouselAutoplayDirective {
 
   protected setFocused(event: FocusEvent) {
     this.isFocusWithin.set(true);
-    this.isFocusOnTrack.set(event.target === this.carousel?.scrollable()?.scrollContainerRef()?.nativeElement);
+    this.isFocusOnTrack.set(event.target === this.trackElement());
+    this.updateTrackFocusVisible();
+  }
+
+  protected updateTrackFocusVisible() {
+    this.isTrackFocusVisible.set(!!this.trackElement()?.matches(':focus-visible'));
   }
 
   protected setTouched(event: TouchEvent) {
