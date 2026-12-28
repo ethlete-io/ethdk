@@ -375,7 +375,8 @@ test(`${warehouse.id}: „Stoppen“ ends a message that took the answer along`,
   await idle();
   assert.equal(await chat.getByText(HELD, { exact: true }).count(), 0, 'the message is out of the chat');
   assert.equal(await chat.getByText(told, { exact: true }).count(), 1, 'the answer stays');
-  assert.equal(await page.locator('textarea').last().inputValue(), HELD, 'the text is back in the field');
+  const field = page.locator('textarea').last();
+  await waitFor(async () => (await field.inputValue()) === HELD, 'the text is back in the field', 30_000);
   await studio.shot('4-stopped');
   const before = (await turns()).length;
   await say('Mach weiter.');
