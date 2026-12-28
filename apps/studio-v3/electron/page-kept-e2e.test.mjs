@@ -565,6 +565,99 @@ for (const [name, wrap] of Object.entries(LEFT_OPEN))
     assert.deepEqual(wrong, []);
   });
 
+for (const [name, wrap] of Object.entries(LEFT_OPEN))
+  test(
+    `${name}: a page opened from another with the same ids finds its own as it starts`,
+    { timeout: 200_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, {
+        ...leftFilesOf(wrap),
+        ...sharing('eins', 'Eins Seite', wrap),
+        ...sharing('zwei', 'Zwei Seite', wrap),
+        ...sharing('drei', 'Drei Seite', wrap),
+      });
+      const on = (work, arg) => canvas().evaluate(work, arg);
+      await page.waitForTimeout(2000);
+      await on(() => {
+        const seen = (globalThis.seenPages = []);
+        const look = () => {
+          const box = document.querySelector('[data-frame-box]');
+          const shown = (box?.querySelector('#ziel') ?? box?.querySelector('h1'))?.textContent ?? 'nothing';
+          if (seen.at(-1) !== shown) seen.push(shown);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      const starts = [];
+      for (const [id, row] of [
+        ['eins', 'Eins Seite'],
+        ['zwei', 'Zwei Seite'],
+        ['drei', 'Drei Seite'],
+      ]) {
+        await pageRowIn(page, row).first().click();
+        await waitFor(
+          () => on((one) => document.querySelector('[data-frame-box] #ziel')?.textContent === one, id),
+          `${row} stands`,
+          30_000,
+        );
+        await page.waitForTimeout(1500);
+        starts.push(await on(() => document.querySelector('[data-frame-box] .fund').dataset.start));
+      }
+      assert.deepEqual(starts, ['eins', 'zwei', 'drei']);
+      assert.deepEqual(
+        (await on(() => globalThis.seenPages)).slice(1),
+        ['eins', 'zwei', 'drei'],
+        'no blank frame between',
+      );
+    },
+  );
+
+for (const [name, wrap] of Object.entries(LEFT_OPEN))
+  test(`${name}: no click acts on a page while the next one is prepared`, { timeout: 200_000 }, async (t) => {
+    const acts = (id, title) =>
+      plain(id, title, {
+        html: wrap(
+          `<button type="button" class="los" (click)="merke()">Los</button><p id="stand">${id}</p>${'<p>Zeile</p>'.repeat(2000)}`,
+        ),
+        css: '.los { display: block; width: 300px; height: 200px; }',
+        source: `import { DOCUMENT, inject } from '@angular/core';
+export class Seite {
+  private readonly dokument = inject(DOCUMENT);
+  protected merke() { this.dokument.getElementById('stand')?.append('+'); }
+}`,
+      });
+    const { page, canvas } = await openProduct(t, {
+      ...leftFilesOf(wrap),
+      ...acts('eins', 'Eins Seite'),
+      ...acts('zwei', 'Zwei Seite'),
+    });
+    const stands = (id) =>
+      canvas().evaluate((one) => document.querySelector('[data-frame-box] #stand')?.textContent === one, id);
+    await page.waitForTimeout(2000);
+    await pageRowIn(page, 'Eins Seite').first().click();
+    await waitFor(() => stands('eins'), 'Eins Seite stands', 30_000);
+    await page.waitForTimeout(1500);
+    const { x, y, width, height } = await canvas().locator('[data-frame-box] .los').first().boundingBox();
+    await pageRowIn(page, 'Zwei Seite').first().click();
+    let pressed = 0;
+    await waitFor(
+      async () => {
+        const isPreparing = await canvas().evaluate(
+          () => !!document.querySelector('[data-frame-key]:not([data-frame-box], [data-kept]) #stand'),
+        );
+        await page.mouse.click(x + width / 2, y + height / 2);
+        if (isPreparing && (await stands('eins'))) pressed++;
+
+        return stands('zwei');
+      },
+      'Zwei Seite stands',
+      30_000,
+    );
+    assert.ok(pressed > 0, 'clicked while both pages were mounted');
+    const texts = await canvas().evaluate(() => [...document.querySelectorAll('#stand')].map((one) => one.textContent));
+    assert.deepEqual(texts.toSorted(), ['eins', 'eins', 'zwei', 'zwei']);
+  });
+
 const SCROLLED = {
   shop: {
     html: '<main data-section="regal" data-name="Regal"><div class="aussen"><p>Oben</p><div class="innen"><p>Lang</p></div><p>Unten</p></div><div studio-component-kiste></div></main>',

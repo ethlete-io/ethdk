@@ -1284,7 +1284,9 @@ export class CanvasFramesComponent {
     const left = isOtherProduct || !content.keepsFor ? [] : viewsOf(before).filter(({ key }) => !used.has(key));
     const next = left.reduce((all, view) => this.keptWith(all, view), standing);
     const still = withinLimit(next.filter(({ viewKey }) => !used.has(viewKey)));
-    const shown = new Set<string>(asked.keys());
+    const shown = new Set<string>(
+      [...views].reverse().flatMap(({ key, frames }) => frames.map(({ id }) => `${key}|${id}`)),
+    );
     const resting = new Set(still.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`));
     this.mountOrder = this.mountOrderOf([...shown, ...resting], resting);
     const rested = new Set(standing.map(({ viewKey, frame }) => `${viewKey}|${frame.id}`));
@@ -1300,11 +1302,15 @@ export class CanvasFramesComponent {
     this.keptFrames.set(still);
   }
 
-  /** A new frame never comes in front of a kept one: Angular would mount it at the place that one was moved to. */
+  /**
+   * The next view mounts in front of the page on screen: an id its first render looks up means the first element that has it.
+   * A new frame never comes in front of a kept one: Angular would mount it at the place that one was moved to.
+   */
   private mountOrderOf(keys: readonly string[], resting: ReadonlySet<string>) {
     const wanted = new Set(keys);
     const order = [...this.mountOrder.keys()].filter((key) => wanted.has(key));
-    let last = order.length - 1;
+    const front = order.findIndex((key) => !resting.has(key));
+    let last = (front < 0 ? order.length : front) - 1;
     for (const key of keys) {
       const place = order.indexOf(key);
       last = place < 0 ? last + 1 : place;
