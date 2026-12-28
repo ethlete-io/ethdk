@@ -1451,7 +1451,7 @@ export function registerStudioIpc({
     'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
     'pieces:order': async (_event, { key, productId, pieces, rows, space, text, from, to, pageId = null }) => {
-      const change = changeOf('Reihenfolge geändert.', actedPageIdOf(key, productId, pageId));
+      const page = actedPageIdOf(key, productId, pageId);
       const at = run.generation;
       await refuseDuringTurn(productId, 'Verschieben');
       const { place, reason } = await writePieceOrder(productFolderOf(productId), {
@@ -1461,11 +1461,10 @@ export function registerStudioIpc({
         text,
         from,
         to,
-        change,
       });
       if (reason) return { isWritten: false, reason };
-      if (isCurrent(at)) emit({ key, type: 'noted', text: change.text, changeId: change.id });
-      await keepShown(productId, { page: change.pageId, ids: [change.id], isOrder: true });
+      if (isCurrent(at)) watch.windowOutdated(key);
+      await keepShown(productId, { page, isOrder: true });
 
       return async () => {
         // Before `start`: the canvas draws the page anew with it, and without the place the mark is gone until the answer.

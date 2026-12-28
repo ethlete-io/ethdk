@@ -517,12 +517,13 @@ export const keptStatesOf = (dir) =>
 
     return states
       .filter(({ isDropped }) => !isDropped)
-      .map(({ id, parent, ids, unchanged = [], isOutside }) => ({
+      .map(({ id, parent, ids, unchanged = [], isOutside, isOrder }) => ({
         id,
         ids: ids.filter((line) => !unchanged.includes(line)),
         unchanged,
         isFirst: parent === null,
         isOutside,
+        ...(isOrder && { isOrder }),
         isCurrent: id === current,
         undone: !standing.has(id),
       }));
@@ -564,7 +565,7 @@ const isWorkedOnFrom = (history, known) => {
   let state = byId.get(history.current);
   while (state && state.id !== known.id) {
     // A state older than the last step the agent knows of was not made since: a step led back to it.
-    if (state.isOutside || (state.steps ?? 0) < known.steps) return false;
+    if (state.isOutside || state.isOrder || (state.steps ?? 0) < known.steps) return false;
     state = byId.get(state.parent);
   }
 

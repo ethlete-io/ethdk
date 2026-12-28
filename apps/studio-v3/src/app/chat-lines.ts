@@ -40,14 +40,20 @@ export const stateLinesOf = ({ items, states }: Pick<Chat, 'items' | 'states'>):
   const textIn = (lines: Map<string, string>, ids: string[]) => ids.map((id) => lines.get(id)).find(Boolean);
 
   return states
-    .map(({ id, ids, isFirst, isOutside, isCurrent, undone }) => ({
+    .map(({ id, ids, isFirst, isOutside, isOrder, isCurrent, undone }) => ({
       id,
       undone,
       isCurrent,
       text:
         textIn(messages, ids) ??
         textIn(changes, ids) ??
-        (isFirst ? 'Anfang' : isOutside ? 'Änderung außerhalb von Studio' : 'Änderung'),
+        (isFirst
+          ? 'Anfang'
+          : isOrder
+            ? 'Reihenfolge geändert'
+            : isOutside
+              ? 'Änderung außerhalb von Studio'
+              : 'Änderung'),
     }))
     .reverse();
 };

@@ -10,7 +10,7 @@ import { writeSplitPage } from './fixtures/split-page.mjs';
 import { orderWishOf } from '../src/app/piece-move.ts';
 import { reorderedOf, writePieceOrder } from './piece-order.mjs';
 import { startStateOf } from './product-state.mjs';
-import { historyOf, statesDirOf } from './states.mjs';
+import { historyOf, stateSince, statesDirOf } from './states.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const element = (id, html, kind = 'element') => ({
@@ -149,7 +149,7 @@ for (const { name, files, file, own = file, parent, pick = () => true, move, tex
     const drawn = (await drawnOf(folder, file)).querySelector(parent);
     for (const one of [...drawn.children]) if (!pick(one)) one.remove();
 
-    const { place, reason } = await writePieceOrder(folder, { ...requestOf(drawn, move), change: null });
+    const { place, reason } = await writePieceOrder(folder, { ...requestOf(drawn, move) });
     assert.equal(reason, undefined);
 
     assert.equal(await read(own), text);
@@ -225,7 +225,7 @@ test('not clear: a file changed since the mark, the frame of a further page and 
   await startStateOf(folder, { pageId: 'team' });
   const drawn = await drawnOf(folder, 'pages/team/page.html');
   const frame = requestOf(drawn.querySelector('header'), { from: 0, to: 1 });
-  assert.match((await writePieceOrder(folder, { ...frame, change: null })).reason, /Rahmen aller Seiten/u);
+  assert.match((await writePieceOrder(folder, { ...frame })).reason, /Rahmen aller Seiten/u);
   assert.match(
     (
       await writePieceOrder(folder, {
@@ -241,8 +241,8 @@ test('not clear: a file changed since the mark, the frame of a further page and 
   const kopf = requestOf((await drawnOf(folder, start)).querySelector('header'), { from: 0, to: 1 });
   const changed = (await read(start)).replace('Verein', 'Verbad');
   await writeFile(join(folder, start), changed);
-  assert.match((await writePieceOrder(folder, { ...kopf, change: null })).reason, /geändert/u);
-  assert.match((await writePieceOrder(folder, { ...frame, change: null })).reason, /geändert|Rahmen/u);
+  assert.match((await writePieceOrder(folder, { ...kopf })).reason, /geändert/u);
+  assert.match((await writePieceOrder(folder, { ...frame })).reason, /geändert|Rahmen/u);
   assert.equal(await read(start), changed);
 });
 
@@ -285,13 +285,15 @@ test('through the IPC a new order is one step with a name, which undo takes back
   assert.notEqual(after, before);
   const steps = () => events.findLast(({ type, steps: known }) => type === 'start' && known).steps;
   assert.deepEqual(steps(), { undo: true, redo: false });
-  const noted = events.filter(({ type }) => type === 'noted');
   assert.deepEqual(
-    noted.map(({ text }) => text),
-    ['Reihenfolge geändert.'],
+    events.filter(({ type }) => type === 'noted'),
+    [],
   );
-  const { states, current } = await historyOf(statesDirOf(root, root, 'produkt'));
-  assert.deepEqual(states.find(({ id }) => id === current).ids, [noted[0].changeId]);
+  const dir = statesDirOf(root, root, 'produkt');
+  const { states, current } = await historyOf(dir);
+  assert.equal(states.find(({ id }) => id === current).isOrder, true);
+  const { difference } = stateSince(dir, { id: states[0].id, steps: 0 });
+  assert.deepEqual(difference.changed, [file], 'the agent hears of it');
 
   const again = await call('pieces:order', request);
   assert.equal(again.isWritten, false);

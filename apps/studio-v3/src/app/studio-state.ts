@@ -727,6 +727,7 @@ export type KeptState = {
   ids: string[];
   isFirst: boolean;
   isOutside: boolean;
+  isOrder?: boolean;
   isCurrent: boolean;
   undone: boolean;
 };
