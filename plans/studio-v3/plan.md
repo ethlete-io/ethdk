@@ -1485,4 +1485,5 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   and the brief kept only "modern, creative, ambilight". So the page ideas were guesses. Suspect: his "kein streaming, nur durchforsten"
   was about the function, but all three directions forbid a player look; and "a different idea each" gives one metaphor per
   page instead of a page of several strong sections. Earlier: the open question was planned as a trial on 22.12. and not built (Q3).
-  Asked as Q1: an open question about what the person pictures replaces the feeling question; one page follows it closely.
+  Tom, Q1 ok: an open, skippable question about what the person pictures replaces the feeling question; the words go
+  unchanged to every drawer; one page stays close to them, the others may depart. Built after the test, proven on two unlike products.
