@@ -71,6 +71,13 @@ const readSource = (source) => {
 /** The names of the members of the class in `source`. */
 export const memberNamesOf = (source) => new Set(readSource(source).members.map(({ name }) => name));
 
+/** The text of every class that `source` declares, a second one beside the page's (a dialog's component) too. */
+export const classTextsOf = (source) =>
+  ts
+    .createSourceFile('page.component.ts', source, ts.ScriptTarget.Latest, true)
+    .statements.filter(ts.isClassDeclaration)
+    .map((node) => node.getText());
+
 const runsAlone = ({ node, name, calls }) =>
   LIFECYCLE.test(name) ||
   Boolean(ts.canHaveDecorators(node) && ts.getDecorators(node)?.length) ||

@@ -59,20 +59,20 @@ export const draftStatesOf = ({ isTemplate, write, everyMs = DRAFT_EVERY_MS, now
   };
 };
 
-/** Whether the template `html` or the class in `source` reads a member that the class does not have. */
+/** Whether the template `html` or a class in `source` reads a member that its own class does not have. */
 const readsAhead = async (html, source) => {
   if (/\bextends\b/u.test(source)) return false;
-  const [{ classReadsOf }, { memberNamesOf }] = await Promise.all([
+  const [{ classReadsOf }, { classTextsOf, memberNamesOf }] = await Promise.all([
     import('./further-page.mjs'),
     import('./further-class.mjs'),
   ]);
-  const own = memberNamesOf(source);
-  const reads = [
-    ...classReadsOf(html, 'draft.html', { isDrawing: true }),
-    ...Array.from(source.matchAll(/\bthis\.([\w$]+)/gu), ([, name]) => name),
-  ];
+  const isAhead = (reads, own) => [...reads].some((name) => !name.startsWith('$') && !own.has(name));
+  const thisReadsOf = (text) => Array.from(text.matchAll(/\bthis\.([\w$]+)/gu), ([, name]) => name);
 
-  return reads.some((name) => !name.startsWith('$') && !own.has(name));
+  return (
+    isAhead(classReadsOf(html, 'draft.html', { isDrawing: true }), memberNamesOf(source)) ||
+    classTextsOf(source).some((text) => isAhead(thisReadsOf(text), memberNamesOf(text)))
+  );
 };
 
 const productBeside = async (copy, { design, dir }) => {

@@ -105,6 +105,40 @@ for (const [name, { html, member }] of Object.entries(EARLY))
     assert.ok(await stateOf('<p>{{ first() }}</p>', first, { stuecke: { rows: [{ name: 'Eins' }] } }));
   });
 
+const TWO_CLASSES = {
+  shop: {
+    html: '<main>{{ summe() }}</main>',
+    page: 'export class A {\n  korb = [2, 3];\n  summe = () => this.korb.length;\n}',
+    second: ['Gutschein', 'code'],
+  },
+  tool: {
+    html: '<ul>@for (row of offene(); track row) {<li>{{ row }}</li>}</ul>',
+    page: 'export class A {\n  zeilen = [1, 2];\n  offene = () => this.zeilen;\n}',
+    second: ['Meldung', 'grund'],
+  },
+};
+
+for (const [name, { html, page, second }] of Object.entries(TWO_CLASSES))
+  test(`${name}: each class of a file is read against its own members`, async () => {
+    const at = { copy: `/none/${name}`, dir: 'pages/start/layouts-round-1', id: 'a' };
+    const [className, member] = second;
+    const stateOf = (template, source) =>
+      withClassHead(
+        new Map([
+          [`${at.dir}/a.html`, template],
+          [`${at.dir}/a.component.ts`, source],
+        ]),
+        at,
+      );
+    const beside = (body) => `class ${className} {\n${body}\n  lies = () => this.${member};\n}\n\n`;
+    const whole = beside(`  ${member} = 'x';`);
+    assert.ok(await stateOf(html, `${whole}${page}\n`));
+    assert.equal(await stateOf(html, `${beside('')}${page}\n`), null);
+    assert.equal(await stateOf(`<p>{{ ${member} }}</p>`, `${whole}${page}\n`), null);
+    const borrowing = page.replace('{', `{\n  leiht = () => this.${member};`);
+    assert.equal(await stateOf(html, `${whole}${borrowing}\n`), null);
+  });
+
 test('the drawer is told to write the html after all it reads', () => {
   const prompt = workerPromptOf({ id: 'a', name: 'A', direction: 'x' }, [], '/nonexistent');
   const places = ['data/a.json', 'a.component.ts', 'a.css', 'a.html'].map((file) =>
