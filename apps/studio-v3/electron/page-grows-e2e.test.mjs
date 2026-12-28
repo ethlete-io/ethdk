@@ -324,7 +324,7 @@ const REFUSED = {
 
 for (const [id, refused] of Object.entries(REFUSED))
   test(
-    `${id}: the last good picture stays while Studio refuses the drafts, the repaired page replaces it`,
+    `${id}: a page that breaks a part rule grows on in its frame, in work, and the repaired page replaces it`,
     { timeout: 240_000 },
     async (t) => {
       const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
@@ -395,7 +395,8 @@ for (const [id, refused] of Object.entries(REFUSED))
       }
       const kept = await canvas.evaluate(() => window.kept);
       t.diagnostic(JSON.stringify(kept));
-      assert.deepEqual([kept.blank, kept.errors, kept.counts.at(-1)], [0, [], good]);
+      assert.deepEqual([kept.blank, kept.errors], [0, []]);
+      assert.ok(kept.counts.at(-1) > good, `grows on: ${kept.counts}`);
       const chip = page.locator(`[data-chip="${FRAME}"]`);
       assert.equal(await chip.locator('[data-in-work]').innerText(), 'in Arbeit');
       await writeFile(gateOf('ends'), '');

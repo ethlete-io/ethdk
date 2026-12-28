@@ -93,7 +93,9 @@ const isRefused = async (root, { dir, id }) => {
     .find(({ number }) => number === layoutRoundNumberOf(basename(dir)))
     ?.variants.find((one) => one.id === id);
 
-  return Boolean(variant?.page?.component?.error);
+  const { error, draws } = variant?.page?.component ?? {};
+
+  return Boolean(error) && !draws;
 };
 
 /**

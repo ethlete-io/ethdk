@@ -163,7 +163,7 @@ const OF_SDK = {
 };
 
 for (const [name, { good, refused }] of Object.entries(OF_SDK))
-  test(`${name}: a draft that Studio refuses gives no state, one with SDK parts does`, async (t) => {
+  test(`${name}: a draft that breaks a part rule is shown, one that cannot run or loads from the web is not`, async (t) => {
     const design = await mkdtemp(join(tmpdir(), 'studio-draft-refused-'));
     t.after(() => rm(design, { recursive: true, force: true }));
     const [copy, dir] = [join(design, name), 'pages/start/layouts-round-1'];
@@ -174,18 +174,22 @@ for (const [name, { good, refused }] of Object.entries(OF_SDK))
     );
     const read = (ending) => readFile(join(copy, dir, `seite.${ending}`), 'utf8');
     const [html, css, source, meta] = await Promise.all(['html', 'css', 'component.ts', 'json'].map(read));
-    const stateOf = (added) =>
+    const stateOf = (added, member = '') =>
       withClassHead(
         new Map([
           [`${dir}/a.html`, html + added],
           [`${dir}/a.css`, css],
-          [`${dir}/a.component.ts`, source],
+          [`${dir}/a.component.ts`, source.replace(/export class \w+ \{/u, `$&${member}`)],
           [`${dir}/a.json`, meta],
         ]),
         { copy, dir, id: 'a' },
       );
     assert.equal((await stateOf(good))?.get(`${dir}/a.html`), html + good);
-    assert.equal(await stateOf(refused), null);
+    assert.equal((await stateOf(refused))?.get(`${dir}/a.html`), html + refused);
+    const still = "\n  isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;";
+    assert.equal((await stateOf(good, still))?.get(`${dir}/a.html`), html + good);
+    assert.equal(await stateOf(good, '\n  place = document.title;'), null);
+    assert.equal(await stateOf('<img src="https://example.com/a.png" alt="">'), null);
     assert.equal(existsSync(join(copy, dir, 'a.html')), false);
   });
 

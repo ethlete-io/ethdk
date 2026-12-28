@@ -204,6 +204,9 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
   return [...lines];
 };
 
+/** Whether the template `html` loads a picture from the web. @param {string} html @param {string} file */
+export const loadsForeignPicture = (html, file) => foreignPictureRefusalsOf(nodesOf(html, file) ?? []).length > 0;
+
 const ANIMATION_UTILITY = /(?:^|:)!?(?:animate-\[|\[animation(?:-name)?:)(.+)\]!?$/u;
 const ANIMATION_WORDS = new Set(
   `none normal reverse alternate alternate-reverse infinite forwards backwards both running paused linear ease ease-in

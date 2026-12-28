@@ -17,6 +17,14 @@ export class Alt { protected readonly count = signal(0); }`;
   assert.equal(refusal(code), null);
 });
 
+test('the window is read for a media query alone, whatever leads to it', () => {
+  const query = "matchMedia('(prefers-reduced-motion: reduce)').matches;";
+  for (const start of ['window.', 'el.ownerDocument.defaultView?.', 'list[0]?.ownerDocument.defaultView?.'])
+    assert.equal(refusal(`export const still = (el, list) => ${start}${query}`), null, start);
+  for (const start of ['window.open().', 'window.parent.', 'document.body.ownerDocument.defaultView.'])
+    assert.match(refusal(`export const still = () => ${start}${query}`), /nicht erlaubt/, start);
+});
+
 test('imports inside the product pass, escaping it is refused', () => {
   assert.equal(refusal(`import { HILFE } from '../shared';`), null);
   assert.match(refusal(`import { x } from '../../../../../x';`), /Zeile 1.*nicht erlaubt/);

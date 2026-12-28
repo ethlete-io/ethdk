@@ -581,6 +581,19 @@ export function designSourceRefusalsOf(
   const isWindowLike = (node: ts.Node): boolean =>
     isBannedGlobal(node) || propertyNameOf(node) === 'defaultView' || isEventView(node);
 
+  /** What stands before the window that `node` reads only `matchMedia` of, null for the global window or document itself; undefined for any other node. */
+  const mediaQueryBaseOf = (node: ts.Node): ts.Expression | null | undefined => {
+    if (propertyNameOf(node) !== 'matchMedia') return undefined;
+    let base = (node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
+    if (isBannedGlobal(base)) return null;
+    if (propertyNameOf(base) !== 'defaultView') return undefined;
+    base = (base as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
+    if (propertyNameOf(base) === 'ownerDocument')
+      base = (base as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
+
+    return isBannedGlobal(base) ? null : base;
+  };
+
   const isRefusedProperty = (property: string, receiver: ts.Node | undefined) =>
     BANNED_PROPERTIES.has(property) ||
     (receiver !== undefined &&
@@ -664,6 +677,14 @@ export function designSourceRefusalsOf(
 
         return;
       }
+    }
+
+    const mediaQueryBase = mediaQueryBaseOf(node);
+
+    if (mediaQueryBase !== undefined) {
+      if (mediaQueryBase) visit(mediaQueryBase);
+
+      return;
     }
 
     const property = propertyNameOf(node);

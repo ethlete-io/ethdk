@@ -259,6 +259,8 @@ export type StartPage = {
     file: string;
     unknownElements: string[];
     error?: string;
+    /** The page draws although `error` names rules it still breaks. */
+    draws?: boolean;
     pageId?: string;
     dataSets?: Omit<ProductDataSet, 'uses'>[];
     /** The class that reads `dataSets`; without it the page itself. */

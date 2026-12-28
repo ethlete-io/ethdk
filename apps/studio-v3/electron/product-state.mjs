@@ -224,7 +224,7 @@ const freeDesignComponentOf = async (
   { split = false, body = null, inRound = false, files: given = {}, parsed = parseTemplate(html, `${id}.html`) } = {},
 ) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
-  const { designRefusalsOf } = await import('./design-refusals.mjs');
+  const { designRefusalsOf, loadsForeignPicture } = await import('./design-refusals.mjs');
   const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
   const { sourceRefusalsIn } = await import('./source-refusals.mjs');
   const bausteine = split ? bausteineIn(root, basename(root)) : [];
@@ -246,7 +246,8 @@ const freeDesignComponentOf = async (
     ...scaffoldBausteine(html, bausteine, { root }),
   ];
   const read = scaffoldDesignComponent(dir, names, { root, files, bausteine, body });
-  const refusals = [...templateRefusals, ...sourceRefusals()];
+  const refusedSource = sourceRefusals();
+  const refusals = [...templateRefusals, ...refusedSource];
   if (read.error) {
     const missing = (read.missingSets ?? [])
       .map(({ id: set, place }) => ` Der Datensatz "${set}" fehlt (${place}).`)
@@ -267,6 +268,9 @@ const freeDesignComponentOf = async (
     file: join(dir, files.source),
     unknownElements: read.unknownElements,
     ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
+    ...(inRound && refusals.length && !refusedSource.length && !loadsForeignPicture(html, `${id}.html`)
+      ? { draws: true }
+      : {}),
   };
 };
 
@@ -443,7 +447,12 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     if (!clashes.length) return component;
     const error = component.error ?? shown.join('\n');
 
-    return { ...component, ...(error && { error }), refusals: [...(component.refusals ?? []), ...clashes] };
+    return {
+      ...component,
+      ...(shown.length && { draws: false }),
+      ...(error && { error }),
+      refusals: [...(component.refusals ?? []), ...clashes],
+    };
   };
   /** The frame of a variant or alternative shows it in the first of the drawings it brings along. */
   const withDrawing = async (component, { roundDir, id, parts }) => {

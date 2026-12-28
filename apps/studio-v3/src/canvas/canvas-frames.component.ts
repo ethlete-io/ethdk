@@ -299,7 +299,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 #checkedSite
                 [frameKey]="checked.key + '|' + frame.id"
                 [file]="component.file"
-                [templateError]="component.error ?? null"
+                [templateError]="component.draws ? null : (component.error ?? null)"
                 [frameId]="frame.id"
                 [direction]="frame.direction"
                 [palette]="frame.palette"
@@ -379,7 +379,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [frameKey]="one.key"
                 [file]="component.file"
                 [linkedPageId]="component.pageId ?? null"
-                [templateError]="component.error ?? null"
+                [templateError]="component.draws ? null : (component.error ?? null)"
                 [grows]="frame.inWork && frame.round === 1 && !frame.kind"
                 [frameId]="frame.id"
                 [isNext]="isNext"
