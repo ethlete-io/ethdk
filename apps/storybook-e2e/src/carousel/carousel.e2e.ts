@@ -79,6 +79,19 @@ async function expectActiveSlideAtRtlRest(root: Locator): Promise<void> {
     .toEqual({ isClone: false, endOffset: true });
 }
 
+async function putLinksIntoSlides(root: Locator): Promise<void> {
+  await root.locator('.et-carousel-item:not([data-clone]) p:first-child').evaluateAll((titles) => {
+    for (const title of titles) {
+      const link = document.createElement('a');
+
+      link.href = '#slide';
+      link.textContent = title.textContent;
+      title.replaceChildren(link);
+    }
+  });
+  await expect(root.locator('.et-scrollable-container')).toHaveAttribute('tabindex', '-1');
+}
+
 async function scrollTrackBy(root: Locator, fraction: number): Promise<void> {
   await root.locator('.et-scrollable-container').evaluate((viewport, by) => {
     (viewport as HTMLElement).style.scrollSnapType = 'none';
@@ -280,6 +293,25 @@ test.describe('carousel / keyboard', () => {
     await settle(page, 3500);
 
     await expect(activeDot).toHaveAttribute('aria-label', 'Go to slide 1');
+  });
+});
+
+test.describe('carousel / press on a slide', () => {
+  test.skip(({ isMobile }) => !!isMobile, 'mouse only');
+
+  test('autoplay goes on after a click beside the link of a slide, and pauses while the link has the focus', async ({
+    page,
+  }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+    const activeDot = root.locator(`${DOT}[data-active]`);
+
+    await putLinksIntoSlides(root);
+    await root.locator(TRACK).click({ position: { x: 200, y: 30 } });
+    await page.mouse.move(0, 0);
+    await expect(activeDot).toHaveAttribute('aria-label', 'Go to slide 2');
+
+    await root.locator('.et-carousel-item[data-active] a').focus();
+    await expect(activeDot).toHaveAttribute('data-paused', '');
   });
 });
 
@@ -962,6 +994,15 @@ test.describe('carousel / touch', () => {
     const swipeLength = from - to;
 
     expect(moved.filter((distance) => distance < swipeLength / 2)).toEqual([]);
+  });
+
+  test('autoplay goes on after a tap on a slide beside its link', async ({ page }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+
+    await putLinksIntoSlides(root);
+    await root.locator(TRACK).tap({ position: { x: 200, y: 30 } });
+
+    await expect(root.locator(`${DOT}[data-active]`)).toHaveAttribute('aria-label', 'Go to slide 2');
   });
 
   test('a tap on an indicator jumps to that slide', async ({ page }) => {

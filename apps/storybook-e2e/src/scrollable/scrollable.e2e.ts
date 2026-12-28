@@ -273,6 +273,19 @@ test.describe('scrollable / track without focusable children', () => {
     await expect(track).not.toHaveAttribute('tabindex');
   });
 
+  test('a click on the text of a track in a dialog lets the arrow keys scroll it', async ({ page }) => {
+    const root = await openStory(page, TEXT_ONLY_STORY_ID);
+
+    await root.getByRole('button', { name: 'Open dialog' }).click();
+
+    const track = page.getByRole('dialog').locator(CONTAINER);
+
+    await expect(track).toHaveAttribute('tabindex', '0');
+    await track.click();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => readScrollLeft(track)).toBeGreaterThan(0);
+  });
+
   test('a dialog still opens on its button, and Tab then reaches the track', async ({ page }) => {
     const root = await openStory(page, TEXT_ONLY_STORY_ID);
 

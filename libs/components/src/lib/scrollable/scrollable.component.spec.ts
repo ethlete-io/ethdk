@@ -98,14 +98,16 @@ describe('ScrollableComponent opt-in features', () => {
 describe('ScrollableComponent masks and child intersections', () => {
   @Component({
     template: `
-      <et-scrollable>
+      <et-scrollable [scrollableRole]="role()">
         <div class="et-scrollable-item">one</div>
         <div class="et-scrollable-item">two</div>
       </et-scrollable>
     `,
     imports: [SCROLLABLE_IMPORTS],
   })
-  class TestHostComponent {}
+  class TestHostComponent {
+    public role = signal<string | null>(null);
+  }
 
   const create = (sizes: { scrollWidth: number; clientWidth: number }) => {
     const intersections = fakeIntersectionObserver();
@@ -132,6 +134,51 @@ describe('ScrollableComponent masks and child intersections', () => {
     const { observedItems } = create({ scrollWidth: 200, clientWidth: 200 });
 
     expect(observedItems()).toEqual([]);
+  });
+
+  it.each(['mouseup', 'dragend', 'contextmenu'])(
+    'takes the tabindex off a track that is no tab stop for a mouse press and puts it back on %s',
+    (pressEnd) => {
+      const { fixture } = create({ scrollWidth: 400, clientWidth: 200 });
+
+      fixture.componentInstance.role.set('presentation');
+      fixture.detectChanges();
+
+      const track = fixture.nativeElement.querySelector('.et-scrollable-container') as HTMLElement;
+
+      expect(track.getAttribute('tabindex')).toBe('-1');
+
+      track.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      expect(track.hasAttribute('tabindex')).toBe(false);
+
+      document.dispatchEvent(new MouseEvent(pressEnd));
+      expect(track.getAttribute('tabindex')).toBe('-1');
+    },
+  );
+
+  it('keeps the tabindex of a focused track through a mouse press', () => {
+    const { fixture } = create({ scrollWidth: 400, clientWidth: 200 });
+
+    fixture.componentInstance.role.set('presentation');
+    fixture.detectChanges();
+
+    const track = fixture.nativeElement.querySelector('.et-scrollable-container') as HTMLElement;
+
+    document.body.append(fixture.nativeElement);
+    track.focus();
+    track.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    expect(track.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(track);
+  });
+
+  it('leaves a track that is the tab stop focusable by a mouse press', () => {
+    const { fixture } = create({ scrollWidth: 400, clientWidth: 200 });
+    const track = fixture.nativeElement.querySelector('.et-scrollable-container') as HTMLElement;
+
+    track.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    expect(track.getAttribute('tabindex')).toBe('0');
   });
 
   it('observes no children for the masks, which follow the scroll edges', () => {

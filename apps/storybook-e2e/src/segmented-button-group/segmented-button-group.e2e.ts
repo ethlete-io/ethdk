@@ -1,9 +1,31 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openStory } from '../support';
+import { boxOf, openStory, pressKey } from '../support';
 
 const IN_SCROLLABLE_STORY_ID = 'components-forms-selection-list-segmented-button-group--in-scrollable';
 
+const OVERFLOW_SCROLL_STORY_ID = 'components-forms-selection-list-segmented-button-group--overflow-scroll';
+
 test.describe('segmented button group', () => {
+  test('a press on the padding above a segment draws no ring around the track, also after an arrow key', async ({
+    page,
+  }) => {
+    const root = await openStory(page, OVERFLOW_SCROLL_STORY_ID);
+    const track = root.locator('.et-scrollable-container');
+
+    await expect(track).toHaveAttribute('tabindex', '-1');
+
+    const box = await boxOf(track);
+
+    await page.mouse.click(box.x + box.width / 2, box.y + 1);
+    await expect(track).not.toBeFocused();
+    await expect(track).toHaveAttribute('tabindex', '-1');
+
+    await pressKey(page, 'ArrowRight');
+    expect(
+      await root.locator('.et-scrollable-wrapper').evaluate((el) => getComputedStyle(el, '::after').outlineStyle),
+    ).toBe('none');
+  });
+
   test('keeps its content width as a direct child of an auto-sized scrollable', async ({ page }) => {
     const root = await openStory(page, IN_SCROLLABLE_STORY_ID);
     const group = root.locator(

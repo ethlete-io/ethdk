@@ -18,10 +18,11 @@ import {
   ScrollObserverStartDirective,
   createCanAnimateSignal,
   getFocusableElements,
+  injectRenderer,
   signalClasses,
   signalElementMutations,
 } from '@ethlete/core';
-import { Observable, debounceTime, defer, map, tap } from 'rxjs';
+import { EMPTY, Observable, debounceTime, defer, filter, fromEvent, map, merge, switchMap, take, tap } from 'rxjs';
 import { ScrollableIgnoreChildDirective } from './headless/scrollable-ignore-child.directive';
 import { ScrollableMasksComponent } from './headless/scrollable-masks.component';
 import { ScrollableDirective } from './headless/scrollable.directive';
@@ -86,6 +87,7 @@ const startOnListen = <T>(source: Observable<T>, start: () => void) =>
 })
 export class ScrollableComponent {
   public scrollableDir = inject(ScrollableDirective);
+  private renderer = injectRenderer();
 
   public renderMasks = input(true, { transform: booleanAttribute });
   public maskVariant = input<ScrollableMaskVariant>('gradient');
@@ -159,6 +161,13 @@ export class ScrollableComponent {
       )
       .subscribe();
 
+    scrollContainerEl$
+      .pipe(
+        switchMap((el) => (el ? this.keepPressFromFocusing(el.nativeElement) : EMPTY)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     scrollObserver$
       .pipe(
         tap((obs) => {
@@ -171,6 +180,25 @@ export class ScrollableComponent {
     signalClasses(this.scrollableDir.scrollableChildren, {
       'et-scrollable-item': computed(() => true),
     });
+  }
+
+  private keepPressFromFocusing(track: HTMLElement) {
+    const document = track.ownerDocument;
+    const pressEnd$ = merge(
+      ...['mouseup', 'dragend', 'contextmenu'].map((type) => fromEvent(document, type, { capture: true })),
+    ).pipe(take(1));
+
+    return fromEvent(track, 'mousedown', { capture: true }).pipe(
+      filter(() => untracked(this.trackTabIndex) === -1 && document.activeElement !== track),
+      // Written past the template binding: the browser moves the focus right after this event, before Angular renders.
+      tap(() => this.renderer.removeAttribute(track, 'tabindex')),
+      switchMap(() => pressEnd$),
+      tap(() => {
+        const tabIndex = untracked(this.trackTabIndex);
+
+        if (tabIndex !== null) this.renderer.setAttribute(track, 'tabindex', `${tabIndex}`);
+      }),
+    );
   }
 
   private resolveTrackTabIndex() {
