@@ -1383,12 +1383,14 @@ export function registerStudioIpc({
     },
     'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
-    'pieces:order': async (_event, { key, productId, pieces, text, from, to, pageId = null }) => {
+    'pieces:order': async (_event, { key, productId, pieces, rows, space, text, from, to, pageId = null }) => {
       const change = changeOf('Reihenfolge geändert.', actedPageIdOf(key, productId, pageId));
       const at = run.generation;
       await refuseDuringTurn(productId, 'Verschieben');
       const { place, reason } = await writePieceOrder(productFolderOf(productId), {
         pieces,
+        rows,
+        space,
         text,
         from,
         to,

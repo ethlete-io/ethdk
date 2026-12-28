@@ -336,6 +336,8 @@ export type MenuAsk = { x: number; y: number } & (
 
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
+const FIXED_SHOWN_MS = 5000;
+
 @Component({
   selector: 'et-canvas',
   template: `
@@ -635,6 +637,16 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           </button>
         </div>
       </div>
+    }
+    @if (saysFixed()) {
+      <p
+        class="pointer-events-none absolute inset-x-4 bottom-20 mx-auto w-fit max-w-80 rounded-lg border border-et-surface-border bg-et-surface-background p-3 text-sm"
+        etAutoSurface
+        role="status"
+        data-piece-fixed
+      >
+        Diese Einträge sind Beispieldaten, ihre Reihenfolge kommt später vom Server.
+      </p>
     }
     @if (shownPointer(); as pointer) {
       <div
@@ -1023,6 +1035,11 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   private clickDropped$ = new Subject<void>();
+  private fixedPulls$ = new Subject<void>();
+  protected saysFixed = toSignal(
+    this.fixedPulls$.pipe(switchMap(() => merge(of(true), of(false).pipe(delay(FIXED_SHOWN_MS))))),
+    { initialValue: false },
+  );
   /** The last click made while the view was prepared anew: its frame answers it once that view stands. */
   private waitingClick = signal<WaitingClick | null>(null);
   public layout = computed(() => this.held.layoutAt()(this.scale()));
@@ -2702,7 +2719,7 @@ export class CanvasComponent {
     });
   }
 
-  private dropPiece({ id, frameId, pieces, names, text, from, to }: PieceDrop) {
+  private dropPiece({ id, frameId, pieces, names, rows, text, from, to, space }: PieceDrop) {
     const bridge = this.bridge();
     const frame = this.layout().frames.find((one) => one.id === frameId);
     const answered: PieceMove['answered'] = (answer) => bridge?.pieceAnswered({ id, ...answer });
@@ -2712,7 +2729,7 @@ export class CanvasComponent {
       return;
     }
     const pageId = frame.page?.alone ? null : shownPageIdOf(frame.page?.component);
-    this.pieceMove.emit({ pageId, pieces, names, text, from, to, answered });
+    this.pieceMove.emit({ pageId, pieces, names, rows, text, from, to, space, answered });
   }
 
   private markPiece(mark: PieceMark) {
@@ -2789,6 +2806,11 @@ export class CanvasComponent {
       this.viewMoved = true;
       this.tx.update((value) => value + input.x);
       this.ty.update((value) => value + input.y);
+
+      return;
+    }
+    if (input.type === 'piece-fixed') {
+      this.fixedPulls$.next();
 
       return;
     }

@@ -1,4 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them */
+import { rowSpaceOf } from './row-space';
+
 export type Point = { x: number; y: number };
 type Place = { left: number; top: number; width: number; height: number };
 
@@ -31,14 +33,16 @@ export const siblingOrder = (parent: HTMLElement, piece: HTMLElement) => {
     parent.moveBefore(piece, before);
     scrollBack(scrolled);
   };
-  const from = piecesIn(parent).indexOf(piece);
+  const pieces = piecesIn(parent);
+  const from = pieces.indexOf(piece);
+  const space = rowSpaceOf(parent, { pieces, from });
   const put = (index: number) => {
-    if (index === from) return moveTo(home);
     const others = piecesIn(parent).filter((one) => one !== piece);
-    moveTo(others[index] ?? others.at(-1)?.nextSibling ?? null);
+    moveTo(index === from ? home : (others[index] ?? others.at(-1)?.nextSibling ?? null));
+    space.show(index);
   };
 
-  return { from, put };
+  return { from, put, spaceAt: space.spaceAt };
 };
 
 /** Lets the browser lay the piece out at every index once, relative to its parent, in px of the window at `zoom`. */

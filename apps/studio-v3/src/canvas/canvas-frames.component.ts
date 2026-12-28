@@ -636,13 +636,14 @@ export class CanvasFramesComponent {
     pieceAt: (point) => this.draggableAt(point),
     markOf: (frameId) => this.pageSiteOf(frameId)?.markLook() ?? {},
     send: (input) => this.input?.(input),
-    moved: ({ frameId, piece, id, text }) => {
+    moved: ({ frameId, piece, id, text, row }) => {
       if (this.pageSiteOf(frameId)?.isMarkedByPlace(piece))
         this.followed.set({
           id,
           frameId,
           piece,
           text,
+          row,
           way: wayInPage(piece),
           place: null,
           movedText: null,

@@ -3,7 +3,7 @@ import type { SourcePlace } from '../canvas/source-mark';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { FrameError } from './canvas-messages';
+import type { FrameError, PieceSpace } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasWork } from './canvas-silence';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -791,11 +791,13 @@ export type StudioApi = {
     name: string;
     bytes: Uint8Array;
   }) => Promise<void>;
-  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `text` is their `data-studio-text`, and `place` is the `data-studio-at` of the piece after it. Where the place in the source is not clear nothing is written, and `reason` says why for the agent. */
+  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves, `text` is their `data-studio-text`, and `place` is the `data-studio-at` of the piece after it. Where the place in the source is not clear nothing is written, and `reason` says why for the agent. */
   orderPieces: (request: {
     key: string;
     productId: string;
     pieces: string[];
+    rows: string[];
+    space: PieceSpace | null;
     text: string;
     from: number;
     to: number;

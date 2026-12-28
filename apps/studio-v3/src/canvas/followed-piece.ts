@@ -6,6 +6,8 @@ export type FollowedPiece = {
   frameId: string;
   piece: Element;
   text: string;
+  /** For a row its loop and the index it was dropped at; the template, and so `place` and `text`, stay as they are. */
+  row: string;
   /** Its way in the page as it was let go: what finds it in a page drawn anew before `place` is known. */
   way: string;
   place: string | null;
@@ -24,18 +26,22 @@ export const wayInPage = (element: Element): string => {
 /** The moved piece as `root` draws it; null while it is not drawn, and undefined where the mark of the shell still fits. */
 export const followedElementIn = (
   root: HTMLElement,
-  { piece, text, way, place, movedText }: FollowedPiece,
+  { piece, text, row, way, place, movedText }: FollowedPiece,
 ): Element | null | undefined => {
   if (root.contains(piece)) return piece;
   // eslint-disable-next-line ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them
   const drawn = [...root.querySelectorAll(`[${SOURCE_TEXT_ATTRIBUTE}]`)];
   const has = (mark: string) => drawn.some((one) => one.getAttribute(SOURCE_TEXT_ATTRIBUTE) === mark);
-  if (!drawn.length || has(text) || (movedText !== null && !has(movedText))) return undefined;
+  if (!drawn.length || (!row && has(text)) || (movedText !== null && !has(movedText))) return undefined;
 
+  const isRow = (one: Element) =>
+    one.getAttribute('data-outline-loop') === row &&
+    wayInPage(one) === way &&
+    (place !== null || one.textContent === piece.textContent);
   const isIt = (one: Element) =>
     place === null
       ? one.textContent === piece.textContent && wayInPage(one) === way
       : one.getAttribute(SOURCE_PLACE_ATTRIBUTE) === place;
 
-  return drawn.find(isIt) ?? null;
+  return drawn.find(row ? isRow : isIt) ?? null;
 };

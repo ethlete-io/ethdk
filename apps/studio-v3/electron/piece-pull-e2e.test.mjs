@@ -35,7 +35,7 @@ const PRODUCTS = [
       ...part('components', 'auftrag', {
         name: 'Auftrag',
         tag: 'div',
-        html: `<h3>Tisch abschleifen</h3>\n<p>Eiche</p>\n<em>Bis Freitag</em>\n<div>@for (one of ['Zeile Hobel', 'Zeile Leim']; track one) {<b>{{ one }}</b>}</div>`,
+        html: `<h3>Tisch abschleifen</h3>\n<p>Eiche</p>\n<em>Bis Freitag</em>\n<div>@for (one of ['Zeile Hobel', 'Zeile Leim'].slice(); track one) {<b>{{ one }}</b>}</div>`,
         css: 'em, b { display: block; padding: 8px; }',
       }),
     },
@@ -55,7 +55,7 @@ const PRODUCTS = [
       ...part('components', 'probe', {
         name: 'Probe',
         tag: 'article',
-        html: `<div class="zeile"><span>Montag</span> <span>Aula</span> <span>Kantate</span></div><div>@for (one of ['Zeile Bach', 'Zeile Reger']; track one) {<i>{{ one }}</i>}</div>`,
+        html: `<div class="zeile"><span>Montag</span> <span>Aula</span> <span>Kantate</span></div><div>@for (one of ['Zeile Bach', 'Zeile Reger'].slice(); track one) {<i>{{ one }}</i>}</div>`,
         css: '.zeile { display: flex; gap: 8px; } i { display: block; padding: 8px; }',
       }),
     },

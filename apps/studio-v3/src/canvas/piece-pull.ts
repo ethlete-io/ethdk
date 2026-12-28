@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
-import { CanvasInput, PieceDrop, PRESS_SLOP } from '../app/canvas-messages';
+import { CanvasInput, PieceDrop, PieceSpace, PRESS_SLOP, RowSpace } from '../app/canvas-messages';
 import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
 import { heldStyle } from './lifted-piece';
+import { isOtherSpaceIn } from './row-space';
 import { SectionDrop, startSectionDrag } from './section-drag';
 import { piecesIn, Point } from './sibling-places';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark';
@@ -24,7 +25,7 @@ export const createPiecePull = ({
   pieceAt: (point: Point) => PulledPiece | null;
   markOf: (frameId: string) => Keyframe;
   send: (input: CanvasInput) => void;
-  moved: (move: PulledPiece & { id: number; text: string }) => void;
+  moved: (move: PulledPiece & { id: number; text: string; row: string }) => void;
   refused: (id: number) => void;
   rested: () => void;
 }) => {
@@ -50,12 +51,28 @@ export const createPiecePull = ({
     ...piece.ownerDocument.querySelectorAll(`[${SOURCE_TEXT_ATTRIBUTE}=${JSON.stringify(text)}]`),
   ];
 
+  const clearSpaceOf = (
+    space: RowSpace,
+    { piece, pieces }: { piece: HTMLElement; pieces: readonly string[] },
+  ): PieceSpace => ({
+    ...space,
+    isClear: space.moves.every(({ from }) => {
+      const at = JSON.stringify(pieces[from.piece]);
+      // eslint-disable-next-line ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them
+      const drawn = piece.ownerDocument.querySelectorAll(`[${SOURCE_PLACE_ATTRIBUTE}=${at}]`);
+
+      return [...drawn].every((one) => !isOtherSpaceIn(one, from.side));
+    }),
+  });
+  const rowOf = (piece: Element) => piece.getAttribute('data-outline-loop') ?? '';
+
   const start = ({ frameId, piece, id, at }: NonNullable<typeof pressed>) => {
     const text = piece.getAttribute(SOURCE_TEXT_ATTRIBUTE);
     if (!text || !piece.parentElement || outdated.has(piece)) return false;
     const siblings = piecesIn(piece.parentElement);
     const pieces = siblings.map((one) => one.getAttribute(SOURCE_PLACE_ATTRIBUTE) ?? '');
     const names = siblings.map(nameOf);
+    const rows = siblings.map(rowOf);
 
     running = startSectionDrag({
       piece,
@@ -70,12 +87,24 @@ export const createPiecePull = ({
         release();
         const { from, to } = drop;
         if (from === to) return;
+        const space = drop.space && clearSpaceOf(drop.space, { piece, pieces });
         const drawn = drawnWith(piece, text);
         for (const element of drawn) outdated.add(element);
         const dropId = ++lastId;
         sent.set(dropId, { drop, drawn });
-        moved({ frameId, piece, id: dropId, text });
-        send({ type: 'piece-drop', id: dropId, frameId, pieces, names, text, from, to } satisfies PieceDrop);
+        moved({ frameId, piece, id: dropId, text, row: rowOf(piece) && (rows[to] ?? '') });
+        send({
+          type: 'piece-drop',
+          id: dropId,
+          frameId,
+          pieces,
+          names,
+          rows,
+          text,
+          from,
+          to,
+          space,
+        } satisfies PieceDrop);
       },
     });
     if (!running) return false;
@@ -108,6 +137,12 @@ export const createPiecePull = ({
       if (Math.hypot(event.clientX - pressed.at.x, event.clientY - pressed.at.y) <= PRESS_SLOP) return false;
       const pulled = pressed;
       pressed = null;
+
+      if (pulled.piece.hasAttribute('data-set')) {
+        send({ type: 'piece-fixed' });
+
+        return true;
+      }
 
       return start(pulled);
     },

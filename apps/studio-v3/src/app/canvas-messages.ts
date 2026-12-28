@@ -72,6 +72,18 @@ export type CanvasPointerInput = {
 /** How far the pointer may move, in px of the window, before a press is no click any more. */
 export const PRESS_SLOP = 3;
 
+export type MarginSide = 'left' | 'right' | 'top' | 'bottom';
+type PieceMargin = { piece: number; side: MarginSide };
+
+/** An auto margin that goes to another side or piece, or away; `piece` is an index before the drag. */
+export type SpaceMove = { from: PieceMargin; to: PieceMargin | null };
+
+/** The free space of a row after a drag: slot n of `open` is before the n-th piece in the new order, `held` are the auto margins from before it. */
+export type RowSpace = { open: number[]; held: PieceMargin[]; moves: SpaceMove[] };
+
+/** `isClear` is false when the same margins mean something else where the pieces are drawn once more. */
+export type PieceSpace = RowSpace & { isClear: boolean };
+
 /** A piece let go at another place among its siblings; every list is in the order before the drag. */
 export type PieceDrop = {
   type: 'piece-drop';
@@ -80,10 +92,13 @@ export type PieceDrop = {
   /** The places in the source, empty for a piece that has none. */
   pieces: string[];
   names: string[];
+  /** Per piece the loop that draws it and its index there, `<loop>:<index>`; empty for a piece that is no row. */
+  rows: string[];
   /** The mark of the source text the pieces were drawn from. */
   text: string;
   from: number;
   to: number;
+  space: PieceSpace | null;
 };
 
 /** Where the marked piece stands after its move, by what names a mark; `path` in a component standing alone. */
@@ -106,6 +121,7 @@ export type CanvasInput =
   | { type: 'visit-top'; id: number; top: number }
   | { type: 'piece-drag'; isHeld: boolean }
   | { type: 'pan-by'; x: number; y: number }
+  | { type: 'piece-fixed' }
   | PieceDrop;
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
@@ -367,15 +383,51 @@ const pointerInputOf = (input: Plain): CanvasPointerInput | null => {
   };
 };
 
+const MARGIN_SIDES: readonly string[] = ['left', 'right', 'top', 'bottom'] satisfies MarginSide[];
+
+const pieceMarginOf = (value: unknown): PieceMargin | null => {
+  const input = plainOf(value);
+  const [piece, side] = [integerOf(input?.['piece']), textOf(input?.['side'])];
+
+  return piece === null || side === null || !MARGIN_SIDES.includes(side) ? null : { piece, side: side as MarginSide };
+};
+
+const spaceMoveOf = (value: unknown): SpaceMove | null => {
+  const input = plainOf(value);
+  const from = pieceMarginOf(input?.['from']);
+  if (!input || !from) return null;
+  if (input['to'] === null) return { from, to: null };
+  const to = pieceMarginOf(input['to']);
+
+  return to && { from, to };
+};
+
+const pieceSpaceOf = (value: unknown): PieceSpace | null => {
+  const input = plainOf(value);
+  const [open, held, moves] = [
+    listOf(input?.['open'], integerOf),
+    listOf(input?.['held'], pieceMarginOf),
+    listOf(input?.['moves'], spaceMoveOf),
+  ];
+
+  return open && held && moves ? { open, held, moves, isClear: input?.['isClear'] === true } : null;
+};
+
 const pieceDropOf = (input: Plain): PieceDrop | null => {
   const [id, from, to] = [integerOf(input['id']), integerOf(input['from']), integerOf(input['to'])];
   const [frameId, text] = [textOf(input['frameId']), textOf(input['text'])];
-  const [pieces, names] = [listOf(input['pieces'], textOf), listOf(input['names'], textOf)];
-  if (id === null || from === null || to === null || !frameId || !text || !pieces || !names) return null;
+  const [pieces, names, rows] = [
+    listOf(input['pieces'], textOf),
+    listOf(input['names'], textOf),
+    listOf(input['rows'], textOf),
+  ];
+  if (id === null || from === null || to === null || !frameId || !text || !pieces || !names || !rows) return null;
+  const space = pieceSpaceOf(input['space']);
+  if (input['space'] && !space) return null;
   const isPlace = (index: number) => index >= 0 && index < pieces.length;
 
-  return names.length === pieces.length && isPlace(from) && isPlace(to)
-    ? { type: 'piece-drop', id, frameId, pieces, names, text, from, to }
+  return names.length === pieces.length && rows.length === pieces.length && isPlace(from) && isPlace(to)
+    ? { type: 'piece-drop', id, frameId, pieces, names, rows, text, from, to, space }
     : null;
 };
 
@@ -434,6 +486,7 @@ const inputOf = (value: unknown): CanvasInput | null => {
 
     return x === null || y === null ? null : { type: 'pan-by', x, y };
   }
+  if (input['type'] === 'piece-fixed') return { type: 'piece-fixed' };
   if (input['type'] === 'piece-drop') return pieceDropOf(input);
 
   return pointerInputOf(input);

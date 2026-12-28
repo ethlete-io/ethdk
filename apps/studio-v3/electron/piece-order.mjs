@@ -14,7 +14,9 @@ import { join } from 'node:path';
 import { isGeneratedPage } from './bausteine.mjs';
 import { contentOffsetOf } from './further-page.mjs';
 import { generatedPageOf } from './further-files.mjs';
+import { reorderedRowsOf } from './row-order.mjs';
 import { ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { respacedOf } from './piece-space.mjs';
 import { isOrderedFile, sourceTextMarkOf } from './source-text-mark.mjs';
 
 const PAGE_FILE = /^pages\/([a-z0-9-]+)\/page\.html$/u;
@@ -30,6 +32,8 @@ const unclear = (reason) => {
 
 const CHANGED = 'Die Datei hat sich geändert, seit die Seite gezeichnet wurde.';
 const ROWS = 'Die Stücke sind Zeilen einer Schleife: ihre Reihenfolge steht in den Daten.';
+const ROW_SPACE =
+  'Die Stücke sind Zeilen einer Schleife, und der freie Platz der Reihe hängt an einer von ihnen: neue Daten allein lassen ihn nicht dort, wo er stehen soll.';
 const CONDITION = 'Ein Stück steht unter einer Bedingung, und sein Platz in der Quelle ist nicht eindeutig.';
 const APART = 'Die Stücke stehen in der Quelle nicht nebeneinander.';
 
@@ -213,6 +217,51 @@ export const reorderedOf = (html, { pieces, from, to }) => {
   );
 };
 
+const movedOf = (html, { pieces, space, from, to }) => {
+  const spaced = respacedOf(html, { pieces, space, ways: waysIn(parsed(html)) });
+  if (spaced.reason) {
+    reorderedOf(html, { pieces, from, to });
+    unclear(spaced.reason);
+  }
+
+  return reorderedOf(spaced.html, { pieces: spaced.pieces, from, to });
+};
+
+const hangsOnOneOf = (own, { moves, held }) => {
+  const holding = (side) => own.filter((at) => held.some((one) => one.piece === at && one.side === side)).length;
+
+  return moves.length > 0 || held.some(({ side }) => ![0, own.length].includes(holding(side)));
+};
+
+/** `rows` holds per piece `<loop>:<index>` as the page shows it, or an empty text. */
+const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from, to }) => {
+  const ways = waysIn(parsed(html));
+  const loopsOf = (piece) =>
+    (ways.get(piece) ?? unclear(CHANGED)).map(({ node }) => node).filter((node) => node instanceof TmplAstForLoopBlock);
+  const loops = loopsOf(pieces[from]);
+  if (!loops.length) return null;
+  if (loops.length > 1 || from === to) unclear(ROWS);
+  const own = pieces.flatMap((piece, at) => (loopsOf(piece).includes(loops[0]) ? [at] : []));
+  const [first] = own;
+  const [loop] = (rows[from] ?? '').split(':');
+  if (!loop || !own.includes(to) || own.some((at, index) => at !== first + index || rows[at] !== `${loop}:${index}`))
+    unclear(ROWS);
+  if (space && hangsOnOneOf(own, space)) unclear(ROW_SPACE);
+
+  return (
+    reorderedRowsOf({
+      html,
+      template,
+      source,
+      expression: loops[0].expression,
+      read: (path) => textIn(folder, path),
+      count: own.length,
+      from: from - first,
+      to: to - first,
+    }) ?? unclear(ROWS)
+  );
+};
+
 const textIn = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
 
 const pageFrom = (folder, pageId) => {
@@ -241,7 +290,7 @@ const contentPiecesOf = (folder, { pageId, drawn, pieces }) => {
   );
 };
 
-const orderedFileOf = (folder, { pieces, text, from, to }) => {
+const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => {
   const places = pieces.map((piece) => PLACE.exec(piece) ?? unclear(APART));
   const [, file] = places[0] ?? unclear(APART);
   if (places.some(([, other]) => other !== file)) unclear(APART);
@@ -251,14 +300,31 @@ const orderedFileOf = (folder, { pieces, text, from, to }) => {
   if (drawn === null || sourceTextMarkOf(drawn) !== text) unclear(CHANGED);
   const starts = places.map(([, , start]) => Number(start));
   if (!isGeneratedPage(folder, file)) {
-    const { html, start } = reorderedOf(drawn, { pieces: starts, from, to });
+    const source = pageId ? ownFilesOf(pageId).source : file.replace(/\.html$/u, '.component.ts');
+    const data = rowOrderOf(folder, { template: file, source, html: drawn, pieces: starts, rows, space, from, to });
+    if (data) return { file: data.path, html: data.text, placeOf: () => pieces[from] };
+    const { html, start } = movedOf(drawn, { pieces: starts, space, from, to });
 
     return { file, html, placeOf: () => `${file}:${start}` };
   }
-  const own = ownFilesOf(pageId).html;
+  const { html: own, source } = ownFilesOf(pageId);
+  const content = textIn(folder, own);
+  const contentPieces = contentPiecesOf(folder, { pageId, drawn, pieces: starts });
+  const data = rowOrderOf(folder, {
+    template: own,
+    source,
+    html: content,
+    pieces: contentPieces,
+    rows,
+    space,
+    from,
+    to,
+  });
+  if (data) return { file: data.path, html: data.text, placeOf: () => pieces[from] };
 
-  const { html, start } = reorderedOf(textIn(folder, own), {
-    pieces: contentPiecesOf(folder, { pageId, drawn, pieces: starts }),
+  const { html, start } = movedOf(content, {
+    pieces: contentPieces,
+    space,
     from,
     to,
   });
@@ -274,7 +340,7 @@ const orderedFileOf = (folder, { pieces, text, from, to }) => {
   };
 };
 
-/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
+/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
 export const writePieceOrder = async (folder, { change, ...request }) => {
   const { finishReplaceFiles, replaceFiles } = await import('./start-page-replace.mjs');
   await finishReplaceFiles(folder);

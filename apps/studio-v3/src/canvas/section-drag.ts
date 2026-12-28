@@ -1,4 +1,5 @@
 import { animationFrames, fromEvent, Subscription, tap } from 'rxjs';
+import { RowSpace } from '../app/canvas-messages';
 import { heldStyle, liftPiece } from './lifted-piece';
 import { holdPointer } from './pointer-hold';
 import { zoomOf } from './popover-carrier';
@@ -15,6 +16,7 @@ const LONGEST_FRAME_MS = 50;
 export type SectionDrop = {
   from: number;
   to: number;
+  space: RowSpace | null;
   putBack: () => void;
 };
 
@@ -225,6 +227,7 @@ export const startSectionDrag = ({ piece, pointer, panBy, dropped, cancelled, en
     dropped({
       from: order.from,
       to: index,
+      space: order.spaceAt(index),
       putBack: () => {
         end();
         if (isInPlace()) order.put(order.from);
