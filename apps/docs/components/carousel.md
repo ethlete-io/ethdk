@@ -308,6 +308,9 @@ IntersectionObserver reports a fully visible element in a background tab. The fi
 tab throttles timers rather than stopping them, so without it a carousel spends its time in the background
 queueing up slide changes to deliver all at once when you come back. Both are covered by `pauseOnOffScreen`.
 
+A click or tap on a slide that holds nothing focusable puts the focus on the track itself. That focus does not
+pause autoplay until the keyboard is used; reaching the track with Tab does.
+
 After a hover, focus, touch or visibility pause the slide resumes with its **remaining** time, and the ring
 goes on from where it stopped. After the pause control it gets its full duration again. A looping carousel has no end to stop
 at; without `loop`, autoplay stops at the last slide instead of jumping back to the start forever.

@@ -13,6 +13,7 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   RuntimeError,
+  injectFocusVisibleTracker,
   injectHostElement,
   injectIsDocumentVisible,
   injectPrefersReducedMotion,
@@ -69,7 +70,7 @@ export type CarouselAutoplayPauseReason =
     '(touchstart)': 'isTouched.set(true)',
     '(touchend)': 'setTouched($event)',
     '(touchcancel)': 'setTouched($event)',
-    '(focusin)': 'isFocusWithin.set(true)',
+    '(focusin)': 'setFocused($event)',
     '(focusout)': 'isFocusWithin.set(false)',
   },
 })
@@ -80,6 +81,7 @@ export class CarouselAutoplayDirective {
   private isDocumentVisible = injectIsDocumentVisible();
   private styleManager = injectStyleManager();
   private hostElement = injectHostElement();
+  private focusVisibleTracker = injectFocusVisibleTracker();
 
   /**
    * Turn autoplay off without removing the directive - the same escape hatch `etScrollableSnap` has. A
@@ -94,7 +96,7 @@ export class CarouselAutoplayDirective {
   /** Pause while the pointer is over the carousel or an `etCarouselAutoplayHold` element of it. @default true */
   public pauseOnHover = input(true, { transform: booleanAttribute });
 
-  /** Pause while focus is inside the carousel or an `etCarouselAutoplayHold` element of it - moving the slide out from under a keyboard user is worse than stalling. @default true */
+  /** Pause while focus is inside the carousel or an `etCarouselAutoplayHold` element of it - moving the slide out from under a keyboard user is worse than stalling. A click or tap that focuses only the track does not pause. @default true */
   public pauseOnFocus = input(true, { transform: booleanAttribute });
 
   /**
@@ -136,13 +138,19 @@ export class CarouselAutoplayDirective {
   /** @internal */
   public isFocusWithin = signal(false);
 
+  private isFocusOnTrack = signal(false);
+
   /** @internal The `etCarouselAutoplayHold` elements that share the hover and focus pauses. */
   public outsideHolds = signal<readonly CarouselAutoplayHoldDirective[]>([]);
 
   private isHoverHeld = computed(() => this.isHovered() || this.outsideHolds().some((hold) => hold.isHovered()));
 
+  private isOwnFocusHeld = computed(
+    () => this.isFocusWithin() && (!this.isFocusOnTrack() || this.focusVisibleTracker.isFocusVisible()),
+  );
+
   private isFocusHeld = computed(
-    () => this.isFocusWithin() || this.outsideHolds().some((hold) => hold.isFocusWithin()),
+    () => this.isOwnFocusHeld() || this.outsideHolds().some((hold) => hold.isFocusWithin()),
   );
 
   /**
@@ -319,6 +327,11 @@ export class CarouselAutoplayDirective {
     if (event.pointerType === 'touch') return;
 
     this.isHovered.set(isHovered);
+  }
+
+  protected setFocused(event: FocusEvent) {
+    this.isFocusWithin.set(true);
+    this.isFocusOnTrack.set(event.target === this.carousel?.scrollable()?.scrollContainerRef()?.nativeElement);
   }
 
   protected setTouched(event: TouchEvent) {

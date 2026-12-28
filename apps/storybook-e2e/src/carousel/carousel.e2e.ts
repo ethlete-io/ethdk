@@ -313,6 +313,33 @@ test.describe('carousel / press on a slide', () => {
     await root.locator('.et-carousel-item[data-active] a').focus();
     await expect(activeDot).toHaveAttribute('data-paused', '');
   });
+
+  test('autoplay goes on after a click on a slide without links, and pauses once an arrow key is pressed', async ({
+    page,
+  }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+    const track = root.locator('.et-scrollable-container');
+    const activeDot = root.locator(`${DOT}[data-active]`);
+
+    await expect(track).toHaveAttribute('tabindex', '0');
+    await root.locator(TRACK).click({ position: { x: 200, y: 30 } });
+    await expect(track).toBeFocused();
+    await page.mouse.move(0, 0);
+    await expect(activeDot).toHaveAttribute('aria-label', 'Go to slide 2');
+    await expect(track).toBeFocused();
+    await expect(activeDot).not.toHaveAttribute('data-paused');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(activeDot).toHaveAttribute('data-paused', '');
+  });
+
+  test('autoplay pauses once Tab reaches the track of slides without links', async ({ page }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+
+    await pressKey(page, 'Tab');
+    await expect(root.locator('.et-scrollable-container')).toBeFocused();
+    await expect(root.locator(`${DOT}[data-active]`)).toHaveAttribute('data-paused', '');
+  });
 });
 
 test.describe('carousel / controls outside the carousel', () => {
@@ -1001,6 +1028,15 @@ test.describe('carousel / touch', () => {
 
     await putLinksIntoSlides(root);
     await root.locator(TRACK).tap({ position: { x: 200, y: 30 } });
+
+    await expect(root.locator(`${DOT}[data-active]`)).toHaveAttribute('aria-label', 'Go to slide 2');
+  });
+
+  test('autoplay goes on after a tap on a slide without links', async ({ page }) => {
+    const root = await openStory(page, AUTOPLAY_STORY_ID);
+
+    await root.locator(TRACK).tap({ position: { x: 200, y: 30 } });
+    await expect(root.locator('.et-scrollable-container')).toBeFocused();
 
     await expect(root.locator(`${DOT}[data-active]`)).toHaveAttribute('aria-label', 'Go to slide 2');
   });
