@@ -137,6 +137,7 @@ export function registerStudioIpc({
   checkLimitMs = undefined,
   namesLimitMs = undefined,
   onProject = () => undefined,
+  notify = () => undefined,
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
@@ -274,6 +275,7 @@ export function registerStudioIpc({
       const drawn = starts.drawnIn(session, ended);
       const shown = starts.turnEnded(session, ended);
       if (!drawn.size) return shown;
+      session.outcome ??= 'round';
       const settled = [...drawn].map(([productId, rounds]) =>
         watch.tracked(async () => {
           const folder = productFolderOf(productId);
@@ -303,7 +305,7 @@ export function registerStudioIpc({
     },
     onWorkEnded: (session) => {
       const landing = workEnded(session);
-      Promise.resolve(landing)
+      session.followUp = Promise.resolve(landing)
         // The chat counts as busy until this landing is through.
         .then(() => new Promise((resolve) => setImmediate(resolve)))
         .then(() => startPageAfterLogo(session))
@@ -311,6 +313,7 @@ export function registerStudioIpc({
 
       return landing;
     },
+    onIdle: (session, outcome) => void tellIdle(session, outcome),
     onCheckTimedOut: (session) => checkTimedOut(session),
     checkLimitMs,
   });
@@ -696,6 +699,19 @@ export function registerStudioIpc({
     emit({ key, type: 'noted', text: OWN_LOGO_LINE, changeId });
     await send(key, productId, OWN_LOGO_LINE, { event: true, changeId, settles: true, at, ...firstRound });
   };
+  const tellIdle = async (session, outcome) => {
+    const { key, generation: at } = session;
+    try {
+      await session.followUp;
+      const productId = session.productId ?? session.written;
+      const product = isCurrent(at) && (await productsOf(run.project)).find(({ id }) => id === productId);
+      if (!isCurrent(at) || chat.liveSession(key)?.busy) return;
+      const open = () => isCurrent(at) && emit({ key, type: 'chat-asked' });
+      notify({ key, product: product?.name ?? 'Neues Produkt', outcome, open });
+    } catch (error) {
+      console.error(`Studio v3: the end of the work of ${key} was not told: ${error.message}`);
+    }
+  };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
     if (!productId || !isCurrent(session.generation) || isWorkedOn(productId)) return;
@@ -722,13 +738,13 @@ export function registerStudioIpc({
     if (!session.layoutBrief) return;
     if (!folder) {
       session.layoutBrief = null;
-      chat.releaseBusy(session);
+      chat.releaseBusy(session, 'broken');
 
       return;
     }
     void turn.startPlanned(key, session).catch((error) => {
       emit({ key, type: 'error', text: error.message });
-      chat.releaseBusy(session);
+      chat.releaseBusy(session, 'broken');
     });
   };
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. A turn that ended after `turnEnd` may have drawn them anew, so they are left to the end of its own checks. */

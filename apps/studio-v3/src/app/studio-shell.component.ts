@@ -1943,6 +1943,13 @@ export class StudioShellComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.bridge.chatAsked$
+      .pipe(
+        filter((key) => key !== this.selected() && this.entries().some((entry) => entry.key === key)),
+        tap((key) => this.select(key)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     toObservable(this.measuredPlace)
       .pipe(
         switchMap((place) => {

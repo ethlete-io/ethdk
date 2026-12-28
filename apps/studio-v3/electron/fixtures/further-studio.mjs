@@ -143,7 +143,7 @@ export const productOf = async (dir, { id, pages }) => {
   return { project, product };
 };
 
-export const studioOf = async (t, one, { args, prepare } = {}) => {
+export const studioOf = async (t, one, { args, prepare, launcher } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-further-flow-'));
   const { project, product } = await productOf(dir, one);
   await prepare?.(product);
@@ -160,7 +160,7 @@ export const studioOf = async (t, one, { args, prepare } = {}) => {
     STUDIO_V3_RECORD: '',
   });
   t.after(() => (process.env = previous));
-  let running = await launchCanvasApp(t, { dir, project, args });
+  let running = await launchCanvasApp(t, { dir, project, args, launcher });
   const { page } = running;
   t.after(() => running.stop());
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -201,7 +201,7 @@ export const studioOf = async (t, one, { args, prepare } = {}) => {
     /** Stops this Studio and starts a new one on the same product; resolves with its window. */
     restart: async () => {
       await running.stop();
-      running = await launchCanvasApp(t, { dir, project, args });
+      running = await launchCanvasApp(t, { dir, project, args, launcher });
 
       return running.page;
     },

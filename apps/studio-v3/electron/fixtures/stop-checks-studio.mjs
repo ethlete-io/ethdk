@@ -181,7 +181,7 @@ export const filesOf = async (folder) => {
   return Object.fromEntries(await Promise.all(own.map(async (path) => [path, await readFile(path, 'utf8')])));
 };
 
-export const begun = async (t, one, cli, { prepare = () => undefined } = {}) => {
+export const begun = async (t, one, cli, { prepare = () => undefined, more = {} } = {}) => {
   const looks = { begun: 0, rounds: [], end: Promise.withResolvers() };
   // Before the hooks of the fixture: closing Studio waits for the check this holds.
   t.after(() => looks.end.resolve());
@@ -194,7 +194,7 @@ export const begun = async (t, one, cli, { prepare = () => undefined } = {}) => 
   };
   const studio = await studioWith(t, {
     ...one,
-    more: { layoutFanOut: { renderCheck } },
+    more: { layoutFanOut: { renderCheck }, ...more },
     prepare: async (folder) => {
       await mkdir(join(folder, 'assets/images'), { recursive: true });
       await writeFile(join(folder, OLD), PICTURE);

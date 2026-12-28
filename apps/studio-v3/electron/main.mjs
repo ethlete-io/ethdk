@@ -1,6 +1,17 @@
 import { allowDesignRoot } from './design-root.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, webContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeImage,
+  net,
+  Notification,
+  protocol,
+  session,
+  webContents,
+} from 'electron';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -27,6 +38,7 @@ import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
 import { setLoadsEnded } from './start-page-replace.mjs';
+import { workNoticesOf } from './work-notice.mjs';
 import { videoStillsOf } from './video-stills.mjs';
 import { logoPixelsOf } from './own-logo-pixels.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
@@ -181,11 +193,13 @@ async function openWindow(url) {
   ipcMain.handle('canvas:work', (_event, place) =>
     place === 'prototype-window' ? (prototypeWindow.canvas()?.work() ?? null) : studioCanvas.work(),
   );
-  ipcMain.handle('window:show', () => {
+  const showStudio = () => {
+    if (studioWindow.isDestroyed()) return;
     if (studioWindow.isMinimized()) studioWindow.restore();
     studioWindow.show();
     studioWindow.focus();
-  });
+  };
+  ipcMain.handle('window:show', showStudio);
   ipcMain.handle('canvas:browser-states', () =>
     Promise.all([studioCanvas.browserStates(), prototypeWindow.canvas()?.browserStates()]).then(() => undefined),
   );
@@ -200,6 +214,11 @@ async function openWindow(url) {
     stillsOf: videoStillsOf({ BrowserWindow }),
     logoPixels: logoPixelsOf({ BrowserWindow }),
     savePng: roundRender.savePng,
+    notify: workNoticesOf({
+      Notification: process.env.STUDIO_V3_HEADLESS === '1' ? null : Notification,
+      isFocused: () => BrowserWindow.getFocusedWindow() !== null,
+      show: showStudio,
+    }),
     onProject: (root) => {
       project = root;
       if (!vite?.connected) return undefined;

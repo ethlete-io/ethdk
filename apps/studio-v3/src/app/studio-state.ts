@@ -672,6 +672,7 @@ export type StudioEvent =
   | { key: string; type: 'login'; error: string | null }
   | { key: string; type: 'noted'; text: string; changeId?: string }
   | { key: string; type: 'order-stepped' }
+  | { key: string; type: 'chat-asked' }
   | { key: string; type: 'order-written'; place: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet; next?: boolean }

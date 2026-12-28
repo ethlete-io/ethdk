@@ -147,6 +147,7 @@ export const studioWith = async ({
   workerTimeoutMs,
   recordRoot = '',
   prepare = () => undefined,
+  notify = undefined,
 } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = fixture
@@ -182,6 +183,7 @@ export const studioWith = async ({
   const stop = registerStudioIpc({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog,
+    notify,
     app: { getPath: () => dir },
     window: {
       isDestroyed: () => false,

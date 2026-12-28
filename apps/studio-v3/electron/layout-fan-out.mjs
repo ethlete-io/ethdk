@@ -707,7 +707,7 @@ export function layoutFanOutOf({
         text: 'Studio hat die Entwürfe der Startseite nicht übernommen: weniger als zwei Varianten haben die Prüfung bestanden.',
       });
     }
-    chat.releaseBusy(round.session);
+    chat.releaseBusy(round.session, survivors.length >= 2 ? 'round' : 'broken');
   };
 
   /** The send options that open the first start page round for a message to the `requested` step on page `pageId`: the brief instruction and the fan-out, or none once the start page has a round or a pick, a round runs, or the CLI is Codex. */

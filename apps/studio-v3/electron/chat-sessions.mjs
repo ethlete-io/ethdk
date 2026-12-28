@@ -78,6 +78,7 @@ export const chatSessionsOf = ({
   onTurnDropped = () => undefined,
   onBrokenOff = async () => false,
   onWorkEnded = () => undefined,
+  onIdle = () => undefined,
   onCheckTimedOut = () => undefined,
   checkLimitMs = CHECK_LIMIT_MS,
 }) => {
@@ -195,7 +196,7 @@ export const chatSessionsOf = ({
     });
     if (!isPage && !session.isStopping && isCurrent(session.generation)) showAnswers(session, [id]);
   };
-  const publishIdle = (session) => {
+  const publishIdle = (session, outcome = session.outcome) => {
     showAnswers(session);
     let questions = [];
     if (session.pendingQuestions.size) {
@@ -208,6 +209,9 @@ export const chatSessionsOf = ({
     session.busy = false;
     emit({ key: session.key, type: 'busy', busy: false });
     for (const question of questions) emit(question);
+    session.outcome = null;
+    if (session.isStopping || sendQueues.has(session.key)) return;
+    onIdle(session, outcome ?? (questions.some(({ set }) => set.questions.length) ? 'question' : 'done'));
   };
   const releaseIfIdle = (session) => {
     if (
@@ -515,6 +519,7 @@ export const chatSessionsOf = ({
           session.writesOfTurn?.ending();
           // Before the end of the turn: that one settles older rounds by what stands in the folder.
           const cleared = isBrokenOff ? brokenOff(session) : null;
+          if (session.openTurns.open || session.layoutBrief) session.outcome = 'broken';
           session.openTurns = quietTurnsOf();
           if (session.layoutBrief) {
             session.layoutBrief = null;
@@ -578,6 +583,7 @@ export const chatSessionsOf = ({
         if (status && !session.busyHeld) setStatus(status);
         if (event.type === 'turn-end') {
           session.turns++;
+          session.outcome = event.error ? 'broken' : session.outcome === 'round' ? 'round' : null;
           const answered = session.unanswered.shift();
           if (event.isLoggedOut) loginFailed(session, answered ? [answered] : []);
           else if (!event.error) forgetFailedLogins(session);
@@ -872,7 +878,7 @@ export const chatSessionsOf = ({
         else dispatch(session, turn);
       };
       await withSession(key, productId, step, { only, waits, at, coming, beforeSession }, begin).catch((error) => {
-        if (!isOpened && running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running);
+        if (!isOpened && running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running, 'broken');
         throw error;
       });
     });
@@ -1107,7 +1113,7 @@ export const chatSessionsOf = ({
     } catch (error) {
       onTurnEnd(failed, roundsOf(failed));
       emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
-      if (isCurrent(failed.generation)) publishIdle(failed);
+      if (isCurrent(failed.generation)) publishIdle(failed, 'broken');
     } finally {
       for (const resolve of failed.idleWaiters.splice(0)) resolve();
     }
@@ -1155,7 +1161,7 @@ export const chatSessionsOf = ({
     }).catch((error) => {
       reportSaveFailure(failed, error);
       const session = sessions.get(key) ?? failed;
-      if (isCurrent(at) && !session.openTurns.open) publishIdle(session);
+      if (isCurrent(at) && !session.openTurns.open) publishIdle(session, 'broken');
     });
   };
   /** Checks the login of the settings just saved. Signed in, it ends the idle agents of other settings and sends again what failed on the login; otherwise the chat `shownKey` and those with a login error show the new one. */
@@ -1438,7 +1444,8 @@ export const chatSessionsOf = ({
       finishCheck(session, check);
     }
   };
-  const releaseBusy = (session) => {
+  const releaseBusy = (session, outcome = session.outcome) => {
+    session.outcome = outcome;
     session.busyHeld = false;
     session.isRoundClosed = false;
     if (session.roundWork) {

@@ -82,6 +82,11 @@ class StudioBridge {
     map(({ key }) => key),
   );
 
+  public readonly chatAsked$ = this.events$.pipe(
+    filter((event) => event.type === 'chat-asked'),
+    map(({ key }) => key),
+  );
+
   /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */
   private running = new Map<string, { count: number; next: keyof Steps | null }>();
 
