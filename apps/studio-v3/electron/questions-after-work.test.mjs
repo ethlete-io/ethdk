@@ -16,6 +16,7 @@ const REQUEST = 'Prüfe die Änderung.';
 const FOLLOW_UP = 'Hier ist noch ein Hinweis.';
 const ANSWER = 'So passt es.';
 const FIX = 'Korrigiere sie.';
+const LOGGED_OUT = 'Bist du angemeldet?';
 const CHECKED_FILE = 'foundations/colors/colors.json';
 const QUESTION = {
   step: 'startseite',
@@ -64,6 +65,7 @@ const setup = async (
     },
     { when: FOLLOW_UP, gate: holdFollowUp ? followUpGate : undefined, say: 'Verstanden.' },
     { when: ANSWER, say: 'Danke.' },
+    { when: LOGGED_OUT, isLoggedOut: true, say: 'Please run /login' },
   ];
   await writeFile(
     join(bin, 'claude'),
@@ -71,10 +73,11 @@ const setup = async (
 const { appendFileSync, existsSync, mkdirSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
 const { createInterface } = require('node:readline');
+if (process.argv[2] === 'auth') process.exit(0);
 const entries = ${JSON.stringify(entries)};
 let id = 0;
 const reply = (entry) => {
-  const { gate, files = {}, exit, say } = entry;
+  const { gate, files = {}, exit, isLoggedOut = false, say } = entry;
   if (gate && !existsSync(gate)) return setTimeout(() => reply(entry), 20);
   if (exit) process.exit(1);
   for (const [file, text] of Object.entries(files)) {
@@ -82,9 +85,9 @@ const reply = (entry) => {
     writeFileSync(file, text);
   }
   process.stdout.write(JSON.stringify({
-    type: 'assistant', message: { id: String(++id), content: [{ type: 'text', text: say }] },
+    type: 'assistant', ...(isLoggedOut && { error: 'authentication_failed' }), message: { id: String(++id), content: [{ type: 'text', text: say }] },
   }) + '\\n');
-  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: say }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: isLoggedOut, result: say }) + '\\n');
 };
 createInterface({ input: process.stdin }).on('line', (line) => {
   const text = JSON.parse(line).message.content;
@@ -100,6 +103,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     STUDIO_V3_PROJECT: project,
   });
   const events = [];
+  const outcomes = [];
   const emit = (event) => events.push(event);
   const run = { project, generation: 0 };
   const checkGate = Promise.withResolvers();
@@ -120,9 +124,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     productFolderOf: () => folder,
     agentSettingsPath: join(project, 'agent-settings.json'),
     shownPageOf: () => null,
+    onIdle: (_session, outcome) => outcomes.push(outcome),
     afterTurn: (...args) => turn.afterTurn(...args),
     addDirsOf: async () => {
-      if (startFails) throw new Error('Start fehlgeschlagen');
+      if (startFails) {
+        startFails = false;
+        throw new Error('Start fehlgeschlagen');
+      }
 
       return [];
     },
@@ -176,6 +184,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 
   return {
     events,
+    outcomes,
+    checkLogin: () => chat.checkLogin(),
     turns,
     readCards,
     cardEvents,
@@ -294,7 +304,42 @@ test('the chat is idle when the session that replaces a checked one does not sta
   await delay(300);
 
   assert.equal(studio.idleEvents().length, 1);
+  assert.deepEqual(studio.outcomes, ['broken']);
 });
+
+test('a failed start tells no end while another message waits and goes on', async (t) => {
+  const studio = await setup(t, 'tischlerei', { next: true, intact: true, holdCheck: true });
+  await studio.start();
+  await studio.checkStarted();
+  await studio.failNextStart();
+  const failed = assert.rejects(studio.send(FOLLOW_UP), /Start fehlgeschlagen/u);
+  const next = studio.send(ANSWER);
+  await failed;
+  await next;
+  studio.releaseCheck();
+  await until(() => studio.outcomes.length);
+  await delay(300);
+
+  assert.equal((await studio.turns()).filter((text) => text.includes(ANSWER)).length, 1);
+  assert.deepEqual(studio.outcomes, ['done']);
+  assert.equal(studio.events.findLast(({ type }) => type === 'busy').busy, false);
+});
+
+for (const waits of [false, true])
+  test(`a message sent again after the login that does not start tells ${waits ? 'no end while another waits' : 'one end'}`, async (t) => {
+    const studio = await setup(t, 'tischlerei', { intact: true });
+    await studio.send(LOGGED_OUT);
+    await until(() => studio.outcomes.length);
+    studio.outcomes.length = 0;
+    await studio.failNextStart();
+    await studio.checkLogin();
+    if (waits) await studio.send(ANSWER);
+    await until(() => studio.outcomes.length);
+    await delay(300);
+
+    assert.equal(studio.events.filter(({ text }) => text === 'Start fehlgeschlagen').length, 1);
+    assert.deepEqual(studio.outcomes, [waits ? 'done' : 'broken']);
+  });
 
 for (const id of ['tischlerei', 'lagerleitstand'])
   test(`${id}: a wish that the work before the question meets is not asked for`, async (t) => {

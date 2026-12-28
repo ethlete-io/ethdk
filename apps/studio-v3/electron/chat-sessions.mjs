@@ -734,11 +734,11 @@ export const chatSessionsOf = ({
     const { promise, resolve: leave } = Promise.withResolvers();
     const tail = reached.then(() => promise);
     sendQueues.set(key, { tail, isRepair: isRepair && (last?.isRepair ?? true) });
-    void tail.then(() => {
+    const left = tail.then(() => {
       if (sendQueues.get(key)?.tail === tail) sendQueues.delete(key);
     });
 
-    return { reached, leave, project: run.project, at: run.generation };
+    return { reached, leave, left, project: run.project, at: run.generation };
   };
   const inPlace = async ({ reached, leave }, work) => {
     await reached;
@@ -789,6 +789,7 @@ export const chatSessionsOf = ({
     } = {},
   ) => {
     const coming = waits && kept ? comingOf(key, { id: kept.id, round, fanOut }) : null;
+    let unopened = null;
     await inPlace(place, async () => {
       if (coming && !coming.leaves()) return;
       const running = sessions.get(key);
@@ -893,9 +894,14 @@ export const chatSessionsOf = ({
         else dispatch(session, turn);
       };
       await withSession(key, productId, step, { only, waits, at, coming, beforeSession }, begin).catch((error) => {
-        if (!isOpened && running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running, 'broken');
+        if (!isOpened) unopened = running;
         throw error;
       });
+    }).catch(async (error) => {
+      // `publishIdle` tells no end while this message holds its place.
+      await place.left;
+      if (unopened?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(unopened, 'broken');
+      throw error;
     });
   };
 
@@ -1184,8 +1190,9 @@ export const chatSessionsOf = ({
         dispatch(session, first);
         addWaiting(session, more);
       });
-    }).catch((error) => {
+    }).catch(async (error) => {
       reportSaveFailure(failed, error);
+      await place.left;
       const session = sessions.get(key) ?? failed;
       if (isCurrent(at) && !session.openTurns.open) publishIdle(session, 'broken');
     });
