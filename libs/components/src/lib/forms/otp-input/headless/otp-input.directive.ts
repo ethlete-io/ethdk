@@ -44,7 +44,7 @@ const CHARSET_PATTERNS: Record<'numeric' | 'alphanumeric', RegExp> = {
   selector: '[etOtpInput]',
   exportAs: 'etOtpInput',
   host: {
-    '(input)': 'isFromNativeControl($event) && handleNativeInput()',
+    '(input)': 'handleNativeInput($event)',
     '(focus)': 'isFromNativeControl($event) && handleNativeFocus()',
     '(blur)': 'isFromNativeControl($event) && handleNativeBlur()',
     '(keyup)': 'isFromNativeControl($event) && handleNativeSelectionEvent()',
@@ -216,12 +216,17 @@ export class OtpInputDirective
   }
 
   /** @internal Wired to the native input's `input` event. */
-  public handleNativeInput() {
+  public handleNativeInput(event: Event) {
     const element = this.nativeControl();
 
     if (!element) {
+      // Before the first render `length` and `charset` hold their defaults; sanitizing here would cut valid text.
+      this.value.set((event.target as HTMLInputElement).value);
+
       return;
     }
+
+    if (event.target !== element) return;
 
     const sanitized = this.sanitize(element.value);
 
