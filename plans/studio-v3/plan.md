@@ -1563,6 +1563,10 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   drawn itself too, in the look of the product, its drawings named and in order. Tom, Q1 ok: every component has one row; below
   another it stands only when it is used nowhere else, and a component of the product never stands below an SDK part.
   To check when building: why "Variant" and "Size" are empty in "Eingaben".
+  Why it was missing (Tom asked, 29.12.): his decision H51 (26.12., "alle varianten in allen farben bei hover, focus active disabled",
+  for every component) stands, but the doc session's brief b2041-2i of 26.12. left SDK components out ("SDK components are not part of this"), and
+  neither the plan nor the queue row said so to him. This part is built first after the test; its proof is his own sentence: Button
+  shows its variants, colours and states at the same time, sorted, in the look of the product.
 - H135 (29.12. 00:26, "wieso so große schwarze frames"): the drawings of "Filmplakat" are 768 px wide around a 200 px component. Cause, read in the
   files: the agent wrote `w-[768px]` and the page's ground on the box around the component, in both small components looked at. The prompt gives
   one width two jobs: "a width in px there also sets what its media queries and vw see", so a component drawn as on a wide screen needs a wide
