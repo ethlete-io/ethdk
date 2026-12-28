@@ -117,6 +117,27 @@ describe('focusFirstInvalidField', () => {
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }));
   });
 
+  it('pauses scroll anchoring in the scroll container for the length of the scroll', () => {
+    vi.useFakeTimers();
+
+    const container = fixture.nativeElement as HTMLElement;
+    let anchoringAtScroll = '';
+
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 1000 });
+    container.style.overflowAnchor = 'auto';
+    scrollIntoView.mockImplementation(() => (anchoringAtScroll = container.style.overflowAnchor));
+
+    focusFirstInvalidField(fixture.componentInstance.nameForm);
+    focusFirstInvalidField(fixture.componentInstance.nameForm);
+
+    expect(anchoringAtScroll).toBe('none');
+
+    vi.runAllTimers();
+    vi.useRealTimers();
+
+    expect(container.style.overflowAnchor).toBe('auto');
+  });
+
   it('skips a field that is not rendered', () => {
     Object.defineProperty(lastNameInput, 'getClientRects', {
       configurable: true,

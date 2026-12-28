@@ -1,5 +1,6 @@
 import { FieldTree, FormFieldBinding } from '@angular/forms/signals';
 import { focusElement, getFocusableElements, isFocusable, matchesReducedMotion } from '@ethlete/core';
+import { tap, timer } from 'rxjs';
 import { FORM_FIELD_TOKEN } from '../form-field/headless';
 
 export type FocusFirstInvalidFieldOptions = {
@@ -34,6 +35,26 @@ const firstRenderedInvalidBinding = <T>(field: FieldTree<T>) => {
   return first;
 };
 
+const SCROLL_ANCHORING_PAUSE_MS = 1000;
+
+// WebKit's scroll anchoring stops a running smooth scroll when content in view moves, and the error
+// messages of an invalid submit grow in during exactly that scroll.
+const pauseScrollAnchoring = (element: HTMLElement) => {
+  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const { style } = ancestor;
+    const previous = style.overflowAnchor;
+
+    if (ancestor.scrollHeight <= ancestor.clientHeight || previous === 'none') {
+      continue;
+    }
+
+    style.overflowAnchor = 'none';
+    timer(SCROLL_ANCHORING_PAUSE_MS)
+      .pipe(tap(() => (style.overflowAnchor = previous)))
+      .subscribe();
+  }
+};
+
 /**
  * Scrolls the first invalid field of `field` into view and focuses its control - what an invalid
  * submit attempt should do, now that a submit button stays enabled while the form is invalid.
@@ -59,7 +80,10 @@ export const focusFirstInvalidField = <T>(field: FieldTree<T>, options?: FocusFi
   const ownerDocument = element.ownerDocument;
   const fieldShell = binding.injector.get(FORM_FIELD_TOKEN, null);
 
-  (fieldShell?.element ?? element).scrollIntoView({
+  const target = fieldShell?.element ?? element;
+
+  pauseScrollAnchoring(target);
+  target.scrollIntoView({
     block: options?.block ?? 'center',
     inline: 'nearest',
     behavior: options?.behavior ?? (matchesReducedMotion(element) ? 'auto' : 'smooth'),
