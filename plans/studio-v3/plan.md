@@ -1583,3 +1583,6 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   came from still shows the dashed box and the label "Serverdaten · Titel der Sammlung". Cause, read in the code: a marked section outlines its
   data blocks (`dataBlocks` in `design-component-site.component.ts`), and nothing there looks at whether it is being dragged. Decided: while
   dragging, these outlines and labels are gone in every frame and on the dragged piece; they come back at the new place after the drop.
+- H138 (29.12. 00:4x, "unschön dass da andauernd neu reihgenfolge geändert erscheint"): every drop writes its own line "Reihenfolge geändert." into
+  the chat, six in a row, none of which says what moved. Decided: what the person does by hand on the canvas writes no line in the chat;
+  they see it there, and undo and the history hold each step. The agent still learns of it with the next message.
