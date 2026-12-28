@@ -1,8 +1,10 @@
-import { animationFrames, filter, map, merge, Observable, scan, take, withLatestFrom } from 'rxjs';
+import { filter, map, merge, Observable, scan, take, withLatestFrom } from 'rxjs';
 import { isClockBusy } from './page-clock';
 
 const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
 const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const nativeRequestFrame = globalThis.requestAnimationFrame.bind(globalThis);
+const nativeCancelFrame = globalThis.cancelAnimationFrame.bind(globalThis);
 
 /** When each timer started on the canvas runs for the first time; idle callbacks run as soon as the page has nothing to do. */
 const dueTimes = new Map<string, number>();
@@ -53,6 +55,17 @@ export const canvasTimer$ = (ms: number) =>
     return () => nativeClearTimeout(id);
   });
 
+/** The frames of the canvas itself: `animationFrames()` started in the time of a page would run on the clock of that page and keep it busy. */
+const canvasFrames$ = new Observable<void>((subscriber) => {
+  const run = () => {
+    id = nativeRequestFrame(run);
+    subscriber.next();
+  };
+  let id = nativeRequestFrame(run);
+
+  return () => nativeCancelFrame(id);
+});
+
 const isPageAtRest = (host: HTMLElement, until: number) =>
   !isClockBusy(host) &&
   ![...dueTimes.values()].some((due) => due <= until) &&
@@ -72,7 +85,7 @@ export const pageRest$ = (
 
   return merge(
     canvasTimer$(limitMs),
-    animationFrames().pipe(
+    canvasFrames$.pipe(
       withLatestFrom(isStable$),
       map(([, isStable]) => isDrawn() && isStable && isPageAtRest(host(), until)),
       scan((frames, isAtRest) => (isAtRest ? frames + 1 : 0), 0),

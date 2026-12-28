@@ -470,6 +470,35 @@ export class Seite { public isOpen = !!hints.hintsLeft && !!hints.hintsLeft--; }
   assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
 });
 
+for (const [name, tag, html] of [
+  ['joinery', 'div', '<b>Esstisch</b> Eiche, geölt'],
+  ['club', 'li', 'Heimspiel gegen Nord'],
+]) {
+  test(`${name}: the page is mounted once to find the place of a component`, { timeout: 120_000 }, async (t) => {
+    const files = pageWith(`<h1>Start</h1><${tag} studio-component-zeile></${tag}>`, 'white');
+    Object.assign(files, {
+      'components/zeile/zeile.json': JSON.stringify({ name: 'Zeile', page: 'start' }),
+      'components/zeile/zeile.html': html,
+      'components/zeile/zeile.css': '',
+      'components/zeile/zeile.component.ts': 'export class Zeile {}',
+    });
+    const { pick, canvas } = await openProduct(t, files);
+    await pause(4000);
+    await canvas().evaluate(() => {
+      globalThis.pagesMounted = [];
+      new MutationObserver((records) => {
+        for (const added of records.flatMap(({ addedNodes }) => [...addedNodes])) {
+          const frameId = added.parentElement?.closest('[data-frame-id]')?.dataset.frameId;
+          if (frameId?.includes('measure-') && added.querySelector?.('main')) globalThis.pagesMounted.push(frameId);
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await pick('Zeile');
+    await canvas().locator('[data-frame-box^="drawing-zeile"] [data-ready]').first().waitFor();
+    assert.deepEqual(await canvas().evaluate(() => globalThis.pagesMounted), ['next:measure-zeile@start:desktop']);
+  });
+}
+
 test('a drawing that fails still takes the place in one step', { timeout: 120_000 }, async (t) => {
   const files = pageWith(button('Kaufen', 'filled'), 'white');
   files['pages/start/page.component.ts'] = `const runs = Math as unknown as { failed?: number };
