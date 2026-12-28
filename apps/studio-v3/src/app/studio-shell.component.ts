@@ -2913,6 +2913,7 @@ export class StudioShellComponent {
         inputBinding('dataSets', () => this.chat()?.dataSets ?? []),
         inputBinding('sdkBase', () => this.chat()?.base === 'sdk'),
         inputBinding('pages', () => this.chat()?.pages ?? []),
+        inputBinding('busy', () => !!this.chat()?.busy),
         outputBinding<PageOffer>('pageAsk', (offer) => {
           const chat = this.chat();
           if (chat) this.askForPage(chat, offer);

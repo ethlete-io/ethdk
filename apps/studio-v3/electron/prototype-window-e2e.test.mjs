@@ -45,7 +45,7 @@ const KONTAKT = {
   id: 'kontakt',
   html: '<section data-section="wege" data-name="Wege"><h1>So erreichst du uns</h1></section>',
 };
-const WISH = 'Baue die Seite, zu der „Kontakt“ führt.';
+const WISH = 'Baue, was „Kontakt“ zeigen soll.';
 const withMissingPage = (files) => ({
   ...files,
   'pages/start/page.html': `${files['pages/start/page.html']}<a class="fehlt" href="#" data-page="kontakt">Kontakt</a>`,

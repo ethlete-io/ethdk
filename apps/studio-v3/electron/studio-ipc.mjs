@@ -1328,7 +1328,7 @@ export function registerStudioIpc({
             place,
           );
       }
-      const { replyRepeatsEvent, picked } = adopted;
+      const { replyRepeatsEvent, picked, meetsWish } = adopted;
       pickSettled(picked?.written ?? true);
       if (isCurrent(at)) {
         chat.holdLine(change.id);
@@ -1364,7 +1364,7 @@ export function registerStudioIpc({
             // The session of an earlier step would end the one that plans or draws the first start page round.
             step: again && !isDrawn && !firstRound.fanOut ? step : null,
             round: drawn,
-            instruction: isFurtherPage ? openLinksLineOf(folder) : null,
+            instruction: isFurtherPage || meetsWish ? openLinksLineOf(folder) : null,
             ...firstRound,
             place,
             at,

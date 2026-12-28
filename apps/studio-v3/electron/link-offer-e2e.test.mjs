@@ -44,7 +44,7 @@ for (const { one, part, name, link } of PRODUCTS)
     const { page, button, file } = studio;
     await studio.box('page:desktop').locator(`[data-section="${one.header.id}"]`).waitFor({ timeout: 60_000 });
     const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
-    const wish = `Baue die Seite, zu der „${name}“ führt.`;
+    const wish = `Baue, was „${name}“ zeigen soll.`;
     await studio.script([{ ...pageTurnOf(wanted), said: wish }]);
     const offer = page.locator('[data-page-offer]');
     const isGone = () => waitFor(async () => !(await offer.count()), 'the offer closes', 5_000);
@@ -77,7 +77,7 @@ for (const { one, part, name, link } of PRODUCTS)
     await screen.locator('[title=weg]').focus();
     await page.keyboard.press('Enter');
     await offer.waitFor({ timeout: 10_000 });
-    assert.ok((await offer.innerText()).includes(name), 'in the words of the link');
+    assert.match(await offer.innerText(), new RegExp(`^„${name}“ führt noch nirgendwohin\\. Jetzt bauen\\?`, 'u'));
     await page.keyboard.press('Escape');
     await isGone();
     assert.ok(await screen.locator('[title=weg]').isVisible(), 'the prototype goes on');

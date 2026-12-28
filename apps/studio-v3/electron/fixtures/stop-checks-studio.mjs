@@ -95,6 +95,8 @@ const end = (text) => {
   }
 };
 const act = (text) => {
+  // Codex gets the agent prompt with the message, and the prompt quotes „Baue, was …“.
+  const builds = /Baue(?!, was)/u.test(text);
   fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text, pid: process.pid }) + '\\n');
   if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
   if (${REPAIR}.test(text)) {
@@ -104,7 +106,7 @@ const act = (text) => {
   }
   if (text.includes('Frag mich')) {
     write('start/questions.json', ${JSON.stringify(ASKED)});
-    if (text.includes('Baue')) copyRound('layouts-round-2');
+    if (builds) copyRound('layouts-round-2');
     return end('Gefragt.');
   }
   if (text.includes('Nachtrag')) {
@@ -147,12 +149,12 @@ const act = (text) => {
   if (text.includes('Bereich gewählt')) {
     const own = fs.readdirSync(path.join(folder, 'elements')).filter((name) => fs.existsSync(path.join(folder, 'elements', name, name + '.html')));
     for (const name of own) write('elements/' + name + '/' + name + '.html', 'half');
-    if (!text.includes('Baue')) {
+    if (!builds) {
       write('elements/neues/element.html', 'half');
       return reached();
     }
   }
-  if (text.includes('Baue')) {
+  if (builds) {
     write('${OLD}', 'half');
     write('elements/neues/element.html', 'half');
     if (text.includes('Fragen')) {

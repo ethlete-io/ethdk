@@ -41,7 +41,8 @@ const codexItem = (item, act) => {
 const act = (text) => {
   fs.appendFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ kind: 'chat', text }) + '\\n');
   if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
-  isBuilding = text.includes('Baue');
+  // Codex gets the agent prompt with the message, and the prompt quotes „Baue, was …“.
+  isBuilding = /Baue(?!, was)/u.test(text);
   if (isBuilding) {
     while (fs.existsSync(path.join(dir, 'hold'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     if (cli === 'claude') {

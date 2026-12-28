@@ -15,8 +15,8 @@ test('offers a page only when the product has none by that id, not even one that
 
 test('the wish names the page in the words of the link and says where the link stands', () => {
   assert.deepEqual(pageWishOf({ ...link, on: 'start' }, [START]), {
-    text: 'Baue die Seite, zu der „Unsere Leute“ führt.',
-    lead: 'Der Link „Unsere Leute“ hat data-page="team".',
+    text: 'Baue, was „Unsere Leute“ zeigen soll.',
+    lead: '„Unsere Leute“ hat data-page="team".',
     about: 'Startseite › Kopfzeile',
     context: 'Startseite › Kopfzeile',
   });

@@ -34,11 +34,25 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
 export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
   pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
 
-/** Where the missing page goes on in Studio: at its open round, before that in the chat; null once it is built. */
-export const studioPointerOf = ({ id, name }: MissingPage, pages: readonly PageEntry[]) => {
-  const round = openPageRoundOf(pages, id);
+const roundKeyOf = (pageId: string, round: OpenRound) => `${pageId}|${variantsValueOf(round)}`;
 
-  return !round && pages.find((entry) => entry.id === id)?.page ? null : { id, name, round };
+export const openRoundKeysOf = (pages: readonly PageEntry[]) =>
+  pages.flatMap(({ id, openRounds = [] }) => openRounds.map((round) => roundKeyOf(id, round)));
+
+/** What the person asked for, with the rounds that were open before; `isAnswered` once the agent's turn is over. */
+export type AskedPage = MissingPage & { known: readonly string[]; isAnswered?: boolean };
+
+/** Where it goes on in Studio: at its open round, on whichever page the agent drew it, before that in the chat; null once it is built. */
+export const studioPointerOf = ({ id, name, known, isAnswered }: AskedPage, pages: readonly PageEntry[]) => {
+  const own = openPageRoundOf(pages, id);
+  if (own) return { name, pageId: id, round: own };
+  if (pages.find((entry) => entry.id === id)?.page) return null;
+  for (const { id: pageId, openRounds = [] } of pages) {
+    const round = openRounds.find((one) => !known.includes(roundKeyOf(pageId, one)));
+    if (round) return { name, pageId, round };
+  }
+
+  return isAnswered ? null : { name, pageId: id, round: null };
 };
 
 export type StudioPointer = NonNullable<ReturnType<typeof studioPointerOf>>;

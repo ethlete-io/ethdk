@@ -102,7 +102,14 @@ import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-sil
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
 import { MissingPage, PageOffer, pageOfferOf } from './missing-page';
-import { openPageRoundOf, RoundElsewhere, StudioPointer, studioPointerOf } from './open-variants';
+import {
+  AskedPage,
+  RoundElsewhere,
+  StudioPointer,
+  openPageRoundOf,
+  openRoundKeysOf,
+  studioPointerOf,
+} from './open-variants';
 import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
@@ -628,8 +635,7 @@ const FIXED_SHOWN_MS = 5000;
         tabindex="-1"
         data-page-offer
       >
-        <span [title]="offer.name" class="truncate text-xs text-et-surface-text-muted">{{ offer.name }}</span>
-        <span class="text-sm">Diese Seite gibt es noch nicht. Jetzt bauen?</span>
+        <span class="text-sm wrap-anywhere">„{{ offer.name }}“ führt noch nirgendwohin. Jetzt bauen?</span>
         <div class="flex gap-2">
           <button (click)="acceptOffer(offer)" et-button type="button" size="sm">Ja, bauen</button>
           <button (click)="closeOffer()" et-button type="button" size="sm" variant="transparent" color="surface">
@@ -659,7 +665,7 @@ const FIXED_SHOWN_MS = 5000;
       >
         <span [title]="pointer.name" class="truncate text-xs text-et-surface-text-muted">{{ pointer.name }}</span>
         <span class="text-sm">{{
-          pointer.round ? 'Die Varianten dieser Seite stehen in Studio.' : 'Der Auftrag steht im Chat in Studio.'
+          pointer.round ? 'Die Varianten dafür stehen in Studio.' : 'Der Auftrag steht im Chat in Studio.'
         }}</span>
         <div class="flex gap-2">
           <button (click)="followPointer(pointer)" et-button type="button" size="sm">
@@ -1112,10 +1118,15 @@ export class CanvasComponent {
 
     return offer && pageOfferOf(offer, { pages: this.pages(), on: offer.on });
   });
-  /** The page that goes on in Studio, told only in the window of the prototype. */
-  private pageInStudio = linkedSignal<string, MissingPage | null>({
-    source: this.offerPlace,
-    computation: () => null,
+  private askedAt = computed(() => ({ place: this.offerPlace(), busy: this.busy() }));
+  /** What goes on in Studio, told only in the window of the prototype. */
+  private pageInStudio = linkedSignal<{ place: string; busy: boolean }, AskedPage | null>({
+    source: this.askedAt,
+    computation: ({ place, busy }, previous) => {
+      if (!previous?.value || previous.source.place !== place) return null;
+
+      return previous.source.busy && !busy ? { ...previous.value, isAnswered: true } : previous.value;
+    },
   });
   protected shownPointer = computed(() => {
     const missing = this.pageInStudio();
@@ -1903,8 +1914,8 @@ export class CanvasComponent {
     this.pageAsk.emit(offer);
   }
 
-  protected followPointer({ id, round }: StudioPointer) {
-    if (round) this.variantsAsk.emit({ pageId: id, round });
+  protected followPointer({ pageId, round }: StudioPointer) {
+    if (round) this.variantsAsk.emit({ pageId, round });
     else this.studioAsk.emit();
   }
 
@@ -2208,7 +2219,7 @@ export class CanvasComponent {
   }
 
   private pointToStudio(missing: MissingPage) {
-    if (this.alone()) this.pageInStudio.set(missing);
+    if (this.alone()) this.pageInStudio.set({ ...missing, known: openRoundKeysOf(this.pages()) });
   }
 
   private offerPage(missing: MissingPage) {

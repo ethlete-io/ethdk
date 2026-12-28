@@ -305,7 +305,11 @@ async function adoptSectionAlternative(
     ],
   });
 
-  return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }), picked: { written: Object.keys(next) } };
+  return {
+    replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }),
+    picked: { written: Object.keys(next) },
+    meetsWish: Object.keys(met.next).length > 0,
+  };
 }
 
 /** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and every newer round of the same place. */

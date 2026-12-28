@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initialOpenRows, nextOpenRows, openValuesOf } from '../src/app/open-rows.ts';
-import { openRoundIn, roundsElsewhereOf, variantsValueOf, withVariantRowsOf } from '../src/app/open-variants.ts';
+import {
+  openRoundIn,
+  openRoundKeysOf,
+  roundsElsewhereOf,
+  studioPointerOf,
+  variantsValueOf,
+  withVariantRowsOf,
+} from '../src/app/open-variants.ts';
 import { adoptOption } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -143,3 +150,19 @@ for (const { section, component } of PRODUCTS) {
     assert.deepEqual(told('b'), [['start', '„Teil“ auf „Seite start“: 2 Varianten'], ...ofC]);
   });
 }
+
+for (const [name, kind, targetId] of [
+  ['Nach Halle filtern', 'section', 'bestand'],
+  ['Aufmaß anfragen', 'component', 'knopf'],
+])
+  test(`${name}: what comes as no page of its own leads to its round, and the note ends once it is built`, () => {
+    const roundOf = (id, number) => ({ kind, targetId: id, number, count: 2 });
+    const pagesWith = (...openRounds) => [{ id: 'start', name: 'Startseite', page: { sections: [] }, openRounds }];
+    const older = roundOf('anderes', 1);
+    const asked = { id: 'spaeter', name, section: null, known: openRoundKeysOf(pagesWith(older)) };
+    const drawn = roundOf(targetId, 1);
+    assert.deepEqual(studioPointerOf(asked, pagesWith(older)), { name, pageId: 'spaeter', round: null });
+    const answered = { ...asked, isAnswered: true };
+    assert.deepEqual(studioPointerOf(answered, pagesWith(older, drawn)), { name, pageId: 'start', round: drawn });
+    assert.equal(studioPointerOf(answered, pagesWith(older)), null);
+  });
