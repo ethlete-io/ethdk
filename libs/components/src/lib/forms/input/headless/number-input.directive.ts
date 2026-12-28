@@ -290,9 +290,10 @@ export class NumberInputDirective extends TextFieldControlDirective implements F
 
   /** @internal Keeps the model in sync while typing into a standalone native host. */
   protected handleNativeInput(event: Event) {
-    const inputElement = this.nativeControl();
+    // Text entered before the first render has no attached control yet; dropping it lets the mirror erase it.
+    const inputElement = this.nativeControl() ?? (event.target as HTMLInputElement);
 
-    if (!inputElement || event.target !== inputElement) return;
+    if (event.target !== inputElement) return;
 
     const textBeforeEdit = this.textBeforeEdit ?? `${this.displayValue()}`;
 

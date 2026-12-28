@@ -1,4 +1,5 @@
 import { Component, signal, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import '../../../../test-helpers';
 import { mountNumberInput, NumberInputDriver } from '../../testing/number-input-driver';
 import { FormFieldDirective, LabelDirective } from '../../form-field/headless';
@@ -741,5 +742,20 @@ describe('NumberInputDirective', () => {
     const driver = mountNumberInput(ParseErrorMessageTestHost);
 
     expect(driver.numberInput.resolvedParseErrorMessage()).toBe('Digits only');
+  });
+});
+
+describe('NumberInputComponent text entered before the first render', () => {
+  it('keeps the text', () => {
+    const fixture = TestBed.createComponent(StepperTestHost);
+    const field = (fixture.nativeElement as HTMLElement).querySelector('input') as HTMLInputElement;
+
+    field.value = '12.5';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.autoDetectChanges();
+    TestBed.tick();
+
+    expect(field.value).toBe('12.5');
+    expect(fixture.componentInstance.value()).toBe(12.5);
   });
 });

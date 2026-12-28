@@ -1,4 +1,5 @@
 import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import '../../../../test-helpers';
 import { expectDescribedByPointsAtErrors } from '../../testing/described-by';
 import { HintComponent } from '../../form-field/hint.component';
@@ -307,5 +308,23 @@ describe('headless etOtpInput', () => {
 
     expect(driver.field().type).toBe('password');
     expect(driver.field().disabled).toBe(true);
+  });
+});
+
+describe('OtpInputComponent text entered before the first render', () => {
+  it('keeps the text', () => {
+    const fixture = TestBed.createComponent(OtpTestHost);
+    const field = (fixture.nativeElement as HTMLElement).querySelector('input') as HTMLInputElement;
+
+    fixture.componentInstance.length.set(8);
+    fixture.componentInstance.charset.set('alphanumeric');
+    field.value = '12ab-34cd';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.autoDetectChanges();
+    TestBed.tick();
+
+    expect(field.value).toBe('12ab34cd');
+    expect(fixture.componentInstance.value()).toBe('12ab34cd');
+    expect(fixture.componentInstance.completions).toEqual(['12ab34cd']);
   });
 });
