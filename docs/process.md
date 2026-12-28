@@ -21,7 +21,8 @@ How Studio v3 is built. A process change edits this page; a new rule deletes an 
 
 ## Proof
 
-- A slice is done when the doc session judged a shot of the running v3 app for slop, and the human clicked it through and accepted it. The next feature slice starts only then (Tom 16.12.).
+- A row carries the human's wish in his own words as its acceptance; only he may take something out of it, and a brief that leaves a part out names it in the row as "fehlt noch" (Tom 29.12.: SDK components were cut from "every component" in a brief, the row said "Gebaut", and he found it in his test).
+- "Gebaut" stands in a row only after a fresh agent that did not build it proved every part of those words in the running v3 app, one shot per part, and the doc session judged the shots for slop. The human then clicks it through; the next feature slice starts after he accepts (Tom 16.12.).
 - A fix counts only with a test that fails without it on the reported real case, and a shot of that case. Without both, the report says "not verified" and the commit is not a `fix`.
 - Before each push of Studio v3 code, a fresh read-only agent holds the pushed range against `plans/studio-v3/principles.md`, one verdict with file and line per principle; a breach is fixed or taken out before the push (Tom 23.12.: written down alone, the principles were forgotten).
 - A finding says "Suspect:" until a bite or a measurement proves the cause, then "Cause:".
