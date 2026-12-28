@@ -167,7 +167,10 @@ export class TextareaDirective extends TextFieldControlDirective implements Form
   }
 
   protected handleNativeInput(event: Event) {
-    if (event.target !== this.nativeControl()) {
+    const control = this.nativeControl();
+
+    // Text entered before the first render has no attached control yet; dropping it lets the mirror erase it.
+    if (control && event.target !== control) {
       return;
     }
 

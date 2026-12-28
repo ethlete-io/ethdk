@@ -121,7 +121,10 @@ export class InputDirective extends TextFieldControlDirective implements FormVal
   }
 
   protected handleNativeInput(event: Event) {
-    if (this.nativeSyncSuppressed() || event.target !== this.nativeControl()) {
+    const control = this.nativeControl();
+
+    // Text entered before the first render has no attached control yet; dropping it lets the mirror erase it.
+    if (this.nativeSyncSuppressed() || (control && event.target !== control)) {
       return;
     }
 

@@ -1,4 +1,5 @@
 import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { form, FormField } from '@angular/forms/signals';
 import '../../../../test-helpers';
 import { recordValueWrites } from '../../testing/record-value-writes';
@@ -274,5 +275,20 @@ describe('TextareaDirective', () => {
       expect(driver.host.mixed()).toBe(true);
       expect(driver.host.value()).toBe('secret');
     });
+  });
+});
+
+describe('TextareaComponent text entered before the first render', () => {
+  it('keeps the text', () => {
+    const fixture = TestBed.createComponent(MixedTextareaTestHost);
+    const field = (fixture.nativeElement as HTMLElement).querySelector('textarea') as HTMLTextAreaElement;
+
+    field.value = 'Braune';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.autoDetectChanges();
+    TestBed.tick();
+
+    expect(field.value).toBe('Braune');
+    expect(fixture.componentInstance.value()).toBe('Braune');
   });
 });
