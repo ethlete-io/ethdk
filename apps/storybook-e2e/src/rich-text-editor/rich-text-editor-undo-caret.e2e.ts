@@ -6,7 +6,11 @@ const DEFAULT_ID = 'components-forms-rich-text-editor--default';
 type Step = { type: string } | { press: string } | { tool: string } | { wait: number };
 
 const ENTER: Step = { press: 'Enter' };
+const SOFT: Step = { press: 'Shift+Enter' };
 const HOME: Step = { press: 'Home' };
+const UP: Step = { press: 'ArrowUp' };
+const SELECT_LINE: Step = { press: 'Shift+Home' };
+const DELETE: Step = { press: 'Delete' };
 const LEFT: Step = { press: 'ArrowLeft' };
 const UNDO: Step = { press: 'ControlOrMeta+z' };
 const REDO: Step = { press: 'ControlOrMeta+Shift+z' };
@@ -14,7 +18,7 @@ const BULLETS: Step = { tool: 'Bulleted list' };
 const NEW_UNDO_STEP: Step = { wait: 600 };
 const type = (text: string): Step => ({ type: text });
 
-const CASES: { name: string; steps: Step[]; markdown?: string; html: string }[] = [
+const CASES: { name: string; steps: Step[]; markdown?: string; html?: string }[] = [
   {
     name: 'the start of a paragraph',
     steps: [type('a'), ENTER, type('b'), HOME, NEW_UNDO_STEP, type('x'), UNDO, type('Y')],
@@ -65,7 +69,7 @@ const CASES: { name: string; steps: Step[]; markdown?: string; html: string }[] 
   },
   {
     name: 'the start of a line after a line break',
-    steps: [type('a'), { press: 'Shift+Enter' }, type('b'), HOME, NEW_UNDO_STEP, type('x'), UNDO, type('Y')],
+    steps: [type('a'), SOFT, type('b'), HOME, NEW_UNDO_STEP, type('x'), UNDO, type('Y')],
     markdown: 'a  \nYb',
     html: '<p>a<br>Yb</p>',
   },
@@ -80,6 +84,30 @@ const CASES: { name: string; steps: Step[]; markdown?: string; html: string }[] 
     steps: [type('a'), ENTER, type('b'), HOME, { press: 'Shift+End' }, { press: 'ControlOrMeta+b' }, UNDO, type('Y')],
     markdown: 'a\n\nY',
     html: '<p>a</p><p>Y</p>',
+  },
+  {
+    // Markdown stores no empty paragraph, so the caret goes to the end of the one before.
+    name: 'an emptied paragraph, after redo',
+    steps: [type('a'), ENTER, type('b'), ENTER, type('c'), UP, SELECT_LINE, DELETE, UNDO, REDO, type('Y')],
+    markdown: 'aY\n\nc',
+    html: '<p>a</p><p>Y</p><p>c</p>',
+  },
+  {
+    name: 'an emptied line between line breaks, after redo',
+    steps: [type('a'), SOFT, type('b'), SOFT, type('c'), UP, SELECT_LINE, DELETE, UNDO, REDO, type('Y')],
+    markdown: 'aY\n\nc',
+    html: '<p>a<br>Y<br>c</p>',
+  },
+  {
+    name: 'a line broken off above a text',
+    steps: [type('a'), ENTER, type('b'), HOME, SOFT, UP, NEW_UNDO_STEP, type('x'), UNDO, type('Y')],
+    markdown: 'a\n\nYb',
+  },
+  {
+    name: 'an emptied list item, after redo',
+    steps: [BULLETS, type('a'), ENTER, type('b'), ENTER, type('c'), UP, SELECT_LINE, DELETE, UNDO, REDO, type('Y')],
+    markdown: '- aY\n- c',
+    html: '<ul><li>a</li><li>Y</li><li>c</li></ul>',
   },
 ];
 

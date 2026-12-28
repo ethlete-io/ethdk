@@ -6,7 +6,7 @@ const LINE_BLOCK_SELECTOR = /* @__PURE__ */ (() =>
 
 type DomPoint = { node: Node; offset: number };
 
-type LineStart = { opening: DomPoint; content: DomPoint; text: number };
+type LineStart = { opening: DomPoint; content: DomPoint; text: number; holds: 'nothing' | 'text' | 'image' };
 
 // Rendered Markdown has line breaks between its blocks and list items that typed content does not have.
 const isLayoutText = (text: Text, root: HTMLElement) =>
@@ -35,9 +35,22 @@ const collectLineStarts = (root: HTMLElement) => {
   let text = 0;
 
   const begin = (content: DomPoint) => {
-    if (opening) starts.push({ opening, content, text });
+    if (opening) {
+      const above = starts.at(-1);
+
+      // Markdown drops a leading break inside a block, so its caret stays with the line below in that block.
+      if (above?.opening.offset === 0 && above.opening.node === opening.node) above.holds = 'text';
+
+      starts.push({ opening, content, text, holds: 'nothing' });
+    }
 
     opening = null;
+  };
+
+  const fillLine = (holds: 'text' | 'image') => {
+    const line = starts.at(-1);
+
+    if (line) line.holds = holds;
   };
 
   while (walker.nextNode()) {
@@ -56,8 +69,11 @@ const collectLineStarts = (root: HTMLElement) => {
     if (isLineBlock(node.previousSibling)) opening = pointBefore(node);
 
     if (node instanceof Text) {
+      const length = visibleLength(node.data);
+
       begin({ node, offset: 0 });
-      text += visibleLength(node.data);
+      text += length;
+      if (length) fillLine('text');
     } else if (node instanceof HTMLBRElement) {
       const before = pointBefore(node);
 
@@ -65,6 +81,7 @@ const collectLineStarts = (root: HTMLElement) => {
       opening = { node: before.node, offset: before.offset + 1 };
     } else if (node instanceof HTMLImageElement) {
       begin(pointBefore(node));
+      fillLine('image');
     } else if (!node.firstChild && node.parentElement?.matches('pre')) {
       begin({ node, offset: 0 });
     }
@@ -134,11 +151,14 @@ const skipSpaces = (root: HTMLElement, options: { from: DomPoint; spaces: number
   return point;
 };
 
-const locateCaret = (root: HTMLElement, { text, line, spaces }: RichTextEditorCaretOffset): DomPoint => {
+const locateCaret = (root: HTMLElement, options: RichTextEditorCaretOffset): DomPoint => {
+  const { text, line, spaces, isLineBlank } = options;
   const starts = line > 0 ? collectLineStarts(root).filter((start) => start.text === text) : [];
 
   // Markdown drops empty lines, so fewer lines can come back than were recorded.
-  const from = starts[Math.min(line, starts.length) - 1]?.content ?? locateVisibleText(root, text);
+  const isLineDropped = isLineBlank && starts.every(({ holds }) => holds === 'text');
+  const start = isLineDropped ? null : starts[Math.min(line, starts.length) - 1];
+  const from = start?.content ?? locateVisibleText(root, text);
 
   const isBreakNowSpace = line > 0 && !starts.length;
 
@@ -190,7 +210,12 @@ export const createRichTextEditorDomHistory = (core: RichTextEditorDomCore) => {
 
       if (last) prefix.setStart(last.opening.node, last.opening.offset);
 
-      return { text, line: begun.length, spaces: /\s*$/.exec(readText())?.[0].length ?? 0 };
+      return {
+        text,
+        line: begun.length,
+        spaces: /\s*$/.exec(readText())?.[0].length ?? 0,
+        isLineBlank: last?.holds === 'nothing',
+      };
     };
 
     return {

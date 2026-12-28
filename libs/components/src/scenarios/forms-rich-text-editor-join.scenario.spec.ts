@@ -71,7 +71,12 @@ describe('forms rich-text-editor block join scenarios', () => {
       s.flush();
     };
 
-    return { s, page, editable, select, edit, undo };
+    const redo = () => {
+      edit('historyRedo');
+      s.flush();
+    };
+
+    return { s, page, editable, select, edit, undo, redo };
   };
 
   it('joins two blocks and one undo brings both back', () => {
@@ -95,6 +100,31 @@ describe('forms rich-text-editor block join scenarios', () => {
     select(['p + p strong', 0]);
     edit('deleteContentBackward');
     expect(page.body()).toBe('One **twothree** four');
+  });
+
+  it.each([
+    ['at the end of the paragraph above', 'one\n\ntwo\n\nthree', 'p', 'one', 3],
+    ['at the end of the list item above', '- one\n- two\n- three', 'li', 'one', 3],
+    ['below an image above', 'one\n\n![x](/x.png)\n\ntwo\n\nthree', 'p:nth-of-type(n + 2)', 'three', 0],
+  ])('puts the caret of an emptied line after redo %s', (_, body, tag, text, offset) => {
+    const { page, editable, undo, redo } = open(body);
+    const [, emptied] = editable.querySelectorAll(tag);
+
+    if (!emptied) throw new Error('no second line');
+
+    emptied.replaceChildren(document.createElement('br'));
+    getSelection()?.collapse(emptied, 0);
+    editable.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+
+    const value = page.body();
+
+    undo();
+    expect(page.body()).toBe(body);
+
+    redo();
+    expect(page.body()).toBe(value);
+    expect(getSelection()?.focusNode?.textContent).toBe(text);
+    expect(getSelection()?.focusOffset).toBe(offset);
   });
 
   it('types over a selection across blocks as one undo step', () => {

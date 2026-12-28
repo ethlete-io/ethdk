@@ -9,8 +9,9 @@ export type RichTextEditorSelectionOffsets = { start: RichTextEditorCaretOffset;
 /**
  * `text` counts only visible characters: Markdown trims and merges spaces, so an offset over them would move.
  * `line` counts the lines begun since the last of these, and `spaces` the spaces since then.
+ * `isLineBlank` tells an empty line, which Markdown drops, from the start of the line below it.
  */
-export type RichTextEditorCaretOffset = { text: number; line: number; spaces: number };
+export type RichTextEditorCaretOffset = { text: number; line: number; spaces: number; isLineBlank: boolean };
 
 export type RichTextEditorHistoryEntry = {
   value: string;
