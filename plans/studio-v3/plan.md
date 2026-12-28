@@ -1553,3 +1553,22 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   use ("Hover", not "Überfahren"); the one look after a change also sees the drawn states and repairs before the person sees them, no
   round of its own (principle 6). To check when building: which other variables are used against their meaning in the recorded drawers.
   Seen in the same shot: inputs named "Posterwert" and "Bezeichnung 2" (as in H130).
+- H134 (29.12. 00:27, "button stelt mehrfach in komponenten und render immer den gleichen sinnfreinen nicht abgestimmten screen", "form field ist
+  auch doppelt einmal für input einmal select", "wieso ist lechtposter ein kind von scrollable? macht auch null sinn nur weil das poster darin
+  genutzt wurde einmal"): two causes, read in the code. The list: `component-tree.ts` puts a part below every part it stands in on a page
+  (H24, b482cc6021), so one part gets a row per surrounding, and a component of the product goes below an SDK part that only holds it. It breaks
+  "each once" (bausteine-acceptance.md, "The two trees"). The screen: an SDK part still shows its uses cut out of the pages (`sdk-screen.ts`), the
+  same for each of its rows, without names or order. B2041 ("an opened component is drawn itself", for every component) and H100 were built
+  only for components of the product. The empty box, Suspect: the button of a component that shows it only on hover. Decided: an SDK part is
+  drawn itself too, in the look of the product, its drawings named and in order. Proposed to Tom, open (Q1): every component has one row; below
+  another it stands only when it is used nowhere else, and a component of the product never stands below an SDK part.
+  To check when building: why "Variant" and "Size" are empty in "Eingaben".
+- H135 (29.12. 00:26, "wieso so große schwarze frames"): the drawings of "Filmplakat" are 768 px wide around a 200 px component. Cause, read in the
+  files: the agent wrote `w-[768px]` and the page's ground on the box around the component, in both small components looked at. The prompt gives
+  one width two jobs: "a width in px there also sets what its media queries and vw see", so a component drawn as on a wide screen needs a wide
+  frame. Suspect: that is why it took 768, the first width of `md:`. Decided: the screen a drawing is seen on and the size of its frame are two
+  things; the frame fits the component with a small even margin, a wide frame stays only where the component itself fills it.
+- H136 (29.12., "wieso dauert es knapp 5 sekunden diese paar buttons zu rendern"): not measured on his project. Cause, read in the code: each
+  button is a frame of its own that mounts the whole start page and hides the rest (`sdkLayoutOf`, `baustein-alone.ts`); a use the page does
+  not draw, such as one in a failure case, is tried on desktop and then on the phone, and the screen waits for all answers
+  (`areFramesAnswered`). Decided: goes with H134, drawn itself no page is mounted; measure before and after on this project.
