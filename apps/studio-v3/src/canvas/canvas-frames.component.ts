@@ -380,6 +380,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [file]="component.file"
                 [linkedPageId]="component.pageId ?? null"
                 [templateError]="component.error ?? null"
+                [grows]="frame.inWork && frame.round === 1 && !frame.kind"
                 [frameId]="frame.id"
                 [isNext]="isNext"
                 [isKept]="one.isKept"

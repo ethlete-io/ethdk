@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf, pageInstructionsOf } from './agent-process.mjs';
@@ -15,9 +15,10 @@ import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishTextsOf } from './page.mjs';
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
+import { draftStatesOf, withClassHead } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
-import { copyWritten, landsLater, takenOfProduct } from './shown-copy.mjs';
+import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -241,6 +242,7 @@ export function layoutFanOutOf({
   recorder = null,
   spawnAgent = agentOf,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
+  draftEveryMs = undefined,
   renderCheck = null,
   openRender = null,
   starts = null,
@@ -251,7 +253,9 @@ export function layoutFanOutOf({
   const activeRoundOf = (folder) => {
     const round = rounds.get(folder);
     if (!round) return null;
-    const inWork = new Set(round.workers.filter((worker) => worker.state === 'repairing').map(({ id }) => id));
+    const inWork = new Set(
+      round.workers.filter(({ state }) => ['running', 'repairing'].includes(state)).map(({ id }) => id),
+    );
 
     return { tag: `layout:${round.number}`, number: round.number, pageId: START_PAGE_ID, inWork };
   };
@@ -412,6 +416,12 @@ export function layoutFanOutOf({
       tools: WORKER_TOOLS,
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
+      onWriting: draftStatesOf({
+        isTemplate: (path) => resolve(round.folder, path) === fileOf(round, worker, 'html'),
+        write: (html) => void draft(round, worker, html),
+        everyMs: draftEveryMs,
+        now,
+      }),
       onUnread: (event, since) => worker.writes.event(event, since),
       onEvent: (event, since) => {
         const status = worker.steps.status();
@@ -447,6 +457,28 @@ export function layoutFanOutOf({
   };
 
   const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
+
+  const draft = async (round, worker, html) => {
+    const pathOf = (ext) => `${round.dir}/${worker.id}.${ext}`;
+    const meta = variantMetaTextOf(worker.variant, { recommended: false, place: round.workers.indexOf(worker) });
+    try {
+      layoutVariantOf(meta, worker.id, { html, css: '' });
+    } catch {
+      return;
+    }
+    try {
+      await writeDraft(round.folder, {
+        dir: round.dir,
+        texts: { [pathOf('html')]: html, [pathOf('json')]: meta },
+        isMeant: isOfVariant(round.dir, worker.id),
+        complete: (files, copy) => withClassHead(files, { copy, dir: round.dir, id: worker.id }),
+        isWanted: () => active(round, worker),
+      });
+    } catch (error) {
+      console.error(`Studio v3: the draft of ${worker.id} is not shown: ${error.message}`);
+    }
+    if (active(round, worker)) refreshSoon(round);
+  };
 
   const removeFilesOf = async (round, worker) => {
     // The class goes first: Vite keeps asking for the template and styles of a class that is still there.
@@ -637,6 +669,7 @@ export function layoutFanOutOf({
     if (state === 'dropped') {
       worker.published = false;
       await removeFilesOf(round, worker);
+      await copyInTurn(round.folder, [], { isMeant: isOfVariant(round.dir, worker.id) });
     }
     const isLast = round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped');
     if (!isLast) chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));

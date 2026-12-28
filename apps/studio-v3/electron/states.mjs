@@ -13,7 +13,7 @@ import { PASTED_DIR } from './pasted-use.mjs';
 import { queueOf } from './queue.mjs';
 import { SDK_PACKAGES } from './sdk-hosts.mjs';
 import { SET_TYPES_FILE } from './set-types.mjs';
-import { shownProjectOf, takenOf } from './shown-copy.mjs';
+import { draftsIn, shownProjectOf, takenOf } from './shown-copy.mjs';
 
 const HISTORY = 'history.json';
 const UNREADABLE_HISTORY = 'history.unreadable.json';
@@ -187,8 +187,9 @@ const stampOf = async (file) => {
 
 /** The files of `folder` as a list, and the `contents` the store `dir` lacks. */
 const readFolder = async (dir, folder) => {
-  const [paths, known, stored] = await Promise.all([
+  const [paths, drafts, known, stored] = await Promise.all([
     pathsIn(folder),
+    draftsIn(folder),
     orNull(readFile(join(dir, STAMPS), 'utf8')).then((text) => parsedOf(text ?? '{}')),
     orNull(readdir(join(dir, CONTENTS))).then((names) => new Set(names)),
   ]);
@@ -211,7 +212,7 @@ const readFolder = async (dir, folder) => {
     entries[path] = entry;
     if (taken.isProof) stamps[path] = entry;
   };
-  await Promise.all(paths.filter((path) => !isGenerated(folder, path)).map(read));
+  await Promise.all(paths.filter((path) => !drafts.has(path) && !isGenerated(folder, path)).map(read));
   const files = {};
   const own = {};
   for (const path of Object.keys(entries).sort()) {

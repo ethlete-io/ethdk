@@ -194,12 +194,30 @@ const editedOf = (edits, folder) =>
       .map(([file, { of, from = '', to = '' }]) => [file, readFileSync(join(folder, of), 'utf8').replace(from, to)]),
   );
 
+/** One piece of the input of a `Write` as the CLI streams it; the file itself comes only with the last one. */
+const streamed = ({ file, text, isFirst, isLast }, folder) => {
+  const event = (one) => emit({ type: 'stream_event', event: one });
+  const json = (partial_json) =>
+    event({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json } });
+  if (isFirst) {
+    event({ type: 'message_start', message: { id: `msg_${++counter}` } });
+    const content_block = { type: 'tool_use', id: `tool_${counter}`, name: 'Write', input: {} };
+    event({ type: 'content_block_start', index: 0, content_block });
+    json(`{"file_path":${JSON.stringify(join(folder, file))},"content":"`);
+  }
+  json(JSON.stringify(text).slice(1, -1));
+  if (!isLast) return;
+  json('"}');
+  event({ type: 'content_block_stop', index: 0 });
+};
+
 const scripted = (entry, folder, steps = entry.steps ?? []) => {
   const [step, ...rest] = steps;
-  const { gate, notes = [], visits = [], starts = [], files = {} } = step ?? entry;
+  const { gate, notes = [], visits = [], starts = [], files = {}, stream = null } = step ?? entry;
   if (gate && !existsSync(gate)) return setTimeout(() => scripted(entry, folder, steps), 50);
   for (const text of notes)
     emit({ type: 'assistant', message: { id: `msg_${++counter}`, content: [{ type: 'text', text }] } });
+  if (stream) streamed(stream, folder);
   for (const url of visits) tool(`tool_${++counter}`, null, { name: 'WebFetch', input: { url } });
   for (const file of starts)
     tool(`tool_${++counter}`, join(folder, file), undefined, () =>

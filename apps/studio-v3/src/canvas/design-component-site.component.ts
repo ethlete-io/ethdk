@@ -205,6 +205,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
   template: `
     @if (error(); as error) {
       <p
+        [hidden]="grows()"
         [style.--studio-label-unit]="labelUnit()"
         class="m-0 p-[1em] text-[length:calc(var(--text-base)*var(--studio-label-unit))] leading-normal text-red-400"
       >
@@ -330,6 +331,8 @@ export class DesignComponentSiteComponent {
   public file = input.required<string>();
   public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
+  /** Whether the agent still writes the page: an error then leaves the frame empty. */
+  public grows = input(false);
   public frameId = input.required<string>();
   /** Whether the frame is drawn unseen for the next view. */
   public isNext = input(false, { transform: booleanAttribute });
@@ -452,7 +455,7 @@ export class DesignComponentSiteComponent {
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
-  public showsNote = computed(() => this.error() !== null || this.aloneMissing());
+  public showsNote = computed(() => (this.error() !== null && !this.grows()) || this.aloneMissing());
   /** What a note is multiplied by to stand as large as the names of the frames. */
   protected labelUnit = computed(() => labelUnitOf(this.isNext() ? this.zoom.next() : this.zoom.shown()));
   /** The width the shown drawing gives itself, which its media queries and `vw` follow; null while it takes that of the device. */

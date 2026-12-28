@@ -80,6 +80,23 @@ const streamSteps = async () => {
   emit({ type: 'assistant', message: { id, content: [{ type: 'tool_use', id: 'tool-' + sessionId, name: 'Write', input: { file_path: html } }] } });
   emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tool-' + sessionId }] } });
 };
+const growingOf = () => {
+  const file = path.join(dir, 'growing.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))[variant] : null;
+};
+const streamTemplate = async (pieces, file = files.html, name = variant) => {
+  const event = (one) => emit({ type: 'stream_event', event: one });
+  const json = (partial_json) => event({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json } });
+  event({ type: 'message_start', message: { id: 'msg-' + sessionId + '-grow' } });
+  event({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'grow-' + sessionId, name: 'Write' } });
+  json('{"file_path": ' + JSON.stringify(path.join(process.cwd(), file)) + ', "content": "');
+  for (const [index, piece] of pieces.entries()) {
+    await gate(name + '-piece-' + (index + 1));
+    if (piece === null) process.exit(1);
+    if (piece.error) return piece.error;
+    json(piece);
+  }
+};
 const variantReply = () => {
   const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
   const drafts = fs.existsSync(path.join(dir, 'drafts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'drafts.json'), 'utf8'))[variant] : null;
@@ -101,6 +118,12 @@ const answer = async (text) => {
     files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], data: /\`([^\`]+\\/data\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
+  const rewrites = path.join(dir, 'rewrites.json');
+  if (role === 'parent' && n > 1 && fs.existsSync(rewrites)) {
+    const { file, pieces } = JSON.parse(fs.readFileSync(rewrites, 'utf8'));
+    await streamTemplate(pieces, file, 'parent');
+    await gate('parent-written');
+  }
   if (role === 'parent' && n > 1 && !text.includes('answer with only this JSON')) return reply('Gut, die Startseite steht.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
   if (role === 'worker' && n === 1 && fs.existsSync(path.join(dir, 'steps'))) await streamSteps();
@@ -110,6 +133,13 @@ const answer = async (text) => {
     emit({ type: 'assistant', message: { id: 'msg-asks', content: [{ type: 'tool_use', id: 'asks', name: 'Write', input: { file_path: file } }] } });
     fs.copyFileSync(asks, file);
     emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'asks' }] } });
+  }
+  if (role === 'worker' && growingOf()) {
+    fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
+    emit({ type: 'assistant', message: { id: 'msg-' + sessionId + '-css', content: [{ type: 'tool_use', id: 'css-' + sessionId, name: 'Write', input: { file_path: path.join(process.cwd(), files.css) } }] } });
+    const error = await streamTemplate(growingOf());
+    if (error) return emit({ type: 'result', subtype: 'success', is_error: true, result: error });
+    await gate(variant + '-written');
   }
   reply(role === 'parent' ? brief : variantReply());
 };
@@ -144,6 +174,33 @@ const copyOfFixture = async (fixture) => {
   return project;
 };
 
+const FAKE_CODEX = (dir, html) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = ${JSON.stringify(dir)};
+const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
+const line = (event) => process.stdout.write(JSON.stringify(event) + '\\n');
+if (process.argv.includes('login') || process.argv.includes('--version')) process.exit(0);
+fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ role: 'codex' }) + '\\n');
+const say = (text) => {
+  line({ type: 'item.completed', item: { id: 'i0', type: 'agent_message', text } });
+  line({ type: 'turn.completed' });
+};
+let prompt = '';
+process.stdin.on('data', (chunk) => (prompt += chunk)).on('end', () => {
+  line({ type: 'thread.started', thread_id: 'thread-1' });
+  if (prompt.includes('answer with only this JSON')) return say(brief);
+  const round = path.join(process.cwd(), 'pages/start/layouts-round-1');
+  fs.mkdirSync(round, { recursive: true });
+  fs.writeFileSync(path.join(round, 'eigen.html'), ${JSON.stringify(html.slice(0, html.length / 2))});
+  const end = setInterval(() => {
+    if (!fs.existsSync(path.join(dir, 'gates', 'codex-end'))) return;
+    clearInterval(end);
+    say('Gut.');
+  }, 20);
+});
+`;
+
 export const studioWith = async ({
   bad = {},
   dialog = {},
@@ -151,6 +208,8 @@ export const studioWith = async ({
   openRender = null,
   fixture = null,
   steps = false,
+  growing = null,
+  codexWrites = null,
   workerTimeoutMs,
   recordRoot = '',
   prepare = () => undefined,
@@ -173,9 +232,11 @@ export const studioWith = async ({
   await mkdir(bin);
   await mkdir(join(dir, 'gates'));
   await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));
+  if (growing) await writeFile(join(dir, 'growing.json'), JSON.stringify(growing));
   if (steps) await writeFile(join(dir, 'steps'), '');
   await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
-  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  if (codexWrites) await writeFile(join(bin, 'codex'), FAKE_CODEX(dir, codexWrites), { mode: 0o755 });
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: codexWrites ? 'codex' : 'claude' }));
   const previous = { ...process.env };
   Object.assign(process.env, {
     PATH: [bin, process.env.PATH].join(delimiter),
@@ -197,6 +258,7 @@ export const studioWith = async ({
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
     layoutFanOut: {
+      ...(growing ? { draftEveryMs: 0 } : {}),
       ...(renderCheck ? { renderCheck } : {}),
       ...(openRender ? { openRender } : {}),
       ...(workerTimeoutMs ? { workerTimeoutMs } : {}),

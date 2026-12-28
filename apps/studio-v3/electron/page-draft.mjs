@@ -1,0 +1,85 @@
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+
+const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
+const PIECE =
+  /<!--[\s\S]*?-->|<\/([\w:-]+)\s*>|<([a-zA-Z][\w:-]*)(?:"[^"]*"|'[^']*'|[^'">])*>|@(?!let\b)[a-z][a-z ]*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*)?\{|\{\{[\s\S]*?\}\}|@let [^;]*;|\}/gu;
+const PATH = /"file_path"\s*:\s*("(?:[^"\\]|\\.)*")/u;
+const CONTENT = /"content"\s*:\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)/u;
+const DRAFT_EVERY_MS = 2000;
+
+/** The template `text` up to its last whole tag or block edge, with what is open there closed. */
+export const closedTemplateOf = (text) => {
+  const open = [];
+  let end = 0;
+  for (const match of text.matchAll(PIECE)) {
+    const [piece, closing, opening] = match;
+    if (closing) {
+      const at = open.lastIndexOf(`</${closing}>`);
+      if (at >= 0) open.length = at;
+    } else if (opening) {
+      if (!VOID.has(opening) && !piece.endsWith('/>')) open.push(`</${opening}>`);
+    } else if (piece.endsWith('{')) open.push('}');
+    else if (piece === '}' && open.at(-1) === '}') open.pop();
+    end = match.index + piece.length;
+  }
+
+  return text.slice(0, end) + open.reverse().join('');
+};
+
+/** The path and the text so far in the partial input `json` of a `Write`; null while one of them is missing. */
+export const writtenPartOf = (json) => {
+  const path = PATH.exec(json);
+  const content = path && CONTENT.exec(json);
+
+  return content ? { path: JSON.parse(path[1]), text: JSON.parse(`"${content[1]}"`) } : null;
+};
+
+/** Gives `write` the growing states of the first `Write` that `isTemplate` names, at most one every `everyMs` and none twice. Returns false for a `Write` it needs no more of. */
+export const draftStatesOf = ({ isTemplate, write, everyMs = DRAFT_EVERY_MS, now = () => performance.now() }) => {
+  let next = -Infinity;
+  let last = '';
+  let isOver = false;
+
+  return ({ json, isDone }) => {
+    if (isOver) return false;
+    if (!isDone && now() < next) return;
+    const path = PATH.exec(json);
+    if (path && !isTemplate(JSON.parse(path[1]))) return false;
+    const part = writtenPartOf(json);
+    if (!part) return;
+    isOver = isDone;
+    const html = closedTemplateOf(part.text);
+    if (html === last || !/<\w/u.test(html)) return;
+    last = html;
+    next = now() + everyMs;
+    write(html);
+  };
+};
+
+/**
+ * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build the page.
+ * The template comes last: drawn with the class before it, a new part or pipe has no import and the frame breaks.
+ */
+export const withClassHead = async (files, { copy, dir, id }) => {
+  const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-draft-'));
+  const [html, source] = ['html', 'component.ts'].map((ext) => `${dir}/${id}.${ext}`);
+  try {
+    await cp(join(copy, 'data'), join(root, 'data'), { recursive: true }).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    for (const [path, content] of files) {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), content);
+    }
+    const names = [basename(copy), basename(dirname(dir)), basename(dir), id];
+    if (scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error) return null;
+    const ordered = new Map([...files].filter(([path]) => path !== html && path !== source));
+
+    return ordered.set(source, await readFile(join(root, source))).set(html, files.get(html));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+};

@@ -25,10 +25,11 @@ const parsed = (line) => {
   }
 };
 
-/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. A turn gives one `text`, its last one, right before `turn-end`: what the agent says between two tools is about its own work. `notLoggedIn` is the error an authentication failure ends the turn with. */
-export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } = {}) {
+/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. A turn gives one `text`, its last one, right before `turn-end`: what the agent says between two tools is about its own work. `notLoggedIn` is the error an authentication failure ends the turn with; `onWriting` gets the input of each `Write` as far as it has come, until it returns false. */
+export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }), onWriting = null } = {}) {
   const texts = new Map();
   const toolBlocks = new Map();
+  const writing = new Map();
   const shownTools = new Set();
   const fetched = new Map();
   const savedFrom = new Map();
@@ -79,6 +80,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     if (block.type !== 'tool_use') return [];
     if (!['Read', 'Write', 'Edit', ...Object.keys(WEB_INPUTS)].includes(block.name)) return toolOf(block, null);
     toolBlocks.set(event.index, { block, json: '' });
+    if (onWriting && block.name === 'Write') writing.set(event.index, '');
 
     return [];
   };
@@ -93,6 +95,14 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     toolBlocks.delete(index);
 
     return toolOf(pending.block, parsed(`"${match[1]}"`));
+  };
+
+  const wroteOf = (index, partial, isDone = false) => {
+    if (!writing.has(index)) return;
+    const json = writing.get(index) + partial;
+    if (isDone) writing.delete(index);
+    else writing.set(index, json);
+    if (onWriting({ json, isDone }) === false) writing.delete(index);
   };
 
   return (line) => {
@@ -114,8 +124,10 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
         thinkingEstimate = 0;
         thinkingIndex = null;
         toolBlocks.clear();
+        writing.clear();
       }
       if (event.type === 'content_block_start') return blockStartOf(event);
+      if (event.type === 'content_block_stop') wroteOf(event.index, '', true);
       if (event.type === 'content_block_stop' && event.index === thinkingIndex) {
         thinkingIndex = null;
         return [{ type: 'thinking-end' }];
@@ -129,6 +141,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
         const partial = event.delta.partial_json ?? '';
         pending += Math.ceil(partial.length / 4);
+        wroteOf(event.index, partial);
         return [...toolInputOf(event.index, partial), ...tokensOf()];
       }
       if (event.type !== 'content_block_delta' || event.delta?.type !== 'text_delta' || !messageId) return [];

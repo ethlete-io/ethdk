@@ -79,6 +79,7 @@ function claudeAgentOf({
   onEvent,
   onUnread = () => undefined,
   onChunk,
+  onWriting = null,
   sessionId,
   resume,
   settings,
@@ -129,7 +130,10 @@ function claudeAgentOf({
   const end = endOf(child);
   const reading = agentOutputOf(child.stdout);
   const split = lineSplitterOf();
-  const parse = chatParserOf({ notLoggedIn: notLoggedInOf(settings) });
+  const parse = chatParserOf({
+    notLoggedIn: notLoggedInOf(settings),
+    onWriting: onWriting && ((part) => !stopped && onWriting(part)),
+  });
   const log = process.env.STUDIO_V3_AGENT_LOG;
   let stderr = '';
   let stopped = false;

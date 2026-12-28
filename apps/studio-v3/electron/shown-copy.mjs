@@ -50,6 +50,9 @@ const stampOf = async (file) => {
   return stats && `${stats.size}:${stats.mtimeNs}`;
 };
 
+/** The entry of an unfinished file in the list of a copy: it has no product hash, so the next sync replaces or removes the file. */
+const isDraft = (entry) => entry?.draft !== undefined;
+
 const hashOf = (content) => createHash('sha256').update(content).digest('hex');
 
 const replace = async (file, content, next = `${file}.shown.tmp`) => {
@@ -173,7 +176,8 @@ export const isAheadOfCopy = async (from, to, paths) => {
   const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');
   const isAhead = async (path) => {
     const [own, shown] = await Promise.all([from, to].map((root) => orNull(readFile(join(root, path)))));
-    if (!own) return path in copied;
+    if (!own) return path in copied && !isDraft(copied[path]);
+    if (isDraft(copied[path])) return true;
 
     return copied[path]?.hash !== hashOf(own) && !shown?.equals(own);
   };
@@ -194,7 +198,10 @@ export const pathsAheadOf = async (from, to) => {
   const ahead = await Promise.all(files.map(isAhead));
   const standing = new Set(files);
 
-  return [...files.filter((_, index) => ahead[index]), ...Object.keys(copied).filter((path) => !standing.has(path))];
+  return [
+    ...files.filter((_, index) => ahead[index]),
+    ...Object.keys(copied).filter((path) => !standing.has(path) && !isDraft(copied[path])),
+  ];
 };
 
 /** The files of the product `folder` that its shown copy has not taken: `content` is null for one that is gone, `taken` the hash the copy has of it. */
@@ -214,7 +221,18 @@ export const aheadOfShown = async (folder) => {
 export const takenOf = async (to) => {
   const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');
 
-  return Object.fromEntries(Object.entries(copied).map(([path, { hash }]) => [path, hash]));
+  return Object.fromEntries(
+    Object.entries(copied)
+      .filter(([, entry]) => !isDraft(entry))
+      .map(([path, { hash }]) => [path, hash]),
+  );
+};
+
+/** The files in the copy `to` that `writeDraft` put there. */
+export const draftsIn = async (to) => {
+  const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');
+
+  return new Set(Object.keys(copied).filter((path) => isDraft(copied[path])));
 };
 
 const syncs = new Map();
@@ -365,6 +383,45 @@ const copyNow = async (from, to, named, { isMeant = null, newOutside = null }) =
   } finally {
     await rm(journal, { force: true });
   }
+};
+
+/**
+ * Puts an unfinished page into the shown copy of the product `folder` alone: the `texts` by path and the files under `dir` that `isMeant` names, as they stand in the product.
+ * `complete` gets them all by path with the copy and resolves with what to write, in that order, or null for nothing. Nothing is written once `isWanted` fails.
+ */
+export const writeDraft = async (folder, { dir, texts, isMeant, complete, isWanted }) => {
+  const to = shownCopyOf(folder);
+  if (!to) return;
+  const draftNow = async () => {
+    const list = `${to}.copied.json`;
+    const known = await orNull(readFile(list, 'utf8'));
+    if (!known || !isWanted()) return;
+    const copied = JSON.parse(known);
+    const found = new Map(Object.entries(texts));
+    for (const path of (await treeOf(folder, dir)).files.filter((one) => isMeant(one) && !(one in texts))) {
+      const content = await orNull(readFile(join(folder, path)));
+      if (content) found.set(path, content);
+    }
+    const writes = await complete(found, to);
+    if (!writes) return;
+    for (const [path, content] of writes) {
+      const draft = hashOf(content);
+      if (copied[path]?.draft === draft) writes.delete(path);
+      copied[path] = { draft };
+    }
+    if (!writes.size || !isWanted()) return;
+    const journal = join(to, JOURNAL);
+    writeBegins(to);
+    try {
+      await replace(journal, JSON.stringify({ writer: process.pid }));
+      // Ordering: listed before they are written, so a Studio that ends in between leaves no file the next sync keeps.
+      await replace(list, JSON.stringify(copied));
+      for (const [path, content] of writes) await replace(join(to, path), content);
+    } finally {
+      await rm(journal, { force: true });
+    }
+  };
+  await syncOf(to).queue.run(() => running(to, draftNow()));
 };
 
 /** `takenOf` for the shown copy of the product `folder`, nothing without one. */

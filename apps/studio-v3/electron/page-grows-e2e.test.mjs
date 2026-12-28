@@ -1,0 +1,234 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { adoptOption } from './adopt.mjs';
+import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
+import { writeFiles } from './fixtures/section-pick.mjs';
+import { startStateOf } from './product-state.mjs';
+
+const FAKE_AGENT = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+const splitPages = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
+const shotDir = process.env['STUDIO_SHOT_DIR'];
+const ROUND = 'pages/start/layouts-round-1';
+const FRAME = 'r1:a:desktop';
+const STEPS = 8;
+const GAP = 2300;
+const LOGO =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 24"><path d="M0 0h90v24H0z" fill="#8a5a2b"/></svg>';
+
+const useAgent = async (t, dir, one) => {
+  const [bin, script] = ['bin', 'script.json'].map((name) => join(dir, name));
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${FAKE_AGENT}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  await writeFile(script, JSON.stringify(one.script));
+  const previous = { ...process.env };
+  t.after(() => (process.env = previous));
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: join(dir, 'project'),
+    FAKE_AGENT_SCRIPT: script,
+    FAKE_AGENT_TURN_LOG: join(dir, 'turns.log'),
+    STUDIO_V3_RECORD: '',
+  });
+};
+
+const studioOf = async (t, one) => {
+  const dir = await studioDirOf(t, 'studio-page-grows-');
+  const project = join(dir, 'project');
+  const design = join(project, '.ethlete/design');
+  const folder = join(design, one.id);
+  await mkdir(design, { recursive: true });
+  await writeFile(
+    join(design, 'config.json'),
+    JSON.stringify({ products: { [one.id]: one.base ? { base: one.base } : {} } }),
+  );
+  await cp(join(splitPages, one.id, 'assets'), join(folder, 'assets'), { recursive: true });
+  await writeFiles(folder, {
+    'product.json': JSON.stringify({ name: one.id }),
+    'start/logo-round-1.json': JSON.stringify({
+      replies: ['Ruhiger'],
+      logos: ['a', 'b', 'c'].map((id) => ({
+        id,
+        name: `Zeichen ${id}`,
+        why: 'Passt.',
+        colors: { primary: '#8a5a2b', background: '#ffffff', text: '#1a1a1a' },
+        recommended: id === 'a',
+      })),
+    }),
+    ...Object.fromEntries(
+      ['a', 'b', 'c'].flatMap((id) => ['', '-small'].map((size) => [`start/logo-round-1-${id}${size}.svg`, LOGO])),
+    ),
+  });
+  assert.equal((await adoptOption(folder, { step: 'logo', round: 1, id: 'a' })).refusal, undefined);
+  assert.deepEqual((await startStateOf(folder)).errors, []);
+  await useAgent(t, dir, one);
+  const { page } = await launchCanvasApp(t, { dir, project });
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page.locator('et-select-option').filter({ hasText: one.id }).click();
+
+  return { page };
+};
+
+for (const id of ['kaffee-shop', 'lagerleitstand'])
+  test(`${id}: the first page grows in its frame and ends in one step`, { timeout: 240_000 }, async (t) => {
+    const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+    const [html, css, body] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+    const gates = await mkdtemp(join(tmpdir(), 'studio-page-grows-gates-'));
+    t.after(() => rm(gates, { recursive: true, force: true }));
+    const ends = join(gates, 'ends');
+    const open = (name) => writeFile(name, '');
+    const [head, pieceGates] = [
+      html.length / STEPS,
+      Array.from({ length: STEPS }, (_, at) => join(gates, `piece-${at}`)),
+    ];
+    const pieces = pieceGates.map((_, at) => html.slice(Math.ceil(head * at), Math.ceil(head * (at + 1))));
+    const script = [...'abc'].map((variant) => ({
+      when: ['Studio runs one session per variant', `id \`${variant}\``],
+      steps: [
+        {
+          starts: [`${ROUND}/${variant}.css`, `${ROUND}/${variant}.component.ts`],
+          files: { [`${ROUND}/${variant}.css`]: css, [`${ROUND}/${variant}.component.ts`]: body },
+        },
+        ...pieces.map((text, at) => ({
+          gate: pieceGates[at],
+          stream: { file: `${ROUND}/${variant}.html`, text, isFirst: !at, isLast: at === STEPS - 1 },
+        })),
+      ],
+      gate: ends,
+      files: {
+        [`${ROUND}/${variant}.html`]: `${html}<p data-finished>.</p>`,
+      },
+      say: 'Fertig.',
+    }));
+    const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+    await page.evaluate(
+      (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+      id,
+    );
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    const chip = page.locator(`[data-chip="${FRAME}"]`);
+    await waitFor(() => chip.locator('[data-in-work]').count(), 'the empty frame in work', 60_000);
+    const shot = async (label) => {
+      if (!shotDir) return;
+      await mkdir(shotDir, { recursive: true });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.screenshot({ path: join(shotDir, `${id}-${label}.png`) });
+    };
+    await open(pieceGates[0]);
+    const canvas = await waitFor(async () => {
+      const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+
+      return frame && (await frame.locator(`[data-design-host="${FRAME}"] *`).count()) ? frame : null;
+    }, 'the first state');
+    await canvas.evaluate((frame) => {
+      const seen = (window.grown = { blank: 0, errors: 0, counts: [] });
+      const record = () => {
+        const count = document.querySelectorAll(`[data-design-host="${frame}"] *`).length;
+        if (!count) seen.blank += 1;
+        if (document.querySelector(`[data-design-error="${frame}"]`)?.previousElementSibling.checkVisibility())
+          seen.errors += 1;
+        if (seen.counts.at(-1) !== count) seen.counts.push(count);
+        requestAnimationFrame(record);
+      };
+      record();
+    }, FRAME);
+    for (const [at, gate] of pieceGates.entries()) {
+      await open(gate);
+      await page.waitForTimeout(GAP);
+      if (at === 2) await shot('early');
+    }
+    await shot('late');
+    const late = await canvas.evaluate(() => window.grown);
+    assert.ok(late.counts.length >= 5, `grows: ${late.counts}`);
+    assert.equal(late.blank, 0, 'no blank picture while it grows');
+    assert.equal(late.errors, 0, `${late.counts}`);
+    assert.equal(await chip.locator('[data-in-work]').innerText(), 'in Arbeit');
+    const box = await page.locator('et-canvas').boundingBox();
+    const { x, y } = await canvas.locator(`[data-frame-box="${FRAME}"]`).boundingBox();
+    await page.mouse.click(Math.max(x, box.x) + 40, Math.max(y, box.y) + 60);
+    assert.equal(
+      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).held.selection()),
+      null,
+    );
+    await open(ends);
+    await waitFor(
+      () => canvas.locator(`[data-design-host="${FRAME}"] [data-finished]`).count(),
+      'the finished page',
+      90_000,
+    );
+    await waitFor(async () => !(await chip.locator('[data-in-work]').count()), 'the mark goes', 90_000);
+    const done = await canvas.evaluate(() => window.grown);
+    assert.deepEqual([done.blank, done.errors], [late.blank, 0], `${done.counts}`);
+    assert.ok(done.counts.length - late.counts.length <= 1, `ends in one step: ${done.counts}`);
+    await shot('finished');
+  });
+
+for (const id of ['kaffee-shop', 'lagerleitstand'])
+  test(
+    `${id}: a state that throws shows no error and the next one heals the frame`,
+    { timeout: 240_000 },
+    async (t) => {
+      const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+      const [html, css, body] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const gates = await mkdtemp(join(tmpdir(), 'studio-page-heals-gates-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const cut = html.indexOf('</section>') + '</section>'.length;
+      // `late` names nothing until the element after it has come.
+      const pieces = [html.slice(0, cut), '<p>{{ late.id }}</p>', '<i #late id="late"></i>', html.slice(cut)];
+      const gateOf = (at) => join(gates, `piece-${at}`);
+      const [style, source] = [`${ROUND}/a.css`, `${ROUND}/a.component.ts`];
+      const script = [
+        {
+          when: ['Studio runs one session per variant', 'id `a`'],
+          steps: [
+            { starts: [style, source], files: { [style]: css, [source]: body } },
+            ...pieces.map((text, at) => ({
+              gate: gateOf(at),
+              stream: { file: `${ROUND}/a.html`, text, isFirst: !at, isLast: at === pieces.length - 1 },
+            })),
+          ],
+          gate: join(gates, 'ends'),
+          files: { [`${ROUND}/a.html`]: html },
+          say: 'Fertig.',
+        },
+      ];
+      const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+      await page.evaluate(
+        (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+        id,
+      );
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await writeFile(gateOf(0), '');
+      const canvas = await waitFor(async () => {
+        const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+
+        return frame && (await frame.locator(`[data-design-host="${FRAME}"] section`).count()) ? frame : null;
+      }, 'the first state');
+      const error = canvas.locator(`[data-design-error="${FRAME}"]`);
+      assert.equal(await error.count(), 0);
+      await canvas.evaluate((frame) => {
+        window.errorsSeen = 0;
+        const record = () => {
+          if (document.querySelector(`[data-design-error="${frame}"]`)?.previousElementSibling.checkVisibility())
+            window.errorsSeen += 1;
+          requestAnimationFrame(record);
+        };
+        record();
+      }, FRAME);
+      await page.waitForTimeout(GAP);
+      await writeFile(gateOf(1), '');
+      await waitFor(() => error.count(), 'the state that throws');
+      await page.waitForTimeout(GAP);
+      assert.equal(await canvas.evaluate(() => window.errorsSeen), 0);
+      await writeFile(gateOf(2), '');
+      await waitFor(() => canvas.locator(`[data-design-host="${FRAME}"] #late`).count(), 'the healed frame');
+      await waitFor(async () => !(await error.count()), 'the error goes');
+      assert.equal(await canvas.locator(`[data-design-host="${FRAME}"] section`).first().isVisible(), true);
+      assert.equal(await canvas.evaluate(() => window.errorsSeen), 0);
+    },
+  );
