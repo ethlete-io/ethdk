@@ -1461,3 +1461,16 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - The look after a change (B2049): 4 to 53 s, it repaired something in 5 of 7 messages and ends with a sentence in the chat.
 - H9 (B2040), one product, one run: a further round drawn by one agent takes as long as three drawers (560 and 565 s) with 41 % of the
   tokens and no less variety, but its first picture comes at about 500 s instead of 202 s.
+
+## Test 17 (Tom, 28.12. 23:30, a new product from zero)
+
+- H122 (23:41): the question beside the drawing asked who owns the list of marked titles; he answered in his own words that there will
+  be a login later, and nothing followed. Cause: by design. The agent asks once per round, Studio only stores the answer
+  (`chat:answer-beside`), and the agent reads it with the next message. Nothing in the chat says so. Tom, Q1 ok: the
+  agent reads the answer at once; it asks back only when the answer opens something new that it cannot decide itself, else it says in
+  one sentence what it noted. The new thing becomes an open wish. Everything stays skippable, the running drawings do not change. In the
+  first page round the lead agent is free for this; where it draws itself, the follow-up may come after the round.
+- H123 (23:45): only one of three first pages grew. Cause, replayed on the first files of all three: the class of the other two held
+  a browser global that Studio refuses (`defaultView`, `window`), both only to ask for reduced motion, so every draft was held until the
+  repair after the turn. The prompt names no such limit. Decided: the prompt says it and names the allowed way for reduced motion; then
+  replay the first files of recorded real drawers and list what else holds a draft from the first step on.
