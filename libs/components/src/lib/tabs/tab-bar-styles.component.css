@@ -43,7 +43,6 @@
     transition:
       color 150ms ease,
       background 150ms ease;
-    outline: none;
     border-radius: 0.5rem;
   }
 
@@ -255,6 +254,11 @@
   .et-nav-tab-link.et-nav-tab-link--disabled {
     pointer-events: none;
     cursor: default;
+  }
+
+  .et-tab-group__trigger:focus-visible,
+  .et-nav-tab-link:focus-visible {
+    outline: none;
   }
 
   .et-tab-group__trigger:focus-visible .et-tab-group__trigger-content,

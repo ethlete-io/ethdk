@@ -3,10 +3,12 @@ import {
   afterSpansIn,
   boxOf,
   expectFocusVisible,
+  expectOnlyFocusRing,
   expectTouchMode,
   focusedDescriptor,
   openStory,
   pressKey,
+  setColorScheme,
   settle,
   tabSequence,
   tap,
@@ -28,6 +30,8 @@ function bar(root: Locator): Locator {
 function links(root: Locator): Locator {
   return bar(root).getByRole('tab');
 }
+
+const ringOf = (link: Locator) => link.locator('.et-nav-tab-link__content');
 
 interface UnderlineState {
   text: string;
@@ -118,7 +122,7 @@ test.describe('nav-tabs / focus', () => {
 
     await pressKey(page, 'Tab');
 
-    await expectFocusVisible(links(root).first());
+    await expectFocusVisible(links(root).first(), ringOf(links(root).first()));
   });
 
   test('every link takes a visible focus ring as the arrows walk the bar', async ({ page }) => {
@@ -127,11 +131,30 @@ test.describe('nav-tabs / focus', () => {
     await pressKey(page, 'Tab');
 
     for (const label of LABELS) {
-      await expect(links(root).filter({ hasText: label })).toBeFocused();
-      await expectFocusVisible(links(root).filter({ hasText: label }));
+      const link = links(root).filter({ hasText: label });
+
+      await expectFocusVisible(link, ringOf(link));
       await pressKey(page, 'ArrowRight');
     }
   });
+
+  for (const variant of ['primary', 'secondary']) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`a focused ${variant} link draws exactly one whole ring in ${scheme}`, async ({ page }) => {
+        const root = await openStory(page, DEFAULT_STORY_ID, { args: { variant } });
+        await setColorScheme(root, scheme);
+
+        await pressKey(page, 'Tab');
+
+        for (const label of LABELS) {
+          const link = links(root).filter({ hasText: label });
+
+          await expectOnlyFocusRing(link, ringOf(link));
+          await pressKey(page, 'ArrowRight');
+        }
+      });
+    }
+  }
 
   test('each bar contributes a single tab stop, the roving one', async ({ page }) => {
     const root = await openStory(page, DEFAULT_STORY_ID);

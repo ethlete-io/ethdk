@@ -34,6 +34,52 @@ export async function expectFocusVisible(locator: Locator, ring: Locator = locat
     .toEqual({ matchesFocusVisible: true, hasVisibleRing: true });
 }
 
+/** Asserts that `ring` is the only visible outline on `locator` and its descendants, and that no scroll container cuts it. */
+export async function expectOnlyFocusRing(locator: Locator, ring: Locator): Promise<void> {
+  await expectFocusVisible(locator, ring);
+
+  const ringClass = await ring.getAttribute('class');
+
+  await expect
+    .poll(() =>
+      locator.evaluate((host) => {
+        const isDrawn = (el: Element) => {
+          const { outlineStyle, outlineColor } = getComputedStyle(el);
+
+          return outlineStyle !== 'none' && outlineColor !== 'transparent' && outlineColor !== 'rgba(0, 0, 0, 0)';
+        };
+
+        const isCut = (el: Element) => {
+          const style = getComputedStyle(el);
+          const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset) - 0.5;
+          const box = el.getBoundingClientRect();
+
+          for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            if (getComputedStyle(parent).overflow === 'visible') continue;
+
+            const clip = parent.getBoundingClientRect();
+
+            if (
+              box.left - reach < clip.left ||
+              box.right + reach > clip.right ||
+              box.top - reach < clip.top ||
+              box.bottom + reach > clip.bottom
+            ) {
+              return true;
+            }
+          }
+
+          return false;
+        };
+
+        return [host, ...host.querySelectorAll('*')]
+          .filter(isDrawn)
+          .map((el) => ({ ring: el.getAttribute('class'), cut: isCut(el) }));
+      }),
+    )
+    .toEqual([{ ring: ringClass, cut: false }]);
+}
+
 export async function focusedDescriptor(page: Page): Promise<FocusedDescriptor> {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;

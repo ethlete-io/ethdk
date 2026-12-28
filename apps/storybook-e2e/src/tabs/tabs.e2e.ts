@@ -1,5 +1,16 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { afterSpansIn, boxOf, expectFocusVisible, openStory, pressKey, settle, tabSequence, tap } from '../support';
+import {
+  afterSpansIn,
+  boxOf,
+  expectFocusVisible,
+  expectOnlyFocusRing,
+  openStory,
+  pressKey,
+  setColorScheme,
+  settle,
+  tabSequence,
+  tap,
+} from '../support';
 
 const DEFAULT_STORY_ID = 'components-navigation-tabs-tabs--default';
 const DISABLED_STORY_ID = 'components-navigation-tabs-tabs--with-disabled-tabs';
@@ -51,6 +62,8 @@ async function pressAndDragAway(page: Page, target: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+const ringOf = (tab: Locator) => tab.locator('.et-tab-group__trigger-content');
+
 test.describe('tabs / focus', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus order');
 
@@ -60,8 +73,25 @@ test.describe('tabs / focus', () => {
 
     await pressKey(page, 'Tab');
 
-    await expectFocusVisible(firstTab);
+    await expectFocusVisible(firstTab, ringOf(firstTab));
   });
+
+  for (const variant of ['primary', 'secondary']) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`a focused ${variant} trigger draws exactly one whole ring in ${scheme}`, async ({ page }) => {
+        const root = await openStory(page, DEFAULT_STORY_ID, { args: { variant } });
+        const tabs = root.locator(GROUP_SELECTOR).locator('[role="tab"]');
+        await setColorScheme(root, scheme);
+
+        await pressKey(page, 'Tab');
+
+        for (const tab of [tabs.first(), tabs.nth(1)]) {
+          await expectOnlyFocusRing(tab, ringOf(tab));
+          await pressKey(page, 'ArrowRight');
+        }
+      });
+    }
+  }
 
   test('a fully disabled group is skipped in the tab order', async ({ page }) => {
     const root = await openStory(page, DISABLED_STORY_ID);
@@ -152,11 +182,11 @@ test.describe('tabs / keyboard walk', () => {
     const tabs = root.locator(GROUP_SELECTOR).locator('[role="tab"]');
 
     await pressKey(page, 'Tab');
-    await expectFocusVisible(tabs.nth(0));
+    await expectFocusVisible(tabs.nth(0), ringOf(tabs.nth(0)));
     await pressKey(page, 'ArrowRight');
-    await expectFocusVisible(tabs.nth(1));
+    await expectFocusVisible(tabs.nth(1), ringOf(tabs.nth(1)));
     await pressKey(page, 'ArrowRight');
-    await expectFocusVisible(tabs.nth(2));
+    await expectFocusVisible(tabs.nth(2), ringOf(tabs.nth(2)));
   });
 
   test('each group is a single tab stop, and Tab back lands on the selected trigger after the arrows moved on', async ({
