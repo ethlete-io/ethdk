@@ -1539,6 +1539,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   of a part, the way the inputs of an opened component are tried out (`component-trial.ts`); that hint stays silent when the drawings of
   the part show the change. To check when building: an input the page binds as well; why the agent was not told of the failed drawings
   (Suspect: they are not looked at after a direct change); the note says "nichts gezeichnet" while a page stands under it.
+  Again 29.12. 00:31, his words: "wir hatten es besprochen dass wir NICHT einfach stumpf 20 mal die fast gleiche seite rendern". True: 26.12.,
+  "Server data has more than the loaded case". So the first part to build is that they do not arise, not that they draw. Proof: after a
+  pick with server data the cases stand at their parts, and the page has no state that differs from it in one part only.
 - H132 (29.12. 00:21, he sent the console warning "[et-icon-button] Content without the etIcon attribute is not sized by the icon
   button"): not the cause of H131. The agent writes `<studio-icon>` into an icon button as the prompt says, sized by
   `--studio-icon-size`; the SDK knows only `etIcon`. Decided: Studio's icon in an icon button takes the size of the button and the
