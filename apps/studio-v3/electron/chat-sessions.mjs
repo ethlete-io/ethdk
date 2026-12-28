@@ -3,7 +3,7 @@ import { pagesLineOf } from './page-links.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { readAgentSettingsSync } from './agent-settings.mjs';
+import { loginErrorOf, readAgentSettingsSync } from './agent-settings.mjs';
 import {
   chatLogPathOf,
   readChatLog,
@@ -93,6 +93,10 @@ export const chatSessionsOf = ({
   const stops = new Map();
   /** By chat, the ids of the answers the person has not seen yet: they stand in the log and show with the page they speak of. */
   const heldAnswers = new Map();
+
+  /** The chats that show a login error. */
+  const loginErrorKeys = new Set();
+  let loginChecks = 0;
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -212,7 +216,7 @@ export const chatSessionsOf = ({
       !session.turnChecks.size &&
       !session.busyHeld
     ) {
-      if (session.exited) sessions.delete(session.key);
+      if (session.exited && !session.failedLogins.length) sessions.delete(session.key);
       if (session.busy) publishIdle(session);
     }
   };
@@ -340,7 +344,7 @@ export const chatSessionsOf = ({
     key,
     productId,
     requested,
-    { only = null, retry = null, waits = false, at = run.generation },
+    { only = null, retry = null, waits = false, delivers = retry?.delivers ?? [], at = run.generation },
   ) => {
     const projectPath = retry?.project ?? run.project;
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
@@ -385,9 +389,7 @@ export const chatSessionsOf = ({
       resumedId || !replaces
         ? null
         : chatSummaryOf(
-            items
-              .slice(0, retry?.before ?? items.length)
-              .filter(({ id, waits }) => !waits && !retry?.delivers.includes(id)),
+            items.slice(0, retry?.before ?? items.length).filter(({ id, waits }) => !waits && !delivers.includes(id)),
           );
     const session = {
       key,
@@ -403,6 +405,7 @@ export const chatSessionsOf = ({
       retried: !!retry,
       unanswered: [],
       waiting: [],
+      failedLogins: previous?.failedLogins ?? [],
       turns: 0,
       resumeKey,
       settingsKey,
@@ -519,12 +522,19 @@ export const chatSessionsOf = ({
           const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
+          if (event.isLoggedOut) loginFailed(session, [...session.unanswered, ...session.waiting]);
           const lost = session.waiting.flatMap(({ messageIds }) => messageIds);
-          for (const id of lost) keptIds.delete(id);
+          if (!event.isLoggedOut) for (const id of lost) keptIds.delete(id);
           const waitingNote = session.productId
             ? 'Wartende Nachrichten gehen mit deiner nächsten Nachricht mit.'
             : 'Wartende Nachrichten kamen nicht an.';
-          const tell = (text) => emit({ key, type: 'error', text: lost.length ? `${text} ${waitingNote}` : text });
+          const tell = (text) =>
+            emit({
+              key,
+              type: 'error',
+              text: lost.length ? `${text} ${waitingNote}` : text,
+              ...(event.isLoggedOut ? { isLogin: true } : {}),
+            });
           if (isBrokenOff) console.error(`Studio v3: the agent of ${key} broke off: ${event.error}`);
           else tell(event.error);
           const told = cleared?.then((line) => isCurrent(at) && tell(line));
@@ -568,6 +578,8 @@ export const chatSessionsOf = ({
         if (event.type === 'turn-end') {
           session.turns++;
           const answered = session.unanswered.shift();
+          if (event.isLoggedOut) loginFailed(session, answered ? [answered] : []);
+          else if (!event.error) forgetFailedLogins(session);
           if (answered?.fanOut && !event.error) {
             session.layoutBrief = { ...answered.fanOut, result: event.result, text: session.heldText };
             session.busyHeld = true;
@@ -586,7 +598,8 @@ export const chatSessionsOf = ({
           const next = session.waiting.shift();
           if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
-          if (event.error) emit({ key, type: 'error', text: event.error });
+          if (event.error)
+            emit({ key, type: 'error', text: event.error, ...(event.isLoggedOut ? { isLogin: true } : {}) });
           checkWork(session, check, roundsShown);
           idle();
           return;
@@ -1078,6 +1091,72 @@ export const chatSessionsOf = ({
     }
   };
 
+  const loginFailed = (session, turns) => {
+    loginErrorKeys.add(session.key);
+    session.failedLogins = [...session.failedLogins, ...turns.filter(({ isRepair }) => !isRepair)];
+  };
+  const forgetFailedLogins = (session) => {
+    // What never reached an agent goes with the next message again.
+    for (const id of session.failedLogins.flatMap(({ messageIds }) => messageIds)) keptIds.delete(id);
+    session.failedLogins = [];
+  };
+  const isIdle = (session) =>
+    !session.busy &&
+    !session.busyHeld &&
+    !session.isStopping &&
+    !session.exited &&
+    !session.openTurns.open &&
+    !session.turnChecks.size;
+  const sendFailedAgain = async (failed) => {
+    const { key, generation: at } = failed;
+    const place = placeOf(key);
+    await inPlace(place, async () => {
+      const last = sessions.get(key);
+      if (!last?.failedLogins.length || !isCurrent(at)) return;
+      const failedTurns = last.failedLogins;
+      last.failedLogins = [];
+      const turns = failedTurns.some(({ fanOut }) => fanOut) ? await withRoundAgain(last, failedTurns) : failedTurns;
+      const delivers = turns.flatMap(({ messageIds, answerId }) => [...messageIds, ...(answerId ? [answerId] : [])]);
+      await withSession(key, last.productId, last.step, { at, delivers }, (session) => {
+        if (turns.some(({ silent }) => !silent)) {
+          session.userTurns++;
+          endChecks(session);
+          onPersonWrote(session);
+        }
+        session.busy = true;
+        emit({ key, type: 'busy', busy: true });
+        const [first, ...more] = turns;
+        if (session.openTurns.open) return addWaiting(session, turns);
+        dispatch(session, first);
+        addWaiting(session, more);
+      });
+    }).catch((error) => {
+      reportSaveFailure(failed, error);
+      const session = sessions.get(key) ?? failed;
+      if (isCurrent(at) && !session.openTurns.open) publishIdle(session);
+    });
+  };
+  /** Checks the login of the settings just saved. Signed in, it ends the idle agents of other settings and sends again what failed on the login; otherwise the chat `shownKey` and those with a login error show the new one. */
+  const checkLogin = async (shownKey = null) => {
+    const at = run.generation;
+    const check = ++loginChecks;
+    const settings = readAgentSettingsSync(agentSettingsPath);
+    const text = await loginErrorOf(settings);
+    if (check !== loginChecks || !isCurrent(at)) return;
+    if (text && shownKey) loginErrorKeys.add(shownKey);
+    for (const key of loginErrorKeys) emit({ key, type: 'login', error: text });
+    if (text) return;
+    loginErrorKeys.clear();
+    const settingsKey = JSON.stringify(settings);
+    for (const session of [...sessions.values()]) {
+      if (session.settingsKey !== settingsKey && isIdle(session)) {
+        session.exited = true;
+        void session.agent.stop();
+      }
+      if (session.failedLogins.length) void sendFailedAgain(session);
+    }
+  };
+
   const isStoppable = (session) => {
     const { message } = roundWorkOf(session);
 
@@ -1271,6 +1350,7 @@ export const chatSessionsOf = ({
     reopening.clear();
     heldAnswers.clear();
     draftSessionIds.clear();
+    loginErrorKeys.clear();
     chosenBase.clear();
   };
   const setSessionStatus = (session, text) => {
@@ -1371,6 +1451,7 @@ export const chatSessionsOf = ({
 
   return {
     send,
+    checkLogin,
     stopMessage,
     brokenOff,
     takeWaiting,

@@ -305,6 +305,10 @@ test('a saved setting applies to the next send in the same step, after the runni
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node
+if (process.argv[2] === 'auth') {
+  console.log('{ "loggedIn": true }');
+  process.exit();
+}
 const fs = require('node:fs');
 fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ argv: process.argv.slice(2), pid: process.pid }) + '\\n');
 let rest = '';

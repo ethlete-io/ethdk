@@ -69,8 +69,14 @@ export function codexParserOf({
   let lastCompletedAt = now();
 
   const idOf = (item) => `${prefix}:${turn}:${item.id}`;
-  const turnEndOf = (error) => [...(reply ? [reply] : []), { type: 'turn-end', error }];
-  const errorOf = (message) => (NOT_LOGGED_IN.test(message) ? notLoggedIn : message);
+  const turnEndOf = (message) => {
+    const isLoggedOut = !!message && NOT_LOGGED_IN.test(message);
+
+    return [
+      ...(reply ? [reply] : []),
+      { type: 'turn-end', error: isLoggedOut ? notLoggedIn : message, ...(isLoggedOut ? { isLoggedOut } : {}) },
+    ];
+  };
 
   return (line) => {
     const entry = parsed(line);
@@ -93,7 +99,7 @@ export function codexParserOf({
     }
     if (entry.type === 'turn.completed') return turnEndOf(null);
     if (entry.type === 'turn.failed') {
-      return turnEndOf(errorOf(String(entry.error?.message ?? failure ?? 'Codex-Fehler')));
+      return turnEndOf(String(entry.error?.message ?? failure ?? 'Codex-Fehler'));
     }
 
     const item = entry.item;
@@ -175,7 +181,7 @@ export function codexAgentOf({
   let isStopping = false;
   let reading = null;
 
-  const fail = (error, { resumeFailed = false, isBrokenOff = false } = {}) => {
+  const fail = (error, { resumeFailed = false, isBrokenOff = false, isLoggedOut = false } = {}) => {
     stopped = true;
     queue.length = 0;
     onEvent({
@@ -183,6 +189,7 @@ export function codexAgentOf({
       error,
       ...(resumeFailed ? { resumeFailed } : {}),
       ...(isBrokenOff ? { isBrokenOff } : {}),
+      ...(isLoggedOut ? { isLoggedOut } : {}),
     });
   };
 
@@ -229,7 +236,8 @@ export function codexAgentOf({
       if (child === current) child = null;
       if (stopped) return;
       const resumeFailed = !!resuming && !ended && UNKNOWN_THREAD.test(stderr);
-      if (error) fail(error, { resumeFailed, isBrokenOff: isBrokenOff && !resumeFailed });
+      if (error)
+        fail(error, { resumeFailed, isBrokenOff: isBrokenOff && !resumeFailed, isLoggedOut: error === notLoggedIn });
       else run();
     };
 

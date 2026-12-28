@@ -541,7 +541,8 @@ export type ChatItem =
       /** Sent while given files still arrive; it leaves with them. */
       held?: boolean;
     }
-  | { kind: 'agent' | 'error' | 'thinking'; id: string; text: string }
+  | { kind: 'agent' | 'thinking'; id: string; text: string }
+  | { kind: 'error'; id: string; text: string; isLogin?: boolean }
   | { kind: 'event'; id: string; text: string; changeId?: string }
   | {
       kind: 'questions';
@@ -660,7 +661,8 @@ export type StudioEvent =
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
-  | { key: string; type: 'error'; text: string }
+  | { key: string; type: 'error'; text: string; isLogin?: boolean }
+  | { key: string; type: 'login'; error: string | null }
   | { key: string; type: 'noted'; text: string; changeId?: string }
   | { key: string; type: 'order-stepped' }
   | { key: string; type: 'order-written'; place: string }
@@ -768,7 +770,7 @@ export type StudioApi = {
   }) => Promise<void>;
   answerNextPage: (request: { key: string; productId: string; answers: Answers }) => Promise<void>;
   agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
-  setAgentSettings: (settings: AgentSettings) => Promise<AgentSettings>;
+  setAgentSettings: (settings: AgentSettings, shownKey: string | null) => Promise<AgentSettings>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;

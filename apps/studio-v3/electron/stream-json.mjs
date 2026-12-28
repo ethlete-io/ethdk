@@ -198,7 +198,10 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       const said = reply ? [reply] : [];
       reply = null;
 
-      return [...said, { type: 'turn-end', error, durationMs, result, tokens }];
+      return [
+        ...said,
+        { type: 'turn-end', error, durationMs, result, tokens, ...(error && authFailed ? { isLoggedOut: true } : {}) },
+      ];
     }
 
     return [];

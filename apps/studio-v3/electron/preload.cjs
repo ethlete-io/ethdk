@@ -25,7 +25,7 @@ if (isShellEntry)
     answer: (request) => ipcRenderer.invoke('chat:answer', request),
     answerNextPage: (request) => ipcRenderer.invoke('chat:next-page', request),
     agentSettings: (claudeConfigDir) => ipcRenderer.invoke('agent-settings:get', claudeConfigDir),
-    setAgentSettings: (settings) => ipcRenderer.invoke('agent-settings:set', settings),
+    setAgentSettings: (settings, shownKey) => ipcRenderer.invoke('agent-settings:set', settings, shownKey),
     rememberView: (change) => ipcRenderer.invoke('view:remember', change),
     watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
     showPage: (request) => ipcRenderer.invoke('page:show', request),

@@ -265,7 +265,21 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'thinking-finished':
       return { ...chat, items: upsert(chat.items, { kind: 'thinking', id: action.id, text: action.text }) };
     case 'error':
-      return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
+      return {
+        ...chat,
+        items: [
+          ...chat.items,
+          { kind: 'error', id: nextId(), text: action.text, ...(action.isLogin ? { isLogin: true } : {}) },
+        ],
+      };
+    case 'login':
+      return {
+        ...chat,
+        items: [
+          ...chat.items.filter((item) => item.kind !== 'error' || !item.isLogin),
+          ...(action.error ? [{ kind: 'error' as const, id: nextId(), text: action.error, isLogin: true }] : []),
+        ],
+      };
     case 'product':
       return { ...chat, productId: action.productId };
     case 'questions':

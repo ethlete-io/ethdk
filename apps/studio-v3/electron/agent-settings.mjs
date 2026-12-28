@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
@@ -190,6 +191,25 @@ export function notLoggedInOf(settings) {
 
   return `Claude Code ist nicht angemeldet. Starte im Terminal \`${command}\` und melde dich mit /login an.`;
 }
+
+const LOGIN_CHECK_LIMIT_MS = 15_000;
+
+const isLoggedOutOf = (settings, { code, stdout, stderr }) =>
+  settings.cli === 'codex'
+    ? code === 1 && /not logged in/i.test(`${stdout}${stderr}`)
+    : /"loggedIn"\s*:\s*false/.test(stdout);
+
+/** Asks the CLI itself, without a model call, whether the profile of `settings` is signed in: null, or the chat error. A CLI that gives no clear answer counts as signed in. */
+export const loginErrorOf = (settings) =>
+  new Promise((resolve) => {
+    const args = settings.cli === 'codex' ? ['login', 'status'] : ['auth', 'status'];
+    const options = { env: agentLaunchOf(settings).env, timeout: LOGIN_CHECK_LIMIT_MS };
+    execFile(settings.cli, args, options, (error, stdout, stderr) => {
+      const code = error?.code ?? 0;
+      if (code === 'ENOENT') resolve(cliMissingOf(settings));
+      else resolve(isLoggedOutOf(settings, { code, stdout, stderr }) ? notLoggedInOf(settings) : null);
+    });
+  });
 
 /** The chat error for a CLI whose executable is not on the PATH. */
 export const cliMissingOf = (settings) =>

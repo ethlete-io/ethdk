@@ -146,8 +146,8 @@ class StudioBridge {
     return this.api?.agentSettings(claudeConfigDir) ?? Promise.resolve(null);
   }
 
-  public saveAgentSettings(settings: AgentSettings) {
-    return this.api?.setAgentSettings(settings) ?? Promise.resolve(settings);
+  public saveAgentSettings(settings: AgentSettings, shownKey: string | null) {
+    return this.api?.setAgentSettings(settings, shownKey) ?? Promise.resolve(settings);
   }
 
   public remembered() {

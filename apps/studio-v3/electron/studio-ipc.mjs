@@ -1192,7 +1192,13 @@ export function registerStudioIpc({
     'project:open-in-editor': () => (run.project ? openInEditor(run.project) : undefined),
     'agent-settings:get': (_event, claudeConfigDir) =>
       agentSettingsViewOf(readAgentSettingsSync(agentSettingsPath), { claudeConfigDir }),
-    'agent-settings:set': (_event, settings) => writeAgentSettings(agentSettingsPath, settings),
+    'agent-settings:set': async (_event, settings, shownKey) => {
+      const before = JSON.stringify(readAgentSettingsSync(agentSettingsPath));
+      const saved = await writeAgentSettings(agentSettingsPath, settings);
+      if (JSON.stringify(saved) !== before) void chat.checkLogin(shownKey);
+
+      return saved;
+    },
     'view:remember': (_event, change) => {
       const current = run.project;
       if (!current) return;

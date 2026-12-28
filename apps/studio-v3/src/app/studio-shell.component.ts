@@ -2121,7 +2121,7 @@ export class StudioShellComponent {
       .then((ready) => {
         if (this.agentFolderRequest !== request || (!ready && this.agentCli() === 'claude')) return undefined;
 
-        return this.bridge.saveAgentSettings(this.agentDraft()).then(() => {
+        return this.bridge.saveAgentSettings(this.agentDraft(), this.selected()).then(() => {
           this.agentFolderRequest = null;
           this.agentOpen.set(false);
           this.agentError.set(null);
