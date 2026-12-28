@@ -1435,7 +1435,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - (4) A wish with several independent pieces is planned briefly and its pieces are drawn at the same time (Tom 28.12. 18:12, Q1 ok;
   H116: one wish took 212 s, nearly all of it one agent thinking and writing piece after piece). The agent decides what is
   independent; Studio names no kinds of pieces. It stays only if it is clearly faster on that wish and looks as good.
-- Order: 2, 4, 1, then 3. No tips and no animations to fill the time.
+  Measured 28.12. on copies of that wish, two runs each: 168 s without, 174 s with, so not built. The first piece could start only after
+  about 100 s, because the agent first thinks and builds the shared part.
+- Order: 2, 1, then 3 (4 is measured and dropped). No tips and no animations to fill the time.
 
 ## Nothing hidden that nobody asked for (Tom 28.12., Q2 ok with a change; test 16, H120; B2048)
 
