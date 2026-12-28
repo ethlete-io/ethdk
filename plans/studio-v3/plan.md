@@ -1543,3 +1543,13 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   button"): not the cause of H131. The agent writes `<studio-icon>` into an icon button as the prompt says, sized by
   `--studio-icon-size`; the SDK knows only `etIcon`. Decided: Studio's icon in an icon button takes the size of the button and the
   warning goes, without a new rule for the agent. To check when building: a size the agent set on purpose still wins.
+- H133 (29.12. 00:26, "keine ahnung wer dachte das überfahren ein guter name ist oder das der hover gut aussieht"): the component
+  "Titeleintrag" turns light grey under the pointer, its white name is hard to read and the year is gone; the drawing is called "Überfahren".
+  Cause of the look, read in the files: the agent wrote `hover:bg-(--et-surface-tint)`. The prompt gives it this variable by name only
+  (`theme-tokens`), without its meaning: a colour to be mixed in weakly, the SDK takes 6 to 28 % of it. Round 3 has it in both pages.
+  Cause of the name: `states-prompt.mjs` asks for "a short name in the language of the product's texts". Suspect: nobody looks at the
+  drawings of the states after they are written, so a state nobody can read reaches the person. Decided: the prompt gives each variable
+  its use, not only its name, and the tint a form that is right as written; a state of the browser is named with the word designers
+  use ("Hover", not "Überfahren"); the one look after a change also sees the drawn states and repairs before the person sees them, no
+  round of its own (principle 6). To check when building: which other variables are used against their meaning in the recorded drawers.
+  Seen in the same shot: inputs named "Posterwert" and "Bezeichnung 2" (as in H130).
