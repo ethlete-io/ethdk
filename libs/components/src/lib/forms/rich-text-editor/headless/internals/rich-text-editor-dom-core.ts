@@ -147,9 +147,16 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     const el = root();
 
-    if (!el || !lastRange) return;
+    if (!el) return;
 
     el.focus();
+
+    if (!lastRange || !el.contains(lastRange.commonAncestorContainer)) {
+      ensureCaret();
+
+      return;
+    }
+
     doc.getSelection()?.removeAllRanges();
     doc.getSelection()?.addRange(lastRange);
   };
