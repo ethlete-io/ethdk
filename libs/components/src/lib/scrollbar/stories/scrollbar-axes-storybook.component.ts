@@ -10,7 +10,7 @@ import { SCROLLBAR_IMPORTS } from '../scrollbar.imports';
         <h2 class="text-h6">Both axes</h2>
 
         <div class="relative">
-          <div #grid class="h-64 overflow-auto pr-6 pb-6">
+          <div #grid class="h-64 overflow-auto pr-6 pb-6" tabindex="0">
             <div class="flex flex-col gap-2">
               @for (row of GRID_ROWS; track $index) {
                 <div class="flex gap-2">
@@ -37,7 +37,7 @@ import { SCROLLBAR_IMPORTS } from '../scrollbar.imports';
         <h2 class="text-h6">Right to left</h2>
 
         <div class="relative" dir="rtl">
-          <div #rtlTrack class="flex gap-2 overflow-x-auto pb-6">
+          <div #rtlTrack class="flex gap-2 overflow-x-auto pb-6" tabindex="0">
             @for (card of RTL_CARDS; track card) {
               <div
                 class="text-medium grid h-24 w-40 shrink-0 place-items-center rounded-lg"

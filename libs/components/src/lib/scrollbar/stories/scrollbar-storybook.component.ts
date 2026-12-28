@@ -9,7 +9,7 @@ import { SCROLLBAR_IMPORTS } from '../scrollbar.imports';
     <div [style.max-inline-size.px]="560" class="p-8 font-sans">
       @if (orientation() === 'vertical') {
         <div class="relative">
-          <div #container class="flex h-64 flex-col gap-2 overflow-y-auto pr-6">
+          <div #container class="flex h-64 flex-col gap-2 overflow-y-auto pr-6" tabindex="0">
             @for (row of ROWS; track row) {
               <div class="text-medium rounded-lg p-4" style="background: var(--et-surface-background)" etAutoSurface>
                 {{ row }}
@@ -26,7 +26,7 @@ import { SCROLLBAR_IMPORTS } from '../scrollbar.imports';
         </div>
       } @else {
         <div class="relative">
-          <div #container class="flex gap-2 overflow-x-auto pb-6">
+          <div #container class="flex gap-2 overflow-x-auto pb-6" tabindex="0">
             @for (card of CARDS; track card) {
               <div
                 class="text-medium grid h-32 w-40 shrink-0 place-items-center rounded-lg"

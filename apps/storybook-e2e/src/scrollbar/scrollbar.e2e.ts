@@ -29,6 +29,14 @@ async function wheelUntilScrolled(page: Page, container: Locator): Promise<void>
   }).toPass();
 }
 
+async function waitUntilScrollRests(page: Page, container: Locator): Promise<void> {
+  await expect(async () => {
+    const before = await container.evaluate((el) => el.scrollTop);
+    await settle(page, 100);
+    expect(await container.evaluate((el) => el.scrollTop)).toBe(before);
+  }).toPass();
+}
+
 interface Gutter {
   scrollbarWidth: string;
   inline: number;
@@ -79,6 +87,7 @@ test.describe('scrollbar / focus', () => {
     const root = await openStory(page, DEFAULT_STORY_ID);
     const container = root.locator(VERTICAL_CONTAINER);
 
+    await expect(container).toHaveAttribute('tabindex', '0');
     await page.keyboard.press('Tab');
 
     await expectFocusVisible(container);
@@ -88,6 +97,7 @@ test.describe('scrollbar / focus', () => {
     const root = await openStory(page, HORIZONTAL_STORY_ID);
     const container = root.locator(HORIZONTAL_CONTAINER);
 
+    await expect(container).toHaveAttribute('tabindex', '0');
     await page.keyboard.press('Tab');
 
     await expectFocusVisible(container);
@@ -118,6 +128,8 @@ test.describe('scrollbar / keyboard', () => {
 
     await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
+    // WebKit stops Home short of the top while the PageDown scroll still runs.
+    await waitUntilScrollRests(page, container);
     await page.keyboard.press('Home');
 
     await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBe(0);
