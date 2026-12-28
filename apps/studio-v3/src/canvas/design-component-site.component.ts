@@ -361,6 +361,7 @@ export class DesignComponentSiteComponent {
   public markedOpen = input<{ key: string; isInside: boolean } | null>(null);
   public followed = input<FollowedPiece | null>(null);
   public isMoving = input(false);
+  public isAnyMoving = input(false);
   /** What to show alone, out of the page it is placed on. */
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
@@ -593,7 +594,7 @@ export class DesignComponentSiteComponent {
     this.layoutCount();
     this.motionCount();
     const open = this.markedOpen();
-    if (!this.freePage() || (open && !open.isInside)) return [];
+    if (this.isAnyMoving() || !this.freePage() || (open && !open.isInside)) return [];
 
     const blocks = this.sectionDom.dataBlocksOf(this.marked()).sort((a, b) => a.rect.top - b.rect.top);
     if (!blocks.length) return [];

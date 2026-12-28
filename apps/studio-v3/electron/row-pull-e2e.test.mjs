@@ -207,3 +207,21 @@ for (const { name, written, asked, from = 0, to } of SPACES)
       assert.equal(await sourceOf(file), sourceNow);
     },
   );
+
+test('no outline and no name of the data shows while a section is pulled', { timeout: 300_000 }, async (t) => {
+  const { page, canvas, shot } = await openLists(t, FILES);
+  const names = canvas().locator('[data-set-badge], [data-set-outline]');
+  const box = await canvas().locator('[data-frame-box="page:desktop"] [data-section="waren"]').boundingBox();
+  const at = { x: box.x + box.width - 40, y: box.y + box.height / 2 };
+  await page.mouse.click(at.x, at.y);
+  await waitFor(async () => (await names.count()) > 0, 10_000);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y - box.height, { steps: 12 });
+  await page.waitForTimeout(500);
+  await shot('section-during');
+  assert.equal(await names.count(), 0);
+  await page.mouse.up();
+  await waitFor(async () => (await names.count()) > 0, 30_000);
+  assert.equal(await page.getByText('Reihenfolge geändert').count(), 0, 'the chat has no line of it');
+});

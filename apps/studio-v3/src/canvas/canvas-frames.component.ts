@@ -395,6 +395,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [markedElement]="one.isKept ? null : markedElementIn(frame)"
                 [followed]="one.isKept ? null : followedIn(frame)"
                 [isMoving]="pull.movingIn() === frame.id"
+                [isAnyMoving]="pull.movingIn() !== null"
                 [markedOpen]="one.isKept ? null : markedOpenIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
