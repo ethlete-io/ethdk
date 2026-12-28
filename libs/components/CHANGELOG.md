@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-next.143
+
+### Patch Changes
+
+- Fix the caret of the rich text editor after redo of an emptied line with a Markdown value: it stays at the end of the line above instead of jumping into the line below.
+- Rich text editor: a rich paste that replaces the last line of a paragraph no longer leaves a line break at the end of the paragraph.
+- Rich text editor: a Markdown prefix such as `- ` now also converts a line after a soft line break. The lines above and below stay paragraphs.
+
 ## 1.0.0-next.142
 
 ### Patch Changes
