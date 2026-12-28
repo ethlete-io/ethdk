@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-next.142
+
+### Patch Changes
+
+- Carousel: autoplay goes on after a click or tap on a slide without links or buttons; it used to stay paused until the next click elsewhere.
+- Charts: the tooltip of a bar, line, pie slice or sankey link opens at its mark in Firefox and Safari, where it used to stay closed.
+- Stream: a picture-in-picture window released while the pointer still moves goes back inside the viewport padding, instead of staying partly outside.
+- Stream: a picture-in-picture window resized at its left edge keeps its right edge in place, also right after a move and on a quick release.
+- Rich text editor: Enter in Firefox no longer turns the line breaks of a text without a paragraph into paragraphs.
+- Scheduler time grid, table, tree, menu and overlay body: in Firefox, Tab goes straight to the content that takes the focus instead of first stopping on the whole scroll container.
+- Scrollable: in Firefox, Tab goes straight to the items of an overflowing track, so tab bars and segmented buttons no longer have an extra stop on the whole strip.
+- Form: an invalid submit brings the first invalid field into view in Safari 27 too, where the growing error messages used to stop the scroll halfway.
+- Tabs and nav tabs: a focused tab draws one focus ring, without the clipped second ring around it.
+
 ## 1.0.0-next.141
 
 ### Patch Changes
