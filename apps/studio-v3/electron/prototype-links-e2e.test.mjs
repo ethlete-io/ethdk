@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, SHOP } from './fixtures/further-canvas.mjs';
 import { copyOf, openProduct, roundShown, writeRound } from './fixtures/split-canvas.mjs';
 
@@ -96,6 +96,7 @@ for (const [name, { files, section }] of Object.entries(PRODUCTS)) {
     const { page, canvas, screen, topOf, has, stands, button, viewOf, walk, back, wheel, shot, errors } = app;
     const url = page.url();
     const canvasUrl = canvas().url();
+    await canvasFitted(page);
     await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).zoomBy(1.3));
     const view = await viewOf();
     const chosen = await page.locator('[data-canvas-header]').innerText();

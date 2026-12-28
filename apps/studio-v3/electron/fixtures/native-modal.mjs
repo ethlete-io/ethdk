@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canvasFitted } from './canvas-app.mjs';
 
 const PAGES = fileURLToPath(new URL('./split-pages', import.meta.url));
 export const SCALE = 0.65;
@@ -109,6 +110,7 @@ export const handOf = (page) => {
     await panBy(20 - at.left, below - frameY * at.zoom - at.top);
   };
   const zoomTo = async (wanted) => {
+    await canvasFitted(page);
     await page.evaluate((scale) => {
       const view = window.ng.getComponent(document.querySelector('et-canvas'));
       view.zoomBy(scale / view.scale());

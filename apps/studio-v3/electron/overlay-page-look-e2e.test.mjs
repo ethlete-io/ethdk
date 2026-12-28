@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { pressVariant, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, CLUB, element, openProduct, SHOP } from './fixtures/split-canvas.mjs';
@@ -65,6 +65,7 @@ const differenceOf = (seen, wanted, names = Object.keys({ ...seen, ...wanted }))
   );
 
 const panTo = async ({ page, box, target, y, scale = 1 }) => {
+  await canvasFitted(page);
   await page.evaluate((zoom) => {
     const view = window.ng.getComponent(document.querySelector('et-canvas'));
     view.zoomBy(zoom / view.scale());

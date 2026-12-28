@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, waitFor } from './fixtures/canvas-app.mjs';
 import { pressVariant, ROUND, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, isSamePicture, openProduct } from './fixtures/split-canvas.mjs';
@@ -154,6 +154,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         await waitFor(() => boxOf(device).locator('.letzte').count(), `the ${device} page`, 60_000).catch((error) => {
           throw new Error([error.message, ...errors].join('\n'));
         });
+      await canvasFitted(page);
       await page.waitForTimeout(2000);
       const panBy = async (x, y) => {
         await page.evaluate(

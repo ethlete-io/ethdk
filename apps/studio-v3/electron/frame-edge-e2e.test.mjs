@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { readInFrame } from './fixtures/read-in-frame.mjs';
 
@@ -65,6 +65,7 @@ for (const product of PRODUCTS)
     async (t) => {
       const { page, canvas } = await openProduct(t, await filesOf(product));
       await waitFor(() => canvas()?.locator('[data-frame-box="page:phone"] .leiste').count(), 'the page');
+      await canvasFitted(page);
       await page.waitForTimeout(2000);
       const view = (change) =>
         page.evaluate(({ zoom, x = 0, y = 0 }) => {

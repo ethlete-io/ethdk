@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { waitFor } from './canvas-app.mjs';
+import { canvasFitted, waitFor } from './canvas-app.mjs';
 
 export const inspecting = (app) => {
   const { page, canvas } = app;
@@ -48,6 +48,7 @@ export const inspecting = (app) => {
       `the frame ${frameId}`,
       30_000,
     );
+    await canvasFitted(page);
     await page.evaluate(
       ({ frameId, scale, x, y }) => {
         const view = window.ng.getComponent(document.querySelector('et-canvas'));
@@ -79,6 +80,7 @@ export const inspecting = (app) => {
 
       return { x: left + (right - left) * across, y: top + (bottom - top) * down, ...view };
     };
+    await canvasFitted(page);
     let spot = await spotOf();
     const isInView = spot.x > 40 && spot.x < spot.windowWidth - 40 && spot.y > 40 && spot.y < spot.windowHeight - 120;
     if (!isInView) {

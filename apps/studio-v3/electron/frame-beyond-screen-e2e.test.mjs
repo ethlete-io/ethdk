@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, waitFor } from './fixtures/canvas-app.mjs';
 import { pressVariant, variantFrame, withVariant } from './fixtures/pressed-variant.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
@@ -76,6 +76,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
         const box = canvas().locator(`[data-frame-box="page:${device}"]`);
         await waitFor(() => box.locator('.rand').count(), 'the page', 60_000);
+        await canvasFitted(page);
         await page.waitForTimeout(2000);
         const view = (change, arg) =>
           page.evaluate(

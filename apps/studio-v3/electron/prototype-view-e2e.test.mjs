@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { canvasFitted, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -33,6 +33,7 @@ for (const [name, files] of Object.entries(PRODUCTS))
 
         return [view.scale(), view.tx(), view.ty()];
       });
+    await canvasFitted(page);
     await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).zoomBy(1.3));
     const view = await viewOf();
     const chosen = await page.locator('[data-canvas-header]').innerText();

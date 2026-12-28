@@ -24,6 +24,18 @@ export const waitFor = async (check, what, ms = 90_000, failureOf = () => undefi
   }
 };
 
+/** Resolves once Studio has fitted the open page: the canvas draws it one step earlier, and the fit takes back a zoom made in between. */
+export const canvasFitted = (page) =>
+  waitFor(
+    () =>
+      page.evaluate(() => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+
+        return view.fittedKey() === view.fitKey();
+      }),
+    'the canvas has fitted the page',
+  );
+
 /** Copies the checked-in case into `dir` as product "Produkt A" with one Angular round on its start page. */
 export const canvasProductOf = async (dir) => {
   const project = join(dir, 'project');
