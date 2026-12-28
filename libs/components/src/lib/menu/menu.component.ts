@@ -17,6 +17,7 @@ import {
   injectSemanticColorTheme,
 } from '@ethlete/core';
 import { MenuDirective, MenuPanelDirective } from './headless';
+import { SkipScrollerTabStopDirective } from '../internals/scroller-tab-stop';
 
 const RESIZE_ANIMATION_CLASS = 'et-menu--resizing';
 
@@ -29,7 +30,7 @@ const RESIZE_ANIMATION_CLASS = 'et-menu--resizing';
   templateUrl: './menu.component.html',
   styleUrl: './menu.component.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [ProvideColorDirective],
+  imports: [SkipScrollerTabStopDirective, ProvideColorDirective],
   hostDirectives: [MenuPanelDirective, ProvideColorDirective, AutoSurfaceDirective],
   host: {
     class: 'et-menu',

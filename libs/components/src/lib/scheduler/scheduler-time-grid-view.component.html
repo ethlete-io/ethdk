@@ -95,7 +95,12 @@
 }
 
 <div class="et-scheduler-time-grid-body-wrap" role="presentation">
-  <div #timeGridBody class="et-scheduler-time-grid-row et-scheduler-time-grid-body" role="rowgroup">
+  <div
+    #timeGridBody
+    class="et-scheduler-time-grid-row et-scheduler-time-grid-body"
+    etSkipScrollerTabStop
+    role="rowgroup"
+  >
     @for (hour of hours(); track hour.hour) {
       <div [attr.aria-owns]="hourRowOwns(hour.hour)" class="et-scheduler-time-grid-hour-aria-row" role="row"></div>
     }

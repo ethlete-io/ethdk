@@ -23,6 +23,7 @@ import { OVERLAY_ERROR_CODES } from './overlay-errors';
 import { OVERLAY_MAIN_TOKEN } from './overlay-main.directive';
 import { injectOverlayManager } from './overlay-manager';
 import { OVERLAY_REF, OverlayRef } from './overlay-ref';
+import { skipScrollerTabStop } from '../internals/scroller-tab-stop';
 
 export const OVERLAY_BODY_TOKEN = new InjectionToken<OverlayBodyComponent>('OVERLAY_BODY_TOKEN');
 
@@ -91,6 +92,7 @@ export class OverlayBodyComponent implements OnInit {
 
   constructor() {
     this.scrollObserver.enabled.set(this.dynamicDividersEnabled);
+    skipScrollerTabStop();
 
     nextFrame(() => this.enableDividerAnimations.set(true));
   }

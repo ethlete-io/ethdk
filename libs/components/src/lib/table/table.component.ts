@@ -104,6 +104,7 @@ import {
   TableState,
   TableTemplateSlot,
 } from './table.types';
+import { SkipScrollerTabStopDirective, skipScrollerTabStop } from '../internals/scroller-tab-stop';
 
 /** One leading utility cell (selection, expander) - identical chrome in every row kind. */
 type TableLeadCellVm = {
@@ -298,6 +299,7 @@ let uniqueTableId = 0;
   styleUrl: './table.component.css',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    SkipScrollerTabStopDirective,
     SignedNumberTextDirPipe,
     NgComponentOutlet,
     NgTemplateOutlet,
@@ -1374,6 +1376,8 @@ export class TableComponent<T> implements TableFeatureHost {
 
   constructor() {
     mountEasingTokens();
+    skipScrollerTabStop();
+
     const styleManager = injectStyleManager();
 
     // The row box layout, the card row's surface/ring/corner chrome and the row-link anchor do nothing

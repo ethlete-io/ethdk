@@ -3,6 +3,7 @@ import { Component, ViewEncapsulation, computed, inject, input } from '@angular/
 import { TREE_SELECTION_MODES, TreeDirective, TreeNodeDirective, TreeRow } from './headless';
 import { TREE_MARKERS, TreeMarker, TreeMarkerComponent } from './tree-marker.component';
 import { injectTreeLabels, TreeLabels } from './tree-labels';
+import { skipScrollerTabStop } from '../internals/scroller-tab-stop';
 
 const markerFor = (row: TreeRow<unknown>): TreeMarker => {
   if (row.childrenStatus === 'loading') return TREE_MARKERS.SPINNER;
@@ -69,4 +70,8 @@ export class TreeComponent<T = unknown> {
   );
 
   protected isMultiSelect = computed(() => this.tree.selectionMode() === TREE_SELECTION_MODES.MULTIPLE);
+
+  constructor() {
+    skipScrollerTabStop();
+  }
 }
