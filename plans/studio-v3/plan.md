@@ -1518,3 +1518,11 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   mark stays for a place the person's own message changes; the agent says first, in one sentence, what it prepares; the status line
   names a direct change as a change. Suspect, to check when building: the line under the header is a box of its own although only the
   section below was being written.
+- H130 (29.12. 00:20, a shot without words): he opened the component "Statushinweis" and got an empty view, "Keine Seite zeigt diese
+  Komponente gerade", although "Verwendet" names three places and "Eingaben" is filled. Cause, read in the files and the code: Studio cut
+  the component itself out of the failure and empty cases of H129, so it has no `.drawings.html`; without one the view takes it from the
+  page as it loads, where these cases never show. It breaks B2041 (an opened component is drawn itself). Decided: a component without
+  own drawings is drawn by itself with the inputs of the places that use it, one drawing per different set of inputs; the message goes
+  where a place gives the inputs. To check when building: inputs bound to values of the page, which the markup alone does not give.
+  Seen in the same shot: Studio names the cut inputs by number ("Anlass", "Aussehen 3"), which tells the person nothing; and the chat
+  repeats the name in each line ("Großes Filmbild: Großes Filmbild zeigt Laden, …"), work nobody asked for (H129).
