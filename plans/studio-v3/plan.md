@@ -1493,3 +1493,11 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   every new round shows its frames as soon as the agent starts to draw it, the view goes there and the pages grow as in the first
   round. The round before steps back, loses "Empfehlung" and can still be picked. Until the drawing starts, the chat says in one
   sentence what the agent understood and that it plans a new round. A direct change of a page still appears in one step.
+- H127 (29.12. 00:00, "overlays bekommen iwi nicht den font sondern nutzen times new roman"): the list of an open select stands in the
+  browser's default font. Cause, read in the code: an overlay opens in the page's body and inherits from it (B2035, 79e6f7d7dc), but
+  `canvas.css` resets that body with `all: initial`, so the product's font on the host around it is lost. The page looks right only
+  because the prompt has the agent set `font-sans` on every top-level part, which never reaches an overlay. The product's own
+  `typography.css` sets the font on `body`, so an app gets it right. F26 had fixed this on 22.12.; B2035 brought it back, and
+  `frame-themes-e2e.test.mjs` was changed to expect the inherited font for select and dialog. Decided: the page's body in Studio carries
+  the product's font as in the app; the prompt line about `font-sans` goes; that test expects the product's font in every overlay again.
+  To check when building: the same page after a pick, and the text colour, which the reset takes away as well.
