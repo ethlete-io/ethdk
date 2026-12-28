@@ -393,6 +393,60 @@ test.describe('carousel / loop', () => {
   });
 });
 
+test.describe('carousel / resize', () => {
+  const dotLabel = (root: Locator) => root.locator(`${DOT}[data-active]`).getAttribute('aria-label');
+
+  test('stays on the first slide when the track narrows in the frame after it was aligned', async ({ page }) => {
+    await page.addInitScript(() => {
+      const scroll = Element.prototype.scroll as (options?: ScrollToOptions) => void;
+      let hasNarrowed = false;
+
+      Element.prototype.scroll = function (this: Element, options?: ScrollToOptions) {
+        scroll.call(this, options);
+
+        const carousel = this.closest<HTMLElement>('.et-carousel');
+
+        if (hasNarrowed || !carousel || !this.clientWidth) return;
+
+        hasNarrowed = true;
+        requestAnimationFrame(() => (carousel.style.width = '40%'));
+      } as typeof Element.prototype.scroll;
+    });
+
+    const root = await openStory(page, DEFAULT_STORY_ID);
+
+    await expect(root.locator('.et-carousel')).toHaveAttribute('style', /width: 40%/);
+    await settle(page, 600);
+    await expect(root.locator(DOT).first()).toHaveAttribute('aria-current', 'true');
+    await expectActiveSlideAtRest(root);
+  });
+
+  for (const slide of [0, 2]) {
+    test(`shows slide ${slide + 1} again when its width changed while it was hidden`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_STORY_ID);
+      const carousel = root.locator('.et-carousel');
+      const dot = root.locator(DOT).nth(slide);
+
+      await dot.click();
+      await expectActiveSlideAtRest(root);
+      await settle(page, 600);
+
+      const label = await dot.getAttribute('aria-label');
+
+      await carousel.evaluate((element: HTMLElement) => (element.style.display = 'none'));
+      await settle(page, 300);
+      await carousel.evaluate((element: HTMLElement) => {
+        element.style.width = '40%';
+        element.style.display = '';
+      });
+      await settle(page, 600);
+
+      expect(await dotLabel(root)).toBe(label);
+      await expectActiveSlideAtRest(root);
+    });
+  }
+});
+
 test.describe('carousel / loop in RTL', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: control clicks');
 

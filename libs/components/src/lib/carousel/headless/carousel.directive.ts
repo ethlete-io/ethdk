@@ -273,7 +273,10 @@ export class CarouselDirective {
    */
   private requestedDomIndex = signal<number | null>(null);
 
-  private readSettled: (() => { restsOn: (domIndex: number) => boolean } | null) | null = null;
+  private readSettled:
+    (() => { trackSize: number; restingDomIndex: number; restsOn: (domIndex: number) => boolean } | null) | null = null;
+
+  private rested: { slide: number; trackSize: number } | null = null;
 
   /** @internal Which child the intersections say is in view - the truth, a frame or two late. */
   public observedDomIndex = computed(() => {
@@ -354,6 +357,8 @@ export class CarouselDirective {
       domCount: this.domCount,
       slideAlign: this.slideAlign,
       activeIndex: this.currentIndex,
+      restedSlide: () => this.rested?.slide ?? null,
+      onAligned: (slide, trackSize) => (this.rested = { slide, trackSize }),
     });
 
     const slideProgress = useCarouselSlideProgress({
@@ -361,7 +366,7 @@ export class CarouselDirective {
       enabled: computed(() => this.resolvedTransitionDriver() === 'js'),
     });
 
-    useCarouselScrollSettled({
+    const { isPointerDown } = useCarouselScrollSettled({
       scrollable: this.scrollable,
       onSettled: () => {
         const settled = loop.readSettled();
@@ -372,6 +377,16 @@ export class CarouselDirective {
         // settle that has not arrived at the requested child is not this navigation's; the scroll that is
         // still running will settle again.
         if (requested !== null && settled && !settled.restsOn(requested)) return;
+
+        // A resize can snap the track onto another slide, and that settles before the new size is reported.
+        if (requested === null && this.returnToRestedSlide()) return;
+
+        if (settled?.trackSize) {
+          this.rested = {
+            slide: this.slideIndexOf(requested ?? settled.restingDomIndex),
+            trackSize: settled.trackSize,
+          };
+        }
 
         // Trust the intersections again before crossing the seam: the teleport moves the track under the
         // very index that was pending, so holding on to it would name the wrong child.
@@ -390,6 +405,18 @@ export class CarouselDirective {
     });
 
     this.readSettled = loop.readSettled;
+
+    const trackSize = signalElementDimensions(computed(() => this.scrollable()?.scrollContainerRef()?.nativeElement));
+
+    effect(() => {
+      trackSize();
+
+      untracked(() => {
+        if (this.requestedDomIndex() !== null) this.reachRequestedAfterResize();
+        else if (isPointerDown()) this.rested = null;
+        else this.returnToRestedSlide();
+      });
+    });
 
     let agreedIndex: number | null = null;
 
@@ -410,14 +437,6 @@ export class CarouselDirective {
           this.goTo(requested);
         }
       });
-    });
-
-    const trackSize = signalElementDimensions(computed(() => this.scrollable()?.scrollContainerRef()?.nativeElement));
-
-    effect(() => {
-      trackSize();
-
-      untracked(() => this.reachRequestedAfterResize());
     });
 
     let hasMountedTransitionStyles = false;
@@ -559,6 +578,28 @@ export class CarouselDirective {
     // adjacent to the viewport edge, which is exactly where the next slide sits in a one-slide-per-view
     // carousel - so `next()` would never move.
     scrollable.scrollToElementByIndex({ index: domIndex, origin });
+  }
+
+  /**
+   * The track keeps its offset in pixels, which names another slide at another size. The browser only corrects that
+   * for a track it has already snapped, so not right after the loop alignment or after the track was hidden.
+   */
+  private returnToRestedSlide() {
+    const rested = this.rested;
+    const settled = this.readSettled?.();
+
+    if (!rested || !settled || settled.trackSize === rested.trackSize) return false;
+
+    rested.trackSize = settled.trackSize;
+
+    const domIndex = this.cloneCount() + rested.slide;
+
+    if (!settled.trackSize || rested.slide >= this.count() || settled.restsOn(domIndex)) return false;
+
+    this.requestedDomIndex.set(domIndex);
+    this.reachRequestedAfterResize();
+
+    return true;
   }
 
   private reachRequestedAfterResize() {

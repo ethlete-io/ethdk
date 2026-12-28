@@ -9,6 +9,8 @@ export type CarouselLoopConfig = {
   domCount: Signal<number>;
   slideAlign: Signal<CarouselSlideAlign>;
   activeIndex: Signal<number>;
+  restedSlide: () => number | null;
+  onAligned: (slide: number, trackSize: number) => void;
 };
 
 type LoopGeometry = {
@@ -16,6 +18,7 @@ type LoopGeometry = {
   container: HTMLElement;
   horizontal: boolean;
   rtl: boolean;
+  viewport: number;
   children: HTMLElement[];
   trackLength: number;
   restingOffsetOf: (child: HTMLElement) => number;
@@ -105,6 +108,7 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
       horizontal,
       children,
       rtl,
+      viewport,
       trackLength,
       restingOffsetOf,
     };
@@ -116,15 +120,19 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
     if (!geometry) return null;
 
     const { nearest: resting, nearestDistance, scroll } = restingChildIndex(geometry);
-    const { container, children, horizontal, rtl, restingOffsetOf } = geometry;
+    const { container, children, horizontal, rtl, viewport, restingOffsetOf } = geometry;
     const scrollRange = Math.max(
       horizontal ? container.scrollWidth - container.clientWidth : container.scrollHeight - container.clientHeight,
       0,
     );
     const [minScroll, maxScroll] = rtl ? [-scrollRange, 0] : [0, scrollRange];
 
+    const isAtTrackEnd = !config.cloneCount() && scrollRange > 1 && Math.abs(scroll) >= scrollRange - 1;
+
     return {
-      resting,
+      trackSize: viewport,
+
+      restingDomIndex: isAtTrackEnd ? children.length - 1 : resting,
 
       restsOn: (domIndex: number) => {
         const child = children[domIndex];
@@ -196,7 +204,8 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
 
     untracked(() => {
       const geometry = readGeometry();
-      const target = geometry?.children[cloneCount + Math.min(lastRealIndex, count - 1)];
+      const slide = Math.min(config.restedSlide() ?? lastRealIndex, count - 1);
+      const target = geometry?.children[cloneCount + slide];
 
       if (!geometry || !geometry.trackLength || !target) return;
 
@@ -205,6 +214,7 @@ export const useCarouselLoop = (config: CarouselLoopConfig) => {
       // Latched only on success: a failed measurement must not consume the one-shot alignment, or the track
       // stays parked on a clone for as long as the carousel lives.
       alignedShape = shape;
+      config.onAligned(slide, geometry.viewport);
     });
   });
 
