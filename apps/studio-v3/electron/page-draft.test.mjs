@@ -1,10 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { parseTemplate } from '@angular/compiler';
 import { closedTemplateOf, draftStatesOf, withClassHead, writtenPartOf } from './page-draft.mjs';
 import { workerPromptOf } from './layout-fan-out.mjs';
@@ -114,6 +116,44 @@ test('the drawer is told to write the html after all it reads', () => {
     places.toSorted((a, b) => a - b),
   );
 });
+
+const OF_SDK = {
+  'kaffee-shop': {
+    good: '<et-badge color="primary">neu</et-badge><button et-button type="button">In den Korb</button>',
+    refused: '<et-badge [fantasie]="1">neu</et-badge>',
+  },
+  lagerleitstand: {
+    good: '<button et-button type="button" [pressed]="true">Nur offene</button><et-badge>3</et-badge>',
+    refused: '<button et-button type="button" [lautstaerke]="3">Melden</button>',
+  },
+};
+
+for (const [name, { good, refused }] of Object.entries(OF_SDK))
+  test(`${name}: a draft that Studio refuses gives no state, one with SDK parts does`, async (t) => {
+    const design = await mkdtemp(join(tmpdir(), 'studio-draft-refused-'));
+    t.after(() => rm(design, { recursive: true, force: true }));
+    const [copy, dir] = [join(design, name), 'pages/start/layouts-round-1'];
+    await cp(fileURLToPath(new URL(`./fixtures/split-pages/${name}`, import.meta.url)), copy, { recursive: true });
+    await writeFile(
+      join(design, 'config.json'),
+      JSON.stringify({ products: { [name]: { base: '@ethlete/components' } } }),
+    );
+    const read = (ending) => readFile(join(copy, dir, `seite.${ending}`), 'utf8');
+    const [html, css, source, meta] = await Promise.all(['html', 'css', 'component.ts', 'json'].map(read));
+    const stateOf = (added) =>
+      withClassHead(
+        new Map([
+          [`${dir}/a.html`, html + added],
+          [`${dir}/a.css`, css],
+          [`${dir}/a.component.ts`, source],
+          [`${dir}/a.json`, meta],
+        ]),
+        { copy, dir, id: 'a' },
+      );
+    assert.equal((await stateOf(good))?.get(`${dir}/a.html`), html + good);
+    assert.equal(await stateOf(refused), null);
+    assert.equal(existsSync(join(copy, dir, 'a.html')), false);
+  });
 
 const PIECES = [
   '<main data-section=\\"karte\\"><h1 title=\\"Bis',

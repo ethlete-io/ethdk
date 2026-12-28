@@ -1,6 +1,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { layoutRoundNumberOf } from './page.mjs';
 
 const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
 const PIECE =
@@ -74,18 +75,37 @@ const readsAhead = async (html, source) => {
   return reads.some((name) => !name.startsWith('$') && !own.has(name));
 };
 
+const productBeside = async (copy, { design, dir }) => {
+  const round = join(copy, dir);
+  const filter = (path) => path !== round;
+  for (const from of [copy, join(dirname(copy), 'config.json')])
+    await cp(from, join(design, basename(from)), { recursive: true, filter }).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+
+  return join(design, basename(copy));
+};
+
+const isRefused = async (root, { dir, id }) => {
+  const { startStateOf } = await import('./product-state.mjs');
+  const { layoutRounds } = await startStateOf(root, { pageId: basename(dirname(dir)) });
+  const variant = layoutRounds
+    .find(({ number }) => number === layoutRoundNumberOf(basename(dir)))
+    ?.variants.find((one) => one.id === id);
+
+  return Boolean(variant?.page?.component?.error);
+};
+
 /**
- * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build the page or it reads what is not written yet.
+ * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build or refuses the page, or it reads what is not written yet.
  * The template comes last: drawn with the class before it, a new part or pipe has no import and the frame breaks.
  */
 export const withClassHead = async (files, { copy, dir, id }) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
-  const root = await mkdtemp(join(tmpdir(), 'studio-v3-draft-'));
+  const design = await mkdtemp(join(tmpdir(), 'studio-v3-draft-'));
   const [html, source] = ['html', 'component.ts'].map((ext) => `${dir}/${id}.${ext}`);
   try {
-    await cp(join(copy, 'data'), join(root, 'data'), { recursive: true }).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    const root = await productBeside(copy, { design, dir });
     for (const [path, content] of files) {
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), content);
@@ -94,10 +114,11 @@ export const withClassHead = async (files, { copy, dir, id }) => {
     if (scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error) return null;
     const written = await readFile(join(root, source), 'utf8');
     if (await readsAhead(String(files.get(html)), written)) return null;
+    if (await isRefused(root, { dir, id })) return null;
     const ordered = new Map([...files].filter(([path]) => path !== html && path !== source));
 
     return ordered.set(source, written).set(html, files.get(html));
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(design, { recursive: true, force: true });
   }
 };

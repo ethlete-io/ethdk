@@ -316,3 +316,93 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       if (last === 'data') assert.equal(await host.locator('[data-row]').count(), 2);
       assert.deepEqual(await canvas.evaluate(() => window.kept), { blank: 0, errors: 0, texts: [] });
     });
+
+const REFUSED = {
+  'kaffee-shop': '<et-badge [fantasie]="1">neu</et-badge>',
+  lagerleitstand: '<button et-button type="button" [lautstaerke]="3">Melden</button>',
+};
+
+for (const [id, refused] of Object.entries(REFUSED))
+  test(
+    `${id}: the last good picture stays while Studio refuses the drafts, the repaired page replaces it`,
+    { timeout: 240_000 },
+    async (t) => {
+      const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+      const [html, css, body] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const gates = await mkdtemp(join(tmpdir(), 'studio-page-refused-gates-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const gateOf = (name) => join(gates, `${name}`);
+      const cuts = [...html.matchAll(/<\/section>/gu)].map(({ index }) => index + '</section>'.length);
+      const [first, second] = cuts;
+      const pieces = [html.slice(0, first), html.slice(first, second), refused, html.slice(second), '<p>Ende</p>'];
+      const [style, source, template] = ['css', 'component.ts', 'html'].map((ending) => `${ROUND}/a.${ending}`);
+      const script = [
+        {
+          when: ['Studio runs one session per variant', 'id `a`'],
+          steps: [
+            { starts: [style, source], files: { [style]: css, [source]: body } },
+            ...pieces.map((text, at) => ({
+              gate: gateOf(at),
+              stream: { file: template, text, isFirst: !at, isLast: at === pieces.length - 1 },
+            })),
+            { gate: gateOf('written'), starts: [template], files: { [template]: pieces.join('') } },
+          ],
+          gate: gateOf('ends'),
+          files: { [template]: `${html}<p data-finished>.</p>` },
+          say: 'Fertig.',
+        },
+      ];
+      const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+      await page.evaluate(
+        (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+        id,
+      );
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await writeFile(gateOf(0), '');
+      const canvas = await waitFor(async () => {
+        const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+
+        return frame && (await frame.locator(`[data-design-host="${FRAME}"] section`).count()) ? frame : null;
+      }, 'the first state');
+      await canvas.evaluate((frame) => {
+        const seen = (window.kept = { blank: 0, errors: [], counts: [] });
+        const record = () => {
+          const count = document.querySelectorAll(`[data-design-host="${frame}"] *`).length;
+          if (!count) seen.blank += 1;
+          if (seen.counts.at(-1) !== count) seen.counts.push(count);
+          const error = document.querySelector(`[data-design-error="${frame}"]`)?.textContent;
+          if (error && seen.errors.at(-1) !== error) seen.errors.push(error);
+          requestAnimationFrame(record);
+        };
+        record();
+      }, FRAME);
+      await page.waitForTimeout(GAP);
+      const shown = () => canvas.evaluate(() => window.kept.counts.at(-1));
+      const small = await shown();
+      await writeFile(gateOf(1), '');
+      await waitFor(async () => (await shown()) > small, 'the page grows');
+      await page.waitForTimeout(GAP);
+      const good = await shown();
+      for (const gate of [2, 3, 4, 'written']) {
+        await writeFile(gateOf(gate), '');
+        await page.waitForTimeout(GAP);
+      }
+      if (shotDir) {
+        await mkdir(shotDir, { recursive: true });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: join(shotDir, `${id}-refused.png`) });
+      }
+      const kept = await canvas.evaluate(() => window.kept);
+      t.diagnostic(JSON.stringify(kept));
+      assert.deepEqual([kept.blank, kept.errors, kept.counts.at(-1)], [0, [], good]);
+      const chip = page.locator(`[data-chip="${FRAME}"]`);
+      assert.equal(await chip.locator('[data-in-work]').innerText(), 'in Arbeit');
+      await writeFile(gateOf('ends'), '');
+      const host = canvas.locator(`[data-design-host="${FRAME}"]`);
+      await waitFor(() => host.locator('[data-finished]').count(), 'the finished page', 90_000);
+      await waitFor(async () => !(await chip.locator('[data-in-work]').count()), 'the mark goes', 90_000);
+      const done = await canvas.evaluate(() => window.kept);
+      assert.deepEqual([done.blank, done.errors], [0, []], `${done.counts}`);
+    },
+  );
