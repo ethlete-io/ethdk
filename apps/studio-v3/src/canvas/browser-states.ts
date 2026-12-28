@@ -1,5 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- a drawing names an element of the agent's own markup; no Angular query sees it */
-import { AngularRenderer } from '@ethlete/core';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AngularRenderer } from '@ethlete/core';
 
 export const WHEN_ATTRIBUTE = 'data-when';
 const WANTED_ATTRIBUTE = 'data-studio-force';
@@ -9,7 +10,12 @@ const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 /** The browser gives these to all around the element too. */
 const REACHES_AROUND = ['hover', 'active', 'focus-within'];
 
-export type NamedState = { words: string; element: Element | null };
+type NamedElement = { words: string; element: Element | null };
+
+/** `words` and `element` are those of the first one that is not found, else of the first one. */
+export type NamedState = NamedElement & { all: readonly (NamedElement & { isInDrawing: boolean })[] };
+
+type SearchedIn = { drawing: Element; host: HTMLElement; isPage: boolean };
 
 const matches = (element: Element, selector: string) => {
   try {
@@ -36,34 +42,50 @@ const statesOnElement = (states: readonly string[]) => {
   return [...all];
 };
 
-/** Marks what the drawing under `host` wants to be shown in a state of the browser, with all around it; null when it names none. Without a `component` the drawing is the page itself and `when` names it. */
+/** The element in `drawing` that `words` name, the one already in most of their states first. */
+const elementNamedBy = ({ place, states }: ReturnType<typeof partsOf>, { drawing, host, isPage }: SearchedIn) => {
+  const found = [drawing, ...drawing.querySelectorAll('*')].filter((one) => one !== host && matches(one, place));
+  const seen = isPage ? found.filter((one) => one.checkVisibility()) : [];
+  const ownStatesOf = (one: Element) => states.filter((state) => matches(one, `:${state}`)).length;
+
+  return (seen.length ? seen : found).reduce<Element | null>(
+    (best, one) => (best && ownStatesOf(best) >= ownStatesOf(one) ? best : one),
+    null,
+  );
+};
+
+/** Marks what the drawing under `host` wants to be shown in states of the browser, each with all around it; null when it names none. The drawing names one on its top element, and each element in it can name its own. Without a `component` the drawing is the page itself and `when` names it. */
 export const markStates = (
   host: HTMLElement,
   { component, when, renderer }: { component: string | null; when?: string; renderer: AngularRenderer },
 ): NamedState | null => {
-  const drawing = component === null ? host : host.querySelector(`[data-studio-alone][${WHEN_ATTRIBUTE}]`);
-  const words = component === null ? when : drawing?.getAttribute(WHEN_ATTRIBUTE)?.trim();
-  const wanted = new Map<Element, string>();
-  let element: Element | null = null;
-  if (drawing && words) {
-    const { place, states } = partsOf(words, component);
-    const found = [drawing, ...drawing.querySelectorAll('*')].filter((one) => one !== host && matches(one, place));
-    const seen = component === null ? found.filter((one) => one.checkVisibility()) : [];
-    const named = seen.length ? seen : found;
-    const ownStatesOf = (one: Element) => states.filter((state) => matches(one, `:${state}`)).length;
-    element = named.reduce<Element | null>(
-      (best, one) => (best && ownStatesOf(best) >= ownStatesOf(one) ? best : one),
-      null,
-    );
-    const onElement = statesOnElement(states);
+  const isPage = component === null;
+  const drawings = isPage
+    ? [host]
+    : host.querySelectorAll(`[data-studio-alone][${WHEN_ATTRIBUTE}], [data-studio-alone] [${WHEN_ATTRIBUTE}]`);
+  const wanted = new Map<Element, Set<string>>();
+  const all = [...drawings].flatMap((drawing) => {
+    const words = isPage ? when : drawing.getAttribute(WHEN_ATTRIBUTE)?.trim();
+    if (!words) return [];
+    const isInDrawing = !isPage && !drawing.matches('[data-studio-alone]');
+    const parts = partsOf(words, isInDrawing ? WHEN_ATTRIBUTE : component);
+    const element = isInDrawing && words.startsWith(':') ? drawing : elementNamedBy(parts, { drawing, host, isPage });
+    const onElement = statesOnElement(parts.states);
     const around = onElement.filter((state) => REACHES_AROUND.includes(state));
-    for (let one = element; one && one !== host; one = one.parentElement)
-      wanted.set(one, (one === element ? onElement : around).join(' '));
-  }
-  for (const one of host.querySelectorAll(`[${WANTED_ATTRIBUTE}]`)) if (!wanted.has(one)) wanted.set(one, '');
-  for (const [one, states] of wanted) renderer.setAttribute(one as HTMLElement, WANTED_ATTRIBUTE, states);
+    for (let one = element; one && one !== host; one = one.parentElement) {
+      const states = wanted.get(one) ?? new Set();
+      for (const state of one === element ? onElement : around) states.add(state);
+      wanted.set(one, states);
+    }
 
-  return words ? { words, element } : null;
+    return [{ words, element, isInDrawing }];
+  });
+  for (const one of host.querySelectorAll(`[${WANTED_ATTRIBUTE}]`)) if (!wanted.has(one)) wanted.set(one, new Set());
+  for (const [one, states] of wanted)
+    renderer.setAttribute(one as HTMLElement, WANTED_ATTRIBUTE, [...states].join(' '));
+  const named = all.find(({ element }) => !element) ?? all[0];
+
+  return named ? { words: named.words, element: named.element, all } : null;
 };
 
 /** Whether the main process has forced all that `markStates` marked under `host`. */
@@ -83,5 +105,9 @@ export const stillCopyOf = (host: HTMLElement, renderer: AngularRenderer) => {
   return copy.children;
 };
 
-export const isShownAsNamed = ({ words, element }: NamedState, component: string | null) =>
-  !!element && matches(element, words.startsWith(':') ? `[${component}]${words}` : words);
+export const isShownAsNamed = ({ all }: NamedState, component: string | null) =>
+  all.every(({ words, element, isInDrawing }) => {
+    const itself = `[${isInDrawing ? WHEN_ATTRIBUTE : component}]`;
+
+    return !!element && matches(element, words.startsWith(':') ? itself + words : words);
+  });
