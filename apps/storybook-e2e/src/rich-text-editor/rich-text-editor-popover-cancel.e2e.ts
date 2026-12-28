@@ -55,6 +55,13 @@ const openLinkCardOnWord = async (page: Page) => {
   return { root, content };
 };
 
+const selectWordBackward = async (page: Page, root: Locator) => {
+  await root.locator('.et-rte-content').click();
+  await page.keyboard.type(TEXT);
+  for (let step = 0; step < ' three'.length; step++) await page.keyboard.press('ArrowLeft');
+  for (let step = 0; step < 'two'.length; step++) await page.keyboard.press('Shift+ArrowLeft');
+};
+
 const addOtherField = (root: Locator) =>
   root.evaluate((el) => {
     const field = document.createElement('input');
@@ -108,6 +115,20 @@ test.describe('rich-text-editor / a cancelled link popover', () => {
     await page.keyboard.type('X');
 
     await expectValue(page, 'one two thrXee');
+  });
+
+  test('Escape hands a selection made from right to left back in its direction', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID);
+
+    await selectWordBackward(page, root);
+    await linkButtonOf(root).click();
+    await expect(linkCardOf(page).locator('input[type="url"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(root.locator('.et-rte-content')).toBeFocused();
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.type('X');
+
+    await expectValue(page, 'oneX three');
   });
 
   test('Escape hands a selection across two paragraphs back', async ({ page }) => {
@@ -239,6 +260,24 @@ test.describe('rich-text-editor / a tool pressed while another field has the foc
     await page.keyboard.type('X');
 
     await expectValue(page, 'one X three');
+  });
+
+  test('a second press on the heading menu keeps the direction of the selection', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_ID);
+    const trigger = root.locator('.et-rte-heading-tool button');
+
+    await addOtherField(root);
+    await selectWordBackward(page, root);
+    await page.locator('#other-field').click();
+    await trigger.click();
+    await expect(page.getByRole('menuitemradio', { name: 'Heading 1' })).toBeVisible();
+    await settle(page, 400);
+    await trigger.click();
+    await expect(root.locator('.et-rte-content')).toBeFocused();
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.type('X');
+
+    await expectValue(page, 'oneX three');
   });
 
   test('Link keeps the focus in its popover', async ({ page }) => {

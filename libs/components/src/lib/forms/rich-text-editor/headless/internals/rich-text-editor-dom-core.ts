@@ -97,6 +97,27 @@ export type EditableSelection = {
   range: Range;
 };
 
+export type SavedSelection = {
+  range: Range;
+  backward: boolean;
+};
+
+export const saveSelection = ({ selection, range }: EditableSelection): SavedSelection => ({
+  range: range.cloneRange(),
+  backward:
+    !range.collapsed && selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset,
+});
+
+export const applySavedSelection = (selection: Selection | null, { range, backward }: SavedSelection) => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+
+  if (backward) {
+    selection?.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+  } else {
+    selection?.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+  }
+};
+
 export type RichTextMarkStates = {
   bold: boolean;
   italic: boolean;
@@ -116,7 +137,7 @@ export type RichTextMarkStates = {
 export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRenderer) => {
   const root = signal<HTMLElement | null>(null);
 
-  let lastRange: Range | null = null;
+  let lastSelection: SavedSelection | null = null;
 
   const getSelection = (): EditableSelection | null => {
     const el = root();
@@ -137,7 +158,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
       return null;
     }
 
-    lastRange = range.cloneRange();
+    lastSelection = saveSelection({ selection, range });
 
     return { selection, range };
   };
@@ -149,16 +170,21 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     if (!el) return;
 
+    // The document's selection does not reach into a shadow root, so a missing one says nothing about the caret there.
+    const tree = el.getRootNode();
+    const inShadowRoot = tree instanceof ShadowRoot;
+
+    if (inShadowRoot && tree.activeElement === el) return;
+
     el.focus();
 
-    if (!lastRange || !el.contains(lastRange.commonAncestorContainer)) {
-      ensureCaret();
+    if (!lastSelection || !el.contains(lastSelection.range.commonAncestorContainer)) {
+      if (!inShadowRoot) ensureCaret();
 
       return;
     }
 
-    doc.getSelection()?.removeAllRanges();
-    doc.getSelection()?.addRange(lastRange);
+    applySavedSelection(doc.getSelection(), lastSelection);
   };
 
   const closestWithin = (node: Node | null, selector: string): HTMLElement | null => {
@@ -219,7 +245,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     range.collapse(true);
     selection.removeAllRanges();
     selection.addRange(range);
-    lastRange = range.cloneRange();
+    lastSelection = saveSelection({ selection, range });
 
     return true;
   };
@@ -864,8 +890,8 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
 
     const range = doc.createRange();
 
-    if (lastRange && el.contains(lastRange.commonAncestorContainer)) {
-      range.setStart(lastRange.startContainer, lastRange.startOffset);
+    if (lastSelection && el.contains(lastSelection.range.commonAncestorContainer)) {
+      range.setStart(lastSelection.range.startContainer, lastSelection.range.startOffset);
       range.collapse(true);
     } else {
       range.selectNodeContents(el);

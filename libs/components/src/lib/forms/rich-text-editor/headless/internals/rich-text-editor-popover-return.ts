@@ -1,9 +1,10 @@
 import { take, tap } from 'rxjs';
 import { OverlayRef } from '../../../../overlay/overlay-ref';
 import { RichTextEditorDirective } from '../rich-text-editor.directive';
+import { applySavedSelection, SavedSelection } from './rich-text-editor-dom-core';
 
-/** Focuses the text again with `range` selected, unless the user is already back in it. */
-export const returnToText = (editor: RichTextEditorDirective, range: Range | null) =>
+/** Focuses the text again with `saved` selected, unless the user is already back in it. */
+export const returnToText = (editor: RichTextEditorDirective, saved: SavedSelection | null) =>
   queueMicrotask(() => {
     const root = editor.editorDom.root();
 
@@ -11,12 +12,9 @@ export const returnToText = (editor: RichTextEditorDirective, range: Range | nul
 
     editor.activate();
 
-    if (!range || !root.contains(range.commonAncestorContainer)) return;
+    if (!saved || !root.contains(saved.range.commonAncestorContainer)) return;
 
-    const selection = root.ownerDocument.getSelection();
-
-    selection?.removeAllRanges();
-    selection?.addRange(range);
+    applySavedSelection(root.ownerDocument.getSelection(), saved);
   });
 
 /**

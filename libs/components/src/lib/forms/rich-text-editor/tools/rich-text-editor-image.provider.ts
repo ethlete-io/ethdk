@@ -7,6 +7,7 @@ import { OverlayConfig } from '../../../overlay/overlay-config';
 import { injectOverlayManager } from '../../../overlay/overlay-manager';
 import { OverlayRef } from '../../../overlay/overlay-ref';
 import { injectAnchoredDialogStrategy, injectTopSheetStrategy } from '../../../overlay/strategies';
+import { saveSelection, SavedSelection } from '../headless/internals/rich-text-editor-dom-core';
 import { returnToText, trackPopoverReturn } from '../headless/internals/rich-text-editor-popover-return';
 import { RichTextEditorDirective } from '../headless/rich-text-editor.directive';
 import { RichTextEditorImageEditorComponent } from '../rich-text-editor-image-editor.component';
@@ -126,7 +127,11 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
 
   const overlayRefs = new Map<
     RichTextEditorDirective,
-    { ref: OverlayRef<RichTextEditorImageEditorComponent, unknown>; image: HTMLImageElement; range: Range | null }
+    {
+      ref: OverlayRef<RichTextEditorImageEditorComponent, unknown>;
+      image: HTMLImageElement;
+      saved: SavedSelection | null;
+    }
   >();
 
   const editorCleanups = new Map<RichTextEditorDirective, Set<() => void>>();
@@ -359,7 +364,8 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
       close(editor);
     }
 
-    const range = editor.editorDom.getSelection()?.range.cloneRange() ?? null;
+    const selection = editor.editorDom.getSelection();
+    const saved = selection && saveSelection(selection);
 
     const overlayConfig: OverlayConfig = {
       mode: 'non-modal',
@@ -416,7 +422,7 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
 
     const returns = trackPopoverReturn(ref);
 
-    overlayRefs.set(editor, { ref, image, range });
+    overlayRefs.set(editor, { ref, image, saved });
 
     ref
       .afterClosedEvent()
@@ -425,7 +431,7 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
         tap(() => {
           if (overlayRefs.get(editor)?.ref === ref) overlayRefs.delete(editor);
 
-          if (returns()) returnToText(editor, range);
+          if (returns()) returnToText(editor, saved);
         }),
         takeUntilDestroyed(destroyRef),
       )
@@ -455,10 +461,10 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
   };
 
   const dismiss = (editor: RichTextEditorDirective) => {
-    const range = overlayRefs.get(editor)?.range ?? null;
+    const saved = overlayRefs.get(editor)?.saved ?? null;
 
     close(editor);
-    returnToText(editor, range);
+    returnToText(editor, saved);
   };
 
   const close = (editor: RichTextEditorDirective) => {

@@ -17,6 +17,7 @@ import {
   RichTextEditorLinkEditorValue,
 } from '../rich-text-editor-link-editor.component';
 import { rangeTextBoundingRect } from './internals/rich-text-editor-dom';
+import { applySavedSelection, saveSelection, SavedSelection } from './internals/rich-text-editor-dom-core';
 import { returnToText, trackPopoverReturn } from './internals/rich-text-editor-popover-return';
 import { RichTextEditorDirective } from './rich-text-editor.directive';
 
@@ -38,7 +39,7 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
   const overlayRef = signal<OverlayRef<RichTextEditorLinkEditorComponent, unknown> | null>(null);
 
-  let savedRange: Range | null = null;
+  let saved: SavedSelection | null = null;
 
   const close = () => {
     const ref = overlayRef();
@@ -50,19 +51,12 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
   };
 
   const restoreSelection = () => {
-    if (!savedRange) return;
-
-    const selection = document.getSelection();
-
-    if (!selection) return;
-
-    selection.removeAllRanges();
-    selection.addRange(savedRange);
+    if (saved) applySavedSelection(document.getSelection(), saved);
   };
 
   const buildAnchoredPosition = (): OverlayRuntimeAnchoredPosition => {
     const referenceElement: VirtualElement = {
-      getBoundingClientRect: () => (savedRange ? rangeTextBoundingRect(savedRange) : new DOMRect()),
+      getBoundingClientRect: () => (saved ? rangeTextBoundingRect(saved.range) : new DOMRect()),
       contextElement: editor.editorDom.root() ?? undefined,
     };
 
@@ -94,7 +88,7 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
   const dismiss = () => {
     close();
-    returnToText(editor, savedRange);
+    returnToText(editor, saved);
   };
 
   const open = () => {
@@ -113,7 +107,7 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
     if (!selection || !info) return;
 
-    savedRange = selection.range.cloneRange();
+    saved = saveSelection(selection);
 
     const config: OverlayConfig = {
       mode: 'non-modal',
@@ -170,7 +164,7 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
           if (overlayRef() === ref) overlayRef.set(null);
 
-          if (returns()) returnToText(editor, savedRange);
+          if (returns()) returnToText(editor, saved);
         }),
         takeUntilDestroyed(destroyRef),
       )
