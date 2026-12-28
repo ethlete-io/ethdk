@@ -1592,3 +1592,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   page alone still lags, or the time grows with the number of views, a drop must redraw only what changed and is in sight.
 - H131, second source (ground check, 29.12.): `agent-prompt.md:451-457` sends whatever does not show at first into drawings of the page, also in
   the direct change with the server cases, and `agent-session.mjs:386` forbids writing where the cases belong. The fix covers all three places.
+- H140 (29.12. 00:5x, "wieso geht drag drop nicht für sdk komponenten wie hier zb die inputs"): read in the code and the files, not tried: it is
+  not the SDK. The three fields are rows of a loop over `felder`, a `computed` list in the page's class; `row-order.mjs` reorders only a list
+  that stands in a `signal`, so the drop is refused. Tom's decision of 27.12. (static data that goes live as it is, is dragged freely)
+  covers this list: only the values in it are computed, its order is written down. Narrowed without telling him. Decided: a list whose
+  entries stand in the source is reordered wherever it stands; only an order that really comes from a server or a sort stays fixed, and then
+  Studio says so at the piece when it is pulled, never a silent refusal. To check: also through an input of a part, and SDK parts outside a loop.
