@@ -139,6 +139,18 @@ describe('forms rich-text-editor paste scenarios', () => {
     expect(page.body()).toBe('<p>AB</p><p>TwoA B</p>');
   });
 
+  it.each([
+    ['a mark', '<b>X</b>', '<p>one<br><strong>X</strong></p>'],
+    ['two paragraphs', '<p>X</p><p>Y</p>', '<p>one<br>X</p><p>Y</p>'],
+    ['a list', '<ul><li>X</li></ul>', '<p>one</p><ul><li>X</li></ul>'],
+  ])('leaves no line break behind when %s replaces a last line and the paragraph below', (_, html, value) => {
+    const { page, select, paste } = open('<p>one<br><em>two</em></p><p>three</p>');
+
+    select(['em', 0], ['p + p', 5]);
+    paste(html);
+    expect(page.body()).toBe(value);
+  });
+
   it('still reduces pasted HTML to Markdown in Markdown mode', () => {
     const { page, select, paste } = open('');
 

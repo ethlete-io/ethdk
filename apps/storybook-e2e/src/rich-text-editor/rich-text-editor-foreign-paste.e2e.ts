@@ -251,3 +251,28 @@ test('rich-text-editor / a page copy from the end of a line on keeps the line bo
   await pasteBehindStart(page, content);
   await expect.poll(() => value.textContent()).toMatch(/^<p>Start(<br>|<\/p><p>)Next<\/p>$/);
 });
+
+test('rich-text-editor / a paste over a last line and the paragraph below leaves no line break (html-value)', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'pointer-only: keyboard');
+
+  const { content, value } = await openEditor(page, 'html-value');
+
+  await content.evaluate((element) => {
+    element.focus();
+    element.innerHTML = '<p>one<br>two</p><p>three</p>';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  await settle(page, 600);
+  await copyForeign(page, '<b>X</b>');
+  await content.evaluate((element) => {
+    const [first, last] = element.children;
+
+    element.focus();
+    getSelection()?.setBaseAndExtent(first?.lastChild as Text, 0, last?.firstChild as Text, 5);
+  });
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect.poll(() => value.textContent()).toBe('<p>one<br><strong>X</strong></p>');
+});

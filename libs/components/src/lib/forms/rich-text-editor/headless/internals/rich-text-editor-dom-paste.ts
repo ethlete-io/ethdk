@@ -62,7 +62,16 @@ export const clipboardPlainText = (root: Node) => {
 };
 
 export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: RichTextEditorDomJoin) => {
-  const { doc, renderer, root, getSelection, collectDescendants, closestWithin } = core;
+  const {
+    doc,
+    renderer,
+    root,
+    getSelection,
+    collectDescendants,
+    closestWithin,
+    isLastInBlock,
+    removeFillerBreakAfter,
+  } = core;
 
   const isEmptyBlock = (node: Node) =>
     !node.textContent &&
@@ -80,6 +89,15 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
     if (item instanceof HTMLElement && item.tagName === 'LI' && isEmptyBlock(item)) {
       renderer.removeChild(list, item);
     }
+  };
+
+  const dropLastBreak = (block: HTMLElement) => {
+    const lineBreak = collectDescendants(block, 'br').at(-1);
+    const content = lineBreak?.previousSibling;
+
+    if (!lineBreak || !content || content instanceof HTMLBRElement || !isLastInBlock(lineBreak)) return;
+
+    renderer.removeChild(lineBreak.parentNode as Node, lineBreak);
   };
 
   /** Takes the content out of a pasted paragraph that merges into `target`; an empty target also takes its style. */
@@ -140,6 +158,8 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
       pasted.shift();
     } else if (isEmptyBlock(anchor)) {
       renderer.removeChild(el, anchor);
+    } else if (mergeable) {
+      dropLastBreak(anchor);
     }
 
     let caret: { container: Node; offset: number } | null = null;
@@ -207,6 +227,9 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
       const caret = doc.createRange();
 
       if (position) {
+        const lastPasted = position.container.childNodes[position.offset - 1];
+
+        if (lastPasted) removeFillerBreakAfter(lastPasted);
         caret.setStart(position.container, position.offset);
       } else {
         caret.selectNodeContents(nodes[nodes.length - 1] as Node);
@@ -222,6 +245,7 @@ export const createRichTextEditorPaste = (core: RichTextEditorDomCore, join: Ric
         range.setStartAfter(node);
         range.collapse(true);
       });
+      removeFillerBreakAfter(nodes[nodes.length - 1] as Node);
 
       const selection = doc.getSelection();
       selection?.removeAllRanges();
