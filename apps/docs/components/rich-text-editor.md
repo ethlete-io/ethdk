@@ -53,7 +53,7 @@ import { provideRichTextEditorAutoformat } from '@ethlete/components';
 providers: [provideRichTextEditorAutoformat()];
 ```
 
-- **Blocks** - a space after a line-start prefix converts the line: `-` / `*` / `+` start a bulleted list, `1.` a numbered list, `#`–`###` a heading of that level, `>` a block quote, ` ``` ` a code block. Only when the prefix is the entire line so far, and never inside list items, table cells or code.
+- **Blocks** - a space after a line-start prefix converts the line: `-` / `*` / `+` start a bulleted list, `1.` a numbered list, `#`–`###` a heading of that level, `>` a block quote, ` ``` ` a code block. This also works on a line after a soft line break: the lines above and below stay paragraphs. Only when the prefix is the entire line so far, and never inside list items, table cells or code.
 - **Inline** - typing the closing delimiter converts the run and leaves the caret _outside_ the mark: `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__bold__`, `_italic_` (underscores never fire inside a word, so `snake_case` stays literal).
 
 A block prefix also needs the tool it converts into: `#`–`###` only convert with the heading tool

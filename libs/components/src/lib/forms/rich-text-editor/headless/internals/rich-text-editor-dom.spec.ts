@@ -1152,6 +1152,19 @@ describe('RichTextEditorDom', () => {
       caretAtEndOf(inCell.root.querySelector('td')?.firstChild as Node);
       expect(inCell.dom.autoformat!.applyBlockAutoformat(noneReserved)).toBe(false);
     });
+
+    it.each([
+      ['a last line', '<p>one<br>-</p>', '<p>one</p><ul><li><br></li></ul>'],
+      ['a line between two others', '<p>one<br>-two<br>three</p>', '<p>one</p><ul><li>two</li></ul><p>three</p>'],
+      ['a line without a paragraph', 'one<br>-two', 'one<br><ul><li>two</li></ul>'],
+    ])('converts %s after a line break and keeps the others', (_, html, expected) => {
+      const { dom, root } = setup(html);
+      const line = [...(root.querySelector('p') ?? root).childNodes].find((node) => node.textContent?.startsWith('-'));
+
+      document.getSelection()?.collapse(line as Node, 1);
+      expect(dom.autoformat!.applyBlockAutoformat(noneReserved)).toBe(true);
+      expect(root.innerHTML).toBe(expected);
+    });
   });
 
   describe('applyInlineAutoformat', () => {

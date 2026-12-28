@@ -4,6 +4,8 @@ import { RichTextEditorDomCodeBlock } from './rich-text-editor-dom-code-block';
 import { RichTextEditorDomHeadings } from './rich-text-editor-dom-headings';
 import { RichTextEditorDomLists } from './rich-text-editor-dom-lists';
 
+const NO_AUTOFORMAT_SELECTOR = `li, td, th, pre, code, blockquote, ${HEADING_SELECTOR}`;
+
 export const createRichTextEditorAutoformat = (
   core: RichTextEditorDomCore,
   deps: {
@@ -24,10 +26,20 @@ export const createRichTextEditorAutoformat = (
     collapseInto,
     resolveStartNode,
     isBlockEmpty,
+    isLastInBlock,
     collectDescendants,
   } = core;
   const { toggleList } = deps.lists;
   const { features } = deps;
+
+  const openLineAfter = (lineBreak: HTMLElement) => {
+    const parent = lineBreak.parentNode as Node;
+
+    // Without a break of its own an empty last line does not exist, and the block would take the line above.
+    if (isLastInBlock(lineBreak)) renderer.insertBefore(parent, renderer.createElement('br'), lineBreak.nextSibling);
+
+    collapseInto(parent, [...parent.childNodes].indexOf(lineBreak as ChildNode) + 1);
+  };
 
   /** Returns `true` when it converted, and the caller must then swallow the typed space. */
   const applyBlockAutoformat = (isReserved: (char: string) => boolean) => {
@@ -38,15 +50,23 @@ export const createRichTextEditorAutoformat = (
 
     const { range } = editable;
 
-    if (closestWithin(range.startContainer, `li, td, th, pre, code, blockquote, ${HEADING_SELECTOR}`)) return false;
+    if (closestWithin(range.startContainer, NO_AUTOFORMAT_SELECTOR)) return false;
 
     // A browser-created <div> line counts as the caret's block too (Chrome inserts <div>s on Enter),
     // and the root stands in for the loose first line a contenteditable holds before any block exists.
-    const container = closestWithin(range.startContainer, 'p, div') ?? el;
+    const block = closestWithin(range.startContainer, 'p, div');
+    const container = block ?? el;
     const probe = doc.createRange();
 
     probe.selectNodeContents(container);
     probe.setEnd(range.startContainer, range.startOffset);
+
+    const breakAbove = collectDescendants(container, 'br')
+      .filter((lineBreak) => closestWithin(lineBreak, `p, div, ${NO_AUTOFORMAT_SELECTOR}`) === block)
+      .filter((lineBreak) => probe.intersectsNode(lineBreak))
+      .at(-1);
+
+    if (breakAbove) probe.setStartAfter(breakAbove);
 
     const prefix = probe.toString();
 
@@ -72,7 +92,10 @@ export const createRichTextEditorAutoformat = (
 
     probe.deleteContents();
     el.normalize();
-    collapseInto(container === el ? el : container, 0);
+
+    if (breakAbove) openLineAfter(breakAbove);
+    else collapseInto(container, 0);
+
     action();
 
     const editableAfter = getSelection();

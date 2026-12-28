@@ -1,5 +1,5 @@
 import { expect, Locator, Page, test } from '@playwright/test';
-import { openStory } from '../support';
+import { openStory, settle } from '../support';
 
 const DEFAULT_ID = 'components-forms-rich-text-editor--default';
 const UNDO = 'ControlOrMeta+z';
@@ -367,6 +367,33 @@ for (const format of ['html', 'markdown'] as const) {
         const block = COMMANDS.find((command) => command.name === name)?.block[format](['one']) ?? '';
 
         await expectValue(root, join([block, ...text(['two', 'three'])]));
+      });
+    }
+
+    for (const [prefix, name] of PREFIXES) {
+      const block = COMMANDS.find((command) => command.name === name)?.block[format];
+
+      test(`"${prefix} " at the start of the second line`, async ({ page }) => {
+        const root = await openEditor(page);
+
+        await writeLines(page, ['one', 'two', 'three']);
+        await press(page, 'ArrowUp', 'Home');
+        await page.keyboard.type(prefix);
+        await settle(page, 600);
+
+        const before = (await root.locator('pre.whitespace-pre-wrap').textContent())?.trim() ?? '';
+
+        await page.keyboard.type(' ');
+        await expectValue(root, join([...text(['one']), block?.(['two']) ?? '', ...text(['three'])]));
+        await press(page, UNDO);
+        await expectValue(root, before);
+      });
+
+      test(`"${prefix} " in a new last line`, async ({ page }) => {
+        const root = await openEditor(page);
+
+        await writeLines(page, ['one', `${prefix} x`]);
+        await expectValue(root, join([...text(['one']), block?.(['x']) ?? '']));
       });
     }
 
