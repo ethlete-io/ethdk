@@ -174,11 +174,13 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
     { timeout: 240_000 },
     async (t) => {
       const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
-      const [html, css, body] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const [html, css, drawn] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const body = drawn.replace(/export class \w+ \{/u, '$&\n  late?: { id: string };');
+      assert.notEqual(body, drawn);
       const gates = await mkdtemp(join(tmpdir(), 'studio-page-heals-gates-'));
       t.after(() => rm(gates, { recursive: true, force: true }));
       const cut = html.indexOf('</section>') + '</section>'.length;
-      // `late` names nothing until the element after it has come.
+      // `late` is the empty member of the class until the element after it has come.
       const pieces = [html.slice(0, cut), '<p>{{ late.id }}</p>', '<i #late id="late"></i>', html.slice(cut)];
       const gateOf = (at) => join(gates, `piece-${at}`);
       const [style, source] = [`${ROUND}/a.css`, `${ROUND}/a.component.ts`];
@@ -232,3 +234,85 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       assert.equal(await canvas.evaluate(() => window.errorsSeen), 0);
     },
   );
+
+const SETS = {
+  sets: {
+    stuecke: { name: 'Stücke', source: 'Test', fields: { name: 'Name' }, rows: [{ name: 'Eins' }, { name: 'Zwei' }] },
+  },
+};
+const LOOP = '<p>@for (one of stuecke(); track $index) {<b data-row>{{ one.name }}</b>}</p>';
+
+for (const id of ['kaffee-shop', 'lagerleitstand'])
+  for (const last of ['data', 'class'])
+    test(`${id}: the page stays while the html is written before its ${last}`, { timeout: 240_000 }, async (t) => {
+      const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+      const [drawn, css, body] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const gates = await mkdtemp(join(tmpdir(), 'studio-page-order-gates-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const gateOf = (name) => join(gates, name);
+      const reads = drawn.lastIndexOf('>', drawn.search(/@for|\{\{|\s[[(]/u)) + 1;
+      const html = last === 'data' ? drawn.slice(0, reads) + LOOP + drawn.slice(reads) : drawn;
+      const [style, source, data] = [`${ROUND}/a.css`, `${ROUND}/a.component.ts`, `${ROUND}/data/a.json`];
+      const late = last === 'data' ? { [data]: JSON.stringify(SETS) } : { [source]: body };
+      const early = last === 'data' ? { [style]: css, [source]: body } : { [style]: css };
+      const rest = Math.ceil((html.length - reads) / 4);
+      const pieces = [
+        html.slice(0, reads),
+        ...[0, 1, 2, 3].map((at) => html.slice(reads + rest * at, reads + rest * (at + 1))),
+      ];
+      const script = [
+        {
+          when: ['Studio runs one session per variant', 'id `a`'],
+          steps: [
+            { starts: Object.keys(early), files: early },
+            ...pieces.map((text, at) => ({
+              gate: gateOf(`piece-${at}`),
+              stream: { file: `${ROUND}/a.html`, text, isFirst: !at, isLast: at === pieces.length - 1 },
+            })),
+            { gate: gateOf('html'), starts: [`${ROUND}/a.html`], files: { [`${ROUND}/a.html`]: html } },
+            { gate: gateOf('late'), starts: Object.keys(late), files: late },
+          ],
+          gate: gateOf('ends'),
+          files: { [`${ROUND}/a.html`]: `${html}<p data-finished>.</p>` },
+          say: 'Fertig.',
+        },
+      ];
+      const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+      await page.evaluate(
+        (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+        id,
+      );
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await writeFile(gateOf('piece-0'), '');
+      const canvas = await waitFor(async () => {
+        const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+
+        return frame && (await frame.locator(`[data-design-host="${FRAME}"] *`).count()) ? frame : null;
+      }, 'the first state');
+      await canvas.evaluate((frame) => {
+        const seen = (window.kept = { blank: 0, errors: 0, texts: [] });
+        const record = () => {
+          if (!document.querySelector(`[data-design-host="${frame}"] *`)) seen.blank += 1;
+          const error = document.querySelector(`[data-design-error="${frame}"]`)?.textContent;
+          if (error) seen.errors += 1;
+          if (error && seen.texts.at(-1) !== error) seen.texts.push(error);
+          requestAnimationFrame(record);
+        };
+        record();
+      }, FRAME);
+      for (const gate of [...pieces.keys()].map((at) => `piece-${at}`).concat('html', 'late')) {
+        await writeFile(gateOf(gate), '');
+        await page.waitForTimeout(GAP);
+        if (gate !== 'html' || !shotDir) continue;
+        await mkdir(shotDir, { recursive: true });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({ path: join(shotDir, `${id}-${last}-last.png`) });
+      }
+      const kept = await canvas.evaluate(() => window.kept);
+      t.diagnostic(JSON.stringify(kept));
+      await writeFile(gateOf('ends'), '');
+      const host = canvas.locator(`[data-design-host="${FRAME}"]`);
+      await waitFor(() => host.locator('[data-finished]').count(), 'the finished page', 90_000);
+      if (last === 'data') assert.equal(await host.locator('[data-row]').count(), 2);
+      assert.deepEqual(await canvas.evaluate(() => window.kept), { blank: 0, errors: 0, texts: [] });
+    });

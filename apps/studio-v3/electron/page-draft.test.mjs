@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseTemplate } from '@angular/compiler';
 import { closedTemplateOf, draftStatesOf, withClassHead, writtenPartOf } from './page-draft.mjs';
+import { workerPromptOf } from './layout-fan-out.mjs';
 import { LOGO_PICK, TEST_LIMIT_MS, lastStart, roundOneOf, studioWith, until } from './fixtures/fan-out-studio.mjs';
 import { draftsIn, shownProjectOf, syncShown, takenOf } from './shown-copy.mjs';
 import { currentStateOf, keepState } from './states.mjs';
@@ -72,6 +73,46 @@ test('a step that brings a new part or pipe has its import in the class, written
   assert.doesNotMatch(before, /AssetUrlPipe|BADGE/u);
   assert.match(after, /imports: \[[^\]]*AssetUrlPipe/u);
   assert.match(after, /imports: \[[^\]]*BADGE_IMPORTS/u);
+});
+
+const EARLY = {
+  shop: { html: '<main>{{ preis(3) }}</main>', member: '  preis = (one: number) => `${one} €`;' },
+  tool: { html: '<ul>@for (row of offene(); track row) {<li>{{ row }}</li>}</ul>', member: '  offene = () => [1, 2];' },
+};
+
+for (const [name, { html, member }] of Object.entries(EARLY))
+  test(`${name}: html that reads what no class holds yet gives no state`, async () => {
+    const at = { copy: `/none/${name}`, dir: 'pages/start/layouts-round-1', id: 'a' };
+    const stateOf = (template, source, sets = null) =>
+      withClassHead(
+        new Map([
+          [`${at.dir}/a.html`, template],
+          ...(source ? [[`${at.dir}/a.component.ts`, source]] : []),
+          ...(sets ? [[`${at.dir}/data/a.json`, JSON.stringify({ sets })]] : []),
+        ]),
+        at,
+      );
+    assert.equal(await stateOf(html, null), null);
+    assert.equal(await stateOf(html, 'export class A {\n  other = 1;\n}\n'), null);
+    assert.ok(await stateOf(html, `export class A {\n${member}\n}\n`));
+    assert.ok(await stateOf('<p #box (click)="$any(box).remove($event)">{{ box.id }}</p>', null));
+    assert.ok(await stateOf('<button (click)="later.focus()">Los</button>', null));
+
+    const first = 'export class A {\n  first = () => this.stuecke()[0].name;\n}\n';
+    assert.equal(await stateOf('<p>{{ first() }}</p>', first), null);
+    assert.ok(await stateOf('<p>{{ first() }}</p>', first, { stuecke: { rows: [{ name: 'Eins' }] } }));
+  });
+
+test('the drawer is told to write the html after all it reads', () => {
+  const prompt = workerPromptOf({ id: 'a', name: 'A', direction: 'x' }, [], '/nonexistent');
+  const places = ['data/a.json', 'a.component.ts', 'a.css', 'a.html'].map((file) =>
+    prompt.indexOf(`\`pages/start/layouts-round-1/${file}\``),
+  );
+  assert.ok(places[0] > 0, `${places}`);
+  assert.deepEqual(
+    places,
+    places.toSorted((a, b) => a - b),
+  );
 });
 
 const PIECES = [

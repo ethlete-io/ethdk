@@ -131,12 +131,11 @@ test(
       delete productBrief.principles;
       const brief = JSON.stringify(productBrief);
       for (const prompt of prompts) {
-        assert.ok(
-          prompt.text.includes(
-            `\`pages/start/layouts-round-1/${prompt.variant}.html\`, \`pages/start/layouts-round-1/${prompt.variant}.css\``,
-          ),
-          `${prompt.variant}: its files`,
-        );
+        for (const ext of ['html', 'css'])
+          assert.ok(
+            prompt.text.includes(`\`pages/start/layouts-round-1/${prompt.variant}.${ext}\``),
+            `${prompt.variant}: its ${ext}`,
+          );
         assert.match(prompt.text, /Write no other file/u);
         assert.equal(
           prompt.text.includes('The wishes the person can meet on it: „Schnell etwas finden“'),

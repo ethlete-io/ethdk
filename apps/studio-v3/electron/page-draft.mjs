@@ -58,8 +58,24 @@ export const draftStatesOf = ({ isTemplate, write, everyMs = DRAFT_EVERY_MS, now
   };
 };
 
+/** Whether the template `html` or the class in `source` reads a member that the class does not have. */
+const readsAhead = async (html, source) => {
+  if (/\bextends\b/u.test(source)) return false;
+  const [{ classReadsOf }, { memberNamesOf }] = await Promise.all([
+    import('./further-page.mjs'),
+    import('./further-class.mjs'),
+  ]);
+  const own = memberNamesOf(source);
+  const reads = [
+    ...classReadsOf(html, 'draft.html', { isDrawing: true }),
+    ...Array.from(source.matchAll(/\bthis\.([\w$]+)/gu), ([, name]) => name),
+  ];
+
+  return reads.some((name) => !name.startsWith('$') && !own.has(name));
+};
+
 /**
- * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build the page.
+ * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build the page or it reads what is not written yet.
  * The template comes last: drawn with the class before it, a new part or pipe has no import and the frame breaks.
  */
 export const withClassHead = async (files, { copy, dir, id }) => {
@@ -76,9 +92,11 @@ export const withClassHead = async (files, { copy, dir, id }) => {
     }
     const names = [basename(copy), basename(dirname(dir)), basename(dir), id];
     if (scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error) return null;
+    const written = await readFile(join(root, source), 'utf8');
+    if (await readsAhead(String(files.get(html)), written)) return null;
     const ordered = new Map([...files].filter(([path]) => path !== html && path !== source));
 
-    return ordered.set(source, await readFile(join(root, source))).set(html, files.get(html));
+    return ordered.set(source, written).set(html, files.get(html));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

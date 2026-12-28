@@ -44,13 +44,16 @@ export const frameIdsOf = (html) => {
   return nodesOf(html, 'page.html').flatMap(read);
 };
 
-/** The names the template `html` reads from its class. */
-export const classReadsOf = (html, file) => {
+/** The names the template `html` reads from its class, `isDrawing` without those only an event reads. */
+export const classReadsOf = (html, file, { isDrawing = false } = {}) => {
   const template = nodesOf(html, file);
   const target = new R3TargetBinder(new SelectorMatcher()).bind({ template });
   const names = new Set();
   tmplAstVisitAll(
     new (class extends CombinedRecursiveAstVisitor {
+      visitBoundEvent(event) {
+        if (!isDrawing) super.visitBoundEvent(event);
+      }
       visitPropertyRead(ast, context) {
         if (ast.receiver instanceof ImplicitReceiver && !target.getExpressionTarget(ast)) names.add(ast.name);
         super.visitPropertyRead(ast, context);
