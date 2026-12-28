@@ -1432,4 +1432,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - (2) A desktop notification without sound when a round is there and Studio is not in front.
 - (3) A trial he looks at: in the first page round, where the frames are empty anyway, the page builds up in its frame while the agent
   writes it, marked "in Arbeit", nothing clickable. Everywhere else a view still appears in one step (B2033, B2041).
-- Order: 2, 1, then 3. No tips and no animations to fill the time.
+- (4) A wish with several independent pieces is planned briefly and its pieces are drawn at the same time (Tom 28.12. 18:12, Q1 ok;
+  H116: one wish took 212 s, nearly all of it one agent thinking and writing piece after piece). The agent decides what is
+  independent; Studio names no kinds of pieces. It stays only if it is clearly faster on that wish and looks as good.
+- Order: 2, 4, 1, then 3. No tips and no animations to fill the time.
