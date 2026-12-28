@@ -63,6 +63,7 @@ import {
   shapePastedBlocks,
 } from './internals/rich-text-editor-clipboard';
 import { clipboardPlainText } from './internals/rich-text-editor-dom-paste';
+import { shapeForeignHtml } from './internals/rich-text-editor-foreign-paste';
 import {
   alignStylesToClasses,
   cloneContent,
@@ -777,45 +778,7 @@ export class RichTextEditorDirective
   }
 
   public pasteHtml(html: string) {
-    if (this.disabled() || this.readonly() || !this.editorDom.root()) return false;
-
-    this.clearPendingMarks();
-
-    // Chromium checks style-src-attr for every parsed style attribute, even in a DOMParser,
-    // createHTMLDocument or <template> document, so the attribute is renamed before parsing.
-    const body = new DOMParser().parseFromString(renameStyleAttributes(html), 'text/html').body;
-
-    // eslint-disable-next-line ethlete/no-dom-query -- clipboard HTML (e.g. from Word) embeds <style> blocks whose CSS text would survive the tag-strip as plain text
-    body.querySelectorAll('style, script, noscript, meta, link, title').forEach((junk) => junk.remove());
-
-    const isHtml = this.valueFormat() === 'html';
-
-    if (!isHtml && !this.toolDefs.has(RICH_TEXT_EDITOR_TOOLS.ALIGN)) stripPastedAlignment(body, this.renderer);
-
-    if (this.editorDom.markStates()?.codeBlock) return this.pasteIntoCodeBlock(clipboardPlainText(body));
-
-    const codec = this.tokenCodec();
-
-    this.parseTokensInText(body);
-    this.serializeTokens(body);
-
-    if (isHtml) return this.insertHtmlValue(body);
-
-    const markdown = htmlToMarkdown(restoreStyleAttributes(body.innerHTML));
-
-    if (!markdown) return false;
-
-    const normalized = markdownToHtml(markdown, { verbatim: codec?.markdownPattern });
-
-    this.editorDom.insertNormalizedHtml(codec ? codec.render(normalized) : normalized);
-
-    const root = this.editorDom.root();
-
-    if (codec && root) codec.hydrate(root);
-
-    this.syncFromDom({ boundary: true });
-
-    return true;
+    return this.insertPastedHtml(html);
   }
 
   /**
@@ -1090,7 +1053,9 @@ export class RichTextEditorDirective
 
       const text = event.clipboardData?.getData('text/plain') ?? '';
 
-      this.pasteHtml((this.valueFormat() === 'html' && readEditorCopy({ html, text })) || html);
+      const copy = this.valueFormat() === 'html' ? readEditorCopy({ html, text }) : null;
+
+      this.insertPastedHtml(copy || html, { isEditorCopy: !!copy });
 
       return;
     }
@@ -1303,6 +1268,49 @@ export class RichTextEditorDirective
         console.warn(missingToolWarning(tool));
       }
     });
+  }
+
+  private insertPastedHtml(html: string, options: { isEditorCopy?: boolean } = {}) {
+    if (this.disabled() || this.readonly() || !this.editorDom.root()) return false;
+
+    this.clearPendingMarks();
+
+    // Chromium checks style-src-attr for every parsed style attribute, even in a DOMParser,
+    // createHTMLDocument or <template> document, so the attribute is renamed before parsing.
+    const body = new DOMParser().parseFromString(renameStyleAttributes(html), 'text/html').body;
+
+    // eslint-disable-next-line ethlete/no-dom-query -- clipboard HTML (e.g. from Word) embeds <style> blocks whose CSS text would survive the tag-strip as plain text
+    body.querySelectorAll('style, script, noscript, meta, link, title').forEach((junk) => junk.remove());
+
+    const isHtml = this.valueFormat() === 'html';
+
+    if (this.editorDom.markStates()?.codeBlock) return this.pasteIntoCodeBlock(clipboardPlainText(body));
+
+    if (!options.isEditorCopy) shapeForeignHtml(body, this.renderer);
+    if (!isHtml && !this.toolDefs.has(RICH_TEXT_EDITOR_TOOLS.ALIGN)) stripPastedAlignment(body, this.renderer);
+
+    const codec = this.tokenCodec();
+
+    this.parseTokensInText(body);
+    this.serializeTokens(body);
+
+    if (isHtml) return this.insertHtmlValue(body);
+
+    const markdown = htmlToMarkdown(restoreStyleAttributes(body.innerHTML));
+
+    if (!markdown) return false;
+
+    const normalized = markdownToHtml(markdown, { verbatim: codec?.markdownPattern });
+
+    this.editorDom.insertNormalizedHtml(codec ? codec.render(normalized) : normalized);
+
+    const root = this.editorDom.root();
+
+    if (codec && root) codec.hydrate(root);
+
+    this.syncFromDom({ boundary: true });
+
+    return true;
   }
 
   private insertHtmlValue(body: HTMLElement) {

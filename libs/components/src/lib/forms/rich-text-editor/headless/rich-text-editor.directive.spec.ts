@@ -1,4 +1,5 @@
-import { afterNextRender, Component, ElementRef, inject, InjectionToken, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, InjectionToken, signal, Type, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import '../../../../test-helpers';
 import {
   caretIn,
@@ -33,6 +34,13 @@ class EditorInFormFieldTestHost {}
   providers: [provideRichTextEditorDefaultTools()],
 })
 class StandaloneEditorTestHost {}
+
+@Component({
+  template: `<div etRichTextEditor valueFormat="html"></div>`,
+  imports: [RichTextEditorDirective],
+  providers: [provideRichTextEditorDefaultTools()],
+})
+class HtmlEditorTestHost {}
 
 @Component({
   template: `<div etRichTextEditor></div>`,
@@ -476,6 +484,126 @@ describe('RichTextEditorDirective', () => {
 
       expect(dir.value()).toBe('<p class="et-rte-align-center">Hi <b>bold</b></p>\n\nL **b**\n\nS\n\nW');
       expect(editable.textContent).not.toContain('<');
+    });
+  });
+
+  describe('pasteHtml of content that other programs write', () => {
+    const paste = (host: Type<unknown>, html: string) => {
+      TestBed.resetTestingModule();
+
+      const driver = mountRichTextEditor(host, { attachEditable: true });
+
+      driver.caretAtStart();
+      driver.editor.pasteHtml(html);
+
+      return driver.editor.value();
+    };
+
+    const asHtml = (html: string) => paste(HtmlEditorTestHost, html);
+    const asMarkdown = (html: string) => paste(StandaloneEditorTestHost, html);
+
+    const plain = 'font-weight:400;font-style:normal;text-decoration:none';
+    const item = (text: string) =>
+      `<li style="font-size:11pt"><p style="line-height:1.38" role="presentation"><span style="${plain}">${text}</span></p></li>`;
+    const docs = (html: string) =>
+      `<b style="font-weight:normal;" id="docs-internal-guid-1">${html}</b><br class="Apple-interchange-newline">`;
+    const wordItem = (options: { marker: string; level: number; text: string }) =>
+      `<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:l0 level${options.level} lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${options.marker}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp; </span></span></span><![endif]><span lang=EN-US>${options.text}<o:p></o:p></span></p>`;
+
+    const DOCS_MARKS = docs(
+      `<p><span style="${plain}">a </span><span style="font-weight:700">bold</span><span style="${plain}"> </span><span style="font-style:italic">ital</span><span style="${plain}"> </span><span style="text-decoration:underline">under</span><span style="${plain}"> </span><span style="text-decoration:line-through">strike</span></p>`,
+    );
+    const DOCS_LISTS = docs(`<ul>${item('one')}<ul>${item('nested')}<ol>${item('deep')}</ol></ul>${item('two')}</ul>`);
+    const WORD_LISTS = [
+      wordItem({ marker: '·', level: 1, text: 'one' }),
+      wordItem({ marker: 'o', level: 2, text: 'nested' }),
+      wordItem({ marker: '·', level: 1, text: 'two' }),
+      '<p class=MsoNormal>text</p>',
+      wordItem({ marker: '3.', level: 1, text: 'three' }),
+      wordItem({ marker: 'a)', level: 2, text: 'letter' }),
+    ].join('\n');
+
+    it('reads the marks from the styles and not from a <b> of normal weight', () => {
+      expect(asHtml(DOCS_MARKS)).toBe('<p>a <strong>bold</strong> <em>ital</em> <u>under</u> <del>strike</del></p>');
+      expect(asMarkdown(DOCS_MARKS)).toBe('a **bold** *ital* <u>under</u> ~~strike~~');
+    });
+
+    it('nests a list that stands beside its item', () => {
+      expect(asHtml(DOCS_LISTS)).toBe(
+        '<ul><li>one<ul><li>nested<ol><li>deep</li></ol></li></ul></li><li>two</li></ul>',
+      );
+      expect(asMarkdown(DOCS_LISTS)).toBe('- one\n  - nested\n    1. deep\n- two');
+    });
+
+    it('starts at the first item when the copy starts in a nested list', () => {
+      expect(asHtml(docs(`<ul><ul>${item('nested')}</ul>${item('two')}</ul>`))).toBe(
+        '<ul><li>nested</li></ul><ul><li>two</li></ul>',
+      );
+    });
+
+    it('makes lists of Word paragraphs and drops the marker text', () => {
+      expect(asHtml(WORD_LISTS)).toBe(
+        '<ul><li>one<ul><li>nested</li></ul></li><li>two</li></ul><p>text</p><ol start="3"><li>three<ol><li>letter</li></ol></li></ol>',
+      );
+      expect(asMarkdown(WORD_LISTS)).toMatch(/^- one\n {2}- nested\n- two\n\ntext\n\n\d\. three\n\s+1\. letter$/);
+    });
+
+    it('starts a new list when the marker of a Word level changes its kind', () => {
+      const lines = ['·', '1.', 'ii.', '§'].map((marker) => wordItem({ marker, level: 1, text: 'x' })).join('');
+
+      expect(asHtml(lines)).toBe('<ul><li>x</li></ul><ol><li>x</li><li>x</li></ol><ul><li>x</li></ul>');
+    });
+
+    it('keeps a numbered Word heading a heading', () => {
+      const html = wordItem({ marker: '1.', level: 1, text: 'Title' })
+        .replace('<p ', '<h1 ')
+        .replace(/<\/p>$/, '</h1>');
+
+      expect(asHtml(html)).toMatch(/^<h1>1\..*Title<\/h1>$/);
+    });
+
+    it('adds no bold in a heading or header cell and no underline in a link', () => {
+      const bold = '<span style="font-weight:700">x</span>';
+
+      expect(asHtml(docs(`<h2>${bold}</h2>`))).toBe('<h2>x</h2>');
+      expect(asHtml(`<table><tbody><tr><th>${bold}</th></tr></tbody></table>`)).not.toContain('strong');
+      expect(asHtml('<p><a href="https://example.com/"><span style="text-decoration:underline">x</span></a></p>')).toBe(
+        '<p><a href="https://example.com/">x</a></p>',
+      );
+      expect(
+        asHtml('<p><span style="text-decoration:underline">a <a href="https://example.com/">x</a></span></p>'),
+      ).toBe('<p><u>a </u><a href="https://example.com/">x</a></p>');
+    });
+
+    it('joins neighbours of the same mark into one', () => {
+      const html =
+        '<p><span style="font-weight:700">a</span><b>b</b><span style="font-weight:bold;font-style:italic">c</span></p>';
+
+      expect(asHtml(html)).toBe('<p><strong>ab<em>c</em></strong></p>');
+      expect(asMarkdown(html)).toBe('**ab*c***');
+    });
+
+    it('takes a mark off text that a style inside the tag sets back', () => {
+      expect(asHtml('<p><b>a <span style="font-weight:normal">b</span></b></p>')).toBe('<p><strong>a </strong>b</p>');
+      expect(asHtml("<p><b style='mso-bidi-font-weight:normal'>a</b></p>")).toBe('<p><strong>a</strong></p>');
+    });
+
+    it('moves a mark around blocks into them', () => {
+      expect(asHtml('<b><p>a</p><p>b</p></b>')).toBe('<p><strong>a</strong></p><p><strong>b</strong></p>');
+    });
+
+    it('takes no bold from the page styles that a browser adds to a copy', () => {
+      expect(asMarkdown('<span style="font-weight: 700; -webkit-text-stroke-width: 0px;">part</span>')).toBe('part');
+      expect(asMarkdown('<b style="font-weight: normal; -webkit-text-stroke-width: 0px;"><p>part</p></b>')).toBe(
+        'part',
+      );
+    });
+
+    it('still sanitizes what it shaped', () => {
+      const html =
+        '<form><input name="childNodes"><input name="replaceWith"><p style="font-weight:700"><a href="javascript:x()" onclick="x()">a</a><img src="x" onerror="x()"></p></form>';
+
+      expect(asHtml(html)).toBe('<p><strong>a</strong><img src="x" alt=""></p>');
     });
   });
 
