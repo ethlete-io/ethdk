@@ -1424,3 +1424,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - The agent writes each entry once with all its fields; a list holds only which entries it shows, their order and what belongs to
   the list itself (a rank, for example). A change to an entry shows in every list. Holds for any product and any kind of entry.
 - Order: the second point after the drawings of a component (B2041). Studio v3 has no users: no migration, no second old format.
+
+## The waiting time while the agent draws (Tom 28.12., Q1 ok: "die ideen sind alle gut"; test 16, H110; B2046)
+
+- (1) While a round is drawn, the agent asks in the chat what the next step needs, two or three questions the person may skip; the
+  answers go into that step. No loop: it asks once per round, and nothing waits for an answer.
+- (2) A desktop notification without sound when a round is there and Studio is not in front.
+- (3) A trial he looks at: in the first page round, where the frames are empty anyway, the page builds up in its frame while the agent
+  writes it, marked "in Arbeit", nothing clickable. Everywhere else a view still appears in one step (B2033, B2041).
+- Order: 2, 1, then 3. No tips and no animations to fill the time.
