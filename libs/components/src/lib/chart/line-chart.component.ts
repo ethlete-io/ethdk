@@ -6,6 +6,7 @@ import { ChartGridComponent } from './chart-grid.component';
 import { ChartLegendComponent } from './chart-legend.component';
 import { ChartTooltipComponent } from './chart-tooltip.component';
 import { ChartPlotDirective } from './headless/chart-plot.directive';
+import { ChartAnchorDirective } from './headless/internals/chart-anchor.directive';
 import { LineChartSliceDirective } from './headless/line-chart-slice.directive';
 import {
   LineChartDatum,
@@ -37,6 +38,7 @@ export type LineChartMarkActivateEvent = {
   styleUrl: './line-chart.component.css',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    ChartAnchorDirective,
     ChartAxisComponent,
     ChartDataTableComponent,
     ChartGridComponent,

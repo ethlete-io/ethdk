@@ -33,14 +33,7 @@
             class="et-pie-chart-slice"
           >
             <svg:path [attr.d]="slice.path" class="et-pie-chart-slice-mark" />
-            <svg:rect
-              #anchor
-              [attr.x]="slice.anchor.x"
-              [attr.y]="slice.anchor.y"
-              class="et-pie-chart-slice-anchor"
-              width="0"
-              height="0"
-            />
+            <svg:rect #anchor [etChartAnchor]="slice.anchor" class="et-pie-chart-slice-anchor" />
           </svg:g>
         }
       </svg>

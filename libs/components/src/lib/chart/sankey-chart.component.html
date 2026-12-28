@@ -70,14 +70,7 @@
               etSankeyChartMark="link"
             >
               <svg:path [attr.d]="link.path" class="et-sankey-chart-link-mark" />
-              <svg:rect
-                #linkAnchor
-                [attr.x]="link.anchor.x"
-                [attr.y]="link.anchor.y"
-                [attr.width]="link.anchor.width"
-                [attr.height]="link.anchor.height"
-                class="et-sankey-chart-link-anchor"
-              />
+              <svg:rect #linkAnchor [etChartAnchor]="link.anchor" class="et-sankey-chart-link-anchor" />
             </svg:g>
           }
         </svg:g>

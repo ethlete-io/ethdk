@@ -54,14 +54,7 @@
                 rx="4"
               />
               <svg:path [attr.d]="bar.path" class="et-bar-chart-bar-mark" />
-              <svg:rect
-                #anchor
-                [attr.x]="bar.anchor.x"
-                [attr.y]="bar.anchor.y"
-                [attr.width]="bar.anchor.width"
-                [attr.height]="bar.anchor.height"
-                class="et-bar-chart-bar-anchor"
-              />
+              <svg:rect #anchor [etChartAnchor]="bar.anchor" class="et-bar-chart-bar-anchor" />
             </svg:g>
           }
         </svg:g>

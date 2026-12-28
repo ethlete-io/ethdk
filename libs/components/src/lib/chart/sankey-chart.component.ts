@@ -3,6 +3,7 @@ import { ProvideColorDirective, RegisteredColorThemeName } from '@ethlete/core';
 import { ChartDataTableComponent } from './chart-data-table.component';
 import { ChartTooltipComponent } from './chart-tooltip.component';
 import { ChartPlotDirective } from './headless/chart-plot.directive';
+import { ChartAnchorDirective } from './headless/internals/chart-anchor.directive';
 import { ChartMarkDirective } from './headless/internals/chart-mark.directive';
 import { SankeyChartMarkDirective } from './headless/sankey-chart-mark.directive';
 
@@ -32,6 +33,7 @@ import {
   styleUrl: './sankey-chart.component.css',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    ChartAnchorDirective,
     ChartDataTableComponent,
     ChartMarkDirective,
     ChartPlotDirective,

@@ -66,7 +66,7 @@ floating-ui anchored, with an arrow pointing at the trigger:
 | `viewportPadding`    | `8`     |
 | `anchor`             | -       |
 
-`anchor` takes an element for the tooltip to point at instead of the trigger - e.g. one end of a larger hit target. Hover, focus and the accessible description stay on the trigger.
+`anchor` takes an element for the tooltip to point at instead of the trigger - e.g. one end of a larger hit target. Hover, focus and the accessible description stay on the trigger. Give an SVG anchor a size above zero (0.1 is enough): Firefox and WebKit report a zero-size shape at the corner of its `<svg>`.
 
 The tooltip auto-flips and shifts to stay in the viewport, and auto-hides when its trigger is scrolled out of view.
 

@@ -14,6 +14,7 @@ import { ChartDataTableComponent } from './chart-data-table.component';
 import { ChartTooltipComponent } from './chart-tooltip.component';
 import { injectChartLabels } from './headless/chart-labels';
 import { ChartPlotDirective } from './headless/chart-plot.directive';
+import { ChartAnchorDirective } from './headless/internals/chart-anchor.directive';
 import { ChartMarkDirective } from './headless/internals/chart-mark.directive';
 import { PieChartDatum, PieChartDirective, PieChartSlice } from './headless/pie-chart.directive';
 
@@ -31,6 +32,7 @@ import { PieChartDatum, PieChartDirective, PieChartSlice } from './headless/pie-
   styleUrl: './pie-chart.component.css',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    ChartAnchorDirective,
     ChartDataTableComponent,
     ChartMarkDirective,
     ChartPlotDirective,
