@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, openStory, pressKey, pressKeys, settle, tap, touchDrag } from '../support';
+import { appendTabStop, boxOf, openStory, pressKey, pressKeys, settle, tap, touchDrag } from '../support';
 
 const STORY_ID = 'components-data-display-line-chart--default';
 const MULTI_STORY_ID = 'components-data-display-line-chart--multi-series';
@@ -135,6 +135,7 @@ test.describe('line chart / keyboard', () => {
 
   test('Tab leaves the plot from any x, and returns to the x it left', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
+    const after = await appendTabStop(page);
 
     await pressKey(page, 'Tab');
     await pressKey(page, 'ArrowRight');
@@ -142,7 +143,7 @@ test.describe('line chart / keyboard', () => {
     await expect(slice(root, 'Mar')).toBeFocused();
 
     await pressKey(page, 'Tab');
-    await expect(slicesOf(root).and(page.locator(':focus'))).toHaveCount(0);
+    await expect(after).toBeFocused();
 
     await pressKey(page, 'Shift+Tab');
     await expectSliceFocusVisible(slice(root, 'Mar'));

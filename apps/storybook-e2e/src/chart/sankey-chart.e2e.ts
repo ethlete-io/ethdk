@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { at, boxOf, openStory, pressKey, settle, tap } from '../support';
+import { appendTabStop, at, boxOf, openStory, pressKey, settle, tap } from '../support';
 
 const STORY_ID = 'components-data-display-sankey-chart--default';
 const SOURCES = ['Tickets', 'Catering', 'Merchandise'];
@@ -87,11 +87,13 @@ test.describe('sankey chart / keyboard', () => {
     await expect(root.locator('.et-sankey-chart-node')).toHaveCount(NODES.length);
     await expect(root.locator('.et-sankey-chart-svg [tabindex="0"]')).toHaveCount(1);
 
+    const after = await appendTabStop(page);
+
     await pressKey(page, 'Tab');
     await expect(mark(root, 'Tickets')).toBeFocused();
 
     await pressKey(page, 'Tab');
-    await expect(root.locator('.et-sankey-chart-svg :focus')).toHaveCount(0);
+    await expect(after).toBeFocused();
   });
 
   test('the arrow keys walk the nodes, down a column and across to the next', async ({ page }) => {
