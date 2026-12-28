@@ -185,7 +185,12 @@ export class ScrollableComponent {
 
     const isPresentational = role === 'presentation' || role === 'none';
 
-    if (canScroll && !isPresentational && !getFocusableElements(track, track.ownerDocument).length) return 0;
+    if (canScroll) {
+      const isOnlyWayToScroll = !isPresentational && !getFocusableElements(track, track.ownerDocument).length;
+
+      // Firefox makes every overflowing scroll container a tab stop unless it carries a negative tabindex.
+      return isOnlyWayToScroll ? 0 : -1;
+    }
 
     // Removing the attribute from the focused track would drop focus to the body.
     return track.ownerDocument.activeElement === track ? -1 : null;

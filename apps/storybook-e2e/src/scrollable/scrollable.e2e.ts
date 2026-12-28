@@ -265,7 +265,7 @@ test.describe('scrollable / track without focusable children', () => {
 
     await expect(track).toHaveAttribute('tabindex', '0');
     await toggle.click();
-    await expect(track).not.toHaveAttribute('tabindex');
+    await expect(track).toHaveAttribute('tabindex', '-1');
     await toggle.click();
     await expect(track).toHaveAttribute('tabindex', '0');
 
