@@ -4,6 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { freePort } from './fixtures/free-port.mjs';
+import { inMain } from './fixtures/in-main.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const part = (dir, id, { name, tag, html, css, source, ...rest }) => ({
@@ -301,6 +303,41 @@ const recordShown = (canvas, id) =>
       note();
     }, id);
 
+/** Notes each place the shell sends, and holds the state and the answer after it, so that the canvas hears of the written drawing first. */
+const recordPlaces = async (page, inspect) => {
+  await inMain(
+    inspect,
+    `for (const { webContents } of require('electron').BrowserWindow.getAllWindows()) {
+      const send = webContents.send.bind(webContents);
+      webContents.send = (channel, event) => {
+        if (event?.type === 'start') setTimeout(() => webContents.isDestroyed() || send(channel, event), 1500);
+        else send(channel, event);
+      };
+    }`,
+  );
+  await page.evaluate(() => {
+    const { bridge } = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    const placeDrawing = bridge.placeDrawing.bind(bridge);
+    window.placesSent = [];
+    bridge.placeDrawing = (chat, place) => {
+      window.placesSent.push(place);
+      const answer = placeDrawing(chat, place);
+
+      return new answer.constructor((to) =>
+        answer.subscribe({
+          next: (isDrawn) =>
+            setTimeout(() => {
+              to.next(isDrawn);
+              to.complete();
+            }, 1600),
+        }),
+      );
+    };
+  });
+
+  return () => page.evaluate(() => window.placesSent.map(({ component, width }) => ({ component, width })));
+};
+
 const recorded = (canvas) =>
   canvas()
     .locator('body')
@@ -372,6 +409,35 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
       await shot(`measure-fails-${parts[0].id}`);
       await writeFile(join(product, 'pages/start/page.component.ts'), files['pages/start/page.component.ts']);
       await openRepaired(app, parts[0]);
+    },
+  );
+
+  test(
+    `${name}: opening a component sends its place once, and a change of its page sends the new one`,
+    { timeout: 300_000 },
+    async (t) => {
+      const inspect = await freePort();
+      const app = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
+      const one = parts[0].isStretched ? parts[0] : parts[1];
+      const places = await recordPlaces(app.page, inspect);
+      const { width } = await openDrawing(app, one);
+      await new Promise((done) => setTimeout(done, 2500));
+      const opened = await places();
+      assert.deepEqual(
+        opened.map(({ component }) => component),
+        [one.id],
+      );
+
+      await writeFile(
+        join(app.product, 'pages/start/page.css'),
+        `${files['pages/start/page.css']} body { padding: 0 180px; }`,
+      );
+      await until(
+        () => shownIn(app.canvas, one.id),
+        (frames) => frames.length === 1 && frames[0].frame.startsWith('drawing-') && frames[0].width < width - 5,
+        `${width} px before the change of the page`,
+      );
+      assert.ok((await places()).at(-1).width < opened[0].width - 5);
     },
   );
 

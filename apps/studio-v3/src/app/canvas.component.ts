@@ -827,7 +827,8 @@ export class CanvasComponent {
   public adopt = output();
   /** What the frames of an SDK component found of its uses, by frame id. */
   public drawnUses = output<Record<string, SdkDrawn>>();
-  public designChange = output();
+  /** The changed files of the design. */
+  public designChange = output<string[]>();
   /** A click in a component standing alone, with the path of the listed element there. */
   public pickElement = output<{
     device: 'desktop' | 'phone';
@@ -1618,7 +1619,7 @@ export class CanvasComponent {
           },
           designChanged: (paths) => {
             this.readmitChangedFrames(paths);
-            this.designChange.emit();
+            this.designChange.emit(paths);
           },
           outline: (outline, mark) => {
             this.outlineChange.emit(outline);

@@ -25,6 +25,11 @@ import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
 
+const DRAWING_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/[^/]+\/drawings\/[^/]+\/[^/]+$/u;
+
+/** Whether a change of `paths` can move a component on its page: a drawing Studio writes stands on none. */
+export const canMovePlace = (paths: readonly string[]) => paths.some((path) => !DRAWING_FILE.test(path));
+
 export type AskedPlace = { key: string; component: string; section: string };
 
 const alonePagesOf = (

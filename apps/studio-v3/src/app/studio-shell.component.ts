@@ -65,7 +65,7 @@ import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } 
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
 import { CanvasFrame, CanvasLayout } from './canvas-layout';
-import { AskedPlace, canvasOf, layoutAtOf } from './shell-canvas';
+import { AskedPlace, canMovePlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
@@ -658,7 +658,7 @@ const OPEN_WORDS = 'das Geöffnete';
               (pickSection)="pickSection($event)"
               (pickElement)="pickElement($event)"
               (drawnUses)="usesDrawn($event)"
-              (designChange)="designChanged()"
+              (designChange)="designChanged($event)"
               (variantsAsk)="openRoundOf($event)"
               (pageAsk)="askForPage(current, $event)"
               (commentAdd)="addComment(current, $event)"
@@ -2626,8 +2626,8 @@ export class StudioShellComponent {
     this.triedEntry.set(null);
   }
 
-  protected designChanged() {
-    this.timesDesignChanged.update((times) => times + 1);
+  protected designChanged(paths: string[]) {
+    if (canMovePlace(paths)) this.timesDesignChanged.update((times) => times + 1);
   }
 
   protected usesDrawn(drawn: Record<string, SdkDrawn>) {
