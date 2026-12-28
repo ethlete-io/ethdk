@@ -560,6 +560,36 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     wrapLinesFrom(el, first);
   };
 
+  const looseChildAt = (el: HTMLElement, { startContainer, startOffset }: Range) => {
+    if (startContainer === el) {
+      const beside = [el.childNodes[startOffset], el.childNodes[startOffset - 1]];
+
+      return beside.find((node) => !!node && isLooseLine(node)) ?? null;
+    }
+
+    const child = [...el.childNodes].find((node) => node.contains(startContainer));
+
+    return child && isLooseLine(child) ? child : null;
+  };
+
+  /** Firefox makes every loose line a paragraph of its own when one of them is split, so they need one around them all. */
+  const wrapLinesAround = ({ selection, range }: EditableSelection) => {
+    const el = root();
+    const child = el && looseChildAt(el, range);
+
+    if (!child) return;
+
+    let first = child;
+
+    for (let node = child.previousSibling; node && isLooseLine(node); node = node.previousSibling) {
+      if (!isBlockSeparator(node)) first = node;
+    }
+
+    keepRangeAcross(range, () => wrapLinesFrom(el, first));
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
   const liftBreaksInRange = (parent: HTMLElement, range: Range) => {
     const breaksInMarks = looseLinesInRange(parent, range).flatMap(({ nodes }) =>
       nodes.flatMap((node) => (node instanceof HTMLElement ? collectDescendants(node, 'br') : [])),
@@ -942,6 +972,7 @@ export const createRichTextEditorDomCore = (doc: Document, renderer: EditorRende
     blocksInRange,
     rangeTouches,
     wrapLineBefore,
+    wrapLinesAround,
     isLastInBlock,
     removeFillerBreakAfter,
     isBlockEmpty,

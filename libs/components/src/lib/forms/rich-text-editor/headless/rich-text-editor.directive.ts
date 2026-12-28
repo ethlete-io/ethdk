@@ -1194,11 +1194,19 @@ export class RichTextEditorDirective
 
   private editAcrossBlocks(event: InputEvent) {
     const { inputType, data } = event;
-    const range = this.editorDom.getSelection()?.range;
+    const editable = this.editorDom.getSelection();
 
-    if (!range) return false;
+    if (!editable) return false;
 
-    if (inputType === 'insertParagraph') return this.editorDom.deleteAcrossBlocks(range, { split: true });
+    const { range } = editable;
+
+    if (inputType === 'insertParagraph') {
+      if (this.editorDom.deleteAcrossBlocks(range, { split: true })) return true;
+
+      this.editorDom.wrapLinesAround(editable);
+
+      return false;
+    }
 
     if (inputType === 'insertLineBreak') {
       return this.editorDom.deleteAcrossBlocks(range, { insert: () => this.editorDom.insertBreak() });

@@ -157,6 +157,31 @@ describe('forms rich-text-editor HTML value scenarios', () => {
     expect(page.body()).toBe('<p>new</p><p>text</p>');
   });
 
+  it.each([
+    ['one<br>two', 'two', 3, '<p>one<br>two</p>'],
+    ['one<br>two', 'one', 2, '<p>one<br>two</p>'],
+    ['one<br><strong>two</strong>', 'two', 2, '<p>one<br><strong>two</strong></p>'],
+    ['<div>zero</div>one<br>two<ul><li>x</li></ul>', 'two', 1, '<div>zero</div><p>one<br>two</p><ul><li>x</li></ul>'],
+    ['bare<p>one<br>two</p>', 'two', 3, 'bare<p>one<br>two</p>'],
+  ])('puts the bare lines of %s into one paragraph before a split at %s', (stored, text, offset, expected) => {
+    const { editable } = open(stored);
+    const walker = document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+
+    while (walker.nextNode()?.textContent !== text);
+
+    const caretNode = walker.currentNode;
+    const enter = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertParagraph' });
+
+    document.getSelection()?.collapse(caretNode, offset);
+    editable.dispatchEvent(enter);
+
+    const selection = document.getSelection();
+
+    expect(enter.defaultPrevented).toBe(false);
+    expect(editable.innerHTML).toBe(expected);
+    expect([selection?.anchorNode, selection?.anchorOffset, selection?.isCollapsed]).toEqual([caretNode, offset, true]);
+  });
+
   it('keeps the stored lines of a value when a line of it is edited', () => {
     for (const stored of ['bare<div>one</div><p>two</p>', 'one<br>two', '<div><div>one</div>two</div>']) {
       const { page, editable, input } = open(stored);

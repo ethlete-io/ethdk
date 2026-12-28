@@ -118,6 +118,7 @@ const richTextEditorDomFactory = () => {
     ensureCaret: core.ensureCaret,
     placeCaretAtPoint: core.placeCaretAtPoint,
     insertToken: core.insertToken,
+    wrapLinesAround: core.wrapLinesAround,
     toggleInline: marks.toggleInline,
     activeInlineTags: marks.activeInlineTags,
     insertInlineText: marks.insertInlineText,

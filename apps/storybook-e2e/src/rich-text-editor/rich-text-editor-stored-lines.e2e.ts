@@ -75,6 +75,30 @@ const CASES: { name: string; stored: string; steps: Step[]; html: string }[] = [
     html: '<p>one<br>two</p><p>x</p>',
   },
   {
+    name: 'a bare text with a line break split in its second line',
+    stored: 'one<br>two',
+    steps: [after('tw'), ENTER, type('x')],
+    html: '<p>one<br>tw</p><p>xo</p>',
+  },
+  {
+    name: 'a bare text with a line break split in its first line',
+    stored: 'one<br>two',
+    steps: [after('on'), ENTER, type('x')],
+    html: '<p>on</p><p>xe<br>two</p>',
+  },
+  {
+    name: 'a bare text with a line break before bold text split in the bold text',
+    stored: 'one<br><strong>two</strong>',
+    steps: [after('tw'), ENTER, type('x')],
+    html: '<p>one<br><strong>tw</strong></p><p><strong>xo</strong></p>',
+  },
+  {
+    name: 'one undo of a split gives the bare text with its line break back',
+    stored: 'one<br>two',
+    steps: [after('two'), ENTER, UNDO],
+    html: 'one<br>two',
+  },
+  {
     name: 'an edit inside a bare text with a line break keeps it',
     stored: 'one<br>two',
     steps: [after('one'), type('x')],
