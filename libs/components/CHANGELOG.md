@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.140
+
+### Patch Changes
+
+- Editing over a selection that starts behind a line break of the rich text editor keeps the line above, and Enter over a selection from a code block into the next block splits them.
+
 ## 1.0.0-next.139
 
 ### Patch Changes

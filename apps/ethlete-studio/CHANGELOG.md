@@ -1,5 +1,11 @@
 # ethlete-studio
 
+## 0.2.0-next.59
+
+### Patch Changes
+
+- Update the yanked `serde` 1.0.229 to 1.0.230 and the yanked `field-offset` 0.3.6 to 0.3.8.
+
 ## 0.2.0-next.58
 
 ### Patch Changes

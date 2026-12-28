@@ -1,5 +1,12 @@
 # timetrack-app
 
+## 0.2.0-next.33
+
+### Patch Changes
+
+- On Linux, the window keeps locking with the desktop after another program sends an unusual message on the system bus.
+- Update the yanked `field-offset` 0.3.6 to 0.3.8.
+
 ## 0.2.0-next.32
 
 ### Patch Changes
