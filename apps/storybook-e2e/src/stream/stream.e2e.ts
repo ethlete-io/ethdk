@@ -866,6 +866,39 @@ async function mouseDrag(page: Page, from: TouchPoint, to: TouchPoint): Promise<
   await page.mouse.up();
 }
 
+async function recordRightEdgePerFrame(pipWindow: Locator): Promise<() => Promise<number[]>> {
+  const recording = await pipWindow.evaluateHandle((el) => {
+    const edges: number[] = [];
+    const ticker = document.createElement('div');
+    let frame = 0;
+
+    ticker.style.cssText = 'position: fixed; top: 0; left: 0; height: 1px; pointer-events: none';
+    document.body.append(ticker);
+
+    // A resize observer runs after every animation frame callback, so it reads what the frame paints.
+    const observer = new ResizeObserver(() => edges.push(el.getBoundingClientRect().right));
+    const tick = () => {
+      ticker.style.width = `${1 + (frame++ % 2)}px`;
+      frameId = requestAnimationFrame(tick);
+    };
+    let frameId = requestAnimationFrame(tick);
+
+    observer.observe(ticker);
+
+    return {
+      stop: () => {
+        cancelAnimationFrame(frameId);
+        observer.disconnect();
+        ticker.remove();
+
+        return edges;
+      },
+    };
+  });
+
+  return () => recording.evaluate(({ stop }) => stop());
+}
+
 function centerOf(box: Box): TouchPoint {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
@@ -1146,6 +1179,32 @@ test.describe('stream / pip pointer', () => {
     expect(after.x + after.width).toBeCloseTo(before.x + before.width, 0);
     expect(contentRatioOf(after)).toBeCloseTo(PIP_CONTENT_RATIO, 1);
   });
+
+  for (const edge of ['w', 'sw']) {
+    test(`the ${edge} handle keeps the right edge in place in every frame, also right after the window was moved`, async ({
+      page,
+    }) => {
+      const handles = await openPip(page);
+      const { pipWindow } = handles;
+      const grip = await titleBarGrip(page, handles);
+
+      await mouseDrag(page, grip, { x: grip.x - 200, y: grip.y - 200 });
+
+      const before = await boxOf(pipWindow);
+      const from = centerOf(await boxOf(pipWindow.locator(`.et-resize-handle--${edge}`)));
+      const stopRecording = await recordRightEdgePerFrame(pipWindow);
+
+      await mouseDrag(page, from, { x: from.x - 60, y: from.y });
+      await expect.poll(async () => (await boxOf(pipWindow)).width).toBeCloseTo(before.width + 60, 0);
+      await settle(page, 300);
+
+      const rightEdges = await stopRecording();
+
+      expect(rightEdges.length).toBeGreaterThan(5);
+      expect(Math.min(...rightEdges)).toBeCloseTo(before.x + before.width, 0);
+      expect(Math.max(...rightEdges)).toBeCloseTo(before.x + before.width, 0);
+    });
+  }
 
   test('a pointer resize stops at the maximum width', async ({ page }) => {
     const handles = await openPip(page);

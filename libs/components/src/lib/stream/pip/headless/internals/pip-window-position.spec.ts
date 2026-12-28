@@ -100,7 +100,7 @@ const build = ({ left, top }: { left: number; top: number }) => {
     TestBed.tick();
   };
 
-  return { box, position, size, place, moveTo, resize, endResize, setViewport };
+  return { host, box, position, size, place, moveTo, resize, endResize, setViewport };
 };
 
 const setup = (start: { left: number; top: number }) => TestBed.runInInjectionContext(() => build(start));
@@ -200,14 +200,50 @@ describe('pip window position', () => {
     expect(position.position()).toBe(`${300 + (320 - 480) / 2}px 100px`);
   });
 
-  it('drops the resize preview when the gesture ends', () => {
-    const { place, resize, endResize, size } = setup({ left: 100, top: 100 });
+  it('keeps the last resize step when the release comes before it is rendered', () => {
+    const { place, resize, endResize, position, size } = setup({ left: 600, top: 100 });
 
     place();
-    resize({ edge: 'e', totalDx: 80, totalDy: 0 } as ResizeMoveEvent);
+    resize({ edge: 'w', totalDx: 80, totalDy: 0 } as ResizeMoveEvent);
+    endResize();
+    TestBed.tick();
+
+    expect(size.get().w).toBe(240);
+    expect(position.position()).toBe('680px 100px');
+  });
+
+  it('does not animate the end of a resize that stays inside the viewport', () => {
+    const { host, place, resize, endResize } = setup({ left: 300, top: 100 });
+
+    place();
+    resize({ edge: 'w', totalDx: -80, totalDy: 0 } as ResizeMoveEvent);
     endResize();
 
-    expect(size.get().w).toBe(320);
+    expect(host.style.transition).toBe('');
+  });
+
+  it('snaps back inside the padding from the resized box when the release comes before it is rendered', () => {
+    const { host, place, resize, endResize, position } = setup({ left: 20, top: 100 });
+
+    place();
+    resize({ edge: 'w', totalDx: -80, totalDy: 0 } as ResizeMoveEvent);
+    endResize();
+
+    expect(position.position()).toBe(`${PAD}px 100px`);
+    expect(host.style.transition).toContain('translate');
+  });
+
+  it('starts a resize from where a running snap has the window, without its transition', () => {
+    const { host, place, moveTo, resize, position } = setup({ left: 100, top: 100 });
+
+    place();
+    moveTo(-40, 100);
+    position.snapToViewport();
+    moveTo(-10, 100);
+    resize({ edge: 'w', totalDx: -80, totalDy: 0 } as ResizeMoveEvent);
+
+    expect(host.style.transition).toBe('');
+    expect(position.position()).toBe('-90px 100px');
   });
 
   it('ignores a resize from an edge that only moves north', () => {

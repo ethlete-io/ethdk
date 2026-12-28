@@ -66,6 +66,10 @@ export const createPipWindowSize = (options: PipWindowSizeOptions): PipWindowSiz
     get: () => size(),
     update: (fn) => size.update(fn),
     setResize: (w, h) => resizeState.set({ w, h }),
-    clearResize: () => resizeState.set(null),
+    clearResize: () => {
+      // Before the reset: a resize step that nothing has read yet would be lost with it.
+      size.set(size());
+      resizeState.set(null);
+    },
   };
 };

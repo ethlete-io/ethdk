@@ -89,6 +89,18 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
       .subscribe();
   };
 
+  const stopSnapInPlace = () => {
+    if (!snapTransitionEnd || snapTransitionEnd.closed) return;
+    snapTransitionEnd.unsubscribe();
+    const { left, top } = el.nativeElement.getBoundingClientRect();
+    renderer.removeStyle(el.nativeElement, 'transition');
+    // WebKit can keep a running transition going after its `transition` style is gone.
+    for (const animation of el.nativeElement.getAnimations?.() ?? []) {
+      if ('transitionProperty' in animation && animation.transitionProperty === 'translate') animation.cancel();
+    }
+    pos.set({ x: left, y: top });
+  };
+
   const snapToViewport = () => {
     const elem = el.nativeElement;
     const rect = elem.getBoundingClientRect();
@@ -378,6 +390,7 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
 
   const startDrag = () => {
     initPosition();
+    stopSnapInPlace();
     isCollapsed.set(false);
     startInteraction();
   };
@@ -408,6 +421,7 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
 
   const startResize = () => {
     initPosition();
+    stopSnapInPlace();
     releaseResizeTitleBar = holdTitleBar();
     const { w: lw, h: lh } = size.get();
     const { x: lx, y: ly } = pos();
@@ -418,12 +432,24 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
     startInteraction();
   };
 
+  // The release can come before the last move is rendered, so this reads the signals and not the DOM.
+  const snapResizedWindowToViewport = () => {
+    const { w, h } = size.get();
+    if (w === null || h === null) return;
+    lastKnownW = w;
+    const { x, y } = pos();
+    const pad = params.viewportPadding();
+    const newX = Math.max(pad, Math.min(viewportSize().width - pad - w, x));
+    const newY = Math.max(pad, Math.min(viewportSize().height - pad - h, y));
+    if (newX !== x || newY !== y) snapTo({ x: newX, y: newY });
+  };
+
   const endResize = () => {
     size.clearResize();
     releaseResizeTitleBar?.();
     releaseResizeTitleBar = null;
     endInteraction();
-    snapToViewport();
+    snapResizedWindowToViewport();
     deriveStickyEdges();
   };
 
