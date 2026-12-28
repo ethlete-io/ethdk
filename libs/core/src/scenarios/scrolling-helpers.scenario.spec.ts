@@ -590,14 +590,20 @@ describe('scrolling helper scenarios', () => {
 
       const track = fixture.componentInstance.track().nativeElement;
       const writes: ScrollToOptions[] = [];
+      const snapTypes: string[] = [];
 
       Object.defineProperties(track, {
         scrollLeft: { value: 40 },
         scrollTop: { value: 10 },
-        scroll: { value: (options: ScrollToOptions) => writes.push(options) },
+        scroll: {
+          value: (options: ScrollToOptions) => {
+            writes.push(options);
+            snapTypes.push(track.style.scrollSnapType);
+          },
+        },
       });
 
-      return { s, fixture, track, writes };
+      return { s, fixture, track, writes, snapTypes };
     };
 
     it('scrolls against the pointer once it leaves the deadzone and lets go on mouseup', () => {
@@ -630,6 +636,26 @@ describe('scrolling helper scenarios', () => {
 
       mouse('mousemove', document, 60);
       expect(writes.at(-1)).toEqual({ left: 80, behavior: 'instant', top: 10 });
+    });
+
+    it('holds the first scroll of every drag back until scroll snapping is off', () => {
+      const { s, track, writes, snapTypes } = setup();
+
+      for (const drag of [1, 2]) {
+        mouse('mousedown', track, 100);
+        mouse('mousemove', document, 90);
+        mouse('mousemove', document, 80);
+        expect(writes.length).toBe((drag - 1) * 2);
+
+        s.tick();
+        mouse('mousemove', document, 70);
+        expect(writes.slice(-2).map(({ left }) => left)).toEqual([60, 70]);
+
+        mouse('mouseup', document, 70);
+        s.tick();
+      }
+
+      expect(snapTypes).toEqual(['none', 'none', 'none', 'none']);
     });
 
     it('ignores a secondary button and ends a drag on contextmenu', () => {

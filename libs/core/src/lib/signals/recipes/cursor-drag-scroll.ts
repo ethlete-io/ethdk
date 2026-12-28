@@ -136,7 +136,7 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
           cursor: 'grabbing',
         });
 
-        // Scroll snapping overrode the first scroll of the drag until the styles above turned it off.
+        // The first scroll of a drag: before the styles above, mandatory snapping pulls it to a snap point.
         scrollToDragPosition();
       }
 
@@ -201,9 +201,9 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
       isDragging.set(true);
     }
 
-    // Not in an effect: Angular may flush it in an animation frame, after the browser sampled the scroll-driven
-    // animations, and WebKit then paints them one step behind the scroll offset.
-    scrollToDragPosition();
+    // Not left to the effect: Angular may flush it in an animation frame, after the browser sampled the
+    // scroll-driven animations, and WebKit then paints them one step behind the scroll offset.
+    if (el.classList.contains(CURSOR_DRAG_SCROLLING_CLASS)) scrollToDragPosition();
   };
 
   const recordSample = (x: number, y: number) => {
