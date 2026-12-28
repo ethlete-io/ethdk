@@ -50,6 +50,18 @@ const EDGES = [
     default: 'Start\n\n- nested',
   },
   {
+    name: 'a copy from a nested numbered item on keeps the numbers',
+    html: docsList(`<ol start="4"><ol start="2">${docsItem('nested')}</ol>${docsItem('outer')}</ol>`),
+    'html-value': '<p>Start</p><ol start="2"><li>nested</li></ol><ol start="4"><li>outer</li></ol>',
+    default: 'Start\n\n2. nested\n\n4. outer',
+  },
+  {
+    name: 'a copy from a nested numbered item on keeps two lists that both start at one',
+    html: docsList(`<ol><ol>${docsItem('nested')}</ol>${docsItem('outer')}</ol>`),
+    'html-value': '<p>Start</p><ol><li>nested</li></ol><ol><li>outer</li></ol>',
+    default: 'Start\n\n1. nested\n\n1. outer',
+  },
+  {
     name: 'another Word list that starts again is a list of its own',
     html: [
       wordItem({ marker: '1.', level: 1, text: 'one' }),

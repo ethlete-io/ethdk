@@ -545,6 +545,23 @@ describe('RichTextEditorDirective', () => {
       );
     });
 
+    it('keeps the numbers of a copy that starts in a nested numbered list', () => {
+      const apart = docs(`<ol start="4"><ol start="2">${item('nested')}</ol>${item('outer')}</ol>`);
+      const again = docs(`<ol><ol>${item('nested')}</ol>${item('outer')}</ol>`);
+      const goingOn = docs(
+        `<ol start="4"><ol start="3"><ol start="2">${item('deep')}</ol>${item('nested')}</ol>${item('outer')}</ol>`,
+      );
+
+      expect(asHtml(apart)).toBe('<ol start="2"><li>nested</li></ol><ol start="4"><li>outer</li></ol>');
+      expect(asMarkdown(apart)).toBe('2. nested\n\n4. outer');
+      expect(asHtml(again)).toBe('<ol><li>nested</li></ol><ol><li>outer</li></ol>');
+      expect(asMarkdown(again)).toBe('1. nested\n\n1. outer');
+      expect(asHtml(goingOn)).toBe('<ol start="2"><li>deep</li><li>nested</li><li>outer</li></ol>');
+      expect(asHtml(docs(`<ol start="4"><ol start="2">${item('nested')}</ol></ol>`))).toBe(
+        '<ol start="2"><li>nested</li></ol>',
+      );
+    });
+
     it('starts a new list where the numbers of another Word list start again', () => {
       const html = [
         wordItem({ marker: '1.', level: 1, text: 'one' }),

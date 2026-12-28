@@ -229,6 +229,17 @@ const addMissingMark = (
   visit(root);
 };
 
+const isNumberedList = (list: HTMLElement): list is HTMLOListElement => list.tagName === 'OL';
+
+const countItems = (list: HTMLElement) => [...list.children].filter((child) => child.tagName === 'LI').length;
+
+const joinsOuterList = (list: HTMLElement, outer: HTMLElement) => {
+  if (outer.tagName !== list.tagName || list.nextElementSibling?.matches('ul, ol')) return false;
+  if (!isNumberedList(list) || !isNumberedList(outer)) return true;
+
+  return countItems(outer) > 0 && list.start + countItems(list) === outer.start;
+};
+
 const nestStrayLists = (root: HTMLElement) => {
   for (const list of queryAll(root, ':is(ul, ol) > :is(ul, ol)')) {
     const previous = list.previousElementSibling;
@@ -237,7 +248,8 @@ const nestStrayLists = (root: HTMLElement) => {
     if (previous?.tagName === 'LI') previous.append(list);
     if (previous || !outer) continue;
 
-    if (outer.tagName === list.tagName && !list.nextElementSibling?.matches('ul, ol')) {
+    if (joinsOuterList(list, outer)) {
+      if (isNumberedList(list) && isNumberedList(outer)) outer.start = list.start;
       list.replaceWith(...list.childNodes);
     } else {
       outer.before(list);
