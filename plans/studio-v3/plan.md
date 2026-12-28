@@ -1474,3 +1474,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   a browser global that Studio refuses (`defaultView`, `window`), both only to ask for reduced motion, so every draft was held until the
   repair after the turn. The prompt names no such limit. Decided: the prompt says it and names the allowed way for reduced motion; then
   replay the first files of recorded real drawers and list what else holds a draft from the first step on.
+- H124 (23:46, "prüft. aber nichts zu sehen und prüfen dauert ewig"): the check phase took about 2 minutes per page: two to three repair
+  turns with 20 to 40 single edits each. All three pages got the same kinds of refusals: a forbidden browser global, "the class looks
+  for … in it", and a part whose expression mixes inner and outer names. After the first repair the page drew (shots exist), but its
+  frame stayed empty until every part rule held. Decided: a page that draws stands in its frame, marked, while the rest is repaired; and
+  the drawer prompt names these limits before it draws, measured on the recorded real drawers.
