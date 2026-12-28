@@ -96,6 +96,16 @@ export function thinkingStatusOf({ onStatus, onFinished, now = () => performance
   let startedAt = null;
   let startTokens = 0;
   let total = 0;
+  let shownMs = 0;
+  let shownTokens = 0;
+
+  const showThinking = (ms, approximate, tokens = 0) => {
+    const label = durationLabelOf(ms, approximate, tokens);
+    if (!label) return;
+    shownMs += ms;
+    shownTokens += tokens;
+    onFinished(label);
+  };
 
   const clear = () => {
     startedAt = null;
@@ -121,16 +131,18 @@ export function thinkingStatusOf({ onStatus, onFinished, now = () => performance
       const duration = now() - startedAt;
       const tokens = total - startTokens;
       clear();
-      const label = durationLabelOf(duration, false, tokens);
-      if (label) onFinished(label);
+      showThinking(duration, false, tokens);
       if (event.type === 'thinking-end' || event.type === 'tool-result') onStatus(WORKING);
     } else if (event.type === 'thinking-end' && event.estimatedMs != null) {
-      const label = durationLabelOf(event.estimatedMs, true);
-      if (label) onFinished(label);
+      showThinking(event.estimatedMs, true);
     }
     if (event.type === 'turn-end' && event.durationMs != null)
-      onFinished(turnLabelOf(event.durationMs, event.tokens ?? 0));
-    if (event.type === 'turn-end' || event.type === 'exit') total = 0;
+      onFinished(turnLabelOf(Math.max(0, event.durationMs - shownMs), Math.max(0, (event.tokens ?? 0) - shownTokens)));
+    if (event.type === 'turn-end' || event.type === 'exit') {
+      total = 0;
+      shownMs = 0;
+      shownTokens = 0;
+    }
   };
 
   return { handle, clear };

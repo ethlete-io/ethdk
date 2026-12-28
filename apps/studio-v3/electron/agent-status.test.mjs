@@ -220,3 +220,27 @@ test('every step counts its own seconds and tokens, thinking and tool steps alik
     'Überlegt · 0 s',
   ]);
 });
+
+test('the closing line of a turn leaves out the time and tokens its thinking lines show', () => {
+  let time = 0;
+  const finished = [];
+  const thinking = thinkingStatusOf({
+    now: () => time,
+    onStatus: () => undefined,
+    onFinished: (label) => finished.push(label),
+  });
+  const turn = () => {
+    time += 1000;
+    thinking.handle({ type: 'thinking' });
+    time += 63_000;
+    thinking.handle({ type: 'tokens', total: 6300 });
+    thinking.handle({ type: 'thinking-end' });
+    time += 84_000;
+    thinking.handle({ type: 'tokens', total: 19_300 });
+    thinking.handle({ type: 'turn-end', durationMs: 148_000, tokens: 19_300 });
+  };
+  turn();
+  turn();
+  const lines = ['Überlegt · 63 s · ↓ 6,3k Tokens', 'Bearbeitet · 85 s · ↓ 13k Tokens'];
+  assert.deepEqual(finished, [...lines, ...lines]);
+});
