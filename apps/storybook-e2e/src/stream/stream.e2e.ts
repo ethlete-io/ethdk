@@ -866,6 +866,24 @@ async function mouseDrag(page: Page, from: TouchPoint, to: TouchPoint): Promise<
   await page.mouse.up();
 }
 
+/** What Chromium and Firefox do with a real mouse that is still moving when its button goes up. */
+async function moveAndReleaseInOneTask(page: Page, to: TouchPoint): Promise<void> {
+  const pointerId = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => addEventListener('pointermove', (e) => resolve(e.pointerId), { once: true })),
+  );
+
+  await page.mouse.move(to.x + 90, to.y, { steps: 5 });
+  await page.evaluate(
+    ([id, clientX, clientY]) => {
+      for (const type of ['pointermove', 'pointerup']) {
+        document.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: id, clientX, clientY }));
+      }
+    },
+    [await pointerId, to.x, to.y] as const,
+  );
+}
+
 async function recordRightEdgePerFrame(pipWindow: Locator): Promise<() => Promise<number[]>> {
   const recording = await pipWindow.evaluateHandle((el) => {
     const edges: number[] = [];
@@ -1205,6 +1223,22 @@ test.describe('stream / pip pointer', () => {
       expect(Math.max(...rightEdges)).toBeCloseTo(before.x + before.width, 0);
     });
   }
+
+  test('a title bar drag released while the pointer still moves ends inside the viewport padding', async ({ page }) => {
+    const handles = await openPip(page);
+    const { pipWindow } = handles;
+    const grip = await titleBarGrip(page, handles);
+    const { x } = await boxOf(pipWindow);
+    const target = { x: grip.x - x - 30, y: grip.y - 200 };
+
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x + 100, target.y, { steps: 10 });
+    await moveAndReleaseInOneTask(page, target);
+    await page.mouse.up();
+
+    await expect.poll(async () => (await boxOf(pipWindow)).x).toBeCloseTo(8, 0);
+  });
 
   test('a pointer resize stops at the maximum width', async ({ page }) => {
     const handles = await openPip(page);

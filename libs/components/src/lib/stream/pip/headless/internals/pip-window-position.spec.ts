@@ -1,6 +1,14 @@
 import { ElementRef, Injector, OutputEmitterRef, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { DragHandleDirective, ResizeEdge, ResizeHandlesComponent, ResizeMoveEvent } from '@ethlete/core';
+import {
+  DragEndEvent,
+  DragHandleDirective,
+  DragMoveEvent,
+  DragStartEvent,
+  ResizeEdge,
+  ResizeHandlesComponent,
+  ResizeMoveEvent,
+} from '@ethlete/core';
 import '../../../../../test-helpers';
 import { PipWindowParamsDirective } from '../pip-window-params.directive';
 import { createPipWindowPosition } from './pip-window-position';
@@ -25,6 +33,11 @@ const build = ({ left, top }: { left: number; top: number }) => {
       }) as DOMRect,
   );
 
+  Object.defineProperties(host, {
+    offsetWidth: { get: () => box.width },
+    offsetHeight: { get: () => box.height },
+  });
+
   const params = {
     aspectRatio: signal(16 / 9),
     minWidth: signal(200),
@@ -45,11 +58,14 @@ const build = ({ left, top }: { left: number; top: number }) => {
     resizeEnded,
     resizeCancelled,
   } as unknown as ResizeHandlesComponent);
+  const dragStarted = new OutputEmitterRef<DragStartEvent>();
+  const dragMoved = new OutputEmitterRef<DragMoveEvent>();
+  const dragEnded = new OutputEmitterRef<DragEndEvent>();
   const dragHandle = signal({
     isDragging: signal(false),
-    dragStarted: new OutputEmitterRef<ResizeMoveEvent>(),
-    dragMoved: new OutputEmitterRef<never>(),
-    dragEnded: new OutputEmitterRef<ResizeMoveEvent>(),
+    dragStarted,
+    dragMoved,
+    dragEnded,
     dragCancelled: new OutputEmitterRef<ResizeMoveEvent>(),
     dragTapped: new OutputEmitterRef<ResizeMoveEvent>(),
   } as unknown as DragHandleDirective);
@@ -93,6 +109,14 @@ const build = ({ left, top }: { left: number; top: number }) => {
 
   const endResize = () => resizeEnded.emit({ edge: 'e', totalDx: 0, totalDy: 0, clientX: 0, clientY: 0 });
 
+  const dragInOneTask = (dx: number, dy: number) => {
+    const release = { clientX: dx, clientY: dy, totalDx: dx, totalDy: dy };
+
+    dragStarted.emit({ clientX: 0, clientY: 0 });
+    dragMoved.emit({ ...release, stepX: dx, stepY: dy });
+    dragEnded.emit(release);
+  };
+
   const setViewport = (width: number, height: number) => {
     window.innerWidth = width;
     window.innerHeight = height;
@@ -100,7 +124,7 @@ const build = ({ left, top }: { left: number; top: number }) => {
     TestBed.tick();
   };
 
-  return { host, box, position, size, place, moveTo, resize, endResize, setViewport };
+  return { host, box, position, size, place, moveTo, resize, endResize, dragInOneTask, setViewport };
 };
 
 const setup = (start: { left: number; top: number }) => TestBed.runInInjectionContext(() => build(start));
@@ -158,6 +182,26 @@ describe('pip window position', () => {
 
     expect(position.isCollapsed()).toBe(false);
     expect(position.position()).toBe(`${100 + PAD + 40}px 100px`);
+  });
+
+  it('pulls a window back inside the padding when the release comes before the last drag step is rendered', () => {
+    const { place, dragInOneTask, position } = setup({ left: 100, top: 100 });
+
+    place();
+    dragInOneTask(-130, 0);
+
+    expect(position.position()).toBe(`${PAD}px 100px`);
+    expect(position.isCollapsed()).toBe(false);
+  });
+
+  it('collapses a window when the release comes before the last drag step is rendered', () => {
+    const { place, dragInOneTask, position } = setup({ left: 100, top: 100 });
+
+    place();
+    dragInOneTask(-350, 0);
+
+    expect(position.isCollapsed()).toBe(true);
+    expect(position.position()).toBe(`${PEEK - 320}px 100px`);
   });
 
   it('grows by the drag delta when resizing from the east edge and keeps the window on the aspect ratio', () => {

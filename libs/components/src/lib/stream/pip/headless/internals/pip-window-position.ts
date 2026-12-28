@@ -28,6 +28,8 @@ import { PipWindowSize } from './pip-window-size';
 const SNAP_DURATION_MS = 150;
 const SNAP_EASE = 'cubic-bezier(0.4,0,0.2,1)';
 
+type WindowRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>;
+
 export type PipWindowPositionOptions = {
   params: PipWindowParamsDirective;
   titleBarH: Signal<number>;
@@ -101,9 +103,20 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
     pos.set({ x: left, y: top });
   };
 
-  const snapToViewport = () => {
-    const elem = el.nativeElement;
-    const rect = elem.getBoundingClientRect();
+  const renderedRect = (): WindowRect => el.nativeElement.getBoundingClientRect();
+
+  // The release can come before the last move is rendered, so this reads the signals and not the DOM.
+  const releasedRect = (): WindowRect => {
+    const { x, y } = pos();
+    const { w, h } = size.get();
+    const { offsetWidth, offsetHeight } = el.nativeElement;
+    const width = w ?? offsetWidth;
+    const height = h ?? offsetHeight;
+
+    return { left: x, top: y, right: x + width, bottom: y + height, width, height };
+  };
+
+  const snapToViewport = (rect = renderedRect()) => {
     const vw = viewportSize().width;
     const vh = viewportSize().height;
     const pad = params.viewportPadding();
@@ -121,9 +134,7 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
     snapTo({ x: newX, y: newY });
   };
 
-  const checkAndCollapse = () => {
-    const elem = el.nativeElement;
-    const rect = elem.getBoundingClientRect();
+  const checkAndCollapse = (rect = renderedRect()) => {
     const vw = viewportSize().width;
     const vh = viewportSize().height;
     const peek = params.collapsePeek();
@@ -167,7 +178,7 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
       newY = Math.max(pad, Math.min(vh - pad - rect.height, newY));
       snapTo({ x: newX, y: newY });
     } else {
-      snapToViewport();
+      snapToViewport(rect);
     }
   };
 
@@ -397,7 +408,7 @@ export const createPipWindowPosition = (options: PipWindowPositionOptions): PipW
 
   const endDrag = () => {
     endInteraction();
-    checkAndCollapse();
+    checkAndCollapse(releasedRect());
     deriveStickyEdges();
   };
 
