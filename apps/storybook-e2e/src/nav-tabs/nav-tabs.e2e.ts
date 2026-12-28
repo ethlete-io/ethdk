@@ -98,6 +98,13 @@ async function tapThroughScreen(page: Page, locator: Locator): Promise<void> {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** Playwright's Firefox keeps the focus on the last tab stop of a page, so leaving the bars needs a stop behind them. */
+async function addTabStopAfterBars(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.body.append(Object.assign(document.createElement('button'), { textContent: 'After' }));
+  });
+}
+
 async function expectRoute(page: Page, root: Locator, label: string, content: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`#/${label.toLowerCase()}$`));
   await expect(root.locator('router-outlet + *')).toHaveText(content);
@@ -131,10 +138,10 @@ test.describe('nav-tabs / focus', () => {
 
     expect(await tabIndexes(root)).toEqual(['0', '-1', '-1', '-1']);
 
+    await addTabStopAfterBars(page);
     const descriptors = await tabSequence(page, 4);
 
-    expect(descriptors.slice(0, 3).map((descriptor) => descriptor.text)).toEqual(['One', 'One', 'One']);
-    expect(descriptors[3]?.tag).toBe('BODY');
+    expect(descriptors.map((descriptor) => descriptor.text)).toEqual(['One', 'One', 'One', 'After']);
   });
 
   test('the roving tab stop follows the arrow keys and returns to the active link on focusout', async ({ page }) => {
@@ -164,9 +171,9 @@ test.describe('nav-tabs / focus', () => {
       .evaluateAll((els) => els.map((el) => el.getAttribute('tabindex')));
     expect(buttonTabIndexes).toEqual(['-1', '-1']);
 
+    await addTabStopAfterBars(page);
     const descriptors = await tabSequence(page, 4);
-    expect(descriptors.slice(0, 3).map((descriptor) => descriptor.text)).toEqual(['One', 'One', 'One']);
-    expect(descriptors[3]?.tag).toBe('BODY');
+    expect(descriptors.map((descriptor) => descriptor.text)).toEqual(['One', 'One', 'One', 'After']);
   });
 });
 
