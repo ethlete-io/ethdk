@@ -1449,3 +1449,15 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   person asks for it.
 - Suspect: `meets` in agent-prompt.md pushes the other way, it counts a wish only when it works on the page itself. Change the
   sentence there instead of adding a rule beside it (principle 6), and look first at "Links ohne Seite", which may already be the note.
+
+## Real runs of 28.12. (a plant nursery shop, a tool for a fire brigade; both with Claude)
+
+- Judged as a whole: both look designed for their owner, and the variants of a round differ in idea, not only in colour. No step was
+  impossible. Not run: the last wish of the shop and its pick.
+- The growing first page (B2046): the drawers follow the new order; the first content stands after 182 to 352 s. Two of six pages went
+  empty again for two to three minutes, because the finished file held a fault. That breaks what was agreed (the last good state
+  stays), so it is fixed before Tom's test.
+- SDK parts (B2048): the agent looked the parts up and used the SDK carousel in both and the SDK overlay in the tool.
+- The look after a change (B2049): 4 to 53 s, it repaired something in 5 of 7 messages and ends with a sentence in the chat.
+- H9 (B2040), one product, one run: a further round drawn by one agent takes as long as three drawers (560 and 565 s) with 41 % of the
+  tokens and no less variety, but its first picture comes at about 500 s instead of 202 s.
