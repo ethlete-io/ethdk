@@ -110,7 +110,7 @@ const provideRichTextEditorIcons = () =>
     class: 'et-rich-text-editor',
     '[class.et-rich-text-editor--touch]': 'hasTouchInput()',
     '[class.et-rich-text-editor--docked-toolbar]': 'dockedToolbar()',
-    '(click)': 'dir.activate()',
+    '(click)': 'focusTextOnClick()',
   },
 })
 export class RichTextEditorComponent {
@@ -157,6 +157,14 @@ export class RichTextEditorComponent {
 
   public focus(options?: FocusOptions) {
     this.dir.focus(options);
+  }
+
+  protected focusTextOnClick() {
+    const active = this.document.activeElement;
+    const host = this.host.nativeElement;
+    const openedPopoverHasFocus = active && !host.contains(active) && !active.contains(host);
+
+    if (!openedPopoverHasFocus) this.dir.activate();
   }
 
   private trackKeyboardInset() {

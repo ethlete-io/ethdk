@@ -7,6 +7,7 @@ import { OverlayConfig } from '../../../overlay/overlay-config';
 import { injectOverlayManager } from '../../../overlay/overlay-manager';
 import { OverlayRef } from '../../../overlay/overlay-ref';
 import { injectAnchoredDialogStrategy, injectTopSheetStrategy } from '../../../overlay/strategies';
+import { returnToText, trackPopoverReturn } from '../headless/internals/rich-text-editor-popover-return';
 import { RichTextEditorDirective } from '../headless/rich-text-editor.directive';
 import { RichTextEditorImageEditorComponent } from '../rich-text-editor-image-editor.component';
 import { DEFAULT_RICH_TEXT_EDITOR_LABELS } from '../rich-text-editor-labels';
@@ -125,7 +126,7 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
 
   const overlayRefs = new Map<
     RichTextEditorDirective,
-    { ref: OverlayRef<RichTextEditorImageEditorComponent, unknown>; image: HTMLImageElement }
+    { ref: OverlayRef<RichTextEditorImageEditorComponent, unknown>; image: HTMLImageElement; range: Range | null }
   >();
 
   const editorCleanups = new Map<RichTextEditorDirective, Set<() => void>>();
@@ -349,10 +350,16 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
     const openFor = overlayRefs.get(editor)?.image;
 
     if (openFor) {
-      close(editor);
+      if (openFor === image) {
+        dismiss(editor);
 
-      if (openFor === image) return;
+        return;
+      }
+
+      close(editor);
     }
+
+    const range = editor.editorDom.getSelection()?.range.cloneRange() ?? null;
 
     const overlayConfig: OverlayConfig = {
       mode: 'non-modal',
@@ -407,17 +414,18 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
       overlayConfig,
     );
 
-    overlayRefs.set(editor, { ref, image });
+    const returns = trackPopoverReturn(ref);
+
+    overlayRefs.set(editor, { ref, image, range });
 
     ref
       .afterClosedEvent()
       .pipe(
         take(1),
-        tap((closeEvent) => {
+        tap(() => {
           if (overlayRefs.get(editor)?.ref === ref) overlayRefs.delete(editor);
 
-          // Escape means "back to the text"; an outside pointer was aimed somewhere else.
-          if (closeEvent.source === 'escape') queueMicrotask(() => editor.activate());
+          if (returns()) returnToText(editor, range);
         }),
         takeUntilDestroyed(destroyRef),
       )
@@ -447,8 +455,10 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
   };
 
   const dismiss = (editor: RichTextEditorDirective) => {
+    const range = overlayRefs.get(editor)?.range ?? null;
+
     close(editor);
-    queueMicrotask(() => editor.activate());
+    returnToText(editor, range);
   };
 
   const close = (editor: RichTextEditorDirective) => {

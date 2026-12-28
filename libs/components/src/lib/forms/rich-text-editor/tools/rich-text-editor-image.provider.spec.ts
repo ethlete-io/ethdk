@@ -229,7 +229,10 @@ describe('provideRichTextEditorImageTool in a shared scope', () => {
     const open = vi
       .spyOn(overlayManager, 'open')
       .mockImplementation(
-        () => ({ afterClosedEvent: () => NEVER, close: vi.fn() }) as unknown as ReturnType<typeof overlayManager.open>,
+        () =>
+          ({ beforeClosedEvent: () => NEVER, afterClosedEvent: () => NEVER, close: vi.fn() }) as unknown as ReturnType<
+            typeof overlayManager.open
+          >,
       );
     const first = createEditor();
     const second = createEditor();
@@ -247,7 +250,7 @@ describe('provideRichTextEditorImageTool in a shared scope', () => {
     const overlayManager = runInInjectionContext(scope, () => injectOverlayManager());
     const refs: { close: ReturnType<typeof vi.fn> }[] = [];
     const open = vi.spyOn(overlayManager, 'open').mockImplementation(() => {
-      const ref = { afterClosedEvent: () => NEVER, close: vi.fn() };
+      const ref = { beforeClosedEvent: () => NEVER, afterClosedEvent: () => NEVER, close: vi.fn() };
 
       refs.push(ref);
 

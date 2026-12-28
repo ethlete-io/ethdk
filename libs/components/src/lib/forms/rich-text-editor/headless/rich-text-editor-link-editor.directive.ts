@@ -17,6 +17,7 @@ import {
   RichTextEditorLinkEditorValue,
 } from '../rich-text-editor-link-editor.component';
 import { rangeTextBoundingRect } from './internals/rich-text-editor-dom';
+import { returnToText, trackPopoverReturn } from './internals/rich-text-editor-popover-return';
 import { RichTextEditorDirective } from './rich-text-editor.directive';
 
 /**
@@ -93,12 +94,12 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
   const dismiss = () => {
     close();
-    queueMicrotask(() => editor.activate());
+    returnToText(editor, savedRange);
   };
 
   const open = () => {
     if (overlayRef()) {
-      close();
+      dismiss();
 
       return;
     }
@@ -155,6 +156,8 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
 
     const ref = overlayManager.open<RichTextEditorLinkEditorComponent>(RichTextEditorLinkEditorComponent, config);
 
+    const returns = trackPopoverReturn(ref);
+
     overlayRef.set(ref);
     editor.linkEditorOpen.set(true);
 
@@ -162,16 +165,12 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
       .afterClosedEvent()
       .pipe(
         take(1),
-        tap((event) => {
+        tap(() => {
           editor.linkEditorOpen.set(false);
 
           if (overlayRef() === ref) overlayRef.set(null);
 
-          // Escape is an explicit "back to the editor" - hand focus back (restoreFocus is off).
-          // An outside-pointer close is aimed at something else; don't steal its focus.
-          if (event.source === 'escape') {
-            queueMicrotask(() => editor.activate());
-          }
+          if (returns()) returnToText(editor, savedRange);
         }),
         takeUntilDestroyed(destroyRef),
       )
