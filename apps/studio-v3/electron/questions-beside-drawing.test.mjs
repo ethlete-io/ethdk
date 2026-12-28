@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,16 +31,19 @@ const path = require('node:path');
 const { cli, dir, folder } = ${JSON.stringify({ cli, dir, folder })};
 const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
 const colors = path.join(folder, 'foundations/colors/colors.json');
-const ask = (text = ${JSON.stringify(JSON.stringify(SET))}) => {
-  const file = path.join(folder, 'start/questions.json');
+let writes = 0;
+const write = (name, text) => {
+  const id = ++writes;
+  const file = path.join(folder, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const item = { id: 'c1', type: 'file_change', changes: [{ path: file, kind: 'update' }] };
-  if (cli === 'claude') line({ type: 'assistant', message: { id: 'm1', content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: file, content: text } }] } });
+  if (cli === 'claude') line({ type: 'assistant', message: { id: 'm' + id, content: [{ type: 'tool_use', id: 'w' + id, name: 'Write', input: { file_path: file, content: text } }] } });
   else line({ type: 'item.started', item });
   fs.writeFileSync(file, text);
-  if (cli === 'claude') line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } });
+  if (cli === 'claude') line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w' + id, content: 'ok' }] } });
   else line({ type: 'item.completed', item: { ...item, status: 'completed' } });
 };
+const ask = (text = ${JSON.stringify(JSON.stringify(SET))}) => write('start/questions.json', text);
 const end = () => {
   if (cli === 'claude') {
     line({ type: 'assistant', message: { id: 'a' + Date.now(), content: [{ type: 'text', text: 'Gut.' }] } });
@@ -53,7 +57,7 @@ const end = () => {
 const act = (text) => {
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify(text) + '\\n');
   if (cli === 'codex') line({ type: 'thread.started', thread_id: 'thread-1' });
-  if (text.includes('Fasse die Fragen an')) line(cli === 'claude' ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w2', content: 'ok' }] } } : { type: 'item.completed', item: { id: 'c2', type: 'command_execution', command: 'ls', status: 'completed', exit_code: 0 } });
+  if (text.includes('Fasse die Fragen an')) line(cli === 'claude' ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'ls', content: 'ok' }] } } : { type: 'item.completed', item: { id: 'c2', type: 'command_execution', command: 'ls', status: 'completed', exit_code: 0 } });
   if (text.includes('Brich die Datei')) fs.writeFileSync(path.join(folder, 'start/questions.json'), '{');
   if (text.includes('questions.json ist ung')) ask();
   if (text.includes('Brich die Farben')) {
@@ -64,6 +68,7 @@ const act = (text) => {
     fs.copyFileSync(path.join(dir, 'colors.json'), colors);
     ask(${JSON.stringify(JSON.stringify(NEW_SET))});
   }
+  if (text.includes('Halt an')) return write('assets/images/halb.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
   if (!text.includes('Runde bitte')) return end();
   fs.mkdirSync(path.join(folder, 'assets/images'), { recursive: true });
   fs.writeFileSync(path.join(folder, 'assets/images/neu.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -167,6 +172,54 @@ for (const one of CASES)
         assert.equal((await studio.turns())[1].includes(ANSWERED), isAnswered);
       });
   }
+
+for (const one of CASES)
+  for (const cli of ['claude', 'codex'])
+    for (const isStepped of [false, true])
+      test(`${one.id}, ${cli}: a stopped message gives the answers it took along to the next one${isStepped ? ', also after undo and redo' : ''}`, async (t) => {
+        const studio = await begun(t, one, cli);
+        const [{ id }] = studio.asked();
+        await studio.answer();
+        await studio.drawn();
+        await studio.idle();
+        const answers = async () =>
+          JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}')).eins;
+        const chat = async () => JSON.parse(await readFile(join(studio.folder, 'start/chat.json'), 'utf8'));
+        const half = join(studio.folder, 'assets/images/halb.svg');
+
+        await studio.send('Halt an.');
+        await until(() => existsSync(half), 'the work on the message');
+        const { ids, isStopped, text } = await studio.call('chat:stop', { messageId: 'm2' });
+        assert.deepEqual({ ids, isStopped, text }, { ids: ['m2'], isStopped: true, text: 'Halt an.' });
+        await studio.idle();
+        assert.ok(!existsSync(half), 'the work of the message is taken back');
+        const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
+        assert.deepEqual([taken.includes('m2'), taken.includes(id)], [true, false]);
+        assert.ok(!(await chat()).some((item) => item.id === 'm2'), 'the message is out of the chat');
+        const [card, ...more] = await studio.cards();
+        assert.deepEqual([card.answered, card.waits, more.length], [{ eins: ['b'] }, true, 0]);
+        assert.deepEqual(await answers(), ['b']);
+
+        if (isStepped) {
+          await studio.call('state:undo');
+          assert.equal(await answers(), undefined);
+          await studio.call('state:redo');
+          assert.deepEqual(await answers(), ['b']);
+        }
+        for (const [text, turns] of [
+          ['Weiter.', 3],
+          ['Noch etwas.', 4],
+        ]) {
+          await studio.send(text);
+          await until(async () => (await studio.turns()).length === turns, text);
+          await studio.idle();
+        }
+        assert.deepEqual(
+          (await studio.turns()).map((told) => told.split(ANSWERED).length - 1),
+          [0, 1, 1, 0],
+        );
+        assert.equal((await studio.cards()).length, 1);
+      });
 
 for (const one of CASES)
   for (const isAnswered of [true, false])

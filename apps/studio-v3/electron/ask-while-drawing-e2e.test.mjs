@@ -14,6 +14,7 @@ const shotDir = process.env['STUDIO_V3_ASK_SHOTS'];
 const HINT = 'Für den nächsten Schritt, freiwillig';
 const NAMES = 'Give names to the building blocks of one web page';
 const WISH = 'Zeichne die Startseite.';
+const HELD = 'Mach die Schrift größer.';
 const SIZE = { width: 1440, height: 900 };
 
 const [club, warehouse] = PRODUCTS;
@@ -94,6 +95,7 @@ const firstRoundOf = async (t, product) => {
         say: JSON.stringify({ variants: product.variants }),
       },
       ...product.variants.map(drawn),
+      { when: HELD, gate: join(one.dir, 'never'), say: 'Gut.' },
       { say: 'Gut.' },
     ]),
   );
@@ -358,3 +360,26 @@ for (const { product, first } of [
     assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0, 'no error in the chat');
     assert.equal(await timesTold(studio, question), 0, 'the agent hears nothing of it');
   });
+
+test(`${warehouse.id}: „Stoppen“ ends a message that took the answer along`, { timeout: 420_000 }, async (t) => {
+  const studio = await firstRoundOf(t, warehouse);
+  const { page, chat, card, submit, turns, idle, say } = studio;
+  await card.waitFor({ timeout: 30_000 });
+  const told = await studio.choose();
+  await submit.click({ timeout: 10_000 });
+  await studio.draw();
+  await roundStands(studio);
+  await say(HELD);
+  await waitFor(async () => (await timesTold(studio, told)) === 1, 'the message takes the answer along');
+  await page.getByRole('button', { name: 'Stoppen', exact: true }).click({ timeout: 10_000 });
+  await idle();
+  assert.equal(await chat.getByText(HELD, { exact: true }).count(), 0, 'the message is out of the chat');
+  assert.equal(await chat.getByText(told, { exact: true }).count(), 1, 'the answer stays');
+  assert.equal(await page.locator('textarea').last().inputValue(), HELD, 'the text is back in the field');
+  await studio.shot('4-stopped');
+  const before = (await turns()).length;
+  await say('Mach weiter.');
+  await waitFor(async () => (await turns()).length > before, 'the next message arrives');
+  await idle();
+  assert.equal(await timesTold(studio, told), 2, 'the next message takes the answer along');
+});

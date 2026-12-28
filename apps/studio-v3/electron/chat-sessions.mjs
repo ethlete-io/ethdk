@@ -1245,6 +1245,7 @@ export const chatSessionsOf = ({
     }
   };
 
+  const isAnswerBeside = ({ kind, answered, set }) => kind === 'questions' && !!answered && !!set.whileDrawing;
   const isStoppable = (session) => {
     const { message } = roundWorkOf(session);
 
@@ -1254,7 +1255,9 @@ export const chatSessionsOf = ({
       !session.exited &&
       (!session.busyHeld || message.isRound) &&
       message.messageIds.every((id) =>
-        session.items.some((item) => item.id === id && (message.isPick || item.kind === 'user')),
+        session.items.some(
+          (item) => item.id === id && (message.isPick || item.kind === 'user' || isAnswerBeside(item)),
+        ),
       )
     );
   };
@@ -1316,7 +1319,7 @@ export const chatSessionsOf = ({
       if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
       const isAnswer = ({ kind, answered }) => kind === 'questions' && !!answered;
       const answersBack = session.items
-        .filter((item) => isAnswer(item) && item.set.whileDrawing && turn.messageIds.includes(item.id))
+        .filter((item) => isAnswerBeside(item) && turn.messageIds.includes(item.id))
         .map(({ id }) => id);
       const givenBack = turn.isPick ? [] : turn.messageIds.filter((id) => !answersBack.includes(id));
       const messages = session.items.filter(({ id }) => givenBack.includes(id));
