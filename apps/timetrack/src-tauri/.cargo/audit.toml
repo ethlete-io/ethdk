@@ -9,7 +9,12 @@
 # kuchikiki pins under Tauri's feat/cef branch. Drop this when that branch moves past kuchikiki 0.8.
 # RUSTSEC-2026-0620: curve25519-dalek 4.1.3 via spake2 0.4.0 (src/peer.rs) is affected only on nightly with avx512ifma; we build
 # stable and no spake2 release uses dalek >=5.1. Drop this when spake2 ships on curve25519-dalek >=5.1.
-ignore = ["RUSTSEC-2024-0429", "RUSTSEC-2026-0097", "RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429", "RUSTSEC-2026-0545", "RUSTSEC-2026-0548", "RUSTSEC-2026-0620"]
+# RUSTSEC-2026-0724: a message with an unknown header field ends a zbus 5 connection. The desktop lock (src/lock_linux.rs) is on
+# zbus 6.9; zbus 5 stays under the pinned Tauri stack and keyring: dialog (ashpd 0.11), tray (ksni 0.3), notify-rust 4,
+# single-instance 2, secret-service 5. Each uses the session bus only, which only the user's own processes reach. Until a restart
+# file dialogs use zenity, the tray icon or a second launch stops answering, or a keyring access fails with an error.
+# Drop this when all of them are on zbus >= 6.9.
+ignore = ["RUSTSEC-2024-0429", "RUSTSEC-2026-0097", "RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369", "RUSTSEC-2026-0429", "RUSTSEC-2026-0545", "RUSTSEC-2026-0548", "RUSTSEC-2026-0620", "RUSTSEC-2026-0724"]
 
 [output]
 # Do not add "unmaintained": six crates under the Tauri stack carry it today, so the job would be red
