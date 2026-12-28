@@ -1487,3 +1487,8 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   page instead of a page of several strong sections. Earlier: the open question was planned as a trial on 22.12. and not built (Q3).
   Tom, Q1 ok: an open, skippable question about what the person pictures replaces the feeling question; the words go
   unchanged to every drawer; one page stays close to them, the others may depart. Built after the test, proven on two unlike products.
+- H126 (23:55, "komisch dass man effektiv die runde ja ablehnt aber so lange sich nichts ändert. er baut ja schon aber sehen tut man
+  nichts"): after he turned round 1 down, the canvas showed only round 1, with "Empfehlung" and "Übernehmen", while round 2 was being
+  written since 23:52. Cause: by design (B2033, Tom 25.12.): only the first page round shows frames before it is finished. Asked as Q1:
+  every new round shows its frames as soon as the agent starts to draw it and grows there; the round before steps back but can still be
+  picked. A direct change of a page still appears in one step.
