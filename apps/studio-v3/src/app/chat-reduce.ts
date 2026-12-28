@@ -116,10 +116,6 @@ const withTakenPictures = (
   });
 };
 
-/** Whether a picked picture goes with the next message: one for the product waits until the chat has a product. */
-export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
-  !!chat.productId || !!picture.pasted;
-
 const NO_STAND: Stand = { state: null, undone: false };
 
 /** What each line of the chat offers, by its id; what follows on a message is undone with it. */

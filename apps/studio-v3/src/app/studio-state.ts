@@ -520,8 +520,15 @@ export type AdoptRequest = {
   pageId?: string;
 };
 
-/** A picture or a text file (`isText`) on a message; `file` is its place in the product, absent until it is stored. A `pasted` one stays with the chat. */
-export type ChatPicture = { name: string; file?: string; pasted?: boolean; isText?: boolean; stills?: string[] };
+/** A picture or a text file (`isText`) on a message; `file` is its place in the product, absent until it is stored; until then `url` shows a picture. A `pasted` one stays with the chat. */
+export type ChatPicture = {
+  name: string;
+  file?: string;
+  url?: string;
+  pasted?: boolean;
+  isText?: boolean;
+  stills?: string[];
+};
 
 export type PickedPicture = { path: string; name: string; pasted?: boolean; isText?: boolean };
 

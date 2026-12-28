@@ -9,6 +9,7 @@ import { chatSummaryOf } from './agent-session.mjs';
 import {
   heldPicturesOf,
   keepPasted,
+  moveHeld,
   messageWithPicturesOf,
   pastedUrlsOf,
   readPictures,
@@ -301,7 +302,7 @@ test('a picture without a file is held, kept with the chat and never becomes one
 });
 
 /** A Studio whose agent makes the product `neu` when it hears „Leg es an“; `onEvent` sees each event as the window gets it. */
-const draftStudio = async (t, onEvent = () => undefined) => {
+const draftStudio = async (t, onEvent = () => undefined, cli = 'claude') => {
   const dir = await newDir();
   const project = join(dir, 'project');
   const root = join(project, '.ethlete/design');
@@ -321,12 +322,20 @@ process.stdin.on('data', (chunk) => {
     say({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path } }] } });
     say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } });
   }
+  if (String(chunk).includes('Warte')) return;
   say({ type: 'result', is_error: false, duration_ms: 1, result: 'Gut.' });
 });
 setInterval(() => undefined, 1000);
 `,
   });
   await chmod(join(dir, 'bin/claude'), 0o755);
+  if (cli === 'codex') {
+    await write(dir, {
+      'bin/codex': CODEX(root, log),
+      'studio-v3-agent.json': JSON.stringify({ cli: 'codex' }),
+    });
+    await chmod(join(dir, 'bin/codex'), 0o755);
+  }
   const before = { PATH: process.env.PATH, STUDIO_V3_PROJECT: process.env.STUDIO_V3_PROJECT };
   process.env.PATH = `${join(dir, 'bin')}:${before.PATH}`;
   process.env.STUDIO_V3_PROJECT = project;
@@ -435,4 +444,159 @@ test('a video is kept with its still pictures, which the agent and a fresh sessi
   ]);
   for (const text of [messageWithPicturesOf('', pictures), chatSummaryOf([{ kind: 'user', text: '', pictures }])])
     for (const still of stills) assert.ok(text.includes(still), text);
+});
+
+/** The Codex of a draft Studio, which makes the product `neu` like its Claude. */
+const CODEX = (root, log) => `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args.includes('login')) { console.log('Logged in using ChatGPT'); process.exit(0); }
+if (!args.includes('exec')) process.exit(0);
+const say = (line) => process.stdout.write(JSON.stringify(line) + '\\n');
+let text = '';
+process.stdin.on('data', (chunk) => (text += chunk)).on('end', () => {
+  fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([...process.argv, text]) + '\\n');
+  say({ type: 'thread.started', thread_id: 'c1' });
+  if (text.includes('Leg es an') || args.at(-1).includes('Leg es an')) {
+    const path = ${JSON.stringify(join(root, 'neu/product.json'))};
+    fs.mkdirSync(require('node:path').dirname(path), { recursive: true });
+    fs.writeFileSync(path, '{"name":"Neu"}');
+    say({ type: 'item.completed', item: { id: 'i1', type: 'file_change', changes: [{ path, kind: 'add' }], status: 'completed' } });
+  }
+  say({ type: 'item.completed', item: { id: 'i2', type: 'agent_message', text: 'Gut.' } });
+  say({ type: 'turn.completed', usage: {} });
+});
+`;
+
+const pickedIn = async (t) => {
+  const dir = await dirOf(t);
+  await write(dir, { 'a.png': pngOf('a'), 'mappe/b.png': pngOf('b'), 'mappe/text.md': 'Unsere Texte' });
+
+  return { dir, ...(await readPictures([join(dir, 'a.png'), join(dir, 'mappe')])) };
+};
+
+for (const cli of ['claude', 'codex']) {
+  test(`${cli}: files on a message without a product reach the agent at once and become files of the product`, async (t) => {
+    const { root, log, events, until, call } = await draftStudio(t, undefined, cli);
+    const { dir, pictures: picked } = await pickedIn(t);
+    assert.equal(picked.length, 3);
+    const request = { key: 'neu-1', productId: null, step: 'start' };
+    const logged = () => readFile(log, 'utf8').catch(() => '');
+    await call('chat:send', { ...request, text: 'Das sind wir', picked, messageId: 'm1' });
+    const sent = await until(async () => {
+      const text = await logged();
+
+      return text.includes('Das sind wir') && text;
+    }, 'the first message');
+    const held = events.find(({ type }) => type === 'pictures-stored').pictures;
+    assert.deepEqual(held.map(({ name }) => name).sort(), ['a.png', 'mappe/b.png', 'mappe/text.md']);
+    for (const { heldAt, name, isText, url } of held) {
+      assert.ok(sent.includes(heldAt), `${name} is named to the agent`);
+      assert.deepEqual(await readFile(heldAt), await readFile(join(dir, name)));
+      assert.equal(!!url?.startsWith('data:image/png;base64,'), !isText);
+    }
+    assert.ok(sent.includes(join(held[0].heldAt, '../..')), 'the agent may read the folder');
+    await rm(dir, { recursive: true, force: true });
+
+    await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the end of the first turn');
+    await call('chat:send', { ...request, text: 'Leg es an', messageId: 'm2' });
+    const { pictures } = await until(
+      () =>
+        events.find(
+          ({ type, messageId, pictures }) => type === 'pictures-stored' && messageId === 'm1' && pictures[0].file,
+        ),
+      'the files in the product',
+    );
+    assert.deepEqual(
+      pictures.map(({ file }) => file),
+      ['assets/images/a.png', 'assets/images/b.png', 'start/files/text.md'],
+    );
+    assert.deepEqual(await readFile(join(root, 'neu/assets/images/a.png')), pngOf('a'));
+    assert.equal(await readFile(join(root, 'neu/start/files/text.md'), 'utf8'), 'Unsere Texte');
+    assert.deepEqual(Object.keys(await recordIn(join(root, 'neu'))), ['a', 'b']);
+
+    await call('chat:send', { ...request, productId: 'neu', text: 'Weiter so', messageId: 'm3' });
+    await until(async () => (await logged()).includes('Weiter so'), 'the next message');
+    await call('chat:send', { ...request, productId: 'neu', text: 'Und noch eins', messageId: 'm4' });
+    const all = await until(async () => {
+      const text = await logged();
+
+      return text.includes('Und noch eins') && text;
+    }, 'the last message');
+    assert.equal(all.split('liegen jetzt im Produkt').length, 2, 'the agent learns the place once');
+    assert.ok(all.includes('neu/start/files/text.md'));
+    const [first] = JSON.parse(await readFile(join(root, 'neu/start/chat.json'), 'utf8'));
+    assert.deepEqual(first.pictures[0], { file: 'assets/images/a.png', name: 'a.png' });
+  });
+}
+
+test('a stopped message leaves the place of the files to the next one, and undo keeps them', async (t) => {
+  const { root, log, events, until, call } = await draftStudio(t);
+  const { pictures: picked } = await pickedIn(t);
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  const idle = (count) =>
+    until(() => events.filter(({ type, busy }) => type === 'busy' && busy === false).length >= count, `${count} turns`);
+  const told = async () => (await readFile(log, 'utf8')).split('liegen jetzt im Produkt').length - 1;
+  await call('chat:send', { ...request, text: 'Leg es an', picked, messageId: 'm1' });
+  await idle(1);
+  const given = { ...request, productId: 'neu' };
+  await call('chat:send', { ...given, text: 'Warte', messageId: 'm2' });
+  await until(async () => (await told()) === 1, 'the place');
+  const stopped = await call('chat:stop', { key: 'neu-1', productId: 'neu', messageId: 'm2' });
+  assert.equal(stopped.text, 'Warte');
+  await call('chat:send', { ...given, text: 'Weiter', messageId: 'm3' });
+  await until(async () => (await told()) === 2, 'the place again');
+  await until(() => events.findLast(({ type }) => type === 'busy').busy === false, 'the end of the turn');
+  await until(
+    () =>
+      call('state:undo', { key: 'neu-1', productId: 'neu' }).then(
+        () => true,
+        () => false,
+      ),
+    'the undo',
+  );
+  const [first] = JSON.parse(await readFile(join(root, 'neu/start/chat.json'), 'utf8'));
+  assert.equal(first.pictures.length, 3);
+  for (const { file } of first.pictures) assert.ok((await readFile(join(root, 'neu', file))).length);
+});
+
+test('files given before the product are in it when Studio closes while the product is made', async (t) => {
+  let stopped = null;
+  const studio = await draftStudio(t, ({ type }) => {
+    if (type === 'product') stopped ??= studio.stop();
+  });
+  const { pictures: picked } = await pickedIn(t);
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  await studio.call('chat:send', { ...request, text: 'Leg es an', picked, messageId: 'm1' });
+  await studio.until(() => !!stopped, 'the product');
+  await stopped;
+
+  const [first] = JSON.parse(await readFile(join(studio.root, 'neu/start/chat.json'), 'utf8'));
+  assert.equal(first.pictures.length, 3);
+  for (const { file, isMoved } of first.pictures) {
+    assert.ok((await readFile(join(studio.root, 'neu', file))).length);
+    assert.ok(isMoved, 'the next agent still has to learn the place');
+  }
+});
+
+test('files given twice before the product are stored once', async (t) => {
+  const held = heldPicturesOf();
+  t.after(() => held.clear());
+  const { pictures: picked } = await pickedIn(t);
+  const kept = await held.keep(picked);
+  const again = await held.keep(kept.pictures.map(({ heldAt, name }) => ({ path: heldAt, name })));
+  assert.deepEqual(
+    again.pictures.map(({ name }) => name),
+    picked.map(({ name }) => name),
+  );
+  const product = await dirOf(t);
+  const { moved } = await moveHeld(product, [
+    { id: 'm1', pictures: kept.pictures },
+    { id: 'm2', pictures: again.pictures },
+  ]);
+  assert.deepEqual(
+    moved.get('m1').map(({ file }) => file),
+    moved.get('m2').map(({ file }) => file),
+  );
+  assert.equal((await readdir(join(product, 'assets/images'))).length, 2, 'each picture is stored once');
 });

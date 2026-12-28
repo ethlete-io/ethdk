@@ -1,7 +1,7 @@
 import { join, relative } from 'node:path';
 import { withShownContextOf } from './agent-session.mjs';
 import { messageWithFilesOf } from './chat-files.mjs';
-import { messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
+import { messageWithHeldOf, messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
 import { messageWithCommentsOf } from './comments.mjs';
 
 /** What the agent reads of one message; `pasted` are the paths of its pasted pictures, `root` is the product folder as seen from where the agent runs. */
@@ -22,8 +22,12 @@ export const agentTextOf = ({
   withShownContextOf(
     messageWithPastedOf(
       messageWithPicturesOf(
-        messageWithFilesOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), pictures, root),
-        pictures.filter((picture) => !picture.pasted && !picture.isText),
+        messageWithFilesOf(
+          messageWithHeldOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), pictures),
+          pictures.filter(({ heldAt }) => !heldAt),
+          root,
+        ),
+        pictures.filter((picture) => !picture.pasted && !picture.isText && !picture.heldAt),
         root,
       ),
       pasted,

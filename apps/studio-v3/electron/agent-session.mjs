@@ -180,7 +180,7 @@ export function chatSummaryOf(items) {
       ['Bilder', given.filter(({ isText }) => !isText)],
     ].flatMap(([label, files]) =>
       files.length
-        ? `(${label}: ${files.map(({ file, stills }) => (stills?.length ? `${file} (Standbilder daraus: ${stills.join(', ')})` : file)).join(', ')})`
+        ? `(${label}: ${files.map(({ file, heldAt, stills }) => (stills?.length ? `${file} (Standbilder daraus: ${stills.join(', ')})` : (file ?? heldAt))).join(', ')})`
         : [],
     );
     const text = [typeof item?.text === 'string' ? item.text.trim() : '', ...listed].filter(Boolean).join(' ');

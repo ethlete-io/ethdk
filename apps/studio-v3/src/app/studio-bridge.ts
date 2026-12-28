@@ -23,7 +23,7 @@ import {
   tap,
 } from 'rxjs';
 import { FrameError } from './canvas-messages';
-import { Action, goesAlong, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
+import { Action, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
 import { unwrapIpcErrors } from './ipc-error';
 import {
   AdoptRequest,
@@ -575,7 +575,7 @@ class StudioBridge {
 
         return;
       }
-      const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture) && goes(picture));
+      const picked = chat.picked.pictures.filter(goes);
       this.local$.next({ key, type: 'pictures-taken', messageId, taken: picked, held });
       this.call(held ? chat : before, (api) => request(api, { productId: chat.productId, picked }));
     };

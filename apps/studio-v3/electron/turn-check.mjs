@@ -185,6 +185,7 @@ export const turnAfterOf = ({
   chat,
   fanOut = null,
   looks = null,
+  onProductMade = async () => undefined,
   namedStates = async () => [],
   pagesDrawnBesides = () => [],
 }) => {
@@ -223,6 +224,8 @@ export const turnAfterOf = ({
       session.written = created.id;
       // Not awaited: a queued undo waits for `bound`, which would then wait for the queue.
       session.idSaved = chat.adoptDraftIds(key, join(session.root, created.id));
+      // Queued before the window knows the product: its next message has to find the files there.
+      session.heldMoved = onProductMade(key, session);
       if (chat.hasBase(key)) {
         const base = chat.takeBase(key);
         const at = run.generation;
@@ -238,6 +241,7 @@ export const turnAfterOf = ({
     }
 
     bound();
+    await session.heldMoved;
     await emitStart(key, session.productId);
     const folder = productFolderOf(session.productId);
     const text = await readText(join(folder, 'start', 'questions.json'));

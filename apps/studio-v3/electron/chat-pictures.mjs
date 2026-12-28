@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { mkdir, mkdtemp, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { isVideoFile } from '../src/app/studio-image.ts';
 import { writeProduct } from './product-write.mjs';
-import { isSecretName, isUnmentioned, MAX_FILES, readTextFile } from './chat-files.mjs';
+import { isSecretName, isUnmentioned, MAX_FILES, readTextFile, storeFiles } from './chat-files.mjs';
 import {
   IMAGES_DIR,
   IMAGES_FILE,
@@ -21,6 +21,7 @@ import { PASTED_DIR } from './pasted-use.mjs';
 import { stillsIn, stillsChangeOf } from './video-stills.mjs';
 
 const NAMED_REFUSALS = 3;
+const MAX_SHOWN = 8;
 const MAX_ID_CHARS = 60;
 const UNREADABLE = 'nicht lesbar';
 
@@ -137,11 +138,35 @@ export async function readPictures(paths, { stillsOf = noStills } = {}) {
 export const heldPicturesOf = ({ stillsOf = noStills } = {}) => {
   let made = null;
   let folder = null;
-  const make = async () => (folder = await mkdtemp(join(tmpdir(), 'studio-v3-pasted-')));
+  const make = async () => {
+    folder = await mkdtemp(join(tmpdir(), 'studio-v3-pasted-'));
+
+    return folder;
+  };
   const dir = () => (made ??= make());
 
   return {
     dir,
+    /** Copies the picked `files` (`{ path, name }`) here for a chat without a product; `heldAt` is where the agent reads each. */
+    keep: async (files) => {
+      const { pictures, refusals } = await readFiles(files, noStills);
+      const kept = [];
+      for (const { path, name, isText } of pictures) {
+        const own = join(await dir(), randomUUID());
+        const heldAt = join(own, basename(name));
+        try {
+          await mkdir(own);
+          if (isText) await writeFile(heldAt, (await readTextFile(path)).text);
+          else await copyFile(path, heldAt);
+        } catch {
+          refusals.push({ name, fault: UNREADABLE });
+          continue;
+        }
+        kept.push({ name, heldAt, ...(isText ? { isText } : {}) });
+      }
+
+      return { pictures: kept, refused: refusedLineOf(refusals) };
+    },
     hold: async (files) => {
       const pictures = [];
       const refusals = [];
@@ -203,6 +228,46 @@ export async function keepPasted(folder, files) {
   if (Object.keys(next).length) await writeProduct(folder, { next });
 
   return { pictures, paths, refused: refusedLineOf(refusals) };
+}
+
+/** `pictures` as the window shows them: the first ones without a product carry their bytes in `url`, no address of the window leads to them. */
+export async function shownHeldOf(pictures) {
+  const seen = pictures
+    .filter(({ heldAt, isText, name }) => heldAt && !isText && !isVideoFile(name))
+    .slice(0, MAX_SHOWN);
+
+  return Promise.all(
+    pictures.map(async (picture) => {
+      const bytes = seen.includes(picture) ? await readFile(picture.heldAt).catch(() => null) : null;
+      const type = bytes && typeOf(bytes)?.slice(1).replace('jpg', 'jpeg');
+
+      return type ? { ...picture, url: `data:image/${type};base64,${bytes.toString('base64')}` } : picture;
+    }),
+  );
+}
+
+/** Makes the files the chat `items` hold without a product files of the product `folder`. Returns the changed `pictures` by the id of their message, each marked `isMoved` until the agent knows its place, and the refusal line. */
+export async function moveHeld(folder, items, { stillsOf = noStills } = {}) {
+  const moved = new Map();
+  const refused = [];
+  for (const { id, pictures = [] } of items) {
+    const held = pictures.filter(({ heldAt }) => heldAt).map(({ heldAt, ...file }) => ({ ...file, path: heldAt }));
+    if (!held.length) continue;
+    const texts = await storeFiles(
+      folder,
+      held.filter(({ isText }) => isText),
+    );
+    const stored = await storePictures(
+      folder,
+      held.filter(({ isText }) => !isText),
+      { stillsOf },
+    );
+    refused.push(stored.refused, refusedLineOf(texts.refusals));
+    const files = [...stored.pictures, ...texts.files].map((file) => ({ ...file, isMoved: true }));
+    moved.set(id, [...files, ...pictures.filter(({ heldAt }) => !heldAt)]);
+  }
+
+  return { moved, refused: refused.filter(Boolean).join(' ') };
 }
 
 /** The address of each picture kept with the chat of the product `folder`, by its `file` on the message. */
@@ -303,6 +368,45 @@ export async function storePictures(folder, files, { taken = [], stillsOf = noSt
     await writeProduct(folder, { next: { ...next, [IMAGES_FILE]: imageRecordTextOf(record) }, remove });
 
   return { pictures: [...result.values()], refused: refusedLineOf(refusals) };
+}
+
+/** The message with the files among `given` that wait for a product listed for the agent. */
+export function messageWithHeldOf(text, given) {
+  const held = given.filter(({ heldAt }) => heldAt);
+  if (!held.length) return text;
+  const lines = [
+    'Dateien der Person zu dieser Nachricht. Lies sie und sieh dir die Bilder an. Studio legt sie selbst ins Produkt, sobald es angelegt ist, und nennt dir dann ihren Platz. Kopiere sie nicht:',
+    ...held.map(({ heldAt, name }) => `- ${heldAt} („${name}“)`),
+  ];
+
+  return [text.trim(), lines.join('\n')].filter(Boolean).join('\n\n');
+}
+
+/** `items` with the files at the places `files` marked `isMoved` or not. */
+export const withMoved = (items, files, isMoved) =>
+  items.map((item) =>
+    item.pictures?.some(({ file }) => files.has(file))
+      ? {
+          ...item,
+          pictures: item.pictures.map((picture) =>
+            files.has(picture.file) ? { ...picture, isMoved: isMoved || undefined } : picture,
+          ),
+        }
+      : item,
+  );
+
+/** The message with the new place of each file in `items` the agent knows only from before the product. */
+export function messageWithMovedOf(message, items, root) {
+  const moved = items.flatMap(({ pictures = [] }) => pictures.filter(({ isMoved }) => isMoved));
+  if (!moved.length) return message;
+  const placeOf = (file) => `${root.split(sep).join('/')}/${file}`;
+  const lines = moved.map(({ file, name, stills }) => {
+    const from = stills?.length ? `, Standbilder daraus: ${stills.map(placeOf).join(', ')}` : '';
+
+    return `- „${name}“: ${placeOf(file)}${from}`;
+  });
+
+  return `Die früheren Dateien der Person liegen jetzt im Produkt. Nutze sie nur noch dort:\n${lines.join('\n')}\n\n${message}`;
 }
 
 /** The message with the `paths` of pasted pictures listed for the agent. */

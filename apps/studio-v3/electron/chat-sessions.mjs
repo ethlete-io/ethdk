@@ -47,6 +47,7 @@ import { serialized } from './queue.mjs';
 import { aheadOfShown, inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
+import { messageWithMovedOf, withMoved } from './chat-pictures.mjs';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
@@ -948,7 +949,10 @@ export const chatSessionsOf = ({
 
   const deliver = (session, message, flags, images = []) => {
     const isFresh = session.fresh;
-    const themed = withPagesNowOf(session, withThemesNowOf(session, firstTurnOf(session, message)));
+    const themed = withPagesNowOf(
+      session,
+      withThemesNowOf(session, firstTurnOf(session, withMovedOf(session, message))),
+    );
     const sent = withStateNowOf(session, themed, { isFresh });
     recorder?.sent({
       key: session.key,
@@ -968,6 +972,24 @@ export const chatSessionsOf = ({
         if (sessions.get(session.key) === session && !session.isStopping && !session.exited)
           session.agent.send(sent, { images });
       });
+  };
+
+  /** Puts the place of files that came before the product before `message`, once. */
+  const withMovedOf = (session, message) => {
+    if (!session.productId) return message;
+    const text = messageWithMovedOf(
+      message,
+      session.items,
+      relative(session.cwd, join(session.root, session.productId)),
+    );
+    if (text === message) return message;
+    const files = session.items.flatMap(({ pictures = [] }) =>
+      pictures.flatMap((one) => (one.isMoved ? one.file : [])),
+    );
+    session.toldMoved = new Set(files);
+    recordInBackground(session, (items) => withMoved(items, session.toldMoved, false));
+
+    return text;
   };
 
   /** Puts the levels and colours of the product before `message` when the session was last told others. */
@@ -1239,7 +1261,13 @@ export const chatSessionsOf = ({
             session.pendingQuestions.clear();
             for (const waiting of session.waiting)
               waiting.before -= session.items.slice(0, waiting.before).filter(({ id }) => gone.has(id)).length;
-            record(session, (items) => items.filter(({ id }) => !gone.has(id)));
+            record(session, (items) =>
+              withMoved(
+                items.filter(({ id }) => !gone.has(id)),
+                session.toldMoved ?? new Set(),
+                true,
+              ),
+            );
             for (const id of givenBack) keptIds.delete(id);
 
             return believes(session, known);

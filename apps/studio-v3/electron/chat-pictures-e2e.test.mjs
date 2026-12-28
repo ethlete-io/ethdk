@@ -204,3 +204,57 @@ for (const one of CASES.slice(0, 1)) {
     },
   );
 }
+
+test('files on the first message of a chat without a product show on it at once', { timeout: 600_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-first-files-'));
+  const log = join(dir, 'turns.log');
+  const gate = join(dir, 'gate');
+  process.env.FAKE_AGENT_TURN_LOG = log;
+  process.env.FAKE_AGENT_PRODUCT_GATE = gate;
+  const studio = await studioOf(t, CASES[0]).finally(() =>
+    t.after(async () => {
+      delete process.env.FAKE_AGENT_TURN_LOG;
+      delete process.env.FAKE_AGENT_PRODUCT_GATE;
+      await rm(dir, { recursive: true, force: true });
+    }),
+  );
+  const { page, button } = studio;
+  await studio.script([]);
+  const files = [];
+  for (const [name, shape] of [
+    ['breit.png', [800, 300, 20]],
+    ['hoch.png', [300, 800, 120]],
+  ]) {
+    files.push(join(dir, name));
+    await writeFile(files.at(-1), await drawnPng(page, shape));
+  }
+  await writeFile(join(dir, 'texte.md'), 'Unsere Texte');
+  await button('Neues Produkt').click();
+  await button('Anlegen').click();
+  const chat = page.locator('et-chat-panel');
+  await waitFor(async () => (await readFile(log, 'utf8').catch(() => '')).length > 0, 'the greeting', 30_000);
+  await dropOnChat(page, [...files, join(dir, 'texte.md')]);
+  await chat
+    .getByRole('status')
+    .getByText(/^1 Datei und 2 Bilder: /u)
+    .waitFor({ timeout: 10_000 });
+  await chat.locator('textarea').last().fill('Das ist unser Material.');
+  await button('Senden').click();
+  await thumbnailsOf(page, ['breit.png', 'hoch.png']);
+  await chat.getByText('Dateien: texte.md').waitFor({ timeout: 10_000 });
+  const sent = await waitFor(async () => {
+    const turns = await readFile(log, 'utf8');
+
+    return turns.includes('Das ist unser Material.') && turns;
+  }, 'the message at the agent');
+  for (const name of ['breit.png', 'hoch.png', 'texte.md']) assert.ok(sent.includes(`/${name}`), name);
+  const spoken = await chat.locator('span.whitespace-pre-wrap').allTextContents();
+  assert.ok(spoken.length > 1 && spoken.every((text) => text === text.trim()), JSON.stringify(spoken));
+  if (shotDir) {
+    await mkdir(shotDir, { recursive: true });
+    await page.screenshot({ path: join(shotDir, 'first-message.png') });
+  }
+  await writeFile(gate, '');
+  await chat.getByText('Produkt angelegt. Ein paar Fragen dazu.').waitFor({ timeout: 30_000 });
+  await thumbnailsOf(page, ['breit.png', 'hoch.png']);
+});

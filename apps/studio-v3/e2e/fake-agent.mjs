@@ -209,11 +209,14 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
   return step ? scripted(entry, folder, rest) : reply(entry.say, entry.tokens);
 };
 
+/** With `FAKE_AGENT_PRODUCT_GATE` the first message makes no product until that file exists. */
 const turn = (text) => {
   if (text.includes(NAMES_MARKER)) return replyNames();
   const root = join(process.env.FAKE_AGENT_PROJECT, '.ethlete', 'design');
   if (text.includes(KICKOFF)) return reply('Was möchtest du gestalten?');
   if (process.cwd() === root && !created) {
+    const gate = process.env.FAKE_AGENT_PRODUCT_GATE;
+    if (gate && !existsSync(gate)) return setTimeout(() => turn(text), 50);
     created = join(root, PRODUCT_ID);
     mkdirSync(join(created, 'start'), { recursive: true });
     writeFileSync(join(created, 'product.json'), JSON.stringify({ name: 'Fake Produkt' }));

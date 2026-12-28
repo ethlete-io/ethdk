@@ -36,7 +36,7 @@ const OWN_WRITES = {
   // Outside of a product folder.
   'electron/agent-process.mjs': 'appendFile 1',
   'electron/agent-settings.mjs': 'mkdir 1, rename 1, writeFile 1',
-  'electron/chat-pictures.mjs': 'mkdir 1, open 1, rmSync 1, writeFile 2',
+  'electron/chat-pictures.mjs': 'copyFile 1, mkdir 2, open 1, rmSync 1, writeFile 3',
   'electron/chat-sessions.mjs': 'mkdir 1',
   'electron/codex-json.mjs': 'appendFile 1',
   'electron/images.mjs': 'rm 1, writeFile 1',

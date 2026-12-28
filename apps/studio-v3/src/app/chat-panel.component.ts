@@ -31,7 +31,7 @@ import { linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
 import { RoundElsewhere } from './open-variants';
-import { goesAlong, lineStandsOf, stoppableIdOf } from './chat-reduce';
+import { lineStandsOf, stoppableIdOf } from './chat-reduce';
 import { injectStudioBridge } from './studio-bridge';
 import { Answers, Chat, ChatItem, ChatPicture, GuideStep, pastedFileOf, Question, StudioComment } from './studio-state';
 import { isVideoFile } from './studio-image';
@@ -163,10 +163,10 @@ const checkedOptionsOf = (
                   }
                   <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
                   @for (comment of item.comments ?? []; track comment.id) {
-                    <span class="text-xs whitespace-pre-wrap">
-                      {{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
-                      {{ comment.text }}
-                    </span>
+                    <span class="text-xs whitespace-pre-wrap"
+                      >{{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
+                      {{ comment.text }}</span
+                    >
                   }
                   @if (item.held) {
                     <span class="text-xs opacity-70">Geht raus, sobald die Dateien da sind</span>
@@ -203,8 +203,8 @@ const checkedOptionsOf = (
               </div>
             }
             @case ('agent') {
-              <div [class.text-et-surface-text-muted]="stand?.undone" class="mr-4 text-sm whitespace-pre-wrap">
-                {{ item.text }}
+              <div [class.text-et-surface-text-muted]="stand?.undone" class="mr-4 text-sm">
+                <span class="whitespace-pre-wrap">{{ item.text }}</span>
               </div>
             }
             @case ('thinking') {
@@ -590,9 +590,6 @@ export class ChatPanelComponent {
 
     return opened && opened.key === this.visibleReplies()?.key ? opened.note : null;
   });
-  private sendsPictures = computed(() =>
-    this.chat().picked.pictures.some((picture) => goesAlong(this.chat(), picture)),
-  );
   protected filePictures = computed(() => this.chat().picked.pictures.filter(({ pasted }) => !pasted));
   protected hasPickedPictures = computed(() => this.filePictures().some(({ isText }) => !isText));
   protected pastedPictures = computed(() => {
@@ -608,7 +605,6 @@ export class ChatPanelComponent {
       }));
   });
   protected pickedLine = computed(() => {
-    const { productId } = this.chat();
     const files = this.filePictures().filter(({ isText }) => isText);
     const media = this.filePictures().filter(({ isText }) => !isText);
     const videos = media.filter(({ name }) => isVideoFile(name));
@@ -622,13 +618,18 @@ export class ChatPanelComponent {
       .join(', ')
       .replace(/, ([^,]*)$/u, ' und $1');
 
-    return productId ? `${count}: ${names}` : `${count}, gehen mit, sobald das Produkt angelegt ist: ${names}`;
+    return `${count}: ${names}`;
   });
   protected canSend = computed(() => {
     const note = this.activeNote();
     if (note) return !!this.draft().trim();
 
-    return !!this.draft().trim() || this.drafts() > 0 || this.sendsPictures() || this.chat().arriving.length > 0;
+    return (
+      !!this.draft().trim() ||
+      this.drafts() > 0 ||
+      this.chat().picked.pictures.length > 0 ||
+      this.chat().arriving.length > 0
+    );
   });
   protected sendLabel = computed(() => sendLabelOf(this.drafts()));
   private stoppable = computed(() => stoppableIdOf(this.chat()));
@@ -752,11 +753,11 @@ export class ChatPanelComponent {
 
     return this.picturesIn(pictures)
       .slice(0, MAX_THUMBNAILS)
-      .map(({ name, file: stored, stills, pasted }) => ({ name, file: stills?.[0] ?? stored, pasted }))
-      .map(({ name, file, pasted }) => ({
+      .map(({ name, file: stored, url, stills, pasted }) => ({ name, file: stills?.[0] ?? stored, url, pasted }))
+      .map(({ name, file, url, pasted }) => ({
         name: pasted ? PASTED_ALT : name,
         title: pasted ? null : name,
-        url: file ? ((pasted ? pastedUrls : designImageUrls)[file] ?? null) : null,
+        url: file ? ((pasted ? pastedUrls : designImageUrls)[file] ?? null) : (url ?? null),
       }));
   }
 

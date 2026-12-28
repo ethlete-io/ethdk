@@ -9,8 +9,10 @@ import { asksForOwnLogo, hasOwnLogo, logoFaultMessageOf, OWN_LOGO_LINE, takeOwnL
 import {
   heldPicturesOf,
   keepPasted,
+  moveHeld,
   PICTURE_DIALOG,
   readPictures,
+  shownHeldOf,
   refusedLineOf,
   storePictures,
 } from './chat-pictures.mjs';
@@ -235,10 +237,9 @@ export function registerStudioIpc({
         session.lastTurnEnd = turnEnd;
         let isTaking = false;
         try {
-          const wasDraft = !session.productId;
           const logoFault = session.productId ? await takeLogo(session) : null;
           await turn.afterTurn(key, session, bound, isEnded);
-          if (wasDraft && session.productId) await keepDraftPictures(key, session);
+          await session.heldMoved;
           if (chat.liveSession(key) !== session || isEnded()) return;
           if (logoFault) return await askForLogo(session, logoFault);
           await repairs.turnEnded(key, check);
@@ -350,6 +351,8 @@ export function registerStudioIpc({
     chat,
     fanOut,
     looks,
+    onProductMade: (key, session) =>
+      keepDraftPictures(key, session).catch((error) => emit({ key, type: 'error', text: error.message })),
     namedStates: drawingStatesOf({ ipcMain, emit }),
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
   });
@@ -865,7 +868,9 @@ export function registerStudioIpc({
       : {};
     const stored = forProduct.length
       ? await storePictures(folder, forProduct, { taken: imageIds, stillsOf })
-      : { pictures: [], refused: null };
+      : folder
+        ? { pictures: [], refused: null }
+        : await held.keep(picked.filter((picture) => !picture.pasted));
     const kept = await keepPasted(
       folder,
       picked.filter((picture) => picture.pasted),
@@ -875,7 +880,7 @@ export function registerStudioIpc({
     const shown = async () => {
       if (!isCurrent(at)) return;
       if (folder) await emitStart(key, productId);
-      emit({ key, type: 'pictures-stored', messageId, pictures });
+      emit({ key, type: 'pictures-stored', messageId, pictures: await shownHeldOf(pictures) });
       if (refused) emit({ key, type: 'error', text: refused });
     };
 
@@ -885,14 +890,23 @@ export function registerStudioIpc({
   const keepDraftPictures = async (key, session) => {
     const dir = await held.dir();
     const pasted = session.items.flatMap(({ pictures = [] }) => pictures.filter((picture) => picture.pasted));
-    if (!pasted.length) return;
+    const hasHeld = session.items.some(({ pictures = [] }) => pictures.some(({ heldAt }) => heldAt));
+    if (!pasted.length && !hasHeld) return;
     const folder = join(session.root, session.productId);
-    await serialized(folder, () =>
-      keepPasted(
+    await serialized(folder, async () => {
+      await keepPasted(
         folder,
         pasted.map(({ name }) => ({ name, path: join(dir, name) })),
-      ),
-    );
+      );
+      const { moved, refused } = await moveHeld(folder, session.items, { stillsOf });
+      if (!moved.size) return;
+      chat.record(session, (items) =>
+        items.map((item) => (moved.has(item.id) ? { ...item, pictures: moved.get(item.id) } : item)),
+      );
+      if (!isCurrent(session.generation)) return;
+      for (const [messageId, pictures] of moved) emit({ key, type: 'pictures-stored', messageId, pictures });
+      if (refused) emit({ key, type: 'error', text: refused });
+    });
     if (isCurrent(session.generation)) await emitStart(key, session.productId);
   };
 
@@ -1079,8 +1093,8 @@ export function registerStudioIpc({
       .filter(Boolean)
       .join('\n\n'),
     pictures: messages.flatMap(({ pictures = [] }) =>
-      pictures.map(({ file, name, pasted, isText }) => ({
-        path: pathOf({ file, name }),
+      pictures.map(({ file, heldAt, name, pasted, isText }) => ({
+        path: heldAt ?? pathOf({ file, name }),
         name,
         ...(pasted ? { pasted } : {}),
         ...(isText ? { isText } : {}),
