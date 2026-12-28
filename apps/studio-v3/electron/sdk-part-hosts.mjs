@@ -1,18 +1,30 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 import { SDK_PART_FAMILIES } from '../src/app/sdk-parts.ts';
+import { SDK_DOCS_DIR, sdkDocFilesIn, sdkDocsOf } from './sdk-docs.mjs';
 import { SDK_INPUT_LIST_FILE, sdkInputListOf } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf, sdkPartInputsSourceOf } from './sdk-part-inputs.mjs';
 
 const format = async (text, filepath) =>
   prettier.format(text, { ...(await prettier.resolveConfig(filepath)), filepath });
 
-/** The generated files for `families`, formatted: `{ inputs, list }`. */
-export const generatedOf = async (families = SDK_PART_FAMILIES) => ({
-  inputs: await format(sdkPartInputsSourceOf(await sdkPartInputsOf(families)), SDK_PART_INPUTS_FILE),
-  list: await format(JSON.stringify(await sdkInputListOf()), SDK_INPUT_LIST_FILE),
-});
+/** The generated files for `families`, formatted: `{ inputs, list, docs }`, `docs` keyed by path. */
+export const generatedOf = async (families = SDK_PART_FAMILIES) => {
+  const list = await sdkInputListOf();
+  const docs = Object.entries(sdkDocsOf(list)).map(async ([name, text]) => {
+    const file = join(SDK_DOCS_DIR, name);
+
+    return [file, await format(text, file)];
+  });
+
+  return {
+    inputs: await format(sdkPartInputsSourceOf(await sdkPartInputsOf(families)), SDK_PART_INPUTS_FILE),
+    list: await format(JSON.stringify(list), SDK_INPUT_LIST_FILE),
+    docs: Object.fromEntries(await Promise.all(docs)),
+  };
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2] ?? '--write';
@@ -21,11 +33,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [file, text] of [
     [SDK_PART_INPUTS_FILE, next.inputs],
     [SDK_INPUT_LIST_FILE, next.list],
+    ...Object.entries(next.docs),
   ]) {
     const now = await readFile(file, 'utf8').catch(() => '');
     if (now === text) continue;
     stale.push(file);
-    if (mode === '--write') await writeFile(file, text);
+    if (mode === '--write') {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, text);
+    }
+  }
+  for (const file of await sdkDocFilesIn()) {
+    if (Object.hasOwn(next.docs, file)) continue;
+    stale.push(file);
+    if (mode === '--write') await rm(file);
   }
   if (mode === '--check' && stale.length) {
     console.error(`veraltet: ${stale.join(', ')}; node apps/studio-v3/electron/sdk-part-hosts.mjs`);

@@ -8,6 +8,7 @@ import { agentStatusOf } from './agent-status.mjs';
 import { codexArgsOf, codexParserOf } from './codex-json.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
+import { SDK_DOCS_RULE } from './sdk-docs.mjs';
 
 const SAVED = '/home/x/.claude/projects/p/s/tool-results/webfetch-1-a.jpg';
 
@@ -71,15 +72,18 @@ setInterval(() => undefined, 1000);
 test('the chat agent may use the web without a permission stop and says what it looks at', async (t) => {
   const { after, statuses } = await runOf(t);
   assert.equal(after('--tools'), 'Read,Glob,Grep,Write,Edit,WebSearch,WebFetch');
-  assert.equal(after('--allowedTools'), 'WebSearch,WebFetch');
+  assert.equal(after('--allowedTools'), `${SDK_DOCS_RULE},WebSearch,WebFetch`);
   assert.deepEqual(statuses, ['Sucht nach „x“', 'Sieht sich example.org an', 'Sieht sich example.org an']);
 });
 
 test('an agent with tools of its own gets no web', async (t) => {
-  for (const tools of ['Read,Write,Edit,Glob,Grep', '']) {
+  for (const [tools, allowed] of [
+    ['Read,Write,Edit,Glob,Grep', SDK_DOCS_RULE],
+    ['', null],
+  ]) {
     const { after } = await runOf(t, { tools });
     assert.equal(after('--tools'), tools);
-    assert.equal(after('--allowedTools'), null);
+    assert.equal(after('--allowedTools'), allowed);
   }
 });
 

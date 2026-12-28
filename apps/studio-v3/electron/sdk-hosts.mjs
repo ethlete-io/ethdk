@@ -162,13 +162,18 @@ export function sdkPartsOn(node) {
   return { parts, inputs: parts.length ? inputsOf(matched) : new Map() };
 }
 
+/** All SDK classes on an element or template node, directives too. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+export function sdkClassesOn(node) {
+  /** @type {Set<SdkClass>} */
+  const classes = new Set();
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, sdkClass) => classes.add(sdkClass));
+
+  return classes;
+}
+
 /** The parts of all SDK classes on an element or template node, directives too. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkPartIdsOn(node) {
-  /** @type {Set<string>} */
-  const ids = new Set();
-  sdkMatcher().match(createCssSelectorFromNode(node), (_, { part }) => ids.add(part));
-
-  return ids;
+  return new Set([...sdkClassesOn(node)].map(({ part }) => part));
 }
 
 /** @param {Iterable<SdkClass>} classes */

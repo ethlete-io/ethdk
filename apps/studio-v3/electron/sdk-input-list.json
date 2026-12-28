@@ -53,6 +53,7 @@
           "selector": "et-accordion",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "The default disclosure: a header that expands a panel, themed and animated, driven by the headless {@link AccordionDirective}.",
           "inputs": {
             "label": { "type": "string", "default": "", "doc": "The header text." },
@@ -61,7 +62,7 @@
               "default": 3,
               "doc": "What the header reports as its heading level, so the accordion slots into the page's outline instead of flattening it."
             },
-            "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
+            "isOpen": { "type": "boolean", "twoWay": true, "default": false, "doc": "Whether the panel is expanded." },
             "isOpenByDefault": {
               "type": "boolean",
               "default": false,
@@ -85,7 +86,7 @@
           "selector": "[etAccordion]",
           "doc": "One disclosure: a trigger that expands a panel.",
           "inputs": {
-            "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
+            "isOpen": { "type": "boolean", "twoWay": true, "default": false, "doc": "Whether the panel is expanded." },
             "isOpenByDefault": {
               "type": "boolean",
               "default": false,
@@ -104,6 +105,7 @@
           "selector": "et-accordion-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A stack of `<et-accordion>`s: separated by hairlines, optionally single-open, and navigable between headers with the arrow keys (via the headless {@link AccordionGroupDirective}).",
           "inputs": {
             "lastDivider": {
@@ -201,6 +203,7 @@
           "selector": "et-avatar, [et-avatar]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A user/entity representation: an image, falling back to initials (`initials`, else derived from `name`), falling back to projected content (e.g. an icon) when neither is set.",
           "inputs": {
             "src": { "type": "string", "default": null },
@@ -219,6 +222,7 @@
           "selector": "et-avatar-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Overlaps a row of `et-avatar`s into a stack, each one ringed so it reads apart from its neighbor.",
           "inputs": { "maxVisible": { "type": "number", "doc": "How many of the projected avatars to show." } }
         }
@@ -240,6 +244,7 @@
           "selector": "et-badge",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etIcon]"],
           "doc": "A small, non-interactive pill for a status word or a count - \"Active\", \"Beta\", \"3 new\".",
           "inputs": {
             "variant": { "type": "BadgeVariant", "values": ["filled", "tonal", "outline"], "default": "tonal" },
@@ -268,6 +273,7 @@
           "selector": "et-banner",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etIcon]", "[etBannerHeading]", "[etBannerBody]", "[etBannerAction]"],
           "doc": "A static, dismissible page or section message - icon/description/actions are yours to project, unlike `et-notification`, which is a transient, manager-driven toast.",
           "inputs": {
             "heading": { "type": "string", "unset": true },
@@ -403,6 +409,7 @@
             },
             "focusedParticipantId": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The participant whose journey stays lit, by their id in the source - the pinned counterpart to the hover highlight, and the only one touch and keyboard users get."
             }
@@ -461,13 +468,14 @@
           "doc": "A participants legend with one pin toggle per participant.",
           "inputs": {
             "participants": { "type": "readonly BracketParticipantsEntry[]", "required": true },
-            "focusedParticipantId": { "type": "string", "default": null, "doc": "Two-way." }
+            "focusedParticipantId": { "type": "string", "twoWay": true, "default": null, "doc": "Two-way." }
           }
         },
         "BracketPickCardComponent": {
           "selector": "et-bracket-pick-card",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etBracketPickCardScore]"],
           "doc": "One bracket match as a cell the viewer picks a winner in.",
           "inputs": {
             "bracketMatch": { "type": "BracketMatch<TRoundData, TMatchData>", "required": true },
@@ -767,6 +775,7 @@
           "selector": "et-breadcrumb-outlet",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etBreadcrumbSeparator]", "*"],
           "doc": "Renders the trail composed from every `<ng-template etBreadcrumbSegment>` currently on screen, in view order.",
           "inputs": {
             "collapse": {
@@ -870,6 +879,7 @@
           "selector": "[et-button]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etIcon]"],
           "doc": "Styles a button or link with `filled`, `outline`, `tonal` or `transparent` variants, loading and pressed states, and an optional icon.",
           "inputs": {
             "variant": {
@@ -947,6 +957,7 @@
           "selector": "[et-fab]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etIcon]"],
           "doc": "A floating action button that can expand to show its label next to the icon.",
           "inputs": {
             "variant": {
@@ -972,6 +983,7 @@
           "selector": "[et-icon-button]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etIcon]", "*"],
           "doc": "Renders an icon-only button or link with the same variants and sizes as `et-button`.",
           "inputs": {
             "variant": {
@@ -1036,6 +1048,7 @@
           "selector": "et-split-button",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Groups and styles a projected main action and a separately wired menu trigger.",
           "inputs": {}
         },
@@ -1054,6 +1067,7 @@
           "selector": "[et-text-button]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etIcon]"],
           "doc": "A low-emphasis button that renders as plain text with an optional icon.",
           "inputs": {
             "size": { "type": "ButtonSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
@@ -1073,6 +1087,7 @@
           "selector": "[et-window-control-button]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Styles a button for window chrome with `default` or `close` styling selected by `kind`.",
           "inputs": {
             "size": { "type": "WindowControlButtonSize", "values": ["sm", "md", "lg"], "default": "md" },
@@ -1219,14 +1234,15 @@
             "comparisonEnd": { "type": "Date", "default": null },
             "firstDayOfWeek": { "type": "CalendarWeekStartsOn", "unset": true, "doc": "0 = Sunday … 6 = Saturday." },
             "locale": { "type": "Locale", "default": null },
-            "value": { "type": "Date", "default": null, "doc": "Selected date in `single` mode." },
-            "rangeValue": { "type": "CalendarRange", "doc": "Selected range in `range` mode." },
+            "value": { "type": "Date", "twoWay": true, "default": null, "doc": "Selected date in `single` mode." },
+            "rangeValue": { "type": "CalendarRange", "twoWay": true, "doc": "Selected range in `range` mode." },
             "multipleValue": {
               "type": "Date[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "Selected dates in `multiple` mode, ascending."
             },
-            "activeMonth": { "type": "Date", "default": null, "doc": "First of the displayed month." }
+            "activeMonth": { "type": "Date", "twoWay": true, "default": null, "doc": "First of the displayed month." }
           }
         },
         "CalendarDirective": {
@@ -1281,14 +1297,15 @@
               "doc": "A second range to band behind the selection: the period the current one is being compared against (\"vs."
             },
             "comparisonEnd": { "type": "Date", "default": null },
-            "value": { "type": "Date", "default": null, "doc": "Selected date in `single` mode." },
-            "rangeValue": { "type": "CalendarRange", "doc": "Selected range in `range` mode." },
+            "value": { "type": "Date", "twoWay": true, "default": null, "doc": "Selected date in `single` mode." },
+            "rangeValue": { "type": "CalendarRange", "twoWay": true, "doc": "Selected range in `range` mode." },
             "multipleValue": {
               "type": "Date[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "Selected dates in `multiple` mode, ascending."
             },
-            "activeMonth": { "type": "Date", "default": null, "doc": "First of the displayed month." }
+            "activeMonth": { "type": "Date", "twoWay": true, "default": null, "doc": "First of the displayed month." }
           }
         },
         "CalendarGridDirective": {
@@ -1310,6 +1327,7 @@
           "selector": "et-card",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for.",
           "inputs": {
             "variant": { "type": "CardVariant", "values": ["filled", "elevated", "outlined"], "default": "outlined" },
@@ -1428,7 +1446,7 @@
               "default": "auto",
               "doc": "What fills `--et-carousel-slide-progress`."
             },
-            "activeIndex": { "type": "number", "default": 0, "doc": "The current slide (0-based)." },
+            "activeIndex": { "type": "number", "twoWay": true, "default": 0, "doc": "The current slide (0-based)." },
             "autoplayTime": { "type": "number", "default": 5000, "doc": "How long each slide stays, in milliseconds." },
             "pauseOnHover": {
               "type": "boolean",
@@ -1485,7 +1503,7 @@
               "default": null,
               "doc": "Per-instance overrides for the carousel's strings, merged over the injected `CAROUSEL_LABELS`."
             },
-            "activeIndex": { "type": "number", "default": 0, "doc": "The current slide (0-based)." }
+            "activeIndex": { "type": "number", "twoWay": true, "default": 0, "doc": "The current slide (0-based)." }
           }
         },
         "CarouselItemDirective": {
@@ -1569,6 +1587,7 @@
           "selector": "et-bar-chart",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etBarChartTitle]", "[etBarChartEmpty]", "[etBarChartNote]"],
           "doc": "A bar chart with a value axis, category labels, a recessive grid and a visually hidden table view.",
           "inputs": {
             "colorToken": {
@@ -1902,6 +1921,7 @@
           "selector": "et-pie-chart",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etPieChartCenter]"],
           "doc": "A pie chart, or a donut with `innerRadius`, with a legend listing every value and share and a visually hidden table view.",
           "inputs": {
             "colorToken": {
@@ -2128,6 +2148,7 @@
           "selector": "et-chip",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A compact pill for a tag, filter or selected value, optionally removable.",
           "inputs": {
             "disabled": { "type": "boolean", "default": false },
@@ -2165,6 +2186,7 @@
           "selector": "et-collapse",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Animates its content between a height of 0 and its natural height.",
           "inputs": { "open": { "type": "boolean", "default": false } }
         },
@@ -2189,14 +2211,14 @@
               "default": true,
               "doc": "Whether choosing a command closes the palette."
             },
-            "query": { "type": "string", "default": "", "doc": "What the reader typed." }
+            "query": { "type": "string", "twoWay": true, "default": "", "doc": "What the reader typed." }
           }
         },
         "CommandPaletteDirective": {
           "selector": "[etCommandPalette]",
           "doc": "The palette's behavior: the query, the ranked results, which row is active, and running a command.",
           "inputs": {
-            "query": { "type": "string", "default": "", "doc": "What the reader typed." },
+            "query": { "type": "string", "twoWay": true, "default": "", "doc": "What the reader typed." },
             "closeOnRun": {
               "type": "boolean",
               "default": true,
@@ -2274,7 +2296,7 @@
           "from": "@ethlete/core",
           "selector": "[etAnimatedLifecycle]",
           "hasLook": true,
-          "inputs": { "skipNextEnter": { "type": "boolean", "default": false } }
+          "inputs": { "skipNextEnter": { "type": "boolean", "twoWay": true, "default": false } }
         }
       },
       "variables": []
@@ -2296,7 +2318,7 @@
         "ScrollObserverDirective": {
           "from": "@ethlete/core",
           "selector": "[etScrollObserver]",
-          "inputs": { "enabled": { "type": "MaybeSignal<boolean>", "default": true } }
+          "inputs": { "enabled": { "type": "MaybeSignal<boolean>", "twoWay": true, "default": true } }
         },
         "ScrollObserverEndDirective": { "from": "@ethlete/core", "selector": "[etScrollObserverEnd]", "inputs": {} },
         "ScrollObserverStartDirective": { "from": "@ethlete/core", "selector": "[etScrollObserverStart]", "inputs": {} }
@@ -2380,6 +2402,7 @@
           "selector": "dl[et-description-list]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Styles a native `<dl>` for term/detail rows - CSS grid auto-placement pairs each `<dt>`/`<dd>` into its own row, so plain semantic markup is all a consumer writes; there is no term/detail wrapper component to reach for.",
           "inputs": {
             "variant": { "type": "DescriptionListVariant", "values": ["stacked", "inline"], "default": "inline" }
@@ -2420,6 +2443,7 @@
           "selector": "et-empty-state",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etIcon]", "[etEmptyStateAction]"],
           "doc": "A placeholder for a section or page that currently has nothing to show - no results, an empty list, a not-yet-configured feature.",
           "inputs": {
             "heading": { "type": "string", "unset": true },
@@ -2569,15 +2593,17 @@
             },
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The committed value: `T | null` in single mode, an array of `T` with `multiple`."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
-            "touched": { "type": "boolean", "default": false },
-            "open": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "open": { "type": "boolean", "twoWay": true, "default": false },
             "dataSource": {
               "type": "CascaderDataSource<T>",
               "default": null,
@@ -2643,15 +2669,17 @@
           "inputs": {
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The committed value: `T | null` in single mode, an array of `T` with `multiple`."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
-            "touched": { "type": "boolean", "default": false },
-            "open": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "open": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "multiple": {
@@ -2742,6 +2770,7 @@
           "selector": "et-cascader-panel",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "The overlay-hosted panel surface: re-applies color/surface context (the pane is detached from the trigger's DOM), tracks whether focus is inside (gating the roving-focus moves), and animates its block size as columns load.",
           "inputs": {}
         },
@@ -2795,9 +2824,9 @@
           "hasLook": true,
           "doc": "Renders checked and indeterminate marks for a checkbox form control.",
           "inputs": {
-            "checked": { "type": "boolean", "default": false },
-            "indeterminate": { "type": "boolean", "default": false },
-            "touched": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
+            "indeterminate": { "type": "boolean", "twoWay": true, "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -2814,9 +2843,9 @@
           "selector": "[etCheckbox]",
           "doc": "Headless checkbox form control: `checked`, `indeterminate`, disabled, readonly and validation state.",
           "inputs": {
-            "checked": { "type": "boolean", "default": false },
-            "indeterminate": { "type": "boolean", "default": false },
-            "touched": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
+            "indeterminate": { "type": "boolean", "twoWay": true, "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -2860,6 +2889,14 @@
           "selector": "et-choice-field",
           "holdsContent": true,
           "hasLook": true,
+          "slots": [
+            "*",
+            "[etSelectionCardLeading]",
+            "et-label",
+            "et-description",
+            "[etSelectionCardTrailing]",
+            "et-hint"
+          ],
           "doc": "A card-like choice that wraps a checkbox, radio or switch with a label and description.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -2922,6 +2959,7 @@
           "inputs": {
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "Hex color in `#rrggbb` notation - `#rrggbbaa` while `alpha` is on - or `null` when nothing was picked yet."
             },
@@ -2939,7 +2977,12 @@
               "type": "readonly ColorNotation[]",
               "doc": "The notations the picker's entry field offers, in the order its switch cycles through them."
             },
-            "pickerOpen": { "type": "boolean", "default": false, "doc": "Whether the picker overlay is open." }
+            "pickerOpen": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "Whether the picker overlay is open."
+            }
           }
         },
         "ColorInputDirective": {
@@ -2948,6 +2991,7 @@
           "inputs": {
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "Hex color in `#rrggbb` notation - `#rrggbbaa` while `alpha` is on - or `null` when nothing was picked yet."
             },
@@ -2965,7 +3009,12 @@
               "type": "readonly ColorNotation[]",
               "doc": "The notations the picker's entry field offers, in the order its switch cycles through them."
             },
-            "pickerOpen": { "type": "boolean", "default": false, "doc": "Whether the picker overlay is open." },
+            "pickerOpen": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "Whether the picker overlay is open."
+            },
             "maxLength": {
               "type": "number",
               "unset": true,
@@ -2981,9 +3030,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -3073,6 +3123,7 @@
           "selector": "et-date-picker-panel",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Provides a labelled dialog surface for projected date or time picker content.",
           "inputs": {
             "dialogLabel": { "type": "string", "default": null, "doc": "Accessible name of the picker dialog." }
@@ -3104,16 +3155,18 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3179,7 +3232,7 @@
               "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
-            "pickerOpen": { "type": "boolean", "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
           }
         },
         "DateInputDirective": {
@@ -3238,6 +3291,7 @@
             },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
@@ -3245,10 +3299,11 @@
             "autocomplete": { "type": "string", "default": "off" },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3263,7 +3318,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -3308,15 +3363,17 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3399,7 +3456,7 @@
               "default": "[]",
               "doc": "Ranges offered beside the picker calendar - build them with the preset factories (`lastDaysPreset(7)`, `thisMonthPreset()`, …) or write your own."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "startAriaLabel": {
               "type": "string",
               "default": null,
@@ -3480,6 +3537,7 @@
             },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "startPlaceholder": { "type": "string", "default": "" },
@@ -3493,10 +3551,11 @@
             "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3511,7 +3570,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -3570,16 +3629,18 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3647,7 +3708,7 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
-            "pickerOpen": { "type": "boolean", "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
           }
         },
         "DateTimeInputDirective": {
@@ -3708,6 +3769,7 @@
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
@@ -3715,10 +3777,11 @@
             "autocomplete": { "type": "string", "default": "off" },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3733,7 +3796,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -3787,15 +3850,17 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3869,7 +3934,7 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to both of the picker's time pickers." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "DateTimeRangeTimeFilterFn", "default": null },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "startAriaLabel": {
               "type": "string",
               "default": null,
@@ -3941,6 +4006,7 @@
             },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "startPlaceholder": { "type": "string", "default": "" },
@@ -3954,10 +4020,11 @@
             "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -3972,7 +4039,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -4022,16 +4089,18 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "number",
+              "twoWay": true,
               "default": null,
               "doc": "Total elapsed milliseconds, or `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4058,15 +4127,17 @@
           "inputs": {
             "value": {
               "type": "number",
+              "twoWay": true,
               "default": null,
               "doc": "Total elapsed milliseconds, or `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4146,16 +4217,18 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4184,7 +4257,7 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
-            "pickerOpen": { "type": "boolean", "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
           }
         },
         "TimeInputDirective": {
@@ -4206,6 +4279,7 @@
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The wire value in `valueFormat`, or `null` while empty/unparseable."
             },
@@ -4213,10 +4287,11 @@
             "autocomplete": { "type": "string", "default": "off" },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4231,7 +4306,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -4283,15 +4358,17 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4321,7 +4398,7 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "TimeRangeTimeFilterFn", "default": null },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "startAriaLabel": {
               "type": "string",
               "default": null,
@@ -4349,6 +4426,7 @@
             "timeFilter": { "type": "TimeRangeTimeFilterFn", "default": null },
             "value": {
               "type": "DateRangeValue",
+              "twoWay": true,
               "doc": "Wire values in `valueFormat`; a side is `null` while empty/unparseable."
             },
             "startPlaceholder": { "type": "string", "default": "" },
@@ -4362,10 +4440,11 @@
             "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -4380,7 +4459,7 @@
               "default": false,
               "doc": "Opt-in typing mask: when `displayFormat` is fixed-width numeric (`dd.MM.yyyy`, `HH:mm`), typing gets guide placeholders (`__.__.____`), auto-inserted separators, and paste filtering."
             },
-            "pickerOpen": { "type": "boolean", "default": false },
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
             "hidden": { "type": "boolean", "default": false },
             "warnings": {
               "type": "FieldWarningResult",
@@ -4420,6 +4499,7 @@
           "selector": "et-description",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Helper text shown under a form control inside `et-form-field`, wired to it for assistive tech.",
           "inputs": {}
         }
@@ -4432,6 +4512,7 @@
           "selector": "et-dropzone",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["et-label", "*", "et-hint"],
           "doc": "Accepts files by drop or file picker, validates them and handles uploads.",
           "inputs": {
             "upload": {
@@ -4471,8 +4552,13 @@
               "default": null,
               "doc": "Overrides the built-in per-entry upload failure message (e.g. for i18n)."
             },
-            "value": { "type": "TValue | TValue[]", "default": null, "doc": "The control's current value." },
-            "touched": { "type": "boolean", "default": false },
+            "value": {
+              "type": "TValue | TValue[]",
+              "twoWay": true,
+              "default": null,
+              "doc": "The control's current value."
+            },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -4642,8 +4728,13 @@
           "selector": "[etDropzone]",
           "doc": "Handles file selection, drag state and validation, and stores uploaded or existing values in `value`.",
           "inputs": {
-            "value": { "type": "TValue | TValue[]", "default": null, "doc": "The control's current value." },
-            "touched": { "type": "boolean", "default": false },
+            "value": {
+              "type": "TValue | TValue[]",
+              "twoWay": true,
+              "default": null,
+              "doc": "The control's current value."
+            },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -4816,6 +4907,7 @@
           "selector": "et-form-field",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["et-label", "[etInputPrefix]", "*", "[etInputSuffix]", "et-description", "et-hint", "et-counter"],
           "doc": "The wrapper of a form control: label, hint, description, prefix and suffix, and the error and warning messages.",
           "inputs": {
             "appearance": { "type": "FormFieldAppearance", "values": ["box", "underline"] },
@@ -4863,6 +4955,7 @@
           "selector": "et-hint",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Supplies help text that a form field can reference in its control's accessible description.",
           "inputs": {}
         },
@@ -4870,6 +4963,7 @@
           "selector": "et-label",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Labels the associated form control and adds a marker when it is required.",
           "inputs": {}
         },
@@ -4891,9 +4985,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -5020,14 +5115,14 @@
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "" },
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
-            "value": { "type": "string", "default": "" }
+            "value": { "type": "string", "twoWay": true, "default": "" }
           }
         },
         "InputDirective": {
           "selector": "[etInput]",
           "doc": "Headless text input form control: `value`, `type`, placeholder and text alignment, without styling.",
           "inputs": {
-            "value": { "type": "string", "default": "" },
+            "value": { "type": "string", "twoWay": true, "default": "" },
             "type": {
               "type": "InputType",
               "values": ["text", "url", "search", "email", "password", "tel"],
@@ -5051,9 +5146,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -5123,14 +5219,14 @@
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "" },
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
-            "value": { "type": "number", "default": null }
+            "value": { "type": "number", "twoWay": true, "default": null }
           }
         },
         "NumberInputDirective": {
           "selector": "[etNumberInput]",
           "doc": "Parses numeric input with a configurable decimal-place limit.",
           "inputs": {
-            "value": { "type": "number", "default": null },
+            "value": { "type": "number", "twoWay": true, "default": null },
             "min": { "type": "number" },
             "max": { "type": "number" },
             "step": { "type": "number", "default": null },
@@ -5162,9 +5258,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -5230,9 +5327,10 @@
             },
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "current-password" },
-            "value": { "type": "string", "default": "" },
+            "value": { "type": "string", "twoWay": true, "default": "" },
             "revealed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "Whether the value is currently shown as plain text."
             }
@@ -5242,11 +5340,12 @@
           "selector": "[etPasswordInput]",
           "doc": "Headless password input: a `value` that can be `revealed` as plain text.",
           "inputs": {
-            "value": { "type": "string", "default": "" },
+            "value": { "type": "string", "twoWay": true, "default": "" },
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "current-password" },
             "revealed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "Whether the value is currently shown as plain text."
             },
@@ -5265,9 +5364,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -5355,8 +5455,8 @@
               "default": true,
               "doc": "Passed to the embedded editor's `etRichTextEditorTriggers`."
             },
-            "value": { "type": "MultiLanguageRichTextEditorValue", "default": "{}" },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "MultiLanguageRichTextEditorValue", "twoWay": true, "default": "{}" },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5379,8 +5479,8 @@
           "selector": "[etMultiLanguageRichTextEditor]",
           "doc": "Headless rich text editor that holds one value per language as a single form control.",
           "inputs": {
-            "value": { "type": "MultiLanguageRichTextEditorValue", "default": "{}" },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "MultiLanguageRichTextEditorValue", "twoWay": true, "default": "{}" },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5440,10 +5540,11 @@
           "selector": "et-otp-input",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "Displays one cell per character of a one-time code and supports pasting the whole code.",
           "inputs": {
-            "value": { "type": "string", "default": "", "doc": "The control's current value." },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "string", "twoWay": true, "default": "", "doc": "The control's current value." },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5469,8 +5570,8 @@
           "selector": "[etOtpInput]",
           "doc": "Headless one-time-code form control: a `value` entered across several cells with paste and auto-advance.",
           "inputs": {
-            "value": { "type": "string", "default": "", "doc": "The control's current value." },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "string", "twoWay": true, "default": "", "doc": "The control's current value." },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5540,6 +5641,7 @@
             "clearLabel": { "type": "string", "default": null },
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": "",
               "doc": "Normalized `+<dialCode><national digits>` - empty string while nothing is entered."
             },
@@ -5563,6 +5665,7 @@
           "inputs": {
             "value": {
               "type": "string",
+              "twoWay": true,
               "default": "",
               "doc": "Normalized `+<dialCode><national digits>` - empty string while nothing is entered."
             },
@@ -5593,9 +5696,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -5647,11 +5751,13 @@
           "selector": "et-rating",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "Displays a rating as stars and can accept half steps through `allowHalf`.",
           "inputs": {
-            "value": { "type": "number", "default": null, "doc": "The control's current value." },
+            "value": { "type": "number", "twoWay": true, "default": null, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -5660,7 +5766,7 @@
               "default": null,
               "doc": "`aria-valuetext` announced while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5680,9 +5786,10 @@
           "selector": "[etRating]",
           "doc": "Headless rating form control: a numeric `value` picked on a scale, with a mixed state.",
           "inputs": {
-            "value": { "type": "number", "default": null, "doc": "The control's current value." },
+            "value": { "type": "number", "twoWay": true, "default": null, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -5691,7 +5798,7 @@
               "default": null,
               "doc": "`aria-valuetext` announced while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5746,14 +5853,14 @@
           "hasLook": true,
           "doc": "A rich text editor with a toolbar for formatting, lists and links.",
           "inputs": {
-            "value": { "type": "string", "default": "", "doc": "The control's current value." },
+            "value": { "type": "string", "twoWay": true, "default": "", "doc": "The control's current value." },
             "valueFormat": {
               "type": "RichTextValueFormat",
               "values": ["html", "markdown"],
               "default": "markdown",
               "doc": "How `value` is read and written."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -5778,8 +5885,8 @@
           "selector": "[etRichTextEditor]",
           "doc": "Headless rich text editor form control: edits formatted content as `value` and exposes the editor commands, without styling.",
           "inputs": {
-            "value": { "type": "string", "default": "", "doc": "The control's current value." },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "string", "twoWay": true, "default": "", "doc": "The control's current value." },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -6035,6 +6142,7 @@
           "selector": "et-select-all-option",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "The styled \"Select all\" row `et-select` renders for `selectAll`.",
           "inputs": {}
         },
@@ -6047,6 +6155,7 @@
           "selector": "et-select",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["input[etSelectSearch]", "*"],
           "doc": "A dropdown form control to pick one or several options, with search, clear, select all and creating new options.",
           "inputs": {
             "loadMoreLabel": { "type": "string", "default": null },
@@ -6065,15 +6174,17 @@
             "selectAllLabel": { "type": "string", "default": null, "doc": "Text of the `selectAll` row." },
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The selected value: a single value or `null`, or an array with `multiple`."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
-            "touched": { "type": "boolean", "default": false },
-            "open": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "open": { "type": "boolean", "twoWay": true, "default": false },
             "multiple": { "type": "boolean", "default": false },
             "placeholder": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Trigger text shown while `mixed` is set." },
@@ -6184,15 +6295,17 @@
           "inputs": {
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The selected value: a single value or `null`, or an array with `multiple`."
             },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
-            "touched": { "type": "boolean", "default": false },
-            "open": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "open": { "type": "boolean", "twoWay": true, "default": false },
             "multiple": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
@@ -6337,6 +6450,7 @@
           "selector": "et-select-option",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "One choice of an `et-select`, with a `value` and projected label.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
@@ -6367,6 +6481,7 @@
           "selector": "et-select-option-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Groups projected select options under a visible label and uses that label as the group's accessible name.",
           "inputs": {
             "label": {
@@ -6413,6 +6528,7 @@
           "selector": "et-select-panel",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etSelectPanelExtras]"],
           "doc": "Provides a scrollable listbox for projected options and a separate slot for `[etSelectPanelExtras]`.",
           "inputs": {}
         },
@@ -6420,7 +6536,7 @@
           "selector": "input[etSelectSearch]",
           "doc": "Opts a select into search.",
           "inputs": {
-            "query": { "type": "string", "default": "" },
+            "query": { "type": "string", "twoWay": true, "default": "" },
             "autocomplete": { "type": "string", "default": "off" }
           }
         },
@@ -6501,13 +6617,14 @@
           "selector": "[etSelectionList]",
           "doc": "Headless single or multiple selection list form control that backs the radio group, checkbox group and segmented buttons.",
           "inputs": {
-            "value": { "type": "unknown", "default": null },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a group whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "multiple": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
@@ -6557,7 +6674,7 @@
           "doc": "Headless option of a selection list: a `value` that can be checked or disabled.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false }
           }
         }
@@ -6570,6 +6687,7 @@
           "selector": "et-checkbox-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "A group of `et-checkbox-option`s that share a multiple-selection value, laid out by `orientation`.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6579,13 +6697,14 @@
               "default": "vertical",
               "doc": "Lay the options out in a row instead of a column."
             },
-            "value": { "type": "unknown", "default": null },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a group whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -6624,6 +6743,7 @@
           "selector": "et-checkbox-option",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etSelectionCardLeading]", "*", "et-description", "[etSelectionCardTrailing]"],
           "doc": "One checkbox choice of an `et-checkbox-group`, with a `value`, label and control position.",
           "inputs": {
             "variant": {
@@ -6639,7 +6759,7 @@
               "doc": "Which end of the card the control sits at."
             },
             "value": { "type": "unknown", "required": true },
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false }
           }
         }
@@ -6667,6 +6787,7 @@
           "selector": "et-radio",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etSelectionCardLeading]", "*", "et-description", "[etSelectionCardTrailing]"],
           "doc": "One radio choice of an `et-radio-group`, with a `value`, label and control position.",
           "inputs": {
             "variant": {
@@ -6682,7 +6803,7 @@
               "doc": "Which end of the card the control sits at."
             },
             "value": { "type": "unknown", "required": true },
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false }
           }
         },
@@ -6690,6 +6811,7 @@
           "selector": "et-radio-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "Lets the user select one value from projected `et-radio` options and lays them out by `orientation`.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6699,13 +6821,14 @@
               "default": "vertical",
               "doc": "Lay the options out in a row instead of a column."
             },
-            "value": { "type": "unknown", "default": null },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a group whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -6756,10 +6879,11 @@
           "selector": "et-segmented-button",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "One option of an `et-segmented-button-group`, with a `value` and projected label.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false }
           }
         },
@@ -6767,6 +6891,7 @@
           "selector": "et-segmented-button-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["et-label", ".et-segmented-button-group-label", "*", "et-hint"],
           "doc": "A row of connected buttons where one is selected, like a compact radio group.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6787,13 +6912,14 @@
               "default": "scroll",
               "doc": "What happens when the segments are wider than the container."
             },
-            "value": { "type": "unknown", "default": null },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a group whose source values disagree (bulk edit)."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -6867,13 +6993,15 @@
           "selector": "et-range-slider",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "Lets the user pick a range with two thumbs and supports custom thumb labels and tick marks.",
           "inputs": {
             "startLabel": { "type": "string", "default": null, "doc": "Accessible name of the start thumb." },
             "endLabel": { "type": "string", "default": null, "doc": "Accessible name of the end thumb." },
-            "value": { "type": "RangeSliderValue", "doc": "The control's current value." },
+            "value": { "type": "RangeSliderValue", "twoWay": true, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -6882,7 +7010,7 @@
               "default": null,
               "doc": "`aria-valuetext` both thumbs announce while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -6920,9 +7048,10 @@
           "selector": "[etRangeSlider]",
           "doc": "Headless range slider form control: a start and end `value` on a scale, with a mixed state.",
           "inputs": {
-            "value": { "type": "RangeSliderValue", "doc": "The control's current value." },
+            "value": { "type": "RangeSliderValue", "twoWay": true, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -6931,7 +7060,7 @@
               "default": null,
               "doc": "`aria-valuetext` both thumbs announce while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -6984,11 +7113,13 @@
           "selector": "et-slider",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-hint"],
           "doc": "Lets the user pick a number with one thumb and supports custom thumb labels and tick marks.",
           "inputs": {
-            "value": { "type": "number", "default": 0, "doc": "The control's current value." },
+            "value": { "type": "number", "twoWay": true, "default": 0, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -6997,7 +7128,7 @@
               "default": null,
               "doc": "`aria-valuetext` the thumb announces while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -7030,9 +7161,10 @@
           "selector": "[etSlider]",
           "doc": "Headless slider form control: a numeric `value` on a scale, with a mixed state.",
           "inputs": {
-            "value": { "type": "number", "default": 0, "doc": "The control's current value." },
+            "value": { "type": "number", "twoWay": true, "default": 0, "doc": "The control's current value." },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a field whose source values disagree."
             },
@@ -7041,7 +7173,7 @@
               "default": null,
               "doc": "`aria-valuetext` the thumb announces while `mixed` is set."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -7130,13 +7262,14 @@
           "hasLook": true,
           "doc": "Renders a track and thumb for a boolean form control.",
           "inputs": {
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "indeterminate": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "Bulk-edit state for a switch whose source records disagree (some on, some off), mirroring checkbox's platform `indeterminate`."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -7153,13 +7286,14 @@
           "selector": "[etSwitch]",
           "doc": "Headless switch form control: an on and off `checked` state with the switch ARIA role.",
           "inputs": {
-            "checked": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
             "indeterminate": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "Bulk-edit state for a switch whose source records disagree (some on, some off), mirroring checkbox's platform `indeterminate`."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": {
               "type": "boolean",
@@ -7206,13 +7340,14 @@
           "hasLook": true,
           "doc": "An input that turns typed text into removable tags.",
           "inputs": {
-            "value": { "type": "string[]", "default": "[]" },
+            "value": { "type": "string[]", "twoWay": true, "default": "[]" },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "readonly": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -7256,7 +7391,7 @@
           "selector": "[etTagInput]",
           "doc": "Headless tag input: turns typed text into a list of tag values using `separators`, with duplicate and length rules.",
           "inputs": {
-            "value": { "type": "string[]", "default": "[]" },
+            "value": { "type": "string[]", "twoWay": true, "default": "[]" },
             "maxLength": {
               "type": "number",
               "unset": true,
@@ -7283,9 +7418,10 @@
               "unset": true,
               "doc": "Maximum number of tags - further adds are ignored."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -7346,14 +7482,14 @@
               "default": "vertical",
               "doc": "Only applied when `autosize` is off; an autosizing textarea is never manually resizable."
             },
-            "value": { "type": "string", "default": "" }
+            "value": { "type": "string", "twoWay": true, "default": "" }
           }
         },
         "TextareaDirective": {
           "selector": "[etTextarea]",
           "doc": "Headless textarea form control: `value`, rows, optional autosize between `minRows` and `maxRows` and resize behavior.",
           "inputs": {
-            "value": { "type": "string", "default": "" },
+            "value": { "type": "string", "twoWay": true, "default": "" },
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "" },
             "rows": { "type": "number", "default": 3 },
@@ -7381,9 +7517,10 @@
               "default": false,
               "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
             },
-            "touched": { "type": "boolean", "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "mixed": {
               "type": "boolean",
+              "twoWay": true,
               "default": false,
               "doc": "View state for a bulk-edit field whose source values disagree."
             },
@@ -7425,6 +7562,7 @@
           "selector": "et-grid, [et-grid]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A dashboard grid whose `et-grid-item` children can be dragged and resized across breakpoints.",
           "inputs": {
             "items": {
@@ -7470,6 +7608,7 @@
           "selector": "et-grid-item, [et-grid-item]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "[etGridItemAction]"],
           "doc": "One tile of an `et-grid`: placed by the grid layout, draggable and resizable, with a toolbar and a `remove` output.",
           "inputs": {
             "ariaLabel": { "type": "string", "unset": true },
@@ -7513,6 +7652,7 @@
           "selector": "et-grid-item-toolbar, [et-grid-item-toolbar]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Projects grid-item actions into a toolbar and stops pointer-down events there from starting a tile drag.",
           "inputs": {}
         },
@@ -7705,6 +7845,7 @@
           "selector": "et-match-card, [et-match-card]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etMatchCardBadge]"],
           "doc": "The default match card: both sides with their emblems, the score or the kick-off, the per-game breakdown of a series, a live badge, and the winner emphasized once there is one.",
           "inputs": {
             "liveColor": {
@@ -7862,6 +8003,7 @@
           "selector": "et-match-participant, [et-match-participant]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etMatchParticipantEdit]"],
           "doc": "One side of a match, drawn: emblem, name, and an optional seed.",
           "inputs": {
             "participant": { "type": "NormalizedMatchParticipant", "default": null, "doc": "The side to draw." },
@@ -7950,6 +8092,7 @@
           "selector": "et-match-time",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A kick-off or clock time, drawn in tabular figures so a column of them lines up.",
           "inputs": {}
         }
@@ -8004,10 +8147,11 @@
           "selector": "et-menu-checkbox-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["et-menu-group-label", "*"],
           "doc": "A group of checkbox items inside an `et-menu` that share a multiple-selection value.",
           "inputs": {
-            "value": { "type": "unknown", "default": null },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
@@ -8019,6 +8163,7 @@
           "selector": "et-menu-checkbox-item",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A menu item that toggles a checked state, with an optional icon.",
           "inputs": {
             "icon": { "type": "string", "default": null },
@@ -8029,9 +8174,9 @@
             },
             "closeOnActivate": { "type": "boolean", "unset": true },
             "value": { "type": "unknown", "unset": true },
-            "checked": { "type": "boolean", "default": false },
-            "indeterminate": { "type": "boolean", "default": false },
-            "touched": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
+            "indeterminate": { "type": "boolean", "twoWay": true, "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
@@ -8043,6 +8188,7 @@
           "selector": "et-menu",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["input[etMenuSearch]", "*"],
           "doc": "The default menu: an overlay list of actions, checkbox and radio items opened from a trigger.",
           "inputs": {}
         },
@@ -8094,13 +8240,14 @@
               "unset": true,
               "doc": "The element the menu mounts into instead of the document body, e.g. a scaled preview frame."
             },
-            "open": { "type": "boolean", "default": false }
+            "open": { "type": "boolean", "twoWay": true, "default": false }
           }
         },
         "MenuGroupLabelComponent": {
           "selector": "et-menu-group-label",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Renders a menu group heading and registers it as the accessible label of a selection group.",
           "inputs": {}
         },
@@ -8108,6 +8255,7 @@
           "selector": "button[et-menu-item], a[et-menu-item]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etIcon]", "*", "et-menu-item-shortcut"],
           "doc": "An action in an `et-menu`, on a `button` or `a` as `et-menu-item`, with an optional variant.",
           "inputs": {
             "variant": { "type": "MenuItemVariant", "values": ["default", "destructive"], "default": "default" },
@@ -8137,6 +8285,7 @@
           "selector": "et-menu-item-shortcut",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Displays a projected keyboard shortcut hint at the end of a menu item and hides it from assistive technology.",
           "inputs": {}
         },
@@ -8149,10 +8298,11 @@
           "selector": "et-menu-radio-group",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["et-menu-group-label", "*"],
           "doc": "A group of radio items inside an `et-menu` where exactly one can be selected.",
           "inputs": {
-            "value": { "type": "unknown", "default": null },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
@@ -8164,6 +8314,7 @@
           "selector": "et-menu-radio-item",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A menu item that selects one value of an `et-menu-radio-group`, with an optional icon.",
           "inputs": {
             "icon": { "type": "string", "default": null },
@@ -8174,8 +8325,8 @@
             },
             "closeOnActivate": { "type": "boolean", "unset": true },
             "value": { "type": "unknown", "unset": true },
-            "checked": { "type": "boolean", "default": false },
-            "touched": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
@@ -8187,7 +8338,7 @@
           "selector": "input[etMenuSearch]",
           "doc": "Exposes a menu input's `query`, `loading` and `error` state so the caller can filter its items.",
           "inputs": {
-            "query": { "type": "string", "default": "" },
+            "query": { "type": "string", "twoWay": true, "default": "" },
             "loading": { "type": "boolean", "default": false },
             "error": { "type": "string", "default": null }
           }
@@ -8196,8 +8347,8 @@
           "selector": "[etMenuSelectionGroup]",
           "doc": "Headless group of selectable menu items that holds a single or multiple `value` and works as a form control.",
           "inputs": {
-            "value": { "type": "unknown", "default": null },
-            "touched": { "type": "boolean", "default": false },
+            "value": { "type": "unknown", "twoWay": true, "default": null },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "multiple": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
@@ -8211,9 +8362,9 @@
           "doc": "Headless selectable item of an `[etMenuSelectionGroup]`: a `value` that can be checked, with an indeterminate state.",
           "inputs": {
             "value": { "type": "unknown", "unset": true },
-            "checked": { "type": "boolean", "default": false },
-            "indeterminate": { "type": "boolean", "default": false },
-            "touched": { "type": "boolean", "default": false },
+            "checked": { "type": "boolean", "twoWay": true, "default": false },
+            "indeterminate": { "type": "boolean", "twoWay": true, "default": false },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
@@ -8360,6 +8511,7 @@
           "selector": "[et-overlay-body], et-overlay-body",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "The scrollable body of an overlay, with optional dividers.",
           "inputs": {
             "dividers": {
@@ -8403,7 +8555,7 @@
           "inputs": {
             "mode": { "type": "OverlayMode", "values": ["modal", "non-modal"], "default": "non-modal" },
             "role": { "type": "OverlayRole", "values": ["dialog", "alertdialog"], "unset": true },
-            "open": { "type": "boolean", "default": false },
+            "open": { "type": "boolean", "twoWay": true, "default": false },
             "disabled": { "type": "boolean", "default": false },
             "disableClose": { "type": "boolean", "default": false },
             "autoFocus": { "type": "string | false", "unset": true },
@@ -8603,6 +8755,7 @@
           "selector": "et-overlay-router-outlet",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Renders the routed pages of an overlay with animated transitions between them.",
           "inputs": { "disabled": { "type": "boolean", "default": false } }
         },
@@ -8632,6 +8785,7 @@
           "selector": "et-overlay-sidebar",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Displays projected sidebar content beside the overlay router outlet when the pane is wide enough.",
           "inputs": {
             "pageDividers": {
@@ -8672,6 +8826,7 @@
           "selector": "et-overlay-origin-clone",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Hosts the cloned origin element during a fullscreen overlay transition.",
           "inputs": {}
         }
@@ -8720,7 +8875,7 @@
           "doc": "The \"Items per page\" control that sits beside a paginator, completing the Material-style controls row (`<et-pagination compact>` + a range readout + this).",
           "inputs": {
             "sizes": { "type": "readonly number[]", "doc": "The choices offered." },
-            "pageSize": { "type": "number", "required": true, "doc": "The current page size." },
+            "pageSize": { "type": "number", "twoWay": true, "required": true, "doc": "The current page size." },
             "size": {
               "type": "PaginationSize",
               "values": ["sm", "md"],
@@ -8773,7 +8928,7 @@
               "default": false,
               "doc": "Show a jump-to-page number field (useful for very large page counts)."
             },
-            "page": { "type": "number", "default": 1, "doc": "The active page (1-based)." },
+            "page": { "type": "number", "twoWay": true, "default": 1, "doc": "The active page (1-based)." },
             "totalPages": { "type": "number", "default": 1, "doc": "Total number of pages." },
             "siblingCount": { "type": "number", "default": 1, "doc": "Pages shown on each side of the current page." },
             "boundaryCount": { "type": "number", "default": 1, "doc": "Pages shown at each edge before an ellipsis." },
@@ -8791,7 +8946,7 @@
           "selector": "[etPagination]",
           "doc": "Headless paginator: owns the current `page` (two-way) and derives the rendered {@link PaginationItem} list from `totalPages` and the window config.",
           "inputs": {
-            "page": { "type": "number", "default": 1, "doc": "The active page (1-based)." },
+            "page": { "type": "number", "twoWay": true, "default": 1, "doc": "The active page (1-based)." },
             "totalPages": { "type": "number", "default": 1, "doc": "Total number of pages." },
             "siblingCount": { "type": "number", "default": 1, "doc": "Pages shown on each side of the current page." },
             "boundaryCount": { "type": "number", "default": 1, "doc": "Pages shown at each edge before an ellipsis." },
@@ -8916,6 +9071,7 @@
           "selector": "et-progress-step, [et-progress-step]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etProgressStepMarker]", "*", "[etProgressStepDescription]", "[etProgressStepContent]"],
           "doc": "One step in an `et-progress-steps` row: a numbered marker that becomes an icon once resolved, plus a label.",
           "inputs": {
             "stepState": {
@@ -8945,6 +9101,7 @@
           "selector": "et-progress-steps",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Lays out a row - or a column - of `et-progress-step`s with automatic step numbering and a connecting line between them.",
           "inputs": {
             "align": {
@@ -9218,13 +9375,19 @@
             },
             "view": {
               "type": "SchedulerView",
+              "twoWay": true,
               "values": ["day", "month", "week", "agenda"],
               "default": "month",
               "doc": "Which view is on screen."
             },
-            "focusedDate": { "type": "Date", "doc": "The date every view's visible range is derived from." },
+            "focusedDate": {
+              "type": "Date",
+              "twoWay": true,
+              "doc": "The date every view's visible range is derived from."
+            },
             "selectedAppointmentId": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The currently selected appointment, or `null`."
             },
@@ -9342,13 +9505,19 @@
             },
             "view": {
               "type": "SchedulerView",
+              "twoWay": true,
               "values": ["day", "month", "week", "agenda"],
               "default": "month",
               "doc": "Which view is on screen."
             },
-            "focusedDate": { "type": "Date", "doc": "The date every view's visible range is derived from." },
+            "focusedDate": {
+              "type": "Date",
+              "twoWay": true,
+              "doc": "The date every view's visible range is derived from."
+            },
             "selectedAppointmentId": {
               "type": "string",
+              "twoWay": true,
               "default": null,
               "doc": "The currently selected appointment, or `null`."
             },
@@ -9432,6 +9601,7 @@
           "selector": "et-scheduler-edit-surface-actions",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "The edit surface's action menu.",
           "inputs": {}
         },
@@ -9487,6 +9657,7 @@
           "selector": "et-scheduler-edit-surface-fields",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Stacks the edit surface's fields - its content - with the spacing the default surface uses.",
           "inputs": {}
         },
@@ -9507,6 +9678,7 @@
           "selector": "et-scheduler-edit-surface-header",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*", "et-scheduler-edit-surface-actions"],
           "doc": "The edit surface's header: the title, and an `<et-scheduler-edit-surface-actions>` menu when one is projected.",
           "inputs": {}
         },
@@ -9667,6 +9839,7 @@
           "selector": "et-scrollable",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A horizontal or vertical scroll area with edge masks, previous and next buttons and a loading placeholder.",
           "inputs": {
             "renderMasks": { "type": "boolean", "default": true },
@@ -9804,6 +9977,7 @@
           "selector": "et-scrollable-placeholder",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A static track for skeleton tiles.",
           "inputs": {
             "direction": {
@@ -9921,6 +10095,7 @@
           "selector": "et-skeleton",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A loading placeholder: a box (or several) standing in for content that hasn't arrived, with an optional shimmer sweeping across.",
           "inputs": {
             "labels": {
@@ -10038,6 +10213,7 @@
             },
             "expandedRows": {
               "type": "readonly string[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The `id`s of the rows whose detail is open."
             },
@@ -10086,6 +10262,7 @@
             },
             "expandedRows": {
               "type": "readonly string[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The `id`s of the rows whose detail is open."
             },
@@ -10132,6 +10309,7 @@
             "locked": { "type": "boolean", "default": false, "doc": "Refuse every move, keeping the order readable." },
             "order": {
               "type": "readonly string[]",
+              "twoWay": true,
               "default": null,
               "doc": "The order on screen, as participant ids."
             },
@@ -10160,6 +10338,7 @@
             "locked": { "type": "boolean", "default": false, "doc": "Refuse every move, keeping the order readable." },
             "order": {
               "type": "readonly string[]",
+              "twoWay": true,
               "default": null,
               "doc": "The order on screen, as participant ids."
             },
@@ -10208,6 +10387,7 @@
           "selector": "et-stat-tile",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A single headline number with its label, an optional signed delta and an optional trend - the form a value takes when the number is the chart.",
           "inputs": {
             "label": { "type": "string", "required": true },
@@ -10477,6 +10657,7 @@
           "selector": "et-pip-window",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A draggable, resizable and collapsible floating window that holds picture-in-picture content.",
           "inputs": {}
         },
@@ -10550,6 +10731,7 @@
           "selector": "et-dailymotion-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a Dailymotion video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10607,6 +10789,7 @@
           "selector": "et-facebook-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a Facebook video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10665,6 +10848,7 @@
           "selector": "et-kick-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a Kick channel in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "channel": { "type": "string", "required": true },
@@ -10724,6 +10908,7 @@
           "selector": "et-soop-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a SOOP stream or video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "userId": { "type": "string", "default": null },
@@ -10781,6 +10966,7 @@
           "selector": "et-tiktok-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a TikTok video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10843,6 +11029,7 @@
           "selector": "et-twitch-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a Twitch channel or video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "src": { "type": "string", "required": true },
@@ -10904,6 +11091,7 @@
           "selector": "et-vimeo-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a Vimeo video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string | number", "required": true },
@@ -10985,6 +11173,7 @@
           "selector": "et-youtube-player-slot",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Slot that plays a YouTube video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -11138,6 +11327,7 @@
           "selector": "et-table",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etTableError]", "[etTableEmpty]", "[etTableFooter]"],
           "doc": "The default table.",
           "inputs": {
             "data": { "type": "readonly T[]", "default": "[]", "doc": "The rows to render." },
@@ -11197,6 +11387,7 @@
             "headerHidden": { "type": "boolean", "default": false, "doc": "Hide the header rows visually." },
             "sort": {
               "type": "TableSort[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The active sort, as an ordered list of `{ key, direction }`."
             },
@@ -11215,6 +11406,7 @@
             },
             "filters": {
               "type": "TableFilter[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The active filters, as `{ key, values }` per filtered column."
             },
@@ -11783,6 +11975,7 @@
           "selector": "a[et-nav-tab-link]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Renders a route link as a tab and marks it active when the route matches.",
           "inputs": {
             "et-nav-tab-link": {
@@ -11842,6 +12035,7 @@
           "selector": "et-nav-tabs",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Displays projected route links in a scrollable tab bar and tracks the active route.",
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
@@ -11920,6 +12114,7 @@
           "selector": "et-nav-tabs-outlet",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "Wraps a projected router outlet in a tab panel labelled by the active nav tab.",
           "inputs": {}
         },
@@ -11932,6 +12127,7 @@
           "selector": "button[et-overlay-nav-tab-link]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A nav tab link that drives an overlay router instead of the Angular router, for tabbed navigation inside an overlay.",
           "inputs": {
             "et-overlay-nav-tab-link": { "type": "string | (string | number)[]", "required": true },
@@ -11960,6 +12156,7 @@
           "selector": "et-tab",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "One tab of an `et-tab-group`: a `label` and optional `icon` with the panel content projected inside.",
           "inputs": {
             "label": { "type": "string", "default": "" },
@@ -12040,7 +12237,7 @@
               "doc": "Fades the bar's edges while it can scroll there, like a plain `<et-scrollable>`."
             },
             "preserveContent": { "type": "boolean", "default": true },
-            "selectedIndex": { "type": "number", "default": 0 },
+            "selectedIndex": { "type": "number", "twoWay": true, "default": 0 },
             "sessionMemoryKey": {
               "type": "string",
               "default": null,
@@ -12053,7 +12250,7 @@
           "doc": "Headless tab group: holds the selected index, can keep inactive panels alive with `preserveContent` and can remember the selection under `sessionMemoryKey`.",
           "inputs": {
             "preserveContent": { "type": "boolean", "default": true },
-            "selectedIndex": { "type": "number", "default": 0 },
+            "selectedIndex": { "type": "number", "twoWay": true, "default": 0 },
             "sessionMemoryKey": {
               "type": "string",
               "default": null,
@@ -12131,10 +12328,16 @@
               "doc": "`range` mode: the names of the two ends, on their ring handles."
             },
             "endLabel": { "type": "string", "default": null },
-            "value": { "type": "Date", "default": null, "doc": "The selected time of day, carried on a `Date`." },
-            "rangeValue": { "type": "TimeRange", "doc": "`range` mode: the two selected times." },
+            "value": {
+              "type": "Date",
+              "twoWay": true,
+              "default": null,
+              "doc": "The selected time of day, carried on a `Date`."
+            },
+            "rangeValue": { "type": "TimeRange", "twoWay": true, "doc": "`range` mode: the two selected times." },
             "activeSide": {
               "type": "TimeRangeSide",
+              "twoWay": true,
               "values": ["start", "end"],
               "default": "start",
               "doc": "`range` mode: the end the ring centre shows and whose blocked spans the track draws."
@@ -12191,10 +12394,16 @@
               "doc": "`range` mode: the names of the two ends, on their ring handles."
             },
             "endLabel": { "type": "string", "default": null },
-            "value": { "type": "Date", "default": null, "doc": "The selected time of day, carried on a `Date`." },
-            "rangeValue": { "type": "TimeRange", "doc": "`range` mode: the two selected times." },
+            "value": {
+              "type": "Date",
+              "twoWay": true,
+              "default": null,
+              "doc": "The selected time of day, carried on a `Date`."
+            },
+            "rangeValue": { "type": "TimeRange", "twoWay": true, "doc": "`range` mode: the two selected times." },
             "activeSide": {
               "type": "TimeRangeSide",
+              "twoWay": true,
               "values": ["start", "end"],
               "default": "start",
               "doc": "`range` mode: the end the ring centre shows and whose blocked spans the track draws."
@@ -12238,6 +12447,7 @@
           "selector": "et-timeline",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A vertical rail of chronological events - an activity feed, an audit log, a match report.",
           "inputs": {}
         },
@@ -12250,6 +12460,7 @@
           "selector": "et-timeline-item",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["[etTimelineMarker]", "[etTimelineTime]", "*"],
           "doc": "One event on an `et-timeline`: a marker on the rail plus whatever content describes it.",
           "inputs": {
             "status": {
@@ -12337,7 +12548,7 @@
             },
             "viewportPadding": { "type": "Padding", "default": 8 },
             "etToggletipDisabled": { "type": "boolean", "default": false },
-            "etToggletipOpen": { "type": "boolean", "default": false }
+            "etToggletipOpen": { "type": "boolean", "twoWay": true, "default": false }
           }
         },
         "ToggletipTriggerDirective": {
@@ -12362,6 +12573,7 @@
           "selector": "et-toolbar, [et-toolbar]",
           "holdsContent": true,
           "hasLook": true,
+          "slots": ["*"],
           "doc": "A bar of related controls that share one tab stop, laid out in a row (or a column with `orientation=\"vertical\"`) and navigated with the arrow keys - see `[etToolbar]` for the keyboard model.",
           "inputs": {
             "orientation": {
@@ -12481,10 +12693,12 @@
             },
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The selected value: `T | null` in single mode, an array of `T` in multiple."
             },
             "expandedValues": {
               "type": "readonly T[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The values of the expanded branches."
             },
@@ -12525,10 +12739,12 @@
             },
             "value": {
               "type": "TValue",
+              "twoWay": true,
               "doc": "The selected value: `T | null` in single mode, an array of `T` in multiple."
             },
             "expandedValues": {
               "type": "readonly T[]",
+              "twoWay": true,
               "default": "[]",
               "doc": "The values of the expanded branches."
             },

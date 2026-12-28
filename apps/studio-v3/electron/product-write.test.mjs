@@ -45,7 +45,7 @@ const OWN_WRITES = {
   'electron/round-render.mjs': 'mkdir 1, writeFile 1',
   'electron/run-recorder.mjs': 'appendFileSync 1, cpSync 0, mkdirSync 3, renameSync 1, writeFileSync 2',
   'electron/sdk-base.mjs': 'mkdir 1, writeAtomic 1',
-  'electron/sdk-part-hosts.mjs': 'writeFile 1',
+  'electron/sdk-part-hosts.mjs': 'mkdir 1, rm 1, writeFile 1',
   'electron/seed-test.mjs': 'cp 4, mkdir 2, writeFile 2',
   'electron/split-names-turn.mjs': 'rm 1',
   'electron/states.mjs': 'mkdir 1, rename 1, writeAllAtomic 1, writeAtomic 2',

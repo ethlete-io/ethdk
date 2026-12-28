@@ -9,6 +9,7 @@ import { endOf } from './process-end.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
 import { lentSectionsOf, SECTIONS_OF_STEP, sectionsIn } from './prompt-sections.mjs';
+import { SDK_DOCS_RULE } from './sdk-docs.mjs';
 import { SDK_PAGE_PROMPT, SDK_PROMPT } from './sdk-rules.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
@@ -86,7 +87,9 @@ function claudeAgentOf({
   addDirs = [],
 }) {
   const launch = agentLaunchOf(settings);
-  const allowed = tools.split(',').filter((tool) => WEB_TOOLS.includes(tool));
+  const allowed = tools
+    .split(',')
+    .flatMap((tool) => (WEB_TOOLS.includes(tool) ? [tool] : tool === 'Read' ? [SDK_DOCS_RULE] : []));
   const args = [
     '-p',
     '--safe-mode',
@@ -104,7 +107,7 @@ function claudeAgentOf({
     'acceptEdits',
     '--tools',
     tools,
-    // `acceptEdits` covers no web tool: without it a headless run refuses each one.
+    // `acceptEdits` covers no web tool and no read outside `cwd`: without it a headless run refuses each one.
     ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
     '--strict-mcp-config',
     '--append-system-prompt',

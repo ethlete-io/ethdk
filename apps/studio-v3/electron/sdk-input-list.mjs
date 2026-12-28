@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -171,6 +172,7 @@ const signalOf = (checker, symbol) => {
     member,
     input: {
       type: typeTextOf(checker, read),
+      ...(/^model\b/u.test(call?.expression.getText() ?? '') ? { twoWay: true } : {}),
       ...(values.length ? { values, ...(isOpen(read) ? { open: true } : {}) } : {}),
       ...(required ? { required } : isUnset ? { unset: true } : first ? defaultOf(checker, first) : {}),
       ...(takesColorTheme(read) ? { theme: 'color' } : {}),
@@ -228,6 +230,21 @@ const inputsOf = (checker, declaration) => {
   }
 
   return inputs;
+};
+
+const CONTENT_PLACE = /<ng-content\b(?:[^>"]|"[^"]*")*>/gu;
+
+/** The places a component's own template has for content: the selector each one takes, `*` for any other content. */
+const slotsOf = (declaration) => {
+  const decorator = decoratorArgOf(declaration);
+  const inline = decorator && propertyOf(decorator, 'template');
+  const url = decorator && propertyOf(decorator, 'templateUrl');
+  const template =
+    inline?.text ?? (url ? readFileSync(join(dirname(declaration.getSourceFile().fileName), url.text), 'utf8') : '');
+
+  return [
+    ...new Set((template.match(CONTENT_PLACE) ?? []).map((place) => /\bselect="([^"]*)"/u.exec(place)?.[1] ?? '*')),
+  ];
 };
 
 const CONTENT_QUERY = /^contentChild(?:ren)?\b/u;
@@ -332,11 +349,13 @@ export const sdkInputListOf = async () => {
   const addClasses = (declarations, { group, from }) => {
     for (const declaration of declarations.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
       const selector = propertyOf(decoratorArgOf(declaration), 'selector');
+      const slots = slotsOf(declaration);
       partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
         ...(from ? { from } : {}),
         ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
         ...(holdsContent(checker, declaration) ? { holdsContent: true } : {}),
         ...(hasLook(checker, declaration) ? { hasLook: true } : {}),
+        ...(slots.length ? { slots } : {}),
         doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
         inputs: inputsOf(checker, declaration),
       };

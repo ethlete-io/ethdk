@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { sdkDocFilesIn } from './sdk-docs.mjs';
 import { SDK_INPUT_LIST_FILE } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
 import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
@@ -67,7 +68,11 @@ test('a prompt marker without a block, and a block without a marker, throw', () 
 
 test('the generated SDK input list matches the SDK sources and holds the settings no kind names', async () => {
   const committed = await readFile(SDK_INPUT_LIST_FILE, 'utf8');
-  assert.equal(committed, (await generatedOf()).list, 'node apps/studio-v3/electron/sdk-part-hosts.mjs');
+  const { list, docs } = await generatedOf();
+  const hint = 'node apps/studio-v3/electron/sdk-part-hosts.mjs';
+  assert.equal(committed, list, hint);
+  assert.deepEqual((await sdkDocFilesIn()).sort(), Object.keys(docs).sort(), hint);
+  for (const [file, text] of Object.entries(docs)) assert.equal(await readFile(file, 'utf8'), text, hint);
 
   const { scrollable, button } = JSON.parse(committed).parts;
   const inputs = scrollable.classes.ScrollableComponent.inputs;
