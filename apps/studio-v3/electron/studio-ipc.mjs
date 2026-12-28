@@ -333,6 +333,7 @@ export function registerStudioIpc({
     chat,
     watch,
     productFolderOf,
+    shownStateOf: watch.shownStateOf,
     renderCheck: layoutFanOut.renderCheck,
     renderBitmaps,
     savePng,

@@ -198,6 +198,13 @@ export const productWatchOf = ({
 
     return shownCopyOf(productId).folder;
   };
+  /** The page `pageId` of `productId` as the person sees it, with the file paths of the shown copy. */
+  const shownStateOf = (productId, pageId) =>
+    tracked(async () => {
+      const folder = shownCopyOf(productId)?.folder;
+
+      return folder && existsSync(folder) ? readWhole(folder, () => stateOf(folder, { pageId })) : null;
+    });
   const readAndEmit = async (key, productId, read, { isAgain = false } = {}) => {
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
@@ -626,6 +633,7 @@ export const productWatchOf = ({
 
   return {
     emitStart,
+    shownStateOf,
     refresh,
     windowOutdated,
     tracked,

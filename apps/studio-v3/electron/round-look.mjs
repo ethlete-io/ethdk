@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { changeShotsOf, drawPageNow } from './change-shots.mjs';
+import { changeShotsOf, drawPageNow, variantShotsOf } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
 import {
   componentRoundsOf,
@@ -34,8 +34,9 @@ const SHOT_JUDGEMENT =
 const SECOND_LOOK_JUDGEMENT =
   'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
 
-const PLACE_JUDGEMENT =
-  'Die Bilder zeigen nur die geänderte Stelle. Lies sie und behebe, was daran kaputt ist, sonst lass sie, wie sie ist.';
+const REQUEST_JUDGEMENT =
+  'Das ist der Stand nach deiner Änderung. Lies alle Bilder, auch die der Person, und vergleiche: sieht es so aus, wie sie es oben verlangt, und ist der Rest unverändert? Behebe, was abweicht oder kaputt ist, sonst behalte es.';
+const REQUEST_HEAD = 'Das hat die Person verlangt:';
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
@@ -47,16 +48,21 @@ const onlyLineOf = (only) =>
     ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
     : '';
 
-export const repairPromptOf = (lines, { shots = [], files, only = null, again = false, isPlace = false }) => {
+export const repairPromptOf = (
+  lines,
+  { shots = [], files, unchanged = [], only = null, again = false, isPlace = false, isRequested = false },
+) => {
   const findings = lines.length
     ? `${isPlace ? PLACE_FINDINGS : REFUSED}\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
-  if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
-  const listed = shots
-    .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
-    .join('\n');
+  if (!shots.length && !unchanged.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
+  const listed = [
+    ...shots.map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`),
+    ...unchanged.map((device) => `- ${DEVICE_NAME[device]}, ganze Seite: sieht aus wie vorher`),
+  ].join('\n');
+  const judgement = isRequested ? REQUEST_JUDGEMENT : again || isPlace ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT;
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${isPlace ? PLACE_JUDGEMENT : again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
@@ -86,18 +92,25 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
 
     return { type: 'settled' };
   }
-  const { findings, shots = [], only = null } = rendered;
+  const { findings, shots = [], unchanged = [], only = null } = rendered;
   const lines = [...renderedFindingLinesOf(findings), ...open];
   const count = findings.length + open.length;
   // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
   if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
   variant.renderedKey = key;
   if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count };
-  const isWorthALook = findings.length || shots.length || (open.length && !variant.looks);
+  const isWorthALook = findings.length || shots.length || unchanged.length || (open.length && !variant.looks);
   if (variant.looks >= MAX_LOOKS || !isWorthALook) return { type: 'settled' };
   variant.looks++;
 
-  return { type: 'look', lines, shots, only: only ?? onlyNodesOf(content.files.html), again: variant.looks > 1 };
+  return {
+    type: 'look',
+    lines,
+    shots,
+    unchanged,
+    only: only ?? onlyNodesOf(content.files.html),
+    again: variant.looks > 1,
+  };
 };
 
 export const shotRootOf = (recorder) => {
@@ -259,6 +272,7 @@ export function chatLooksOf({
   chat,
   watch,
   productFolderOf,
+  shownStateOf = async () => null,
   renderCheck = null,
   renderBitmaps = null,
   savePng = null,
@@ -330,6 +344,8 @@ export function chatLooksOf({
   const turnEnded = (session) => {
     const folder = renderCheck && folderOf(session);
     if (!folder || !session.roundsBefore) return;
+    const { message } = session;
+    if (message?.request) (session.requests ??= new Map()).set(message.messageIds.join(), message);
     for (const round of allRoundsIn(folder)) {
       const { pageId, number, dir, place = null } = round;
       const id = `${folder}|${round.id}`;
@@ -407,6 +423,7 @@ export function chatLooksOf({
 
   /** Starts the looks anew in `session` that the messages of `stopped` ended or held back before their work landed. */
   const takenOver = (stopped, session) => {
+    session.requests = stopped.requests;
     for (const look of stopped.looksLeft?.values() ?? [])
       looks.set(look.id, { ...look, session, variants: new Map(), begun: false, running: false });
   };
@@ -467,12 +484,59 @@ export function chatLooksOf({
           ),
         };
 
+  /** What the person wrote since the shown state landed, without a message a stop took out of the chat. */
+  const requestsOf = ({ requests, items }) =>
+    [...(requests?.values() ?? [])].filter(({ messageIds }) =>
+      messageIds.every((id) => items.some((item) => item.id === id)),
+    );
+
+  const shownVariantOf = async (look, id) => {
+    look.shown ??= shownStateOf(look.session.productId, look.pageId).catch((error) => {
+      console.error(`Studio v3: the shown state of ${look.pageId} cannot be read: ${error.message}`);
+
+      return null;
+    });
+    const state = await look.shown;
+    const drawn = state?.layoutRounds
+      ?.find(({ number }) => number === look.number)
+      ?.variants.find((variant) => variant.id === id);
+
+    return drawn?.page?.component && !drawn.page.component.error ? { state, drawn } : null;
+  };
+
+  /** `rendered` with the changed places instead of the whole pages; the first phone screen stays, as a fixed bar and an open menu show only there. */
+  const withPlacesOf = async (look, { shown, state, before, variant, shotDir }, rendered) => {
+    if (!before || !renderBitmaps || !savePng || rendered.findings.some(({ kind }) => kind === 'not-drawn'))
+      return rendered;
+    variant.drawnBefore ??= new Map();
+    try {
+      const { shots, unchanged } = await variantShotsOf({
+        before,
+        after: { state, drawn: shown },
+        id: shown.id,
+        drawId: `${look.number}-${shown.id}-${variant.looks}`,
+        drawnBefore: variant.drawnBefore,
+        dir: shotDir,
+        renderBitmaps,
+        savePng,
+      });
+
+      return { ...rendered, unchanged, shots: [...shots, ...(rendered.shots ?? []).filter(({ screen }) => screen)] };
+    } catch (error) {
+      console.error(`Studio v3: the changed places of ${shown.id} are not drawn: ${error.message}`);
+
+      return rendered;
+    }
+  };
+
   const stepOf = async (look, shown, state, shotDir) => {
     const { id, name } = shown;
     if (!look.variants.has(id)) look.variants.set(id, { ...freshLook(), done: false });
     const variant = look.variants.get(id);
     if (variant.done) return null;
     const content = await contentOf(look, shown, state);
+    const before = look.only && (await shownVariantOf(look, id));
+    const isRequested = !!before && requestsOf(look.session).length > 0;
     const isRefused =
       shown.page.component?.refusals?.length ||
       (await pickRefusalOf(look.folder, { pageId: look.pageId, round: look.number, id }));
@@ -481,7 +545,12 @@ export function chatLooksOf({
       : await nextLookOf(variant, {
           content,
           state,
-          render: async () => ownOf(look, content, await renderCheck(state, look.number, id, { shotDir })),
+          render: async () =>
+            withPlacesOf(
+              look,
+              { shown, state, before, variant, shotDir },
+              ownOf(look, content, await renderCheck(state, look.number, id, { shotDir })),
+            ),
           onFailed: (error) => {
             console.error(`Studio v3: round render of ${id}: ${error.message}`);
             recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
@@ -498,7 +567,9 @@ export function chatLooksOf({
       .map((path) => `\`${path}\``)
       .join(', ');
 
-    return { shots: next.shots ?? [], text: `Variante „${name}“:\n${repairPromptOf(next.lines, { ...next, files })}` };
+    const text = repairPromptOf(next.lines, { ...next, again: next.again || !!before, files, isRequested });
+
+    return { shots: next.shots ?? [], isRequested, text: `Variante „${name}“:\n${text}` };
   };
 
   const isLookedAt = ({ only }, id) => !only || only.has(id);
@@ -531,6 +602,7 @@ export function chatLooksOf({
     if (isRefused) return [];
     const pageNow = pageNowOf(look.folder, state);
     const steps = [];
+    const isRequested = requestsOf(look.session).length > 0;
     for (const { id, name, component, unreadable } of round.alternatives) {
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
       const { shots, findings, unchanged, places } = await changeShotsOf({
@@ -560,7 +632,8 @@ export function chatLooksOf({
         .join(', ');
       steps.push({
         shots,
-        text: `Variante „${name}“:\n${repairPromptOf(lines, { shots, files, isPlace: true })}`,
+        isRequested: isRequested && shots.length > 0,
+        text: `Variante „${name}“:\n${repairPromptOf(lines, { shots, unchanged: shots.length ? unchanged : [], files, isPlace: true, isRequested })}`,
       });
     }
 
@@ -612,17 +685,22 @@ export function chatLooksOf({
     }
     const wanted = steps.filter(({ look }) => isLive(look));
     if (!wanted.length) return;
+    const requests = wanted.some(({ isRequested }) => isRequested) ? requestsOf(session) : [];
+    const head = requests.length ? [`${REQUEST_HEAD}\n${requests.map(({ request }) => request).join('\n\n')}`] : [];
     await chat.send(
       key,
       session.productId,
-      `${wanted.map(({ text }) => text).join('\n\n')}\n\nAntworte nicht darauf.`,
+      `${[...head, ...wanted.map(({ text }) => text)].join('\n\n')}\n\nAntworte nicht darauf.`,
       {
         silent: true,
         quiet: true,
         isRepair: true,
         step: session.step,
         only: session,
-        images: wanted.flatMap(({ shots }) => shots.map(({ path }) => path)),
+        images: [
+          ...requests.flatMap(({ images }) => images),
+          ...wanted.flatMap(({ shots }) => shots.map(({ path }) => path)),
+        ],
         at: session.generation,
         isWanted: () => wanted.some(({ look }) => isLive(look)),
       },

@@ -11,8 +11,8 @@ const PAGE_NOW = 'jetzt';
 const AGAIN = 'nochmal';
 
 /** `id` differs for each component: a frame that keeps its id counts as ready with the component drawn before, and the shot shows that one. */
-export const shotOf = async ({ state, id, component, device, renderBitmaps }) => {
-  const variant = { id, name: id, recommended: true, page: { ...state.page, component } };
+export const shotOf = async ({ state, id, component, device, renderBitmaps, drawn = null }) => {
+  const variant = { name: id, recommended: true, ...drawn, id, page: { ...(drawn?.page ?? state.page), component } };
   const layoutRounds = [{ number: ROUND, note: '', replies: [], files: 1, variants: [variant] }];
   const { shots, findings = [] } = await renderBitmaps({ ...state, layoutRounds }, ROUND, id, { device });
   if (!shots?.[0]) throw new Error(`the page is not drawn on ${device}`);

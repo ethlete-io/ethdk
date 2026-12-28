@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
+import { readComments } from './comments.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { chatLooksOf } from './round-look.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -50,7 +51,28 @@ const wideOf = (element) => ({
   numbers: { shown: element, right: 1100, width: 390 },
 });
 
-const studioWith = async (t, one, { render, script = [], files = {}, number = 2, prepare = null }) => {
+const FAKE_CODEX = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+const { FAKE_AGENT_PROJECT, FAKE_AGENT_SCRIPT, FAKE_AGENT_TURN_LOG } = process.env;
+const text = readFileSync(0, 'utf8');
+appendFileSync(FAKE_AGENT_TURN_LOG, JSON.stringify(text) + '\\n');
+const step = JSON.parse(readFileSync(FAKE_AGENT_SCRIPT, 'utf8')).find(({ when }) => text.includes(when));
+for (const [path, content] of Object.entries(step?.files ?? {})) {
+  const file = join(FAKE_AGENT_PROJECT, '.ethlete/design/produkt-a', path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+}
+const line = (event) => console.log(JSON.stringify(event));
+line({ type: 'thread.started', thread_id: 'thread-1' });
+line({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: step?.say ?? 'ok' } });
+line({ type: 'turn.completed', usage: {} });
+`;
+
+const studioWith = async (
+  t,
+  one,
+  { render, script = [], files = {}, number = 2, prepare = null, cli = 'claude', window = {} },
+) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-'));
   const { project, product } = await productOf(dir, one);
   await prepare?.(product);
@@ -59,7 +81,10 @@ const studioWith = async (t, one, { render, script = [], files = {}, number = 2,
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
-  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli }));
+  await writeFile(join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'codex.mjs')}"\n`);
+  await chmod(join(bin, 'codex'), 0o755);
+  await writeFile(join(dir, 'codex.mjs'), FAKE_CODEX);
   const variant = (key, title) => alternativeOf(ROUND, key, { html: htmlOf(title), css: FAULTY });
   await writeFile(
     join(dir, 'script.json'),
@@ -96,6 +121,7 @@ const studioWith = async (t, one, { render, script = [], files = {}, number = 2,
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
+    ...window,
     layoutFanOut: {
       renderCheck: async (_state, _number, id, { shotDir }) => {
         const css = await readFile(join(product, shownRound, `${id}.css`), 'utf8');
@@ -125,6 +151,8 @@ const studioWith = async (t, one, { render, script = [], files = {}, number = 2,
   await call('product:watch', request);
 
   return {
+    dir,
+    product,
     events,
     rendered,
     call,
@@ -484,5 +512,78 @@ for (const [isFanOut, looked] of [
     await writeFile(join(product, OPEN_ROUND, 'zweite.css'), CALM);
     looks.turnEnded(session);
     assert.deepEqual(looks.openOf(product, { pageId: 'start' }), looked);
+  });
+}
+
+const PAGE = { width: 8, height: 3000 };
+const SECTIONS = [0, 1000, 2000].map((y, at) => ({ id: `teil-${at}`, x: 0, y, width: 8, height: 1000 }));
+/** A window whose pages show a box in their first and their last section once their css is `CALM`. */
+const boxWindow = () => ({
+  savePng: (path) => writeFile(path, 'PNG'),
+  renderBitmaps: async ({ layoutRounds, page }, number, id, { device }) => {
+    const shown = layoutRounds.find((round) => round.number === number).variants.find((variant) => variant.id === id);
+    const isChanged = JSON.stringify(shown?.page ?? page).includes(CALM);
+    const bitmap = Buffer.alloc(PAGE.width * PAGE.height * 4, 10);
+    if (isChanged && device === 'desktop') for (const y of [100, 2500]) bitmap.fill(200, y * 32, (y + 50) * 32);
+
+    return { shots: [{ device, ...PAGE, bitmap, sections: SECTIONS }] };
+  },
+});
+
+for (const cli of ['claude', 'codex']) {
+  for (const how of ['words', 'picture', 'comments']) {
+    test(`${cli}: a variant changed on ${how} is compared with what the person asked for`, async (t) => {
+      const studio = await studioWith(t, tischlerei, {
+        cli,
+        number: 1,
+        prepare: withThird,
+        render: () => [],
+        window: boxWindow(),
+        script: [
+          { when: LOOK, say: 'Stimmt.' },
+          { when: REWRITE, say: 'Fertig.', files: { [`${OPEN_ROUND}/zweite.css`]: CALM } },
+        ],
+      });
+      await until(() => studio.variants().length === 3, 'the open round');
+      const more = {};
+      if (how === 'picture') {
+        const path = join(studio.dir, 'vorbild.png');
+        await writeFile(
+          path,
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            'base64',
+          ),
+        );
+        more.picked = [{ path, name: 'vorbild.png', pasted: true }];
+      }
+      if (how === 'comments') {
+        const place = { step: 'startseite', round: 1, option: 'zweite', optionName: 'Zweite', x: 1, y: 2 };
+        for (const text of ['Hier enger', 'Dort heller'])
+          await studio.call('comment:add', { ...studio.request, comment: { ...place, text } });
+        more.commentIds = (await readComments(studio.product)).comments.map(({ id }) => id);
+      }
+      await studio.call('chat:send', { ...studio.request, text: REWRITE, ...more });
+      await until(async () => (await studio.looks()).length, 'the look');
+      await studio.opened();
+      const [look, ...others] = await studio.looks();
+      assert.deepEqual(others, []);
+      assert.ok(look.includes(REWRITE), 'the words of the person');
+      assert.match(look, /ist der Rest unverändert\?/u);
+      assert.doesNotMatch(look, /laut Brief/u);
+      assert.equal(look.match(/Desktop \(8×1160|Desktop \(8×1080/gu)?.length, 2, 'both changed places, nothing else');
+      assert.match(look, /Mobil, ganze Seite: sieht aus wie vorher/u);
+      if (how === 'picture') assert.match(look, /- \S+\.png/u);
+      if (how === 'comments') for (const text of ['Hier enger', 'Dort heller']) assert.ok(look.includes(text));
+    });
+  }
+
+  test(`${cli}: the first drawing of a variant keeps the question for a better page`, async (t) => {
+    const studio = await studioWith(t, lager, { cli, render: () => [], window: boxWindow() });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length, 'the look');
+    const [look] = await studio.looks();
+    assert.match(look, /laut Brief zuerst braucht/u);
+    assert.doesNotMatch(look, /Das hat die Person verlangt/u);
   });
 }

@@ -856,6 +856,7 @@ export const chatSessionsOf = ({
 
           return {
             message: [lent, shown, instruction].filter(Boolean).join('\n\n'),
+            request: shown,
             fanOut: fanOut && { request: shown, ...fanOut },
           };
         };
@@ -885,7 +886,7 @@ export const chatSessionsOf = ({
   };
 
   const dispatch = (session, turn) => {
-    const { message, messageIds, answerId, silent, quiet, isRepair, event, round, images, fanOut } = turn;
+    const { message, request, messageIds, answerId, silent, quiet, isRepair, event, round, images, fanOut } = turn;
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
@@ -906,7 +907,17 @@ export const chatSessionsOf = ({
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
       session.roundWork?.beside.push(session.writesOfTurn);
       session.message = isPlain
-        ? { messageIds: ids, round, isPick, isRound: !!fanOut, isOverUnlanded, under, asked: askedOf(session) }
+        ? {
+            messageIds: ids,
+            round,
+            isPick,
+            isRound: !!fanOut,
+            isOverUnlanded,
+            under,
+            asked: askedOf(session),
+            request,
+            images,
+          }
         : null;
       if (isPlain) noteStart(session);
     }
@@ -1072,6 +1083,7 @@ export const chatSessionsOf = ({
       if (!session.openTurns.open && !session.turnChecks.size && !session.busyHeld) {
         unlanded.delete(session);
         session.looksLeft = null;
+        session.requests = null;
       }
       if (!session.believesDropped) await knows(session, stateSince(productId, null).now)?.();
     }

@@ -101,15 +101,86 @@ const newFindingsOf = (before, after) => {
 };
 
 /** The picture of the page as it is on `device`, drawn once for each `pageNow` and `id`. */
-const pageShotOf = ({ state, device, pageNow, renderBitmaps, id = PAGE_NOW }) => {
+const pageShotOf = ({ state, device, pageNow, renderBitmaps, id = PAGE_NOW, drawn: variant = null }) => {
   const key = `${id}:${device}`;
   if (!pageNow.has(key)) {
-    const drawn = shotOf({ state, id, component: state.page.component, device, renderBitmaps });
+    const drawn = shotOf({ state, id, component: state.page.component, device, renderBitmaps, drawn: variant });
     pageNow.set(key, drawn);
     drawn.catch(() => pageNow.delete(key));
   }
 
   return pageNow.get(key);
+};
+
+/** Saves the rows `shown` of `after`, a tall range in several pictures, and returns them. */
+const savedShotsOf = async ({ after, shown, id, device, dir, savePng }) => {
+  const { width } = after;
+  const pictures = shown.flatMap(({ top, bottom }) =>
+    Array.from({ length: Math.ceil((bottom - top) / MAX_HEIGHT) }, (_, at) => ({
+      top: top + at * MAX_HEIGHT,
+      height: Math.min(MAX_HEIGHT, bottom - top - at * MAX_HEIGHT),
+    })),
+  );
+  const shots = [];
+  for (const [at, { top, height }] of pictures.entries()) {
+    const path = join(dir, `${id}-${device}${at ? `-${at + 1}` : ''}.png`);
+    await savePng(path, { width, height, bitmap: after.data.subarray(top * width * 4, (top + height) * width * 4) });
+    shots.push({ device, width, height, path });
+  }
+
+  return shots;
+};
+
+/** Every changed place of `after`, top to bottom; places that overlap share one picture while they fit in it. */
+const changedPlacesOf = (pages, after) => {
+  const sections = after.sections.flatMap(({ id }) => {
+    const found = pages.map((page) => changedSectionOf(page, after, id));
+
+    return found.includes(null) ? [] : [found[0]];
+  });
+  const rows = sections.length ? null : steadyRowsOf(pages, after);
+  const places = [];
+  for (const one of [...sections, ...(rows ? [rows] : [])].sort((a, b) => a.top - b.top)) {
+    const place = placeOf(after.height, one);
+    const last = places.at(-1);
+    if (last && place.top <= last.bottom && Math.max(last.bottom, place.bottom) - last.top <= MAX_HEIGHT)
+      last.bottom = Math.max(last.bottom, place.bottom);
+    else places.push(place);
+  }
+
+  return places;
+};
+
+/**
+ * `shots`, the pictures of each changed place of a page variant, and `unchanged`, the devices where it looks as before.
+ * `before` and `after` are `{ state, drawn }`, `drawn` the variant as `state` lists it. `drawId` has to differ for each
+ * call with another content; `drawnBefore` keeps the pictures of `before` between calls.
+ */
+export const variantShotsOf = async ({ before, after, id, drawId, drawnBefore, dir, renderBitmaps, savePng }) => {
+  const shots = [];
+  const unchanged = [];
+  for (const device of DEVICES) {
+    const shotBefore = (at) => {
+      const { state, drawn } = before;
+      const input = { state: { ...state, page: drawn.page }, drawn, device, pageNow: drawnBefore, renderBitmaps };
+
+      return pageShotOf({ ...input, id: `${id}-${at}` });
+    };
+    const was = await shotBefore(PAGE_NOW);
+    const { state, drawn } = after;
+    const is = await shotOf({ state, id: drawId, component: drawn.page.component, drawn, device, renderBitmaps });
+    const places = changedRowsOf(was, is) ? changedPlacesOf([was, await shotBefore(PAGE_AGAIN)], is) : [];
+    if (!places.length) {
+      unchanged.push(device);
+      continue;
+    }
+    const { opened } = is;
+    const isShown = !opened || places.some(({ top, bottom }) => opened.top >= top && opened.bottom <= bottom);
+    const shown = [...places, ...(isShown ? [] : [openedPlaceOf(is.height, opened)])];
+    shots.push(...(await savedShotsOf({ after: is, shown, id, device, dir, savePng })));
+  }
+
+  return { shots, unchanged };
 };
 
 /** Draws the page as it is on each device into `pageNow`, ahead of `changeShotsOf`. */
@@ -162,18 +233,7 @@ export const changeShotsOf = async ({
       ...(opened && !isNew ? [] : [place]),
       ...(opened && !isInPlace ? [openedPlaceOf(after.height, opened)] : []),
     ];
-    const { width } = after;
-    const pictures = shown.flatMap(({ top, bottom }) =>
-      Array.from({ length: Math.ceil((bottom - top) / MAX_HEIGHT) }, (_, at) => ({
-        top: top + at * MAX_HEIGHT,
-        height: Math.min(MAX_HEIGHT, bottom - top - at * MAX_HEIGHT),
-      })),
-    );
-    for (const [at, { top, height }] of pictures.entries()) {
-      const path = join(dir, `${id}-${device}${at ? `-${at + 1}` : ''}.png`);
-      await savePng(path, { width, height, bitmap: after.data.subarray(top * width * 4, (top + height) * width * 4) });
-      shots.push({ device, width, height, path });
-    }
+    shots.push(...(await savedShotsOf({ after, shown, id, device, dir, savePng })));
   }
 
   return { shots, findings, unchanged, places: isElsewhere ? places : {} };
