@@ -11,6 +11,7 @@ const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const NAMES_MARKER = 'Give names to the building blocks of one web page';
 const OWN_LOOKS = 'Zeig mir drei Seiten mit eigenem Aussehen';
 const LOOKS = ['So sieht deine Variante gerendert aus', 'Das fiel beim Zeichnen auf'];
+const QUOTED_REQUEST = /Das hat die Person verlangt:(?:\n|\\n).*?(?=Variante „[^“]*“:(?:\n|\\n))/su;
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
 let counter = 0;
@@ -167,13 +168,14 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. `edits` (`{ [file]: { of, from, to } }`) writes the file `of` as it is in that turn, with `from` replaced by `to`. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. A wish that a look only quotes counts for no entry. `edits` (`{ [file]: { of, from, to } }`) writes the file `of` as it is in that turn, with `from` replaced by `to`. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
+  const asked = text.replace(QUOTED_REQUEST, '');
 
   return path && existsSync(path)
     ? JSON.parse(readFileSync(path, 'utf8')).find(
-        ({ when = [], said = '' }) => [when].flat().every((part) => text.includes(part)) && text.endsWith(said),
+        ({ when = [], said = '' }) => [when].flat().every((part) => asked.includes(part)) && asked.endsWith(said),
       )
     : null;
 };
