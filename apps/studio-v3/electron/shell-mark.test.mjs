@@ -14,7 +14,6 @@ const full = {
   nodePick: { key: 'p', current: 'startseite', step: 'farben' },
   board: { view: 'daten', id: 'preise' },
   outlinePick: { section: 'startseite/liste', value: 'aufbau:startseite/liste>titel' },
-  componentRowPick: 'komponente:karte',
 };
 const variantOf = (kind) => ({ id: 'v', label: 'A', variant: { round: 1, id: 'a', label: 'A', kind, targetId: 'x' } });
 
@@ -53,7 +52,6 @@ const rows = [
     { place: null, selection: null, board: null, nodePick: node },
   ],
   [{ type: 'outlineRowMarked', row: { section: 's', value: 'w' } }, { outlinePick: { section: 's', value: 'w' } }],
-  [{ type: 'componentRowPicked', value: 'komponente:punkt' }, { componentRowPick: 'komponente:punkt' }],
   [{ type: 'usesMarked', used: { key: 'u' } }, { place: { ...section, used: { key: 'u' } } }],
   [
     { type: 'sectionPicked', place: { ...page, section: 'kopf' } },

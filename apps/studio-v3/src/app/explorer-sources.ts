@@ -184,7 +184,9 @@ export const explorerSourcesOf = (input: ExplorerInput) => {
               ...[...foldedByHand.keys()].filter((row) => rowsByValue.get(row)?.children.length),
             ]),
           ].filter((row) => foldedByHand.get(row) !== false),
-          key: JSON.stringify(input.componentRows().map(({ value, label, note }) => [value, label, note])),
+          key: JSON.stringify(
+            input.componentRows().map(({ value, label, note, around }) => [value, label, note, around]),
+          ),
         },
       ]
     : [];

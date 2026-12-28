@@ -205,8 +205,6 @@ import {
   isComponentTreeValue,
   isSdkRowValue,
   sdkPartIdOf,
-  sdkRowOf,
-  placesOfComponent,
   usedRowsOf,
   UsedRow,
 } from './component-tree';
@@ -812,7 +810,6 @@ export class StudioShellComponent {
   /** The rows of „Komponenten“ a person opened or folded, by tree value: a new state of the tree keeps them. */
   private foldedByHand = signal<ReadonlyMap<string, boolean>>(new Map());
   private outlinePick = computed(() => this.markPicks().outlinePick);
-  private componentRowPick = computed(() => this.markPicks().componentRowPick);
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
@@ -1218,7 +1215,7 @@ export class StudioShellComponent {
     if (!chat || !place || !('sdkRow' in place) || !this.changeMode()) return null;
     if (place.key !== chat.key || place.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
 
-    return sdkRowOf(this.componentRows(), place.sdkRow);
+    return this.componentRows().find(({ value }) => value === place.sdkRow) ?? null;
   });
   private usedRows = computed(() => {
     const pages = this.chat()?.pages ?? [];
@@ -1527,11 +1524,7 @@ export class StudioShellComponent {
     if (sdkRow) return sdkRow.value;
     const alone = this.aloneComponent();
     const outlinePick = this.outlinePick();
-    if (alone) {
-      const places = placesOfComponent(this.componentRows(), alone.id);
-
-      return (places.find((row) => row.value === this.componentRowPick()) ?? places[0])?.value ?? null;
-    }
+    if (alone) return this.componentRows().find((row) => row.component === alone.id)?.value ?? null;
 
     return outlinePick &&
       isComponentTreeValue(outlinePick.value) &&
@@ -2980,7 +2973,7 @@ export class StudioShellComponent {
   }
 
   private openComponent(pageId: string | null, component: string) {
-    const [entry] = placesOfComponent(this.componentRows(), component);
+    const entry = this.componentRows().find((row) => row.component === component);
     this.openComponentRows(entry?.around ?? []);
     this.pickNode(componentNodeValueOf(pageId, component));
   }
@@ -3137,7 +3130,6 @@ export class StudioShellComponent {
     const shownPageId = this.chat()?.pageId ?? START_PAGE_ID;
     if (row.component) {
       const pageId = row.pages.includes(shownPageId) ? shownPageId : row.pages[0];
-      this.mark({ type: 'componentRowPicked', value });
       this.openComponentRows([...row.around, value]);
       this.pickNode(componentNodeValueOf(pageId, row.component));
 

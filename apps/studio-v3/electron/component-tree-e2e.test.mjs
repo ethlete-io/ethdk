@@ -47,8 +47,8 @@ const PRODUCTS = [
         '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div style="height: 2600px"></div><div studio-component-auftrag></div><button et-button type="button" variant="outline">Liste laden</button></section>',
       'pages/preise/content.css': '',
     },
-    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Button 2 Seiten', 'Telefon Startseite', 'Button 2 Seiten'],
-    levels: ['1', '2', '2', '1', '1'],
+    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Telefon Startseite', 'Button 2 Seiten'],
+    levels: ['1', '2', '1', '1'],
     used: [
       { label: 'Startseite · Annahme', words: 'Kette gerissen' },
       { label: 'Preise · Liste', words: 'Kette gerissen' },
@@ -403,13 +403,13 @@ const DEEP = [
         html: '<h2>Wann passt es?</h2><et-form-field><et-label>Ort</et-label><et-input placeholder="Ihr Ort" /></et-form-field>',
       }),
     },
-    rows: ['1 Termin', '2 Form field', '3 Input', '1 Form field', '2 Input'],
+    rows: ['1 Termin', '1 Form field', '2 Input'],
     deep: { at: 2, name: 'Input', part: 'forms/input', frames: 2, used: ['Startseite · Anfrage'] },
     changed: {
       file: 'components/termin/termin.html',
-      html: '<h2>Wann passt es?</h2>',
-      rows: ['1 Termin', '1 Form field', '2 Input'],
-      marked: 2,
+      html: '<h2>Wann passt es?</h2><button et-button type="button">Wählen</button>',
+      rows: ['1 Termin', '2 Button', '1 Form field', '2 Input'],
+      marked: 3,
     },
   },
   {
@@ -428,21 +428,21 @@ const DEEP = [
         html: '<h2>Heim gegen Gast</h2><a et-button href="#">Anfahrt</a>',
       }),
     },
-    rows: ['1 Button', '1 Scrollable', '2 Spiel', '3 Button'],
-    deep: { at: 3, name: 'Button', part: 'button', frames: 1, used: ['Startseite · Spiele'] },
-    component: { at: 2, id: 'spiel', renamed: 'Begegnung' },
+    rows: ['1 Spiel', '1 Button', '1 Scrollable'],
+    deep: { at: 1, name: 'Button', part: 'button', frames: 1, used: ['Startseite · Spiele'] },
+    component: { at: 0, id: 'spiel', renamed: 'Begegnung' },
     changed: {
-      file: 'components/spiel/spiel.html',
-      html: '<h2>Heim gegen Gast</h2>',
-      rows: ['1 Button', '1 Scrollable', '2 Spiel'],
-      marked: 0,
+      file: 'elements/spiele/spiele.html',
+      html: '<h1>Spiele</h1><et-scrollable><article studio-component-spiel></article></et-scrollable>',
+      rows: ['1 Spiel', '2 Button', '1 Scrollable'],
+      marked: 1,
     },
   },
 ];
 
 for (const { name, files, rows, deep, component, changed } of DEEP) {
   test(
-    `the ${name}: an SDK part stands below the part it is in, three levels deep, and its row opens like any other`,
+    `the ${name}: each part has one row, it opens like any other and stays marked when the part moves`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, canvas, errors } = await openProduct(t, files);
@@ -506,7 +506,7 @@ for (const { name, files, rows, deep, component, changed } of DEEP) {
       await rowsAre(changed.rows);
       await waitFor(
         async () => JSON.stringify(await marked()) === JSON.stringify([changed.marked]),
-        'the open part stays marked where it still stands',
+        'the open part stays marked where it stands now',
         30_000,
       );
       await shot('changed');
