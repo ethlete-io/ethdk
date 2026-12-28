@@ -135,6 +135,9 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
         renderer.setStyle(document.documentElement, {
           cursor: 'grabbing',
         });
+
+        // Scroll snapping overrode the first scroll of the drag until the styles above turned it off.
+        scrollToDragPosition();
       }
 
       if (!currIsInitDragging && !currIsDragging) {
@@ -148,41 +151,35 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
     });
   });
 
-  effect(() => {
-    const currDragAmount = dragAmount();
+  const scrollToDragPosition = () => {
+    const el = element().currentElement;
+    const { x: dragX, y: dragY } = dragAmount();
+    const { x: scrollX, y: scrollY } = initialScrollPosition();
 
-    untracked(() => {
-      const currIsDragging = isDragging();
-      const el = element().currentElement;
-      const { x: dragX, y: dragY } = currDragAmount;
-      const { x: scrollX, y: scrollY } = initialScrollPosition();
-      const currAllowedDirection = maybeSignalValue(allowedDirection);
+    if (!el || !isDragging()) return;
 
-      if (!el || !currIsDragging) return;
-
-      switch (currAllowedDirection) {
-        case 'both':
-          el.scroll({
-            top: dragY + scrollY,
-            left: dragX + scrollX,
-            behavior: 'instant',
-          });
-          break;
-        case 'horizontal':
-          el.scroll({
-            left: dragX + scrollX,
-            behavior: 'instant',
-          });
-          break;
-        case 'vertical':
-          el.scroll({
-            top: dragY + scrollY,
-            behavior: 'instant',
-          });
-          break;
-      }
-    });
-  });
+    switch (maybeSignalValue(allowedDirection)) {
+      case 'both':
+        el.scroll({
+          top: dragY + scrollY,
+          left: dragX + scrollX,
+          behavior: 'instant',
+        });
+        break;
+      case 'horizontal':
+        el.scroll({
+          left: dragX + scrollX,
+          behavior: 'instant',
+        });
+        break;
+      case 'vertical':
+        el.scroll({
+          top: dragY + scrollY,
+          behavior: 'instant',
+        });
+        break;
+    }
+  };
 
   const updateDragging = (e: MouseEvent) => {
     const el = element().currentElement;
@@ -203,6 +200,10 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
 
       isDragging.set(true);
     }
+
+    // Not in an effect: Angular may flush it in an animation frame, after the browser sampled the scroll-driven
+    // animations, and WebKit then paints them one step behind the scroll offset.
+    scrollToDragPosition();
   };
 
   const recordSample = (x: number, y: number) => {

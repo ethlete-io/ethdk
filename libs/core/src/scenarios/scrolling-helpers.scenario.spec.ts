@@ -621,6 +621,17 @@ describe('scrolling helper scenarios', () => {
       expect(track.style.cursor).toBe('grab');
     });
 
+    it('scrolls inside the mouse event, not in a later frame, once the drag runs', () => {
+      const { s, track, writes } = setup();
+
+      mouse('mousedown', track, 100);
+      mouse('mousemove', document, 70);
+      s.tick();
+
+      mouse('mousemove', document, 60);
+      expect(writes.at(-1)).toEqual({ left: 80, behavior: 'instant', top: 10 });
+    });
+
     it('ignores a secondary button and ends a drag on contextmenu', () => {
       const { s, fixture, track, writes } = setup();
 
