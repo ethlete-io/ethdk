@@ -1526,3 +1526,17 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   where a place gives the inputs. To check when building: inputs bound to values of the page, which the markup alone does not give.
   Seen in the same shot: Studio names the cut inputs by number ("Anlass", "Aussehen 3"), which tells the person nothing; and the chat
   repeats the name in each line ("Großes Filmbild: Großes Filmbild zeigt Laden, …"), work nobody asked for (H129).
+- H131 (29.12. 00:21, a shot without words): below the start page stand 16 states of it ("Filmbild lädt", "Neu hinzugefügt mit Fehler", …);
+  those in the shot say "Wegen eines Fehlers wird hier nichts gezeichnet" and show the normal page under it. Cause, read in the code and
+  the files: Studio sets a value of a part with `.set()` (`frame-condition.ts`), the parts take theirs as `input()`, which has none, so
+  the frame fails with "Nicht zu setzen: zustand (…)" and the page stays as it loads. All 16 set such an input. The e2e tests set only
+  members with a `set`. Second cause: the 16 should not exist. The agent had drawn the cases at the parts, as decided (H54: a page gets
+  a state only when the page as a whole looks different); then the look told it "Die Seite sieht damit aus wie vorher … zeichne
+  die Seite in `zustaende.drawings.html`" for all six changes (`round-look.mjs`), and it wrote them. Decided: Studio also sets an input
+  of a part, the way the inputs of an opened component are tried out (`component-trial.ts`); that hint stays silent when the drawings of
+  the part show the change. To check when building: an input the page binds as well; why the agent was not told of the failed drawings
+  (Suspect: they are not looked at after a direct change); the note says "nichts gezeichnet" while a page stands under it.
+- H132 (29.12. 00:21, he sent the console warning "[et-icon-button] Content without the etIcon attribute is not sized by the icon
+  button"): not the cause of H131. The agent writes `<studio-icon>` into an icon button as the prompt says, sized by
+  `--studio-icon-size`; the SDK knows only `etIcon`. Decided: Studio's icon in an icon button takes the size of the button and the
+  warning goes, without a new rule for the agent. To check when building: a size the agent set on purpose still wins.
