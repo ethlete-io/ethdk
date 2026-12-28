@@ -1579,3 +1579,7 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   button is a frame of its own that mounts the whole start page and hides the rest (`sdkLayoutOf`, `baustein-alone.ts`); a use the page does
   not draw, such as one in a failure case, is tried on desktop and then on the phone, and the screen waits for all answers
   (`areFramesAnswered`). Decided: goes with H134, drawn itself no page is mounted; measure before and after on this project.
+- H137 (29.12. 00:4x, "unschön dass man beim drag drop den serverdaten platzhalter sieht"): while he drags a marked section, the empty place it
+  came from still shows the dashed box and the label "Serverdaten · Titel der Sammlung". Cause, read in the code: a marked section outlines its
+  data blocks (`dataBlocks` in `design-component-site.component.ts`), and nothing there looks at whether it is being dragged. Decided: while
+  dragging, these outlines and labels are gone in every frame and on the dragged piece; they come back at the new place after the drop.
