@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, symlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -300,6 +300,32 @@ for (const one of CASES)
       await assertTakenBack(studio);
     });
   }
+
+for (const one of CASES)
+  test(`${one.id}: a message comes back with its text when the product cannot be read after it`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    studio.events.length = 0;
+    await studio.send('Baue um.', { messageId: 'eins' });
+    await studio.built();
+    await studio.send('Danach.', { messageId: 'zwei' });
+    await until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes('zwei')), 'the wait');
+    const loop = join(studio.folder, 'assets/images/kreis.svg');
+    const emit = studio.events.push.bind(studio.events);
+    // The message is out of the chat by then, and the state is read next.
+    studio.events.push = (event) => {
+      if (event.type === 'taken-back') symlinkSync(loop, loop);
+
+      return emit(event);
+    };
+
+    assert.equal((await studio.call('chat:take-back', { messageId: 'zwei' })).text, 'Danach.');
+    rmSync(loop);
+    assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).text, 'Baue um.');
+    assert.ok(
+      studio.events.some(({ type, text }) => type === 'error' && text.includes('kreis.svg')),
+      'and the chat says what cannot be read',
+    );
+  });
 
 test('a file edited from outside after the last write of the agent stays', async (t) => {
   const studio = await begun(t, CASES[1], 'claude');

@@ -1170,7 +1170,7 @@ export function registerStudioIpc({
         return taken;
       });
       if (!message) return { isTaken: false };
-      if (folder) await emitStart(key, productId);
+      if (folder) await watch.refresh(key, productId);
       const pasteDir = folder ? null : await held.dir();
 
       return {
@@ -1189,7 +1189,7 @@ export function registerStudioIpc({
         endRound: () => fanOut.stopIn(productFolderOf(productId)),
       });
       if (!result.isStopped) return result;
-      await emitStart(key, productId);
+      await watch.refresh(key, productId);
 
       return {
         ...result,
