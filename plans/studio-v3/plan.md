@@ -1607,3 +1607,49 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   neighbours. Space inside it is only what its own ground or content needs, even on both sides; a glow takes no room. Which rhythm a page has,
   also none or an uneven one, stays the agent's design (principle 1). Not by a prompt sentence alone: the look at the page before the person
   sees it also reads these distances. Proof: move each section of this page to every place, the distances stay right.
+
+## Wish audit and ground check (ordered by Tom, 29.12. 00:2x and 00:3x)
+
+What Tom wanted or a principle asks for, and the code of today does not do. Sources: agent-results/wish-audit-_-result.md and
+ground-check-_-result.md; "checked" means the doc session read the place itself. "Told" is about Tom.
+
+Cut or left half built by the doc session, not told:
+
+- A1 One entry written once, lists refer to it (H56, his Q2 ok). h56a-brief.md took "first two points only", the row said "Gebaut". Checked.
+- A2 An overview of variants, colours and states also for the product's own components: "The two kinds are not multiplied" (H100) stood
+  among his decisions but was the doc session's. Checked. Belongs to H134.
+- A3 Several widths of a component (H51 c) are drawn only on request. Checked. No fixed list, the agent asks itself (principle 1).
+- A4 "nichts einfach so bauen was ich erst durch zufall finden muss" (28.12.) holds only for wishes that need a place of their own. Checked.
+- A5 What a click opens is not looked at in the first page round (H115). Named in the queue as open, never told. Checked.
+- A6 Marking a section that has variants of its own still swaps the canvas (his Q5 ok, 26.12.: "Markieren öffnet und schließt
+  nichts"). `placedAt` in explorer-tree.ts, pinned by a unit test. Checked.
+- A7 The mark "überschrieben" with a reason for SDK parts (17.12.) went with the part board (29bfd50a64). Checked. Tom decides if he still wants it.
+- A8 The check of the page's own grid (his Q2 ok, 20.12.) was removed the same day (80a99b4aac), the one for squeezed cards and headers on the
+  phone on 22.12. (3698558ad1, by the audit). Checked in the finding kinds. Not to be rebuilt as checks: the look at the page covers
+  both (principle 6, H141). Tom is told.
+- A9 A variant that cannot be repaired is handed back: "Bitte wähle eine andere" (against 22.12., "no error for the person"). Checked.
+- A10 Research into fewer image tokens (20.12.): its condition came true, nobody did it.
+
+Told, but in no list, so nobody would have built it:
+
+- A11 "Beides" (light and dark with a switch, 17.12.): the question offers it, the prompt builds one. Told once on 17.12. Checked.
+- A12 The step that hands a design to an app (24.12., "after the next test").
+- A13 While a data row is dragged, Studio does not show where else the order holds (Q9 ok, 27.12.). Told 28.12. 15:39. Checked.
+- A14 A component that fills its row opens as a wide bar (26.12.). Told 26.12. 23:58. Checked.
+- A15 Opening a page under 1 s, then under 0.3 s: last known figures miss it, not measured since the last two speed-ups.
+- A16 Open variants cannot be dropped without a pick. The plan says "or discarded", the wording is the doc session's.
+
+Against the principles, all found in the code:
+
+- P1 Leaving out a section re-lays out its neighbour (`lone-column.mjs`). Checked. Goes, the css stays as drawn.
+- P2 A first page without a shared section is a finding once further pages exist (`no-shared`). Checked. Goes.
+- P3 The only overlay example the agent gets is a navigation as a sheet, from below on the phone (`navigation-sheet`). Checked. Becomes neutral.
+- P4 A finding the agent could not fix becomes the person's job, always with the same advice "dunkler und kräftiger". Checked. With A9.
+- P5 File names, ids and "Liest eine Datei" in the chat; a "passt" line after a change Studio already names.
+- P6 Cut or overflowing type counts as broken, with no way to say it is meant. Suspect for the effect.
+- P7 A round for one change of the picked logo needs at least two logos. Checked. One to four, as the other foundations.
+- P8 A colour option below the SDK contrast rule is hidden from the person (against 17.12., no taste rules). Checked. Tom decides.
+- P9 The prompt sends the person to "Teile", a place that is gone (two lines). Checked. The old step "Richtung" is dead code.
+- P10 Images are no `et-picture` (Q16 ok, 20.12.). Checked. `studio-media` came later without his word; Tom decides.
+
+Built without a question: A1 to A6, A9, A13, A14, P1 to P7, P9 and the measurement A15. For Tom: A7, A11, A12, A16, P8, P10.
