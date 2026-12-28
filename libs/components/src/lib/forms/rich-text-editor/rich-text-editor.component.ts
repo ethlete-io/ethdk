@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { injectHasTouchInput, injectRenderer } from '@ethlete/core';
-import { EMPTY, interval, switchMap } from 'rxjs';
+import { EMPTY, fromEvent, interval, switchMap, tap } from 'rxjs';
 import { BUTTON_IMPORTS } from '../../button';
 import { DividerComponent } from '../../divider';
 import { ScrollbarComponent } from '../../scrollbar';
@@ -133,6 +133,7 @@ export class RichTextEditorComponent {
   protected labels = computed(() => this.dir.resolvedLabels());
 
   private editingActive = signal(false);
+  private focusedBeforeClick: Element | null = null;
   private blurGraceTimer: ReturnType<Window['setTimeout']> | null = null;
 
   protected dockedToolbar = computed(() => this.hasTouchInput() && this.editingActive());
@@ -144,6 +145,7 @@ export class RichTextEditorComponent {
 
     this.trackKeyboardInset();
     this.trackEditingActive();
+    this.rememberFocusBeforeClick();
 
     afterNextRender(() => {
       this.dir.attachEditable(this.editable().nativeElement);
@@ -161,10 +163,22 @@ export class RichTextEditorComponent {
 
   protected focusTextOnClick() {
     const active = this.document.activeElement;
-    const host = this.host.nativeElement;
-    const openedPopoverHasFocus = active && !host.contains(active) && !active.contains(host);
+    const clickMovedFocus = active !== this.focusedBeforeClick && !active?.contains(this.host.nativeElement);
 
-    if (!openedPopoverHasFocus) this.dir.activate();
+    if (clickMovedFocus || this.dir.disabled()) return;
+
+    this.dir.editorDom.restoreSelection();
+    this.dir.activate();
+  }
+
+  /** Has to run in the capture phase: a tool's own click handler may already move the focus into its popover. */
+  private rememberFocusBeforeClick() {
+    fromEvent(this.host.nativeElement, 'click', { capture: true })
+      .pipe(
+        tap(() => (this.focusedBeforeClick = this.document.activeElement)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   private trackKeyboardInset() {

@@ -55,6 +55,14 @@ const openLinkCardOnWord = async (page: Page) => {
   return { root, content };
 };
 
+const addOtherField = (root: Locator) =>
+  root.evaluate((el) => {
+    const field = document.createElement('input');
+    field.id = 'other-field';
+    field.style.cssText = 'position: fixed; bottom: 10px; right: 10px';
+    el.append(field);
+  });
+
 const closeByButton = (page: Page, card: Locator) => card.getByRole('button', { name: 'Close' }).click();
 
 const pressBackdrop = (page: Page) => page.mouse.click(NARROW.width / 2, NARROW.height - 20);
@@ -132,12 +140,7 @@ test.describe('rich-text-editor / a cancelled link popover', () => {
   test('a press on another field leaves the focus there', async ({ page }) => {
     const { root } = await openLinkCardOnWord(page);
 
-    await root.evaluate((el) => {
-      const field = document.createElement('input');
-      field.id = 'other-field';
-      field.style.cssText = 'position: fixed; bottom: 10px; right: 10px';
-      el.append(field);
-    });
+    await addOtherField(root);
     await page.locator('#other-field').click();
     await expect(linkCardOf(page)).toHaveCount(0);
     await page.keyboard.type('X');
@@ -165,6 +168,91 @@ test.describe('rich-text-editor / a cancelled link popover', () => {
     await page.keyboard.type('X');
 
     await expectValue(page, 'one **X** three');
+  });
+});
+
+test.describe('rich-text-editor / a tool pressed while another field has the focus', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: mouse and hardware keyboard');
+
+  const pressTool = (root: Locator, name: string) =>
+    root.locator('.et-rte-toolbar').getByRole('button', { name, exact: true }).click();
+
+  const TOOLS: { name: string; press: (page: Page, root: Locator) => Promise<void>; word: string }[] = [
+    { name: 'Bold', press: (_, root) => pressTool(root, 'Bold'), word: 'one **X** three' },
+    {
+      name: 'Bulleted list',
+      press: (_, root) => pressTool(root, 'Bulleted list'),
+      word: '- one X three',
+    },
+    {
+      name: 'Heading 1',
+      press: async (page, root) => {
+        await root.locator('.et-rte-heading-tool button').click();
+        await page.getByRole('menuitemradio', { name: 'Heading 1' }).click();
+      },
+      word: '# one X three',
+    },
+  ];
+
+  for (const { name, press, word } of TOOLS) {
+    test(`${name} brings the focus into an editor never focused before`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_ID);
+
+      await addOtherField(root);
+      await page.locator('#other-field').click();
+      await press(page, root);
+      await expect(root.locator('.et-rte-content')).toBeFocused();
+      await page.keyboard.type('X');
+
+      await expect(root.locator('.et-rte-content')).toHaveText('X');
+      await expect(page.locator('#other-field')).toHaveValue('');
+    });
+
+    test(`${name} brings the focus back to the selection`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_ID);
+      const content = root.locator('.et-rte-content');
+
+      await addOtherField(root);
+      await content.click();
+      await page.keyboard.type(TEXT);
+      const point = await pointAt(content, 'two', 'middle');
+      await page.mouse.dblclick(point.x, point.y);
+      await page.locator('#other-field').click();
+      await press(page, root);
+      await expect(content).toBeFocused();
+      await page.keyboard.type('X');
+
+      await expectValue(page, word);
+      await expect(page.locator('#other-field')).toHaveValue('');
+    });
+  }
+
+  test('a second press on the heading menu keeps the selection', async ({ page }) => {
+    const { root, content } = await openLinkCardOnWord(page);
+    const trigger = root.locator('.et-rte-heading-tool button');
+
+    await trigger.click();
+    await expect(page.getByRole('menuitemradio', { name: 'Heading 1' })).toBeVisible();
+    await settle(page, 400);
+    await trigger.click();
+    await expect(content).toBeFocused();
+    await page.keyboard.type('X');
+
+    await expectValue(page, 'one X three');
+  });
+
+  test('Link keeps the focus in its popover', async ({ page }) => {
+    const { root } = await openLinkCardOnWord(page);
+
+    await addOtherField(root);
+    await page.locator('#other-field').click();
+    await expect(linkCardOf(page)).toHaveCount(0);
+    await linkButtonOf(root).click();
+    await expect(linkCardOf(page).locator('input[type="url"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.keyboard.type('X');
+
+    await expectValue(page, 'one X three');
   });
 });
 
