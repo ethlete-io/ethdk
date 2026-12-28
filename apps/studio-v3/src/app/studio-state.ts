@@ -434,6 +434,9 @@ export type OpenRound = {
   isShared?: boolean;
 };
 
+/** A round a message opened, on the page `pageId`; null for one of a component. */
+export type OpenedRound = Pick<OpenRound, 'kind' | 'targetId' | 'number'> & { pageId: string | null };
+
 export type PageEntry = { id: string; name: string; page: StartPage | null; openRounds?: OpenRound[] };
 
 /** The new ids of the parts one naming of a split page renamed, by the part's old key (`components/<id>`). */
@@ -589,6 +592,8 @@ export type Chat = {
   stop: { id: string; isRefused: boolean } | null;
   /** The messages the agent does not have yet, by id: `sent` until the main process says that it `waits`, `taking` while it is taken back. */
   waiting: Record<string, 'sent' | 'waits' | 'taking'>;
+  /** The rounds the agent opened for a message, by its id. */
+  openedBy: Record<string, OpenedRound[]>;
   /** The text of a stopped or taken back message until the input field has it. */
   givenBack: string | null;
   /** Which beginning of all chats, counted since Studio started, the newest message, answer or pick of the person is; 0 before the first. */
@@ -665,6 +670,7 @@ export type StudioEvent =
   | { key: string; type: 'delivered'; ids: string[]; isPick?: boolean; isRound?: boolean; isBeside?: boolean }
   | { key: string; type: 'waiting'; ids: string[] }
   | { key: string; type: 'taken-back'; ids: string[] }
+  | { key: string; type: 'rounds-opened'; ids: string[]; rounds: OpenedRound[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }

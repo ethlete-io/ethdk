@@ -278,6 +278,9 @@ export function registerStudioIpc({
       if (session.productId) turnEnded(turnPathOf(session.productId));
       picksInTurn.turnEnded(session.key);
       looks.turnEnded(session);
+      const rounds = starts.openedIn(session);
+      const ids = session.message?.messageIds;
+      if (rounds.length && ids?.length) emit({ key: session.key, type: 'rounds-opened', ids, rounds });
       const drawn = starts.drawnIn(session, ended);
       const shown = starts.turnEnded(session, ended);
       if (!drawn.size) return shown;

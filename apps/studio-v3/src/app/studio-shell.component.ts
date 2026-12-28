@@ -182,7 +182,7 @@ import {
 import { handledCommentsOf, heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
 import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
-import { PageOffer, pageWishOf } from './missing-page';
+import { PageAsk, pageWishOf } from './missing-page';
 import { orderWishOf, PieceMove } from './piece-move';
 import { visitStepOfKeys } from '../canvas/screen-links';
 import { injectStudioBridge } from './studio-bridge';
@@ -2502,8 +2502,9 @@ export class StudioShellComponent {
     this.deliver(chat, text);
   }
 
-  protected askForPage(chat: Chat, offer: PageOffer) {
+  protected askForPage(chat: Chat, offer: PageAsk) {
     this.bridge.send(chat, {
+      messageId: offer.messageId,
       ...pageWishOf(offer, chat.pages),
       step: this.step(),
       openRound: openRoundsTextOf(this.roundsToTell()),
@@ -2919,7 +2920,8 @@ export class StudioShellComponent {
         inputBinding('sdkBase', () => this.chat()?.base === 'sdk'),
         inputBinding('pages', () => this.chat()?.pages ?? []),
         inputBinding('busy', () => !!this.chat()?.busy),
-        outputBinding<PageOffer>('pageAsk', (offer) => {
+        inputBinding('chat', () => this.chat() ?? null),
+        outputBinding<PageAsk>('pageAsk', (offer) => {
           const chat = this.chat();
           if (chat) this.askForPage(chat, offer);
         }),

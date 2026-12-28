@@ -101,16 +101,16 @@ import {
 import { canEndHang, designFilesIn, hungFramesOf, hungKeyOf } from './canvas-silence';
 import { injectStudioBridge } from './studio-bridge';
 import { shownPageIdOf } from './current-page';
-import { MissingPage, PageOffer, pageOfferOf } from './missing-page';
+import { MissingPage, PageAsk, PageOffer, pageOfferOf } from './missing-page';
 import {
   AskedPage,
   RoundElsewhere,
   StudioPointer,
   openPageRoundOf,
-  openRoundKeysOf,
+  isMessageOver,
   studioPointerOf,
 } from './open-variants';
-import { GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
+import { Chat, GuideStep, PageEntry, ProductDataSet, StatesAsked, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -817,6 +817,8 @@ export class CanvasComponent {
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
   public busy = input(false);
+  /** The chat the window of the prototype follows for what the person asked for there. */
+  public chat = input<Chat | null>(null);
   public adoptRefusal = input<string | null>(null);
   public begun = input(0);
   public changing = input<readonly WorkPlace[]>([]);
@@ -865,7 +867,7 @@ export class CanvasComponent {
   /** A link of the prototype means a page whose variants wait for a pick. */
   public variantsAsk = output<Pick<RoundElsewhere, 'pageId' | 'round'>>();
   /** The person wants the page a link of the prototype means. */
-  public pageAsk = output<PageOffer>();
+  public pageAsk = output<PageAsk>();
   /** The person wants to see Studio, asked in the window of the prototype. */
   public studioAsk = output<void>();
   public heights = output<PageHeights>();
@@ -1118,20 +1120,23 @@ export class CanvasComponent {
 
     return offer && pageOfferOf(offer, { pages: this.pages(), on: offer.on });
   });
-  private askedAt = computed(() => ({ place: this.offerPlace(), busy: this.busy() }));
+  private askedAt = computed(() => ({ place: this.offerPlace(), chat: this.chat() }));
   /** What goes on in Studio, told only in the window of the prototype. */
-  private pageInStudio = linkedSignal<{ place: string; busy: boolean }, AskedPage | null>({
+  private pageInStudio = linkedSignal<{ place: string; chat: Chat | null }, AskedPage | null>({
     source: this.askedAt,
-    computation: ({ place, busy }, previous) => {
+    computation: ({ place, chat }, previous) => {
       if (!previous?.value || previous.source.place !== place) return null;
+      const { value: asked } = previous;
+      const isOver = asked.isOver || (!!chat && asked.messageId !== null && isMessageOver(chat, asked.messageId));
 
-      return previous.source.busy && !busy ? { ...previous.value, isAnswered: true } : previous.value;
+      return isOver === !!asked.isOver ? asked : { ...asked, isOver };
     },
   });
   protected shownPointer = computed(() => {
-    const missing = this.pageInStudio();
+    const asked = this.pageInStudio();
+    const chat = this.chat();
 
-    return missing && studioPointerOf(missing, this.pages());
+    return asked && chat && studioPointerOf(asked, chat);
   });
   /** The page the prototype shows after its links were followed. */
   public linkedPageLabel = computed(() => {
@@ -1910,8 +1915,10 @@ export class CanvasComponent {
 
   protected acceptOffer(offer: PageOffer) {
     this.closeOffer();
-    this.pointToStudio(offer);
-    this.pageAsk.emit(offer);
+    const messageId = crypto.randomUUID();
+    // Before the pointer: a message the chat does not have yet counts as over.
+    this.pageAsk.emit({ ...offer, messageId });
+    this.pointToStudio(offer, messageId);
   }
 
   protected followPointer({ pageId, round }: StudioPointer) {
@@ -2218,8 +2225,8 @@ export class CanvasComponent {
     this.forgetPrototypeHangs();
   }
 
-  private pointToStudio(missing: MissingPage) {
-    if (this.alone()) this.pageInStudio.set({ ...missing, known: openRoundKeysOf(this.pages()) });
+  private pointToStudio(missing: MissingPage, messageId: string | null = null) {
+    if (this.alone()) this.pageInStudio.set({ ...missing, messageId });
   }
 
   private offerPage(missing: MissingPage) {

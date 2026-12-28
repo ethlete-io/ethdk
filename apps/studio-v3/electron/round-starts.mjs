@@ -390,6 +390,23 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       }),
     );
 
+  /** The page, section and component rounds in the product of `session` that did not stand when its turn started, without those another chat draws. */
+  const openedIn = ({ key, root, productId, standingRounds }) => {
+    if (!productId || !standingRounds) return [];
+    const folder = join(root, productId);
+    const others = entriesOf(productId).filter((entry) => entry.key !== key);
+
+    return [...standingRoundsIn(folder, standingIn(folder))].flatMap((round) => {
+      const [kind, number, pageId, target, after, component] = JSON.parse(round);
+      if (standingRounds.has(round) || !['layout', 'section'].includes(kind)) return [];
+      if (others.some((entry) => roundKeyOf(entry) === round)) return [];
+
+      return kind === 'layout'
+        ? [{ kind: 'page', targetId: pageId, number, pageId }]
+        : [{ kind: roundKindOf({ after, component }), targetId: target, number, pageId }];
+    });
+  };
+
   /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes and one that a turn not in `ended` draws. Returns a promise that resolves once Studio shows the state without them, null when no round ended. */
   const turnEnded = (session, ended = []) => {
     const shown = [];
@@ -570,5 +587,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, turnStarted, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
+  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, clear };
 }

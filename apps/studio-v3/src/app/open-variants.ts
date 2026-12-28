@@ -3,13 +3,13 @@ import type { MissingPage } from './missing-page';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { OutlineRow } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { OpenRound, PageEntry } from './studio-state';
+import type { Chat, OpenRound, PageEntry } from './studio-state';
 
 type Row = OutlineRow & { disabled: boolean };
 
 const PREFIX = 'varianten:';
 
-export const variantsValueOf = ({ kind, targetId, number }: OpenRound) =>
+export const variantsValueOf = ({ kind, targetId, number }: Pick<OpenRound, 'kind' | 'targetId' | 'number'>) =>
   `${PREFIX}${JSON.stringify([kind, targetId, number])}`;
 
 export const isVariantsValue = (value: unknown): value is string =>
@@ -34,25 +34,33 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
 export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
   pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
 
-const roundKeyOf = (pageId: string, round: OpenRound) => `${pageId}|${variantsValueOf(round)}`;
+/** What the person asked for with the message `messageId`, null when its round was open already; `isOver` once the work on that message is. */
+export type AskedPage = MissingPage & { messageId: string | null; isOver?: boolean };
 
-export const openRoundKeysOf = (pages: readonly PageEntry[]) =>
-  pages.flatMap(({ id, openRounds = [] }) => openRounds.map((round) => roundKeyOf(id, round)));
+/** Whether nobody works on the message `id` any more, nor will: it is answered, stopped or taken back. */
+export const isMessageOver = ({ busy, items }: Pick<Chat, 'busy' | 'items'>, id: string) =>
+  !items.some((item) => item.id === id && (busy || (item.kind === 'user' && item.held)));
 
-/** What the person asked for, with the rounds that were open before; `isAnswered` once the agent's turn is over. */
-export type AskedPage = MissingPage & { known: readonly string[]; isAnswered?: boolean };
+/** Where it goes on in Studio: at the open round its message opened, before that in the chat; null once it is built or settled. */
+export const studioPointerOf = (
+  { id, name, messageId, isOver }: AskedPage,
+  { pages, openedBy }: Pick<Chat, 'pages' | 'openedBy'>,
+) => {
+  if (messageId === null) {
+    const round = openPageRoundOf(pages, id);
 
-/** Where it goes on in Studio: at its open round, on whichever page the agent drew it, before that in the chat; null once it is built. */
-export const studioPointerOf = ({ id, name, known, isAnswered }: AskedPage, pages: readonly PageEntry[]) => {
-  const own = openPageRoundOf(pages, id);
-  if (own) return { name, pageId: id, round: own };
+    return round && { name, pageId: id, round };
+  }
   if (pages.find((entry) => entry.id === id)?.page) return null;
-  for (const { id: pageId, openRounds = [] } of pages) {
-    const round = openRounds.find((one) => !known.includes(roundKeyOf(pageId, one)));
-    if (round) return { name, pageId, round };
+  for (const opened of openedBy[messageId] ?? []) {
+    for (const { id: pageId, openRounds = [] } of pages) {
+      if (opened.pageId !== null && opened.pageId !== pageId) continue;
+      const round = openRounds.find((one) => variantsValueOf(one) === variantsValueOf(opened));
+      if (round) return { name, pageId, round };
+    }
   }
 
-  return isAnswered ? null : { name, pageId: id, round: null };
+  return isOver ? null : { name, pageId: id, round: null };
 };
 
 export type StudioPointer = NonNullable<ReturnType<typeof studioPointerOf>>;

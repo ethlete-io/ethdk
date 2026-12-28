@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
 import { initialOpenRows, nextOpenRows, openValuesOf } from '../src/app/open-rows.ts';
 import {
+  isMessageOver,
   openRoundIn,
-  openRoundKeysOf,
   roundsElsewhereOf,
   studioPointerOf,
   variantsValueOf,
@@ -155,14 +156,51 @@ for (const [name, kind, targetId] of [
   ['Nach Halle filtern', 'section', 'bestand'],
   ['Aufmaß anfragen', 'component', 'knopf'],
 ])
-  test(`${name}: what comes as no page of its own leads to its round, and the note ends once it is built`, () => {
+  test(`${name}: the note leads to the round of its own message alone, and ends with it`, () => {
     const roundOf = (id, number) => ({ kind, targetId: id, number, count: 2 });
+    const openedOf = ({ targetId: id, number }) => ({
+      kind,
+      targetId: id,
+      number,
+      pageId: kind === 'component' ? null : 'start',
+    });
     const pagesWith = (...openRounds) => [{ id: 'start', name: 'Startseite', page: { sections: [] }, openRounds }];
-    const older = roundOf('anderes', 1);
-    const asked = { id: 'spaeter', name, section: null, known: openRoundKeysOf(pagesWith(older)) };
+    const actions = (state, ...all) => all.reduce((now, one) => reduce(now, { key: 'k', ...one }), state);
+    const other = roundOf('anderes', 1);
     const drawn = roundOf(targetId, 1);
-    assert.deepEqual(studioPointerOf(asked, pagesWith(older)), { name, pageId: 'spaeter', round: null });
-    const answered = { ...asked, isAnswered: true };
-    assert.deepEqual(studioPointerOf(answered, pagesWith(older, drawn)), { name, pageId: 'start', round: drawn });
-    assert.equal(studioPointerOf(answered, pagesWith(older)), null);
+    const asked = { id: 'spaeter', name, section: null, messageId: 'y' };
+    const pointerIn = ({ chats: { k } }, pages) =>
+      studioPointerOf({ ...asked, isOver: isMessageOver(k, 'y') }, { ...k, pages });
+    const inChat = { name, pageId: 'spaeter', round: null };
+
+    const waiting = actions(
+      INITIAL,
+      { type: 'open', productId: 'p', step: 'startseite' },
+      { type: 'sent', kind: 'user', id: 'x', text: 'X' },
+      { type: 'delivered', ids: ['x'] },
+      { type: 'sent', kind: 'user', id: 'y', text: 'Y' },
+      { type: 'waiting', ids: ['y'] },
+    );
+    assert.deepEqual(pointerIn(waiting, pagesWith()), inChat);
+    const working = actions(
+      waiting,
+      { type: 'rounds-opened', ids: ['x'], rounds: [openedOf(other)] },
+      { type: 'delivered', ids: ['y'] },
+    );
+    assert.deepEqual(pointerIn(working, pagesWith(other)), inChat, 'the round of the message before is not its own');
+    const over = actions(
+      working,
+      { type: 'rounds-opened', ids: ['y'], rounds: [openedOf(drawn)] },
+      { type: 'busy', busy: false },
+    );
+    assert.deepEqual(pointerIn(over, pagesWith(other, drawn)), { name, pageId: 'start', round: drawn });
+    assert.equal(pointerIn(over, pagesWith(other, roundOf('spaeteres', 1))), null, 'settled');
+    assert.equal(pointerIn(actions(waiting, { type: 'taken-back', ids: ['y'] }), pagesWith(other)), null);
+    const held = actions(
+      INITIAL,
+      { type: 'open', productId: 'p', step: 'startseite' },
+      { type: 'sent', kind: 'user', id: 'y', text: 'Y', held: true },
+      { type: 'busy', busy: false },
+    );
+    assert.deepEqual(pointerIn(held, pagesWith(other)), inChat, 'a message that waits for its files is not over');
   });

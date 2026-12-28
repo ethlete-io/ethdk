@@ -398,6 +398,7 @@ class StudioBridge {
   public send(
     chat: Chat,
     message: {
+      messageId?: string;
       text: string;
       lead?: string;
       about?: string;
@@ -418,7 +419,7 @@ class StudioBridge {
     const frameErrors = message.frameErrors ?? [];
     const about = message.about ?? (contextSection || contextComponent ? context : null);
     const commentIds = comments.map((comment) => comment.id);
-    const messageId = nextId();
+    const messageId = message.messageId ?? nextId();
     const held = this.isArriving(chat.key);
     this.local$.next({
       key: chat.key,

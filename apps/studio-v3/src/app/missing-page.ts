@@ -12,6 +12,9 @@ export const pageOfferOf = (missing: MissingPage, { pages, on }: { pages: readon
 
 export type PageOffer = NonNullable<ReturnType<typeof pageOfferOf>>;
 
+/** An accepted offer; the message that asks for it gets the id `messageId`. */
+export type PageAsk = PageOffer & { messageId: string };
+
 /** The message that asks for what the control means: the person's words, where it stands, and for the agent alone the id it carries. */
 export const pageWishOf = ({ id, name, section, on }: PageOffer, pages: readonly PageEntry[]) => {
   const entry = pages.find((candidate) => candidate.id === on);

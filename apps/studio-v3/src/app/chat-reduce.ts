@@ -233,6 +233,14 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         waiting: { ...chat.waiting, ...Object.fromEntries(action.ids.map((id) => [id, 'waits' as const])) },
       };
+    case 'rounds-opened':
+      return {
+        ...chat,
+        openedBy: {
+          ...chat.openedBy,
+          ...Object.fromEntries(action.ids.map((id) => [id, [...(chat.openedBy[id] ?? []), ...action.rounds]])),
+        },
+      };
     case 'taking':
       return { ...chat, waiting: { ...chat.waiting, [action.id]: 'taking' } };
     case 'not-taken':
@@ -436,6 +444,7 @@ export const reduce = (state: State, action: Action): State => {
       runningPick: null,
       runningRound: false,
       waiting: {},
+      openedBy: {},
       stop: null,
       givenBack: null,
       begun: 0,
