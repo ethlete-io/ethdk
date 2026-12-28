@@ -1,5 +1,11 @@
 # @ethlete/core
 
+## 5.0.0-next.99
+
+### Patch Changes
+
+- Cursor drag scroll: scroll-driven effects such as the carousel's `wipe` stay in step with a mouse drag in Safari and Firefox.
+
 ## 5.0.0-next.98
 
 ### Patch Changes
