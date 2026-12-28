@@ -146,6 +146,13 @@ async function pacedMouseDrag(
   await page.clock.resume();
 }
 
+/** Waits for a frame through a native animation: the installed clock fakes `requestAnimationFrame`. */
+function nextNativeFrame(page: Page): Promise<void> {
+  return page.evaluate(async () => {
+    await document.body.animate([], { duration: 1 }).finished;
+  });
+}
+
 function activeContentOffset(root: Locator): Promise<number> {
   return root.locator('.et-carousel').evaluate((carousel) => {
     const viewportLeft = carousel.querySelector('.et-scrollable-container')?.getBoundingClientRect().left ?? 0;
@@ -680,14 +687,15 @@ test.describe('carousel / mouse drag leaves the page alone', () => {
     for (const target of ['.et-carousel-item[data-active] p', '.et-carousel-item[data-active] img']) {
       const box = await boxOf(root.locator(target).first());
 
-      await page.mouse.move(box.x + 20, box.y + box.height / 2);
+      // Playwright's Firefox drops a mouse release outside the page, so the drag ends inside it.
+      await page.mouse.move(box.x + 160, box.y + box.height / 2);
       await page.mouse.down();
-      await page.mouse.move(box.x - 130, box.y + box.height / 2 + 4, { steps: 15 });
+      await page.mouse.move(box.x + 10, box.y + box.height / 2 + 4, { steps: 15 });
       await page.mouse.up();
+      expect(await page.evaluate(() => String(getSelection()))).toBe('');
       await expectActiveSlideAtRest(root);
     }
 
-    expect(await page.evaluate(() => String(getSelection()))).toBe('');
     expect(
       await page.evaluate(() => (window as unknown as { dragStarts: { allowed: number } }).dragStarts.allowed),
     ).toBe(0);
@@ -773,6 +781,10 @@ test.describe('carousel / mouse drag release', () => {
       steps: 15,
       stepMs: 40,
       whileDown: async () => {
+        await nextNativeFrame(page);
+        // The JS driver writes the scroll it just saw in the clock's `requestAnimationFrame`.
+        await page.clock.runFor(20);
+        await nextNativeFrame(page);
         offsets.push(Math.abs(await activeContentOffset(root)));
       },
     });

@@ -1,5 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
-import { openStory } from '../support';
+import { boxOf, openStory } from '../support';
 
 const STORY = 'components-overlays-page-scrollers-behind-a-side-sheet--default';
 const PANE = '.et-overlay--right-sheet';
@@ -13,29 +13,30 @@ async function openSideSheet(page: Page, width: number) {
   await expect(page.locator(PANE)).toHaveClass(/et-animation-enter-done/);
 }
 
-async function cornersHitPane(page: Page) {
-  return page.evaluate((selector) => {
-    const pane = document.querySelector(selector);
+/** Compares pixels: WebKit's `elementFromPoint` ignores the rounded clip of a scroll container. */
+async function cornersPaintPane(page: Page) {
+  const pane = page.locator(PANE);
+  const { x, y, height } = await boxOf(pane);
+  const shoot = (top: number) => page.screenshot({ clip: { x, y: top, width: 2, height: 2 } });
+  const shootCorners = async () => [await shoot(y), await shoot(y + height - 2)];
 
-    if (!pane) throw new Error('The side sheet is missing');
+  const [top, bottom] = await shootCorners();
+  await pane.evaluate((element) => (element.style.opacity = '0'));
+  const [topBehind, bottomBehind] = await shootCorners();
 
-    const { left, top, bottom } = pane.getBoundingClientRect();
-    const hitsPane = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(selector);
-
-    return { top: hitsPane(left + 1, top + 1), bottom: hitsPane(left + 1, bottom - 1) };
-  }, PANE);
+  return { top: !top?.equals(topBehind as Buffer), bottom: !bottom?.equals(bottomBehind as Buffer) };
 }
 
 test.describe('side sheet corners', () => {
   test('a side sheet that fills the viewport has square corners', async ({ page }) => {
     await openSideSheet(page, 390);
 
-    expect(await cornersHitPane(page)).toEqual({ top: true, bottom: true });
+    expect(await cornersPaintPane(page)).toEqual({ top: true, bottom: true });
   });
 
   test('a side sheet narrower than the viewport keeps its rounded corners', async ({ page }) => {
     await openSideSheet(page, 1024);
 
-    expect(await cornersHitPane(page)).toEqual({ top: false, bottom: false });
+    expect(await cornersPaintPane(page)).toEqual({ top: false, bottom: false });
   });
 });
