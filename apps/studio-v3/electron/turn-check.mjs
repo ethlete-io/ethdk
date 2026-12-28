@@ -191,7 +191,7 @@ export const turnAfterOf = ({
 }) => {
   const { emitStart, checkSizes, checkSplits, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPage } =
     watch;
-  const { send, record, queueQuestions } = chat;
+  const { send, record, queueQuestions, showQuestions } = chat;
   /** Starts the drawing of the page round this session planned, if it planned one. */
   const startPlanned = async (key, session) => {
     const brief = session.layoutBrief;
@@ -203,6 +203,23 @@ export const turnAfterOf = ({
     });
 
     return true;
+  };
+  /** Shows questions the running turn of `session` wrote to be answered while it draws; a file that cannot be read yet is left to the check after the turn. */
+  const showBesideDrawing = async (session) => {
+    if (!session.productId) return;
+    const isRepair = !!session.unanswered[0]?.isRepair;
+    const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
+    const isSeen = () => text === session.questions || text === session.settledQuestions;
+    if (!text?.includes('whileDrawing') || isSeen()) return;
+    let set;
+    try {
+      set = questionSetOf(text);
+    } catch {
+      return;
+    }
+    if (!set.whileDrawing || chat.liveSession(session.key) !== session || session.isStopping) return;
+    session.questions = text;
+    if (!isRepair) showQuestions(session, set);
   };
   const afterTurn = async (key, session, bound, isEnded = () => false) => {
     const active = () => chat.liveSession(key) === session;
@@ -267,7 +284,8 @@ export const turnAfterOf = ({
             return;
           }
           if (available && text === session.questions && text !== session.settledQuestions) {
-            queueQuestions(session, set);
+            if (set.whileDrawing) showQuestions(session, set);
+            else queueQuestions(session, set);
           }
         } catch (error) {
           session.questions = before;
@@ -358,5 +376,5 @@ export const turnAfterOf = ({
     // The state Studio shows was read before the split check: it marks the refused variant once the repair turn is open.
     if (isUncut) await emitStart(key, session.productId);
   };
-  return { afterTurn, startPlanned };
+  return { afterTurn, startPlanned, showBesideDrawing };
 };

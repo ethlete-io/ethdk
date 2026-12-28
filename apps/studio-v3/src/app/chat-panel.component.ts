@@ -268,13 +268,16 @@ const checkedOptionsOf = (
                 </div>
               } @else {
                 <div class="flex flex-col gap-4 rounded-lg border border-et-surface-border p-3">
+                  @if (item.set.whileDrawing) {
+                    <span class="text-xs text-et-surface-text-muted">Für den nächsten Schritt, freiwillig</span>
+                  }
                   @for (question of item.set.questions; track question.id) {
                     <div class="flex flex-col gap-1">
                       <span class="text-sm font-semibold">{{ question.text }}</span>
                       @if (question.choice === 'single') {
                         <et-radio-group
                           [value]="pickOf(item.id, question.id)"
-                          [disabled]="chat().busy"
+                          [disabled]="isLocked(item)"
                           [aria-label]="question.text"
                           (valueChange)="pickOne(item.id, { question: question.id, option: $event })"
                           size="sm"
@@ -293,7 +296,7 @@ const checkedOptionsOf = (
                           <et-choice-field>
                             <et-checkbox
                               [checked]="isPicked(item, { question: question.id, option: option.id })"
-                              [disabled]="chat().busy"
+                              [disabled]="isLocked(item)"
                               (checkedChange)="setChecked(item.id, { question, option: option.id, checked: $event })"
                             />
                             <et-label>
@@ -311,7 +314,7 @@ const checkedOptionsOf = (
                             [value]="ownTextOf(item.id, question.id)"
                             [rows]="1"
                             [maxRows]="4"
-                            [disabled]="chat().busy"
+                            [disabled]="isLocked(item)"
                             (valueChange)="setOwnText({ itemId: item.id, questionId: question.id, text: $event })"
                             resize="none"
                             aria-label="Eigene Antwort"
@@ -324,7 +327,7 @@ const checkedOptionsOf = (
                     </div>
                   }
                   <button
-                    [disabled]="!isComplete(item) || chat().busy"
+                    [disabled]="!isComplete(item) || isLocked(item)"
                     (click)="submit(item)"
                     et-button
                     type="button"
@@ -710,7 +713,13 @@ export class ChatPanelComponent {
     if (item.kind !== 'questions') return false;
     const answers = this.answersOf(item.id);
 
-    return item.set.questions.every((question) => (answers[question.id]?.length ?? 0) > 0);
+    const isAnswered = ({ id }: Question) => (answers[id]?.length ?? 0) > 0;
+
+    return item.set.whileDrawing ? item.set.questions.some(isAnswered) : item.set.questions.every(isAnswered);
+  }
+
+  protected isLocked(item: Extract<ChatItem, { kind: 'questions' }>) {
+    return this.chat().busy && !item.set.whileDrawing;
   }
 
   protected answerLines(item: ChatItem) {

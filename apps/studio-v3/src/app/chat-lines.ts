@@ -9,9 +9,11 @@ const labelOf = (question: Question, id: string) =>
   id === UNSURE_ID ? UNSURE_LABEL : (question.options.find((option) => option.id === id)?.label ?? id);
 
 export const linesOf = (questions: Question[], answers: Answers) =>
-  questions.map(
-    (question) => question.text + ' ' + (answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', '),
-  );
+  questions
+    .filter(({ id }) => answers[id]?.length)
+    .map(
+      (question) => question.text + ' ' + (answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', '),
+    );
 
 export type StateLine = { id: string; text: string; undone: boolean; isCurrent: boolean };
 

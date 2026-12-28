@@ -104,6 +104,13 @@ const answer = async (text) => {
   if (role === 'parent' && n > 1 && !text.includes('answer with only this JSON')) return reply('Gut, die Startseite steht.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
   if (role === 'worker' && n === 1 && fs.existsSync(path.join(dir, 'steps'))) await streamSteps();
+  const asks = path.join(dir, 'asks.json');
+  if (role === 'parent' && n === 1 && fs.existsSync(asks)) {
+    const file = path.join(process.cwd(), 'start/questions.json');
+    emit({ type: 'assistant', message: { id: 'msg-asks', content: [{ type: 'tool_use', id: 'asks', name: 'Write', input: { file_path: file } }] } });
+    fs.copyFileSync(asks, file);
+    emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'asks' }] } });
+  }
   reply(role === 'parent' ? brief : variantReply());
 };
 process.stdin.setEncoding('utf8').on('data', (chunk) => {

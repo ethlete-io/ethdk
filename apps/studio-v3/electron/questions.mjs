@@ -128,5 +128,7 @@ export function questionSetOf(text, { principles = null } = {}) {
     }
   }
 
-  return { step: data.step, questions };
+  const isBeside = data.whileDrawing === true && questions.length > 0 && !questions.some(({ principle }) => principle);
+
+  return { step: data.step, questions, ...(isBeside ? { whileDrawing: true } : {}) };
 }

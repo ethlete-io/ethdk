@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { questionSetOf } from './questions.mjs';
+import { lineStandsOf } from '../src/app/chat-reduce.ts';
 
 const upsert = (items, item) => {
   const index = items.findIndex((candidate) => candidate.id === item.id);
@@ -113,6 +114,26 @@ export function withQuestions(items, set) {
 
   return [...items, { kind: 'questions', id: randomUUID(), set, answered: null }];
 }
+
+/** Answers the questions `set` asked beside a drawing: the answers wait for the next message to the agent. */
+export const withBesideAnswers = (items, set, answers) => {
+  const answered = withAnswers(withQuestions(items, set), answers);
+
+  return answered.map((item) => (item.answered === answers ? { ...item, waits: true } : item));
+};
+
+/** Marks the questions asked beside a drawing as `left` while the shown state is without their round. */
+export const withLeftBeside = (items, stands) => {
+  const lines = lineStandsOf({ items, stands });
+
+  return items.map((item) =>
+    item.kind === 'questions' && item.set.whileDrawing
+      ? { ...item, left: lines.get(item.id).undone || undefined }
+      : item,
+  );
+};
+
+export const withoutLeftQuestions = (items) => items.filter(({ left, answered }) => !left || answered);
 
 export const withoutOpenQuestions = (items) => items.filter((item) => !(item.kind === 'questions' && !item.answered));
 

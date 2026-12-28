@@ -2514,6 +2514,11 @@ export class StudioShellComponent {
 
   protected answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
     const item = chat.items.find((candidate) => candidate.id === input.itemId);
+    if (item?.kind === 'questions' && item.set.whileDrawing && (chat.busy || this.roundsToTell().length)) {
+      this.bridge.answerBeside(chat, input);
+
+      return;
+    }
     if (item?.kind !== 'questions' || !item.next) {
       this.bridge.answer(chat, input);
 

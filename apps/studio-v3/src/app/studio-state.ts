@@ -65,7 +65,7 @@ export type Question = {
   freeText: boolean;
 };
 
-export type QuestionSet = { step: GuideStep; questions: Question[]; picturesFor?: string };
+export type QuestionSet = { step: GuideStep; questions: Question[]; picturesFor?: string; whileDrawing?: boolean };
 
 export type Answers = Record<string, string[]>;
 
@@ -675,7 +675,7 @@ export type StudioEvent =
   | { key: string; type: 'chat-asked' }
   | { key: string; type: 'order-written'; place: string }
   | { key: string; type: 'product'; productId: string }
-  | { key: string; type: 'questions'; set: QuestionSet; next?: boolean }
+  | { key: string; type: 'questions'; set: QuestionSet; next?: boolean; id?: string }
   | ({ key: string; type: 'start' } & StartState);
 
 export type AgentSettings = {
@@ -777,6 +777,7 @@ export type StudioApi = {
     messageId: string;
   }) => Promise<void>;
   answerNextPage: (request: { key: string; productId: string; answers: Answers }) => Promise<void>;
+  answerBeside: (request: { key: string; productId: string; set: QuestionSet; answers: Answers }) => Promise<void>;
   agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
   setAgentSettings: (settings: AgentSettings, shownKey: string | null) => Promise<AgentSettings>;
   rememberView: (change: ViewChange) => Promise<void>;

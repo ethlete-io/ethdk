@@ -23,6 +23,7 @@ if (isShellEntry)
     holdPlace: (request) => ipcRenderer.invoke('chat:hold-place', request),
     letPlaceGo: (request) => ipcRenderer.invoke('chat:let-place-go', request),
     answer: (request) => ipcRenderer.invoke('chat:answer', request),
+    answerBeside: (request) => ipcRenderer.invoke('chat:answer-beside', request),
     answerNextPage: (request) => ipcRenderer.invoke('chat:next-page', request),
     agentSettings: (claudeConfigDir) => ipcRenderer.invoke('agent-settings:get', claudeConfigDir),
     setAgentSettings: (settings, shownKey) => ipcRenderer.invoke('agent-settings:set', settings, shownKey),

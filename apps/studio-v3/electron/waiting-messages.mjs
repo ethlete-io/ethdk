@@ -3,6 +3,7 @@ import { withShownContextOf } from './agent-session.mjs';
 import { messageWithFilesOf } from './chat-files.mjs';
 import { messageWithHeldOf, messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
 import { messageWithCommentsOf } from './comments.mjs';
+import { linesOf } from '../src/app/chat-lines.ts';
 
 /** What the agent reads of one message; `pasted` are the paths of its pasted pictures, `root` is the product folder as seen from where the agent runs. */
 export const agentTextOf = ({
@@ -44,19 +45,31 @@ export const leftMessagesOf = (items, { known, folder, cwd }) => {
   const arrived = items.findLastIndex(({ kind, waits }) => kind === 'user' && !waits);
 
   return items
-    .filter(({ kind, id, waits }, index) => waits && !known.has(id) && (kind === 'event' || index > arrived))
-    .map(({ id, text, comments, pictures = [], forAgent }) => {
-      const pasted = pictures.filter((picture) => picture.pasted).map(({ file }) => join(folder, file));
-
-      return {
+    .filter(
+      ({ kind, id, waits, left }, index) => waits && !left && !known.has(id) && (kind !== 'user' || index > arrived),
+    )
+    .map(
+      ({
         id,
-        pasted,
-        text: [
-          agentTextOf({ ...forAgent, text, comments, pictures, pasted, root: relative(cwd, folder) }),
-          forAgent?.instruction,
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
-      };
-    });
+        set,
+        answered,
+        text = linesOf(set.questions, answered).join('\n'),
+        comments,
+        pictures = [],
+        forAgent,
+      }) => {
+        const pasted = pictures.filter((picture) => picture.pasted).map(({ file }) => join(folder, file));
+
+        return {
+          id,
+          pasted,
+          text: [
+            agentTextOf({ ...forAgent, text, comments, pictures, pasted, root: relative(cwd, folder) }),
+            forAgent?.instruction,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+        };
+      },
+    );
 };

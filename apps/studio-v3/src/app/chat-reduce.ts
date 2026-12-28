@@ -120,13 +120,15 @@ const NO_STAND: Stand = { state: null, undone: false };
 
 /** What each line of the chat offers, by its id; what follows on a message is undone with it. */
 export const lineStandsOf = ({ items, stands }: Pick<Chat, 'items' | 'stands'>) => {
-  const isOwn = (item: ChatItem) => item.kind === 'user' || (item.kind === 'questions' && !!item.answered);
+  const isBeside = (item: ChatItem) => item.kind === 'questions' && !!item.set.whileDrawing;
+  const isOwn = (item: ChatItem) =>
+    item.kind === 'user' || (item.kind === 'questions' && !!item.answered && !isBeside(item));
   const ofMessages = new Set(items.filter(isOwn).map(({ id }) => stands[id]?.state));
   let undone = false;
 
   return new Map(
     items.map((item): [string, Stand] => {
-      if (item.kind === 'questions' && !item.answered) return [item.id, NO_STAND];
+      if (item.kind === 'questions' && !item.answered && !isBeside(item)) return [item.id, NO_STAND];
       const known = stands[(item.kind === 'event' && item.changeId) || item.id];
       if (known || isOwn(item)) undone = known?.undone ?? false;
       const state = known?.state ?? null;
@@ -287,7 +289,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         step: laterStepOf(chat.step, action.set.step),
         items: action.set.questions.length
-          ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null, next: action.next }]
+          ? [
+              ...chat.items,
+              { kind: 'questions', id: action.id ?? nextId(), set: action.set, answered: null, next: action.next },
+            ]
           : chat.items,
       };
     case 'start':

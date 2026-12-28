@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
+import { chatLogPathOf, readChatLog, settledQuestionsPathOf, withoutLeftQuestions } from './chat-log.mjs';
 import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { readJson, readText, startStateOf, writeSources } from './product-state.mjs';
@@ -493,7 +493,7 @@ export const productWatchOf = ({
 
   const emitHistory = async (key, target) => {
     const items = await readChatLog(chatLogPathOf(target.folder));
-    if (target.generation === run.generation) emit({ key, type: 'history', items });
+    if (target.generation === run.generation) emit({ key, type: 'history', items: withoutLeftQuestions(items) });
 
     return items;
   };

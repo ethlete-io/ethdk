@@ -256,7 +256,13 @@ export function registerStudioIpc({
         }
       }),
     recorder,
-    onAgentEvent: (session, event) => starts.event(session, event),
+    onAgentEvent: (session, event) => {
+      starts.event(session, event);
+      if (event.type === 'tool-result')
+        turn
+          .showBesideDrawing(session)
+          .catch((error) => console.error(`Studio v3: the questions beside a drawing are not shown: ${error.message}`));
+    },
     onTurnStart: (session, { isRepair }) => {
       if (!isRepair) session.findingsBack = session.productId ? watch.notedFindings(session.productId) : null;
       looks.turnStarted(session);
@@ -949,6 +955,19 @@ export function registerStudioIpc({
 
     return [...new Set(chats.flat().flatMap(({ pictures = [] }) => pictures.flatMap(({ file }) => file ?? [])))];
   };
+  /** Lets the answers given beside a drawing go and come back with their round. */
+  const stepAnswers = async (key, productId, stands) => {
+    const changed = await chat.stepBeside(key, productId, stands);
+    if (!changed.length) return;
+    const folder = productFolderOf(productId);
+    const path = join('start', 'answers.json');
+    const answers = { ...(await readJson(join(folder, path))) };
+    for (const { answered, left } of changed) {
+      if (!left) Object.assign(answers, answered);
+      else for (const id of Object.keys(answered)) delete answers[id];
+    }
+    await writeProduct(folder, { next: { [path]: jsonTextOf(answers) } });
+  };
   const stepOfState =
     (direction, what) =>
     async (_event, { key, productId, state = null }) => {
@@ -968,6 +987,7 @@ export function registerStudioIpc({
         names.stop(folder, { isStep: true });
         await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
         lastKept.set(productId, { id, isFollowed: false });
+        await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
         const { page } = stateOf(direction === 'undo' ? before.current : id);
         const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
         watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
@@ -1379,6 +1399,13 @@ export function registerStudioIpc({
       };
     },
     'chat:next-page': (_event, { key, productId, answers }) => answerNextPages(key, productId, answers),
+    'chat:answer-beside': async (_event, { key, productId, set, answers }) => {
+      const folder = productFolderOf(productId);
+      const path = join('start', 'answers.json');
+      const stored = await readJson(join(folder, path));
+      await writeProduct(folder, { next: { [path]: jsonTextOf({ ...stored, ...answers }) } });
+      await chat.answerBeside(key, productId, set, answers);
+    },
     'principle:remove': async (_event, { key, productId, text }) => {
       await removePrinciple(productFolderOf(productId), text);
       await keepShown(productId, { page: shownPageIdFor(key, productId) });
@@ -1664,7 +1691,7 @@ export function registerStudioIpc({
     handlers[channel] = asMessage(handlers[channel]);
   const inQueueOf = (channels, wrap) =>
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
-  const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
+  const writesNoState = ['chat:answer-beside', 'comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
   const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows', 'pieces:order'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];

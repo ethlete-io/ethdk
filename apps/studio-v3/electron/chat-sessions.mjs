@@ -16,6 +16,8 @@ import {
   withNextPages,
   withQuestions,
   withoutNextPages,
+  withBesideAnswers,
+  withLeftBeside,
   withoutOpenQuestions,
   withUserText,
   writeChatLog,
@@ -168,6 +170,13 @@ export const chatSessionsOf = ({
 
     return questions;
   };
+  /** Shows the questions the agent asks beside a drawing at once; a stop takes them back with what its message said. */
+  const showQuestions = (session, set) => {
+    record(session, (items) => withQuestions(items, set));
+    const { id } = session.items.findLast(({ kind, answered }) => kind === 'questions' && !answered);
+    session.said.add(id);
+    emit({ key: session.key, type: 'questions', set, id });
+  };
   const showAnswers = (session, wanted = [...(heldAnswers.get(session.key) ?? [])]) => {
     const { key, items } = session;
     const held = heldAnswers.get(key);
@@ -257,6 +266,24 @@ export const chatSessionsOf = ({
     writeChatLog(path, change(await readChatLog(path)));
   };
   /** Call it under `serialized(folder)`, as `answerNextPages` and `settleQuestions`. */
+  const answerBeside = (key, productId, set, answers) =>
+    recordIn(key, productId, (items) => withBesideAnswers(items, set, answers));
+  /** Takes the open questions asked beside a drawing out of the chat, or back into it, as `stands` has their round. Resolves with the answered ones that changed. */
+  const stepBeside = async (key, productId, stands) => {
+    let changed = [];
+    await recordIn(key, productId, (items) => {
+      const marked = withLeftBeside(items, stands);
+      changed = marked.filter(({ left }, at) => left !== items[at].left);
+
+      return marked;
+    });
+    const open = changed.filter(({ answered }) => !answered);
+    const ids = open.filter(({ left }) => left).map(({ id }) => id);
+    if (ids.length) emit({ key, type: 'taken-back', ids });
+    for (const { id, set, left } of open) if (!left) emit({ key, type: 'questions', set, id });
+
+    return changed.filter(({ answered }) => answered);
+  };
   const recordEvent = (key, productId, text, changeId = null) =>
     recordIn(key, productId, (items) => withEventText(items, text, changeId));
   const answerNextPages = (key, productId, answers) => recordIn(key, productId, (items) => withAnswers(items, answers));
@@ -1287,9 +1314,14 @@ export const chatSessionsOf = ({
         session.writesOfTurn = anyWritesOf([work.writesOfTurn, ...(again.length ? [session.writesOfTurn] : [])]);
       await session.idSaved;
       if (!isCurrent(session.generation)) return { isStopped: false, isRefused: false };
-      const givenBack = turn.isPick ? [] : turn.messageIds;
+      const isAnswer = ({ kind, answered }) => kind === 'questions' && !!answered;
+      const answersBack = session.items
+        .filter((item) => isAnswer(item) && item.set.whileDrawing && turn.messageIds.includes(item.id))
+        .map(({ id }) => id);
+      const givenBack = turn.isPick ? [] : turn.messageIds.filter((id) => !answersBack.includes(id));
       const messages = session.items.filter(({ id }) => givenBack.includes(id));
       const gone = new Set([...givenBack, ...work.said, ...(again.length ? session.said : [])]);
+      for (const item of session.items) if (isAnswer(item) && !givenBack.includes(item.id)) gone.delete(item.id);
       session.waiting = [...again, ...session.waiting.filter(isOwnTurn)];
       const rounds = roundsOf({ unanswered: [turn], waiting: [] });
       const { under } = turn;
@@ -1303,12 +1335,14 @@ export const chatSessionsOf = ({
               waiting.before -= session.items.slice(0, waiting.before).filter(({ id }) => gone.has(id)).length;
             record(session, (items) =>
               withMoved(
-                items.filter(({ id }) => !gone.has(id)),
+                items
+                  .filter(({ id }) => !gone.has(id))
+                  .map((item) => (answersBack.includes(item.id) ? { ...item, waits: true } : item)),
                 session.toldMoved ?? new Set(),
                 true,
               ),
             );
-            for (const id of givenBack) keptIds.delete(id);
+            for (const id of [...givenBack, ...answersBack]) keptIds.delete(id);
 
             return believes(session, known);
           },
@@ -1533,6 +1567,9 @@ export const chatSessionsOf = ({
     record,
     recordEvent,
     answerNextPages,
+    answerBeside,
+    stepBeside,
+    showQuestions,
     settleQuestions,
     queueQuestions,
     flushChats,

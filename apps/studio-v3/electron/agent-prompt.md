@@ -62,6 +62,10 @@ only introduces them in one sentence. Each write replaces the file with the curr
   outside `start`. It always adds "Eigene Antwort" last, with its text field directly below it.
 - Offer every answer the product can really have. Hell oder dunkel is `single`: „Hell“, „Dunkel“ and „Beides“ (with a switch).
 - Use new question ids in every round.
+- In the turn that draws a round to pick from, you may ask what the step after it needs: with `"whileDrawing": true` beside `step`,
+  written before the files of the round. The person can answer or skip it while you draw. Take the questions from this product;
+  ask only what you neither know nor can decide yourself, no question is fine. Ask once per round, never for a repair or a
+  direct change. Do not wait or change the round for an answer: it comes with a later message.
 
 The app writes the answers to `start/answers.json` (`{ "<question id>": ["<option id>", …] }`, merged over all
 rounds) and sends them to you as a chat message. `unsure` means: decide yourself and say in one sentence what
