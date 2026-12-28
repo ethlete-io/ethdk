@@ -103,8 +103,8 @@ test('a row of static data is pulled and keeps its mark', { timeout: 300_000 }, 
   await stands(after);
 
   await page.getByText('Kontakt', { exact: true }).first().click();
-  await canvas().getByText('Weg').first().waitFor({ timeout: 30_000 });
-  await waitFor(async () => (await orderOf('p')) === after, 10_000).catch(() => null);
+  // A page is drawn unseen before it takes the place of the one before: only its frame box says that it stands.
+  await canvas().locator('[data-frame-box="page:desktop"]').getByText('Weg').first().waitFor({ timeout: 30_000 });
   assert.equal(await orderOf('p'), after, 'the second page has the new order');
   await shot('second-page');
 });
