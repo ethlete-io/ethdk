@@ -1479,3 +1479,10 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
   for … in it", and a part whose expression mixes inner and outer names. After the first repair the page drew (shots exist), but its
   frame stayed empty until every part rule held. Decided: a page that draws stands in its frame, marked, while the rest is repaired; and
   the drawer prompt names these limits before it draws, measured on the recorded real drawers.
+- H125 (23:50, "puh das geht so gar nicht in das was ich mir vorgestellt hätte. ich dachte eher richtung streaming dienst aber mit
+  kreativen smarten sections. kein einheitsbrei."): all three first pages missed what he pictured. Cause, read in the transcripts: in
+  three question rounds nobody asked what he pictures; the feeling question offered four places as options, he answered in his own words,
+  and the brief kept only "modern, creative, ambilight". So the page ideas were guesses. Suspect: his "kein streaming, nur durchforsten"
+  was about the function, but all three directions forbid a player look; and "a different idea each" gives one metaphor per
+  page instead of a page of several strong sections. Earlier: the open question was planned as a trial on 22.12. and not built (Q3).
+  Asked as Q1: an open question about what the person pictures replaces the feeling question; one page follows it closely.
