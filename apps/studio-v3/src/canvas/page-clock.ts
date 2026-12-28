@@ -139,6 +139,8 @@ export const keepRealTime = (view: ChangeDetectorRef) => {
   return () => void prototypes.delete(view);
 };
 
+export const isPrototypeOpen = () => prototypes.size > 0;
+
 /** What never ends on a page, known by the way that led to it: such a motion rests at its start. */
 export class EndlessMotions {
   private source: string | null = null;

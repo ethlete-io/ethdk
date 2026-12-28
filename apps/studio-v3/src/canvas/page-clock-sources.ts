@@ -10,7 +10,15 @@ import {
   ɵTracingSnapshot as TracingSnapshot,
 } from '@angular/core';
 import { SIGNAL } from '@angular/core/primitives/signals';
-import { clockOf, inPageMoment, momentOfView, observedInClockOf, pageMoment, PageMoment } from './page-clock';
+import {
+  clockOf,
+  inPageMoment,
+  isPrototypeOpen,
+  momentOfView,
+  observedInClockOf,
+  pageMoment,
+  PageMoment,
+} from './page-clock';
 import { heardOf } from './quiet-moves';
 
 type Handler = (this: unknown, ...args: [Event]) => unknown;
@@ -39,7 +47,10 @@ const listeningMoment = (target: unknown) => {
   return moment && (answersPage(target) || !isInAppService()) ? moment : null;
 };
 
-/** While the page is held, what happened to another element is not for it; what changed for it reaches it afterwards. */
+/**
+ * While the page is held, what happened to another element is not for it; what changed for it reaches it afterwards.
+ * Nor is what happens in an open prototype for the pages behind it: the ids they look up are those of its screen.
+ */
 const heard = (inner: Handler, moment: PageMoment): Handler =>
   function (...args) {
     const [event] = args;
@@ -49,9 +60,10 @@ const heard = (inner: Handler, moment: PageMoment): Handler =>
         ? inPageMoment(momentOf(moment, place), () => inner.apply(this, args))
         : inner.apply(this, args);
     const { clock } = moment;
-    if (!clock.isHeld) return run();
     const target = event instanceof Event ? event.target : null;
-    if (!(target instanceof Element) || clockOf(target) === clock) clock.whenReleased(inner, run);
+    const isForAnother = target instanceof Element && clockOf(target) !== clock;
+    if (!clock.isHeld) return isForAnother && !answersPage(place) && isPrototypeOpen() ? undefined : run();
+    if (!isForAnother) clock.whenReleased(inner, run);
 
     return undefined;
   };

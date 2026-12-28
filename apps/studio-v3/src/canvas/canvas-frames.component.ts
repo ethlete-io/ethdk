@@ -555,10 +555,11 @@ export class CanvasFramesComponent {
       product,
     }));
     const all = [...partOf({ key, frames }, false), ...(next ? partOf(next, true) : []), ...kept];
-    if (!content.keepsFor) return all;
     const placeOf = (one: { key: string }) => this.mountOrder.get(one.key) ?? Infinity;
+    const ordered = content.keepsFor ? all.sort((a, b) => placeOf(a) - placeOf(b) || 0) : all;
 
-    return all.sort((a, b) => placeOf(a) - placeOf(b) || 0);
+    // Ordering: an id means the first element of the document that has it, and the person sees only the screen.
+    return [...ordered.filter(({ frame }) => frame.screen), ...ordered.filter(({ frame }) => !frame.screen)];
   });
   /** The place in the content of each frame in use. */
   private usedPlaces = computed(
