@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
+import promises, { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -132,6 +133,32 @@ for (const [id, drawing, markup] of [
     await rm(join(product, component), { recursive: true });
     await syncShown(product, shown);
     assert.deepEqual(await readdir(join(shown, 'components')), []);
+  });
+
+  test(`${id}: a drawing is copied although a state read clears its empty folder during the write`, async (t) => {
+    const file = `components/${id}/drawings/${drawing}/${drawing}.html`;
+    const { product, shown, write, read } = await foldersOf(t, { [`components/${id}/${id}.json`]: '{}' });
+    await syncShown(product, shown);
+    await write(file, markup);
+    const own = promises.writeFile;
+    let cleared = 0;
+    const mocked = t.mock.method(promises, 'writeFile', (path, ...more) => {
+      if (!cleared && String(path).startsWith(join(shown, file))) {
+        cleared++;
+        rmdirSync(dirname(path));
+      }
+
+      return own(path, ...more);
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    });
+
+    assert.deepEqual(await syncShown(product, shown), [file]);
+    assert.equal(cleared, 1);
+    assert.equal(await read(file), markup);
   });
 }
 

@@ -55,10 +55,21 @@ const isDraft = (entry) => entry?.draft !== undefined;
 
 const hashOf = (content) => createHash('sha256').update(content).digest('hex');
 
+const REPLACE_ATTEMPTS = 5;
+
 const replace = async (file, content, next = `${file}.shown.tmp`) => {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(next, content);
-  await rename(next, file);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(next, content);
+      await rename(next, file);
+
+      return;
+    } catch (error) {
+      // Ordering: a state read that began before this write still clears empty drawing folders in the copy.
+      if (error.code !== 'ENOENT' || attempt === REPLACE_ATTEMPTS) throw error;
+    }
+  }
 };
 
 /** Whether this process is replacing files of the product `folder` right now; the journal of a failed or ended write does not count. */
