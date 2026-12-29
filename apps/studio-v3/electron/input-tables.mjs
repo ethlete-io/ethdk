@@ -210,7 +210,7 @@ const groupsOf = (inputs) => {
  * inputs declare no set of values. `drawn` are the drawings the agent made, a row they show in full is left out;
  * `placed` are those of the places without them, each with its `id`;
  * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect,
- * `held` the one of them that comes back while a value is tried. The name of one of `drawn` goes to the row that shows it.
+ * `held` the one of them that comes back while a value is tried. The name of one of `drawn` at rest goes to the row that shows it.
  */
 export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source }) => {
   const sets = fields.filter(
@@ -280,7 +280,8 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     ...drawn.filter((one) => rowOfDrawn.get(one)),
     ...placed.filter((one) => rowShowing(placedBaseOf(one, one.width), one.id ?? id)),
   ];
-  const namesIn = (row) => drawn.filter((one) => rowOfDrawn.get(one) === row).map((one) => one.name);
+  const drawnAtRest = drawn.filter((one) => !authoredOf(one, attribute)?.when);
+  const namesIn = (row) => drawnAtRest.filter((one) => rowOfDrawn.get(one) === row).map((one) => one.name);
   const titledRowsOf = (group) =>
     group.rows.map((row) => ({ ...row, title: withNames(row.title, namesIn(row), [row.word ?? '', group.name]) }));
 

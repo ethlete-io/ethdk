@@ -191,11 +191,12 @@ test('club: a link drawn with the focus leaves for its cell, one after another l
   );
 });
 
-test('shop: a row carries the name of each drawing it shows once, none that says its title', (t) => {
+test('shop: a row carries the name of each drawing at rest it shows once, none that says its title', (t) => {
   const drawings = [
     buttonDrawn('Bereit'),
     buttonDrawn('Berührt', '', ' data-when=":hover"'),
     buttonDrawn('bereit'),
+    buttonDrawn('Laut gedrückt', ' ton="laut"', ' data-when=":hover:active"'),
     buttonDrawn('Laut', ' ton="laut"'),
     buttonDrawn('Leise', ' art="leise"'),
     buttonDrawn('Besetzt', ' [besetzt]="true"'),
@@ -206,7 +207,7 @@ test('shop: a row carries the name of each drawing it shows once, none that says
   assert.deepEqual(
     tables.map(({ name, rows }) => [name, rows]),
     [
-      ['Voll', ['Ruhig · Bereit · Berührt', 'Laut']],
+      ['Voll', ['Ruhig · Bereit', 'Laut']],
       ['Leise', ['Ruhig', 'Laut']],
       ['Besetzt: An · Senden & {warten}', []],
     ],
@@ -214,7 +215,11 @@ test('shop: a row carries the name of each drawing it shows once, none that says
 });
 
 test('club: a drawing at rest and one of another value each name their own row', (t) => {
-  const drawings = [linkDrawn('Zur Tabelle'), linkDrawn('Zum Verein', ' rang="neben"')].join('');
+  const drawings = [
+    linkDrawn('Zur Tabelle'),
+    linkDrawn('Angesprungen', '', ' data-when=":focus-visible"'),
+    linkDrawn('Zum Verein', ' rang="neben"'),
+  ].join('');
   const tables = tablesOf(t, 'verweis', { ...LINK, drawings }).filter(({ isTable }) => isTable);
   assert.deepEqual(
     tables.map(({ rows }) => rows),
@@ -224,9 +229,10 @@ test('club: a drawing at rest and one of another value each name their own row',
 
 test('a table with one row carries the title of the row', (t) => {
   const states = ['', ':hover', ':focus-visible', ':hover:active'];
-  const drawings = states
-    .map((when) => linkDrawn(`Ruhe ${when}`, ' rang="haupt"', when && ` data-when="${when}"`))
-    .join('');
+  const drawings = [
+    ...states.map((when) => linkDrawn(`Ruhe ${when}`, ' rang="haupt"', when && ` data-when="${when}"`)),
+    linkDrawn('Berührt', ' rang="neben"', ' data-when=":hover"'),
+  ].join('');
   const tables = tablesOf(t, 'verweis', { ...LINK, drawings }).filter(({ isTable }) => isTable);
   assert.deepEqual(
     tables.map(({ name, rows }) => [name, rows]),
