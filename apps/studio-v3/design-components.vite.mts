@@ -9,6 +9,7 @@ import {
   componentUpdatesForEveryWindow,
   withClassVersion,
   withCompileTime,
+  withEachBodyOnce,
   withInterpolationLists,
   withUpdatesForEveryClass,
   withUpdatesInSteps,
@@ -603,7 +604,7 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
     const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
 
-    const compiled = withInterpolationLists(result.code);
+    const compiled = withEachBodyOnce(withInterpolationLists(result.code));
 
     const updated = withUpdatesInSteps(withUpdatesForEveryClass(withCompileTime(compiled, compiledAt)));
 

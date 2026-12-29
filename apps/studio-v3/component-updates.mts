@@ -93,6 +93,18 @@ export const withUpdatesForEveryClass = (code: string) =>
       `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id && !globalThis.studioMountsAnew?.(id)) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
   );
 
+const UPDATE_LOADER = /function (\S+_HmrLoad)\(t\) \{([^]*?)\bm\.default && /gu;
+
+/** Makes each class in compiled `code` draw one body once, also when it asks for two updates that brought the same one; the server cannot tell it from a class that asks for the second only. */
+export const withEachBodyOnce = (code: string) =>
+  code.replace(
+    UPDATE_LOADER,
+    (_loader, load: string, request: string) =>
+      `function ${load}(t) {${request}m.default && (${load}.body ?? 0) !== m.body && ((${load}.body = m.body), true) && `,
+  );
+
+const withBodyStamp = (body: string, stamp: number) => `${body}\nexport const body = ${stamp};`;
+
 export const withUpdatesInSteps = (code: string) =>
   code.replace(/\bi0\.ɵɵreplaceMetadata\(/gu, '(globalThis.studioReplaceMetadata ?? i0.ɵɵreplaceMetadata)(');
 
@@ -231,7 +243,8 @@ export function componentUpdatesForEveryWindow(
           const isNews = !!compiledAt || Number(asked) <= update.bodyStamp;
           const isDrawn = !isNews && update.version === update.bodyVersion;
           if (isReplaced() || !update.body || isDrawn) return answer(response, '');
-          answer(response, withDrawnVersion(isNews ? update.body : '', { file: source, version: update.version }));
+          const body = isNews ? withBodyStamp(update.body, update.bodyStamp) : '';
+          answer(response, withDrawnVersion(body, { file: source, version: update.version }));
         });
     };
 

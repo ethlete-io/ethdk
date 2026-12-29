@@ -664,6 +664,80 @@ test('a class that goes back to its earlier text creates its frames again', asyn
   }
 });
 
+/** A window that ran the class as it is compiled now: `asks` runs the loader of that class and returns what it draws. */
+const windowOf = async ({ server, file, ask }) => {
+  const { code } = await server.transformRequest(`/@fs${file}`);
+  const [, loader] = /(function A_HmrLoad\(t\) \{[^]*?\n\t\})/u.exec(code);
+  const drawn = [];
+  const answerTo = async (stamp) => {
+    const text = await ask(stamp);
+
+    return import(`data:text/javascript,${encodeURIComponent(text)}`);
+  };
+  const runnable = loader
+    .replace(/import\([^]*?'import'\)\s*\)/u, 'answerTo(t)')
+    .replace('answerTo(t)', 'return answerTo(t)')
+    .replaceAll('import.meta', '{}');
+  const i0 = { ɵɵreplaceMetadata: (_class, update) => drawn.push(String(update)) };
+  const load = new Function('answerTo', 'i0', 'A', 'id', `${runnable}; return A_HmrLoad;`)(answerTo, i0, class {}, '');
+
+  return {
+    asks: async (...stamps) => {
+      drawn.length = 0;
+      for (const stamp of stamps) await load(stamp);
+
+      return [...drawn];
+    },
+  };
+};
+
+const inOneWrite = async ({ sent, saved, ...files }, order) => {
+  await writeFile(files.html, '<p>second</p>');
+  await writeFile(files.css, 'p { color: rebeccapurple }');
+  for (const kind of order) {
+    await saved(files[kind]);
+    await pauseOf(5);
+  }
+
+  return sent.slice(-2).map(({ timestamp }) => timestamp);
+};
+
+for (const order of [
+  ['html', 'css'],
+  ['css', 'html'],
+])
+  test(`one write of ${order.join(' and ')} is drawn once in each window, in whatever order its requests arrive`, async (t) => {
+    const studio = await studioOf(t, [designComponents()]);
+    const windows = [await windowOf(studio), await windowOf(studio)];
+    const [first, second] = await inOneWrite(studio, order);
+    for (const [at, stamps] of [
+      [first, second],
+      [second, first],
+    ].entries()) {
+      const drawn = await windows[at].asks(...stamps);
+      assert.equal(drawn.length, 1);
+      assert.match(drawn[0], /second[^]*rebeccapurple/u);
+    }
+  });
+
+test('a window whose class was compiled between two events asks only for the second and gets it', async (t) => {
+  const studio = await studioOf(t, [designComponents()]);
+  const { html, css, sent, saved } = studio;
+  const before = await windowOf(studio);
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  await pauseOf(5);
+  const between = await windowOf(studio);
+  await pauseOf(5);
+  await writeFile(css, 'p { color: rebeccapurple }');
+  await saved(css);
+  const [first, second] = sent.slice(-2).map(({ timestamp }) => timestamp);
+  assert.equal((await before.asks(first, second)).length, 1);
+  const drawn = await between.asks(second);
+  assert.equal(drawn.length, 1);
+  assert.match(drawn[0], /rebeccapurple/u);
+});
+
 test('a window that asks for an edit only after a second event for the same content still gets it, once', async (t) => {
   const { html, css, sent, saved, ask } = await studioOf(t);
   await writeFile(html, '<p>first</p>');
