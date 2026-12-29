@@ -42,8 +42,8 @@ const mergedKeysOf = (dir: string): string[] => {
 };
 
 /**
- * The refusal for `sketch new` on a part a Studio v2 product has merged: a change to it is an edit sketch, which
- * `sketch-agent edit` opens (the v1 `sketch new` knows no v2 parts), or `null` when no key is a merged v2 part.
+ * The refusal for `sketch new` on a part a Studio v2 product has merged (`sketch new` knows no v2
+ * parts), or `null` when no key is a merged v2 part.
  */
 export const mergedV2PartRefusalOf = (options: { product: ResolvedProduct; keys: string[] }): string | null => {
   const { product, keys } = options;
@@ -55,7 +55,7 @@ export const mergedV2PartRefusalOf = (options: { product: ResolvedProduct; keys:
 
   return key === undefined
     ? null
-    : `${key} is a merged part of ${product.name}: a change to it is an edit sketch, with one variant when nothing is to choose - node node_modules/.ethlete-studio/sketch-agent.mjs edit --product ${product.name} --part ${key} [--way fix|directions]; sketch new opens only a new part`;
+    : `${key} is a merged part of ${product.name}, a Studio v2 product: sketch new opens only a new part`;
 };
 
 const ownerIn = (base: ResolvedProduct, key: string): Owner | null => {

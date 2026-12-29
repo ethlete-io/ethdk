@@ -1,7 +1,6 @@
 import { TASK_USAGE } from '../usage-lines';
-import { spawnSync } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
-import { join, resolve } from 'path';
+import { resolve } from 'path';
 import { createDesignServer } from '../serve';
 import { partActionFailuresOf } from './actions-command';
 import { appFilesOf } from './app-files';
@@ -87,36 +86,6 @@ const loadStates: LoadStates = async ({ target, product, file }) => {
   }
 };
 
-const V2_AGENT = join('node_modules', '.ethlete-studio', 'sketch-agent.mjs');
-
-/** Runs the Studio v2 task formatter of the project's agent tool, which owns the sample-data contract. */
-const v2Task = (options: { target: string; product: string; parts: string[]; agent?: string }) => {
-  const agent = options.agent ?? join(options.target, V2_AGENT);
-
-  if (!existsSync(agent)) {
-    console.error(`${options.product} is a Studio v2 product: its task comes from ${agent}, which is missing.`);
-
-    return 1;
-  }
-
-  const run = spawnSync(
-    process.execPath,
-    [agent, 'task', '--project', options.target, '--product', options.product, ...options.parts],
-    { encoding: 'utf8' },
-  );
-
-  if (run.error) {
-    console.error(run.error.message);
-
-    return 1;
-  }
-
-  if (run.stdout) process.stdout.write(run.stdout);
-  if (run.stderr) process.stderr.write(run.stderr);
-
-  return run.status ?? 1;
-};
-
 const verifyOf = (argv: string[]) => {
   const index = argv.indexOf('--verify');
 
@@ -166,7 +135,6 @@ export const designTask = async (options: {
   actions?: PartActionFailures;
   inputs?: (product: ResolvedProduct) => BuildReadyInputs;
   refusals?: ImplementedRefusals;
-  v2Agent?: string;
 }) => {
   const { target, invocation } = options;
   const { rest, rev, bare } = verifyOf(options.argv);
@@ -212,13 +180,9 @@ export const designTask = async (options: {
   }
 
   if (isStudioV2Product(productDirOf({ target, product: product.name }))) {
-    if (rev !== null) {
-      console.error(`${product.name} is a Studio v2 product: --verify does not apply to it.`);
+    console.error(`${product.name} is a Studio v2 product: ${invocation} task does not apply to it.`);
 
-      return 2;
-    }
-
-    return v2Task({ target, product: product.name, parts: args.positional, agent: options.v2Agent });
+    return 2;
   }
 
   const tasks: TaskPart[] = [];

@@ -54,7 +54,6 @@ test('the /tmp names it sweeps are our test folders, and caches stay', () => {
     'playwright_chromiumdev_profile-abc',
     'e2e-tokens-abcdef',
     'cli1-tsc',
-    'studio-v2-pictures',
     'studio-design',
     'studio-shared',
     'studio-shot-build2',

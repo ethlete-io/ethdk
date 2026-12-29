@@ -1,19 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { placedColorPairsOf } from './placed-color-pairs';
-import { PlacedColorPair } from './theme-contrast';
-
-type StudioPairsOf = (designRoot: string, product: string) => PlacedColorPair[];
-
-const STUDIO_SERVER = '../../../../../../apps/studio-v2/server/placed-color-pairs.mts';
-
-let studioPairsOf: StudioPairsOf;
-
-beforeAll(async () => {
-  ({ placedColorPairsOf: studioPairsOf } = await vi.importActual<{ placedColorPairsOf: StudioPairsOf }>(STUDIO_SERVER));
-});
 
 const NOTE = [
   "import { Component } from '@angular/core';",
@@ -72,11 +61,10 @@ describe('placedColorPairsOf', () => {
       '<section etProvideColor="sky"><div etAutoSurface><et-shop-note /></div></section>',
       [{ color: 'sky', surface: null, raise: 1 }],
     ],
-  ])('places %s as the Studio server reads it', async (_, template, pairs) => {
+  ])('places %s', async (_, template, pairs) => {
     const designRoot = homeWith(template);
 
     await expect(placedColorPairsOf(join(designRoot, 'shop'))).resolves.toEqual(pairs);
-    expect(studioPairsOf(designRoot, 'shop')).toEqual(pairs);
   });
 
   it('pairs each colour only with the surface it sits on at that place, never across places', async () => {

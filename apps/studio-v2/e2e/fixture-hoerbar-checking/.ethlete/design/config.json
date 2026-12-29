@@ -1,8 +1,0 @@
-{
-  "port": 4520,
-  "products": {
-    "hoerbar": {
-      "base": "@ethlete/components"
-    }
-  }
-}

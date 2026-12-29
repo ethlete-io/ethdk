@@ -711,9 +711,9 @@ describe('agent-sessions stop-own', () => {
     expect(isRunning(siblingB)).toBe(true);
   });
 
-  it.skipIf(!hasTmux)('leaves a process in a studio-v2 tmux session the caller did not start', () => {
+  it.skipIf(!hasTmux)('leaves a process in a Studio tmux session the caller did not start', () => {
     const [claude] = standIn(checkout);
-    const name = `studio-v2-bite-${Math.random().toString(36).slice(2, 8)}`;
+    const name = `studio-v3-bite-${Math.random().toString(36).slice(2, 8)}`;
     const file = join(checkout, 'studio.pid');
     spawnSync('tmux', [
       'new-session',

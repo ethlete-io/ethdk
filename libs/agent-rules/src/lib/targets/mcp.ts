@@ -10,7 +10,7 @@ export const DESIGN_MCP_SERVER = 'ethlete-design';
 
 type McpOptions = { existing: string; runner: string | undefined; command?: string };
 
-type ClaudeMcpOptions = McpOptions & { studioPluginEnabled?: boolean; studioV2?: boolean };
+type ClaudeMcpOptions = McpOptions & { studioPluginEnabled?: boolean };
 
 const serverCommand = (runner = 'npx', override?: string) => {
   if (override) {
@@ -47,19 +47,6 @@ export const isStudioPluginEnabled = (root: string) =>
     }
   });
 
-export const STUDIO_V2_SKETCH_TOOLS = ['.ethlete-studio/sketch-agent.mjs', 'studio-v2/agent/sketch-agent.mjs'];
-
-/** True when the project's `AGENTS.md` carries the line Studio v2 writes; such a project gets neither the design server nor the design-exploration skill. */
-export const isStudioV2Project = (root: string) => {
-  const file = join(root, 'AGENTS.md');
-
-  if (!existsSync(file)) return false;
-
-  const text = readFileSync(file, 'utf8').replace(/\\/g, '/');
-
-  return STUDIO_V2_SKETCH_TOOLS.some((tool) => text.includes(tool));
-};
-
 const parseObject = (existing: string, file: string): Record<string, unknown> => {
   if (existing.trim() === '') return {};
 
@@ -83,15 +70,15 @@ const parseObject = (existing: string, file: string): Record<string, unknown> =>
 };
 
 /**
- * Writes the design server into `.mcp.json`. With the Studio plugin enabled or in a Studio v2 project the
- * entry is removed instead; returns `undefined` when there is nothing to write.
+ * Writes the design server into `.mcp.json`. With the Studio plugin enabled the entry is removed
+ * instead; returns `undefined` when there is nothing to write.
  */
 export const emitClaudeMcp = (options: ClaudeMcpOptions): EmittedFile | undefined => {
   const settings = parseObject(options.existing, CLAUDE_MCP_FILE);
   const servers = (settings['mcpServers'] ?? {}) as Record<string, unknown>;
   const { [DESIGN_MCP_SERVER]: ownEntry, ...others } = servers;
 
-  if (options.studioPluginEnabled || options.studioV2) {
+  if (options.studioPluginEnabled) {
     if (ownEntry === undefined) return undefined;
 
     const { mcpServers: _servers, ...rest } = settings;

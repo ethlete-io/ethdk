@@ -212,8 +212,7 @@ describe('the SDK base lookup of sketch sub-part and sketch target add, and the 
     expect(existsSync(sketchesOf(target, 'acme'))).toBe(false);
   });
 
-  // Lifecycle rule: a change to a merged part is an edit sketch; sketch new opens only a new part.
-  it('refuses sketch new on a merged part of a Studio v2 product that wraps an SDK part and names the edit command', async () => {
+  it('refuses sketch new on a merged part of a Studio v2 product that wraps an SDK part', async () => {
     const target = acme();
     const lines = output();
     const card = join(target, DESIGN_DIR, 'acme/components/poster-card');
@@ -228,7 +227,7 @@ describe('the SDK base lookup of sketch sub-part and sketch target add, and the 
     for (const variants of ['a', 'a,b,c']) {
       expect(await write(target, 'new', 'components/poster-card', '--variants', variants, '--product', 'acme')).toBe(1);
       expect(lines.pop()).toBe(
-        'components/poster-card is a merged part of acme: a change to it is an edit sketch, with one variant when nothing is to choose - node node_modules/.ethlete-studio/sketch-agent.mjs edit --product acme --part components/poster-card [--way fix|directions]; sketch new opens only a new part',
+        'components/poster-card is a merged part of acme, a Studio v2 product: sketch new opens only a new part',
       );
     }
 

@@ -970,7 +970,7 @@ const foreignPanePids = (callerSession, callerAncestors) => {
   return panes
     .filter(([name, pid]) => {
       if (callerAncestors.has(Number(pid))) return false;
-      if (name.startsWith('studio-v2-')) return true;
+      if (/^studio-v\d+-/.test(name)) return true;
       const owner = procEnv(Number(pid))?.CLAUDE_PID;
       if (!owner) return true;
       if (owner === callerSession) return false;
