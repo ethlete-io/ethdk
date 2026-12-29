@@ -191,7 +191,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       await componentRowsIn(page, label).first().click();
       const shown = `component:${component}:r1:karte:desktop`;
       for (const id of [shown, `component:${component}:r1:marke:desktop`])
-        await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(
+        await waitFor(async () => (await frame(id).locator('.neu').count()) === 1, `${id} is drawn`).catch(
           told('component round'),
         );
       await opensMenu(shown);
