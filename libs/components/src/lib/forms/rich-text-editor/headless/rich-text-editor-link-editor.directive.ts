@@ -19,6 +19,7 @@ import {
 import { rangeTextBoundingRect } from './internals/rich-text-editor-dom';
 import { applySavedSelection, saveSelection, SavedSelection } from './internals/rich-text-editor-dom-core';
 import { returnToText, trackPopoverReturn } from './internals/rich-text-editor-popover-return';
+import { revealForPopover } from './internals/rich-text-editor-reveal';
 import { RichTextEditorDirective } from './rich-text-editor.directive';
 
 /**
@@ -138,7 +139,15 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
             breakpoint: 'md',
             strategy: anchoredDialog.build({
               containerClass: 'et-rte-link-editor-overlay',
-              positionStrategy: () => buildAnchoredPosition(),
+              positionStrategy: () => {
+                if (saved) {
+                  const { range } = saved;
+
+                  revealForPopover(range.startContainer, () => rangeTextBoundingRect(range));
+                }
+
+                return buildAnchoredPosition();
+              },
               applyTransformOrigin: false,
               minWidth: 'unset',
               hasBackdrop: false,

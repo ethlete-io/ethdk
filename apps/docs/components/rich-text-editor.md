@@ -239,6 +239,10 @@ just its text, and the link editor and the `prompt()` fallback refuse such a URL
 shows the `linkUrlUnsupported` label as the URL field's error and disables its confirm button, and
 it links a bare domain such as `www.example.com` over `https://`.
 
+Pressing Link while the caret or selection is scrolled out of view scrolls it back into view, so the
+link editor opens at its text. Scrolling the text away afterwards closes the link editor. The image
+editor does the same for its image.
+
 Links are opt-in in two independent steps: `provideRichTextEditorLinkTool()` gives the editor links at
 all, and `provideRichTextEditorLinkEditor()` decides what the tool opens.
 

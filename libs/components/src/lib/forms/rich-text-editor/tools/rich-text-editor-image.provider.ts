@@ -9,6 +9,7 @@ import { OverlayRef } from '../../../overlay/overlay-ref';
 import { injectAnchoredDialogStrategy, injectTopSheetStrategy } from '../../../overlay/strategies';
 import { saveSelection, SavedSelection } from '../headless/internals/rich-text-editor-dom-core';
 import { returnToText, trackPopoverReturn } from '../headless/internals/rich-text-editor-popover-return';
+import { revealForPopover } from '../headless/internals/rich-text-editor-reveal';
 import { RichTextEditorDirective } from '../headless/rich-text-editor.directive';
 import { RichTextEditorImageEditorComponent } from '../rich-text-editor-image-editor.component';
 import { DEFAULT_RICH_TEXT_EDITOR_LABELS } from '../rich-text-editor-labels';
@@ -396,6 +397,7 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
               containerClass: 'et-rte-image-editor-overlay',
               positionStrategy: () => {
                 enableAnchoredOverlayPositionExtras();
+                revealForPopover(image, () => image.getBoundingClientRect());
 
                 return anchoredOverlayPosition({
                   referenceElement: image,
