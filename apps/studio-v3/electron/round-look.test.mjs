@@ -11,6 +11,8 @@ import { askAbout } from './fixtures/ask.mjs';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 import { readComments } from './comments.mjs';
+import { componentRoundsOf } from './page.mjs';
+import { startStateOf } from './product-state.mjs';
 import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { chatLooksOf } from './round-look.mjs';
@@ -1028,3 +1030,137 @@ for (const one of CASES) {
     );
   });
 }
+
+const FAILS = { 'cannot be read': '', 'cannot be picked': '<et-buton>Los</et-buton>' };
+const SECOND_PAGE = {
+  'pages/zweite/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite' }),
+  'pages/zweite/content.html': '<section data-section="dort" data-name="Dort"><h1>Dort</h1></section>',
+  'pages/zweite/content.css': '',
+};
+
+const furtherHtmlOf = (title) => `<section data-section="ort" data-name="Ort"><h1>${title}</h1></section>`;
+
+const PLACES = {
+  'start page': async () => ({ dir: ROUND, kind: 'page', htmlOf }),
+  page: async (product) => {
+    await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
+
+    return {
+      dir: 'pages/neue/layouts-round-1',
+      kind: 'page',
+      pageId: 'neue',
+      htmlOf: furtherHtmlOf,
+      page: { name: 'Neue' },
+    };
+  },
+  section: async (product, { header }) => {
+    await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
+    await writeFiles(product, SECOND_PAGE);
+    askAbout(product, [header.id]);
+
+    return { dir: `pages/start/${header.id}-round-1`, target: header.id };
+  },
+  component: async (product) => {
+    await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
+    const [{ id }] = (await startStateOf(product)).page.components;
+    askAbout(product, [id, `components/${id}`]);
+
+    return { dir: `${componentRoundsOf(id).dir}/${id}-round-1`, target: id };
+  },
+};
+
+const failedRoundOf = async (t, one, kind, { fail, broken, recommended = 'a', more = {} }) => {
+  let place;
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    prepare: async (product) => {
+      place = await PLACES[kind](product, one);
+      for (const id of ['a', 'b', 'c']) {
+        const html = broken.includes(id) ? FAILS[fail] : (place.htmlOf?.(id) ?? `<p>${id}</p>`);
+        const own = { recommended: id === recommended, ...(place.page ? { page: place.page } : {}), ...more };
+        await writeFiles(product, alternativeOf(place.dir, id, { html, css: 'p { margin: 0; }', more: own }));
+      }
+    },
+  });
+  const start = () => studio.events.findLast(({ type }) => type === 'start');
+  await until(start, 'the first state');
+  if (place.pageId) {
+    await studio.call('page:show', { ...studio.request, pageId: place.pageId });
+    await until(() => start().pageId === place.pageId, 'the page of the round');
+  }
+  const { layoutRounds, sectionRounds, pages } = start();
+  const options =
+    place.kind === 'page'
+      ? layoutRounds.at(-1).variants
+      : sectionRounds.find(({ section }) => section === place.target).alternatives;
+
+  const pick = async (id) => {
+    const { target: section, pageId = 'start' } = place;
+    const shown = options.find((option) => option.id === id);
+    const isComponent = kind === 'component';
+    await studio.call('option:adopt', {
+      ...studio.request,
+      ...{ step: 'startseite', round: 1, id, pageId, section, shown, text: `Weg ${id}.` },
+      ...(isComponent ? { component: true } : {}),
+    });
+
+    return studio.picked();
+  };
+
+  return {
+    pick,
+    ids: options.map(({ id }) => id),
+    recommended: options.filter((option) => option.recommended).map(({ id }) => id),
+    counts: pages.flatMap(({ openRounds }) =>
+      openRounds.filter((round) => round.kind === (place.kind ?? kind)).map(({ count }) => count),
+    ),
+  };
+};
+
+for (const one of CASES)
+  for (const kind of Object.keys(PLACES)) {
+    const counted = (count) => ({ 'start page': [], section: [count, count] })[kind] ?? [count];
+    for (const fail of Object.keys(FAILS))
+      test(`${one.id}: a ${kind} round whose recommended draft ${fail} recommends one that is left and counts what is left`, async (t) => {
+        const shownOf = async (broken) => {
+          const { ids, recommended, counts } = await failedRoundOf(t, one, kind, { fail, broken });
+
+          return { ids, recommended, counts };
+        };
+        assert.deepEqual(await shownOf(['a']), {
+          ids: ['b', 'c'],
+          recommended: ['b'],
+          counts: counted(2),
+        });
+        assert.deepEqual(await shownOf(['a', 'b']), {
+          ids: ['c'],
+          recommended: [],
+          counts: counted(1),
+        });
+        assert.deepEqual(
+          (await failedRoundOf(t, one, kind, { fail, broken: ['a'], recommended: null })).recommended,
+          [],
+          'the agent recommended none',
+        );
+      });
+
+    if (kind === 'section' || kind === 'component')
+      test(`${one.id}: a draft of a ${kind} round whose recommendation changed with a failed one can be picked`, async (t) => {
+        for (const [broken, recommended] of [
+          [['a'], 'a'],
+          [['a', 'b'], 'c'],
+        ]) {
+          const { ids, pick } = await failedRoundOf(t, one, kind, { fail: 'cannot be picked', broken, recommended });
+          assert.ok(await pick(ids[0]), `${ids[0]} of ${ids}`);
+        }
+      });
+
+    test(`${one.id}: of two drafts of a ${kind} round with one name only the failed one leaves`, async (t) => {
+      const { ids } = await failedRoundOf(t, one, kind, {
+        fail: 'cannot be picked',
+        broken: ['a'],
+        more: { name: 'Weg' },
+      });
+      assert.deepEqual(ids, ['b', 'c']);
+    });
+  }

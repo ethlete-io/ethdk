@@ -185,6 +185,22 @@ for (const [product, brief, drafts] of [
   });
 
   test(
+    `the chat and the window recommend the same page once the planned one is not drawn (${product})`,
+    { timeout: TEST_LIMIT_MS },
+    async (t) => {
+      const planned = brief.variants.find(({ recommended }) => recommended);
+      const studio = await brokenStudio(t, new Set([planned.id]));
+      await until(() => endsOf(studio).length, 'the end of the round');
+
+      const shown = lastStart(studio.events).layoutRounds[0].variants;
+      const marked = shown.filter(({ recommended }) => recommended).map(({ name }) => name);
+      assert.equal(shown.length, 2);
+      assert.equal(marked.length, 1);
+      assert.ok(endsOf(studio)[0].includes(` Empfohlen: „${marked[0]}“. „${planned.name}“ ist nicht dabei`));
+    },
+  );
+
+  test(
     `a round without a page that is drawn ends, and the next message draws the start page again (${product})`,
     { timeout: TEST_LIMIT_MS },
     async (t) => {

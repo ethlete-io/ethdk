@@ -195,6 +195,7 @@ const asStored = (option) => {
   const copy = { ...option };
   delete copy.inWork;
   delete copy.places;
+  delete copy.recommended;
 
   return copy;
 };
@@ -248,7 +249,7 @@ async function adoptSectionAlternative(
   const shown = rounds.find(isRound);
   const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-  if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(toProduct(alternative))) {
+  if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(asStored(toProduct(alternative)))) {
     throw pickNotTaken(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
   const ownerRounds =

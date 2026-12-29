@@ -20,6 +20,7 @@ import {
   pageFilesOf,
   pageIdsOf,
   pageOf,
+  recommendsIn,
   componentRoundsOf,
   roundKindOf,
   goneOf,
@@ -329,7 +330,7 @@ const withUnreadableOf = (round, broken, { section, number, after, component, pa
       id,
       name,
       why: '',
-      recommended: false,
+      recommended: recommendsIn(text),
       unreadable: true,
       section: { name },
       free: { html: '', css: '' },
@@ -797,8 +798,10 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         errors.push(`${roundDir} ist ungültig: ${NOT_SPLIT_REFUSAL}`);
         continue;
       }
-      const roundFiles = await roundFilesOf(roundDir, { start, layout: { pageId: id, round: number } });
-      const read = layoutRoundOf(roundFiles, number, { hasFoundations });
+      const leftOut = [];
+      const layout = { pageId: id, round: number };
+      const roundFiles = await roundFilesOf(roundDir, { start, layout, incomplete: leftOut });
+      const read = layoutRoundOf(roundFiles, number, { hasFoundations, leftOut });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(withDesignComponentsOf(read.round, roundFiles));
     }

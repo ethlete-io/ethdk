@@ -59,6 +59,7 @@ export const splitFindingOf = ({ pageId, round, variant, reason }) => {
     key: `round:${file}:${variant.id}:split:${reason}`,
     round: layoutRoundTagOf(round),
     variant: variant.name,
+    variantId: variant.id,
     text: `${file}, Variante „${variant.name}“: Studio kann sie nicht in Bausteine zerlegen:\n${reason}`,
   };
 };
@@ -123,15 +124,20 @@ const isDrawn = ({ unreadable, page, component = page?.component }) => !unreadab
 /** The one of `options`, those of one round, to recommend: the planned one, else the first that is drawn once none is in work; null when there is none. */
 export const recommendedOf = (options) => {
   const planned = options.find(({ recommended }) => recommended);
-  if (planned && (planned.inWork || isDrawn(planned))) return planned;
+  if (planned && ((planned.inWork && !planned.unreadable) || isDrawn(planned))) return planned;
   if (options.some(({ inWork, unreadable }) => inWork && !unreadable)) return null;
 
   return options.find(isDrawn) ?? null;
 };
 
-const withDrawnRecommendation = (options) => {
+const withDrawnRecommendation = ({ recommendsLeftOut = false, ...round }, field) => ({
+  ...round,
+  [field]: withOneRecommended(round[field], recommendsLeftOut),
+});
+
+const withOneRecommended = (options, recommendsLeftOut) => {
   if (options.length === 1) return options.map((option) => ({ ...option, recommended: false }));
-  if (!options.some(({ recommended }) => recommended)) return options;
+  if (!recommendsLeftOut && !options.some(({ recommended }) => recommended)) return options;
   const best = recommendedOf(options);
 
   return options.map((option) => ({ ...option, recommended: option === best }));
@@ -140,34 +146,47 @@ const withDrawnRecommendation = (options) => {
 const isFailure = ({ variant, direct, blocksPick, reason }) =>
   !!variant && !direct && (blocksPick === true || reason === NOT_DRAWN);
 
+const openRoundTagOf = ({ kind, targetId, number }) =>
+  kind === 'page' ? layoutRoundTagOf(number) : `${kind}:${targetId}:${number}`;
+
 export const withoutFailedOf = (state, givenUp) => {
-  const failed = new Set(givenUp.filter(isFailure).map(({ round, variant }) => `${round}|${variant}`));
+  const failed = new Set(givenUp.filter(isFailure).map(({ round, variantId }) => `${round}|${variantId}`));
   if (!failed.size) return state;
+  const goneIn = new Map();
   const leftIn = (rounds = [], tagOf, field) =>
     rounds.flatMap((round) => {
-      const left = round[field].filter(({ name }) => !failed.has(`${tagOf(round)}|${name}`));
+      const tag = tagOf(round);
+      const isGone = ({ id }) => failed.has(`${tag}|${id}`);
+      const gone = round[field].filter(isGone);
+      if (!gone.length) return [round];
+      goneIn.set(tag, gone.length);
+      const left = round[field].filter((option) => !isGone(option));
+      const recommendsLeftOut = round.recommendsLeftOut || gone.some(({ recommended }) => recommended);
 
-      return left.length || !round[field].length ? [{ ...round, [field]: left }] : [];
+      return left.length ? [{ ...round, [field]: left, ...(recommendsLeftOut ? { recommendsLeftOut } : {}) }] : [];
     });
+  const layoutRounds = leftIn(state.layoutRounds, ({ number }) => layoutRoundTagOf(number), 'variants');
+  const sectionRounds = leftIn(state.sectionRounds, sectionRoundTagOf, 'alternatives');
+  const isOfShownPage = (pageId, { kind, isShared }) => pageId === state.pageId || isShared || kind === 'component';
+  const pages = state.pages?.map((page) => ({
+    ...page,
+    openRounds: page.openRounds
+      .map((round) =>
+        isOfShownPage(page.id, round)
+          ? { ...round, count: round.count - (goneIn.get(openRoundTagOf(round)) ?? 0) }
+          : round,
+      )
+      .filter(({ count }) => count > 0),
+  }));
 
-  return {
-    ...state,
-    layoutRounds: leftIn(state.layoutRounds, ({ number }) => layoutRoundTagOf(number), 'variants'),
-    sectionRounds: leftIn(state.sectionRounds, sectionRoundTagOf, 'alternatives'),
-  };
+  return { ...state, layoutRounds, sectionRounds, ...(pages ? { pages } : {}) };
 };
 
 /** The start state as the window shows it: each round recommends an option that is drawn. `inWork` and the placeholders must already be set. */
 export const withDrawnRecommendationsOf = (state) => ({
   ...state,
-  layoutRounds: (state.layoutRounds ?? []).map((round) => ({
-    ...round,
-    variants: withDrawnRecommendation(round.variants),
-  })),
-  sectionRounds: (state.sectionRounds ?? []).map((round) => ({
-    ...round,
-    alternatives: withDrawnRecommendation(round.alternatives),
-  })),
+  layoutRounds: (state.layoutRounds ?? []).map((round) => withDrawnRecommendation(round, 'variants')),
+  sectionRounds: (state.sectionRounds ?? []).map((round) => withDrawnRecommendation(round, 'alternatives')),
 });
 
 const unreadableIn = (state) =>
@@ -313,6 +332,7 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
         key: `round:${variant.id}:${error}`,
         round: sectionRoundTagOf(round),
         variant: variant.name,
+        variantId: variant.id,
         text: error,
       })),
     ),
@@ -325,6 +345,7 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
         key: `round:${file}:${variant.id}:${line}`,
         round: tag,
         variant: variant.name,
+        variantId: variant.id,
         text: `${file}, Variante „${variant.name}“: ${line}`,
       })),
     ),
