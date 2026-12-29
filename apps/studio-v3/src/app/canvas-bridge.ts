@@ -105,6 +105,7 @@ export type CanvasBridge = {
 /**
  * Studio's side of a connected canvas document. An answer emits once, however late a busy canvas sends it; it completes
  * without a value when the canvas disconnects, a newer request of the same kind supersedes it, or the answer is stale.
+ * A newer request with the same question takes the answers its predecessor still waits for.
  */
 export type CanvasRemote = {
   setView(view: CanvasView): void;
@@ -132,52 +133,93 @@ type CanvasAnswer = { revision: number; id: number; answer: unknown };
 
 const STALE = Symbol('stale');
 
+const isSame = (one: unknown, other: unknown): boolean => {
+  if (one === other) return true;
+  if (typeof one !== 'object' || typeof other !== 'object' || !one || !other) return false;
+  const [before, now] = [one as Record<string, unknown>, other as Record<string, unknown>];
+  const keys = Object.keys(before);
+
+  return keys.length === Object.keys(now).length && keys.every((key) => key in now && isSame(before[key], now[key]));
+};
+
 const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
   let contentRevision = 0;
+  /** The last view or content that differed from the one before: only that can move what an answer tells. */
+  let changedRevision = 0;
   let scrollScope = '';
-  const pending = new Map<CanvasQuery['kind'], ReplaySubject<void>>();
+  let sentView: CanvasView | null = null;
+  let sentContent: Omit<CanvasContent, 'view'> | null = null;
+  const pending = new Map<
+    CanvasQuery['kind'],
+    { question: string; asked: Map<number, number>; superseded$: ReplaySubject<void> }
+  >();
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(
     query: CanvasQuery,
     { decode, retryStale }: { decode: (answer: unknown) => T | null; retryStale?: () => boolean },
   ) => {
-    const attempt$: Observable<T> = defer(() => {
-      const id = ++lastId;
-      const answer$ = answers$.pipe(
-        filter((answer) => answer.id === id),
-        map((answer) => (answer.revision < revision ? STALE : decode(answer.answer))),
-        filter((answer): answer is T | typeof STALE => answer !== null),
-        take(1),
-        switchMap((answer) => (answer === STALE ? (retryStale?.() ? attempt$ : EMPTY) : of(answer))),
-      );
-      send({ kind: 'ask', revision, id, query });
+    const question = JSON.stringify(query);
+    const attemptOf$ = (asked: Map<number, number>): Observable<T> =>
+      defer(() => {
+        const id = ++lastId;
+        asked.set(id, revision);
+        const answer$ = answers$.pipe(
+          filter((answer) => asked.has(answer.id)),
+          map((answer) => {
+            if (answer.revision >= changedRevision) return decode(answer.answer);
+            asked.delete(answer.id);
 
-      return answer$;
-    });
+            return [...asked.values()].some((askedAt) => askedAt >= changedRevision) ? null : STALE;
+          }),
+          filter((answer): answer is T | typeof STALE => answer !== null),
+          take(1),
+          switchMap((answer) => {
+            if (answer !== STALE) return of(answer);
+            asked.clear();
+
+            return retryStale?.() ? attemptOf$(asked) : EMPTY;
+          }),
+        );
+        send({ kind: 'ask', revision, id, query });
+
+        return answer$;
+      });
 
     return defer(() => {
       const { kind } = query;
       const previous = pending.get(kind);
       const superseded$ = new ReplaySubject<void>(1);
-      pending.set(kind, superseded$);
-      previous?.next();
+      // Questions can come faster than a busy canvas answers: with only the newest id, no answer would ever count.
+      const asked = previous?.question === question ? previous.asked : new Map<number, number>();
+      pending.set(kind, { question, asked, superseded$ });
+      previous?.superseded$.next();
 
-      return attempt$.pipe(
+      return attemptOf$(asked).pipe(
         takeUntil(superseded$),
         finalize(() => {
-          if (pending.get(kind) === superseded$) pending.delete(kind);
+          if (pending.get(kind)?.superseded$ === superseded$) pending.delete(kind);
         }),
       );
     });
   };
 
   const remote: CanvasRemote = {
-    setView: (view) => send({ kind: 'view', revision: ++revision, view }),
+    setView: (view) => {
+      revision++;
+      if (!isSame(sentView, view)) changedRevision = revision;
+      sentView = view;
+      send({ kind: 'view', revision, view });
+    },
     setContent: (content, scope = '') => {
+      const { view = sentView, ...rest } = content;
+      const isAgain = scope === scrollScope && isSame(sentView, view) && isSame(sentContent, rest);
       contentRevision = ++revision;
+      if (!isAgain) changedRevision = revision;
       scrollScope = scope;
+      sentView = view;
+      sentContent = rest;
       send({ kind: 'content', revision, content });
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),

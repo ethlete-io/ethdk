@@ -786,6 +786,92 @@ test('a newer request completes its predecessor immediately and keeps other quer
   assert.deepEqual(await rects, { values: [[]], complete: true });
 });
 
+test(
+  'questions that come faster than the answers: the first answer counts, a lost one blocks nothing',
+  { timeout: 5_000 },
+  async (t) => {
+    const { remote, canvasPort, asks } = await connectedShellOf(t);
+    const rects = [{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }];
+    for (const answered of [0, 1, 2]) {
+      const before = asks.length;
+      const outcomes = [1, 2, 3].map(() => outcomeOf(remote.sectionRectsOf$('s')));
+      await settle();
+      const { id, revision } = asks.slice(before)[answered];
+      canvasPort.postMessage({ kind: 'answer', revision, id, answer: rects });
+      assert.deepEqual(await Promise.all(outcomes), [
+        { values: [], complete: true },
+        { values: [], complete: true },
+        { values: [rects], complete: true },
+      ]);
+    }
+  },
+);
+
+test(
+  'a stale answer asks nothing anew while the same question is open since the last update',
+  { timeout: 5_000 },
+  async (t) => {
+    const { remote, canvasPort, asks } = await connectedShellOf(t);
+    const retryStale = () => true;
+    const asked = () => asks.filter(({ kind }) => kind === 'ask');
+    remote.sectionRectsOf$('s', { retryStale }).subscribe();
+    remote.setView({ tx: 1, ty: 2, scale: 1 });
+    const outcome = outcomeOf(remote.sectionRectsOf$('s', { retryStale }));
+    await settle();
+    for (const { id, revision } of asked()) canvasPort.postMessage({ kind: 'answer', revision, id, answer: [] });
+    assert.deepEqual(await outcome, { values: [[]], complete: true });
+    await settle();
+    assert.equal(asked().length, 2);
+  },
+);
+
+test('the answer to another question of the same kind is not taken', async (t) => {
+  const { remote, canvasPort, asks } = await connectedShellOf(t);
+  remote.sectionRectsOf$('before').subscribe();
+  const values = [];
+  remote.sectionRectsOf$('after').subscribe((value) => values.push(value));
+  await settle();
+  canvasPort.postMessage({ kind: 'answer', revision: 0, id: asks[0].id, answer: [] });
+  await settle();
+  assert.deepEqual(values, []);
+});
+
+test(
+  'a view and a content sent again leave an answer on its way right; a moved one asks once more',
+  { timeout: 5_000 },
+  async (t) => {
+    const { remote, canvasPort, asks } = await connectedShellOf(t);
+    const view = { tx: 1, ty: 2, scale: 1 };
+    const asked = () => asks.filter(({ kind }) => kind === 'ask');
+    const answer = ({ id, revision }) => canvasPort.postMessage({ kind: 'answer', revision, id, answer: [] });
+    remote.setView(view);
+    remote.setContent({ ...CONTENT, view }, 'a');
+    const still = outcomeOf(remote.sectionRectsOf$('s', { retryStale: () => true }));
+    await settle();
+    remote.setView({ ...view });
+    remote.setContent({ ...structuredClone(CONTENT), view: { ...view } }, 'a');
+    answer(asked()[0]);
+    assert.deepEqual(await still, { values: [[]], complete: true });
+
+    const superseded = outcomeOf(remote.sectionRectsOf$('s', { retryStale: () => true }));
+    const moved = outcomeOf(remote.sectionRectsOf$('s', { retryStale: () => true }));
+    await superseded;
+    await settle();
+    remote.setView({ ...view, ty: 9 });
+    for (const ask of asked().slice(1)) answer(ask);
+    await settle();
+    assert.equal(asked().length, 4, 'two stale answers bring one new question');
+    answer(asked().at(-1));
+    assert.deepEqual(await moved, { values: [[]], complete: true });
+
+    const changed = outcomeOf(remote.sectionRectsOf$('s'));
+    await settle();
+    remote.setContent({ ...CONTENT, selectedId: 'other', view: { ...view, ty: 9 } }, 'a');
+    answer(asked().at(-1));
+    assert.deepEqual(await changed, { values: [], complete: true }, 'another content makes the answer stale');
+  },
+);
+
 test('the shell refuses canvas geometry out of range: negative sizes and huge offsets', () => {
   const input = (fields) => canvasMessageOf({ kind: 'input', revision: 0, input: { ...pointer, ...fields } });
   const measure = (fields) =>
