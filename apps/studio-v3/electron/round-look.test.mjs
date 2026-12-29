@@ -10,6 +10,7 @@ import { adoptOption } from './adopt.mjs';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 import { readComments } from './comments.mjs';
+import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { chatLooksOf } from './round-look.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -522,6 +523,79 @@ for (const [isFanOut, looked] of [
 
 const PAGE = { width: 8, height: 3000 };
 const SECTIONS = [0, 1000, 2000].map((y, at) => ({ id: `teil-${at}`, x: 0, y, width: 8, height: 1000 }));
+const SPACE = /Abstand der Abschnitte/u;
+const pageSpace = {
+  device: 'desktop',
+  kind: 'section-space',
+  sectionId: null,
+  element: 'Abstand der Abschnitte',
+  selector: '',
+  text: 'eins: 0 px oben, 96 px unten',
+  numbers: {},
+};
+
+/** What the agent hears after a turn that changed `file` of a round, when each changed page carries space between its sections and a box that is too wide. */
+const toldAbout = async (product, file) => {
+  const session = { key: 'chat', productId: 'produkt-a', openTurns: { quiet: false }, items: [] };
+  const told = [];
+  const findings = [pageSpace, wideOf('h1')];
+  const looks = chatLooksOf({
+    chat: { liveSession: () => session, send: async (_key, _product, text) => told.push(text) },
+    watch: { tracked: (read) => read(), refresh: async () => undefined, openRoundFindingsOf: () => [] },
+    productFolderOf: () => product,
+    renderCheck: async () => ({ findings, shots: [] }),
+    renderBitmaps: async (_state, _number, id, { device }) => {
+      const isPageNow = id.startsWith('jetzt') || id.startsWith('nochmal');
+      const bitmap = Buffer.alloc(PAGE.width * PAGE.height * 4, isPageNow ? 10 : 200);
+
+      return {
+        shots: [{ device, ...PAGE, bitmap, sections: SECTIONS }],
+        findings: isPageNow ? [] : findings,
+      };
+    },
+    savePng: async () => undefined,
+    shotRoot: { dir: async () => join(product, '..', 'shots'), clear: () => undefined },
+  });
+  looks.turnStarted(session);
+  await writeFiles(product, { [file]: `${await readFile(join(product, file), 'utf8')}\n${CALM}` });
+  looks.turnEnded(session);
+  await looks.run(session.key, session);
+
+  return told.join('\n');
+};
+
+for (const one of PICKS) {
+  const inFolder = async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-space-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+
+    return dir;
+  };
+  const rounds = {
+    'a section': (product) => writeSectionPick(product, one, { replaces: true }),
+    'a new section': (product) => writeSectionPick(product, one),
+    'a component': (product) => writeComponentPick(product, one),
+  };
+  for (const [what, write] of Object.entries(rounds))
+    test(`${one.name}: a round of ${what} says nothing about the space between the sections of the page`, async (t) => {
+      const product = join(await inFolder(t), 'produkt-a');
+      const { dir } = await write(product);
+      const told = await toldAbout(product, `${dir}/${what === 'a component' ? 'nested' : 'like'}.css`);
+      assert.match(told, /ragt über den Rand/u);
+      assert.doesNotMatch(told, SPACE);
+    });
+
+  test(`${one.name}: a round of a whole page still names the space between its sections`, async (t) => {
+    const { product } = await productOf(
+      await inFolder(t),
+      CASES.find(({ id }) => id === one.name),
+    );
+    const told = await toldAbout(product, `${OPEN_ROUND}/zweite.css`);
+    assert.match(told, /ragt über den Rand/u);
+    assert.match(told, SPACE);
+  });
+}
+
 /** A window whose pages show a box in their first and their last section once their css is `CALM`. */
 const boxWindow = () => ({
   savePng: (path) => writeFile(path, 'PNG'),

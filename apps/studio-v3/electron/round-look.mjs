@@ -67,6 +67,8 @@ const onlyLineOf = (only) =>
     ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
     : '';
 
+const PAGE_ONLY_FINDINGS = ['section-space'];
+
 export const repairPromptOf = (
   lines,
   { undrawn = [], shots = [], files, unchanged = [], only = null, again = false, isPlace = false, isRequested = false },
@@ -763,7 +765,7 @@ export function chatLooksOf({
       );
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
-      const lines = renderedFindingLinesOf(findings);
+      const lines = renderedFindingLinesOf(findings.filter(({ kind }) => !PAGE_ONLY_FINDINGS.includes(kind)));
       if (!shots.length && unchanged.length && !component.condition && !(await isShownAtPart(look)))
         lines.push(looksLikeThePageOf(id));
       if (!shots.length && !lines.length && !undrawn.length) continue;
