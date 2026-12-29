@@ -9,6 +9,7 @@ import { openProduct } from './fixtures/split-canvas.mjs';
 import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 
 const part = (dir, id, { name, tag, html, page, css = '', source }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify({ name, tag, page }),
@@ -128,7 +129,7 @@ for (const {
     `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part shows its drawings and leads to each of its uses`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, product, canvas, errors } = await openProduct(t, files);
+      const { page, product, canvas, errors, output } = await openProduct(t, files);
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
       const shown = async () => (await entries.allInnerTexts()).map((text) => text.replace(/\s+/gu, ' ').trim());
@@ -167,6 +168,9 @@ for (const {
       await alone(inner.component).waitFor({ timeout: 30_000 });
       assert.ok((await marked(tree)).includes(inner.name));
 
+      // Ordering: a drawing that looks like "Default" leaves only a view opened after the comparison.
+      await waitFor(() => /sdk-alike \{"part":"button"/u.test(output()), 'the compared drawings', 90_000);
+      await page.waitForTimeout(1000);
       await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
       const boxes = canvas().locator('[data-frame-box^="drawing-sdk-button-"]');
       const drawn = boxes.locator('[data-drawing]:not([inert] *)');
@@ -188,6 +192,14 @@ for (const {
         return shownNames;
       };
       const drawingNames = await drawingsShown();
+      const alsoDefault = (await drawn.first().getAttribute('data-use-also')) ?? '';
+      for (const [left, values] of [
+        ['Icon alignment', 'Start, End'],
+        ['Stretch contents', 'Aus, An'],
+      ]) {
+        assert.ok(!drawingNames.includes(left), `${left} looks like "Default" and is not drawn`);
+        assert.ok(alsoDefault.includes(`${left}: ${values}`), `"Default" names ${left}: ${alsoDefault}`);
+      }
       assert.equal(await canvas().locator('[data-alone-missing]').count(), 0);
       assert.ok((await marked(tree)).includes('Button'));
       await page.getByText('/ Button', { exact: true }).waitFor();
