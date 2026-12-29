@@ -42,11 +42,17 @@ const PRODUCTS = [
     row: 'Bauweise',
     caseInput: 'offen = input(false); alt = input(false);',
     html: (loaded) => `@if (offen()) {<p>Wird geholt</p>} @else {${loaded}@if (alt()) {<p>Stand von gestern</p>}}`,
-    drawings: `<ul data-drawing="Unterwegs" style="width: 300px"><li studio-component-angebot [offen]="true"></li></ul>
+    drawings: `<ul data-drawing="Geladen" style="width: 300px"><li studio-component-angebot bezeichnung="Tische" text="Aus Eiche" ab="750 Euro" dauer="5 Wochen"></li></ul>
+<ul data-drawing="Unterwegs" style="width: 300px"><li studio-component-angebot [offen]="true"></li></ul>
 <ul data-drawing="Veraltet" style="width: 300px"><li studio-component-angebot [alt]="true" bezeichnung="Treppen" text="Aus einem Stamm" ab="4.000 Euro" dauer="6 Wochen"></li></ul>`,
     drawn: {
       Unterwegs: 'Wird geholt',
       Veraltet: 'TreppenAus einem Stammab 4.000 Euro · 6 WochenDafür anfragenStand von gestern',
+    },
+    table: {
+      Default: 'TischeAus Eicheab 750 Euro · 5 WochenDafür anfragen',
+      'Offen: An': 'Wird geholt',
+      'Alt: An': 'TischeAus Eicheab 750 Euro · 5 WochenDafür anfragenStand von gestern',
     },
   },
 ];
@@ -61,7 +67,7 @@ const lookOf = (box) =>
     }),
   );
 
-for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of PRODUCTS)
+for (const { one, part, round, names, row, caseInput, html, drawings, drawn, table = null } of PRODUCTS)
   for (const end of ['lands', 'stop', 'refused'])
     test(
       `${one.id}: ${{ lands: 'after the pick the cases of the data stand side by side in the opened part, the page stays', stop: 'a stop between the drawings and the change leaves the page and the part as after the pick', refused: 'a change Studio refuses leaves no drawings in the part, one a repair turn heals keeps them' }[end]}`,
@@ -94,11 +100,22 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
           canvas()
             .locator('et-design-component-site[data-frame-id^="drawing-"]')
             .evaluateAll((all) =>
-              all.map((site) => {
-                const text = (selector) => site.querySelector(selector)?.textContent.replace(/\s+/gu, ' ').trim();
+              all
+                .filter((site) => !site.querySelector('[data-use-table]'))
+                .map((site) => {
+                  const text = (selector) => site.querySelector(selector)?.textContent.replace(/\s+/gu, ' ').trim();
 
-                return text('[data-design-error]') ?? text('[data-studio-alone]') ?? '';
-              }),
+                  return text('[data-design-error]') ?? text('[data-studio-alone]') ?? '';
+                }),
+            );
+        const tableNow = () =>
+          canvas()
+            .locator('[data-frame-id^="drawing-"] [data-use-line]')
+            .evaluateAll((lines) =>
+              lines
+                .filter((line) => line.checkVisibility())
+                .map((line) => [line.querySelector('th'), line.querySelector('[data-use-cell]')])
+                .map((parts) => parts.map((one) => one?.textContent.replace(/\s+/gu, ' ').trim())),
             );
         const shows = async (texts, what) => {
           let last = null;
@@ -113,6 +130,23 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
           ).catch(async () => {
             await shot('error');
             assert.deepEqual(last, texts, what);
+          });
+        };
+        const showsCases = async (what) => {
+          await shows(Object.values(drawn), what);
+          if (!table) return;
+          let last = null;
+          await waitFor(
+            async () => {
+              last = Object.fromEntries(await tableNow().catch(() => []));
+
+              return Object.entries(table).every(([title, text]) => last[title] === text);
+            },
+            `${what}, in the table too`,
+            60_000,
+          ).catch(async () => {
+            await shot('error');
+            assert.deepEqual(last, table, `${what}, in the table too`);
           });
         };
         const pageLook = async () => {
@@ -276,7 +310,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
             60_000,
           );
           await waitFor(async () => !(await button('Stoppen').isVisible()), 'the healed turn is over', 60_000);
-          await shows(Object.values(drawn), 'the cases of the healed change stand');
+          await showsCases('the cases of the healed change stand');
           await shot('3-healed');
           const landed = await source();
 
@@ -284,7 +318,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
           await isRefusedOnce(2);
           await page.waitForTimeout(4_000);
           assert.equal(await source(), landed, 'the drawings from before the refused change stay');
-          await shows(Object.values(drawn), 'the cases from before still stand');
+          await showsCases('the cases from before still stand');
           await shot('4-refused-again');
           const { redo, undoOnce } = stepButtonsOf(page);
           await undoOnce();
@@ -292,7 +326,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
           // The canvas follows the files later: until then it still shows the cases that redo has to bring back.
           await shows(withoutCases, 'the undo takes the cases from the canvas');
           await redo.click();
-          await shows(Object.values(drawn), 'redo brings the cases back');
+          await showsCases('redo brings the cases back');
           assert.equal(await source(), landed, 'redo brings the healed change back');
 
           return;
@@ -307,7 +341,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         assert.deepEqual(await pageLook(), look, 'the page looks as before');
         await shot('2-page');
         await open();
-        await shows(Object.values(drawn), 'the cases stand side by side');
+        await showsCases('the cases stand side by side');
         for (const name of Object.keys(drawn))
           await waitFor(async () => (await page.getByText(name, { exact: true }).count()) > 0, `the name ${name}`);
         await page.waitForTimeout(1_000);
@@ -325,7 +359,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         });
         await shot('4-undone');
         await redo.click();
-        await shows(Object.values(drawn), 'redo brings the cases back');
+        await showsCases('redo brings the cases back');
         const landed = await kept();
         await studio.say(LATER);
         await waitFor(async () => (await kept()).includes('data-drawing="Neu '), 'the drawings are written again');
@@ -334,7 +368,7 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn } of
         await waitFor(async () => !(await button('Stoppen').isVisible()), 'the later turn is stopped');
         await page.waitForTimeout(4_000);
         assert.equal(await kept(), landed, 'the drawings and the change from before the stop stay');
-        await shows(Object.values(drawn), 'the cases still stand');
+        await showsCases('the cases still stand');
         await shot('5-later-stop');
       },
     );
