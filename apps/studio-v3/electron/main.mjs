@@ -211,6 +211,8 @@ async function openWindow(url) {
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render, openRender: roundRender.open },
     renderBitmaps: roundRender.renderBitmaps,
+    renderSdkPart: roundRender.renderSdkPart,
+    isRenderBusy: roundRender.isBusy,
     stillsOf: videoStillsOf({ BrowserWindow }),
     logoPixels: logoPixelsOf({ BrowserWindow }),
     savePng: roundRender.savePng,

@@ -108,6 +108,8 @@ export function roundRenderOf({
   let ready = null;
   let queue = Promise.resolve();
   let tileCount = 0;
+  let waitedFor = 0;
+  let sdkPartJob = null;
 
   const windowReady = () => {
     if (ready && window && !window.isDestroyed()) return ready;
@@ -150,7 +152,9 @@ export function roundRenderOf({
   };
 
   const renderNow = (input, job) =>
-    owned(job).webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`);
+    owned(job).webContents.executeJavaScript(
+      `window.studioRoundRender.${input.sdkPart ? 'renderSdkPart' : 'render'}(${JSON.stringify(input)})`,
+    );
 
   const nextFrame = (job) =>
     owned(job).webContents.executeJavaScript(
@@ -260,7 +264,7 @@ export function roundRenderOf({
 
   const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
     const shots = [];
-    for (const { device, box, screen = false, open = false, sections, opened } of frames) {
+    for (const { id, device, box, screen = false, open = false, sections, opened, hiddenRows } of frames) {
       if (!box || box.width < 1 || box.height < 1) continue;
       const x = Math.max(0, Math.round(box.x));
       const y = Math.max(0, Math.round(box.y));
@@ -272,7 +276,7 @@ export function roundRenderOf({
       owned(job);
       shots.push(
         whole
-          ? { device, ...(sections ? { sections } : {}), ...(opened ? { opened } : {}), ...shot }
+          ? { id, device, ...(sections ? { sections } : {}), ...(opened ? { opened } : {}), hiddenRows, ...shot }
           : {
               device,
               ...(screen ? { screen } : {}),
@@ -305,8 +309,33 @@ export function roundRenderOf({
     return keep ? { ...result, shots: await shotsOf(result.frames, keep, job, options) } : result;
   };
 
+  const giveUpSdkPart = () => {
+    const job = sdkPartJob;
+    if (!job) return;
+    sdkPartJob = null;
+    job.stopped = true;
+    job.isGivenUp = true;
+    if (job.window && !job.window.isDestroyed())
+      job.window.webContents.executeJavaScript('window.studioRoundRender.giveUpSdkPart()').catch(() => undefined);
+  };
+
+  /** The window as the next render needs it, once `work` of a job that was given up touches it no more. */
+  const clearedAfter = (work, { window: opened }) =>
+    withTimeout(
+      work.catch(() => undefined),
+      staleGraceMs,
+      'round render giving up',
+    )
+      .then(() => shiftTo(0, 0, { stopped: false, window: opened }))
+      .catch(stop);
+
   const queued = (input, keep, options) => {
-    const job = { stopped: false, window: null };
+    const job = { stopped: false, window: null, isGivenUp: false };
+    if (input.sdkPart) sdkPartJob = job;
+    else {
+      waitedFor++;
+      giveUpSdkPart();
+    }
     let work = Promise.resolve();
     const run = queue
       .then(() => withTimeout(windowReady(), loadTimeoutMs, 'round render window load'))
@@ -320,6 +349,7 @@ export function roundRenderOf({
       () => undefined,
       () => {
         job.stopped = true;
+        if (job.window && job.isGivenUp) return clearedAfter(work, job);
         // The window is still loading: destroying it would start the same slow load again for the next render.
         if (!job.window) return undefined;
         stop();
@@ -334,7 +364,14 @@ export function roundRenderOf({
       },
     );
 
-    return run;
+    const told = run.catch((error) => {
+      throw job.isGivenUp ? Object.assign(new Error('round render given up'), { isGivenUp: true }) : error;
+    });
+
+    return told.finally(() => {
+      if (sdkPartJob === job) sdkPartJob = null;
+      if (!input.sdkPart) waitedFor--;
+    });
   };
 
   const render = (state, round, variantId, { shotDir = null } = {}) =>
@@ -342,6 +379,12 @@ export function roundRenderOf({
 
   const renderBitmaps = (state, round, variantId, { device } = {}) =>
     queued({ state, round, variantId, device }, () => ({}), { whole: true });
+
+  /** One raw bitmap for each frame of the drawings of `sdkPart`, with the box of each row as its `sections` once the frame is at rest. Any other render gives it up; it then rejects with `isGivenUp`. */
+  const renderSdkPart = (state, page, sdkPart) => queued({ state, page, sdkPart }, () => ({}), { whole: true });
+
+  /** Whether a render is open that somebody waits for. */
+  const isBusy = () => waitedFor > 0;
 
   const stop = () => {
     if (window && !window.isDestroyed()) window.destroy();
@@ -353,5 +396,5 @@ export function roundRenderOf({
     windowReady().catch(() => undefined);
   };
 
-  return { open, render, renderBitmaps, savePng, stop };
+  return { open, render, renderBitmaps, renderSdkPart, isBusy, savePng, stop };
 }

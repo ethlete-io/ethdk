@@ -22,6 +22,8 @@ import { sdkClasses, sdkClassesOn, sdkPartIdsOn, sdkPartsOn } from './sdk-hosts.
 const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
 const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
 const REST = 'Default';
+/** The id of the row every other row of a component is compared with. */
+export const REST_ROW = 'rest';
 const registry = new DomElementSchemaRegistry();
 
 const wordsOf = (key) => {
@@ -332,6 +334,13 @@ const knownUseOf = (kind, places) => {
 
 const NOT_DRAWN = 'Diese Komponente lässt sich hier nicht allein zeigen. Auf deinen Seiten siehst du sie im Einsatz.';
 
+const rowIdOf = (values, when) =>
+  when ??
+  (Object.entries(values)
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ') ||
+    REST_ROW);
+
 const drawingsOfUse = (kind, { use, themes, prefix }) => {
   const { inputs } = sdkClasses().find(({ name }) => name === kind);
   const open = Object.entries(inputs).filter(([, { creationOnly }]) => !creationOnly);
@@ -350,7 +359,7 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
       use.opening,
       ...rows.map(
         ({ title: rowTitle, values, when }) =>
-          `<div data-use-row${when ? ` data-use-when="${when}"` : ''}>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
+          `<div data-use-row="${escaped(rowIdOf(values, when))}"${when ? ` data-use-when="${when}"` : ''}>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
       ),
       use.closing,
       '</div>\n',

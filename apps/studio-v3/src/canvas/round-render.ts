@@ -3,9 +3,12 @@ import { restAnimation } from './frame-rest';
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf, shownHeightKeyOf } from '../app/canvas-layout';
 import { PAGE_PHONE_H } from '../app/design-devices';
-import { layoutCanvasOf } from '../app/logo-canvas';
+import { adoptedSiteOf, layoutCanvasOf } from '../app/logo-canvas';
+import { drawingsLayoutOf } from '../app/sdk-layout';
+import { areStatesForced } from './browser-states';
+import { USE_IDLE_ATTRIBUTE } from './sdk-use-rows';
 import { tooSmall } from '../app/content-size';
-import { AdoptedDirection, Chat } from '../app/studio-state';
+import { AdoptedDirection, Chat, StartPage } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
 import { hasBackdrop } from './frame-beyond-screen';
 import { openedRowsOf } from './frame-opened';
@@ -52,6 +55,7 @@ type RenderedFrame = {
   box: { x: number; y: number; width: number; height: number } | null;
   screen?: boolean;
   sections?: RenderedSection[];
+  hiddenRows?: number;
   opened?: RenderedOpened;
 };
 
@@ -81,7 +85,15 @@ type RoundRenderInput = {
   device?: FrameDevice;
 };
 
+type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
+  page: StartPage & { component: NonNullable<StartPage['component']> };
+  sdkPart: NonNullable<StartPage['sdkParts']>[number];
+};
+
 type RoundRender = {
+  renderSdkPart(input: SdkPartRenderInput): Promise<{ frames: RenderedFrame[] }>;
+  /** Rejects the running `renderSdkPart` at once; it does not touch the canvas any more. */
+  giveUpSdkPart(): void;
   render(input: RoundRenderInput): Promise<RenderedVariant>;
   /** Resolves once a frame marked elements for a state of the browser, at once when one did since the last call. */
   statesMarked(): Promise<string>;
@@ -706,6 +718,68 @@ const openedOf = (box: HTMLElement): RenderedOpened | null => {
   };
 };
 
+/** Room around a use for a ring or a shadow; the title of a row ends 8 px above it, the next row starts 24 px below. */
+const ROW_EDGE = { top: 8, side: 16, bottom: 12 };
+
+const isAtRest = (box: HTMLElement) =>
+  areStatesForced(box) &&
+  box.ownerDocument.fonts.status === 'loaded' &&
+  [...box.querySelectorAll('img')].every(({ complete, naturalWidth }) => complete && !!naturalWidth) &&
+  box.getAnimations({ subtree: true }).every(({ playState }) => playState !== 'running');
+
+const REST_WAIT_MS = 5000;
+
+const framesAtRest = (win: Window) => {
+  const end = Date.now() + REST_WAIT_MS;
+
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      const boxes = [...win.document.querySelectorAll<HTMLElement>('[data-frame-box]')];
+      if (boxes.every(isAtRest) || Date.now() > end) resolve();
+      else win.setTimeout(check, 30);
+    };
+    check();
+  });
+};
+
+const DRAWN_ROWS = '[data-design-host]:not([inert]) [data-use-row]';
+
+const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
+  if (!isAtRest(box)) return [];
+  const frame = box.getBoundingClientRect();
+  const left = frame.left + box.clientLeft;
+  const top = frame.top + box.clientTop;
+
+  return [...box.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}:not([${USE_IDLE_ATTRIBUTE}])`)].flatMap((row) => {
+    const own = row.getBoundingClientRect();
+    const title = row.querySelector(':scope > [data-use-title]');
+    const from = title?.checkVisibility()
+      ? title.getBoundingClientRect().bottom + parseFloat(getComputedStyle(title).marginBottom)
+      : own.top;
+    const rect = {
+      x: own.left - left - ROW_EDGE.side,
+      y: from - top - ROW_EDGE.top,
+      width: own.width + 2 * ROW_EDGE.side,
+      height: own.bottom - from + ROW_EDGE.top + ROW_EDGE.bottom,
+    };
+    const isWhole =
+      rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
+
+    return isWhole ? [{ id: row.dataset['useRow'] ?? '', ...rect }] : [];
+  });
+};
+
+/** Puts every row on a whole pixel: the same picture half a pixel lower is drawn with other edges. */
+const rowsOnPixels = (win: Window) => {
+  for (const row of win.document.querySelectorAll<HTMLElement>(DRAWN_ROWS)) {
+    const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
+    if (title) title.style.height = `${Math.ceil(title.getBoundingClientRect().height)}px`;
+    const { height } = row.getBoundingClientRect();
+    row.style.marginBottom = `${Math.ceil(height) - height}px`;
+  }
+  win.dispatchEvent(new Event('scroll'));
+};
+
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */
 export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   const contentOf = (input: RoundRenderInput, frames: CanvasFrame[]): CanvasContent => ({
@@ -815,6 +889,85 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         };
       });
   };
+  let giveUpSdkPart = () => undefined as void;
+  const renderSdkPart = (input: SdkPartRenderInput) => {
+    let isGivenUp = false;
+    const givenUp = new Promise<never>((_, reject) => {
+      giveUpSdkPart = () => {
+        isGivenUp = true;
+        reject(new Error('given up'));
+      };
+    });
+    const unlessGivenUp = () => (isGivenUp ? givenUp : Promise.resolve());
+    const { state, page, sdkPart } = input;
+    const current = state.adopted && {
+      ...adoptedSiteOf(state, state.adopted),
+      id: 'page',
+      name: '',
+      recommended: false,
+      page,
+    };
+    const id = `sdk-${sdkPart.id}`;
+    const show = (heights: Readonly<Record<string, number>>) => {
+      const layout =
+        current &&
+        drawingsLayoutOf({
+          component: { id, pickedId: id, name: sdkPart.name, attribute: id.replaceAll('/', '-') },
+          drawings: sdkPart.drawings ?? [],
+          page,
+          tried: { values: {} },
+          current,
+          heights,
+          zoom: 1,
+          room: null,
+          labelWidthOf: () => 0,
+          rounds: [],
+          expanded: new Set(),
+        });
+      const frames = layout?.frames ?? [];
+      bridge.setContent(contentOf({ state, round: 0, variantId: '' }, frames));
+
+      return settled(win)
+        .then(() => framesAtRest(win))
+        .then(unlessGivenUp)
+        .then(() => frames);
+    };
+    const drawn = show({})
+      .then(() => {
+        rowsOnPixels(win);
+
+        return show(
+          Object.fromEntries([...win.document.querySelectorAll<HTMLElement>('[data-frame-box]')].flatMap(heightsOf)),
+        );
+      })
+      .then((frames) => ({
+        frames: frames.map(({ id: frameId, optionId, device, w, h }): RenderedFrame => {
+          const element = boxOf(frameId);
+          const rect = element?.getBoundingClientRect();
+
+          return {
+            id: optionId ?? frameId,
+            device: device ?? 'desktop',
+            width: w,
+            height: h,
+            contentHeight: h,
+            box:
+              element && rect
+                ? {
+                    x: rect.x + element.clientLeft,
+                    y: rect.y + element.clientTop,
+                    width: element.clientWidth,
+                    height: element.clientHeight,
+                  }
+                : null,
+            sections: element ? rowsAtRestOf(element) : [],
+            hiddenRows: element?.querySelectorAll(`${DRAWN_ROWS}[${USE_IDLE_ATTRIBUTE}]`).length ?? 0,
+          };
+        }),
+      }));
+
+    return Promise.race([drawn, givenUp]);
+  };
   let isMarked = false;
   let wake = () => undefined as void;
   bridge.onStatesMarked(() => {
@@ -826,9 +979,16 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       wake = () => {
         if (!isMarked) return;
         isMarked = false;
+        // Order: a mark told while the last one is still worked on has to wait for the next call.
+        wake = () => undefined;
         resolve('marked');
       };
       wake();
     });
-  (win as Window & { [ROUND_RENDER_KEY]?: RoundRender })[ROUND_RENDER_KEY] = { render, statesMarked };
+  (win as Window & { [ROUND_RENDER_KEY]?: RoundRender })[ROUND_RENDER_KEY] = {
+    render,
+    renderSdkPart,
+    giveUpSdkPart: () => giveUpSdkPart(),
+    statesMarked,
+  };
 };

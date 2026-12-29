@@ -112,6 +112,7 @@ export const productWatchOf = ({
   onLanding = () => undefined,
   questionsHeldFor = () => false,
   renderBitmaps = null,
+  onShown = () => undefined,
 }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
@@ -298,6 +299,7 @@ export const productWatchOf = ({
     onLanding(productId);
     const isOutdated = outdatedWindows.delete(key);
     known.set(`${key}|${state.pageId}`, shown);
+    if (!isWorkedOn(productId)) onShown(copy?.folder ?? folder, checked);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });

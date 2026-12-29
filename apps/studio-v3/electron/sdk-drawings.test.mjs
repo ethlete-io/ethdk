@@ -66,7 +66,9 @@ test('a use shows the states of the browser between its rest and its own states'
     [{ kind: 'SelectComponent', isInSdk: true, markup: '<et-select placeholder="Holz">Eiche</et-select>' }],
     [],
   );
-  const rows = [...html.matchAll(/<div data-use-row(?: data-use-when="([^"]*)")?><div data-use-title>([^<]*)</gu)];
+  const rows = [
+    ...html.matchAll(/<div data-use-row="[^"]*"(?: data-use-when="([^"]*)")?><div data-use-title>([^<]*)</gu),
+  ];
   assert.deepEqual(
     rows.slice(0, 4).map(([, when, title]) => [title, when]),
     [

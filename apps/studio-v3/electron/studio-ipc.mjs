@@ -44,6 +44,7 @@ import {
 import { confirmedPrinciplesOf, questionSetOf, withAnswers, withoutAnswers } from './questions.mjs';
 import { chatSessionsOf, isAskedIn } from './chat-sessions.mjs';
 import { noteTurn, takeLeftTurn, turnEnded } from './left-turn.mjs';
+import { sdkAlikeOf } from './sdk-alike.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
   aheadOfShown,
@@ -123,6 +124,9 @@ const openWishesIn = (folder) => {
   }
 };
 
+const sdkAlikeLogged = (answer) =>
+  process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-alike ${JSON.stringify(answer)}`);
+
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
   ipcMain,
@@ -131,6 +135,8 @@ export function registerStudioIpc({
   window,
   layoutFanOut = {},
   renderBitmaps = null,
+  renderSdkPart = null,
+  isRenderBusy = undefined,
   stillsOf = undefined,
   logoPixels = undefined,
   savePng = null,
@@ -183,7 +189,9 @@ export function registerStudioIpc({
       ? join(designRootOf(shownProject()), basename(folder))
       : null,
   );
+  const sdkAlike = renderSdkPart && sdkAlikeOf({ renderSdkPart, isBusy: isRenderBusy, onAnswer: sdkAlikeLogged });
   const watch = productWatchOf({
+    onShown: (folder, state) => state.base === 'sdk' && void sdkAlike?.warm(folder, state),
     run,
     emit,
     productFolderOf,
@@ -1811,6 +1819,7 @@ export function registerStudioIpc({
 
   return async () => {
     run.closed = true;
+    sdkAlike?.stop();
     try {
       await Promise.all([stopAll(), productWritesSettled(), shownCopiesSettled()]);
     } finally {
