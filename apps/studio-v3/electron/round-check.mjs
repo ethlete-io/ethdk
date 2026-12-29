@@ -2,7 +2,7 @@ import { lackingFieldsOf } from './data-sets.mjs';
 import { JSDOM } from 'jsdom';
 import { lookIconsDirOf } from './page-look.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
-import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
+import { componentRoundsOf, newestRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
 
 const editDistanceOf = (a, b) => {
   let row = Array.from({ length: b.length + 1 }, (_, at) => at);
@@ -43,8 +43,8 @@ const unknownIconFindingsOf = (page, known, file, dir = 'assets/icons') =>
     }));
 
 const layoutRoundTagOf = (number) => `layout:${number}`;
-const sectionRoundPathOf = (pageId, { component, section, number }) =>
-  `${(component ? componentRoundsOf(section) : pageFilesOf(pageId)).dir}/${section}-round-${number}`;
+const sectionRoundPathOf = (pageId, { component, section, number, ownerId = pageId }) =>
+  `${(component ? componentRoundsOf(section) : pageFilesOf(ownerId)).dir}/${section}-round-${number}`;
 /** The tag that names a section round in the `round` of its findings. */
 export const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
 
@@ -151,7 +151,6 @@ const openRoundTagOf = ({ kind, targetId, number }) =>
 
 export const withoutFailedOf = (state, givenUp) => {
   const failed = new Set(givenUp.filter(isFailure).map(({ round, variantId }) => `${round}|${variantId}`));
-  if (!failed.size) return state;
   const goneIn = new Map();
   const leftIn = (rounds = [], tagOf, field) =>
     rounds.flatMap((round) => {
@@ -159,8 +158,8 @@ export const withoutFailedOf = (state, givenUp) => {
       const isGone = ({ id }) => failed.has(`${tag}|${id}`);
       const gone = round[field].filter(isGone);
       if (!gone.length) return [round];
-      goneIn.set(tag, gone.length);
       const left = round[field].filter((option) => !isGone(option));
+      goneIn.set(tag, { count: gone.length, isEmpty: !left.length });
       const recommendsLeftOut = round.recommendsLeftOut || gone.some(({ recommended }) => recommended);
 
       return left.length ? [{ ...round, [field]: left, ...(recommendsLeftOut ? { recommendsLeftOut } : {}) }] : [];
@@ -170,13 +169,15 @@ export const withoutFailedOf = (state, givenUp) => {
   const isOfShownPage = (pageId, { kind, isShared }) => pageId === state.pageId || isShared || kind === 'component';
   const pages = state.pages?.map((page) => ({
     ...page,
-    openRounds: page.openRounds
-      .map((round) =>
-        isOfShownPage(page.id, round)
-          ? { ...round, count: round.count - (goneIn.get(openRoundTagOf(round)) ?? 0) }
-          : round,
-      )
-      .filter(({ count }) => count > 0),
+    allOpenRounds: undefined,
+    openRounds: newestRoundsOf(
+      (page.allOpenRounds ?? []).flatMap((round) => {
+        const gone = isOfShownPage(page.id, round) ? goneIn.get(openRoundTagOf(round)) : null;
+        if (!gone) return [round];
+
+        return gone.isEmpty ? [] : [{ ...round, count: round.count - gone.count }];
+      }),
+    ),
   }));
 
   return { ...state, layoutRounds, sectionRounds, ...(pages ? { pages } : {}) };

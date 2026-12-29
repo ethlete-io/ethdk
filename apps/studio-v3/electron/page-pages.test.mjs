@@ -130,7 +130,7 @@ test('an adopt on the start page cannot take a round of the further page with th
 
   await assert.rejects(
     adoptOption(folder, { step: 'startseite', section: 'hero', round: 1, id: 'b' }),
-    /Alternative b aus Runde 1 von hero nicht gefunden/,
+    /gibt es nicht mehr/,
   );
   assert.deepEqual(startFilesOf(folder), before);
 });

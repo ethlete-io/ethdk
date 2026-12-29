@@ -185,7 +185,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
       markups.join('').includes(ofStart) && (await read('elements/vom-start/vom-start.html')).includes(ofStart),
     );
     await write({ 'pages/team/changes.json': JSON.stringify({ settledAt: { karten: 2 } }) });
-    await assert.rejects(pick('team', 1), /nicht gefunden/u);
+    await assert.rejects(pick('team', 1), /gibt es nicht mehr/u);
     await round('team', 2, NEWER);
     assert.equal((await state('team')).layoutRounds.length, 1);
     await pick('team', 2);

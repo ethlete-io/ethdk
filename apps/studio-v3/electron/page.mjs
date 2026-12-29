@@ -560,3 +560,14 @@ export function layoutRoundOf(files, number, { hasFoundations = true, leftOut = 
     errors,
   };
 }
+
+/** The newest of `rounds` for each target, as the counts „Aufbau“ and „Seiten“ show; none for a target whose newest round has no drawn variant. */
+export const newestRoundsOf = (rounds) => {
+  const newest = new Map();
+  for (const round of rounds) {
+    const key = `${round.kind}:${round.targetId}`;
+    if ((newest.get(key)?.number ?? 0) <= round.number) newest.set(key, round);
+  }
+
+  return [...newest.values()].filter(({ count }) => count > 0);
+};

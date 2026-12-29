@@ -90,6 +90,41 @@ for (const one of CASES) {
     assert.ok(logged.some((line) => line.includes('is not taken')));
   });
 
+  const GONE = 'Diesen Entwurf gibt es nicht mehr.';
+
+  test(`${one.id}: the pick of an alternative that has left says that it is gone`, async (t) => {
+    const { said } = await pickOf(t, {
+      'b.json': JSON.stringify(alternative),
+      'b.html': '<p>Ruhig</p>',
+      'b.css': '',
+    });
+    assert.equal(said, GONE);
+  });
+
+  test(`${one.id}: the pick of a variant or a foundation that has left says that it is gone`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.untilShown('start', 1);
+    const picks = [
+      { step: 'startseite' },
+      { step: 'farben' },
+      { step: 'schrift' },
+      { step: 'abstaende' },
+      { step: 'icons' },
+      { step: 'logo' },
+    ];
+    for (const pick of picks)
+      assert.equal(
+        await shownOf(() => studio.call('option:adopt', { ...pick, round: 1, id: 'weg', text: 'Gewählt.' })),
+        GONE,
+        pick.step,
+      );
+    await studio.open('chat');
+    await studio.pick(1);
+    await until(studio.chatIdle, 'the chat idle');
+    const ofPage = { step: 'startseite', pageId: 'zweite', round: 1, id: 'weg', text: 'Gewählt.' };
+    assert.equal(await shownOf(() => studio.call('option:adopt', ofPage)), GONE);
+  });
+
   test(`${one.id}: of two confirmed principles for one free place the person reads why the second is not in`, async (t) => {
     const studio = await studioWith(t, one);
     const start = join(studio.folder, 'start');

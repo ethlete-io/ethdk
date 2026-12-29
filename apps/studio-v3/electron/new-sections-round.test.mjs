@@ -103,7 +103,7 @@ for (const pick of PICKS) {
     const [, second] = await ids();
     await take('b');
     assert.deepEqual(await open(), [['c', second]]);
-    await assert.rejects(take('a'), /nicht gefunden/u);
+    await assert.rejects(take('a'), /gibt es nicht mehr/u);
   });
 
   test(`${name}: a proposal finds its place when the section it follows was left out, also the first of the page`, async (t) => {

@@ -18,6 +18,7 @@ import {
   isFailure,
   markFindingsOf,
   roundFindingsOf,
+  sectionRoundTagOf,
   splitFindingOf,
   undrawnFindingOf,
   withDrawnRecommendationsOf,
@@ -438,10 +439,16 @@ export const productWatchOf = ({
   const drawFindings = new Map();
   const drawKeyOf = (folder, { pageId, round, id = '' }) =>
     `${folder}|${round.startsWith('component:') ? '*' : (pageId ?? START_PAGE_ID)}|${round}|${id}`;
-  const heldDrawFindingsOf = (folder, { pageId }) =>
-    [...drawFindings].flatMap(([key, finding]) =>
-      key.startsWith(`${folder}|${pageId ?? START_PAGE_ID}|`) || key.startsWith(`${folder}|*|`) ? [finding] : [],
-    );
+  const heldDrawFindingsOf = (folder, { pageId, sectionRounds = [] }) => {
+    const shared = sectionRounds.filter(({ ownerId }) => ownerId);
+    const held = [
+      `${folder}|${pageId ?? START_PAGE_ID}|`,
+      `${folder}|*|`,
+      ...shared.map((round) => drawKeyOf(folder, { pageId: round.ownerId, round: sectionRoundTagOf(round) })),
+    ];
+
+    return [...drawFindings].flatMap(([key, finding]) => (held.some((one) => key.startsWith(one)) ? [finding] : []));
+  };
   const variantLooked = (key, productId, { pageId, round, variant, error = null }) => {
     const folder = productFolderOf(productId);
     const at = drawKeyOf(folder, { pageId, round, id: variant.id });

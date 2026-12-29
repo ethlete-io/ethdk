@@ -98,7 +98,7 @@ test('Studio shows the round of free pages with a data URL for each product asse
 
 test('a pick of an unknown variant writes no page', async () => {
   const folder = productWith('unbekannt', [['tomflix-free-round', 'layouts-round-1']]);
-  await assert.rejects(adoptOption(folder, { step: 'startseite', round: 1, id: 'nichts' }), /nicht gefunden/u);
+  await assert.rejects(adoptOption(folder, { step: 'startseite', round: 1, id: 'nichts' }), /gibt es nicht mehr/u);
   assert.equal(existsSync(join(folder, 'pages', 'start', 'page.json')), false);
 });
 

@@ -66,6 +66,12 @@ import { refusalOf } from './refusal.mjs';
 /** What a pick that Studio does not take now throws; the window reads its name and shows the sentence beside the button. */
 export const pickNotTaken = (text) => Object.assign(new Error(text), { name: 'PickNotTakenError' });
 
+const goneRefusalOf = (draft) => {
+  console.error(`Studio v3: the pick of a draft that is gone: ${draft}`);
+
+  return refusalOf('Diesen Entwurf gibt es nicht mehr.');
+};
+
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`, on a page the newest that is not among `request.inWork`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round, newest }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
 export async function adoptOption(folder, request) {
   await finishReplaceFiles(request.into ?? folder);
@@ -249,7 +255,7 @@ async function adoptSectionAlternative(
   const rounds = sectionRoundsOn(state, pageId);
   const shown = rounds.find(isRound);
   const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
-  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+  if (!alternative) throw goneRefusalOf(`Alternative ${id} aus Runde ${round} von ${section}`);
   if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(asStored(toProduct(alternative)))) {
     throw pickNotTaken(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
@@ -441,7 +447,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
 const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, drawnPages, inWork = [] }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
-  if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
+  if (!variant) throw goneRefusalOf(`Variante ${id} aus Runde ${round} der Seite ${pageId}`);
   const files = pageFilesOf(pageId);
   const toDir = join(folder, files.dir);
   const roundDir = join(toDir, `layouts-round-${round}`);
@@ -538,7 +544,7 @@ async function adoptLayoutVariant(
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
   const variant = state.layoutRounds.find((candidate) => candidate.number === round)?.variants.find((v) => v.id === id);
   if (!variant) {
-    throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
+    throw goneRefusalOf(`Variante ${id} aus Runde ${round} der Seite ${pageId}`);
   }
   const files = pageFilesOf(pageId);
   const adoptedPath = join(folder, 'start', 'adopted.json');
@@ -896,7 +902,7 @@ async function adoptedFilesOf(folder, state, { step, round, id, own }) {
   if (step === 'logo' && own) return ownLogoFilesOf(folder, { round, own });
   const optionIn = (rounds, key, label) => {
     const option = rounds.find(({ number }) => number === round)?.[key].find((candidate) => candidate.id === id);
-    if (!option) throw new Error(`${label} ${id} aus Runde ${round} nicht gefunden`);
+    if (!option) throw goneRefusalOf(`${label} ${id} aus Runde ${round}`);
 
     return option;
   };
@@ -910,7 +916,7 @@ async function adoptedFilesOf(folder, state, { step, round, id, own }) {
     const logoRound = state.logoRounds.find((candidate) => candidate.number === round);
     const choice = logoRound?.logos.find((candidate) => candidate.id === id);
     const svg = state.logoSvgs[`${round}:${id}`];
-    if (!choice || !svg) throw new Error(`Logo ${id} aus Runde ${round} nicht gefunden`);
+    if (!choice || !svg) throw goneRefusalOf(`Logo ${id} aus Runde ${round}`);
     const logo = logoFolderOf(folder);
     const svgOf = (drawing) => state.logoSvgs[`${round}:${id}:${drawing}`];
     const drawings = LOGO_DRAWINGS.filter(svgOf);

@@ -143,7 +143,7 @@ test('a round with a page without a section is refused before the pick', async (
   await made.write(`${ROUND}1/seite.html`, '<main><p>Ohne Bereich</p></main>\n');
 
   assert.match((await made.errors()).join('\n'), /Kein Teil der Seite trägt data-section/u);
-  await assert.rejects(made.pick(1), /nicht gefunden/u);
+  await assert.rejects(made.pick(1), /gibt es nicht mehr/u);
   assert.equal(await made.read('pages/start/page.json'), null);
 });
 

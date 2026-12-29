@@ -38,6 +38,7 @@ import {
   START_PAGE_ID,
   openWishesOf,
   NOT_SPLIT_REFUSAL,
+  newestRoundsOf,
 } from './page.mjs';
 import { lookIconsOf } from './page-look.mjs';
 import { principlesOf } from './principles.mjs';
@@ -157,23 +158,11 @@ const settledRoundsOf = (stored, component) =>
 /** `round` of the start page with its alternatives shown inside page `pageId`. */
 const roundOnPageOf = (round, pageId) => ({
   ...round,
+  ownerId: START_PAGE_ID,
   alternatives: round.alternatives.map((alternative) =>
     alternative.component ? { ...alternative, component: { ...alternative.component, pageId } } : alternative,
   ),
 });
-
-/** The newest round of each target with at least one drawn variant, as the counts „Aufbau“ and „Seiten“ show. */
-const newestRoundsOf = (rounds) => {
-  const newest = new Map();
-  for (const { kind, targetId, number, drawn, isShared } of rounds) {
-    const key = `${kind}:${targetId}`;
-    if ((newest.get(key)?.number ?? 0) > number) continue;
-    const count = drawn.filter(({ drawing }) => !drawing).length;
-    newest.set(key, { kind, targetId, number, count, ...(isShared ? { isShared } : {}) });
-  }
-
-  return [...newest.values()].filter(({ count }) => count > 0);
-};
 
 const adoptedUpToOf = (data) =>
   Object.fromEntries(
@@ -961,22 +950,30 @@ const productReadOf = async (folder) => {
     const pageRoundsOf = (id) =>
       newRoundsOf.get(id) ??
       (id === START_PAGE_ID ? startRounds.filter(({ number }) => number > (adoptedUpTo.startseite ?? 0)) : []);
-    const openRoundsOf = (id) =>
-      newestRoundsOf([
-        ...pageRoundsOf(id).map(({ number, variants }) => ({ kind: 'page', targetId: id, number, drawn: variants })),
-        ...[
-          ...(pages.find((candidate) => candidate.id === id)?.sectionRounds ?? []),
-          ...(id === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []).filter(isOnFrame)),
-        ]
-          .filter(({ open, direct }) => !open && !direct)
-          .map((round) => ({
-            kind: roundKindOf(round),
-            targetId: round.section,
-            number: round.number,
-            drawn: round.alternatives,
-            isShared: isOnFrame(round),
-          })),
-      ]);
+    const allOpenRoundsOf = (id) => [
+      ...pageRoundsOf(id).map(({ number, variants }) => ({ kind: 'page', targetId: id, number, drawn: variants })),
+      ...[
+        ...(pages.find((candidate) => candidate.id === id)?.sectionRounds ?? []),
+        ...(id === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []).filter(isOnFrame)),
+      ]
+        .filter(({ open, direct }) => !open && !direct)
+        .map((round) => ({
+          kind: roundKindOf(round),
+          targetId: round.section,
+          number: round.number,
+          drawn: round.alternatives,
+          isShared: isOnFrame(round),
+        })),
+    ];
+    const roundsOfPage = (id) => {
+      const allOpenRounds = allOpenRoundsOf(id).map(({ drawn, isShared, ...round }) => ({
+        ...round,
+        count: drawn.filter(({ drawing }) => !drawing).length,
+        ...(isShared ? { isShared } : {}),
+      }));
+
+      return { openRounds: newestRoundsOf(allOpenRounds), allOpenRounds };
+    };
     const settled = [
       ...(shownPage?.settled ?? []),
       ...(pageId === START_PAGE_ID
@@ -1029,7 +1026,7 @@ const productReadOf = async (folder) => {
         id,
         name,
         page: pageOfId,
-        openRounds: openRoundsOf(id),
+        ...roundsOfPage(id),
       })),
       openWishes: openWishesOf(brief),
       principles: principlesOf(brief),

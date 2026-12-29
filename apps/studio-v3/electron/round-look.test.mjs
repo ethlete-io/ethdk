@@ -1065,6 +1065,11 @@ const PLACES = {
 
     return { dir: `pages/start/${header.id}-round-1`, target: header.id };
   },
+  'shared section': async (product, one) => ({
+    ...(await PLACES.section(product, one)),
+    kind: 'section',
+    pageId: 'zweite',
+  }),
   component: async (product) => {
     await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
     const [{ id }] = (await startStateOf(product)).page.components;
@@ -1074,7 +1079,7 @@ const PLACES = {
   },
 };
 
-const failedRoundOf = async (t, one, kind, { fail, broken, recommended = 'a', more = {} }) => {
+const failedRoundOf = async (t, one, kind, { fail, broken, recommended = 'a', more = {}, newer = [] }) => {
   let place;
   const studio = await studioWith(t, one, {
     render: () => [],
@@ -1084,6 +1089,19 @@ const failedRoundOf = async (t, one, kind, { fail, broken, recommended = 'a', mo
         const html = broken.includes(id) ? FAILS[fail] : (place.htmlOf?.(id) ?? `<p>${id}</p>`);
         const own = { recommended: id === recommended, ...(place.page ? { page: place.page } : {}), ...more };
         await writeFiles(product, alternativeOf(place.dir, id, { html, css: 'p { margin: 0; }', more: own }));
+        if (newer.includes(id))
+          await writeFiles(
+            product,
+            alternativeOf(
+              place.dir.replace(/\d+$/u, (number) => Number(number) + 1),
+              id,
+              {
+                html: FAILS[fail],
+                css: '',
+                more: own,
+              },
+            ),
+          );
       }
     },
   });
@@ -1124,7 +1142,8 @@ const failedRoundOf = async (t, one, kind, { fail, broken, recommended = 'a', mo
 
 for (const one of CASES)
   for (const kind of Object.keys(PLACES)) {
-    const counted = (count) => ({ 'start page': [], section: [count, count] })[kind] ?? [count];
+    const counted = (count) =>
+      ({ 'start page': [], section: [count, count], 'shared section': [count, count] })[kind] ?? [count];
     for (const fail of Object.keys(FAILS))
       test(`${one.id}: a ${kind} round whose recommended draft ${fail} recommends one that is left and counts what is left`, async (t) => {
         const shownOf = async (broken) => {
@@ -1149,7 +1168,13 @@ for (const one of CASES)
         );
       });
 
-    if (kind === 'section' || kind === 'component')
+    for (const fail of Object.keys(FAILS))
+      test(`${one.id}: an older ${kind} round is open again once every draft of the newer one ${fail}`, async (t) => {
+        const { ids, counts } = await failedRoundOf(t, one, kind, { fail, broken: [], newer: ['a', 'b'] });
+        assert.deepEqual({ ids, counts }, { ids: ['a', 'b', 'c'], counts: counted(3) });
+      });
+
+    if (['section', 'shared section', 'component'].includes(kind))
       test(`${one.id}: a draft of a ${kind} round whose recommendation changed with a failed one can be picked`, async (t) => {
         for (const [broken, recommended] of [
           [['a'], 'a'],
@@ -1281,6 +1306,26 @@ for (const one of CASES)
       await step('state:undo', 2);
       assert.deepEqual(studio.errorLines(), [FAILED_B]);
     });
+
+for (const one of CASES)
+  test(`${one.id}: a draft of a shared section that still shows only its error after the repair is not offered on a further page either`, async (t) => {
+    const studio = await runRoundOf(t, one, 'section', { text: RUN_ERROR });
+    const ids = () => studio.shown().map(([id]) => id);
+    await studio.say(WISH);
+    await until(() => ids().length === 1 && studio.isIdle(), 'one draft is left');
+
+    await studio.call('page:show', { ...studio.request, pageId: 'zweite' });
+    const start = () => studio.events.findLast(({ type }) => type === 'start');
+    await until(() => start().pageId === 'zweite', 'the further page');
+    assert.deepEqual(ids(), ['a']);
+    assert.deepEqual(
+      start().pages.map(({ openRounds }) => openRounds.map(({ count }) => count)),
+      [[1], [1]],
+    );
+
+    await studio.say(AGAIN);
+    await until(() => ids().length === 2 && studio.isIdle(), 'the draft that is drawn now is back');
+  });
 
 const openedBrokenOf = async (t, one, kind, { isRepaired = false } = {}) => {
   let place;
