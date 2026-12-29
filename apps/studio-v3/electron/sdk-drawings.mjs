@@ -20,7 +20,7 @@ import { themesIn, THEMES_FILE } from './product-themes.mjs';
 import { sdkClasses, sdkClassesOn, sdkPartsOn } from './sdk-hosts.mjs';
 
 const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
-const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':active' };
+const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
 const REST = 'Default';
 const registry = new DomElementSchemaRegistry();
 
@@ -48,12 +48,19 @@ const contentOf = (element, markup) => {
   if (pieces.includes(null)) return null;
   const isBound = element.children.some((child) => child instanceof TmplAstBoundText);
 
+  const text = pieces
+    .map((piece) => piece.text)
+    .filter(Boolean)
+    .join(' ');
+
   return {
-    text: pieces
-      .map(({ text }) => text)
-      .filter(Boolean)
-      .join(' '),
+    text,
     isBound,
+    markupWith: (label) => {
+      const labelAt = text ? -1 : pieces.findIndex(({ icon }) => !icon);
+
+      return pieces.map((piece, at) => piece.icon ?? escaped(at === labelAt ? label : piece.text)).join('');
+    },
     icons: pieces.flatMap(({ icon }) => icon ?? []),
   };
 };
@@ -324,8 +331,8 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
       '<div data-drawing>',
       use.opening,
       ...rows.map(
-        ({ title: rowTitle, values }) =>
-          `<div data-use-row>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
+        ({ title: rowTitle, values, when }) =>
+          `<div data-use-row${when ? ` data-use-when="${when}"` : ''}>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
       ),
       use.closing,
       '</div>\n',
@@ -336,6 +343,7 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
   return [
     drawingOf(flags.length ? 'States' : '', [
       { title: REST, values: {} },
+      ...Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} })),
       ...flags.map(([key]) => ({ title: wordsOf(key), values: { [key]: true } })),
     ]),
     ...open.flatMap(([key, { values, open: isOpen, theme }]) => {
@@ -347,7 +355,7 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
 };
 
 const drawingsOfKind = (kind, { sample, themes, prefix }) => {
-  const { element, text, isBound, icons } = sample;
+  const { element, text, isBound, markupWith } = sample;
   const own = sdkClasses().find(({ name }) => name === kind);
   const inputs = Object.entries(own.inputs).filter(([, { creationOnly }]) => !creationOnly);
   const behaviours = [
@@ -380,7 +388,7 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
       ...(when ? [`data-when="${when}"`] : []),
     ].join(' ');
 
-    return `<${element.name} ${attributes}>${icons.join('')}${escaped(label)}</${element.name}>`;
+    return `<${element.name} ${attributes}>${markupWith(label)}</${element.name}>`;
   };
   const tableOf = (columns, rows) =>
     [
@@ -470,6 +478,7 @@ td { white-space: nowrap; }
 [data-use-row] { box-sizing: content-box; width: max-content; }
 [data-use-row] + [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: 12px; opacity: 0.7; }
+[data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title] { display: none; }
 `;
 
 const themeNamesIn = (folder) => {

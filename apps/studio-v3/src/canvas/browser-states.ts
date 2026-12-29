@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- a drawing names an element of the agent's own markup; no Angular query sees it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
+import { operatedIn, USE_IDLE_ATTRIBUTE, USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
 
 export const WHEN_ATTRIBUTE = 'data-when';
 const WANTED_ATTRIBUTE = 'data-studio-force';
@@ -10,10 +11,15 @@ const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 /** The browser gives these to all around the element too. */
 const REACHES_AROUND = ['hover', 'active', 'focus-within'];
 
+/** A press on one of these shows its focus too, on any other only a key does. */
+const KEEPS_FOCUS_LOOK = ':read-write, [role="combobox"]';
+
 type NamedElement = { words: string; element: Element | null };
 
 /** `words` and `element` are those of the first one that is not found, else of the first one. */
-export type NamedState = NamedElement & { all: readonly (NamedElement & { isInDrawing: boolean })[] };
+export type NamedState = NamedElement & {
+  all: readonly (NamedElement & { isInDrawing: boolean; isInUse?: boolean })[];
+};
 
 type SearchedIn = { drawing: Element; host: HTMLElement; isPage: boolean };
 
@@ -67,24 +73,44 @@ export const markStates = (
     ? [host]
     : host.querySelectorAll(`[data-studio-alone][${WHEN_ATTRIBUTE}], [data-studio-alone] [${WHEN_ATTRIBUTE}]`);
   const wanted = new Map<Element, Set<string>>();
-  const all = [...drawings].flatMap((drawing) => {
+  const want = (element: Element | null, onElement: readonly string[]) => {
+    const around = onElement.filter((state) => REACHES_AROUND.includes(state));
+    for (let one = element; one && one !== host; one = one.parentElement) {
+      const states = wanted.get(one) ?? new Set();
+      for (const state of one === element ? onElement : around) states.add(state);
+      wanted.set(one, states);
+    }
+  };
+  const drawn = [...drawings].flatMap((drawing) => {
     const words = isPage ? when : drawing.getAttribute(WHEN_ATTRIBUTE)?.trim();
     if (!words) return [];
     const isInDrawing = !isPage && !drawing.matches('[data-studio-alone]');
     const parts = partsOf(words, isInDrawing ? WHEN_ATTRIBUTE : component);
     const element = isInDrawing && words.startsWith(':') ? drawing : elementNamedBy(parts, { drawing, host, isPage });
     const onElement = statesOnElement(parts.states);
-    const around = onElement.filter((state) => REACHES_AROUND.includes(state));
     if (isPage && parts.place === EVERYWHERE)
       for (const one of host.querySelectorAll('*')) wanted.set(one, new Set(onElement));
-    for (let one = element; one && one !== host; one = one.parentElement) {
-      const states = wanted.get(one) ?? new Set();
-      for (const state of one === element ? onElement : around) states.add(state);
-      wanted.set(one, states);
-    }
+    want(element, onElement);
 
     return [{ words, element, isInDrawing }];
   });
+  const used = [...host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_WHEN_ATTRIBUTE}]`)].flatMap((row) => {
+    // Order: a hidden row has nothing visible to operate, so it is shown before it is searched.
+    renderer.removeAttribute(row, USE_IDLE_ATTRIBUTE);
+    const words = row.getAttribute(USE_WHEN_ATTRIBUTE) ?? '';
+    const element = operatedIn(row);
+    if (!element) {
+      renderer.setAttribute(row, USE_IDLE_ATTRIBUTE, '');
+
+      return [];
+    }
+    const { states } = partsOf(words, null);
+    const isPressedField = states.includes('active') && element.matches(KEEPS_FOCUS_LOOK);
+    want(element, statesOnElement(isPressedField ? [...states, 'focus-visible'] : states));
+
+    return [{ words, element, isInDrawing: true, isInUse: true }];
+  });
+  const all = [...drawn, ...used];
   for (const one of host.querySelectorAll(`[${WANTED_ATTRIBUTE}]`)) if (!wanted.has(one)) wanted.set(one, new Set());
   for (const [one, states] of wanted)
     renderer.setAttribute(one as HTMLElement, WANTED_ATTRIBUTE, [...states].join(' '));
@@ -111,8 +137,8 @@ export const stillCopyOf = (host: HTMLElement, renderer: AngularRenderer) => {
 };
 
 export const isShownAsNamed = ({ all }: NamedState, component: string | null) =>
-  all.every(({ words, element, isInDrawing }) => {
-    const itself = `[${isInDrawing ? WHEN_ATTRIBUTE : component}]`;
+  all.every(({ words, element, isInDrawing, isInUse }) => {
+    const itself = isInUse ? '' : `[${isInDrawing ? WHEN_ATTRIBUTE : component}]`;
 
     return !!element && matches(element, words.startsWith(':') ? itself + words : words);
   });

@@ -47,3 +47,34 @@ for (const [name, { heading, refused }] of Object.entries({
     assert.match(sentence.html, /lässt sich hier nicht allein zeigen/u);
     assert.deepEqual(others, []);
   });
+
+for (const [name, { before, after }] of Object.entries({
+  tischlerei: { before: 'Anfragen', after: '' },
+  lagerleitstand: { before: 'Tor', after: 'freigeben' },
+}))
+  test(`${name}: icon and text stand in every state in the order of the page`, () => {
+    const icon = '<i etIcon="weiter"></i>';
+    const markup = `<button et-button type="button">${before}${icon}${after}</button>`;
+    const [{ html }] = sdkDrawingsOf([{ kind: 'ButtonComponent', markup }], []);
+    const contents = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gu)].map(([, content]) => content);
+    assert.ok(contents.length > 4);
+    assert.deepEqual([...new Set(contents)], [before + icon + after]);
+  });
+
+test('a use shows the states of the browser between its rest and its own states', () => {
+  const [{ html }] = sdkDrawingsOf(
+    [{ kind: 'SelectComponent', isInSdk: true, markup: '<et-select placeholder="Holz">Eiche</et-select>' }],
+    [],
+  );
+  const rows = [...html.matchAll(/<div data-use-row(?: data-use-when="([^"]*)")?><div data-use-title>([^<]*)</gu)];
+  assert.deepEqual(
+    rows.slice(0, 4).map(([, when, title]) => [title, when]),
+    [
+      ['Default', undefined],
+      ['Hover', ':hover'],
+      ['Focus', ':focus-visible'],
+      ['Active', ':hover:active'],
+    ],
+  );
+  assert.ok(rows.length > 4 && rows.slice(4).every(([, when]) => !when));
+});

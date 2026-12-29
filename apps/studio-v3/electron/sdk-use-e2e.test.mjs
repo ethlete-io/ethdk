@@ -35,17 +35,19 @@ const drawnIn = () =>
   [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
     const drawing = frame.querySelector('[data-design-host] [data-drawing]');
     const boxOf = (element) => element.getBoundingClientRect().toJSON();
+    const seenIn = (selector) =>
+      [...(drawing?.querySelectorAll(selector) ?? [])].filter((one) => one.checkVisibility());
 
     return {
       frame: boxOf(frame),
       drawing: drawing && boxOf(drawing),
       scale: frame.getBoundingClientRect().width / frame.offsetWidth,
-      uses: [...(drawing?.querySelectorAll('[data-use]') ?? [])].map(boxOf),
+      uses: seenIn('[data-use]').map(boxOf),
       texts: drawing?.innerText ?? '',
-      heights: [...(drawing?.querySelectorAll('.et-form-field-shell') ?? [])].map((one) => one.offsetHeight),
-      titles: [...(drawing?.querySelectorAll('[data-use-title]') ?? [])].map(boxOf),
-      fields: [...(drawing?.querySelectorAll('.et-form-field-shell') ?? [])].map(boxOf),
-      panes: [...frame.querySelectorAll('.et-overlay-runtime-pane')].map(boxOf),
+      heights: seenIn('.et-form-field-shell').map((one) => one.offsetHeight),
+      titles: seenIn('[data-use-title]').map(boxOf),
+      fields: seenIn('.et-form-field-shell').map(boxOf),
+      panes: [...frame.querySelectorAll('[data-design-host] .et-overlay-runtime-pane')].map(boxOf),
       error: frame.querySelector('[data-design-error]')?.textContent ?? null,
     };
   });

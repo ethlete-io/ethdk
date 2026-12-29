@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { markStates } from '../src/canvas/browser-states.ts';
 
-const renderer = { setAttribute: (element, name, value) => element.setAttribute(name, value) };
+const renderer = {
+  setAttribute: (element, name, value) => element.setAttribute(name, value),
+  removeAttribute: (element, name) => element.removeAttribute(name),
+};
 const PRODUCTS = {
   tischlerei: { part: 'button', states: [':hover', ':focus-visible', ':active'] },
   lagerleitstand: { part: 'input', states: [':focus', ':hover'] },
@@ -34,3 +37,32 @@ test('a drawing that names one state on its top element still forces the compone
   const named = markStates(wrong, { component: 'studio-x', renderer });
   assert.deepEqual([named.words, named.element], ['a:hover', null]);
 });
+
+for (const [name, { inner, operated, forced }] of Object.entries({
+  tischlerei: { inner: '<label>Holz</label><p tabindex="0"></p>', operated: 'p', forced: 'hover active' },
+  lagerleitstand: {
+    inner: '<button disabled></button><span><input></span>',
+    operated: 'input',
+    forced: 'hover active focus-visible focus focus-within',
+  },
+}))
+  test(`${name}: a row of a use forces what a person operates in it, and one with nothing to operate is hidden`, () => {
+    const row = (content) => `<div data-use-row data-use-when=":hover:active"><x-use data-use>${content}</x-use></div>`;
+    const host = hostOf(`<div data-studio-alone>${row(inner)}${row('<b></b>')}</div>`);
+    host.ownerDocument.defaultView.Element.prototype.checkVisibility = () => true;
+    const named = markStates(host, { component: 'sdk-x', renderer });
+    const [used, idle] = host.querySelectorAll('[data-use-row]');
+    assert.deepEqual(
+      named.all.map(({ element }) => element),
+      [used.querySelector(operated)],
+    );
+    assert.deepEqual(forcedIn(host, operated), [forced]);
+    assert.deepEqual(
+      [used, idle].map((one) => one.hasAttribute('data-use-idle')),
+      [false, true],
+    );
+
+    idle.querySelector('b').tabIndex = 0;
+    markStates(host, { component: 'sdk-x', renderer });
+    assert.ok(!idle.hasAttribute('data-use-idle'));
+  });
