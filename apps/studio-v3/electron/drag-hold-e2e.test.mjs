@@ -116,7 +116,7 @@ for (const { name, files, dragged, other, label, component } of PRODUCTS)
         mounts: window.pieceMounts,
       }));
 
-    const pull = async (what, { change, end }) => {
+    const pull = async (what, { change, end, changePressed = () => undefined }) => {
       await page.waitForTimeout(2500);
       const [first] = await shownOrder();
       const from = await sectionOf(dragged).boundingBox();
@@ -125,6 +125,7 @@ for (const { name, files, dragged, other, label, component } of PRODUCTS)
       await canvas().evaluate(watchPiece, { key: dragged, frame: FRAME });
       await page.mouse.move(from.x + from.width / 2, from.y + 20);
       await page.mouse.down();
+      await changePressed();
       await page.mouse.move(to.x + to.width * (0.5 + beyond), to.y + to.height * (0.5 + beyond), { steps: 15 });
       await page.waitForTimeout(500);
       assert.equal((await heldNow()).isLifted, true, `${what}: the drag began`);
@@ -140,6 +141,10 @@ for (const { name, files, dragged, other, label, component } of PRODUCTS)
       await page.waitForTimeout(300);
       await page.mouse.up();
     };
+    const comeBackUnpressed = () =>
+      canvas().evaluate(() =>
+        document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, buttons: 0 })),
+      );
     const mountsNow = () => canvas().evaluate(() => Object.values(window.pieceMounts));
 
     await waitFor(async () => (await textsOf(dragged, 'em')).length >= 2, 'the page is drawn', 90_000);
@@ -202,32 +207,40 @@ for (const { name, files, dragged, other, label, component } of PRODUCTS)
       assert.deepEqual(orderOf(await read(PAGE)), start);
     });
 
-    await t.test('the class of the dragged part, then the page is left', async () => {
-      await pull('own-class-left', {
-        change: () => edit(sourceOf(dragged), /Klasse \d/u, 'Klasse 4'),
-        end: async () => {
-          await rowOf(component).dispatchEvent('click');
-          await waitFor(async () => !(await heldNow()).isLifted, 'leaving the page ends the drag', 30_000);
-          await page.mouse.up();
+    await t.test('the class of the dragged part between the press and the first move', async () => {
+      await pull('own-class-pressed', {
+        changePressed: async () => {
+          await edit(sourceOf(dragged), /Klasse \d/u, 'Klasse 6');
+          await page.waitForTimeout(HELD_MS);
+          const pressed = await heldNow();
+          if (!pressed.isConnected) await page.mouse.up();
+          assert.deepEqual(pressed, { isConnected: true, isLifted: false, mounts: {} });
         },
+        change: () => undefined,
+        end: cancel,
       });
-      await pageRowIn(page, 'Startseite').first().click();
-      await shows(dragged, 'em', 'Klasse 4');
-      await edit(sourceOf(other), /Klasse \d/u, 'Klasse 5');
-      await shows(other, 'em', 'Klasse 5');
+      await shows(dragged, 'em', 'Klasse 6');
       await showsOrder(start);
     });
 
-    await t.test('a press without a move', async () => {
-      await page.waitForTimeout(2500);
-      const from = await sectionOf(dragged).boundingBox();
-      await page.mouse.move(from.x + from.width / 2, from.y + 20);
-      await page.mouse.down();
-      await edit(sourceOf(dragged), /Klasse \d/u, 'Klasse 6');
-      await page.waitForTimeout(1500);
-      await page.mouse.up();
-      await shows(dragged, 'em', 'Klasse 6');
-    });
+    for (const [what, stand, end] of [
+      ['a press without a move', 7, () => page.mouse.up()],
+      ['a press whose release is lost', 8, comeBackUnpressed],
+    ])
+      await t.test(what, async () => {
+        await page.waitForTimeout(2500);
+        const from = await sectionOf(dragged).boundingBox();
+        await canvas().evaluate(watchPiece, { key: dragged, frame: FRAME });
+        await page.mouse.move(from.x + from.width / 2, from.y + 20);
+        await page.mouse.down();
+        await edit(sourceOf(dragged), /Klasse \d/u, `Klasse ${stand}`);
+        await page.waitForTimeout(HELD_MS);
+        const early = await mountsNow();
+        await end();
+        await shows(dragged, 'em', `Klasse ${stand}`);
+        await page.mouse.up();
+        assert.deepEqual(early, []);
+      });
 
     await t.test('the page itself, then a drop', async () => {
       let changed = '';
@@ -245,5 +258,21 @@ for (const { name, files, dragged, other, label, component } of PRODUCTS)
       );
       await showsOrder(start);
       assert.equal(await read(PAGE), changed);
+    });
+
+    await t.test('the class of the dragged part, then the page is left', async () => {
+      await pull('own-class-left', {
+        change: () => edit(sourceOf(dragged), /Klasse \d/u, 'Klasse 4'),
+        end: async () => {
+          await rowOf(component).dispatchEvent('click');
+          await waitFor(async () => !(await heldNow()).isLifted, 'leaving the page ends the drag', 30_000);
+          await page.mouse.up();
+        },
+      });
+      await pageRowIn(page, 'Startseite').first().click();
+      await shows(dragged, 'em', 'Klasse 4');
+      await edit(sourceOf(other), /Klasse \d/u, 'Klasse 5');
+      await shows(other, 'em', 'Klasse 5');
+      await showsOrder(start);
     });
   });

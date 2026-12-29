@@ -48,6 +48,9 @@ export const createPiecePull = ({
   let lastId = 0;
   let asked: { id: number; pulled: PulledPiece } | null = null;
 
+  const freeUnlessTaken = () => {
+    if (!pressed && !movingIn()) freed();
+  };
   const release = () => {
     running = null;
     heldIn.set(null);
@@ -75,6 +78,13 @@ export const createPiecePull = ({
   });
   const rowOf = (piece: Element) => piece.getAttribute('data-outline-loop') ?? '';
 
+  const take = (pulled: NonNullable<typeof pressed>) => {
+    if (!pulled.piece.hasAttribute('data-set')) return start(pulled);
+    stays({ frameId: pulled.frameId, piece: pulled.piece, fixed: 'server' });
+
+    return true;
+  };
+
   const start = ({ frameId, piece, id, at }: NonNullable<typeof pressed>) => {
     const text = piece.getAttribute(SOURCE_TEXT_ATTRIBUTE);
     if (!text || !piece.parentElement || outdated.has(piece)) return false;
@@ -92,7 +102,7 @@ export const createPiecePull = ({
       cancelled: release,
       ended: () => {
         movingIn.set(null);
-        freed();
+        freeUnlessTaken();
         rested();
       },
       dropped: (drop) => {
@@ -154,28 +164,22 @@ export const createPiecePull = ({
       const at = { x: event.clientX, y: event.clientY };
       const pulled = event.button === 0 ? pieceAt(at) : null;
       pressed = pulled && { ...pulled, id: event.pointerId, at };
+      if (pressed) held();
+      else freeUnlessTaken();
     },
     forget: () => {
       pressed = null;
+      freeUnlessTaken();
     },
     move: (event: PointerEvent) => {
       if (!pressed || event.pointerId !== pressed.id) return false;
-      if (!event.buttons) {
-        pressed = null;
-
-        return false;
-      }
       if (Math.hypot(event.clientX - pressed.at.x, event.clientY - pressed.at.y) <= PRESS_SLOP) return false;
-      const pulled = pressed;
+      const isTaken = take(pressed);
+      // Ordering: after the start, which ends a former drag; a page freed there would take this piece.
       pressed = null;
+      freeUnlessTaken();
 
-      if (pulled.piece.hasAttribute('data-set')) {
-        stays({ frameId: pulled.frameId, piece: pulled.piece, fixed: 'server' });
-
-        return true;
-      }
-
-      return start(pulled);
+      return isTaken;
     },
     cancel: () => running?.cancel(),
     answered: ({ id, isWritten, fixed }: { id: number; isWritten: boolean; fixed?: FixedOrder }) => {

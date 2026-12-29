@@ -1494,6 +1494,7 @@ export class CanvasFramesComponent {
     if (this.pressedBox) this.endLostPress(event);
     // `mouseup` and `click` follow `pointerup`: clearing the press there would hand them to the wrong side.
     this.press = null;
+    this.pull.forget();
   }
 
   /** The release never reached the canvas document, so the page still waits for the end of its drag. */
