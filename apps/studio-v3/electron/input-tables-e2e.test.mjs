@@ -4,6 +4,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
+import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
@@ -434,6 +435,150 @@ for (const [name, { files, widths, own }] of Object.entries(PLACED))
         isAtRest: true,
         isInCell: true,
       });
+    },
+  );
+
+const switchOf = (id, css) => ({
+  [`components/${id}/${id}.json`]: JSON.stringify({ name: id, tag: 'button' }),
+  [`components/${id}/${id}.html`]: '{{ text() }}@if (neu()) {<b>neu</b>}',
+  [`components/${id}/${id}.css`]: css,
+  [`components/${id}/${id}.component.ts`]:
+    'export class Teil { public text = input.required<string>(); public neu = input(false); }',
+});
+
+const ON_GROUND = {
+  shop: {
+    part: 'sorte',
+    files: {
+      'pages/start/page.html':
+        '<main data-section="regal" data-name="Regal"><div class="rand"><div class="innen"><button studio-component-sorte type="button" text="Huila"></button></div></div><p>Frisch</p></main>',
+      'pages/start/page.css':
+        'main { display: grid; grid-template-columns: 260px 1fr; background: rgb(250, 244, 232); } .rand { padding: 16px; background: rgb(38, 30, 24); color: rgb(250, 240, 225); border: 3px solid rgb(214, 140, 60); border-radius: 20px; box-shadow: 0 0 0 6px rgb(200, 30, 40); } .innen { background: rgba(255, 255, 255, 0.1); }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...switchOf('sorte', ':host { width: 100%; padding: 12px; border: 0; background: rgb(214, 140, 60); }'),
+    },
+    top: [60, 53, 47],
+    bottom: [60, 53, 47],
+  },
+  verein: {
+    part: 'termin',
+    files: {
+      'pages/start/page.html': '<section studio-element-tafel data-section="tafel" data-name="Tafel"></section>',
+      'pages/start/page.css': 'body { background: rgb(255, 255, 255); }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...partOf('elements', 'tafel', {
+        name: 'Tafel',
+        page: 'start',
+        tag: 'section',
+        html: '<b>Heute</b><div class="feld"><button studio-component-termin type="button" text="Training"></button></div>',
+        css: ':host { display: flex; } b { flex: 1; } .feld { width: 220px; padding: 20px; border-left: 4px solid gold; color: white; background: linear-gradient(rgb(20, 40, 90), rgb(120, 20, 60)) no-repeat; }',
+        source: 'export class Tafel {}',
+      }),
+      ...switchOf('termin', ':host { padding: 12px 30px; border: 0; background: gold; }'),
+    },
+    top: [20, 40, 90],
+    bottom: [120, 20, 60],
+  },
+};
+
+/** The colours of the frame in the middle of its margin, at `parts` steps along each side. */
+const marginIn = async ({ page, canvas }, frame) => {
+  const box = await canvas().locator(frame).first().boundingBox();
+  const { data, width } = PNG.sync.read(await page.screenshot());
+  const zoom =
+    box.width /
+    (await canvas()
+      .locator(frame)
+      .first()
+      .evaluate((one) => one.offsetWidth));
+  const at = (x, y) => [...data.subarray((Math.round(y) * width + Math.round(x)) * 4).subarray(0, 3)];
+  const margin = 10 * zoom;
+  const steps = Array.from({ length: 41 }, (_, step) => step / 40);
+  const [right, bottom] = [box.x + box.width - margin, box.y + box.height - margin];
+  const across = (part) => box.x + margin + part * (box.width - 2 * margin);
+  const down = (part) => box.y + margin + part * (box.height - 2 * margin);
+
+  return {
+    top: steps.map((part) => at(across(part), box.y + margin)),
+    bottom: steps.map((part) => at(across(part), bottom)),
+    left: steps.map((part) => at(box.x + margin, down(part))),
+    right: steps.map((part) => at(right, down(part))),
+  };
+};
+
+const isNear = (one, other, by) => one.every((value, index) => Math.abs(value - other[index]) <= by);
+
+const contrastOf = (one, other) => {
+  const [light, dark] = [one, other]
+    .map((color) =>
+      color
+        .map((value) => value / 255)
+        .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0),
+    )
+    .sort((a, b) => b - a);
+
+  return (light + 0.05) / (dark + 0.05);
+};
+
+for (const [name, { part, files, top, bottom }] of Object.entries(ON_GROUND))
+  test(
+    `${name}: the frame of a table shows the ground around its component over its whole area`,
+    { timeout: 300_000 },
+    async (t) => {
+      const opened = await openProduct(t, files);
+      const { canvas, pick, shot } = opened;
+      const frame = '[data-frame-box*="-use-inputs-"]';
+      await pick(part);
+      await waitFor(async () => (await shownIn(canvas))[0]?.rows.length, 'the table', 60_000);
+      await seesTable(canvas, {});
+      let last = null;
+      await waitFor(
+        async () => {
+          last = await marginIn(opened, frame);
+
+          return (
+            last.top.every((one) => isNear(one, top, 20)) &&
+            last.bottom.every((one) => isNear(one, bottom, 20)) &&
+            last.left.every((one, index) => isNear(one, last.right[index], 3))
+          );
+        },
+        'one ground',
+        15_000,
+      ).catch(() => null);
+      await shot(`input-tables-ground-${name}`);
+      const runs = Object.entries(last).map(([side, colors]) => [
+        side,
+        colors.map(String).filter((color, index, all) => color !== all[index - 1]),
+      ]);
+      const wrong = JSON.stringify(runs);
+      assert.ok(
+        last.top.every((one) => isNear(one, top, 20)),
+        wrong,
+      );
+      assert.ok(
+        last.bottom.every((one) => isNear(one, bottom, 20)),
+        wrong,
+      );
+      assert.ok(
+        last.left.every((one, index) => isNear(one, last.right[index], 3)),
+        wrong,
+      );
+      const titles = await canvas()
+        .locator(frame)
+        .first()
+        .locator('th')
+        .evaluateAll((all) =>
+          all
+            .filter((one) => one.checkVisibility())
+            .map((one) =>
+              getComputedStyle(one)
+                .color.match(/[\d.]+/gu)
+                .slice(0, 3)
+                .map(Number),
+            ),
+        );
+      for (const color of titles) for (const ground of [top, bottom]) assert.ok(contrastOf(color, ground) >= 4.5);
     },
   );
 

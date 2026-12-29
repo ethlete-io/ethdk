@@ -128,6 +128,7 @@ import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
 import { PAIR_ROWS, pairRowsIn, pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
+import { isValueTable, layGroundUnder } from './table-ground';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
 const STANDING_WAIT = 3000;
@@ -497,6 +498,7 @@ export class DesignComponentSiteComponent {
   });
   /** The drawing this frame shows, by the agent or from a use, and the attribute of what it draws; null for a table. */
   private framedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
+  private valueTable = signal<HTMLElement | null>(null);
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -711,6 +713,8 @@ export class DesignComponentSiteComponent {
         this.grounds.set(
           !box ? [] : framed ? groundsOfDrawing(host, { ...framed, box }) : groundsBeyondPageOf(host, box),
         );
+        const table = this.valueTable();
+        if (box && table) layGroundUnder(table, { host, box, renderer: this.renderer });
       },
     });
     afterRenderEffect({
@@ -1555,6 +1559,7 @@ export class DesignComponentSiteComponent {
     const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
     const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;
     this.framedDrawing.set(framed);
+    this.valueTable.set(target && drawingOf && isValueTable(target) ? target : null);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     this.watchOpened(target);

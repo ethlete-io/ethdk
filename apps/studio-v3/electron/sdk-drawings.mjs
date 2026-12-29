@@ -707,6 +707,8 @@ table ~ [data-use-row] { margin-top: 24px; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }
 [data-use-left] { display: none; }
 [data-drawing]:is([data-use-also], :has([data-use-also])) { box-sizing: content-box; min-width: ${NAMES_WIDTH}px; }
+[data-drawing-ground] { position: relative; isolation: isolate; }
+[data-drawing-ground]::after { content: '' !important; display: block !important; position: absolute !important; inset: var(--studio-ground-inset) !important; z-index: -1 !important; box-sizing: border-box !important; width: auto !important; height: auto !important; margin: 0 !important; border: 0 !important; background: var(--studio-ground) !important; pointer-events: none; }
 [data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; white-space: pre-line; overflow-wrap: anywhere; }
 [data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: ${TITLE_SIZE}; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 `;
