@@ -9,7 +9,6 @@ import { picturedIn, sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { tellFailure } from './chat-failure.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { serialized } from './queue.mjs';
@@ -37,8 +36,6 @@ import { turnWritesOf } from './turn-writes.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 
-const DRAFT_MAY_MISS =
-  'Ein Entwurf der Startseite kommt vielleicht nicht. Dauert es zu lange, stopp die Arbeit und schreib dem Agenten noch einmal.';
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
@@ -443,14 +440,15 @@ export function layoutFanOutOf({
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') {
-          void replyOf(round, worker, event).catch((error) => tellFailure(emit, round.key, DRAFT_MAY_MISS, error));
+          void replyOf(round, worker, event).catch((error) => {
+            logFailure(round, error);
+
+            return finishWorker(round, worker, endStateOf(worker));
+          });
         }
       },
     });
-    worker.timer = setTimeout(
-      () => void finishWorker(round, worker, worker.best ? 'settled' : 'dropped'),
-      workerTimeoutMs,
-    );
+    worker.timer = setTimeout(() => void finishWorker(round, worker, endStateOf(worker)), workerTimeoutMs);
     recorder?.sent({
       key: worker.key,
       parent: round.key,
@@ -465,6 +463,21 @@ export function layoutFanOutOf({
     worker.agent.send(message);
 
     return worker;
+  };
+
+  const endStateOf = (worker, end = 'dropped') => (worker.best ? 'settled' : end);
+
+  const logFailure = (round, error) => console.error(`Studio v3: ${round.key}: ${error?.stack ?? error}`);
+
+  /** Every step that ends a worker or a round and can fail runs in here: an end that stops half way never closes the round. */
+  const tried = async (round, step, otherwise = null) => {
+    try {
+      return await step();
+    } catch (error) {
+      logFailure(round, error);
+
+      return otherwise;
+    }
   };
 
   const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
@@ -492,13 +505,16 @@ export function layoutFanOutOf({
   };
 
   const removeFilesOf = async (round, worker) => {
+    const remove = (path) => tried(round, () => rm(path, { recursive: true, force: true }));
     // The class goes first: Vite keeps asking for the template and styles of a class that is still there.
-    await rm(fileOf(round, worker, 'component.ts'), { force: true });
-    await Promise.all([
-      ...['json', 'html', 'css', 'drawings.html'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
-      rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
-      rm(join(round.folder, lookIconsDirOf(round.number, worker.id)), { recursive: true, force: true }),
-    ]);
+    await remove(fileOf(round, worker, 'component.ts'));
+    await Promise.all(
+      [
+        ...['json', 'html', 'css', 'drawings.html'].map((ext) => fileOf(round, worker, ext)),
+        join(round.folder, setsFileOf(round.dir, worker.id)),
+        join(round.folder, lookIconsDirOf(round.number, worker.id)),
+      ].map(remove),
+    );
   };
 
   const filesNamedOf = (round, worker) =>
@@ -657,7 +673,7 @@ export function layoutFanOutOf({
     if (!mayRefuse(worker)) {
       recorder?.verdict({ key: worker.key, type: 'round-refused', variant: worker.id, lines });
 
-      return finishWorker(round, worker, worker.best ? 'settled' : end);
+      return finishWorker(round, worker, endStateOf(worker, end));
     }
     await sendBack(round, worker, lines);
   };
@@ -701,7 +717,7 @@ export function layoutFanOutOf({
   // Outside the queue of the product a `landsLater` of another task drops the copy, and the finished variant stays without its page.
   const copyInTurn = (folder, paths, options) => serialized(folder, () => copyWritten(folder, paths, options));
 
-  const finishWorker = async (round, worker, state) => {
+  const finishWorker = async (round, worker, end) => {
     if (worker.ending) return;
     worker.ending = true;
     worker.endedAt = now();
@@ -709,7 +725,13 @@ export function layoutFanOutOf({
     worker.steps.stop();
     worker.ended = worker.agent.stop();
     // The state changes only after the restore: a round closes as soon as every worker is settled or dropped, and it reads the files then.
-    if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
+    const restored = async () => {
+      await restoreBestOf(round, worker);
+
+      return end;
+    };
+    const isRestored = end === 'settled' && worker.best && live(round);
+    const state = isRestored ? await tried(round, restored, 'dropped') : end;
     if (state === 'settled' && live(round)) {
       await copyInTurn(round.folder, [], { isMeant: isOfVariant(round.dir, worker.id), newOutside: round.dir });
     }
@@ -743,6 +765,11 @@ export function layoutFanOutOf({
     return { state, leftovers };
   };
 
+  const recommend = async (round, worker) => {
+    const head = JSON.parse(await readFile(fileOf(round, worker), 'utf8'));
+    if (live(round)) await writeText(round, worker, `${JSON.stringify({ ...head, recommended: true }, null, 2)}\n`);
+  };
+
   const closeRound = async (round) => {
     const survivors = [];
     for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
@@ -754,18 +781,13 @@ export function layoutFanOutOf({
     }
     if (!live(round)) return;
     const isPlannedLeft = survivors.some(({ worker }) => worker.id === round.recommended);
-    if (!isPlannedLeft && survivors.length > 1) {
-      const [{ worker: next }] = survivors;
-      const head = JSON.parse(await readFile(fileOf(round, next), 'utf8'));
-      if (!live(round)) return;
-      await writeText(round, next, `${JSON.stringify({ ...head, recommended: true }, null, 2)}\n`);
-    }
+    if (!isPlannedLeft && survivors.length > 1) await tried(round, () => recommend(round, survivors[0].worker));
     if (!live(round)) return;
-    const released = await releaseLeftoversOf(round);
+    const released = await tried(round, () => releaseLeftoversOf(round), { state: {}, leftovers: [] });
     if (!released || !live(round)) return;
     if (!survivors.length) {
       // Before `rounds.delete`: a folder that is left counts as a start page that stands, so a message sent now would draw none.
-      await rm(join(round.folder, round.dir), { recursive: true, force: true });
+      await tried(round, () => rm(join(round.folder, round.dir), { recursive: true, force: true }));
       if (!live(round)) return;
     }
     const { state, leftovers } = released;
