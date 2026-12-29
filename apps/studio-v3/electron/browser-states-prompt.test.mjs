@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { transformSync } from 'esbuild';
 import { JSDOM } from 'jsdom';
+import { markStates } from '../src/canvas/browser-states.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const { code } = transformSync(read('../src/canvas/browser-states.ts'), { loader: 'ts', format: 'esm' });
-const { markStates } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
 
 const drawings = read('./agent-prompt.md').split('Studio shows a page and a component also in the conditions')[1];
 const ofComponent = drawings.slice(drawings.indexOf('\n- A component:'), drawings.indexOf('\n- A page:'));
