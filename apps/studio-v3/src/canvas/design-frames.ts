@@ -99,6 +99,8 @@ class DesignFrames {
   private pressedFrame: string | null = null;
   private unsettledListeners = new Set<() => void>();
   private statesListeners = new Set<() => void>();
+  private comingDrawings = new Set<string>();
+  private comingListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
   private redrawListeners = new Set<RedrawListener>();
   private isInSight: ((element: HTMLElement) => boolean) | null = null;
@@ -337,6 +339,27 @@ class DesignFrames {
     this.redrawListeners.add(listener);
 
     return () => this.redrawListeners.delete(listener);
+  }
+
+  /** Call it once nothing keeps the drawing in `frameId` from being built; `drawingCame` ends that. */
+  public drawingComes(frameId: string) {
+    this.comingDrawings.add(frameId);
+  }
+
+  public drawingCame(frameId: string) {
+    if (!this.comingDrawings.delete(frameId) || this.comingDrawings.size) return;
+    for (const listener of [...this.comingListeners]) listener();
+  }
+
+  /** Emits once no drawing is being built, for all that wait at the same time. */
+  public drawingsCame$() {
+    return new Observable<void>((subscriber) => {
+      if (!this.comingDrawings.size) return subscriber.next();
+      const listener = () => subscriber.next();
+      this.comingListeners.add(listener);
+
+      return () => this.comingListeners.delete(listener);
+    }).pipe(take(1));
   }
 
   /** Tells that a frame marked elements for a state of the browser, or that marked ones left. */

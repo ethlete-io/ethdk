@@ -2,6 +2,8 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { freePort } from './fixtures/free-port.mjs';
+import { inMain } from './fixtures/in-main.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const pageOf = (html) => ({
@@ -20,13 +22,33 @@ const PRODUCTS = {
   },
 };
 
+/** One pass is one question for the marks; its answers can reach the canvas over many frames, in the order they are sent. */
+const COUNT_FORCINGS = `(() => {
+  const { webContents } = require('electron');
+  globalThis.forcings = [];
+  for (const { debugger: client } of webContents.getAllWebContents()) {
+    const { sendCommand } = client;
+    client.sendCommand = function (method, params, sessionId) {
+      if (method === 'DOM.querySelectorAll' && params.selector === '[data-studio-force]') globalThis.forcings.push(0);
+      if (method === 'DOM.setAttributeValue') globalThis.forcings[globalThis.forcings.length - 1]++;
+      return sendCommand.call(this, method, params, sessionId);
+    };
+  }
+})()`;
+
 for (const [name, { html, row }] of Object.entries(PRODUCTS))
   test(`${name}: opening a component looks at a drawing only for what changed in it`, async (t) => {
-    const { canvas, page, pick, shot } = await openProduct(t, pageOf(html));
+    const inspect = await freePort();
+    const { canvas, page, pick, shot } = await openProduct(t, pageOf(html), { args: [`--inspect=${inspect}`] });
     await waitFor(() => canvas().locator('[data-frame-box] [data-section="probe"]').count(), 'the page');
     await page.waitForTimeout(1500);
+    await inMain(inspect, COUNT_FORCINGS);
     await canvas().evaluate(() => {
-      const counts = (window.counts = { looked: 0, rests: 0, wide: 0, passes: 0, sized: 0 });
+      const counts = (window.counts = { looked: 0, rests: 0, wide: 0, passes: 0, sized: 0, forced: [] });
+      new MutationObserver((changes) => {
+        if (document.querySelector('[data-frame-box^="drawing-"]')) return;
+        for (const { target } of changes) counts.forced.push(target.closest('[data-frame-id]')?.dataset.frameId);
+      }).observe(document, { subtree: true, attributeFilter: ['data-studio-forced'] });
       const { getAnimations } = Element.prototype;
       Element.prototype.getAnimations = function (options) {
         const found = getAnimations.call(this, options);
@@ -59,13 +81,20 @@ for (const [name, { html, row }] of Object.entries(PRODUCTS))
     await waitFor(drawings, 'the drawings');
     await page.waitForTimeout(4000);
     const frames = await drawings();
-    const { looked, rests, wide, passes, sized } = await canvas().evaluate(() => window.counts);
+    const { looked, rests, wide, passes, sized, forced } = await canvas().evaluate(() => window.counts);
+    const sent = JSON.parse(await inMain(inspect, 'JSON.stringify(globalThis.forcings)'));
+    const forcings = sent.map((elements) => [...new Set(forced.splice(0, elements))]).filter((one) => one.length);
+    const known = new Set();
+    const firsts = forcings.filter((one) => one.filter((id) => !known.has(id) && known.add(id)).length);
+    const mostOften = Math.max(...[...known].map((id) => forcings.filter((one) => one.includes(id)).length));
     await shot(`${name}-open`);
     t.diagnostic(
-      `${frames} drawings: ${rests} rests (${wide} of the whole canvas) look at ${looked} animations, ${passes} times shown alone, ${sized} titles sized`,
+      `${frames} drawings: ${rests} rests (${wide} of the whole canvas) look at ${looked} animations, ${passes} times shown alone, ${sized} titles sized, passes force the states of ${forcings.map((one) => one.length).join(' + ')} drawings`,
     );
     assert.ok(rests && passes && sized, 'the counts work');
     assert.equal(wide, 0, 'a change of one drawing does not look at the animations of all');
     assert.ok(passes <= frames * 2, `${frames} drawings are shown alone ${passes} times`);
+    assert.equal(firsts.length, 1, 'the drawings get their states in the same pass, before they are shown');
+    assert.ok(mostOften <= 2, `a drawing that changed late is forced ${mostOften} times`);
     assert.ok(sized <= frames * 2, `the titles of ${frames} drawings are sized ${sized} times`);
   });

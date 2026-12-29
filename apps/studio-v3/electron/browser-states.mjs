@@ -24,6 +24,7 @@ export const browserStatesOf = (webContents, { isCanvas = false } = {}) => {
   const client = webContents.debugger;
   const canvases = new Map();
   let tail = Promise.resolve();
+  let next = null;
 
   client.on('message', (_event, method, params, sessionId) => {
     if (method === 'Target.attachedToTarget') {
@@ -50,15 +51,23 @@ export const browserStatesOf = (webContents, { isCanvas = false } = {}) => {
       canvas.root = (await send('DOM.getDocument', { depth: 0 })).root.nodeId;
     }
     const { nodeIds } = await send('DOM.querySelectorAll', { nodeId: canvas.root, selector: `[${WANTED}]` });
-    const forced = nodeIds.map(async (nodeId) => {
-      const { attributes } = await send('DOM.getAttributes', { nodeId });
-      const wanted = attributeOf(attributes, WANTED) ?? '';
-      if (!isNew && attributeOf(attributes, FORCED) === wanted) return;
-      await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: wanted.split(' ').filter(Boolean) });
-      await send('DOM.setAttributeValue', { nodeId, name: FORCED, value: wanted });
-    });
     // An element that left meanwhile has no node any more; the canvas asks again for the one in its place.
-    await Promise.allSettled(forced);
+    const read = await Promise.allSettled(nodeIds.map((nodeId) => send('DOM.getAttributes', { nodeId })));
+    const wantedOf = new Map();
+    for (const [at, { value }] of read.entries()) {
+      if (!value) continue;
+      const wanted = attributeOf(value.attributes, WANTED) ?? '';
+      if (isNew || attributeOf(value.attributes, FORCED) !== wanted) wantedOf.set(nodeIds[at], wanted);
+    }
+    // Ordering: each forced state restyles the whole canvas, so all are sent before anything waits for an answer.
+    const forced = await Promise.allSettled(
+      [...wantedOf].map(async ([nodeId, wanted]) => {
+        await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: wanted.split(' ').filter(Boolean) });
+
+        return { nodeId, name: FORCED, value: wanted };
+      }),
+    );
+    await Promise.allSettled(forced.flatMap(({ value }) => (value ? [send('DOM.setAttributeValue', value)] : [])));
 
     const { nodeIds: marked } = await send('DOM.querySelectorAll', {
       nodeId: canvas.root,
@@ -98,9 +107,14 @@ export const browserStatesOf = (webContents, { isCanvas = false } = {}) => {
   };
 
   return () => {
-    const run = tail.then(pass);
-    tail = run.catch(() => undefined);
+    next ??= tail = tail
+      .then(() => {
+        next = null;
 
-    return tail;
+        return pass();
+      })
+      .catch(() => undefined);
+
+    return next;
   };
 };

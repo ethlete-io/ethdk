@@ -819,6 +819,9 @@ export class DesignComponentSiteComponent {
             }),
             switchMap(() => this.turn$()),
             switchMap(() => (this.ref ? of(undefined) : this.frames.redrawn$())),
+            tap(() => {
+              if (this.page()?.drawingOf) this.frames.drawingComes(this.frameKey());
+            }),
             switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
             switchMap((type) => (waits || this.isNext() ? this.standing$(file).pipe(map(() => type)) : of(type))),
@@ -837,6 +840,7 @@ export class DesignComponentSiteComponent {
             ),
             switchMap(() => painted$()),
             switchMap(() => this.press$()),
+            switchMap(() => this.drawingsCame$()),
             switchMap(() => this.showStates$()),
           ),
         ),
@@ -961,6 +965,7 @@ export class DesignComponentSiteComponent {
       this.stopAloneWatch?.();
       this.stopRoomWatch?.();
       this.frames.settle(this.frameKey());
+      this.frames.drawingCame(this.frameKey());
       this.stopRouting?.();
       this.reveal();
       this.unmount();
@@ -1273,9 +1278,14 @@ export class DesignComponentSiteComponent {
     return component || when ? { component, when } : null;
   }
 
-  private markStates() {
+  private readState() {
     const source = this.stateSource();
-    this.namedState = source ? markStates(this.host().nativeElement, { ...source, renderer: this.renderer }) : null;
+
+    return source ? markStates(this.host().nativeElement, { ...source, renderer: this.renderer }) : null;
+  }
+
+  private markStates() {
+    this.namedState = this.readState();
     if (areStatesForced(this.host().nativeElement)) return;
     this.showTwin();
     this.frames.tellStates();
@@ -1290,11 +1300,24 @@ export class DesignComponentSiteComponent {
    * template in place, and the browser forgets a forced state with the element that had it.
    */
   private makeTwin() {
+    if (this.isTwinAlike()) return;
     const twin = this.otherHost();
     this.renderer.setAttribute(twin, 'inert', '');
     this.renderer.setStyle(twin, { opacity: '0', position: 'absolute', top: '0', left: '0' });
     twin.replaceChildren(...stillCopyOf(this.host().nativeElement, this.renderer));
     this.frames.tellStates();
+  }
+
+  private isTried() {
+    const { values = {}, entry } = this.trial() ?? {};
+
+    return entry !== undefined || Object.keys(values).length > 0;
+  }
+
+  private isTwinAlike() {
+    const [shown, twin] = [this.host().nativeElement, this.otherHost()].map((host) => stillCopyOf(host, this.renderer));
+
+    return !!shown && shown.length === twin?.length && [...shown].every((one, at) => one.isEqualNode(twin[at] ?? null));
   }
 
   private showTwin() {
@@ -1303,6 +1326,18 @@ export class DesignComponentSiteComponent {
     this.kept = { ref: null, endClock: null };
     this.renderer.setStyle(twin, { opacity: null });
     this.setUnseen(true);
+  }
+
+  /** Each forced state restyles the whole canvas, so the drawings of a view get theirs at the same time. */
+  private drawingsCame$() {
+    this.frames.drawingCame(this.frameKey());
+    if (!this.page()?.drawingOf || !this.ref || this.error() !== null) return of(undefined);
+    // Order: marking hides the rows without a state, and Studio may show the view at its measured size during the wait.
+    const named = this.readState();
+    if (!named) return of(undefined);
+    this.namedState = named;
+
+    return merge(this.frames.drawingsCame$(), canvasTimer$(STATES_WAIT)).pipe(take(1));
   }
 
   /** Emits once the drawing shows the state of the browser it names; one that names none is shown at once. */
@@ -1333,7 +1368,11 @@ export class DesignComponentSiteComponent {
         );
 
     return found$.pipe(
-      tap(() => this.markStates()),
+      tap(() => {
+        this.markStates();
+        // While the twin stands in for a changed drawing, it is the picture on the canvas.
+        if (component && !this.kept && !this.isTried() && this.namedState?.element) this.makeTwin();
+      }),
       switchMap(() =>
         merge(
           animationFrames().pipe(
@@ -1348,8 +1387,7 @@ export class DesignComponentSiteComponent {
         this.reveal();
         const named = this.namedState;
         if (!named) this.frames.tellStates();
-        const { values = {}, entry } = this.trial() ?? {};
-        if (!named || entry !== undefined || Object.keys(values).length) return this.missingState.set(null);
+        if (!named || this.isTried()) return this.missingState.set(null);
         if (isForced && isShownAsNamed(named, component)) {
           this.missingState.set(null);
           if (this.isStateNote) this.takeNoteAway();
@@ -1357,6 +1395,7 @@ export class DesignComponentSiteComponent {
           // A second picture of a page would double its sections for all that reads them in the frame.
           return component ? this.makeTwin() : undefined;
         }
+        this.otherHost().replaceChildren();
         this.missingState.set(isForced && isAtRest ? named.words : null);
         this.fail(new Error(`Nicht zu zeigen: ${named.words}`), false);
         this.isStateNote = true;

@@ -16,6 +16,8 @@ export const inMain = async (port, expression) => {
   });
   socket.close();
   assert.equal(answer.result.exceptionDetails, undefined, JSON.stringify(answer.result.exceptionDetails));
+
+  return answer.result.result.value;
 };
 
 /** A PNG drawn in `page`: `[width, height, hue]`. */
