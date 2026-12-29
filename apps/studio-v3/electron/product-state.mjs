@@ -815,11 +815,7 @@ export const writeSources = async (folder, { setsChange }) => {
   await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange });
 };
 
-/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. */
-export async function startStateOf(
-  folder,
-  { pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {},
-) {
+const productReadOf = async (folder) => {
   await takeUsedPasted(folder);
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
@@ -880,67 +876,9 @@ export async function startStateOf(
   const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
   for (const component of placed)
     component.pages = [...new Set(placed.filter(({ id }) => id === component.id).flatMap((same) => same.pages))];
-  const pendingPages = [];
-  const newRoundsOf = new Map();
   const splitStartPage = pages.find(({ id, page }) => id === START_PAGE_ID && page.split)?.page;
-  for (const [id, rounds] of furtherRounds) {
-    const own = await readJson(join(folder, pageFilesOf(id).page));
-    if (!splitStartPage) continue;
-    const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
-    newRoundsOf.set(id, open);
-    if (!own && open.length) pendingPages.push({ id, name: open.at(-1).name, rounds: open });
-  }
-  for (const { id, name } of splitStartPage ? startedPages : []) {
-    if ([...pages, ...pendingPages].some((candidate) => candidate.id === id)) continue;
-    newRoundsOf.set(id, []);
-    pendingPages.push({ id, name, rounds: [] });
-  }
-  const listedIds = pageIdsOf([...pages, ...pendingPages].map((candidate) => candidate.id));
-  const listedPages = listedIds.map(
-    (id) => pages.find((candidate) => candidate.id === id) ?? { ...pendingPages.find((c) => c.id === id), page: null },
-  );
-  const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
-  const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
-  const shownRounds = pendingShown?.rounds ?? newRoundsOf.get(pageId) ?? startRounds;
-  const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
-  const page = shownPage?.page ?? null;
   const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
   const frameSectionIds = new Set(splitStartPage ? await splitFrameIdsOf(splitStartPage.free.html) : []);
-  const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
-  const sectionRounds = [
-    ...(shownPage?.sectionRounds ?? []),
-    ...fromFrame
-      .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
-      .map((round) => roundOnPageOf(round, pageId)),
-  ];
-  const isOnFrame = (round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section);
-  const pageRoundsOf = (id) =>
-    newRoundsOf.get(id) ??
-    (id === START_PAGE_ID ? startRounds.filter(({ number }) => number > (adoptedUpTo.startseite ?? 0)) : []);
-  const openRoundsOf = (id) =>
-    newestRoundsOf([
-      ...pageRoundsOf(id).map(({ number, variants }) => ({ kind: 'page', targetId: id, number, drawn: variants })),
-      ...[
-        ...(pages.find((candidate) => candidate.id === id)?.sectionRounds ?? []),
-        ...(id === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []).filter(isOnFrame)),
-      ]
-        .filter(({ open, direct }) => !open && !direct)
-        .map((round) => ({
-          kind: roundKindOf(round),
-          targetId: round.section,
-          number: round.number,
-          drawn: round.alternatives,
-          isShared: isOnFrame(round),
-        })),
-    ]);
-  const settled = [
-    ...(shownPage?.settled ?? []),
-    ...(pageId === START_PAGE_ID
-      ? []
-      : (startPageEntry?.settled ?? []).filter(
-          (entry) => entry.kind === 'section' && frameSectionIds.has(entry.targetId),
-        )),
-  ];
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
@@ -980,71 +918,143 @@ export async function startStateOf(
   const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(readPages, imageRecord ?? {}, dataRowsOf(dataSets));
-  const splitAlternatives = splitAlternativesOf(sectionRounds);
-  const roundImages = roundImagesOf(
-    {
-      layoutRounds: [
-        ...shownRounds,
-        ...splitAlternatives.map(({ number, ...variant }) => ({
-          number,
-          variants: pagesWithBausteine(folder, [variant], { split: true }),
-        })),
-      ],
-    },
-    imageRecord ?? {},
-    dataRowsOf(dataSets),
-    images,
-  );
-  const { sources, previews: imageUrls } = await imageAssetsOf(
-    folder,
-    imageRecord ?? {},
-    [...images, ...roundImages],
-    errors,
-  );
-
   const isDrawn = isStartPageDrawn(folder);
   const isAsking =
     !isDrawn && (await isAskingBesideOwnLogo(folder, await readJson(join(start, 'questions.json')).catch(() => null)));
+  const { comments } = await readComments(folder);
+  const readErrors = [...errors];
 
-  return {
-    step: isAsking ? null : stepAfter({ isDrawn, hasStarted: !!adopted || logoRounds.length > 0, logo }),
-    colorRounds: colorRounds.sort(byNumber),
-    typographyRounds: typographyRounds.sort(byNumber),
-    spacingRounds: spacingRounds.sort(byNumber),
-    iconRounds: iconRounds.sort(byNumber),
-    logoRounds: logoRounds.sort(byNumber),
-    layoutRounds: shownRounds,
-    adopted,
-    colors,
-    typography,
-    spacing,
-    icons,
-    iconSvgs,
-    logo,
-    logoSvgs,
-    page,
-    pageId,
-    pages: listedPages.map(({ id, name, page: pageOfId }) => ({
-      id,
-      name,
-      page: pageOfId,
-      openRounds: openRoundsOf(id),
-    })),
-    openWishes: openWishesOf(brief),
-    principles: principlesOf(brief),
-    sectionRounds,
-    directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
-    base,
-    images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
-    imageIds: [...images, ...roundImages].map(({ id }) => id),
-    imageUrls,
-    designImageUrls: sources,
-    dataSets: dataSetsOf(readPages, dataSets, errors),
-    dataRows: dataRowsOf(dataSets),
-    settled,
-    comments: (await readComments(folder)).comments,
-    adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
-    errors: [...new Set(errors)],
-    quietErrors: [...new Set(quietErrors)],
+  return async ({ pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {}) => {
+    const errors = [...readErrors];
+    const pendingPages = [];
+    const newRoundsOf = new Map();
+    for (const [id, rounds] of furtherRounds) {
+      const own = await readJson(join(folder, pageFilesOf(id).page));
+      if (!splitStartPage) continue;
+      const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
+      newRoundsOf.set(id, open);
+      if (!own && open.length) pendingPages.push({ id, name: open.at(-1).name, rounds: open });
+    }
+    for (const { id, name } of splitStartPage ? startedPages : []) {
+      if ([...pages, ...pendingPages].some((candidate) => candidate.id === id)) continue;
+      newRoundsOf.set(id, []);
+      pendingPages.push({ id, name, rounds: [] });
+    }
+    const listedIds = pageIdsOf([...pages, ...pendingPages].map((candidate) => candidate.id));
+    const listedPages = listedIds.map(
+      (id) =>
+        pages.find((candidate) => candidate.id === id) ?? { ...pendingPages.find((c) => c.id === id), page: null },
+    );
+    const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
+    const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
+    const shownRounds = pendingShown?.rounds ?? newRoundsOf.get(pageId) ?? startRounds;
+    const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
+    const page = shownPage?.page ?? null;
+    const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
+    const sectionRounds = [
+      ...(shownPage?.sectionRounds ?? []),
+      ...fromFrame
+        .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
+        .map((round) => roundOnPageOf(round, pageId)),
+    ];
+    const isOnFrame = (round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section);
+    const pageRoundsOf = (id) =>
+      newRoundsOf.get(id) ??
+      (id === START_PAGE_ID ? startRounds.filter(({ number }) => number > (adoptedUpTo.startseite ?? 0)) : []);
+    const openRoundsOf = (id) =>
+      newestRoundsOf([
+        ...pageRoundsOf(id).map(({ number, variants }) => ({ kind: 'page', targetId: id, number, drawn: variants })),
+        ...[
+          ...(pages.find((candidate) => candidate.id === id)?.sectionRounds ?? []),
+          ...(id === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []).filter(isOnFrame)),
+        ]
+          .filter(({ open, direct }) => !open && !direct)
+          .map((round) => ({
+            kind: roundKindOf(round),
+            targetId: round.section,
+            number: round.number,
+            drawn: round.alternatives,
+            isShared: isOnFrame(round),
+          })),
+      ]);
+    const settled = [
+      ...(shownPage?.settled ?? []),
+      ...(pageId === START_PAGE_ID
+        ? []
+        : (startPageEntry?.settled ?? []).filter(
+            (entry) => entry.kind === 'section' && frameSectionIds.has(entry.targetId),
+          )),
+    ];
+    const splitAlternatives = splitAlternativesOf(sectionRounds);
+    const roundImages = roundImagesOf(
+      {
+        layoutRounds: [
+          ...shownRounds,
+          ...splitAlternatives.map(({ number, ...variant }) => ({
+            number,
+            variants: pagesWithBausteine(folder, [variant], { split: true }),
+          })),
+        ],
+      },
+      imageRecord ?? {},
+      dataRowsOf(dataSets),
+      images,
+    );
+    const { sources, previews: imageUrls } = await imageAssetsOf(
+      folder,
+      imageRecord ?? {},
+      [...images, ...roundImages],
+      errors,
+    );
+
+    return {
+      step: isAsking ? null : stepAfter({ isDrawn, hasStarted: !!adopted || logoRounds.length > 0, logo }),
+      colorRounds: colorRounds.sort(byNumber),
+      typographyRounds: typographyRounds.sort(byNumber),
+      spacingRounds: spacingRounds.sort(byNumber),
+      iconRounds: iconRounds.sort(byNumber),
+      logoRounds: logoRounds.sort(byNumber),
+      layoutRounds: shownRounds,
+      adopted,
+      colors,
+      typography,
+      spacing,
+      icons,
+      iconSvgs,
+      logo,
+      logoSvgs,
+      page,
+      pageId,
+      pages: listedPages.map(({ id, name, page: pageOfId }) => ({
+        id,
+        name,
+        page: pageOfId,
+        openRounds: openRoundsOf(id),
+      })),
+      openWishes: openWishesOf(brief),
+      principles: principlesOf(brief),
+      sectionRounds,
+      directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
+      base,
+      images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
+      imageIds: [...images, ...roundImages].map(({ id }) => id),
+      imageUrls,
+      designImageUrls: sources,
+      dataSets: dataSetsOf(readPages, dataSets, errors),
+      dataRows: dataRowsOf(dataSets),
+      settled,
+      comments,
+      adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
+      errors: [...new Set(errors)],
+      quietErrors: [...new Set(quietErrors)],
+    };
   };
+};
+
+/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. `onRead` gets the function that gives the state of any page from the same read. */
+export async function startStateOf(folder, { onRead = () => undefined, ...options } = {}) {
+  const stateFor = await productReadOf(folder);
+  onRead(stateFor);
+
+  return stateFor(options);
 }

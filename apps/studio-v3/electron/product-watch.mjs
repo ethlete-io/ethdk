@@ -157,10 +157,10 @@ export const productWatchOf = ({
       },
     );
   };
-  /** Per product the last state of each page since anything changed, as the window got it. */
+  /** Per product the last state of each page since anything changed, as the window got it, and `stateFor` of the last read. */
   const knownStates = new Map();
   const knownStatesOf = (productId) => {
-    const known = knownStates.get(productId) ?? new Map();
+    const known = knownStates.get(productId) ?? { shown: new Map(), stateFor: null };
     knownStates.set(productId, known);
 
     return known;
@@ -230,7 +230,7 @@ export const productWatchOf = ({
       choice.resolve();
     }
   };
-  const readAndEmit = async (key, productId, read, { isAgain = false } = {}) => {
+  const readAndEmit = async (key, productId, read, { isAgain = false, stateFor = null } = {}) => {
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
     const known = knownStatesOf(productId);
@@ -238,7 +238,7 @@ export const productWatchOf = ({
     const shownBefore = shownPages.get(shownKey);
     const folder = productFolderOf(productId);
     const copy = shownCopyOf(productId);
-    if (copy) {
+    if (copy && !stateFor) {
       const onRead = () => {
         // The end of a replacement is reported only after the read that follows it began.
         if (latestReads.get(shownKey) === read && watchers.get(folder)?.due.delete(key)) read.tookChange = true;
@@ -246,11 +246,10 @@ export const productWatchOf = ({
       await bringShown(productId, { isStopped: () => at !== run.generation, onRead });
       if (at !== run.generation) return;
     }
+    const pageOptions = { pageId: shownBefore?.id ?? null, knownPageIds: shownBefore?.known ?? null };
+    const onRead = (readStateFor) => (known.stateFor = readStateFor);
     const readState = () =>
-      stateOf(copy?.folder ?? folder, {
-        pageId: shownBefore?.id ?? null,
-        knownPageIds: shownBefore?.known ?? null,
-      });
+      stateFor ? stateFor(pageOptions) : stateOf(copy?.folder ?? folder, { ...pageOptions, onRead });
     const readShown = async () => ({ drawn: await readState(), steps: await stepsOf(productId, copy?.folder) });
     const { drawn, steps: found } = await (copy ? readWhole(copy.folder, readShown) : readShown());
     const state = copy ? copy.toProduct(drawn) : drawn;
@@ -265,7 +264,7 @@ export const productWatchOf = ({
     const { isBehind = false, ...steps } = found ?? {};
     // Only once: a copy that never gets equal to the product must not read for ever.
     if (isBehind && !isAgain) return emitStart(key, productId, { isAgain: true });
-    if (copy) void writeProductSources(key, folder);
+    if (copy && !stateFor) void writeProductSources(key, folder);
     // Only here, after the check of the generation: a read that outlives its watch must not write into a folder that is being deleted.
     if (state.dataRows) {
       for (const one of [folder, copy?.folder ?? folder]) writeSetTypes(one, state.dataSets);
@@ -319,26 +318,35 @@ export const productWatchOf = ({
     // Before the state: a line about a change takes the undo away in the window, the state brings it back.
     onLanding(productId);
     const isOutdated = outdatedWindows.delete(key);
-    known.set(`${key}|${state.pageId}`, shown);
+    known.shown.set(`${key}|${state.pageId}`, shown);
     if (!isWorkedOn(productId)) onShown(copy?.folder ?? folder, checked);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });
     announceMissingVariants(key, shownKey, state, announceWanted.delete(shownKey));
   };
-  /** Opens the page `id`. One read before is shown at once when nothing changed since; the read that follows corrects it. */
+  /** Opens the page `id` from the last read of the product when nothing changed since; the read that follows corrects it. */
   const openPage = async (key, productId, id) => {
     showPage(key, productId, id);
     const watcher = watchers.get(productFolderOf(productId));
-    const shown = knownStates.get(productId)?.get(`${key}|${id}`);
-    const isKnown =
-      !!shown &&
+    const known = knownStates.get(productId);
+    const shown = known?.shown.get(`${key}|${id}`);
+    const isUnchanged =
       !!watcher?.active &&
       watcher.shown.has(key) &&
       !watcher.due.size &&
       !outdatedWindows.has(key) &&
       !isWorkedOn(productId);
-    if (!isKnown) return emitStart(key, productId, { isPageSwitch: true });
+    const correct = () =>
+      void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
+        tellFailure(emit, key, MAYBE_OUTDATED, error),
+      );
+    if (!isUnchanged || (!shown && !known?.stateFor)) return emitStart(key, productId, { isPageSwitch: true });
+    if (!shown) {
+      await emitStart(key, productId, { isPageSwitch: true, stateFor: known.stateFor });
+      correct();
+      return;
+    }
     const state = JSON.parse(shown);
     shownPages.set(shownPageKeyOf(key, productId), {
       id,
@@ -347,9 +355,7 @@ export const productWatchOf = ({
     });
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...state, errors: undefined });
-    void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
-      tellFailure(emit, key, MAYBE_OUTDATED, error),
-    );
+    correct();
   };
   /** Makes the next state of the chat `key` reach the window even when it equals the last one: a `noted` line took the undo away there. */
   const windowOutdated = (key) => outdatedWindows.add(key);

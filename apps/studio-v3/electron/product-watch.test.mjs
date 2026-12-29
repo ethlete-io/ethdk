@@ -574,11 +574,13 @@ const openedPagesOf = async (t) => {
     emit: (event) => emitted.push(event),
     productFolderOf: (productId) => join(root, productId),
     isWorkedOn: () => false,
-    stateOf: (_folder, { pageId }) => {
-      const state = { ...stateOfPage(pageId ?? 'start'), title };
-      if (!isHeld) return Promise.resolve(state);
+    stateOf: async (_folder, { onRead = () => undefined, ...options }) => {
+      const read = title;
+      const stateFor = ({ pageId }) => ({ ...stateOfPage(pageId ?? 'start'), title: read });
+      if (isHeld) await new Promise((resolve) => reads.push(resolve));
+      onRead(stateFor);
 
-      return new Promise((resolve) => reads.push(() => resolve(state)));
+      return stateFor(options);
     },
   });
   t.after(async () => {
@@ -595,34 +597,49 @@ const openedPagesOf = async (t) => {
   return { root, watch, reads, starts, hold: () => (isHeld = true), retitle: (next) => (title = next) };
 };
 
-test('a page read before is shown without waiting for a read, which then corrects it', async (t) => {
-  const { watch, reads, starts, hold, retitle } = await openedPagesOf(t);
-  const before = starts().length;
-  hold();
+for (const [name, page] of [
+  ['read before', 'basket'],
+  ['never opened', 'stock'],
+])
+  test(`a page ${name} is shown without waiting for a read, which then corrects it`, async (t) => {
+    const { watch, reads, starts, hold, retitle } = await openedPagesOf(t);
+    const before = starts().length;
+    hold();
+    retitle('after');
+    void watch.openPage('chat', 'shop', page);
+    await delay(20);
+    assert.equal(reads.length, 1);
+    assert.deepEqual(starts().slice(before), [`${page} before`]);
+    reads.shift()();
+    await delay(20);
+    assert.deepEqual(starts().slice(before), [`${page} before`, `${page} after`]);
+  });
+
+test('a page read before never shows what it was before a state told in between', async (t) => {
+  const { watch, starts, retitle } = await openedPagesOf(t);
   retitle('after');
-  void watch.openPage('chat', 'shop', 'basket');
+  await watch.emitStart('chat', 'shop');
+  const before = starts().length;
+  await watch.openPage('chat', 'shop', 'basket');
   await delay(20);
-  assert.equal(reads.length, 1);
-  assert.deepEqual(starts().slice(before), ['basket before']);
-  reads.shift()();
-  await delay(20);
-  assert.deepEqual(starts().slice(before), ['basket before', 'basket after']);
+  assert.deepEqual(starts().slice(before), ['basket after']);
 });
 
-for (const [name, change] of [
-  ['a state told in between', ({ watch }) => watch.emitStart('chat', 'shop')],
-  ['a changed file', ({ root }) => writeFile(join(root, 'shop/note.json'), '{}').then(() => delay(50))],
-]) {
-  test(`${name} makes the next opened page wait for its read`, async (t) => {
-    const opened = await openedPagesOf(t);
-    await change(opened);
-    const before = opened.starts().length;
-    opened.hold();
-    const shown = opened.watch.openPage('chat', 'shop', 'basket');
+for (const [name, page] of [
+  ['read before', 'basket'],
+  ['never opened', 'stock'],
+])
+  test(`a page ${name} waits for the read of a file that changed since the last one`, async (t) => {
+    const { root, watch, reads, starts, hold, retitle } = await openedPagesOf(t);
+    hold();
+    retitle('after');
+    await writeFile(join(root, 'shop/note.json'), '{}');
+    await delay(50);
+    const before = starts().length;
+    const shown = watch.openPage('chat', 'shop', page);
     await delay(20);
-    assert.deepEqual(opened.starts().slice(before), []);
-    for (const release of opened.reads) release();
+    assert.deepEqual(starts().slice(before), []);
+    for (const release of reads) release();
     await shown;
-    assert.deepEqual(opened.starts().slice(before), ['basket before']);
+    assert.deepEqual(starts().slice(before), [`${page} after`]);
   });
-}
