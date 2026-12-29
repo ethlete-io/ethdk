@@ -132,7 +132,9 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     await stop();
     await agentsEnded();
   };
+  const endings = [];
   t.after(async () => {
+    for (const release of endings) release();
     await closed();
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
@@ -152,6 +154,8 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     events,
     logged,
     stop,
+    /** Calls `release` before the end of the test closes Studio, also after a failed assertion. */
+    beforeEnd: (release) => endings.push(release),
     /** Closes Studio and resolves once its agents have ended too. */
     closed,
     restart: async () => {

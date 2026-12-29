@@ -252,6 +252,22 @@ const marksOf = async (folder) =>
     ]),
   );
 
+/** What of the way between the lists `from` and `to` stays as it is in the product, whose list is `now`: `leaves` are the running work's (`isOwn`), `isOff` says that the way would overwrite work. */
+const besideOf = ({ from, to, now, extra, isOwn }) => {
+  const [a, b, own] = [from, to, now].map(withoutBlanks);
+  const isAlike = (one, other, path) => !(path in one.files || path in other.files) || isSameFile(one, other, path);
+  const leaves = [];
+  let isOff = false;
+  for (const path of Object.keys({ ...a.files, ...b.files })) {
+    if (isAlike(a, b, path)) continue;
+    if (!isOwn(path)) isOff ||= !isAlike(own, a, path) && !(path in extra && extra[path] === own.files[path]);
+    else if (!(path in b.files) || isAlike(own, b, path)) leaves.push(path);
+    else isOff = true;
+  }
+
+  return { leaves, isOff };
+};
+
 const queues = new Map();
 const queued = (dir, task) => {
   if (!queues.has(dir)) queues.set(dir, queueOf());
@@ -594,6 +610,26 @@ const differenceOf = (dir, history, id) => {
   };
 };
 
+/** The ids of the states no step can lead to while an agent works in `folder`: the way there changes a file it has changed. `isOwn` names the round files of the running work, which every step leaves alone. */
+export const offStatesOf = (dir, folder, { isOwn }) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    if (!history?.current) return [];
+    const { current, extra, states } = history;
+    const [from, { list: now }] = await Promise.all([listOf(dir, stateIn(history, current)), readFolder(dir, folder)]);
+    const off = await Promise.all(
+      states
+        .filter(({ id, isDropped }) => id !== current && !isDropped)
+        .map(async (state) => {
+          const to = await listOf(dir, state).catch(() => null);
+
+          return !to || besideOf({ from, to, now, extra, isOwn }).isOff ? state.id : null;
+        }),
+    );
+
+    return off.filter(Boolean);
+  });
+
 /** The paths of the files that differ between the states `from` and `to`. */
 export const pathsBetween = (dir, from, to) =>
   queued(dir, async () => {
@@ -640,16 +676,18 @@ export const stateSince = (dir, known) => {
 
 /**
  * What turns the `folder`, which holds the current state, into those of the state `id`: `next` and `remove` for `replaceFiles`, and the comment `marks` of that state.
- * The files `keeps` are not deleted; name the same ones to `enterState`. A state with a missing or broken file throws and changes nothing.
+ * The files `keeps` are not deleted; name the same ones to `enterState`. With `isOwn` (see `offStatesOf`) an agent works in `folder`: its files stay. A state with a missing or broken file throws and changes nothing.
  */
-export const changeTo = (dir, folder, id, { keeps = [] } = {}) =>
+export const changeTo = (dir, folder, id, { keeps = [], isOwn = null } = {}) =>
   queued(dir, async () => {
     const [history, paths] = await Promise.all([readHistory(dir), pathsIn(folder)]);
     const [from, to] = await Promise.all([history?.current, id].map(async (one) => listOf(dir, stateIn(history, one))));
+    const { list: now } = isOwn ? await readFolder(dir, folder) : { list: null };
+    const leaves = new Set(isOwn ? besideOf({ from, to, now, extra: history.extra, isOwn }).leaves : []);
     const next = {};
     await Promise.all(
       Object.keys(to.files)
-        .filter((path) => !isSameFile(from, to, path))
+        .filter((path) => !isSameFile(from, to, path) && !leaves.has(path))
         .map(async (path) => {
           const content = await contentOf(dir, to.files[path]);
           next[path] = isUtf8(content) ? content.toString('utf8') : content;
@@ -657,12 +695,14 @@ export const changeTo = (dir, folder, id, { keeps = [] } = {}) =>
     );
     const kept = new Set(keeps);
     const targets = Object.keys(to.files);
-    const hasOrigin = (path) => targets.some((target) => target.startsWith(originOf(path)));
+    const isFrom = (path, sources) => sources.some((source) => source.startsWith(originOf(path)));
+    const left = Object.keys(from.files).filter((path) => !(path in to.files) && !leaves.has(path));
+    const isOrphan = (path) => !isFrom(path, [...targets, ...leaves]) && (!isOwn || isFrom(path, left));
     const gone = [
       ...Object.keys({ ...from.files, ...history.extra }),
-      ...paths.filter((path) => isGenerated(folder, path) && !hasOrigin(path)),
-    ].filter((path) => !(path in to.files) && !kept.has(path));
-    const standing = parentsOf([...targets, ...kept]);
+      ...paths.filter((path) => isGenerated(folder, path) && isOrphan(path)),
+    ].filter((path) => !(path in to.files) && !kept.has(path) && !leaves.has(path));
+    const standing = parentsOf([...targets, ...kept, ...(isOwn ? paths.filter((path) => !gone.includes(path)) : [])]);
 
     return { next, remove: [...new Set(gone.map((path) => goneAt(path, standing)))].sort(), marks: to.marks };
   });

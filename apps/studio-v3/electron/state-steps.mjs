@@ -2,14 +2,19 @@ import { commentsMarkedAs } from './comments.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { aimAt, changeTo, enterState, untouchedAimOf } from './states.mjs';
 
-/** Call it under `serialized(folder)`, with the files of the folder kept as the current state: what is not kept is lost. */
-export const goToState = async (dir, folder, id, { keeps = [] } = {}) => {
-  const { next, remove, marks } = await changeTo(dir, folder, id, { keeps });
+/**
+ * Call it under `serialized(folder)`, with the files of the folder kept as the current state: what is not kept is lost.
+ * While an agent works in it, name its files with `isOwn` and the `shown` copy instead; `offStatesOf` says where it cannot go. Resolves with the paths it wrote.
+ */
+export const goToState = async (dir, folder, id, { keeps = [], isOwn = null, shown = folder } = {}) => {
+  const { next, remove, marks } = await changeTo(dir, folder, id, { keeps, isOwn });
   const comments = await commentsMarkedAs(folder, marks);
   // Before the files: a stop from here on is finished by `finishStep`.
   await aimAt(dir, id, { keeps });
-  await replaceFiles(folder, { next: { ...next, ...comments }, remove });
+  await replaceFiles(shown, { into: folder, next: { ...next, ...comments }, remove });
   await enterState(dir, id, { keeps });
+
+  return Object.keys(next);
 };
 
 /** Call it under `serialized(folder)`. */

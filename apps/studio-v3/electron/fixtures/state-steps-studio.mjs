@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -129,4 +130,26 @@ export const begun = async (t, one, { isOpen = true, add = () => undefined } = {
       await idle();
     },
   };
+};
+
+/** Holds the check until `release`, or until the `studio` closes: its end waits for the check. */
+export const heldCheck = (t, studio) => {
+  const [begun, released] = [Promise.withResolvers(), Promise.withResolvers()];
+  const { readFile } = fs;
+  fs.readFile = async (path, ...more) => {
+    if (String(path).endsWith('start/questions.json') && /readText .*\n +at \S*afterTurn /u.test(new Error().stack)) {
+      begun.resolve();
+      await released.promise;
+    }
+
+    return readFile(path, ...more);
+  };
+  syncBuiltinESMExports();
+  studio.beforeEnd(released.resolve);
+  t.after(() => {
+    fs.readFile = readFile;
+    syncBuiltinESMExports();
+  });
+
+  return { begun: begun.promise, release: released.resolve };
 };

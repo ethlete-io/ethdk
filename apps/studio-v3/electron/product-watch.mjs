@@ -568,14 +568,15 @@ export const productWatchOf = ({
       // A state read before would reach the window later and take the steps away again.
       await Promise.allSettled(keysOn(productId).map((key) => latestReads.get(shownPageKeyOf(key, productId))?.shown));
       if (at !== run.generation) return;
-      const { undo, redo } = (await stepsOf(productId, shownCopyOf(productId)?.folder)) ?? {};
+      const { undo, redo, off } = (await stepsOf(productId, shownCopyOf(productId)?.folder)) ?? {};
       if (at !== run.generation || undo === undefined) return;
+      const steps = { undo, redo, ...(off && { off }) };
       knownStates.delete(productId);
       const { shown } = watchers.get(productFolderOf(productId)) ?? { shown: new Map() };
       for (const [key, state] of shown) {
         if (!state) continue;
-        shown.set(key, JSON.stringify({ ...JSON.parse(state), steps: { undo, redo } }));
-        emit({ key, type: 'steps', steps: { undo, redo } });
+        shown.set(key, JSON.stringify({ ...JSON.parse(state), steps }));
+        emit({ key, type: 'steps', steps });
       }
     });
   const releaseRoundFindings = (productId, keys, { isUntold = false } = {}) => {

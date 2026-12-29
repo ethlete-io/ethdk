@@ -105,6 +105,8 @@ export const chatSessionsOf = ({
   const toldNamings = new Map();
   const knownStates = new Map();
   const unlanded = new Set();
+  /** By chat and step, the state a step beside its work left: the next message tells what differs since. */
+  const leftBeside = new Map();
   /** Stopped sessions over unlanded work, until the session that checks it again is open. */
   const reopening = new Set();
   /** By chat, the end of a stop that still takes files back: no message may reach an agent before it. */
@@ -1144,7 +1146,11 @@ export const chatSessionsOf = ({
     if (!session.productId) return message;
     const told = toldKeyOf(session);
     const folder = join(session.root, session.productId);
-    const { now, difference } = stateSince(session.productId, knownStates.get(told));
+    const since = stateSince(session.productId, knownStates.get(told));
+    const { now } = since;
+    const left = leftBeside.get(told);
+    leftBeside.delete(told);
+    const difference = (left && stateSince(session.productId, left).difference) ?? since.difference;
     const { parts } = renamedSince(session.productId, toldNamings.get(told) ?? 0);
     const store = knows(session, now);
     if (store) void serialized(folder, store).catch(() => undefined);
@@ -1160,6 +1166,16 @@ export const chatSessionsOf = ({
     const named = withNamesNowOf(session, message);
 
     return line ? `${line}\n\n${named}` : named;
+  };
+  /** Call it before a step beside the work on `productId`: its chats hear of the step with their next message. */
+  const stepsBeside = (productId) => {
+    const { now } = stateSince(productId, null);
+    if (!now) return;
+    for (const session of sessions.values()) {
+      if (session.productId !== productId) continue;
+      const told = toldKeyOf(session);
+      if (!leftBeside.has(told)) leftBeside.set(told, now);
+    }
   };
   /** Call it under `serialized(folder)`: it writes the sessions file at once. */
   const workLanded = async (productId) => {
@@ -1493,6 +1509,7 @@ export const chatSessionsOf = ({
     queuedMessages.clear();
     knownStates.clear();
     unlanded.clear();
+    leftBeside.clear();
     reopening.clear();
     heldAnswers.clear();
     draftSessionIds.clear();
@@ -1619,6 +1636,7 @@ export const chatSessionsOf = ({
     stopAgents,
     clear,
     workLanded,
+    stepsBeside,
     liveSession,
     drawsRound,
     roundStopsOf,

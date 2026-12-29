@@ -27,9 +27,9 @@ const writtenComponentsOf = (written) => [
   ...new Set(written.flatMap((path) => /^components\/([^/]+)\//u.exec(path)?.[1] ?? [])),
 ];
 
-/** The round folders of what a pick replaced: its section or component, or with neither its whole page, and the components it wrote. With `written` not an array it may have replaced every component. */
-const roundPathsOf = (folder, { pageId, section, component, written }) => {
-  const pages = component ? [] : section ? [...new Set([pageId, START_PAGE_ID])] : [pageId];
+/** The round folders of what a pick replaced: its section or component, or with neither its whole page, and the components it wrote. With `written` not an array it may have replaced every component. The section can be one of the frame, which the start page holds, unless `isOnPage` says that `pageId` holds it. */
+const roundPathsOf = (folder, { pageId, section, component, written, isOnPage = false }) => {
+  const pages = component ? [] : section && !isOnPage ? [...new Set([pageId, START_PAGE_ID])] : [pageId];
   const components = component
     ? [section]
     : Array.isArray(written)
@@ -81,6 +81,13 @@ export const picksInTurnOf = () => {
       for (const { folder, place } of picks.get(key) ?? [])
         for (const path of place ? roundPathsOf(folder, place) : []) outdated.add(join(folder, path));
       picks.delete(key);
+    },
+    /** Notes a step beside work: what the turns of `keys` still draw of `places`, and what already stands there, began from the text before it. */
+    stepped: (keys, folder, places) => {
+      for (const place of places) {
+        for (const key of keys) picks.set(key, [...(picks.get(key) ?? []), { folder, place }]);
+        for (const path of roundPathsOf(folder, place)) outdated.add(join(folder, path));
+      }
     },
     isOutdated: (folder, path) => outdated.has(join(folder, path)),
     clear: () => {

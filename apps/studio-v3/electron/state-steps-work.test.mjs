@@ -1,37 +1,15 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
-import { begun, layoutRound } from './fixtures/state-steps-studio.mjs';
+import { begun, heldCheck, layoutRound } from './fixtures/state-steps-studio.mjs';
 import { IMAGES_FILE } from './images.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
 
 const TEXT_FILE = 'foundations/typography/typography.json';
-
-const heldCheck = (t) => {
-  const [begun, released] = [Promise.withResolvers(), Promise.withResolvers()];
-  const { readFile } = fs;
-  fs.readFile = async (path, ...more) => {
-    if (String(path).endsWith('start/questions.json') && /readText .*\n +at \S*afterTurn /u.test(new Error().stack)) {
-      begun.resolve();
-      await released.promise;
-    }
-
-    return readFile(path, ...more);
-  };
-  syncBuiltinESMExports();
-  t.after(() => {
-    released.resolve();
-    fs.readFile = readFile;
-    syncBuiltinESMExports();
-  });
-
-  return { begun: begun.promise, release: released.resolve };
-};
 
 for (const one of CASES) {
   test(`${one.id}: a pick taken back and brought again while its names are open is named at the next opening`, async (t) => {
@@ -109,7 +87,7 @@ for (const one of CASES) {
     );
   });
 
-  test(`${one.id}: while an agent works, every step is refused and changes nothing`, async (t) => {
+  test(`${one.id}: while an agent works, a step goes both ways and again after its end`, async (t) => {
     const studio = await begun(t, one);
     await studio.pickType();
     await studio.pickType('b');
@@ -120,33 +98,67 @@ for (const one of CASES) {
     await until(async () => (await studio.chats()).length > asked, 'the turn');
     const [files, history] = [await studio.settled(), await studio.history()];
     assert.ok(history.undo && history.redo);
-    for (const channel of ['state:undo', 'state:redo', 'state:go'])
-      await assert.rejects(
-        studio.call(channel, { state: history.redo }),
-        /geht wieder, sobald der Agent fertig ist\./u,
-      );
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    assert.notDeepEqual(await studio.settled(), files);
+    assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
     assert.deepEqual(await studio.settled(), files);
-    assert.deepEqual(await studio.history(), history);
+    assert.equal((await studio.history()).current, history.current);
+    await studio.open('chat');
+    await studio.idle();
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
   });
 
-  test(`${one.id}: while only a check works, every step is refused and changes nothing`, async (t) => {
+  test(`${one.id}: a pick beside a turn is taken back at once; the round of the turn stays, a file it changed holds the step`, async (t) => {
+    const studio = await begun(t, one);
+    const before = await studio.history();
+    await studio.close('chat');
+    const asked = (await studio.chats()).length;
+    await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
+    await until(async () => (await studio.chats()).length > asked, 'the turn');
+    const round = 'pages/start/layouts-round-2/seite.html';
+    await layoutRound(
+      studio.folder,
+      'start',
+      2,
+      '<main><section data-section="neu" data-name="Neu">Neu</section></main>',
+    );
+    await studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt.' });
+    const picked = await studio.settled();
+    assert.equal((await studio.call('state:undo')).redo, true);
+    const undone = await studio.settled();
+    assert.equal(undone[round], picked[round]);
+    assert.equal((await studio.history()).current, before.current);
+    assert.notEqual(undone[TEXT_FILE], picked[TEXT_FILE]);
+    await studio.call('state:redo');
+    assert.deepEqual(await studio.settled(), picked);
+    await fs.appendFile(join(studio.folder, TEXT_FILE), '\n');
+    const held = await studio.settled();
+    await assert.rejects(studio.call('state:undo'), /geht wieder, sobald der Agent fertig ist\./u);
+    assert.deepEqual(await studio.settled(), held);
+    assert.deepEqual(await studio.call('state:go', { state: (await studio.history()).current }), {
+      undo: false,
+      redo: false,
+    });
+    await studio.open('chat');
+    await studio.idle();
+  });
+
+  test(`${one.id}: while only a check works, a step goes both ways`, async (t) => {
     const studio = await begun(t, one);
     await studio.pickType();
     await studio.pickType('b');
     await studio.call('state:undo');
     const [files, history] = [await studio.settled(), await studio.history()];
-    const check = heldCheck(t);
+    const check = heldCheck(t, studio);
     studio.events.length = 0;
     await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
     await check.begun;
     assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === 'Gut.'));
-    for (const channel of ['state:undo', 'state:redo', 'state:go'])
-      await assert.rejects(
-        studio.call(channel, { state: history.redo }),
-        /geht wieder, sobald der Agent fertig ist\./u,
-      );
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    assert.notDeepEqual(await studio.settled(), files);
+    assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
     assert.deepEqual(await studio.settled(), files);
-    assert.deepEqual(await studio.history(), history);
+    assert.equal((await studio.history()).current, history.current);
     check.release();
     await studio.idle();
     assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });

@@ -1,11 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { chatErrorTextOf, unwrapIpcErrors } from '../src/app/ipc-error.ts';
 import { askAbout } from './fixtures/ask.mjs';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { begun } from './fixtures/state-steps-studio.mjs';
 
 const FAILED = 'Das hat gerade nicht geklappt. Versuch es noch einmal.';
 
@@ -34,19 +35,23 @@ for (const one of CASES) {
   });
 
   test(`${one.id}: a refusal written for the person stays word for word`, async (t) => {
-    const studio = await studioWith(t, one);
+    const studio = await begun(t, one);
     assert.equal(
       await shownOf(() => studio.call('principle:remove', { text: 'Ruhig bleiben.' })),
       'Den Grundsatz „Ruhig bleiben.“ gibt es nicht',
     );
+    await studio.pickType();
+    await studio.close('chat');
+    const asked = (await studio.chats()).length;
     await studio.call('chat:send', { text: 'Mach es ruhiger.', step: 'startseite', messageId: 'eins' });
-    await until(async () => (await studio.chats()).length, 'the agent at work');
+    await until(async () => (await studio.chats()).length > asked, 'the agent at work');
+    await appendFile(join(studio.folder, 'foundations/typography/typography.json'), '\n');
     assert.equal(
       await shownOf(() => studio.call('state:undo')),
       'Rückgängig geht wieder, sobald der Agent fertig ist.',
     );
     await studio.open('chat');
-    await until(studio.chatIdle, 'the chat idle');
+    await studio.idle();
   });
 }
 

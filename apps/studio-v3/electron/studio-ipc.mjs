@@ -23,7 +23,7 @@ import { fixedPieceOrderOf, writePieceOrder } from './piece-order.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { isPlaceChange, isRoundOf, openWishesOf, START_PAGE_ID } from './page.mjs';
+import { isPlaceChange, isRoundOf, newSectionRoundDirOf, openWishesOf, START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -76,6 +76,7 @@ import {
   currentStateOf,
   keepState,
   keptStatesOf,
+  offStatesOf,
   pathsBetween,
   standsIn,
   statesDirOf,
@@ -237,9 +238,20 @@ export function registerStudioIpc({
       const none = { undo: false, redo: false };
       if (landings.has(productId)) return none;
 
-      return stepsOf(statesDirOf(app.getPath('userData'), run.project, productId), {
-        folder:
-          isWorkedOn(productId) || names.isWriting(productFolderOf(productId)) ? null : productFolderOf(productId),
+      const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+      if (isWorkedOn(productId)) {
+        try {
+          return await stepsBesideOf(productId);
+        } catch (error) {
+          console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);
+
+          return none;
+        }
+      }
+      broughtBeside.delete(productId);
+
+      return stepsOf(dir, {
+        folder: names.isWriting(productFolderOf(productId)) ? null : productFolderOf(productId),
         shown,
       }).catch((error) => {
         console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);
@@ -1014,18 +1026,72 @@ export function registerStudioIpc({
     for (const { answered, left } of changed) answers = (left ? withoutAnswers : withAnswers)(answers, answered);
     await writeProduct(folder, { next: { [path]: jsonTextOf(answers) } });
   };
+  /** By product, the files that steps beside the running work brought back: they are no work of it. */
+  const broughtBeside = new Map();
+  /** Says of a path whether it is a round file of the work that runs on `productId`, drawn by its agent or by a drawer beside it. */
+  const isOfRunningWork = (productId) => {
+    const folder = productFolderOf(productId);
+    const working = sessionsOn(productId).filter((session) => isWorking(session));
+    const turns = working.flatMap((session) => {
+      const { roundWork } = session;
+      const own = [];
+      for (let work = session; work; work = work.message?.under) own.push(work.writesOfTurn);
+
+      return [...own, roundWork?.writesOfTurn, ...(roundWork?.beside ?? [])].filter(Boolean);
+    });
+    // A message beside the drawing starts a turn of its own, after which `openedIn` takes the running round for a standing one.
+    const drawn = fanOut.activeRoundOf(folder);
+    const opened = [
+      ...working.flatMap((session) => starts.openedIn(session)),
+      ...(drawn ? [{ kind: 'page', targetId: drawn.pageId, number: drawn.number, pageId: drawn.pageId }] : []),
+    ];
+    const isOpened = (path) => {
+      const [root, owner, dir] = path.split('/');
+
+      return opened.some(({ kind, targetId, number, pageId }) => {
+        if (kind === 'component')
+          return root === 'components' && owner === targetId && dir === `${targetId}-round-${number}`;
+        if (root !== 'pages' || owner !== pageId) return false;
+        if (kind === 'new') return newSectionRoundDirOf(dir ?? '')?.number === number;
+
+        return dir === `${kind === 'page' ? 'layouts' : targetId}-round-${number}`;
+      });
+    };
+    const brought = broughtBeside.get(productId);
+
+    return (path) => {
+      const file = join(folder, path);
+      if (roundOfPath(path) && turns.some((writes) => writes.names(file))) return true;
+      if (brought?.has(path)) return false;
+
+      return isOpened(path) || (!!roundOfPath(path) && turns.some((writes) => writes.mayHaveChanged(file)));
+    };
+  };
+  /** The steps that are free while an agent works on `productId`, and the ids of the states no step can lead to until it ends (`off`, only when there is one). */
+  const stepsBesideOf = async (productId) => {
+    const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+    const off = await offStatesOf(dir, productFolderOf(productId), { isOwn: isOfRunningWork(productId) });
+    const { undo, redo } = await historyOf(dir);
+
+    return { undo: !!undo && !off.includes(undo), redo: !!redo && !off.includes(redo), ...(off.length && { off }) };
+  };
   const stepOfState =
     (direction, what) =>
     async (_event, { key, productId, state = null }) => {
       const folder = productFolderOf(productId);
       const dir = statesDirOf(app.getPath('userData'), run.project, productId);
-      await refuseDuringTurn(productId, what);
-      await finishStep(dir, folder);
+      const isBeside = await isWorkedOnOnceBound(productId);
+      if (!isBeside) await finishStep(dir, folder);
       await keepLanding(productId);
-      const left = await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
-      watch.keepDrawFindings(productId, left.id);
+      if (!isBeside) {
+        const left = await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
+        watch.keepDrawFindings(productId, left.id);
+      }
       const before = await historyOf(dir);
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
+      const isOwn = isBeside ? isOfRunningWork(productId) : null;
+      if (id && isOwn && (await offStatesOf(dir, folder, { isOwn })).includes(id))
+        throw refusalOf(`${what} geht wieder, sobald der Agent fertig ist.`);
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
         // The marks by place go before the files change: a page drawn in the new order would show them on a sibling.
@@ -1033,7 +1099,21 @@ export function registerStudioIpc({
         const changed = await pathsBetween(dir, before.current, id);
         names.stop(folder, { isStep: true });
         await watch.choosingPage(productId, async () => {
-          await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
+          const keeps = await picturesInChat(productId);
+          if (isBeside) {
+            const { placesOfStep, placeTextsIn } = await import('./step-places.mjs');
+            const textsBefore = placeTextsIn(folder);
+            chat.stepsBeside(productId);
+            const shown = join(designRootOf(shownProject()), productId);
+            const written = await goToState(dir, folder, id, { keeps, isOwn, shown });
+            broughtBeside.set(productId, new Set([...(broughtBeside.get(productId) ?? []), ...written]));
+            const turns = sessionsOn(productId).filter(({ openTurns }) => openTurns.open);
+            picksInTurn.stepped(
+              turns.map((session) => session.key),
+              folder,
+              placesOfStep(textsBefore, placeTextsIn(folder)),
+            );
+          } else await goToState(dir, folder, id, { keeps });
           lastKept.set(productId, { id, isFollowed: false });
           watch.stepDrawFindings(productId, id);
           await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
@@ -1042,7 +1122,7 @@ export function registerStudioIpc({
           watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
         });
       }
-      const { undo, redo } = await historyOf(dir);
+      const { undo, redo } = isBeside ? await stepsBesideOf(productId) : await historyOf(dir);
 
       return async () => {
         if (id) await emitStart(key, productId);
