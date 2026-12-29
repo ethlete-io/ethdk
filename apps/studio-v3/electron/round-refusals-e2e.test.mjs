@@ -18,7 +18,7 @@ input:checked ~ .mehr { display: block; }
 details:not([open]) .lang { display: none; }
 .eng { width: 60px; overflow: hidden; white-space: nowrap; }
 ::ng-deep .et-form-field-label-area { font-size: 32px; line-height: 1 !important; }
-.halb { height: 8px; overflow: hidden; }
+.halb { height: 8px; margin: 0; overflow: hidden; }
 `;
 
 const componentOf = (id) => `import { Component } from '@angular/core';
