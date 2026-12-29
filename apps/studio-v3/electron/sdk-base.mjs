@@ -62,4 +62,7 @@ async function write(root, productId, base) {
 
 /** Stores the base like `storeBase`, but hands a failure to `report` instead of rejecting, for callers that cannot await. */
 export const storeBaseReporting = (root, productId, base, report) =>
-  storeBase(root, productId, base).catch((error) => report(`Basis konnte nicht gespeichert werden: ${error.message}`));
+  storeBase(root, productId, base).catch((error) => {
+    console.error(`Studio v3: the base of ${productId} is not stored: ${error.message}`);
+    report('Das neue Produkt ist nicht fertig angelegt. Leg es noch einmal an.');
+  });

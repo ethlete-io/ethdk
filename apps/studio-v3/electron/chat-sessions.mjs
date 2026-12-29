@@ -22,6 +22,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
+import { tellFailure } from './chat-failure.mjs';
 import { writeProduct } from './product-write.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
@@ -56,6 +57,10 @@ import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const CHANGING_TOOLS = new Set(['Write', 'Edit', 'Delete', 'Bash']);
 const PLANNING_STATUS = 'Plant die Startseite';
+const NOT_SAVED = 'Der Chat ist gerade nicht gespeichert. Studio versucht es mit der nächsten Nachricht noch einmal.';
+const NOT_STARTED = 'Der Agent ist nicht gestartet. Schreib ihm noch einmal.';
+const MAYBE_INCOMPLETE =
+  'Die letzte Änderung ist vielleicht nicht vollständig. Sieh sie dir an und schreib dem Agenten, was fehlt.';
 const CHECK_LIMIT_MS = 180_000;
 const NOT_ON_PAGE = new Set(['start/questions.json', 'start/chat.json', 'start/agent-sessions.json']);
 
@@ -136,8 +141,7 @@ export const chatSessionsOf = ({
     }
   };
 
-  const reportSaveFailure = (session, error) =>
-    emit({ key: session.key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+  const reportSaveFailure = (session, error) => tellFailure(emit, session.key, NOT_SAVED, error);
 
   const saveInBackground = (session, save) => {
     try {
@@ -1201,7 +1205,7 @@ export const chatSessionsOf = ({
       });
     } catch (error) {
       onTurnEnd(failed, roundsOf(failed));
-      emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+      tellFailure(emit, key, NOT_STARTED, error);
       if (isCurrent(failed.generation)) publishIdle(failed, 'broken');
     } finally {
       for (const resolve of failed.idleWaiters.splice(0)) resolve();
@@ -1248,7 +1252,7 @@ export const chatSessionsOf = ({
         addWaiting(session, more);
       });
     }).catch(async (error) => {
-      reportSaveFailure(failed, error);
+      tellFailure(emit, key, NOT_STARTED, error);
       await place.left;
       const session = sessions.get(key) ?? failed;
       if (isCurrent(at) && !session.openTurns.open) publishIdle(session, 'broken');
@@ -1399,7 +1403,9 @@ export const chatSessionsOf = ({
           emit({ key, type: 'taken-back', ids: [...gone] });
           if (turn.isOverUnlanded && !session.waiting.length) await checkAgain(session);
           else if (hasAnswered) {
-            await Promise.resolve(onWorkEnded(session)).catch((error) => reportSaveFailure(session, error));
+            await Promise.resolve(onWorkEnded(session)).catch((error) =>
+              tellFailure(emit, key, MAYBE_INCOMPLETE, error),
+            );
           }
           if (session.waiting.length) await sendWaitingOf(session, { isRound });
           else if (!turn.isOverUnlanded) publishIdle(session);
@@ -1464,7 +1470,7 @@ export const chatSessionsOf = ({
         },
       );
     } catch (error) {
-      reportSaveFailure(stopped, error);
+      tellFailure(emit, stopped.key, MAYBE_INCOMPLETE, error);
       if (isCurrent(stopped.generation)) publishIdle(stopped);
     }
   };
@@ -1516,8 +1522,7 @@ export const chatSessionsOf = ({
     session.binding = bound.promise;
     check.bound = bound.resolve;
     const checked = afterTurn(key, session, bound.resolve, () => check.ended, check).catch((error) => {
-      if (sessions.get(key) === session && !check.ended)
-        emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
+      if (sessions.get(key) === session && !check.ended) tellFailure(emit, key, MAYBE_INCOMPLETE, error);
     });
     void Promise.allSettled([checked.finally(bound.resolve), session.idSaved, shown]).then(() =>
       finishCheck(session, check),
@@ -1541,7 +1546,7 @@ export const chatSessionsOf = ({
       await work(check);
     } catch (error) {
       if (!check.ended && isCurrent(session.generation)) {
-        emit({ key: session.key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
+        tellFailure(emit, session.key, MAYBE_INCOMPLETE, error);
       }
     } finally {
       finishCheck(session, check);

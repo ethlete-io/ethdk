@@ -261,6 +261,7 @@ for (const one of CASES)
       assert.ok(!studio.events.some(({ type }) => type === 'error'));
     });
 
+const MAYBE_OUTDATED = 'Die Ansicht zeigt vielleicht nicht den neuesten Stand. Sie lädt mit der nächsten Änderung neu.';
 const FOREIGN = 'assets/images/fremd.svg';
 /** Starts work whose events all wait unread, as they do while Studio is busy; beside it stands a file from outside, older than the work. */
 const workedUnread = async (studio) => {
@@ -321,10 +322,9 @@ for (const one of CASES)
     assert.equal((await studio.call('chat:take-back', { messageId: 'zwei' })).text, 'Danach.');
     rmSync(loop);
     assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).text, 'Baue um.');
-    assert.ok(
-      studio.events.some(({ type, text }) => type === 'error' && text.includes('kreis.svg')),
-      'and the chat says what cannot be read',
-    );
+    const errors = studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+    assert.deepEqual([...new Set(errors)], [MAYBE_OUTDATED]);
+    assert.match(studio.logged.join('\n'), /kreis\.svg/u);
   });
 
 test('a file edited from outside after the last write of the agent stays', async (t) => {

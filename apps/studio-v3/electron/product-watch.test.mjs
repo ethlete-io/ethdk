@@ -10,6 +10,7 @@ import { productWatchOf } from './product-watch.mjs';
 import { serialized } from './queue.mjs';
 import { syncShown } from './shown-copy.mjs';
 
+const MAYBE_OUTDATED = 'Die Ansicht zeigt vielleicht nicht den neuesten Stand. Sie lädt mit der nächsten Änderung neu.';
 const stateOfPage = (pageId) => ({ pageId, page: { name: pageId, sections: [] }, pages: [{ id: pageId }] });
 
 test('a page the person shows stays shown when an update read before the switch lands after it', async (t) => {
@@ -108,7 +109,7 @@ test('a state read that fails while Studio runs shows as an error', async (t) =>
   broken = true;
   await assert.rejects(watch.emitStart('chat', 'tomflix'), /EACCES/);
   await watch.refresh('chat', 'tomflix');
-  assert.equal(emitted.filter((event) => event.type === 'error' && event.text === 'EACCES').length, 1);
+  assert.equal(emitted.filter((event) => event.type === 'error' && event.text === MAYBE_OUTDATED).length, 1);
 });
 
 test('the parts renamed since a naming come once each, with the name they have now', async (t) => {
@@ -248,7 +249,7 @@ for (const fails of [false, true]) {
     else pending[1].show();
     await Promise.all([announced, newer]);
 
-    assert.deepEqual(log, [fails ? 'EACCES' : 'kopfleiste', 'announcement']);
+    assert.deepEqual(log, [fails ? MAYBE_OUTDATED : 'kopfleiste', 'announcement']);
   });
 }
 

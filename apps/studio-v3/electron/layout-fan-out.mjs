@@ -9,6 +9,7 @@ import { picturedIn, sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
+import { tellFailure } from './chat-failure.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { jsonTextOf } from './product-write.mjs';
@@ -37,6 +38,8 @@ import { turnWritesOf } from './turn-writes.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 
+const DRAFT_MAY_MISS =
+  'Ein Entwurf der Startseite kommt vielleicht nicht. Dauert es zu lange, stopp die Arbeit und schreib dem Agenten noch einmal.';
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
@@ -441,9 +444,7 @@ export function layoutFanOutOf({
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') {
-          void replyOf(round, worker, event).catch((error) =>
-            emit({ key: round.key, type: 'error', text: error.message }),
-          );
+          void replyOf(round, worker, event).catch((error) => tellFailure(emit, round.key, DRAFT_MAY_MISS, error));
         }
       },
     });

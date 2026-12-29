@@ -45,6 +45,7 @@ import { confirmedPrinciplesOf, questionSetOf, withAnswers, withoutAnswers } fro
 import { chatSessionsOf, isAskedIn } from './chat-sessions.mjs';
 import { noteTurn, takeLeftTurn, turnEnded } from './left-turn.mjs';
 import { sdkAlikeOf } from './sdk-alike.mjs';
+import { tellFailure } from './chat-failure.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
   aheadOfShown,
@@ -318,9 +319,8 @@ export function registerStudioIpc({
       );
 
       return Promise.all([shown, ...settled]).catch((error) => {
-        console.error(`Studio v3: ending the rounds of ${session.key} failed: ${error.message}`);
         const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
-        emit({ key: session.key, type: 'error', text });
+        tellFailure(emit, session.key, text, error);
       });
     },
     onBrokenOff: (session, options) => dropHalf(session, options),
@@ -386,7 +386,9 @@ export function registerStudioIpc({
     fanOut,
     looks,
     onProductMade: (key, session) =>
-      keepDraftPictures(key, session).catch((error) => emit({ key, type: 'error', text: error.message })),
+      keepDraftPictures(key, session).catch((error) =>
+        tellFailure(emit, key, 'Deine Bilder sind nicht beim Produkt gespeichert. Schick sie noch einmal.', error),
+      ),
     namedStates: drawingStatesOf({ ipcMain, emit }),
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
   });
@@ -772,7 +774,8 @@ export function registerStudioIpc({
       return;
     }
     void turn.startPlanned(key, session).catch((error) => {
-      emit({ key, type: 'error', text: error.message });
+      const text = 'Die Entwürfe der Startseite sind nicht gestartet. Schreib dem Agenten noch einmal.';
+      tellFailure(emit, key, text, error);
       chat.releaseBusy(session, 'broken');
     });
   };
@@ -952,7 +955,7 @@ export function registerStudioIpc({
       for (const [messageId, pictures] of moved) emit({ key, type: 'pictures-stored', messageId, pictures });
       if (refused) emit({ key, type: 'error', text: refused });
     });
-    if (isCurrent(session.generation)) await emitStart(key, session.productId);
+    if (isCurrent(session.generation)) await watch.refresh(key, session.productId);
   };
 
   /** The places of messages the window still holds back for their files. */
@@ -1236,8 +1239,8 @@ export function registerStudioIpc({
         chat.flushChats();
       } catch (error) {
         for (const [key, session] of chat.sessionEntries()) {
-          if (session.productId)
-            emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+          const text = 'Das Projekt bleibt offen, weil der Chat nicht gespeichert ist. Versuch es noch einmal.';
+          if (session.productId) tellFailure(emit, key, text, error);
         }
 
         return projectInfo();

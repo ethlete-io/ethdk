@@ -37,15 +37,16 @@ test('concurrent base writes keep every choice and leave no temporary file', asy
   }
 });
 
-test('a failing early base write is reported instead of lost', async () => {
+test('a failing early base write is reported without its error text', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
   const root = await mkdtemp(join(tmpdir(), 'studio-v3-base-fail-'));
   try {
     await mkdir(join(root, 'config.json'));
     const reported = [];
     await storeBaseReporting(root, 'a', 'sdk', (text) => reported.push(text));
 
-    assert.equal(reported.length, 1);
-    assert.match(reported[0], /Basis konnte nicht gespeichert werden/);
+    assert.deepEqual(reported, ['Das neue Produkt ist nicht fertig angelegt. Leg es noch einmal an.']);
+    assert.match(logged.mock.calls[0].arguments[0], /EISDIR/u);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

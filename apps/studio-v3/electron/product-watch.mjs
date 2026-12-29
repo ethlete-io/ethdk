@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { tellFailure } from './chat-failure.mjs';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf, withoutLeftQuestions } from './chat-log.mjs';
 import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
@@ -34,6 +35,7 @@ const isDirectory = (path) => {
   }
 };
 
+const MAYBE_OUTDATED = 'Die Ansicht zeigt vielleicht nicht den neuesten Stand. Sie lädt mit der nächsten Änderung neu.';
 const WATCH_DEBOUNCE = 150;
 
 /** Watches the folders the agent writes rounds into (`start`, `pages/start`), creating them first, with a watch on every folder of the product that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
@@ -184,7 +186,7 @@ export const productWatchOf = ({
   };
   /** `emitStart` for a caller that does not await it: a failure shows in the chat of `key`. */
   const refresh = (key, productId) =>
-    emitStart(key, productId).catch((error) => emit({ key, type: 'error', text: error.message }));
+    emitStart(key, productId).catch((error) => tellFailure(emit, key, MAYBE_OUTDATED, error));
   /** Gives the product the sources and the used pictures a state read made in the copy only. Queued before the window gets the state, so an action on that state finds them. */
   const writeProductSources = (key, folder) => {
     const at = run.generation;
@@ -193,7 +195,7 @@ export const productWatchOf = ({
       serialized(folder, async () => {
         if (at === run.generation && !(await isReplacing(folder))) await writeSources(folder, { setsChange: true });
       }),
-    ).catch((error) => emit({ key, type: 'error', text: error.message }));
+    ).catch((error) => console.error(`Studio v3: the sources of ${folder} are not written: ${error.message}`));
   };
   /** Brings the copy in step, unless somebody works on the product: then it keeps the last finished state until the work ends. */
   const bringShown = (productId, options) =>
@@ -328,7 +330,7 @@ export const productWatchOf = ({
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...state, errors: undefined });
     void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
-      emit({ key, type: 'error', text: error.message }),
+      tellFailure(emit, key, MAYBE_OUTDATED, error),
     );
   };
   /** Makes the next state of the chat `key` reach the window even when it equals the last one: a `noted` line took the undo away there. */
@@ -558,8 +560,7 @@ export const productWatchOf = ({
     const stale = () => target.generation !== run.generation;
     if (stale()) return;
     await serialized(target.folder, () => finishReplaceFiles(target.folder)).catch((error) => {
-      console.error(`Studio v3: a change is not finished: ${error.message}`);
-      emit({ key, type: 'error', text: 'Eine Änderung ist nicht fertig geschrieben.' });
+      tellFailure(emit, key, 'Eine Änderung ist nicht fertig geschrieben.', error);
     });
     if (stale()) return;
     const items = await emitHistory(key, target);

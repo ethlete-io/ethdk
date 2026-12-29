@@ -195,6 +195,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     reopen,
     checkStarted: () => until(() => checks),
     releaseCheck: () => checkGate.resolve(),
+    failCheck: (error) => checkGate.reject(error),
     failNextStart: async () => {
       startFails = true;
       await writeFile(join(project, 'agent-settings.json'), JSON.stringify({ cli: 'claude', model: 'haiku' }));
@@ -294,6 +295,22 @@ for (const id of ['tischlerei', 'lagerleitstand']) {
   });
 }
 
+for (const id of ['tischlerei', 'lagerleitstand'])
+  test(`${id}: a check that breaks off tells what it means for the design, the error stays in the log`, async (t) => {
+    const logged = t.mock.method(console, 'error', () => undefined);
+    const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
+    await studio.start();
+    await studio.checkStarted();
+    studio.failCheck(new Error("EACCES: permission denied, open '/a/b.json'"));
+    await until(() => studio.idleEvents().length);
+
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+      ['Die letzte Änderung ist vielleicht nicht vollständig. Sieh sie dir an und schreib dem Agenten, was fehlt.'],
+    );
+    assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EACCES/u);
+  });
+
 test('the chat is idle when the session that replaces a checked one does not start', async (t) => {
   const studio = await setup(t, 'tischlerei', { next: true, intact: true, holdCheck: true });
   await studio.start();
@@ -337,7 +354,10 @@ for (const waits of [false, true])
     await until(() => studio.outcomes.length);
     await delay(300);
 
-    assert.equal(studio.events.filter(({ text }) => text === 'Start fehlgeschlagen').length, 1);
+    assert.equal(
+      studio.events.filter(({ text }) => text === 'Der Agent ist nicht gestartet. Schreib ihm noch einmal.').length,
+      1,
+    );
     assert.deepEqual(studio.outcomes, [waits ? 'done' : 'broken']);
   });
 

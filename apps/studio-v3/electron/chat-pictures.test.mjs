@@ -401,6 +401,35 @@ test('a chat without a product shows the agent a pasted picture and keeps it onc
   assert.deepEqual(first.pictures, [{ file, name, pasted: true }]);
 });
 
+test('a pasted picture that cannot be kept with the new product is named without the error text', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const { root, events, until, call } = await draftStudio(t);
+  const { pictures } = await call('pictures:hold', [{ name: 'image.png', bytes: new Uint8Array(PNG) }]);
+  await write(root, { 'neu/start/pictures': 'belegt' });
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  await call('chat:send', { ...request, text: 'Leg es an', picked: pictures, messageId: 'm1' });
+  const errors = () => events.filter(({ type }) => type === 'error').map(({ text }) => text);
+  await until(() => errors().length, 'a line in the chat');
+
+  assert.ok(errors().includes('Deine Bilder sind nicht beim Produkt gespeichert. Schick sie noch einmal.'));
+  assert.doesNotMatch(errors().join('\n'), /EEXIST|ENOTDIR|\//u);
+  assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EEXIST|ENOTDIR/u);
+});
+
+test('a view that cannot be read after the pictures are kept does not tell the person that they are lost', async (t) => {
+  t.mock.method(console, 'error', () => undefined);
+  const { root, events, until, call } = await draftStudio(t);
+  const { pictures } = await call('pictures:hold', [{ name: 'image.png', bytes: new Uint8Array(PNG) }]);
+  await write(root, { 'neu/components': 'belegt' });
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  await call('chat:send', { ...request, text: 'Leg es an', picked: pictures, messageId: 'm1' });
+  const errors = () => events.filter(({ type }) => type === 'error').map(({ text }) => text);
+  await until(() => errors().some((text) => text.startsWith('Die Ansicht zeigt vielleicht')), 'the view named');
+
+  assert.deepEqual(await readFile(join(root, 'neu/start/pictures', pictures[0].name)), PNG);
+  assert.ok(!errors().some((text) => text.startsWith('Deine Bilder')), errors().join('\n'));
+});
+
 test('a picture pasted before there was a product reaches it when Studio closes while the product is made', async (t) => {
   let stopped = null;
   const studio = await draftStudio(t, ({ type }) => {
