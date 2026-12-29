@@ -99,7 +99,9 @@ for (const one of CASES)
     assert.deepEqual(errors, []);
     const drawn = shown.components.find(({ id }) => id === NAMED).drawings;
     assert.deepEqual(
-      [...shown.drawings, ...drawn].map(({ name, error }) => [name, error]),
+      [...shown.drawings, ...drawn.filter(({ id, error }) => error || !id.includes('-use-inputs-'))].map(
+        ({ name, error }) => [name, error],
+      ),
       [
         ['Offen', undefined],
         ['Voll', undefined],

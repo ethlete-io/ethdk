@@ -42,7 +42,7 @@ const PRODUCTS = {
     device: 'desktop',
     width: 720,
     parts: {
-      auftrag: ['{{ nr() }}', 'export class Auftrag { nr = input.required<number>(); offen = input(false); }'],
+      auftrag: ['{{ nr() }}', 'export class Auftrag { nr = input.required<number>(); offen = input<unknown>(); }'],
       halle: [
         '<ul>@for (one of sortiert(); track one.nr) { @switch (one.art) { @case (1) { <hr> } @default { <p studio-component-auftrag [nr]="one.nr" [offen]="istOffen(one)" (click)="waehle(one)"></p> } } }</ul>',
         "import { ordne } from './ordne';\nexport class Halle { reihen = input<{ nr: number }[]>([]); sortiert = computed(() => ordne(this.reihen())); istOffen = () => true; waehle = () => null; }",

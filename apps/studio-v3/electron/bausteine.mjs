@@ -13,6 +13,7 @@ import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
+import { inputTablesOf, placedBaseOf } from './input-tables.mjs';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
@@ -271,7 +272,7 @@ const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
     if (!drawing) return [];
     const { given, isUnfilled, ...own } = drawing;
 
-    return [{ id, use: { ...use, given }, own, isUnfilled }];
+    return [{ id, place: use, use: { ...use, given }, own, isUnfilled }];
   });
   const real = all.filter(({ isUnfilled }) => !isUnfilled);
   const kept = differentUsesOf((real.length ? real : all).map(({ use }) => use));
@@ -286,8 +287,9 @@ const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
     { fields, sectionNameOf },
   );
 
-  return drawn.map(({ id, use, own }, index) => ({
+  return drawn.map(({ id, place, use, own }, index) => ({
     ...(names[index] && { id }),
+    place,
     name: names[index],
     device: use.only ?? 'desktop',
     page: use.page,
@@ -295,11 +297,38 @@ const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
   }));
 };
 
+const inputDrawingsIn = (folder, baustein, { place, drawn, uses, fields, bausteine }) => {
+  const read = (ending) => textOf(join(baustein.dir, `${baustein.id}${ending}`)) ?? '';
+  const drawingAt = (key) =>
+    place &&
+    ownDrawingIn(folder, baustein, {
+      place,
+      bausteine,
+      key,
+      otherUses: uses.filter((other) => other !== place),
+      fields,
+    });
+
+  return inputTablesOf(
+    { id: baustein.id, name: nameOf(baustein), attribute: baustein.attribute },
+    {
+      fields: inputFieldsOf(read('.html'), read('.component.ts'), slotsIn(baustein)),
+      drawn,
+      source: sourceUnder(baustein, bausteine),
+      placedIn: (key) => placedBaseOf(drawingAt(key), place?.width),
+    },
+  ).map((drawing) => ({
+    ...drawing,
+    ...(place && { device: place.device ?? place.only ?? 'desktop', page: place.page }),
+  }));
+};
+
 /** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
 const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
-  const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
+  const isAuthored = drawn.length > 0;
+  const held = isAuthored || errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
   const own = held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
@@ -307,6 +336,17 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
       : [];
   if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
   else if (!drawn.length && !errors.length) drawn.push(...useDrawingsIn(root, baustein, { uses, fields, bausteine }));
+  if (baustein.kind === 'component' && !errors.length) {
+    const tables = inputDrawingsIn(root, baustein, {
+      place: isAuthored ? undefined : (held?.place ?? drawn[0]?.place),
+      drawn: isAuthored ? drawn : [],
+      uses,
+      fields,
+      bausteine,
+    });
+    if (!isAuthored && tables.some(({ hasRest }) => hasRest)) drawn.shift();
+    drawn.push(...tables);
+  }
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
   const ids = drawn.map(({ id }, index) => id ?? names[index]);

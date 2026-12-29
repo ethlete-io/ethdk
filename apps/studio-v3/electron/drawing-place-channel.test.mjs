@@ -22,6 +22,8 @@ const pathIn = (folder, file = 'pages/start/page.html') => {
   return null;
 };
 
+const isOfInputs = (path) => path.includes(`${COMPONENT}-use-inputs-`);
+
 for (const one of CASES) {
   test(`${one.id}: the window gets the drawing of the place it names, and a refusal for one that is gone`, async (t) => {
     const studio = await begun(t, one);
@@ -38,20 +40,25 @@ for (const one of CASES) {
     const place = { component: COMPONENT, page: 'start', device: 'phone', width: 311, path };
 
     assert.deepEqual(await studio.call('component:place', place), { isDrawn: true });
-    const [own, ...others] = drawingsNow();
-    assert.deepEqual([own.id, own.name, own.device, own.error, others], [COMPONENT, '', 'phone', undefined, []]);
+    const drawn = drawingsNow();
+    const [own] = drawn;
+    assert.ok([COMPONENT, `${COMPONENT}-use-inputs-1`].includes(own.id), own.id);
+    assert.ok(
+      drawn.every(({ id, device, error }) => (id === own.id || isOfInputs(id)) && device === 'phone' && !error),
+    );
     assert.ok(own.file.includes(`components/${COMPONENT}/drawings/`));
     await studio.settled();
-    assert.ok(existsSync(join(studio.folder, `components/${COMPONENT}/drawings/${COMPONENT}/${COMPONENT}.html`)));
+    assert.ok(existsSync(join(studio.folder, `components/${COMPONENT}/drawings/${own.id}/${own.id}.html`)));
     assert.equal((await studio.history()).states.length, states, 'a drawing is no step of the person');
 
     const gone = path.map((level) => ({ ...level, offset: level.offset + 1 }));
     assert.deepEqual(await studio.call('component:place', { ...place, path: gone }), { isDrawn: false });
-    assert.deepEqual(drawingsNow(), [own]);
+    assert.deepEqual(drawingsNow(), drawn);
     const after = await studio.settled();
     const drawings = `components/${COMPONENT}/drawings/${COMPONENT}`;
     const isOfUse = (file) => file.startsWith(`${drawings}-use-`);
-    const isOfPlace = (file) => file.startsWith(`${drawings}/`) || file.startsWith(`${drawings}-level-`);
+    const isOfPlace = (file) =>
+      file.startsWith(`${drawings}/`) || file.startsWith(`${drawings}-level-`) || isOfInputs(file);
     const without = (files, isLeftOut) =>
       Object.fromEntries(Object.entries(files).filter(([file]) => !isLeftOut(file)));
     assert.ok(Object.keys(before).some(isOfUse));

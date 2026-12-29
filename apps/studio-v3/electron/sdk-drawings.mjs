@@ -19,7 +19,7 @@ import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { themesIn, THEMES_FILE } from './product-themes.mjs';
 import { sdkClasses, sdkClassesOn, sdkPartIdsOn, sdkPartsOn } from './sdk-hosts.mjs';
 
-const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
+export const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
 const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
 /** The title of a component as it stands without a value or state of its own. */
 export const REST = 'Default';
@@ -29,7 +29,7 @@ const registry = new DomElementSchemaRegistry();
 const CONTROLS = ['button', 'input', 'select', 'textarea'];
 
 /** Whether each control of the browser can be in the state `key` and a plain element cannot. */
-const isControlState = (key) =>
+export const isControlState = (key) =>
   CONTROLS.every((tag) => registry.hasProperty(tag, key, [])) && !registry.hasProperty('div', key, []);
 
 const wordsOf = (key) => {
@@ -288,6 +288,24 @@ const inFirstEntry = (sample, folder) => {
   return reading?.closing ? { ...sample, reading, markupWith: () => reading.filled(sample.boundMarkup) } : null;
 };
 
+/** `markup`, which starts at `from` of its file, with `values` at `element`, marked as the use. */
+export const withValues = (markup, { element, from: start, values, more = [] }) => {
+  const at = element.sourceSpan.start.offset + 1 + element.name.length;
+  const written = [...element.attributes, ...element.inputs, ...element.outputs]
+    .filter(({ name }) => name in values || (name.endsWith('Change') && name.slice(0, -6) in values))
+    .map(({ sourceSpan }) => ({ from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' }));
+  const added = Object.entries(values)
+    .map((entry) => ` ${attributeOf(entry)}`)
+    .join('');
+  const cuts = new Map(
+    [{ from: at, to: at, text: ` data-use${added}` }, ...written, ...more].map((one) => [one.from, one]),
+  );
+
+  return [...cuts.values()]
+    .sort((a, b) => b.from - a.from)
+    .reduce((text, { from, to, text: put }) => text.slice(0, from - start) + put + text.slice(to - start), markup);
+};
+
 /** A use as it stands on its page; null where a value comes from outside the class it reads from. */
 const useOf = (place, folder) => {
   const { file, offset } = place.path.at(-1);
@@ -317,29 +335,12 @@ const useOf = (place, folder) => {
     given: givenTo(place.kind, element),
     cssFor: (dir) => place.path.map((one, at) => cssOf(one.file, { folder, dir, at })).join('\n'),
     markupWith: (values) => {
-      const at = element.sourceSpan.start.offset + 1 + element.name.length;
-      const written = [...element.attributes, ...element.inputs, ...element.outputs]
-        .filter(({ name }) => name in values || (name.endsWith('Change') && name.slice(0, -6) in values))
-        .map(({ sourceSpan }) => ({ from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' }));
-      const added = Object.entries(values)
-        .map((entry) => ` ${attributeOf(entry)}`)
-        .join('');
       const shellAt = start.offset + 1 + root.name.length;
       const shell =
         holder && isOpener(holder) && holdsTrigger(holder)
           ? [{ from: shellAt, to: shellAt, text: ' data-use-around' }]
           : [];
-      const cuts = new Map(
-        [{ from: at, to: at, text: ` data-use${added}` }, ...written, ...shell].map((one) => [one.from, one]),
-      );
-
-      const next = [...cuts.values()]
-        .sort((a, b) => b.from - a.from)
-        .reduce(
-          (text, { from, to, text: added }) =>
-            text.slice(0, from - start.offset) + added + text.slice(to - start.offset),
-          markup,
-        );
+      const next = withValues(markup, { element, from: start.offset, values, more: shell });
 
       return [
         ...shells.map(([open]) => open),
@@ -384,20 +385,20 @@ const knownUseOf = (kind, places) => {
 
 const NOT_DRAWN = 'Diese Komponente lässt sich hier nicht allein zeigen. Auf deinen Seiten siehst du sie im Einsatz.';
 
-const rowIdOf = (values, when) =>
+export const rowIdOf = (values, when) =>
   when ??
   (Object.entries(values)
     .map(([key, value]) => `${key}=${value}`)
     .join(' ') ||
     REST_ROW);
 
-const BROWSER_COLUMNS = Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} }));
+export const BROWSER_COLUMNS = Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} }));
 const idOf = ({ id, values = {}, when }) => escaped(id ?? rowIdOf(values, when));
 const nameOf = (kind) => wordsOf(kind.replace(/Component$/u, ''));
 const titleOf = (kind, { prefix, title }) =>
   [prefix && nameOf(kind), title].filter(Boolean).join(' · ') || nameOf(kind);
 
-const tableOf = ({ columns, rows, cellOf, isUse = false }) => {
+export const tableOf = ({ columns, rows, cellOf, isUse = false }) => {
   const hasTitles = rows.length > 1;
   const headOf = (column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`;
 
@@ -585,7 +586,7 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
 /** The room for the names added to a title. The rules below keep it out of the width of the uses. */
 const NAMES_WIDTH = 240;
 
-const STYLE = `${AROUND_CSS}:host, [data-drawing] { display: block; width: max-content; }
+export const tableCss = () => `:host, [data-drawing] { display: block; width: max-content; }
 [data-drawing] { padding: 24px; }
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
 th { font-size: 12px; font-weight: 400; text-align: start; white-space: nowrap; opacity: 0.7; }
@@ -602,6 +603,8 @@ td { white-space: nowrap; }
 [data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; overflow-wrap: anywhere; }
 [data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: 12px; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 `;
+
+const STYLE = `${AROUND_CSS}${tableCss()}`;
 
 const colorThemesIn = (folder) => {
   const file = join(folder, THEMES_FILE);

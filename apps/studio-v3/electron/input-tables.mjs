@@ -1,0 +1,215 @@
+import {
+  DomElementSchemaRegistry,
+  parseTemplate,
+  TmplAstElement,
+  TmplAstRecursiveVisitor,
+  tmplAstVisitAll,
+} from '@angular/compiler';
+import { labelOf } from '../src/app/component-inputs.ts';
+import { inputValuesAt } from './baustein-input-fields.mjs';
+import {
+  BROWSER_COLUMNS,
+  isControlState,
+  OPERABLE,
+  REST,
+  REST_ROW,
+  rowIdOf,
+  tableCss,
+  tableOf,
+  withValues,
+} from './sdk-drawings.mjs';
+
+const registry = new DomElementSchemaRegistry();
+const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
+const KEPT_IN_PLACE = '[data-use] { position: relative !important; inset: auto !important; }\n';
+
+const elementsWith = (nodes, attribute) => {
+  const found = [];
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        if (element.attributes.some(({ name }) => name === attribute)) found.push(element);
+        super.visitElement(element);
+      }
+    })(),
+    nodes,
+  );
+
+  return found;
+};
+
+const attributeOf = (element, name) => element.attributes.find((one) => one.name === name);
+
+const without = (markup, attributes) =>
+  attributes
+    .filter(Boolean)
+    .sort((a, b) => b.sourceSpan.start.offset - a.sourceSpan.start.offset)
+    .reduce(
+      (text, { sourceSpan }) => text.slice(0, sourceSpan.start.offset) + text.slice(sourceSpan.end.offset),
+      markup,
+    );
+
+/** The first drawing the agent made that holds the component once and names no state of the browser. */
+const authoredBaseOf = (drawn, attribute) => {
+  for (const { html } of drawn) {
+    const [top] = parseTemplate(html, 'drawing.html').nodes;
+    if (!(top instanceof TmplAstElement) || elementsWith([top], 'data-when').length) continue;
+    if (elementsWith([top], attribute).length !== 1) continue;
+    const markup = without(html, [attributeOf(top, 'data-drawing')]);
+    const [element] = elementsWith(parseTemplate(markup, 'drawing.html').nodes, attribute);
+
+    return { element, markup, from: 0, drawingWith: (table) => ({ html: `<div data-drawing>\n${table}\n</div>\n` }) };
+  }
+
+  return null;
+};
+
+/** The place Studio drew itself: the table stands where the component stands, all around it stays. */
+export const placedBaseOf = (own, width) => {
+  if (!own || own.error) return null;
+  const levels = own.levels ?? [];
+  const last = levels.at(-1) ?? own;
+  const [marked] = elementsWith(
+    parseTemplate(last.html, 'drawing.html', { preserveWhitespaces: true }).nodes,
+    'data-drawing',
+  );
+  if (!marked) return null;
+  const { start, end } = marked.sourceSpan;
+  const html = without(last.html, [attributeOf(marked, 'data-drawing')]);
+  const cut = last.html.length - html.length;
+  const markup = html.slice(start.offset, end.offset - cut);
+  const [element] = parseTemplate(markup, 'drawing.html').nodes;
+  const drawingWith = (table) => {
+    const text = `${html.slice(0, start.offset)}<div data-drawing>\n${table}\n</div>${html.slice(end.offset - cut)}`;
+
+    return levels.length
+      ? { ...own, levels: [...levels.slice(0, -1), { ...last, html: text }] }
+      : { ...own, html: text };
+  };
+
+  return { element, markup, from: 0, width, drawingWith };
+};
+
+const looksShownBy = (drawn, attribute, lookOf) =>
+  new Set(
+    drawn.flatMap(({ html }) => {
+      const [top] = parseTemplate(html, 'drawing.html').nodes;
+      const whens = elementsWith([top], 'data-when');
+      if (whens.length > 1) return [];
+      const when = whens[0] && STATES_AT_END.exec(attributeOf(whens[0], 'data-when').value.trim())?.[0];
+
+      return elementsWith([top], attribute).map((element) => lookOf(element, when));
+    }),
+  );
+
+const rowsOf = (fields, at) =>
+  fields.map(({ definition: { key, kind, choices }, start }) => {
+    const known =
+      at[key] && 'value' in at[key] ? at[key].value : at[key]?.reason === 'expression' ? undefined : start.value;
+    const rest = kind === 'flag' && known === undefined && at[key]?.reason !== 'expression' ? false : known;
+    const label = labelOf(key);
+    const titleOf = (value) => (kind === 'state' ? labelOf(value) : `${label}: ${value ? 'An' : 'Aus'}`);
+
+    return {
+      key,
+      kind,
+      label,
+      rest,
+      rows: (choices ?? [false, true]).map((value) => ({
+        id: value === rest ? REST_ROW : rowIdOf({ [key]: value }),
+        title: titleOf(value),
+        values: value === rest ? {} : { [key]: value },
+      })),
+    };
+  });
+
+/** The tables of `rows` with their titles: the first two unions as pairs, every other value once below the look at rest. */
+const groupsOf = (inputs) => {
+  const unions = inputs.filter(({ kind }) => kind === 'state');
+  const [first, second] = unions;
+  const paired = second ? [first, second] : [];
+  const single = unions.filter((union) => !paired.includes(union));
+  const [named] = second ? [] : single;
+  const restTitle = named?.rows.find(({ id }) => id === REST_ROW)?.title ?? REST;
+  const rest = { id: REST_ROW, title: restTitle, values: {} };
+  const others = inputs
+    .filter((input) => !paired.includes(input))
+    .flatMap(({ kind, label, rows }) =>
+      rows
+        .filter(({ id }) => id !== REST_ROW)
+        .map((row) => (kind === 'state' && second ? { ...row, title: `${label}: ${row.title}` } : row)),
+    );
+  const hasPairedRest = paired.length > 0 && paired.every(({ rest: value }) => value !== undefined);
+
+  return [
+    ...(second
+      ? first.rows.map((outer) => ({
+          name: outer.title,
+          rows: second.rows.map((row) => ({ ...row, values: { ...outer.values, ...row.values } })),
+        }))
+      : []),
+    { name: '', rows: others.length || !second ? [...(hasPairedRest ? [] : [rest]), ...others] : [] },
+  ];
+};
+
+/**
+ * The drawings of what the inputs of a component declare, each value beside the states of the browser: none for one whose
+ * inputs declare no set of values. `drawn` are the drawings the agent made, a row they show in full is left out;
+ * `placedIn` gives without them the drawing of a place by the key of its levels. `hasRest` says that a cell shows the look at that place.
+ */
+export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placedIn, source }) => {
+  const sets = fields.filter(
+    ({ definition: { kind, choices } }) => kind === 'flag' || (kind === 'state' && choices.length > 1),
+  );
+  if (!sets.length) return [];
+  const baseOf = (key) => (drawn.length ? authoredBaseOf(drawn, attribute) : placedIn(key));
+  const base = baseOf(`${id}-use-inputs-1`);
+  if (!base) return [];
+  const tag = base.element.name;
+  const controlFlags = sets.filter(({ definition: { key, kind } }) => kind === 'flag' && isControlState(key));
+  const inputs = rowsOf(sets, inputValuesAt(sets, base.element));
+  const rests = Object.fromEntries(inputs.map(({ key, rest }) => [key, rest]));
+  const lookOf = (values, when = '') => JSON.stringify([inputs.map(({ key }) => values[key] ?? null), when]);
+  const isOperable =
+    OPERABLE.includes(tag) ||
+    /<et-|tabindex/iu.test(source) ||
+    new RegExp(`<(?:${OPERABLE.join('|')})\\b`, 'iu').test(source);
+  const controls = controlFlags.map(({ definition: { key } }) => key);
+  if (!controls.includes('disabled') && registry.hasProperty(tag, 'disabled', [])) controls.push('disabled');
+  const columns = [
+    { title: REST, values: {} },
+    ...(isOperable ? BROWSER_COLUMNS : []),
+    ...controls.map((key) => ({ title: labelOf(key), values: { [key]: true } })),
+  ];
+  const shown = looksShownBy(drawn, attribute, (element, when) => {
+    const at = inputValuesAt(sets, element);
+
+    return lookOf(Object.fromEntries(rowsOf(sets, at).map(({ key, rest }) => [key, rest])), when);
+  });
+  const isNew = ({ values }) =>
+    columns.some((column) => !shown.has(lookOf({ ...rests, ...values, ...column.values }, column.when)));
+  const cellOf = (used) => (values, when) => {
+    const width = used.width ? ` style="width: ${used.width}px"` : '';
+
+    return `<div data-use-cell${width}${when ? ` data-use-when="${when}"` : ''}>\n@if (true) {${withValues(used.markup, { element: used.element, from: used.from, values })}}\n</div>`;
+  };
+  const groups = groupsOf(inputs.filter(({ key }) => !controls.includes(key)))
+    .map((group) => ({ ...group, rows: group.rows.filter(isNew) }))
+    .filter(({ rows }) => rows.length && (rows.length > 1 || rows[0].id !== REST_ROW || columns.length > 1));
+
+  return groups.flatMap((group, index) => {
+    const key = `${id}-use-inputs-${index + 1}`;
+    const used = index ? baseOf(key) : base;
+    const drawing = used.drawingWith(tableOf({ columns, rows: group.rows, cellOf: cellOf(used), isUse: true }));
+
+    return [
+      {
+        ...drawing,
+        id: key,
+        name: group.name || name,
+        css: `${drawing.css ?? ''}${KEPT_IN_PLACE}${tableCss()}`,
+        hasRest: group.rows.some(({ values }) => lookOf({ ...rests, ...values }) === lookOf(rests)),
+      },
+    ];
+  });
+};
