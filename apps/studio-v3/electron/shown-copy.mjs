@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { ownCodeOf } from './design-component.mjs';
+import { hostClassesOf } from './host-class.mjs';
 import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { designRootOf } from './product-state.mjs';
 import { queueOf } from './queue.mjs';
@@ -225,7 +226,10 @@ export const pathsAheadOf = async (from, to) => {
   ];
 };
 
-/** Those of `pathsAheadOf` that differ in more than the class head: Studio writes the heads of all parts anew when one of them changes. */
+const hostLookOf = (source) =>
+  JSON.stringify(hostClassesOf(source).map(({ isBound, text, code }) => [isBound, text ?? code, text === null]));
+
+/** Those of `pathsAheadOf` that differ in more than what Studio writes in the class head: it writes the heads of all parts anew when one of them changes, and keeps the classes of their own tags. */
 export const changedAheadOf = async (from, to) => {
   const paths = await pathsAheadOf(from, to);
   const isOnlyHead = async (path) => {
@@ -234,7 +238,7 @@ export const changedAheadOf = async (from, to) => {
     if (own === null || shown === null) return false;
     const code = ownCodeOf(own);
 
-    return code !== null && code === ownCodeOf(shown);
+    return code !== null && code === ownCodeOf(shown) && hostLookOf(own) === hostLookOf(shown);
   };
   const onlyHeads = await Promise.all(paths.map(isOnlyHead));
 

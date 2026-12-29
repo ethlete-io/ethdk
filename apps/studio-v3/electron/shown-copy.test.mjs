@@ -321,6 +321,19 @@ for (const [name, part, code] of [
     assert.deepEqual(await changedAheadOf(from, to), [path]);
     await write('export cla');
     assert.deepEqual(await changedAheadOf(from, to), [path]);
+
+    const hostOf = (host) => ({ head: `\n  host: { ${host} },` });
+    await write(classOf(code, hostOf("class: 'flex  p-4'")));
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
+    await syncShown(from, to);
+    await write(classOf(code, { ...eager, head: `${eager.head}${hostOf('class: "flex p-4"').head}` }));
+    assert.deepEqual(await changedAheadOf(from, to), []);
+    await write(classOf(code, hostOf("class: 'flex p-8'")));
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
+    await write(classOf(code, hostOf("'[class]': 'groesse()'")));
+    await syncShown(from, to);
+    await write(classOf(code, hostOf("'[class]': 'abstand()'")));
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
     await rm(join(from, path));
     assert.deepEqual(await changedAheadOf(from, to), [path]);
   });
