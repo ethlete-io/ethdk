@@ -215,6 +215,24 @@ const handedListsOf = ({ file, name, templates, read }) => {
   return lists;
 };
 
+const returnsIn = (node) =>
+  ts.isReturnStatement(node)
+    ? [node]
+    : ts.isFunctionLike(node)
+      ? []
+      : node.getChildren().flatMap((child) => returnsIn(child));
+
+const isEmpty = (node) => {
+  const value = valueOf(node);
+
+  return (
+    !value ||
+    value.kind === ts.SyntaxKind.NullKeyword ||
+    value.getText() === 'undefined' ||
+    (ts.isArrayLiteralExpression(value) && !value.elements.length)
+  );
+};
+
 const memberOrderOf = ({ name, source, read, templates, seen }) => {
   const key = `${source}:${name}`;
   const text = read(source);
@@ -222,11 +240,19 @@ const memberOrderOf = ({ name, source, read, templates, seen }) => {
   const file = parsed(text, source);
   const member = classOf(file)?.members.find((one) => one.name?.getText() === name);
   const next = { read, templates, seen: [...seen, key] };
+  const sharedOrderOf = (ways) => {
+    const orders = new Set(ways.filter((way) => !isEmpty(way)).map(orderOf));
+
+    return orders.size === 1 ? [...orders][0] : null;
+  };
   const orderOf = (node) => {
     const value = valueOf(node);
     if (!value) return null;
-    if (ts.isConditionalExpression(value)) return orderOf(value.whenTrue) ?? orderOf(value.whenFalse);
-    if (ts.isBinaryExpression(value)) return orderOf(value.left) ?? orderOf(value.right);
+    if (ts.isConditionalExpression(value)) return sharedOrderOf([value.whenTrue, value.whenFalse]);
+    if (ts.isBinaryExpression(value))
+      return value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+        ? orderOf(value.right)
+        : sharedOrderOf([value.left, value.right]);
     if (ts.isArrayLiteralExpression(value))
       return value.elements.map((one) => (ts.isSpreadElement(one) ? orderOf(one.expression) : null)).find(Boolean);
     if (ts.isPropertyAccessExpression(value))
@@ -257,10 +283,7 @@ const memberOrderOf = ({ name, source, read, templates, seen }) => {
     if (!made?.body) return null;
     if (!ts.isBlock(made.body)) return orderOf(made.body);
 
-    return made.body.statements
-      .filter(ts.isReturnStatement)
-      .map((one) => orderOf(one.expression))
-      .find(Boolean);
+    return sharedOrderOf(returnsIn(made.body).map(({ expression }) => expression));
   };
   if (!member) return null;
   if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) return bodyOrderOf(member);

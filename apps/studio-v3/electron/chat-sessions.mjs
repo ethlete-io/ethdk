@@ -855,7 +855,7 @@ export const chatSessionsOf = ({
           session.userTurns++;
           dropClosingWords(session);
           endChecks(session);
-          onPersonWrote(session);
+          onPersonWrote(session, { isAnswerBeside: !!kept?.isAnswerBeside });
         }
         const recorded = answers
           ? (items) => withAnswers(items, answers, pictures, answerId)

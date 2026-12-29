@@ -14,6 +14,7 @@ import {
   variantShotsOf,
 } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
+import { withoutDrawings } from './drawings-file.mjs';
 import {
   componentRoundsOf,
   isRoundOf,
@@ -139,7 +140,7 @@ export const withOpenedOf = async (input, rendered) => {
   }
 };
 
-export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null, told: [] });
+export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null, told: [], undrawn: [] });
 
 export const mayRefuse = (variant) => {
   if (variant.refusalRepairs >= MAX_REFUSAL_REPAIRS) return false;
@@ -159,6 +160,7 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
   const key = contentKeyOf(content, state);
   if (key === variant.renderedKey) return { type: 'settled' };
   let rendered;
+  variant.undrawn = [];
   try {
     rendered = await render();
   } catch (error) {
@@ -172,6 +174,7 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
   // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
   if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
   variant.renderedKey = key;
+  variant.undrawn = undrawn;
   if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count, undrawn };
   const isWorthALook = findings.length || shots.length || unchanged.length || (open.length && !variant.looks);
   if (variant.looks >= MAX_LOOKS || !isWorthALook) return { type: 'settled' };
@@ -485,7 +488,12 @@ export function chatLooksOf({
     void watch.refresh(look.session.key, look.session.productId);
   };
 
-  const personWrote = (session) => {
+  const copyOf = (look) => ({
+    ...look,
+    variants: new Map([...look.variants].map(([id, variant]) => [id, { ...variant, told: [...variant.told] }])),
+  });
+
+  const personWrote = (session, { isAnswerBeside = false } = {}) => {
     const own = ofSession(session);
     session.looksLeft ??= new Map();
     for (const look of own) {
@@ -494,6 +502,12 @@ export function chatLooksOf({
     }
     const ended = own.filter(({ begun }) => begun);
     if (!ended.length) return;
+    if (isAnswerBeside) {
+      // Not `end`: it releases the round without its look, and an answer that changes nothing starts no other.
+      if (!session.openTurns.open) for (const { id, fresh } of ended) looks.set(id, fresh);
+
+      return;
+    }
     end(ended);
     void watch.refresh(session.key, session.productId);
   };
@@ -541,6 +555,12 @@ export function chatLooksOf({
     };
   };
 
+  const putVariantFile = async (look, path, text) => {
+    if (text === null) rmSync(path, { force: true });
+    else await writeAtomic(path, text);
+    look.session.writesOfTurn?.wrote(path);
+  };
+
   const restoreBest = async (look, id, content) => {
     const { best } = look.variants.get(id);
     // A page of before a data set or its look changed may read fields or icons that are gone.
@@ -549,11 +569,21 @@ export function chatLooksOf({
     for (const ext of VARIANT_FILES) {
       if (best.files[ext] === content.files[ext]) continue;
       if (look.session.isStopping) return;
-      const path = join(look.folder, paths[ext]);
-      if (best.missing.includes(ext)) rmSync(path, { force: true });
-      else await writeAtomic(path, best.files[ext]);
-      look.session.writesOfTurn?.wrote(path);
+      await putVariantFile(look, join(look.folder, paths[ext]), best.missing.includes(ext) ? null : best.files[ext]);
     }
+  };
+
+  const dropUndrawn = async (look, id) => {
+    const { undrawn } = look.variants.get(id);
+    if (!undrawn.length || look.session.isStopping) return;
+    const path = join(look.dir, `${id}.drawings.html`);
+    const text = await readText(path);
+    if (text === null || !isLive(look)) return;
+    const left = withoutDrawings(
+      text,
+      undrawn.map((one) => one.id),
+    );
+    if (left !== text) await putVariantFile(look, path, left);
   };
 
   /** A further page is rendered inside the start page's shared parts: what is measured there is no fault of the variant. */
@@ -656,6 +686,7 @@ export function chatLooksOf({
     if (next.type === 'settled' || (next.type === 'refused' && !mayRefuse(variant))) {
       variant.done = true;
       await restoreBest(look, id, content);
+      await dropUndrawn(look, id);
 
       return null;
     }
@@ -778,7 +809,7 @@ export function chatLooksOf({
   const run = async (key, session) => {
     const own = ofSession(session);
     if (!own.length || session.openTurns.open || own.some(({ running }) => running)) return;
-    for (const look of own) Object.assign(look, { begun: true, running: true });
+    for (const look of own) Object.assign(look, { fresh: copyOf(look), begun: true, running: true });
     const steps = [];
     try {
       for (const look of own) {

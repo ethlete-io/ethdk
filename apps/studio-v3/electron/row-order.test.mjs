@@ -311,6 +311,23 @@ for (const { name, list, source, fixed } of [
     source: "protected offene = computed(() => ['Bass', 'Alt'].toSorted());",
     fixed: 'sort',
   },
+  ...[
+    ['a workshop', 'this.vonHand() ? this.alle : this.alle.toSorted()'],
+    ['a club', '{ if (this.vonHand()) return this.alle; return this.alle.toSorted(); }'],
+  ].map(([name, made]) => ({
+    name: `${name}: a list sorted in one mode only`,
+    list: 'offene()',
+    source: `vonHand = signal(true); alle = ['Bass', 'Alt'];\n  protected offene = computed(() => ${made});`,
+  })),
+  ...[
+    ['a workshop', 'this.ab() ? this.alle.toSorted().reverse() : this.alle.toSorted()'],
+    ['a club', '{ if (!this.ab()) return []; return this.alle.toSorted(); }'],
+  ].map(([name, made]) => ({
+    name: `${name}: a list sorted in every mode that has rows`,
+    list: 'offene()',
+    source: `ab = signal(true); alle = ['Bass', 'Alt'];\n  protected offene = computed(() => ${made});`,
+    fixed: 'sort',
+  })),
   { name: 'a list the template sorts', list: 'alle.sort()', source: "alle = ['Bass', 'Alt'];", fixed: 'sort' },
   { name: 'a written list that is cut', list: 'alle.slice(0, 2)', source: "alle = ['Bass', 'Alt'];" },
 ])

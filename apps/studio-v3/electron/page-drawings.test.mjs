@@ -133,7 +133,8 @@ for (const { name, section, part, input, empty } of PART_CASES) {
       }),
       [`${round}/a.drawings.html`]: `<page data-drawing="Ganz leer"><section studio-element-${part} [${input}]="'${empty}'"></section></page>
 <page data-drawing="Anders"><section studio-element-${part} [${input}]="'neu'"></section></page>
-<page data-drawing="Offen" data-press="mehr"><section studio-element-${part} [${input}]="'${empty}'"></section></page>`,
+<page data-drawing="Offen" data-press="mehr"><section studio-element-${part} [${input}]="'${empty}'"></section></page>
+<page data-drawing="Mit Wert der Seite" [frei]="true"><section studio-element-${part} [${input}]="'${empty}'"></section></page>`,
     };
     for (const [path, text] of Object.entries(files)) {
       await mkdir(dirname(join(folder, path)), { recursive: true });
@@ -150,8 +151,13 @@ for (const { name, section, part, input, empty } of PART_CASES) {
     ].map(([, drawing]) => drawing);
 
   test(`${name}: a pick leaves the page no state that one of its parts already draws`, async (t) => {
-    assert.deepEqual(pickedIn(await partProductOf(t)), ['Anders', 'Offen']);
-    assert.deepEqual(pickedIn(await partProductOf(t, { isDrawnAtPart: false })), ['Ganz leer', 'Anders', 'Offen']);
+    assert.deepEqual(pickedIn(await partProductOf(t)), ['Anders', 'Offen', 'Mit Wert der Seite']);
+    assert.deepEqual(pickedIn(await partProductOf(t, { isDrawnAtPart: false })), [
+      'Ganz leer',
+      'Anders',
+      'Offen',
+      'Mit Wert der Seite',
+    ]);
   });
 
   test(`${name}: a change shows at its part once the same work drew the part`, async (t) => {

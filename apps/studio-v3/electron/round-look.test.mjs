@@ -724,3 +724,69 @@ for (const [one, section, component] of [
       assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
       assert.doesNotMatch(look, /„Ruhe“/u);
     });
+
+const BESIDE = {
+  step: 'startseite',
+  whileDrawing: true,
+  questions: [{ id: 'ton', text: 'Welcher Ton?', choice: 'single', options: [{ id: 'a', label: 'Ruhig' }] }],
+};
+
+for (const one of CASES) {
+  test(`${one.id}: an answer beside the drawing leaves the round its one look`, async (t) => {
+    const gate = gateOf(t);
+    const studio = await studioWith(t, one, {
+      render: async () => {
+        await gate.wait;
+
+        return [];
+      },
+      script: [
+        { when: LOOK, say: 'Passt.' },
+        { when: 'Welcher Ton?', say: 'Danke.' },
+      ],
+      files: { 'start/questions.json': JSON.stringify(BESIDE) },
+    });
+    await studio.say(WISH);
+    await until(() => studio.rendered.length, 'the look runs');
+    const asked = studio.events.find(({ type, set }) => type === 'questions' && set.whileDrawing);
+    await studio.call('chat:answer-beside', { ...studio.request, set: asked.set, answers: { ton: ['a'] } });
+    await until(() => studio.events.some(({ text }) => text === 'Danke.'), 'the answer is read');
+    gate.open();
+    await until(async () => (await studio.looks()).length, 'the look');
+    await studio.opened();
+    await delay(500);
+    const looks = await studio.looks();
+    assert.equal(looks.length, 1);
+    assert.match(looks[0], /Weg a[^]*Weg b/u);
+    assert.equal((await studio.turns()).filter((turn) => turn.includes('Welcher Ton?')).length, 1);
+    await studio.pick('a');
+    assert.ok(studio.picked());
+  });
+
+  test(`${one.id}: the pick leaves a state behind that throws only while it is drawn`, async (t) => {
+    const window = pressWindow();
+    const throwing = async (...input) => {
+      if (JSON.stringify(input[0]).includes('"press":["wirft"]')) throw new Error('kaputt');
+
+      return window.renderBitmaps(...input);
+    };
+    const html = htmlOf('Hallo').replace('</h1>', '</h1><button id="auf">Auf</button><button id="wirft">Zu</button>');
+    const drawings =
+      '<page data-drawing="Teil offen" data-press="auf"></page>\n<page data-drawing="Bricht" data-press="wirft"></page>';
+    const studio = await studioWith(t, one, {
+      render: () => [],
+      window: { ...window, renderBitmaps: throwing },
+      script: [{ when: LOOK, say: 'Passt.' }],
+      files: { ...alternativeOf(ROUND, 'a', { html, css: FAULTY }), [`${ROUND}/a.drawings.html`]: drawings },
+    });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length, 'the look');
+    assert.match((await studio.looks())[0], /„Bricht“: kaputt/u);
+    await studio.opened();
+    await studio.pick('a');
+    await until(() => studio.picked(), 'the pick');
+    const page = await readFile(join(studio.product, 'pages/start/page.drawings.html'), 'utf8');
+    assert.match(page, /Teil offen/u);
+    assert.doesNotMatch(page, /Bricht/u);
+  });
+}

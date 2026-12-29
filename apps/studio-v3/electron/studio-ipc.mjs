@@ -282,7 +282,7 @@ export function registerStudioIpc({
       if (session.productId)
         noteTurn(turnPathOf(session.productId), { began: session.turnBegan, resumeKey: session.resumeKey });
     },
-    onPersonWrote: (session) => looks.personWrote(session),
+    onPersonWrote: (session, how) => looks.personWrote(session, how),
     onTakenOver: (stopped, session) => looks.takenOver(stopped, session),
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {

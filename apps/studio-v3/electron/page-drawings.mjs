@@ -136,8 +136,8 @@ const ownDrawingsOf = (folder, attribute) => {
 
 /** Whether `node` draws the page only to show one part with values the part's own drawings already show. */
 const isDrawnAtPart = (folder, node) => {
-  const { parts } = conditionOf(node, { folder });
-  if (parts.length !== 1 || pressOf(node).length || whenOf(node)) return false;
+  const { members: ofPage, parts } = conditionOf(node, { folder });
+  if (parts.length !== 1 || Object.keys(ofPage).length || pressOf(node).length || whenOf(node)) return false;
   const [{ attribute, members }] = parts;
 
   return nodesIn(ownDrawingsOf(folder, attribute))
