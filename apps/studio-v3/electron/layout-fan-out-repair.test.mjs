@@ -154,7 +154,7 @@ for (const [product, brief, drafts] of [
     });
     t.after(() => studio.close());
     if (drafts) await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify(drafts));
-    const sets = Object.fromEntries(IDS.map((id) => [id, [{ [`${id}-werte`]: SET }]]));
+    const sets = Object.fromEntries(IDS.map((id) => [id, [{ sets: { [`${id}-werte`]: SET } }]]));
     await writeFile(join(studio.dir, 'data.json'), JSON.stringify(sets));
     await studio.call('product:watch', studio.request);
     await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });

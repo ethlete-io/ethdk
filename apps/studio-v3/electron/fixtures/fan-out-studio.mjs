@@ -106,10 +106,10 @@ const variantReply = () => {
   if (classes) fs.writeFileSync(path.join(process.cwd(), files.html.replace(/\\.html$/u, '.component.ts')), classes[n - 1] ?? classes.at(-1));
   const drawings = path.join(dir, 'drawings.json');
   if (fs.existsSync(drawings)) fs.writeFileSync(path.join(process.cwd(), files.html.replace(/\\.html$/u, '.drawings.html')), JSON.parse(fs.readFileSync(drawings, 'utf8')));
-  const sets = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
-  if (sets && files.data) {
+  const data = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
+  if (data && files.data) {
     fs.mkdirSync(path.dirname(path.join(process.cwd(), files.data)), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), files.data), JSON.stringify({ sets: sets[n - 1] ?? sets.at(-1) }));
+    fs.writeFileSync(path.join(process.cwd(), files.data), JSON.stringify(data[n - 1] ?? data.at(-1)));
   }
   return 'Die Seite steht.';
 };

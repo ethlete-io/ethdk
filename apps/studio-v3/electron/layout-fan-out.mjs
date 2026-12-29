@@ -12,7 +12,6 @@ import { writeAtomic } from './atomic-write.mjs';
 import { tellFailure } from './chat-failure.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, readRoundBase, roundDataOf } from './data-sets.mjs';
-import { jsonTextOf } from './product-write.mjs';
 import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishTextsOf } from './page.mjs';
@@ -45,7 +44,7 @@ const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
-/** The files of one version of a variant, kept and restored together; its data sets stand in `setsFileOf`. */
+/** The files of one version of a variant, kept and restored together with its data file (`setsFileOf`). */
 const VERSION_FILES = ['html', 'css', 'component.ts', 'drawings.html'];
 
 /** Appended to the agent message that opens the first start page round (the logo, or a message or an answer in the chat before any round): the agent answers with one idea per variant instead of the variant files. */
@@ -505,21 +504,30 @@ export function layoutFanOutOf({
   const filesNamedOf = (round, worker) =>
     `${VERSION_FILES.map((ext) => `\`${round.dir}/${worker.id}.${ext}\``).join(', ')} und für Datensätze \`${setsFileOf(round.dir, worker.id)}\`${worker.variant.foundations ? ` (liegt der Fehler im Aussehen: "foundations" in \`${round.dir}/${worker.id}.json\`)` : ''}`;
 
-  const plannedSetsOf = async (round, worker) => {
-    const file = setsFileOf(round.dir, worker.id);
+  const dataErrorsOf = async (round, worker, text) => {
     try {
-      const text = await readText(join(round.folder, file));
+      roundDataOf(text, await readRoundBase(round.folder));
 
-      return { sets: roundDataOf(text, await readRoundBase(round.folder)).sets, errors: [] };
+      return [];
     } catch (error) {
-      return { sets: {}, errors: [`${file}: ${error.message}`] };
+      return [`${setsFileOf(round.dir, worker.id)}: ${error.message}`];
     }
   };
 
-  /** The text of each of `VERSION_FILES`, null for a missing one. */
+  const versionPathsOf = (round, worker) => ({
+    ...Object.fromEntries(VERSION_FILES.map((ext) => [ext, `${round.dir}/${worker.id}.${ext}`])),
+    data: setsFileOf(round.dir, worker.id),
+  });
+
+  /** The text of each of `versionPathsOf`, null for a missing file. */
   const versionFilesOf = async (round, worker) =>
     Object.fromEntries(
-      await Promise.all(VERSION_FILES.map(async (ext) => [ext, await readText(fileOf(round, worker, ext))])),
+      await Promise.all(
+        Object.entries(versionPathsOf(round, worker)).map(async ([key, path]) => [
+          key,
+          await readText(join(round.folder, path)),
+        ]),
+      ),
     );
 
   const renderFailedOf = (round, worker) => (error) => {
@@ -540,9 +548,8 @@ export function layoutFanOutOf({
       recommended: worker.id === round.recommended,
       place: round.workers.indexOf(worker),
     });
-    const { html, css } = await versionFilesOf(round, worker);
-    const { sets, errors } = await plannedSetsOf(round, worker);
-    errors.push(...lookErrors);
+    const { html, css, data } = await versionFilesOf(round, worker);
+    const errors = [...(await dataErrorsOf(round, worker, data)), ...lookErrors];
     try {
       layoutVariantOf(text, worker.id, { html, css: css ?? '' });
     } catch (error) {
@@ -580,7 +587,7 @@ export function layoutFanOutOf({
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
     const next = await nextLookOf(worker, {
-      content: { files, sets, look: variantIn(round, worker, state)?.look ?? null, text, variant: worker.variant },
+      content: { files, look: variantIn(round, worker, state)?.look ?? null, text, variant: worker.variant },
       state,
       open,
       render: async () => {
@@ -666,7 +673,7 @@ export function layoutFanOutOf({
   };
 
   const restoreBestOf = async (round, worker) => {
-    const { sets, text, variant, undrawn } = worker.best;
+    const { text, variant, undrawn } = worker.best;
     const files = { ...worker.best.files };
     const drawings = files['drawings.html'];
     if (drawings && undrawn.length)
@@ -674,12 +681,10 @@ export function layoutFanOutOf({
         drawings,
         undrawn.map(({ id }) => id),
       );
-    const pathOf = (ext) => `${round.dir}/${worker.id}.${ext}`;
-    const setsFile = setsFileOf(round.dir, worker.id);
+    const paths = versionPathsOf(round, worker);
     const texts = {
-      [pathOf('json')]: text,
-      ...Object.fromEntries(Object.entries(files).map(([ext, content]) => [pathOf(ext), content])),
-      [setsFile]: Object.keys(sets).length ? jsonTextOf({ sets }) : null,
+      [`${round.dir}/${worker.id}.json`]: text,
+      ...Object.fromEntries(Object.entries(files).map(([key, content]) => [paths[key], content])),
     };
     const next = Object.fromEntries(Object.entries(texts).filter(([, content]) => content !== null));
     const remove = Object.keys(texts).filter((path) => texts[path] === null);

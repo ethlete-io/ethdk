@@ -557,9 +557,9 @@ test(
       await writeFile(
         join(studio.dir, 'data.json'),
         JSON.stringify({
-          kopfleiste: [{ 'kopfleiste-filme': set('Filme'), bestand: set('Überschrieben') }],
-          pille: [{ 'pille-filme': set('Kaputt', 'keine') }, { 'pille-filme': set('Serien') }],
-          seitenleiste: [{ 'seitenleiste-filme': set('Weg') }],
+          kopfleiste: [{ sets: { 'kopfleiste-filme': set('Filme'), bestand: set('Überschrieben') } }],
+          pille: [{ sets: { 'pille-filme': set('Kaputt', 'keine') } }, { sets: { 'pille-filme': set('Serien') } }],
+          seitenleiste: [{ sets: { 'seitenleiste-filme': set('Weg') } }],
         }),
       );
       await studio.call('product:watch', studio.request);
