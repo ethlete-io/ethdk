@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { drawSdkPartsIn, sdkDrawingsOf } from './sdk-drawings.mjs';
@@ -171,3 +171,71 @@ test('a use without a list shows its colours as the rows of one drawing', () => 
   assert.deepEqual(others, []);
   assert.equal(colour.html.split('<tr data-use-line=').length - 1, 2);
 });
+
+const LISTS = {
+  tischlerei: {
+    files: {
+      'pages/start/page.html':
+        '@for (one of arbeiten; track one.titel; let at = $index) {<button et-button type="button">{{ at + 1 }}. {{ one.titel }}</button>}',
+      'pages/start/page.component.ts':
+        "export class Seite {\n  readonly arbeiten = [{ titel: 'Esstisch' }, { titel: 'Regal' }];\n}",
+    },
+    path: ['pages/start/page.html'],
+    loop: '@for (one of (arbeiten).slice(0, 1); track $index; let at = $index) {',
+    text: '{{ at + 1 }}. {{ one.titel }}',
+  },
+  lagerleitstand: {
+    files: {
+      'pages/start/page.html': '@for (tor of tore; track tor.nr) {<p studio-component-zeile [nr]="tor.nr"></p>}',
+      'pages/start/page.component.ts': 'export class Seite {\n  readonly tore = [{ nr: 4 }, { nr: 7 }];\n}',
+      'components/zeile/zeile.html': '<a et-button href="/tor"><i etIcon="tor"></i>Tor {{ nr() }}</a>',
+      'components/zeile/zeile.component.ts': 'export class Zeile {\n  readonly nr = input(0);\n}',
+    },
+    path: ['pages/start/page.html', 'components/zeile/zeile.html'],
+    loop: '@for (tor of (tore).slice(0, 1); track $index) {',
+    text: '<i etIcon="tor"></i>Tor {{ (tor.nr) }}',
+  },
+};
+
+for (const [name, { files, path, loop, text }] of Object.entries(LISTS)) {
+  const placeIn = (t, changed = {}) => {
+    const folder = mkdtempSync(join(tmpdir(), 'sdk-drawings-'));
+    t.after(() => rmSync(folder, { recursive: true }));
+    const written = { ...files, ...changed };
+    for (const [file, content] of Object.entries(written)) {
+      mkdirSync(join(folder, dirname(file)), { recursive: true });
+      writeFileSync(join(folder, file), content);
+    }
+    const last = written[path.at(-1)];
+    const markup = /<(button|a) et-button.*<\/\1>/u.exec(last)[0];
+    const steps = path.map((file) => ({ file, offset: written[file].search(/<(?:button|a|p) /u) }));
+
+    return { folder, place: { kind: 'ButtonComponent', markup, path: steps } };
+  };
+  const contentsOf = (html) => [
+    ...new Set([...html.matchAll(/<(button|a) [^>]*>(.*?)<\/\1>/gu)].map(([, , content]) => content)),
+  ];
+
+  test(`${name}: a text of a list stands in every cell as the page writes it, in the loop cut to its first entry`, (t) => {
+    const { folder, place } = placeIn(t);
+    const drawings = sdkDrawingsOf([place], [], folder);
+    assert.ok(drawings.length > 4);
+    for (const { html, source } of drawings) {
+      assert.deepEqual(contentsOf(html), [text]);
+      assert.equal(html.split(loop).length, 2);
+      assert.equal(source, files['pages/start/page.component.ts']);
+    }
+  });
+
+  test(`${name}: a plain text wins over the text of a list, a text outside a list keeps the name`, (t) => {
+    const { folder, place } = placeIn(t);
+    const plain = { kind: 'ButtonComponent', markup: '<button et-button type="button">Senden</button>' };
+    assert.deepEqual(contentsOf(sdkDrawingsOf([place, plain], [], folder)[0].html), ['Senden']);
+    const alone = placeIn(t, {
+      'pages/start/page.html': files['pages/start/page.html'].replace(/^@for[^{]*\{(.*)\}$/u, '$1'),
+    });
+    const [{ html }] = sdkDrawingsOf([alone.place], [], alone.folder);
+    assert.ok(!html.includes('{{') && !html.includes('@for'));
+    assert.match(html, />Button</u);
+  });
+}

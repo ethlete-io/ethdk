@@ -43,7 +43,8 @@ const escaped = (text) => text.replace(/[&<>"{}@]/gu, (char) => `&#${char.codePo
 const contentOf = (element, markup) => {
   const pieces = element.children.map((child) => {
     if (child instanceof TmplAstText) return { text: child.value.trim() };
-    if (child instanceof TmplAstBoundText) return { text: '' };
+    if (child instanceof TmplAstBoundText)
+      return { text: '', bound: markup.slice(child.sourceSpan.start.offset, child.sourceSpan.end.offset).trim() };
     const isPlain =
       child instanceof TmplAstElement &&
       !child.inputs.length &&
@@ -54,7 +55,7 @@ const contentOf = (element, markup) => {
     return isPlain ? { icon: markup.slice(child.sourceSpan.start.offset, child.sourceSpan.end.offset) } : null;
   });
   if (pieces.includes(null)) return null;
-  const isBound = element.children.some((child) => child instanceof TmplAstBoundText);
+  const isBound = pieces.some(({ bound }) => bound);
 
   const text = pieces
     .map((piece) => piece.text)
@@ -69,20 +70,35 @@ const contentOf = (element, markup) => {
 
       return pieces.map((piece, at) => piece.icon ?? escaped(at === labelAt ? label : piece.text)).join('');
     },
+    boundMarkup: pieces.map(({ icon, bound, text: own }) => icon ?? bound ?? escaped(own)).join(''),
     icons: pieces.flatMap(({ icon }) => icon ?? []),
   };
 };
 
-const sampleOf = (kind, places) =>
-  places
+const sampleOf = (kind, places, folder) => {
+  const samples = places
     .filter((place) => place.kind === kind && place.markup && !place.isInSdk)
-    .flatMap(({ markup }) => {
+    .flatMap((place) => {
+      const { markup } = place;
       const [element] = parseTemplate(markup, 'use.html').nodes;
       const content = element instanceof TmplAstElement ? contentOf(element, markup) : null;
 
-      return content && (content.text || content.isBound || content.icons.length) ? [{ element, ...content }] : [];
+      return content && (content.text || content.isBound || content.icons.length)
+        ? [{ element, place, ...content }]
+        : [];
     })
-    .sort((a, b) => !!b.text - !!a.text || b.icons.length - a.icons.length)[0] ?? null;
+    .sort((a, b) => !!b.text - !!a.text || b.icons.length - a.icons.length);
+
+  return (
+    samples.find(({ text, isBound }) => text && !isBound) ??
+    samples
+      .values()
+      .map((sample) => sample.isBound && inFirstEntry(sample, folder))
+      .find(Boolean) ??
+    samples[0] ??
+    null
+  );
+};
 
 const shownOf = (values) =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === undefined ? {} : { value }]));
@@ -155,11 +171,14 @@ const stepsBefore = (nodes, offset) =>
     .filter((node) => node.sourceSpan.start.offset < offset)
     .sort((a, b) => a.sourceSpan.start.offset - b.sourceSpan.start.offset);
 
+const aliasesOf = ({ contextVariables }) =>
+  contextVariables.filter(({ name, value }) => name !== value).map(({ name, value }) => `let ${name} = ${value}`);
+
 const openingOf = (steps) =>
   steps
     .map((node) =>
       node instanceof TmplAstForLoopBlock
-        ? `@for (${node.item.name} of (${node.expression.source}).slice(0, 1); track $index) {`
+        ? `@for (${node.item.name} of (${node.expression.source}).slice(0, 1); ${['track $index', ...aliasesOf(node)].join('; ')}) {`
         : `@let ${node.name} = ${node.value.source};`,
     )
     .join('\n');
@@ -244,6 +263,31 @@ const holdsTrigger = (opener) => {
   );
 };
 
+const readingOf = (place, folder, { around, lets, offset, text }) => {
+  if (around.some((node) => node.variables?.length || node.expressionAlias)) return null;
+  const steps = stepsBefore([...around.filter(isLoop), ...lets], offset);
+  const opening = openingOf(steps);
+  const origin = originOf(place.path, opening + text, folder);
+
+  return (
+    origin && {
+      opening: `${origin.opening}\n${origin.filled(opening)}`,
+      closing: '}'.repeat(steps.filter(isLoop).length) + origin.closing,
+      source: origin.source,
+      filled: origin.filled,
+    }
+  );
+};
+
+const inFirstEntry = (sample, folder) => {
+  if (!sample.place.path) return null;
+  const { file, offset } = sample.place.path.at(-1);
+  const stand = standOf(parseTemplate(textOf(join(folder, file)), file).nodes, offset);
+  const reading = stand && readingOf(sample.place, folder, { ...stand, offset, text: sample.boundMarkup });
+
+  return reading?.closing ? { ...sample, reading, markupWith: () => reading.filled(sample.boundMarkup) } : null;
+};
+
 /** A use as it stands on its page; null where a value comes from outside the class it reads from. */
 const useOf = (place, folder) => {
   const { file, offset } = place.path.at(-1);
@@ -259,20 +303,16 @@ const useOf = (place, folder) => {
   const holder = around.find((node) => node === inSdk || isOpener(node));
   const root = holder ?? element;
   const outer = holder ? around.slice(0, around.indexOf(holder)) : around;
-  if (outer.some((node) => node.variables?.length || node.expressionAlias)) return null;
   const { start, end } = root.sourceSpan;
-  const steps = stepsBefore([...outer.filter(isLoop), ...lets], start.offset);
-  const opening = openingOf(steps);
-  const closing = '}'.repeat(steps.filter(isLoop).length);
   const markup = page.slice(start.offset, end.offset);
-  const origin = originOf(place.path, opening + markup, folder);
-  if (!origin) return null;
+  const reading = readingOf(place, folder, { around: outer, lets, offset: start.offset, text: markup });
+  if (!reading) return null;
   const shells = shellsOf(place.path, folder, outer).map(shellTagOf);
 
   return {
-    opening: `${origin.opening}\n${origin.filled(opening)}`,
-    closing: closing + origin.closing,
-    source: origin.source,
+    opening: reading.opening,
+    closing: reading.closing,
+    source: reading.source,
     tag: element.name,
     given: givenTo(place.kind, element),
     cssFor: (dir) => place.path.map((one, at) => cssOf(one.file, { folder, dir, at })).join('\n'),
@@ -301,9 +341,11 @@ const useOf = (place, folder) => {
           markup,
         );
 
-      return [...shells.map(([open]) => open), origin.filled(next), ...shells.map(([, close]) => close).reverse()].join(
-        '',
-      );
+      return [
+        ...shells.map(([open]) => open),
+        reading.filled(next),
+        ...shells.map(([, close]) => close).reverse(),
+      ].join('');
     },
   };
 };
@@ -451,7 +493,7 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
 };
 
 const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
-  const { element, text, isBound, markupWith } = sample;
+  const { element, text, isBound, markupWith, reading } = sample;
   const own = sdkClasses().find(({ name }) => name === kind);
   const behaviours = [
     ...sdkClassesOn(element),
@@ -487,7 +529,14 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
     name: titleOf(kind, { prefix, title }),
     kind,
     inputs: { ...starts, ...shownOf(values) },
-    html: `<div data-drawing>\n${tableOf({ columns, rows, cellOf })}\n</div>\n`,
+    source: reading?.source,
+    html: [
+      '<div data-drawing>',
+      ...(reading ? [reading.opening] : []),
+      tableOf({ columns, rows, cellOf }),
+      ...(reading ? [reading.closing] : []),
+      '</div>\n',
+    ].join('\n'),
   });
 
   const columns = [
@@ -517,7 +566,7 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
 
 export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
   const kinds = [...new Set(places.map(({ kind }) => kind))].sort();
-  const samples = kinds.map((kind) => sampleOf(kind, places));
+  const samples = kinds.map((kind) => sampleOf(kind, places, folder));
   const prefix = kinds.length > 1;
 
   return kinds.flatMap((kind, index) => {
