@@ -1,7 +1,8 @@
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { layoutRoundNumberOf } from './page.mjs';
+import { isRoundOf, layoutRoundNumberOf } from './page.mjs';
+import { roundOfPath } from './round-starts.mjs';
 
 const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
 const PIECE =
@@ -27,6 +28,13 @@ export const closedTemplateOf = (text) => {
   }
 
   return text.slice(0, end) + open.reverse().join('');
+};
+
+/** The path in the partial input `json` of a `Write`; null while it is missing. */
+export const writtenPathOf = (json) => {
+  const path = PATH.exec(json);
+
+  return path && JSON.parse(path[1]);
 };
 
 /** The path and the text so far in the partial input `json` of a `Write`; null while one of them is missing. */
@@ -86,6 +94,18 @@ const productBeside = async (copy, { design, dir }) => {
   return join(design, basename(copy));
 };
 
+const isAlternativeRefused = async (root, { dir, id, pageId }) => {
+  const { startStateOf } = await import('./product-state.mjs');
+  const { sectionRounds } = await startStateOf(root, { pageId });
+  const round = roundOfPath(`${dir}/${id}.html`);
+  const { component, unreadable } =
+    sectionRounds
+      .find((one) => isRoundOf(one, { ...round, section: round.target }))
+      ?.alternatives.find((one) => one.id === id) ?? {};
+
+  return !component || !!unreadable || (!!component.error && !component.draws);
+};
+
 const isRefused = async (root, { dir, id }) => {
   const { startStateOf } = await import('./product-state.mjs');
   const { layoutRounds } = await startStateOf(root, { pageId: basename(dirname(dir)) });
@@ -102,7 +122,7 @@ const isRefused = async (root, { dir, id }) => {
  * The draft `files` by path with the class of variant `id` headed for its template, made beside the copy so that neither the copy nor the drawer's files hold a half state; null when Studio cannot build or refuses the page, or it reads what is not written yet.
  * The template comes last: drawn with the class before it, a new part or pipe has no import and the frame breaks.
  */
-export const withClassHead = async (files, { copy, dir, id }) => {
+export const withClassHead = async (files, { copy, dir, id, pageId = null }) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
   const design = await mkdtemp(join(tmpdir(), 'studio-v3-draft-'));
   const [html, source] = ['html', 'component.ts'].map((ext) => `${dir}/${id}.${ext}`);
@@ -112,11 +132,15 @@ export const withClassHead = async (files, { copy, dir, id }) => {
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), content);
     }
+    const isSection = layoutRoundNumberOf(basename(dir)) === null;
+    // Reading the state writes the class of an alternative, so it comes before that class is read.
+    if (isSection && (await isAlternativeRefused(root, { dir, id, pageId }))) return null;
     const names = [basename(copy), basename(dirname(dir)), basename(dir), id];
-    if (scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error) return null;
+    if (!isSection && scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error)
+      return null;
     const written = await readFile(join(root, source), 'utf8');
     if (await readsAhead(String(files.get(html)), written)) return null;
-    if (await isRefused(root, { dir, id })) return null;
+    if (!isSection && (await isRefused(root, { dir, id }))) return null;
     const ordered = new Map([...files].filter(([path]) => path !== html && path !== source));
 
     return ordered.set(source, written).set(html, files.get(html));

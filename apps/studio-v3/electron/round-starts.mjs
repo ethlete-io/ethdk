@@ -528,6 +528,15 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       )
       .map(({ number }) => number);
 
+  /** Whether the section or component round of the file `path` stands as frames in work that its agent still draws. */
+  const isGrowing = (productId, path) => {
+    const round = roundOfPath(path);
+
+    return (
+      round?.kind === 'section' && entriesOf(productId).some((entry) => sameRound(entry, round) && isShownEarly(entry))
+    );
+  };
+
   const stateTextOf = (entry, steps) =>
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
@@ -578,7 +587,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
         );
         const alternatives = isEarly
-          ? readable.map((alternative) => ({ ...alternative, inWork: true }))
+          ? readable.map((alternative) => ({ ...alternative, recommended: false, inWork: true }))
           : withRewritten(entry, readable);
         const missing = missingOf(entry, {
           landed: alternatives,
@@ -660,5 +669,19 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     landing.clear();
   };
 
-  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, inWorkOn, inWorkAt, clear };
+  return {
+    open,
+    turnStarted,
+    event,
+    drawnIn,
+    openedIn,
+    turnEnded,
+    end,
+    marked,
+    pagesOf,
+    inWorkOn,
+    inWorkAt,
+    isGrowing,
+    clear,
+  };
 }

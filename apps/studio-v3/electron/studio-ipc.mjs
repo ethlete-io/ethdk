@@ -93,6 +93,7 @@ import {
   roundStartsOf,
   variantOfPath,
 } from './round-starts.mjs';
+import { roundDraftsOf } from './round-drafts.mjs';
 import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { componentIdsIn } from './bausteine.mjs';
 import { newlyOperableIn } from './states-places.mjs';
@@ -292,6 +293,7 @@ export function registerStudioIpc({
         }
       }),
     recorder,
+    onAgentWriting: (session, part) => drafts(session, part),
     onAgentEvent: (session, event) => {
       starts.event(session, event);
       if (event.type === 'tool-result')
@@ -363,6 +365,11 @@ export function registerStudioIpc({
   });
   const picksInTurn = picksInTurnOf();
   const starts = roundStartsOf({ refresh: watch.refresh });
+  const drafts = roundDraftsOf({
+    isGrowing: starts.isGrowing,
+    pageIdOf: ({ key, productId }) => watch.shownPageIdFor(key, productId) ?? START_PAGE_ID,
+    refresh: watch.refresh,
+  });
   const fanOut = layoutFanOutOf({
     emit,
     isCurrent,

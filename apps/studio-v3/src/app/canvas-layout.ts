@@ -457,7 +457,11 @@ const pairOf = ({
     knownSizes?.[suffix]?.h ||
     (option.inWork ? screenH[suffix] : FRAME_MIN_H);
   const contentOf = (suffix: 'desktop' | 'phone') =>
-    Math.max(minH, Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)));
+    Math.max(
+      minH,
+      (option.inWork && knownSizes?.[suffix]?.h) || 0,
+      Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)),
+    );
   const shown = [
     { suffix: 'desktop' as const, label: DEVICE_LABELS.desktop, w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: DEVICE_LABELS.phone, w: PAGE_PHONE_W },

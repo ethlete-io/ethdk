@@ -85,6 +85,7 @@ export const chatSessionsOf = ({
   stateSince = () => ({ now: null, difference: null }),
   recorder = null,
   onAgentEvent = () => undefined,
+  onAgentWriting = () => false,
   onTurnEnd = () => undefined,
   onTurnStart = () => undefined,
   onPersonWrote = () => undefined,
@@ -566,6 +567,7 @@ export const chatSessionsOf = ({
       step,
       addDirs,
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
+      onWriting: (part) => onAgentWriting(session, part),
       onUnread: (event, since) => session.writesOfTurn?.event?.(event, since),
       onEvent: (event, since) => {
         session.thinking.handle(event);
