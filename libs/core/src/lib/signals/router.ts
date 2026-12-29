@@ -11,7 +11,7 @@ import {
   Params,
   Router,
 } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { filter, map, Observable } from 'rxjs';
 import { equal } from '../utils/comparison';
 import { memoizeSignal, previousSignalValue } from './signal-data-utils';
 
@@ -72,7 +72,11 @@ const readLocationPath = (location: Location) => {
   return path.startsWith('/') ? path : `/${path}`;
 };
 
-/** Inject the current router event */
+/**
+ * Inject the current router event.
+ * A signal keeps only the latest event, so an effect misses events that come between two of its runs. Subscribe to
+ * `router.events` when you need every event, e.g. every `NavigationError`.
+ */
 export const injectRouterEvent = /* @__PURE__ */ memoizeSignal(() => {
   const router = inject(Router);
 
@@ -81,6 +85,18 @@ export const injectRouterEvent = /* @__PURE__ */ memoizeSignal(() => {
   return toSignal(router.events, {
     initialValue: new NavigationEnd(-1, initialRoute, initialRoute),
   });
+});
+
+type RouterWithTransitions = { navigationTransitions?: { events?: Observable<unknown> } };
+
+/**
+ * Workaround: Angular has no public event between the commit of a route and the creation of its components. Without
+ * the private one, a value read shortly before the commit stays cached while those components are constructed.
+ */
+const injectInternalRouterEvent = /* @__PURE__ */ memoizeSignal(() => {
+  const router = inject(Router);
+
+  return toSignal((router as unknown as RouterWithTransitions).navigationTransitions?.events ?? router.events);
 });
 
 /**
@@ -115,6 +131,7 @@ export const injectIsRouterInitialized = /* @__PURE__ */ memoizeSignal(() => {
  */
 export const injectUrl = /* @__PURE__ */ memoizeSignal(() => {
   const event = injectRouterEvent();
+  const internalEvent = injectInternalRouterEvent();
   const router = inject(Router);
 
   // Captured once for reads that happen before the router has committed any
@@ -122,13 +139,14 @@ export const injectUrl = /* @__PURE__ */ memoizeSignal(() => {
   const initialRoute = createInitialRoute();
 
   return computed(() => {
-    // We depend on `event` and `currentNavigation` only to get re-evaluated
-    // around each navigation, but we read the *committed* url straight from the
-    // router. The router commits `currentUrlTree` before it activates components,
+    // We depend on `event`, `internalEvent` and `currentNavigation` only to get
+    // re-evaluated around each navigation, but we read the *committed* url straight
+    // from the router. The router commits `currentUrlTree` before it activates components,
     // so `router.url` is already correct inside a child component's constructor -
     // unlike the NavigationEnd event, which only reaches this signal *after*
     // activation.
     event();
+    internalEvent();
     const currentNavigation = router.currentNavigation();
 
     // Before the very first navigation the router url isn't populated yet (e.g.
@@ -212,6 +230,7 @@ const readUncommittedUrl = (router: Router, location: Location | undefined) => {
  */
 export const injectRouterState = /* @__PURE__ */ memoizeSignal(() => {
   const event = injectRouterEvent();
+  const internalEvent = injectInternalRouterEvent();
   const router = inject(Router);
   const lastStart = toSignal(
     router.events.pipe(
@@ -224,6 +243,7 @@ export const injectRouterState = /* @__PURE__ */ memoizeSignal(() => {
   return computed<RouterState>(
     () => {
       event();
+      internalEvent();
 
       const state = createRouterState(router);
 
