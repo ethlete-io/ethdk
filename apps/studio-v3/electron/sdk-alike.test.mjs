@@ -267,6 +267,39 @@ test('a grid leaves only when the component at rest in another one can carry its
   });
 });
 
+const UNTITLED = {
+  'the table that leaves for the columns of another one': {
+    home: htmlOf.columns({ rest: 'Default', ':hover': 'Hover' }),
+    own: `${htmlOf.columns({ rest: 'Schmal', 'fuge=weit': 'Weit' })}<tr data-use-line="rest"><td></td></tr>`,
+    ids: ['fuge=weit'],
+    named: { heim: { columns: 'Fuge: Schmal, Weit' } },
+  },
+  'the table that leaves for the rows of another one': {
+    home: htmlOf.rows({ rest: 'Default', ':hover': 'Hover' }),
+    own: `${htmlOf.columns({ rest: 'Default' })}<tr data-use-line="fuge=weit"><td></td></tr>`,
+    ids: ['fuge=weit'],
+    named: { heim: {} },
+  },
+  'the table that stays': {
+    own: `${htmlOf.columns({ rest: 'Default', ':hover': 'Hover' })}<tr data-use-line="fuge=weit"><td></td></tr>`,
+    ids: [':hover', 'fuge=weit'],
+    named: { fuge: { columns: 'Hover' } },
+  },
+  'the row that stays': {
+    own: '<div data-use-row="fuge=weit"><i></i></div>',
+    ids: ['fuge=weit'],
+    named: { fuge: {} },
+  },
+};
+
+for (const [name, { home, own, ids, named }] of Object.entries(UNTITLED))
+  test(`a line without a title is not named: ${name}`, (t) => {
+    const { folder, part } = drawnProductOf(t, [...(home ? [['heim', 'Heim', home]] : []), ['fuge', 'Fuge', own]]);
+    const left = leavingOf(folder, part, { rows: { fuge: ids }, homes: home ? { fuge: 'heim' } : {} });
+    for (const [id, names] of Object.entries(named)) assert.deepEqual(left[id]?.names ?? {}, names);
+    assert.equal(!!left.fuge.isGone, !!home);
+  });
+
 test('the home of a grid shows the same component at rest', () => {
   const drawings = ['voll', 'breit', 'gedrueckt'].map((id) => ({ id, name: id, kind: 'Knopf' }));
   const shots = [10, 10, 90].map((value, at) => ({
@@ -284,7 +317,7 @@ test('what leaves is told with the answer and taken back by an edit', async (t) 
   const told = [];
   const { warm } = alikeWith([STEADY], { onLeaving: (_, parts) => told.push(parts) });
   await warm(folder, state);
-  assert.deepEqual(told, [{}, { [part.id]: { 'feld-states': { ids: ['touched=true'], names: { rows: 'true' } } } }]);
+  assert.deepEqual(told, [{}, { [part.id]: { 'feld-states': { ids: ['touched=true'], names: {} } } }]);
   writeFileSync(join(folder, FOUNDATIONS), ':root { --grund: black; }');
   const again = warm(folder, state);
   assert.deepEqual(told.at(-1), {});

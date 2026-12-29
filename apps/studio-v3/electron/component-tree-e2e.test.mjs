@@ -193,12 +193,13 @@ for (const {
       };
       const drawingNames = await drawingsShown();
       const alsoDefault = (await drawn.first().getAttribute('data-use-also')) ?? '';
+      const namedAtDefault = alsoDefault.replace('Default = ', '').split(' · ');
       for (const [left, values] of [
         ['Icon alignment', 'Start, End'],
         ['Stretch contents', 'Aus, An'],
       ]) {
         assert.ok(!drawingNames.includes(left), `${left} looks like "Default" and is not drawn`);
-        assert.ok(alsoDefault.includes(`${left}: ${values}`), `"Default" names ${left}: ${alsoDefault}`);
+        assert.ok(namedAtDefault.includes(`${left}: ${values}`), `"Default" names ${left}: ${alsoDefault}`);
       }
       assert.equal(await canvas().locator('[data-alone-missing]').count(), 0);
       assert.ok((await marked(tree)).includes('Button'));

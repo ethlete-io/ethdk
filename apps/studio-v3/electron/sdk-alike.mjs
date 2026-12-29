@@ -33,22 +33,19 @@ const TITLES = {
 };
 const plainOf = (text) => text.replace(/&#(\d+);/gu, (_, code) => String.fromCodePoint(Number(code)));
 
-/** The titles of the rows, columns and lines of a drawing by their ids. */
+/** The titles of the rows, columns and lines of a drawing by their ids, empty for one that shows none. */
 const titlesOf = (folder, drawing) => {
   const markup = markupOf(folder, drawing);
 
   return Object.fromEntries(
     Object.entries(TITLES).map(([along, title]) => [
       along,
-      new Map(
-        [...markup.matchAll(title)].map(([, id, text]) => [
-          plainOf(id),
-          plainOf(text ?? id.slice(id.indexOf('=') + 1)),
-        ]),
-      ),
+      new Map([...markup.matchAll(title)].map(([, id, text]) => [plainOf(id), plainOf(text ?? '')])),
     ]),
   );
 };
+
+const titledOf = (own) => own.flatMap(([, title]) => (title ? [title] : []));
 
 const shotOf = (shots, { id, name }) => shots.find((shot) => shot.id === (name ? `drawing-${id}` : 'drawing'));
 
@@ -223,21 +220,22 @@ export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
     const all = Object.values(titles).flatMap((along) => [...along]);
     const left = all.filter(([key]) => ids.has(key));
     if (!left.length) continue;
-    const nameAt = (along, own) =>
-      names.get(home.id)[along].push(`${name.split(' · ').at(-1)}: ${own.map(([, title]) => title).join(', ')}`);
+    const equalOf = (own) => [...own].filter(([key]) => ids.has(key));
+    const nameAt = (along, own) => {
+      const titled = titledOf(own);
+      if (titled.length) names.get(home.id)[along].push(`${name.split(' · ').at(-1)}: ${titled.join(', ')}`);
+    };
     const hasOwnRest = titles.lines.has(REST_ROW) && !ids.has(REST_ROW);
     if (home?.titles.rows.size && !hasOwnRest) {
       const own = [...titles.rows, ...titles.lines];
-      const equal = own.filter(([key]) => ids.has(key));
-      if (equal.length) nameAt('rows', equal);
+      const equal = equalOf(own);
+      nameAt('rows', equal);
       if (equal.length === own.length) gone.add(id);
-      else names.get(id).columns.push(...[...titles.columns].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));
+      else names.get(id).columns.push(...titledOf(equalOf(titles.columns)));
     } else if (home && !home.titles.rows.size && all.every(([key]) => key === REST_ROW || ids.has(key))) {
       nameAt('columns', all);
       gone.add(id);
-    } else
-      for (const [along, own] of Object.entries(titles))
-        names.get(id)[along].push(...[...own].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));
+    } else for (const [along, own] of Object.entries(titles)) names.get(id)[along].push(...titledOf(equalOf(own)));
   }
 
   return Object.fromEntries(
