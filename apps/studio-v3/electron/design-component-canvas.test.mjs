@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
@@ -730,15 +731,22 @@ test(
       'the broken image lands',
       30_000,
     );
-    const roundFindingsOfVariant = async () => {
-      const rendered = await root.evaluate((input) => window.studioRoundRender.render(input), {
-        state: await startStateOf(freeProduct, { pageId: 'start' }),
-        round: 1,
-        variantId: 'variante-c',
-      });
+    // Timing: after an edit, Studio's own state can take the frames of a running render away; the next render gets them.
+    const roundFindingsOfVariant = () =>
+      waitFor(
+        async () => {
+          const { findings } = await root.evaluate((input) => window.studioRoundRender.render(input), {
+            state: await startStateOf(freeProduct, { pageId: 'start' }),
+            round: 1,
+            variantId: 'variante-c',
+          });
+          const wasTakenAway = findings.some(({ kind, text }) => kind === 'not-drawn' && text === null);
 
-      return rendered.findings.map(({ kind, element }) => `${kind} ${element}`);
-    };
+          return wasTakenAway ? null : findings.map(({ kind, element }) => `${kind} ${element}`);
+        },
+        'the round check reads the frames it drew',
+        30_000,
+      );
     const kinds = await roundFindingsOfVariant();
     assert.ok(
       kinds.some((line) => /^broken-image img\.kaputt/u.test(line)),
@@ -819,45 +827,38 @@ test(
     );
 
     const parseable = await readFile(html2, 'utf8');
+    const readable = ['r2:variante-a:desktop', 'r2:variante-b:desktop'];
+    const offersIn2 = async (ids) =>
+      isDeepStrictEqual(
+        await root
+          .locator('[data-frame-id^="r2:"][data-frame-id$=":desktop"][data-ready]')
+          .evaluateAll((frames) => frames.map((frame) => frame.dataset['frameId'])),
+        ids,
+      );
+    const leavesTheChoice = async (reason, what) => {
+      await waitFor(() => offersIn2(readable), `${what} leaves the choice, the other variants stay`, 30_000);
+      const findings = roundFindingsOf({ state: await startStateOf(freeProduct, { pageId: 'start' }) });
+      assert.ok(
+        findings.some(
+          ({ round, variantId, text }) => round === 'layout:2' && variantId === 'variante-c' && reason.test(text),
+        ),
+        `the round check names the refusal of ${what}: ${JSON.stringify(findings)}`,
+      );
+    };
     await writeFile(html2, parseable.replace('</section>', '<p class="offen">{ offen</p></section>'));
-    // The frame shows the compiler's error until the product state with its refusal arrives, in either order.
-    await waitFor(
-      async () =>
-        (await root.locator(`[data-design-error="${c2}"]`).textContent()) ===
-        'Die Vorlage ist fehlerhaft: ein Tag oder eine Klammer passt nicht.',
-      'an unparseable free variant ends on its refusal in its frame',
-      30_000,
-    );
+    await leavesTheChoice(/Die Vorlage ist fehlerhaft/u, 'an unparseable free variant');
     await writeFile(html2, parseable);
     await waitFor(
-      async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,
+      async () =>
+        (await offersIn2([...readable, c2])) &&
+        (await root.locator(`[data-design-error="${c2}"]`).count()) === 0 &&
+        (await root.locator(`${host(c2)} button.sdk-knopf`).count()) === 1,
       'the free variant mounts again once it parses',
       30_000,
     );
 
-    const productDir = dirname(dirname(dirname(roundDir)));
-    const markup = '<et-buton>Los</et-buton>';
-    const named = /<et-buton> ist kein SDK-Element/u;
-    await writeFile(html2, parseable.replace('</section>', `${markup}</section>`));
-    for (const device of ['desktop', 'phone']) {
-      await waitFor(
-        async () => named.test(await root.locator(`[data-design-error="r2:variante-c:${device}"]`).textContent()),
-        `the refused free variant names ${markup} in its ${device} frame`,
-        30_000,
-      );
-      assert.equal(
-        await root.locator(`[data-section-error="r2:variante-c:${device}"]`).count(),
-        0,
-        'the refusal is not covered by a missing-section line',
-      );
-    }
-    const refusalShot = process.env['STUDIO_V3_REFUSAL_SHOT'];
-    if (refusalShot) await shotOf(refusalShot, c2, 'r2:variante-c:phone');
-    const findings = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
-    assert.ok(
-      findings.some(({ rule, round, text }) => rule === 'design-refusal' && round === 'layout:2' && named.test(text)),
-      `the round check names the refusal: ${JSON.stringify(findings)}`,
-    );
+    await writeFile(html2, parseable.replace('</section>', '<et-buton>Los</et-buton></section>'));
+    await leavesTheChoice(/<et-buton> ist kein SDK-Element/u, 'a free variant with an unknown element');
     const repeat = (set) =>
       `<div class="titel-liste">@for (one of ${set}(); track one.titel) {<p class="titel-zeile" [attr.data-row]="one.titel">{{ one.titel }}</p>}</div></section>`;
     const threeTitles = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
@@ -902,11 +903,7 @@ test(
       html2,
       parseable.replace('</section>', '@for (one of gibtsNicht(); track $index) {<p>{{ one.titel }}</p>}</section>'),
     );
-    await waitFor(
-      async () => /Datensatz "gibts-nicht"/u.test(await root.locator(`[data-design-error="${c2}"]`).textContent()),
-      'a loop over a missing set is refused in its frame',
-      30_000,
-    );
+    await leavesTheChoice(/Datensatz "gibts-nicht"/u, 'a loop over a missing set');
     await new Promise((resolve) => setTimeout(resolve, 3_000));
     const errors = await root
       .locator('[data-design-error]')
@@ -923,19 +920,12 @@ test(
       [],
       'no frame ever draws a new loop with the class that has no member for it yet',
     );
-    const missingShot = process.env['STUDIO_V3_MISSING_SET_SHOT'];
-    if (missingShot) await shotOf(missingShot, c2, 'r2:variante-c:phone');
-    const missingSet = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
-    assert.ok(
-      missingSet.some(
-        ({ rule, round, text }) =>
-          rule === 'design-refusal' && round === 'layout:2' && /Datensatz "gibts-nicht"/u.test(text),
-      ),
-      `the round check names the missing set: ${JSON.stringify(missingSet)}`,
-    );
     await writeFile(html2, parseable);
     await waitFor(
-      async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,
+      async () =>
+        (await offersIn2([...readable, c2])) &&
+        (await root.locator(`[data-design-error="${c2}"]`).count()) === 0 &&
+        (await root.locator(`${host(c2)} button.sdk-knopf`).count()) === 1,
       'the free variant mounts again once its refusals are gone',
       30_000,
     );
