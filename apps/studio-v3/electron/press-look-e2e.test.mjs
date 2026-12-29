@@ -12,7 +12,9 @@ const shotDir = process.env['STUDIO_SHOT_DIR'];
 const LOOK = 'So sieht deine Variante gerendert aus';
 const UNSEEN = 'Das fiel beim Zeichnen auf';
 const WISH = 'Zeig mir hier mehr.';
+const PREPARE = 'Und wenn etwas fehlt?';
 const SCREEN = { desktop: 800, phone: 844 };
+const WORKING = 'et-chat-panel span.whitespace-pre-line';
 const NAMED = 'neuer-name';
 const [lager, tischlerei] = CASES;
 const inhalt = '<p class="inhalt" style="margin: 0; padding: 24px; background: rgb(255, 0, 200)">Alles Weitere</p>';
@@ -81,6 +83,9 @@ for (const { one, section, component, opener, over = false } of PRODUCTS)
       const [html, css, source] = [await own('html'), (await own('css')) ?? '', await own('component.ts')];
       assert.ok(html, 'the section stands as its own files');
       const round = `pages/start/${section}-round-1`;
+      const prepared = `pages/start/${section}-round-2`;
+      const ownDrawings = `elements/${section}/${section}.drawings.html`;
+      const placed = `<section studio-element-${section}></section>`;
       await studio.script([
         { when: [LOOK], say: 'Gut.', files: {} },
         { when: [UNSEEN], say: 'Gut.', files: {} },
@@ -93,6 +98,15 @@ for (const { one, section, component, opener, over = false } of PRODUCTS)
             ...alternativeOf(round, 'b', { html, css, source }),
             [`${round}/b.drawings.html`]: '<page data-drawing="Offen" data-press="fort"></page>',
             ...alternativeOf(round, 'c', { html, css, source }),
+          },
+        },
+        {
+          when: PREPARE,
+          say: 'Am Teil gezeichnet.',
+          starts: [ownDrawings],
+          files: {
+            [ownDrawings]: `<div data-drawing="Geladen">${placed}</div>\n<div data-drawing="Leer">${placed}</div>`,
+            ...alternativeOf(prepared, 'd', { html, css, source }),
           },
         },
       ]);
@@ -126,5 +140,11 @@ for (const { one, section, component, opener, over = false } of PRODUCTS)
       assert.match(partOf('b'), /b\.drawings\.html/u);
       assert.match(partOf('c'), /sieht damit aus wie vorher.*`c\.drawings\.html`/u);
       assert.equal((await looks()).length, 1);
+
+      await studio.say(PREPARE);
+      await studio.shows(`section:${section}:r2:d:phone`, '');
+      await waitFor(async () => (await studio.page.locator(WORKING).count()) === 0, 'the agent is free', 120_000);
+      await studio.page.waitForTimeout(3_000);
+      assert.doesNotMatch(await readFile(log, 'utf8'), /`d\.drawings\.html`/u, 'the part shows its cases itself');
     },
   );

@@ -6,6 +6,7 @@ import { drawingIdsOf, drawingsIn, drawingsOfText } from './drawings-file.mjs';
 import { isPageId, ownFilesOf } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { hasIdOn, partPathOf } from './pressable-ids.mjs';
+import { sectionElementOf } from './section-contract.mjs';
 import { readClass } from './split-class.mjs';
 import { editedOf } from './split-rename.mjs';
 import { PAGES_DIR } from './start-page-replace.mjs';
@@ -121,6 +122,50 @@ const movedMembersOf = (node, { page, elements }) => {
   return [...edits, { from: at, to: isClosedAtOnce ? end.offset : at, text: closed }];
 };
 
+const valuesOn = (node) => ({
+  ...Object.fromEntries((node.attributes ?? []).map(({ name, value }) => [name, value])),
+  ...membersOf(node, []),
+});
+
+/** The drawings the part `attribute` of the product `folder` has of its own. */
+const ownDrawingsOf = (folder, attribute) => {
+  const { drawn } = drawingsIn(join(folder, `${partPathOf(attribute)}.drawings.html`));
+
+  return drawn.map(({ node }) => node);
+};
+
+/** Whether `node` draws the page only to show one part with values the part's own drawings already show. */
+const isDrawnAtPart = (folder, node) => {
+  const { parts } = conditionOf(node, { folder });
+  if (parts.length !== 1 || pressOf(node).length || whenOf(node)) return false;
+  const [{ attribute, members }] = parts;
+
+  return nodesIn(ownDrawingsOf(folder, attribute))
+    .filter(({ attributes }) => attributes?.some(({ name }) => name === attribute))
+    .map(valuesOn)
+    .some((values) =>
+      Object.entries(members).every(([name, value]) => JSON.stringify(values[name]) === JSON.stringify(value)),
+    );
+};
+
+/** The element of the product `folder` that is the section `key` on page `pageId`. */
+const elementOfSection = (folder, pageId, key) =>
+  sectionElementOf(readIfThere(join(folder, ownFilesOf(pageId).html)), key)
+    ?.attributes.map(({ name }) => PART.exec(name))
+    .find(Boolean)?.[2];
+
+/** Whether the part that the round `place` of page `pageId` changes has several drawings of its own, in a file `isWritten` accepts. */
+export const showsAtPart = (folder, { pageId, place, isWritten }) => {
+  const id = place.component ? place.section : elementOfSection(folder, pageId, place.section);
+  const attribute = `studio-${place.component ? 'component' : 'element'}-${id}`;
+
+  return (
+    !!id &&
+    isWritten(join(folder, `${partPathOf(attribute)}.drawings.html`)) &&
+    ownDrawingsOf(folder, attribute).length > 1
+  );
+};
+
 const readIfThere = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
 
 const showsAtRest = (node) => !node.inputs?.length && !node.children?.length && !pressOf(node).length && !whenOf(node);
@@ -132,7 +177,7 @@ const showsAtRest = (node) => !node.inputs?.length && !node.children?.length && 
 export const pickedDrawingsOf = (folder, { pageId, roundDir, id, files = null }) => {
   const from = join(folder, roundDrawingsFileOf(roundDir, id));
   const { drawn } = drawingsIn(from);
-  const picked = drawn.filter(({ node }) => !showsAtRest(node));
+  const picked = drawn.filter(({ node }) => !showsAtRest(node) && !isDrawnAtPart(folder, node));
   if (!picked.length) return [];
   const to = join(folder, pageDrawingsFileOf(pageId));
   if (files) {
@@ -143,7 +188,7 @@ export const pickedDrawingsOf = (folder, { pageId, roundDir, id, files = null })
       return own ? [{ attribute: `studio-element-${own}`, members: membersIn(source) }] : [];
     });
     const edits = drawn.flatMap(({ node }) =>
-      showsAtRest(node)
+      showsAtRest(node) || isDrawnAtPart(folder, node)
         ? [{ from: node.sourceSpan.start.offset, to: node.sourceSpan.end.offset, text: '' }]
         : movedMembersOf(node, { page, elements }),
     );

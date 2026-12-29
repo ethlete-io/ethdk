@@ -90,6 +90,41 @@ const PRODUCTS = {
   },
 };
 
+const [TISCHLEREI, LAGER] = [PRODUCTS.tischlerei.files, PRODUCTS.lagerleitstand.files];
+/** Parts that take what a drawing sets as `input()`: one the page binds itself, one it leaves at its default. */
+const WITH_INPUTS = {
+  tischlerei: {
+    files: {
+      ...TISCHLEREI,
+      'elements/anfrage/anfrage.component.ts':
+        "export class Anfrage { public ort = input.required<string>(); public holz = input('Eiche'); protected offen = signal(false); }",
+      [`${PAGE}.drawings.html`]: `<page data-drawing="Hof"><section studio-element-anfrage [ort]="'Hof'"></section></page>
+<page data-drawing="Esche" data-press="masse"><section studio-element-anfrage [holz]="'Esche'"></section></page>`,
+    },
+    drawn: {
+      page: 'Holz nach Maß Werkstatt: Eiche Angaben',
+      hof: 'Holz nach Maß Hof: Eiche Angaben',
+      esche: 'Holz nach Maß Werkstatt: Esche Tiefe in cm Angaben',
+    },
+  },
+  lagerleitstand: {
+    files: {
+      ...LAGER,
+      [`${PAGE}.html`]: LAGER[`${PAGE}.html`].replace('data-name="Schicht"', '$& [halle]="halle()"'),
+      'elements/schicht/schicht.html': 'Schicht {{ name() }} in {{ halle() }}, {{ leute() }} Leute',
+      'elements/schicht/schicht.component.ts':
+        "export class Schicht { public halle = input.required<string>(); public name = input('früh'); public leute = input(4, { transform: (zahl: number) => zahl * 2 }); }",
+      [`${PAGE}.drawings.html`]: `<page data-drawing="Anderswo"><footer studio-element-schicht [halle]="'West'"></footer></page>
+<page data-drawing="Nachts" [halle]="'Süd'"><footer studio-element-schicht [name]="'nachts'" [leute]="0"></footer></page>`,
+    },
+    drawn: {
+      page: 'Halle Nord Tor 1 Tor 2 Schicht früh in Nord, 4 Leute',
+      anderswo: 'Halle Nord Tor 1 Tor 2 Schicht früh in West, 4 Leute',
+      nachts: 'Halle Süd Tor 1 Tor 2 Schicht nachts in Süd, 0 Leute',
+    },
+  },
+};
+
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
 const agentOf = async (t, scriptOf) => {
@@ -591,3 +626,27 @@ for (const [name, { files, drawn, names, outlined, markup, source, broken }] of 
     await are(marked, 'Startseite', 'the mark goes again');
   });
 }
+
+for (const [name, { files, drawn }] of Object.entries(WITH_INPUTS))
+  test(`${name}: a condition sets an input() of a part, also one the page binds`, async (t) => {
+    const { canvas, shot } = await openProduct(t, files);
+    const textOf = async (id, device) => {
+      const frame = id === 'page' ? `page:${device}` : `page-drawing-${id}:${device}`;
+      const site = canvas().locator(`[data-frame-id="${frame}"]`);
+      if (!(await site.count())) return null;
+      const error = site.locator('[data-design-error]');
+
+      return (await error.count())
+        ? `Fehler: ${await error.first().textContent()}`
+        : squeezed(await site.locator('[data-design-host]').first().innerText());
+    };
+    for (const [id, text] of Object.entries(drawn))
+      for (const device of BOTH) {
+        let last = null;
+        await waitFor(async () => (last = await textOf(id, device)) === text, `${id} on ${device}`, 60_000).catch(
+          () => null,
+        );
+        await shot(`page-drawings-inputs-${name}`);
+        assert.equal(last, text, `${id} on ${device}`);
+      }
+  });

@@ -102,6 +102,7 @@ export const productWatchOf = ({
   startedOf = (_productId, state) => state,
   stepsOf = () => null,
   isWorkedOn = () => true,
+  askedOf = () => () => true,
   onLanding = () => undefined,
   questionsHeldFor = () => false,
   renderBitmaps = null,
@@ -261,8 +262,13 @@ export const productWatchOf = ({
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
     const placed = looksOf()?.withPlaces?.(folder, marked) ?? marked;
+    // Before the wait below: work that ends during it keeps its places until it lands.
+    const isAsked = askedOf(productId);
     // What the copy does not have yet is what the work wrote since the last landing.
-    const changing = copy && isWorkedOn(productId) ? workPlacesOf(await pathsAheadOf(folder, copy.folder), placed) : [];
+    const changing =
+      copy && isWorkedOn(productId)
+        ? workPlacesOf((await pathsAheadOf(folder, copy.folder)).filter(isAsked), placed)
+        : [];
     // From the copy: the window loads them there, and an address it cannot load yet is not asked for again.
     const pastedUrls = await pastedUrlsOf(copy?.folder ?? folder);
     const shownUrls = copy ? copy.toProduct(pastedUrls) : pastedUrls;

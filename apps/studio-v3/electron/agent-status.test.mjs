@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentStatusOf, thinkingStatusOf, turnClockOf } from './agent-status.mjs';
 import { codexParserOf } from './codex-json.mjs';
@@ -244,3 +247,21 @@ test('the closing line of a turn leaves out the time and tokens its thinking lin
   const lines = ['Überlegt · 63 s · ↓ 6,3k Tokens', 'Bearbeitet · 85 s · ↓ 13k Tokens'];
   assert.deepEqual(finished, [...lines, ...lines]);
 });
+
+for (const [place, unnamed] of [
+  ['pages/start/anfrage-round-1', 'Schreibt an der Seite'],
+  ['components/tor/tor-round-2', 'Schreibt an einer Komponente'],
+]) {
+  test(`${place}: a direct change is named as a change, an alternative as one`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-agent-status-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const statusOf = (file) => agentStatusOf({ type: 'tool', name: 'Write', path: join(folder, place, file) }, folder);
+    assert.equal(statusOf('neu.json'), unnamed, 'nothing tells yet what it is');
+    await mkdir(join(folder, place), { recursive: true });
+    await writeFile(join(folder, place, 'neu.json'), JSON.stringify({ direct: true }));
+    await writeFile(join(folder, place, 'ruhig.json'), JSON.stringify({ recommended: true }));
+    assert.equal(statusOf('neu.html'), 'Schreibt eine Änderung');
+    assert.equal(statusOf('neu.component.ts'), 'Schreibt eine Änderung');
+    assert.equal(statusOf('ruhig.html'), 'Zeichnet eine Alternative');
+  });
+}

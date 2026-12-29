@@ -48,7 +48,7 @@ const OUTCOME =
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
 const looksLikeThePageOf = (id) =>
-  `Die Seite sieht damit aus wie vorher: ist die Änderung zuerst nicht zu sehen, zeichne die Seite in \`${id}.drawings.html\` so, dass man sie sieht`;
+  `Die Seite sieht damit aus wie vorher: öffnet sich die Änderung erst, zeichne die Seite in \`${id}.drawings.html\` so, dass man sie sieht; zeigt sie nur ein Teil mit anderen Eingaben, zeichne sie in dessen eigener \`.drawings.html\``;
 
 const onlyLineOf = (only) =>
   only
@@ -478,6 +478,13 @@ export function chatLooksOf({
     };
   };
 
+  const isShownAtPart = async ({ folder, pageId, place, session }) => {
+    const { showsAtPart } = await import('./page-drawings.mjs');
+    const isWritten = (path) => !!session.writesOfTurn?.names(path);
+
+    return showsAtPart(folder, { pageId, place, isWritten });
+  };
+
   const contentOf = async (look, { id, look: ownLook = null }, state) => {
     const paths = filesOf(look, id);
     const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
@@ -671,7 +678,8 @@ export function chatLooksOf({
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
       const lines = renderedFindingLinesOf(findings);
-      if (!shots.length && unchanged.length && !component.condition) lines.push(looksLikeThePageOf(id));
+      if (!shots.length && unchanged.length && !component.condition && !(await isShownAtPart(look)))
+        lines.push(looksLikeThePageOf(id));
       if (!shots.length && !lines.length) continue;
       const files = namesIn(look.dir)
         .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))

@@ -11,6 +11,7 @@ import { principlesLineOf, principlesOf } from './principles.mjs';
 import { picturedWordsOf } from './questions.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { hasSdkBase } from './sdk-base.mjs';
+import { sectionElementOf } from './section-contract.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { RESULT_STEPS } from '../src/app/studio-state.ts';
 
@@ -303,17 +304,14 @@ const isSplitPage = (folder, id) => jsonAt(folder, pageFilesOf(id).page)?.split 
 
 const splitSectionsAt = (html) => {
   if (!html?.includes('data-section')) return [];
-  const elements = new Map(
-    [...html.matchAll(/<[^>]*?\sstudio-element-([\w-]+)[^>]*?\sdata-section="([^"]+)"/gu)].map(([, element, id]) => [
-      id,
-      element,
-    ]),
-  );
 
-  return freePageOf({ html }).sections.map(({ id }) => ({
-    id,
-    label: elements.has(id) ? `${id} (elements/${elements.get(id)}/)` : id,
-  }));
+  return freePageOf({ html }).sections.map(({ id }) => {
+    const element = sectionElementOf(html, id)
+      ?.attributes.map(({ name }) => /^studio-element-([\w-]+)$/u.exec(name)?.[1])
+      .find(Boolean);
+
+    return { id, label: element ? `${id} (elements/${element}/)` : id };
+  });
 };
 
 const splitSectionFactsOf = (folder, id) => {
@@ -390,7 +388,7 @@ const splitEditHintOf = (id) => {
       ? ''
       : ` Ein Abschnitt ohne elements/-Ordner steht in ${dir}/content.html, .css und .component.ts. Einen Abschnitt des Rahmens änderst du als Runde in ${pageFilesOf(START_PAGE_ID).dir}/.`;
 
-  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/, eine Komponente in components/<id>/<id>-round-<n>/, mit den Dateien <alternative id>.json und .html, bei Bedarf .component.ts, und .css nur für das, was Utilities nicht sagen. Der heutige Stand steht in elements/<element>/ und components/<id>/, dort schreibst du sonst nie.${rest}`;
+  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/, eine Komponente in components/<id>/<id>-round-<n>/, mit den Dateien <alternative id>.json und .html, bei Bedarf .component.ts, und .css nur für das, was Utilities nicht sagen. Der heutige Stand steht in elements/<element>/ und components/<id>/, dort schreibst du nur die .drawings.html des Teils.${rest}`;
 };
 
 const pageReadHintOf = (folder, { id, name }) => {

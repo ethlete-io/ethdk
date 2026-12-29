@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
@@ -236,11 +237,31 @@ const productPathOf = (path, folder) => {
   return inside.split(sep).join('/');
 };
 
+const ALTERNATIVE_FILE = /^(.+-round-\d+\/[a-z0-9-]+)\.([^/]+)$/u;
+const FIRST_FILE_OF_ROUND = /^(pages|components)\/[^/]+\/(?!layouts-|new-sections-)[^/]+-round-\d+\/[^/]+\.json$/u;
+const UNNAMED = { pages: 'Schreibt an der Seite', components: 'Schreibt an einer Komponente' };
+
+/** What the round file `path` is written for; its `.json` tells a direct change, so before that stands neither. */
+const roundStatusOf = (path, inside) => {
+  const [, stem, ending] = ALTERNATIVE_FILE.exec(path) ?? [];
+  if (!stem) return null;
+  try {
+    return JSON.parse(readFileSync(`${stem}.json`, 'utf8')).direct === true ? 'Schreibt eine Änderung' : null;
+  } catch {
+    const [, place] = (ending === 'json' && FIRST_FILE_OF_ROUND.exec(inside)) || [];
+
+    return UNNAMED[place] ?? null;
+  }
+};
+
 const fileStatusOf = (path, folder, writes) => {
   const inside = path && folder ? productPathOf(path, folder) : null;
   if (!inside) return writes ? 'Schreibt eine Datei' : 'Liest eine Datei';
 
   const candidates = [inside, inside.replace(/^[^/]+\//, '')];
+  const roundStatus = writes && candidates.map((candidate) => roundStatusOf(path, candidate)).find(Boolean);
+  if (roundStatus) return roundStatus;
+
   for (const [pattern, read, write] of FILES) {
     if (candidates.some((candidate) => pattern.test(candidate))) return writes ? write : read;
   }

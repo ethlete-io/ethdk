@@ -42,7 +42,7 @@ import {
   removePrinciple,
 } from './adopt.mjs';
 import { confirmedPrinciplesOf, questionSetOf, withAnswers, withoutAnswers } from './questions.mjs';
-import { chatSessionsOf } from './chat-sessions.mjs';
+import { chatSessionsOf, isAskedIn } from './chat-sessions.mjs';
 import { noteTurn, takeLeftTurn, turnEnded } from './left-turn.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import {
@@ -200,6 +200,14 @@ export function registerStudioIpc({
       return marked;
     },
     isWorkedOn: (productId, own) => isWorkedOn(productId, own),
+    askedOf: (productId) => {
+      const folder = productFolderOf(productId);
+      const working = sessionsOn(productId)
+        .filter((session) => isWorking(session))
+        .map(({ unasked }) => ({ unasked }));
+
+      return (path) => working.some((work) => isAskedIn(work, join(folder, path)));
+    },
     stepsOf: async (productId, shown) => {
       const none = { undo: false, redo: false };
       if (landings.has(productId)) return none;
@@ -558,12 +566,10 @@ export function registerStudioIpc({
   });
   const sessionsOn = (productId) =>
     chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
+  const isWorking = ({ openTurns, turnChecks, busyHeld }, own = null) =>
+    openTurns.open || busyHeld || [...turnChecks].some((check) => check !== own);
   /** Whether an agent or a check works on `productId`; a look runs inside a check. A check that asks leaves itself out as `own`. */
-  const isWorkedOn = (productId, own = null) =>
-    sessionsOn(productId).some(
-      ({ openTurns, turnChecks, busyHeld }) =>
-        openTurns.open || busyHeld || [...turnChecks].some((check) => check !== own),
-    );
+  const isWorkedOn = (productId, own = null) => sessionsOn(productId).some((session) => isWorking(session, own));
   const refuseDuringTurn = async (productId, what) => {
     if (await isWorkedOnOnceBound(productId)) throw new Error(`${what} geht wieder, sobald der Agent fertig ist.`);
   };

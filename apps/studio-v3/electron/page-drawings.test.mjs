@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { element } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
-import { pageDrawingsOf } from './page-drawings.mjs';
+import { pageDrawingsOf, pickedDrawingsOf, showsAtPart } from './page-drawings.mjs';
 import { commentNameOf, drawingFrameOf, pageLayoutOf } from '../src/app/canvas-layout.ts';
 import { startStateOf } from './product-state.mjs';
 import { syncShown } from './shown-copy.mjs';
@@ -110,5 +110,56 @@ for (const [name, { files, drawings, read }] of Object.entries(PRODUCTS)) {
       read.flatMap((one) => [drawingFrameOf(one.id), drawingFrameOf(one.id)]),
       'both devices are the one drawing',
     );
+  });
+}
+
+const PART_CASES = [
+  { name: 'tischlerei', section: 'anfrage', part: 'anfrage', input: 'stand', empty: 'leer' },
+  { name: 'lagerleitstand', section: 'halle-nord', part: 'tore', input: 'lage', empty: 'ohne' },
+];
+
+for (const { name, section, part, input, empty } of PART_CASES) {
+  const partProductOf = async (t, { isDrawnAtPart = true } = {}) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-part-cases-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const round = `pages/start/${section}-round-1`;
+    const own = `elements/${part}/${part}.drawings.html`;
+    const files = {
+      'pages/start/page.html': `<section studio-element-${part} [textIn]="(a) => text(a)" data-section="${section}"></section>`,
+      [`elements/${part}/${part}.html`]: 'Holz',
+      ...(isDrawnAtPart && {
+        [own]: `<section data-drawing="Geladen" studio-element-${part}></section>
+<div data-drawing="Leer"><section studio-element-${part} ${input}="${empty}"></section></div>`,
+      }),
+      [`${round}/a.drawings.html`]: `<page data-drawing="Ganz leer"><section studio-element-${part} [${input}]="'${empty}'"></section></page>
+<page data-drawing="Anders"><section studio-element-${part} [${input}]="'neu'"></section></page>
+<page data-drawing="Offen" data-press="mehr"><section studio-element-${part} [${input}]="'${empty}'"></section></page>`,
+    };
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(folder, path)), { recursive: true });
+      await writeFile(join(folder, path), text);
+    }
+
+    return { folder, round, own: join(folder, own) };
+  };
+  const pickedIn = ({ folder, round }) =>
+    [
+      ...pickedDrawingsOf(folder, { pageId: 'start', roundDir: round, id: 'a' })[0][1].matchAll(
+        /data-drawing="([^"]+)"/gu,
+      ),
+    ].map(([, drawing]) => drawing);
+
+  test(`${name}: a pick leaves the page no state that one of its parts already draws`, async (t) => {
+    assert.deepEqual(pickedIn(await partProductOf(t)), ['Anders', 'Offen']);
+    assert.deepEqual(pickedIn(await partProductOf(t, { isDrawnAtPart: false })), ['Ganz leer', 'Anders', 'Offen']);
+  });
+
+  test(`${name}: a change shows at its part once the same work drew the part`, async (t) => {
+    const { folder, own } = await partProductOf(t);
+    const shows = (written, place = { section }) =>
+      showsAtPart(folder, { pageId: 'start', place, isWritten: (path) => path === written });
+    assert.equal(shows(own), true);
+    assert.equal(shows(null), false, 'drawings of earlier work say nothing of this change');
+    assert.equal(shows(own, { section: 'fremd' }), false);
   });
 }

@@ -36,6 +36,18 @@ test('a split start page names its sections in page order and where a change goe
   assert.doesNotMatch(message, /page\.json/u);
 });
 
+for (const [id, tag] of [
+  ['kennzahlen', '<section studio-element-zahlen [zahlIn]="(a) => zahl(a)" data-section="kennzahlen">'],
+  ['fragen', '<div data-section="fragen" (gewaehlt)="offen = $event > 1" studio-element-antworten>'],
+])
+  test(`the section ${id} names its element although its tag holds a > in an attribute`, async (t) => {
+    const html = `<main>${tag}</${tag.slice(1).split(' ')[0]}></main>`;
+    const folder = await productOf(t, { ...PAGE_JSON, 'pages/start/page.html': html });
+
+    const element = { kennzahlen: 'zahlen', fragen: 'antworten' }[id];
+    assert.ok(turnOf(folder).includes(`- Abschnitte in pages/start/page.html: ${id} (elements/${element}/)\n`));
+  });
+
 test('a split further page names its own sections and the frame of the start page', async (t) => {
   const folder = await productOf(t, { ...SHOP, ...PAGE_JSON });
 

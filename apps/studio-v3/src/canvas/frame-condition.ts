@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- the parts stand in the agent's own markup; no Angular query sees them */
 import { isSignal } from '@angular/core';
 import { FrameCondition } from '../app/studio-state';
+import { inputNodeOf } from './component-trial';
 
 type DebugApi = { getComponent?: (element: Element) => object | null };
 
@@ -8,6 +9,12 @@ const setMember = (owner: object, [name, value]: [string, unknown]) => {
   if (!(name in owner)) return false;
   const member: unknown = Reflect.get(owner, name);
   if (!isSignal(member)) return typeof member !== 'function' && Reflect.set(owner, name, value);
+  const input = inputNodeOf(owner, name);
+  if (input) {
+    input.applyValueToInputSignal(input, value);
+
+    return true;
+  }
   if (!('set' in member) || typeof member.set !== 'function') return false;
   member.set(value);
 

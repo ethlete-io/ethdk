@@ -6,7 +6,17 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
-import { BOTH, chooseProduct, CLUB, copyOf, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import {
+  BOTH,
+  chipSettled,
+  chooseProduct,
+  CLUB,
+  copyOf,
+  openProduct,
+  roundShown,
+  SHOP,
+  writeRound,
+} from './fixtures/split-canvas.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const splitPages = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -97,17 +107,18 @@ const CASES = [
   variantCase('lagerleitstand'),
 ];
 
-const agentOf = async (t, steps) => {
+const agentOf = async (t, steps, { when = WISH, more = () => [] } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-work-mark-agent-'));
   const gates = [...steps.map((_, at) => join(dir, `gate-${at}`)), join(dir, 'gate-end')];
   const script = [
     {
-      when: WISH,
+      when,
       steps: steps.map((files, at) => ({ gate: gates[at], starts: Object.keys(files), files })),
       gate: gates.at(-1),
       files: {},
       say: 'Fertig.',
     },
+    ...more((name) => join(dir, name)),
   ];
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
@@ -125,7 +136,7 @@ const agentOf = async (t, steps) => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  return gates.map((gate) => () => writeFile(gate, ''));
+  return [...gates.map((gate) => () => writeFile(gate, '')), (name) => writeFile(join(dir, name), '')];
 };
 
 /** Records on every painted frame what the person would see move: the frames, the view and the marks. */
@@ -310,3 +321,86 @@ for (const { name, open, steps: stepsOf, places } of CASES)
     assert.equal(seen.boxes.length, 1, `the frames moved: ${seen.boxes.join('\n')}`);
     assert.equal(seen.views.length, 1, `the view moved: ${seen.views.join(' ')}`);
   });
+
+const PICKS = [
+  { name: 'shop', files: SHOP, picked: ['regal', 'Regal'], unasked: 'filter', asked: 'fuss', devices: BOTH },
+  { name: 'club', files: CLUB, picked: ['verein', 'Verein'], unasked: 'spieltag', asked: 'leiste', devices: ['phone'] },
+];
+
+for (const { name, files, picked, unasked, asked, devices } of PICKS)
+  test(
+    `${name}: work after a pick marks nothing, a message beside it marks its place`,
+    { timeout: 240_000 },
+    async (t) => {
+      const [askedWrite] = viaRound(files, 'elements', asked);
+      const [firstWrite, nextWrite, end, open] = await agentOf(t, viaRound(files, 'elements', unasked), {
+        when: 'bernommen',
+        more: (gateOf) => [
+          {
+            when: WISH,
+            steps: [{ gate: gateOf('asked'), starts: Object.keys(askedWrite), files: askedWrite }],
+            gate: gateOf('asked-end'),
+            files: viaRound(files, 'elements', asked)[1],
+            say: 'Geändert.',
+          },
+        ],
+      });
+      const app = await openProduct(t, files);
+      const { page, canvas, pick, shot } = app;
+      const [id, label] = picked;
+      const marks = page.locator('[data-changing]');
+      const isWorking = async () => (await page.locator('et-chat-panel span.whitespace-pre-line').count()) === 1;
+      await waitFor(async () => (await canvas().locator('[data-ready]').count()) > 0, 'the page paints');
+      const copy = copyOf(files, id);
+      await writeRound(app.product, `${id}-round-1`, { a: { ...copy, recommended: true }, b: copy });
+      await pick(label);
+      await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+      await waitFor(async () => !(await isWorking()), 'the agent is free');
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      const chip = `section:${id}:r1:b:desktop`;
+      await chipSettled(app, chip);
+      await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
+      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      await waitFor(isWorking, 'the agent works after the pick', 30_000);
+      await recordIn(app, { frame: 'page:desktop', host: `[studio-element-${unasked}]` });
+
+      await firstWrite();
+      await page.waitForTimeout(1_500);
+      await nextWrite();
+      await page.waitForTimeout(1_500);
+      assert.ok(await isWorking());
+      await shot(`work-mark-pick-${name}`);
+      assert.deepEqual(
+        (await recorded(app)).marks.map(({ count }) => count),
+        [0],
+        'nothing of it is marked',
+      );
+      const section = canvas().locator(`[data-frame-box="page:desktop"] [data-section="${unasked}"]`);
+      const box = await section.boundingBox();
+      await page.mouse.click(box.x + box.width - 6, box.y + box.height - 6);
+      const context = page.locator('et-chat-panel').getByText(/^Im Kontext:/u);
+      const sectionName = JSON.parse(files[`elements/${unasked}/${unasked}.json`]).name;
+      await waitFor(async () => (await context.innerText()).endsWith(sectionName), 'a section can be selected', 10_000);
+
+      const input = page.getByLabel('Nachricht an den Agent');
+      await input.fill(WISH);
+      await input.press('Enter');
+      await end();
+      await open('asked');
+      await waitFor(async () => (await marks.count()) === devices.length, 'the asked place is marked', 15_000).catch(
+        async (error) => {
+          await shot(`work-mark-beside-${name}-failed`);
+          throw new Error(`${error.message}: ${await marks.count()} marks`);
+        },
+      );
+      await page.waitForTimeout(1_000);
+      await shot(`work-mark-beside-${name}`);
+      assert.equal(await marks.count(), devices.length, 'the work after the pick stays unmarked');
+      for (const device of devices)
+        await assertPlaceOf(app, { frame: `page:${device}`, section: `[studio-element-${asked}]` });
+
+      await open('asked-end');
+      await waitFor(async () => (await recorded(app)).landedAt, 'the work after the pick is on the page', 60_000);
+      await waitFor(async () => (await marks.count()) === 0, 'the mark goes', 10_000);
+    },
+  );

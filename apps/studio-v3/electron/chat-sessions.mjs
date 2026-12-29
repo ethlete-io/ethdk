@@ -59,6 +59,10 @@ const NOT_ON_PAGE = new Set(['start/questions.json', 'start/chat.json', 'start/a
 
 const roundsOf = ({ unanswered, waiting }) => [...unanswered, ...waiting].map(({ round }) => round).filter(Boolean);
 
+/** Whether the work of `session` on `file` goes back to a message of the person, not only to what Studio told the agent. */
+export const isAskedIn = ({ unasked }, file) =>
+  !unasked || (!unasked.isAll && !unasked.writes.some((writes) => writes.names(file)));
+
 export const chatSessionsOf = ({
   run,
   emit,
@@ -966,6 +970,10 @@ export const chatSessionsOf = ({
       session.said = new Set();
       session.writesOfTurn = turnWritesOf({ cwd: session.cwd });
       session.roundWork?.beside.push(session.writesOfTurn);
+      const goesOn = session.openTurns.open || unlanded.has(session);
+      if (!goesOn || !session.unasked) session.unasked = { isAll: true, writes: [] };
+      if (!event && (ids.length || !goesOn)) session.unasked.isAll = false;
+      if (session.unasked.isAll) session.unasked.writes.push(session.writesOfTurn);
       session.message = isPlain
         ? {
             messageIds: ids,

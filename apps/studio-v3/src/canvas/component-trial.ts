@@ -36,7 +36,8 @@ const componentAt = (element: Element) => {
 
 export type Placed = NonNullable<ReturnType<typeof componentAt>>;
 
-const inputNodeOf = (directive: unknown, property: string) => {
+/** The node of the signal input `property` of `directive`, null for any other member. */
+export const inputNodeOf = (directive: unknown, property: string) => {
   const read = (directive as Record<string, unknown> | null)?.[property];
   const node = typeof read === 'function' ? (read as unknown as Record<symbol, InputNode>)[SIGNAL] : undefined;
 
