@@ -307,7 +307,30 @@ export function layoutFanOutOf({
     chat.releaseBusy(session);
   };
 
-  const start = async (
+  const start = async (key, session, brief) => {
+    try {
+      await begin(key, session, brief);
+    } catch (error) {
+      await startFailed(key, session, error);
+    }
+  };
+
+  const startFailed = async (key, session, error) => {
+    logFailure({ key }, error);
+    starts?.end(session.productId, 'layout');
+    const round = rounds.get(join(session.root, session.productId));
+    if (round?.session !== session) {
+      if (!isCurrent(session.generation) || session.isStopping) return;
+      void refresh({ key, session });
+
+      return tellNothingDrawn(key, session);
+    }
+    if (!live(round)) return dropShots(round);
+    await Promise.all(round.workers.map((worker) => finishWorker(round, worker, 'dropped')));
+    await closeRound(round);
+  };
+
+  const begin = async (
     key,
     session,
     { result, text: held = null, request = null, asksForPictures = false, looks = false, isRepaired = false },
@@ -355,7 +378,7 @@ export function layoutFanOutOf({
     if (!live(round)) return void dropShots(round);
     await writing(round, mkdir(join(folder, round.dir), { recursive: true }));
     if (!live(round)) return void dropShots(round);
-    round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
+    for (const variant of brief) startWorker(round, variant, brief, { settings, sdkBase, request });
     round.startedAt = now();
     starts?.end(session.productId, 'layout');
     chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
@@ -399,7 +422,7 @@ export function layoutFanOutOf({
 
   const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
 
-  const workerOf = (round, variant, brief, { settings, sdkBase, request }) => {
+  const startWorker = (round, variant, brief, { settings, sdkBase, request }) => {
     const worker = {
       id: variant.id,
       name: variant.name,
@@ -448,6 +471,7 @@ export function layoutFanOutOf({
         }
       },
     });
+    round.workers.push(worker);
     worker.timer = setTimeout(() => void finishWorker(round, worker, endStateOf(worker)), workerTimeoutMs);
     recorder?.sent({
       key: worker.key,
@@ -461,8 +485,6 @@ export function layoutFanOutOf({
       sent: message,
     });
     worker.agent.send(message);
-
-    return worker;
   };
 
   const endStateOf = (worker, end = 'dropped') => (worker.best ? 'settled' : end);
@@ -813,14 +835,13 @@ export function layoutFanOutOf({
       for (const line of roundGaveUpLinesOf(leftovers.filter(({ variant }) => variant))) {
         emit({ key: round.key, type: 'error', text: line });
       }
-    } else {
-      emit({
-        key: round.key,
-        type: 'error',
-        text: 'Die Entwürfe der Startseite sind nicht gelungen.',
-      });
-    }
-    chat.releaseBusy(round.session, survivors.length ? 'round' : 'broken');
+      chat.releaseBusy(round.session, 'round');
+    } else tellNothingDrawn(round.key, round.session);
+  };
+
+  const tellNothingDrawn = (key, session) => {
+    emit({ key, type: 'error', text: 'Die Entwürfe der Startseite sind nicht gelungen.' });
+    chat.releaseBusy(session, 'broken');
   };
 
   /** The send options that open the first start page round for a message to the `requested` step on page `pageId`: the brief instruction and the fan-out, or none once the start page has a round or a pick, a round runs, or the CLI is Codex. */

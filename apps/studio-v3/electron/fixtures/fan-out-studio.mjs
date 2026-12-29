@@ -210,6 +210,7 @@ export const studioWith = async ({
   renderCheck = null,
   window: hidden = {},
   openRender = null,
+  spawnAgent = null,
   fixture = null,
   steps = false,
   growing = null,
@@ -266,6 +267,7 @@ export const studioWith = async ({
       ...(growing ? { draftEveryMs: 0 } : {}),
       ...(renderCheck ? { renderCheck } : {}),
       ...(openRender ? { openRender } : {}),
+      ...(spawnAgent ? { spawnAgent } : {}),
       ...(workerTimeoutMs ? { workerTimeoutMs } : {}),
     },
   });
