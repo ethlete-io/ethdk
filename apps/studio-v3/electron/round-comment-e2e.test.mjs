@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, partVariantsRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { drawingFrameOf, canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
@@ -174,7 +174,7 @@ for (const one of CASES.slice(1)) {
     { timeout: 600_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, product, canvas, sectionRow, componentRow, pinOf, field, painted, fit, shot, comment } = studio;
+      const { page, product, canvas, componentRow, pinOf, field, painted, fit, shot, comment } = studio;
       const { dragIntoView } = studio;
       const isTold = (line) =>
         waitFor(async () => (await studio.turns()).includes(line), `the agent reads ${line}`, 20_000);
@@ -206,7 +206,7 @@ for (const one of CASES.slice(1)) {
       await writeRound(product, `${section.id}-round-1`);
       await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
       await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
-      await sectionRow(section.name).first().click({ timeout: 30_000 });
+      await partVariantsRowIn(page).click({ timeout: 30_000 });
       await painted(newA);
       await pressOlderRound();
       await painted(oldA);
@@ -276,7 +276,7 @@ for (const one of CASES.slice(1)) {
     `${id}: an older round stays under the pointer while the page above it is measured, so a press opens it`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, product, sectionRow, painted, boxOf, dragIntoView, shot, pickVariant } = await studioOf(t, one);
+      const { page, product, painted, boxOf, dragIntoView, shot, pickVariant } = await studioOf(t, one);
       await pickVariant('r1:seite');
       await waitFor(
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
@@ -285,7 +285,7 @@ for (const one of CASES.slice(1)) {
       await writeRound(product, `${section.id}-round-1`);
       await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
       await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
-      await sectionRow(section.name).first().click({ timeout: 30_000 });
+      await partVariantsRowIn(page).click({ timeout: 30_000 });
       const above = 'new:new-sections:r1:b:desktop';
       await painted(above);
       await page.waitForTimeout(1_000);
@@ -496,7 +496,7 @@ for (const one of CASES.slice(1)) {
   );
 
   test(`${id}: the fit keeps the lowest row above the tools`, { timeout: 300_000 }, async (t) => {
-    const { page, product, sectionRow, painted, fit, shot, pickVariant } = await studioOf(t, one);
+    const { page, product, painted, fit, shot, pickVariant } = await studioOf(t, one);
     await pickVariant('r1:seite');
     await waitFor(
       () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
@@ -505,7 +505,7 @@ for (const one of CASES.slice(1)) {
     await writeRound(product, `${section.id}-round-1`);
     await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
     await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
-    await sectionRow(section.name).first().click({ timeout: 30_000 });
+    await partVariantsRowIn(page).click({ timeout: 30_000 });
     const tools = page.getByRole('button', { name: 'Bewegen (V)' });
     await tools.waitFor();
     const lowest = page.locator('[data-row="round-1"] button');
