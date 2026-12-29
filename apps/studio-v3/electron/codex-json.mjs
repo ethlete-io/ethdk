@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile } from 'node:fs/promises';
+import { agentEndErrorOf, agentStartErrorOf } from './agent-end.mjs';
 import { agentOutputOf } from './agent-output.mjs';
-import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
+import { agentLaunchOf, notLoggedInOf } from './agent-settings.mjs';
 import { endOf } from './process-end.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
 
@@ -133,7 +134,7 @@ export function codexExitErrorOf({ stderr, code, signal, settings }) {
   const lines = stderr.trim().split('\n').filter(Boolean);
   if (lines.some((line) => NOT_LOGGED_IN.test(line))) return notLoggedInOf(settings);
 
-  return `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${lines.at(-1) ?? ''}`.trim();
+  return agentEndErrorOf({ settings, code, signal, stderr });
 }
 
 const SHARED_ARGS = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"'];
@@ -253,7 +254,7 @@ export function codexAgentOf({
     });
     current.stdin.on('error', () => undefined);
     current.stdin.end(prompt);
-    current.once('error', (error) => finish(error.code === 'ENOENT' ? cliMissingOf(settings) : error.message));
+    current.once('error', (error) => finish(agentStartErrorOf(error, settings)));
     current.once('close', (code, signal) => {
       own.unfollow();
       if (!stopped) for (const line of split('\n')) handle(line);

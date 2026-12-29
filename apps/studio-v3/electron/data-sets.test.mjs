@@ -146,6 +146,15 @@ for (const [name, { fields, rows, added }] of Object.entries(PLAIN)) {
     return (await readDataSets(folder)).liste.rows;
   };
 
+  test(`${name}: a full list says to the person that no row fits any more`, async () => {
+    const full = Array.from({ length: 100 }, () => one);
+    await assert.rejects(edited(full, [[null, {}]], full), {
+      name: 'RefusalError',
+      message: 'In „Liste“ passen höchstens 100 Zeilen.',
+    });
+    assert.equal((await edited(full, [[0, null]], full)).length, 99);
+  });
+
   test(`${name}: an edit of a plain list keeps what the agent wrote since the person saw it`, async () => {
     const change = [[1, { [key]: 'Neu' }]];
     const isNew = { ...two, [key]: 'Neu' };

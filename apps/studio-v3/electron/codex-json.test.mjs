@@ -86,7 +86,7 @@ test('a Codex exit names the login per CLI and keeps other failures distinct', a
   assert.match(login, /Codex ist nicht angemeldet/);
   assert.match(login, /`codex login`/);
   assert.doesNotMatch(thread, /angemeldet/);
-  assert.match(thread, /Code 1.*no rollout found/);
+  assert.match(thread, /unerwartet stehen geblieben/);
 });
 
 const until = async (check) => {

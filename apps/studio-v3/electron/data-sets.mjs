@@ -366,6 +366,9 @@ export async function writeDataRow(folder, { id, shown, at, fields }) {
       `Deine Änderung in „${list.name}“ ist nicht gespeichert: Die Zeile wurde inzwischen geändert oder entfernt.`,
     );
   }
+  if (at === null && set.rows.length >= MAX_ROWS) {
+    throw refusalOf(`In „${list.name}“ passen höchstens ${MAX_ROWS} Zeilen.`);
+  }
   const changed = fields ? [{ ...set.rows[index], ...fields }] : [];
   const rows = rowsOf(set.rows.toSpliced(index, 1, ...changed), set.fields, 'rows', set.images);
   if (!list.entries) {

@@ -607,7 +607,7 @@ export const chatSessionsOf = ({
               text: lost.length ? `${text} ${waitingNote}` : text,
               ...(event.isLoggedOut ? { isLogin: true } : {}),
             });
-          if (isBrokenOff) console.error(`Studio v3: the agent of ${key} broke off: ${event.error}`);
+          if (isBrokenOff) console.error(`Studio v3: the agent of ${key} broke off`);
           else tell(event.error);
           const told = cleared?.then((line) => isCurrent(at) && tell(line));
           const ending = startCheck(session);

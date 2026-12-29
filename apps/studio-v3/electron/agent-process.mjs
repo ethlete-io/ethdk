@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { agentEndErrorOf, agentStartErrorOf } from './agent-end.mjs';
 import { agentOutputOf } from './agent-output.mjs';
-import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
+import { agentLaunchOf, notLoggedInOf } from './agent-settings.mjs';
 import { codexAgentOf } from './codex-json.mjs';
 import { endOf } from './process-end.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
@@ -157,13 +158,12 @@ function claudeAgentOf({
   child.once('error', (error) => {
     if (stopped) return;
     stopped = true;
-    onEvent({ type: 'exit', error: error.code === 'ENOENT' ? cliMissingOf(settings) : error.message });
+    onEvent({ type: 'exit', error: agentStartErrorOf(error, settings) });
   });
   child.once('exit', (code, signal) => {
     if (stopped) return;
     stopped = true;
-    const detail = stderr.trim().split('\n').at(-1) ?? '';
-    const error = `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${detail}`.trim();
+    const error = agentEndErrorOf({ settings, code, signal, stderr });
     onEvent(
       resume && !output && UNKNOWN_SESSION.test(stderr)
         ? { type: 'exit', error, resumeFailed: true }
