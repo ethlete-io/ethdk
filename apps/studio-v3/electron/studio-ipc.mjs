@@ -274,6 +274,10 @@ export function registerStudioIpc({
           await repairs.turnEnded(key, check);
           isTaking = true;
           if (session.productId) await takeDirect(session, session.productId, turnEnd, check);
+        } catch (error) {
+          if (!session.layoutBrief) throw error;
+          session.layoutBrief = null;
+          await fanOut.startFailed(key, session, error);
         } finally {
           if (!isTaking && !session.isStopping && isCurrent(session.generation)) {
             if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;

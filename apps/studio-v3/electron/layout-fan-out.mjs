@@ -321,7 +321,7 @@ export function layoutFanOutOf({
     const round = rounds.get(join(session.root, session.productId));
     if (round?.session !== session) {
       if (!isCurrent(session.generation) || session.isStopping) return;
-      void refresh({ key, session });
+      void watch.emitStart(key, session.productId).catch((failure) => logFailure({ key }, failure));
 
       return tellNothingDrawn(key, session);
     }
@@ -902,5 +902,5 @@ export function layoutFanOutOf({
     };
   };
 
-  return { start, stopIn, firstRoundOf, activeRoundOf, owns, blocks, marked, stop };
+  return { start, startFailed, stopIn, firstRoundOf, activeRoundOf, owns, blocks, marked, stop };
 }
