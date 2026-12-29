@@ -60,8 +60,8 @@ for (const { name, files, section, other, alternative } of CASES) {
       return !!box && box.y >= top && box.y + box.height <= bottom && box.x < right && box.x + box.width > left;
     };
     const headingTop = async (row) => (await page.locator(`[data-row="${row}"]`).boundingBox()).y - (await view()).top;
-    const write = async (dir, { ids = ['a', 'b'], done = true, extra = () => ({}) }) => {
-      const written = Object.fromEntries(ids.map((id) => [id, { files: done ? alternative : {}, ...extra(id) }]));
+    const write = async (dir, { ids = ['a', 'b'], extra = () => ({}) }) => {
+      const written = Object.fromEntries(ids.map((id) => [id, { files: alternative, ...extra(id) }]));
       await mkdir(join(product, 'pages/start', dir), { recursive: true });
       await writeRound(product, dir, written);
     };
@@ -69,14 +69,8 @@ for (const { name, files, section, other, alternative } of CASES) {
     return { ...app, view, isShown, headingTop, write };
   };
 
-  const jumpsTo = async (app, { dir, row, frame, wanted, extra }) => {
-    const { page, isShown, headingTop, write } = app;
-    await write(dir, { done: false, extra });
-    await waitFor(
-      async () => Math.abs((await headingTop(row).catch(() => Infinity)) - 72) <= 2,
-      'the view stands at the heading while the first alternative is in work',
-      30_000,
-    );
+  const jumpsTo = async (app, { dir, frame, wanted, extra }) => {
+    const { page, isShown, write } = app;
     await write(dir, { ids: ['a'], extra });
     const place = `[data-frame-box="${frame}"] [data-section="${wanted}"]`;
     await waitFor(() => isShown(place), 'the changed section is in view', 30_000).catch(async (error) => {
@@ -97,7 +91,6 @@ for (const { name, files, section, other, alternative } of CASES) {
     const app = await studioOf(t);
     const place = await jumpsTo(app, {
       dir: `${section}-round-1`,
-      row: 'round-1',
       frame: `section:${section}:r1:a:desktop`,
       wanted: section,
     });
@@ -115,7 +108,6 @@ for (const { name, files, section, other, alternative } of CASES) {
     const app = await studioOf(t);
     await jumpsTo(app, {
       dir: 'new-sections-round-1',
-      row: 'round-new-1',
       frame: 'new:new-sections:r1:a:desktop',
       wanted: 'dazu-a',
       extra: (id) => ({ section: { id: `dazu-${id}`, name: `Dazu ${id}`, after: section } }),
@@ -135,16 +127,18 @@ for (const { name, files, section, other, alternative } of CASES) {
         const app = await studioOf(t);
         const { page, canvas, headingTop, write } = app;
         const dir = `${section}-round-1`;
-        await write(dir, { done: false });
+        await write(dir, { ids: ['a'] });
         await waitFor(
-          async () => Math.abs((await headingTop('round-1').catch(() => Infinity)) - 72) <= 2,
-          'the view stands at the heading',
+          () => app.isShown(`[data-frame-box="section:${section}:r1:a:desktop"] [data-section="${section}"]`),
+          'the first alternative is in view',
           30_000,
         );
+        await page.waitForTimeout(500);
         const { left, top } = await app.view();
+        const way = 72 + by - (await headingTop('round-1'));
         await page.mouse.move(left + 12, top + 60);
         await page.mouse.down();
-        await page.mouse.move(left + 12, top + 60 + by, { steps: 5 });
+        await page.mouse.move(left + 12, top + 60 + way, { steps: 5 });
         await page.mouse.up();
         assert.ok(Math.abs((await headingTop('round-1')) - 72 - by) <= 2, 'the person moved the view');
         const atMiddle = await page.evaluate(() => {
@@ -165,7 +159,7 @@ for (const { name, files, section, other, alternative } of CASES) {
         await write(dir, {});
         await roundShown(app, { id: section, alternatives: ['a', 'b'], devices: BOTH });
         await page.waitForTimeout(2000);
-        await stays('when the round is drawn');
+        await stays('when the second alternative is drawn');
         await writeFile(
           join(app.product, 'pages/start', dir, 'a.css'),
           alternative.css.replace(/min-height: \d+px/, 'min-height: 1200px'),

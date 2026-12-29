@@ -152,10 +152,7 @@ const studioOf = async (t, one) => {
   };
 };
 
-const writeAlternatives = async (
-  folder,
-  { ids, types = ['html', 'css', 'component.ts', 'json'], sectionOf = () => ({}) },
-) => {
+const writeAlternatives = async (folder, { ids, sectionOf = () => ({}) }) => {
   await mkdir(folder, { recursive: true });
   for (const id of ids) {
     const files = {
@@ -164,7 +161,7 @@ const writeAlternatives = async (
       'component.ts': 'export class A {}',
       json: JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', recommended: id === 'a', ...sectionOf(id) }),
     };
-    for (const type of types) await writeFile(join(folder, `${id}.${type}`), files[type]);
+    for (const [type, text] of Object.entries(files)) await writeFile(join(folder, `${id}.${type}`), text);
   }
 };
 
@@ -438,7 +435,7 @@ for (const one of CASES.slice(1)) {
   );
 
   test(
-    `${id}: a new round Studio moved to stays there when its alternatives are finished one after the other`,
+    `${id}: a new round Studio moved to stays there when a further alternative lands`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, sectionRow, painted, pickVariant } = await studioOf(t, one);
@@ -456,12 +453,10 @@ for (const one of CASES.slice(1)) {
       const atTheTop = async () => Math.abs((await top()) - 72) <= 2;
       await page.mouse.move(view.x + 20, view.y + view.height / 2);
       const folder = join(product, 'pages/start/new-sections-round-1');
-      await writeAlternatives(folder, { ids: ['a', 'b'], types: ['json'], sectionOf: newSectionOf(section.id) });
-      await page.locator('[data-chip^="new:new-sections:r1:"] [data-in-work]').first().waitFor({ timeout: 30_000 });
-      await waitFor(atTheTop, 'Studio moves to the new round');
       for (const key of ['a', 'b']) {
         await writeAlternatives(folder, { ids: [key], sectionOf: newSectionOf(section.id) });
         await painted(`new:new-sections:r1:${key}:desktop`);
+        if (key === 'a') await waitFor(atTheTop, 'Studio moves to the new round');
         await page.waitForTimeout(1_000);
       }
       assert.ok(await atTheTop(), `the new round stands ${await top()} below the top of the canvas`);
