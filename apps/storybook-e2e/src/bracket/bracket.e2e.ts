@@ -1,7 +1,17 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, expectFocusVisible, focusedDescriptor, openStory, pressKey, settle, tap } from '../support';
+import {
+  boxOf,
+  expectFocusVisible,
+  expectOnlyFocusRing,
+  focusedDescriptor,
+  openStory,
+  pressKey,
+  settle,
+  tap,
+} from '../support';
 
 const STORY_ID = 'components-sports-bracket-prediction--interactive';
+const PICK_CARD_STATES_STORY_ID = 'components-sports-bracket-prediction--pick-card-states';
 const SLOT_SOURCES_STORY_ID = 'components-sports-bracket-prediction--slot-sources';
 const PARTICIPANT_FOCUS_STORY_ID = 'components-sports-bracket--participant-focus';
 const JOURNEY_ICON_STORY_ID = 'components-sports-bracket--journey-icon-in-card';
@@ -57,6 +67,23 @@ test.describe('bracket prediction / focus', () => {
 
     expect(offset).toBeLessThan(0);
   });
+
+  for (const { story, storyId, count } of [
+    { story: 'in a bracket', storyId: STORY_ID, count: 8 },
+    { story: 'on its own', storyId: PICK_CARD_STATES_STORY_ID, count: 6 },
+  ]) {
+    test(`every selectable side draws one whole ring: ${story}`, async ({ page }) => {
+      const root = await openStory(page, storyId);
+      const sides = root.locator('et-bracket-pick-card button');
+
+      await expect(sides).toHaveCount(count);
+
+      for (const side of await sides.all()) {
+        await pressKey(page, 'Tab');
+        await expectOnlyFocusRing(side, side);
+      }
+    });
+  }
 
   test('Tab walks the selectable sides and skips the card that has none', async ({ page }) => {
     const root = await openStory(page, STORY_ID);
@@ -121,7 +148,7 @@ test.describe('bracket prediction / focus', () => {
 
 test.describe('bracket pick card / the note', () => {
   test('sits under the card, outside its box, and leaves the card its height', async ({ page }) => {
-    const root = await openStory(page, 'components-sports-bracket-prediction--pick-card-states');
+    const root = await openStory(page, PICK_CARD_STATES_STORY_ID);
     const cards = root.locator('et-bracket-pick-card');
     const geometry = await cards.evaluateAll((elements) =>
       elements.map((card) => {
@@ -143,7 +170,7 @@ test.describe('bracket pick card / the note', () => {
   });
 
   test('an invalid note outlines the card, a muted one does not', async ({ page }) => {
-    const root = await openStory(page, 'components-sports-bracket-prediction--pick-card-states');
+    const root = await openStory(page, PICK_CARD_STATES_STORY_ID);
 
     await expect(root.locator('et-bracket-pick-card[data-note-tone="invalid"]')).toHaveCount(1);
     await expect(
@@ -157,7 +184,7 @@ test.describe('bracket pick card / the note', () => {
 
 test.describe('bracket pick card / readonly', () => {
   test('offers no control and dims the side the match decided against', async ({ page }) => {
-    const root = await openStory(page, 'components-sports-bracket-prediction--pick-card-states');
+    const root = await openStory(page, PICK_CARD_STATES_STORY_ID);
     const readonlyCard = root.locator('et-bracket-pick-card[data-readonly]');
 
     await expect(readonlyCard).toHaveCount(1);

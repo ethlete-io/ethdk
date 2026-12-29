@@ -90,9 +90,11 @@
 
   /* The box clips with `overflow: hidden`, so the ring's default 3px outward offset would be cut away
      on every edge that is also a card edge - a focused first row kept only the line it shares with
-     the row below. Inside the row, and rounded to match the clip at the two outer corners. */
+     the row below. Inside the row, and rounded to match the clip at the two outer corners. Set through
+     the public variable: `.et-focus-ring` declares the private one at the same specificity, and its
+     sheet can mount after this one. */
   .et-bracket-pick-card-side {
-    --_et-focus-ring-offset: -2px;
+    --et-focus-ring-offset: -2px;
   }
 
   .et-bracket-pick-card-side:first-child {

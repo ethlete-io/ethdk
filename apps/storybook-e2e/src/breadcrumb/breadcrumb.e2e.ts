@@ -1,6 +1,8 @@
 import { Locator, expect, test } from '@playwright/test';
 import {
+  boxOf,
   expectFocusVisible,
+  expectOnlyFocusRing,
   expectTouchMode,
   focusedDescriptor,
   openStory,
@@ -15,6 +17,8 @@ const COLLAPSED_STORY_ID = 'components-navigation-breadcrumb--collapsed';
 const LOADING_STORY_ID = 'components-navigation-breadcrumb--loading';
 const CUSTOM_SEPARATOR_STORY_ID = 'components-navigation-breadcrumb--custom-separator';
 const ROUTED_OUTLET_STORY_ID = 'components-navigation-breadcrumb--routed-outlet';
+
+const RTL_STORY_ID = 'components-navigation-breadcrumb--rtl';
 
 const OVERFLOW_LABEL = 'Show hidden levels';
 
@@ -35,6 +39,19 @@ function crumbs(root: Locator): Locator {
 /** The overlay arms its outside-pointer close only after the enter transition. Wait before you click outside. */
 async function waitForPanelEntered(dialog: Locator): Promise<void> {
   await expect(dialog.locator('.et-toggletip-panel')).toHaveClass(/et-animation-enter-done/);
+}
+
+/** No story links its last crumb, but a consumer may. */
+async function turnCurrentPageIntoLink(nav: Locator): Promise<void> {
+  await nav.locator('[aria-current="page"]').evaluate((current) => {
+    const link = document.createElement('a');
+
+    link.href = '#';
+    link.className = current.className;
+    link.textContent = current.textContent;
+    link.setAttribute('aria-current', 'page');
+    current.replaceWith(link);
+  });
 }
 
 async function expectTrail(root: Locator, expected: string[]): Promise<void> {
@@ -59,6 +76,50 @@ test.describe('breadcrumb / focus', () => {
       await pressKey(page, 'Tab');
       await expectFocusVisible(root.getByRole('link', { name }));
     }
+  });
+
+  for (const { direction, storyId } of [
+    { direction: 'ltr', storyId: DEFAULT_STORY_ID },
+    { direction: 'rtl', storyId: RTL_STORY_ID },
+  ]) {
+    test(`every stop of the full trail draws one whole ring: ${direction}`, async ({ page }) => {
+      const root = await openStory(page, storyId);
+      const links = breadcrumb(root).getByRole('link');
+
+      await expect(links).toHaveCount(4);
+
+      for (const link of await links.all()) {
+        await pressKey(page, 'Tab');
+        await expectOnlyFocusRing(link, link);
+      }
+    });
+
+    test(`every stop of the collapsed trail draws one whole ring: ${direction}`, async ({ page }) => {
+      const root = await openStory(page, storyId, { args: { width: 200 } });
+      const nav = breadcrumb(root);
+      const home = nav.getByRole('link', { name: 'Home' });
+      const trigger = nav.getByRole('button', { name: OVERFLOW_LABEL });
+      const currentLink = nav.locator('a[aria-current="page"]');
+
+      await expect(nav).toHaveAttribute('data-collapsed', '');
+      await turnCurrentPageIntoLink(nav);
+
+      for (const stop of [home, trigger, currentLink]) {
+        await pressKey(page, 'Tab');
+        await expectOnlyFocusRing(stop, stop);
+      }
+    });
+  }
+
+  test('the room for the ring does not move the trail', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const nav = breadcrumb(root);
+    const container = await boxOf(nav.locator('xpath=..'));
+    const list = await boxOf(nav.getByRole('list'));
+
+    expect(list.x).toBeCloseTo(container.x, 1);
+    expect(list.y).toBeCloseTo(container.y, 1);
+    expect(list.height).toBeCloseTo(container.height, 1);
   });
 
   test('the current page is plain text, not a link, and is not focusable', async ({ page }) => {
