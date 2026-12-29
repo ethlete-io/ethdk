@@ -120,3 +120,54 @@ for (const [name, { markup, kind, drawing, columns }] of Object.entries({
     assert.ok(lines.length > 1);
     for (const line of lines) assert.equal(line.split('<div data-use-cell').length - 1, columns.length);
   });
+
+for (const [name, { markup, kind, values, columns, themes }] of Object.entries({
+  tischlerei: {
+    ...{ kind: 'FormFieldComponent', values: ['Box', 'Underline'], themes: ['holz', 'lack'] },
+    markup: '<et-form-field>Holz</et-form-field>',
+    columns: ['rest', ':hover', ':focus-visible', ':hover:active'],
+  },
+  lagerleitstand: {
+    ...{ kind: 'SliderComponent', values: ['Vertical', 'Horizontal'], themes: ['frei', 'warnung', 'gesperrt'] },
+    markup: '<et-slider>Tor</et-slider>',
+    columns: ['rest', ':hover', ':focus-visible', ':hover:active', 'disabled=true'],
+  },
+})) {
+  const drawn = (used, own = markup) =>
+    sdkDrawingsOf([{ kind, isInSdk: true, markup: own }], used, undefined, themes[0]);
+  const namesOf = (drawings) => drawings.map((drawing) => drawing.name);
+
+  test(`${name}: each value of the first list of a use stands in every colour beside its states`, () => {
+    const all = drawn(themes);
+    assert.deepEqual(namesOf(all).slice(1, 1 + values.length), values);
+    assert.ok(!namesOf(all).includes('Color'));
+    for (const { html } of all.slice(1, 1 + values.length)) {
+      const lines = html.split('<tr data-use-line=').slice(1);
+      assert.deepEqual(
+        lines.map((line) => /^"([^"]*)"/u.exec(line)[1]),
+        ['rest', ...themes.slice(1).map((theme) => `color=${theme}`)],
+      );
+      for (const line of lines)
+        assert.deepEqual(
+          [...line.matchAll(/<td data-use-column="([^"]*)"/gu)].map(([, id]) => id),
+          columns,
+        );
+    }
+    const given = drawn(themes, markup.replace(/^<[\w-]+/u, `$& color="${themes[1]}"`));
+    assert.match(given[1].html, new RegExp(`<tr data-use-line="rest"><th scope="row">${themes[1]}<`, 'iu'));
+  });
+
+  test(`${name}: with one colour every input of a use keeps its own table`, () => {
+    const names = namesOf(drawn(themes.slice(0, 1)));
+    assert.ok(names.includes('Color'));
+    for (const value of values) assert.ok(!names.includes(value));
+  });
+}
+
+test('a use without a list shows its colours as the rows of one drawing', () => {
+  const markup = '<et-rating>Note</et-rating>';
+  const drawings = sdkDrawingsOf([{ kind: 'RatingComponent', isInSdk: true, markup }], ['holz', 'lack']);
+  const [colour, ...others] = drawings.filter(({ html }) => html.includes('data-use-line'));
+  assert.deepEqual(others, []);
+  assert.equal(colour.html.split('<tr data-use-line=').length - 1, 2);
+});

@@ -52,6 +52,8 @@ const titlesOf = (folder, drawing) => {
 
 const shotOf = (shots, { id, name }) => shots.find((shot) => shot.id === (name ? `drawing-${id}` : 'drawing'));
 
+const cellsOf = (shot) => (shot?.sections ?? []).filter(({ column }) => column !== undefined);
+
 /** What the picture of the drawings of `part` depends on, as one hash. The answers live as long as the process, so its SDK build is the same for all. */
 const pictureKeyOf = (folder, part, stand = placeStandOf(folder)) => {
   const hash = createHash('sha256').update(`${stand}:${part.id}`);
@@ -90,7 +92,7 @@ const looksLike = (one, other) =>
     one.bytes.every((value, index) => Math.abs(value - other.bytes[index]) <= ROUNDING));
 
 const alikeInGrid = (shot) => {
-  const cells = (shot?.sections ?? []).filter(({ column }) => column !== undefined);
+  const cells = cellsOf(shot);
   const alikeAlong = (along, across) => {
     const { [REST_ROW]: rests = [], ...others } = Object.groupBy(cells, (cell) => cell[along]);
 
@@ -117,7 +119,7 @@ const alikeInGridsOf = (part, shots) =>
     return ids.length ? [[drawing.id, ids]] : [];
   });
 
-/** The rows and columns of each drawing in `shots` that look like the one at rest. */
+/** The rows and columns of each drawing in `shots` that look like the one at rest. A table with a line at rest of its own holds the id of that line only when all its lines look like the component at rest. */
 export const alikeRowsOf = (part, shots) =>
   Object.fromEntries([
     ...alikeInGridsOf(part, shots),
@@ -133,13 +135,21 @@ export const alikeRowsOf = (part, shots) =>
         const rows = sections.filter(
           (row) => row.column === undefined && row.id !== REST_ROW && looksLikeRow(shot, row, REST_ROW),
         );
-        const cells = sections.filter(({ column }) => column !== undefined);
+        const cells = cellsOf(shot);
         const byLine = [...Map.groupBy(cells, ({ line }) => line)];
         const width = Math.max(...byLine.map(([, own]) => own.length));
-        const lines = byLine.filter(
-          ([, own]) => own.length === width && own.every((cell) => looksLikeRow(shot, cell, cell.column)),
-        );
-        const ids = [...rows.map((row) => row.id), ...lines.map(([line]) => line), ...alikeInGrid(shot)];
+        const lines = byLine
+          .filter(([, own]) => own.length === width && own.every((cell) => looksLikeRow(shot, cell, cell.column)))
+          .map(([line]) => line);
+        const inGrid = alikeInGrid(shot);
+        const hasOwnRest = byLine.some(([line]) => line === REST_ROW);
+        const isAllAtRest =
+          lines.includes(REST_ROW) && byLine.every(([line]) => line === REST_ROW || inGrid.includes(line));
+        const ids = [
+          ...rows.map((row) => row.id),
+          ...(hasOwnRest ? (isAllAtRest ? [REST_ROW] : []) : lines),
+          ...inGrid,
+        ];
 
         return ids.length ? [[id, ids]] : [];
       });
@@ -155,41 +165,74 @@ export const homesOf = (part, shots, isHome) => {
   for (const { drawing, shot } of found) {
     const others = found.filter((one) => one.drawing.kind === drawing.kind && one.drawing !== drawing);
     const cell = restCellOf(shot);
-    const home = cell
-      ? others.find(
+    const home =
+      others.find((one) => one.shot?.sections.some(({ id }) => id === REST_ROW)) ??
+      (cell &&
+        others.find(
           (one) =>
             !isHome(drawing) &&
             isHome(one.drawing) &&
             restCellOf(one.shot) &&
             looksLike(pixelsOf(shot, cell), pixelsOf(one.shot, restCellOf(one.shot))),
-        )
-      : others.find((one) => one.shot?.sections.some(({ id }) => id === REST_ROW));
+        ));
     if (home) homes[drawing.id] = home.drawing.id;
   }
 
   return homes;
 };
 
+export const twinsOf = (part, shots) => {
+  const found = part.drawings.map((drawing) => ({ drawing, shot: shotOf(shots, drawing) }));
+  const areTwins = (shot, other) => {
+    const [cells, others] = [cellsOf(shot), cellsOf(other)];
+
+    return (
+      cells.length > 0 &&
+      cells.length === others.length &&
+      cells.every((cell) => {
+        const same = others.find(({ id }) => id === cell.id);
+
+        return !!same && looksLike(pixelsOf(shot, cell), pixelsOf(other, same));
+      })
+    );
+  };
+
+  return Object.fromEntries(
+    found.flatMap(({ drawing, shot }, at) => {
+      const twin = found.slice(0, at).find((one) => one.drawing.kind === drawing.kind && areTwins(shot, one.shot));
+
+      return twin ? [[drawing.id, twin.drawing.id]] : [];
+    }),
+  );
+};
+
 /** What leaves each drawing of `part` as `{ ids, names, isGone }`: `names` are added to the title of its row, column or line at rest, `isGone` when nothing of its own is left in it. */
-export const leavingOf = (folder, part, { rows, homes }) => {
+export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
   const drawings = part.drawings.map((drawing) => ({ ...drawing, titles: titlesOf(folder, drawing) }));
   const names = new Map(drawings.map(({ id }) => [id, { rows: [], columns: [], lines: [] }]));
   const gone = new Set();
   for (const { id, name, titles } of drawings) {
     const ids = new Set(rows[id]);
+    const twin = !ids.has(REST_ROW) && twins[id];
+    if (twin) {
+      names.get(twin).columns.push(name.split(' · ').at(-1));
+      gone.add(id);
+      continue;
+    }
     const home = drawings.find((one) => one.id === homes[id]);
     const all = Object.values(titles).flatMap((along) => [...along]);
     const left = all.filter(([key]) => ids.has(key));
     if (!left.length) continue;
     const nameAt = (along, own) =>
       names.get(home.id)[along].push(`${name.split(' · ').at(-1)}: ${own.map(([, title]) => title).join(', ')}`);
-    if (home?.titles.rows.size) {
+    const hasOwnRest = titles.lines.has(REST_ROW) && !ids.has(REST_ROW);
+    if (home?.titles.rows.size && !hasOwnRest) {
       const own = [...titles.rows, ...titles.lines];
       const equal = own.filter(([key]) => ids.has(key));
       if (equal.length) nameAt('rows', equal);
       if (equal.length === own.length) gone.add(id);
       else names.get(id).columns.push(...[...titles.columns].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));
-    } else if (home && all.every(([key]) => key === REST_ROW || ids.has(key))) {
+    } else if (home && !home.titles.rows.size && all.every(([key]) => key === REST_ROW || ids.has(key))) {
       nameAt('columns', all);
       gone.add(id);
     } else
@@ -202,7 +245,7 @@ export const leavingOf = (folder, part, { rows, homes }) => {
       const added = Object.entries(names.get(id)).flatMap(([along, own]) =>
         own.length ? [[along, own.join(' · ')]] : [],
       );
-      if (!rows[id] && !added.length) return [];
+      if (!rows[id] && !added.length && !gone.has(id)) return [];
 
       return [[id, { ids: rows[id] ?? [], names: Object.fromEntries(added), ...(gone.has(id) && { isGone: true }) }]];
     }),
@@ -256,7 +299,11 @@ export const sdkAlikeOf = ({
     if (!areSameShots(...shots)) return null;
     const isHome = (drawing) => titlesOf(folder, drawing).columns.get(REST_ROW) === REST;
 
-    return { rows: alikeRowsOf(part, shots[0]), homes: homesOf(part, shots[0], isHome) };
+    return {
+      rows: alikeRowsOf(part, shots[0]),
+      homes: homesOf(part, shots[0], isHome),
+      twins: twinsOf(part, shots[0]),
+    };
   };
 
   /** Whether `one` needs a later try. */
@@ -275,7 +322,7 @@ export const sdkAlikeOf = ({
     if (!isCurrent() || pictureKeyOf(folder, part) !== key) return false;
     if (!found && !isLastTry) return true;
     const rows = found?.rows ?? null;
-    answers.set(heldKey(folder, part), { key, rows, homes: found?.homes });
+    answers.set(heldKey(folder, part), { key, rows, homes: found?.homes, twins: found?.twins });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;

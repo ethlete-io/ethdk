@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { roundRenderOf } from './round-render.mjs';
-import { alikeRowsOf, homesOf, leavingOf, sdkAlikeOf } from './sdk-alike.mjs';
+import { alikeRowsOf, homesOf, leavingOf, sdkAlikeOf, twinsOf } from './sdk-alike.mjs';
 
 const WIDTH = 4;
 const ROWS = ['rest', 'touched=true', 'busy=true'];
@@ -310,3 +310,69 @@ test('a value beside its states leaves only when it looks like the component at 
     { fuge: 'zustand' },
   );
 });
+
+const PAIRS = {
+  tischlerei: {
+    ...{ ids: ['zustand', 'offen', 'geschlossen'], colour: 'farbe=holz' },
+    rest: { rest: 10, ':hover': 20 },
+    others: { rest: 40, ':hover': 50 },
+  },
+  lagerleitstand: {
+    ...{ ids: ['lage', 'tor', 'rampe'], colour: 'signal=warnung' },
+    rest: { rest: 70, ':focus-visible': 80 },
+    others: { rest: 5, ':focus-visible': 15 },
+  },
+};
+const PAIR_TITLES = { rest: 'Default', ':hover': 'Hover', ':focus-visible': 'Focus' };
+
+for (const [name, { ids, colour, rest, others }] of Object.entries(PAIRS)) {
+  const [states, first, second] = ids;
+  const last = Object.keys(rest).at(-1);
+  const leaving = (t, tables) => {
+    const lineOf = (id, title) => `<tr data-use-line="${id}"><th scope="row">${title}</th></tr>`;
+    const table = `${htmlOf.columns(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))}${lineOf('rest', 'Haus')}${lineOf(colour, 'Zwei')}`;
+    const { folder, part } = drawnProductOf(t, [
+      [states, 'States', htmlOf.rows(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))],
+      [first, 'Eins', table],
+      [second, 'Zwei', table],
+    ]);
+    const values = Object.entries(rest);
+    const shots = [
+      {
+        ...{ id: `drawing-${states}`, width: WIDTH },
+        bitmap: Buffer.concat(values.map(([, value]) => Buffer.alloc(WIDTH * 4, value))),
+        sections: values.map(([id], y) => ({ id, x: 0, y, width: WIDTH, height: 1 })),
+      },
+      ...[first, second].map((id, at) => ({ ...gridOf(tables[at])[0], id: `drawing-${id}` })),
+    ];
+
+    return leavingOf(folder, part, {
+      rows: alikeRowsOf(part, shots),
+      homes: homesOf(part, shots, () => true),
+      twins: twinsOf(part, shots),
+    });
+  };
+
+  test(`${name}: a value stays with all its colours when one shows only in a state, and leaves when none shows`, (t) => {
+    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+    assert.deepEqual(leaving(t, [seen, { rest, [colour]: rest }]), {
+      [states]: { ids: [], names: { rows: 'Zwei: Haus, Zwei' } },
+      [second]: { ids: ['rest', colour], names: {}, isGone: true },
+    });
+  });
+
+  test(`${name}: a colour without a look of its own is named at its own value, not at the component at rest`, (t) => {
+    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+    assert.deepEqual(leaving(t, [seen, { rest: others, [colour]: others }]), {
+      [second]: { ids: [colour], names: { lines: 'Zwei' } },
+    });
+  });
+
+  test(`${name}: of two values with the same look in every colour one stays and names the other`, (t) => {
+    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+    assert.deepEqual(leaving(t, [seen, seen]), {
+      [first]: { ids: [], names: { columns: 'Zwei' } },
+      [second]: { ids: [], names: {}, isGone: true },
+    });
+  });
+}

@@ -273,6 +273,7 @@ const useOf = (place, folder) => {
     opening: `${origin.opening}\n${origin.filled(opening)}`,
     closing: closing + origin.closing,
     source: origin.source,
+    tag: element.name,
     given: givenTo(place.kind, element),
     cssFor: (dir) => place.path.map((one, at) => cssOf(one.file, { folder, dir, at })).join('\n'),
     markupWith: (values) => {
@@ -321,6 +322,7 @@ const knownUseOf = (kind, places) => {
     return {
       opening: '',
       closing: '',
+      tag: element.name,
       given: givenTo(kind, element),
       cssFor: () => '',
       markupWith: (values) => {
@@ -347,64 +349,103 @@ const rowIdOf = (values, when) =>
     .join(' ') ||
     REST_ROW);
 
-const drawingsOfUse = (kind, { use, themes, prefix }) => {
-  const { inputs } = sdkClasses().find(({ name }) => name === kind);
-  const open = Object.entries(inputs).filter(([, { creationOnly }]) => !creationOnly);
-  const flags = open.filter(([, { type, default: start }]) => type === 'boolean' && start !== true);
-  const name = wordsOf(kind.replace(/Component$/u, ''));
-  if (!use) return [{ name, kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
-  const drawnWith = (title, lines) => ({
-    name: [prefix && name, title].filter(Boolean).join(' · ') || name,
+const BROWSER_COLUMNS = Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} }));
+const idOf = ({ id, values = {}, when }) => escaped(id ?? rowIdOf(values, when));
+const nameOf = (kind) => wordsOf(kind.replace(/Component$/u, ''));
+const titleOf = (kind, { prefix, title }) =>
+  [prefix && nameOf(kind), title].filter(Boolean).join(' · ') || nameOf(kind);
+
+const tableOf = ({ columns, rows, cellOf, isUse = false }) => {
+  const hasTitles = rows.length > 1;
+  const headOf = (column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`;
+
+  return [
+    isUse ? '<table data-use-table>' : '<table>',
+    ...(columns.length > 1 ? [`<tr>${hasTitles ? '<td></td>' : ''}${columns.map(headOf).join('')}</tr>`] : []),
+    ...rows.map((row) => {
+      const cells = columns.map(
+        (column) =>
+          `<td data-use-column="${idOf(column)}">${cellOf({ ...row.values, ...column.values }, column.when)}</td>`,
+      );
+
+      return `<tr data-use-line="${idOf(row)}">${hasTitles ? `<th scope="row">${escaped(row.title)}</th>` : ''}${cells.join('')}</tr>`;
+    }),
+    '</table>',
+  ].join('\n');
+};
+
+const inputsOf = (kind, { tag, themes, defaultTheme, starts }) => {
+  const own = sdkClasses().find(({ name }) => name === kind);
+  const inputs = Object.entries(own.inputs).filter(([, { creationOnly }]) => !creationOnly);
+  const lists = inputs.filter(([key, { values, open }]) => values && !open && !registry.hasProperty(tag, key, []));
+  const flags = inputs
+    .filter(([, { type, default: start }]) => type === 'boolean' && start !== true)
+    .map(([key]) => key);
+  const colours = inputs.filter(([, { theme }]) => theme).map(([key]) => key);
+  const flagOf = (key) => flags.find((flag) => key.startsWith(flag) && /^\p{Lu}/u.test(key.slice(flag.length)));
+  const restOf = (key) =>
+    starts[key]?.value ?? (own.inputs[key].theme && own.inputs[key].unset ? defaultTheme : undefined);
+  const valueIdOf = (key, value) => (value === restOf(key) ? REST_ROW : rowIdOf({ [key]: value }));
+  const [colour] = colours;
+  const colourRows =
+    colour && themes.length
+      ? themes.map((theme) => ({ id: valueIdOf(colour, theme), title: wordsOf(theme), values: { [colour]: theme } }))
+      : [{ id: REST_ROW, title: '', values: {} }];
+  const mainList = lists.find(([key]) => !flagOf(key));
+  const mains = (mainList?.[1].values ?? []).map((value) => {
+    const values = { [mainList[0]]: value };
+
+    return {
+      title: wordsOf(value),
+      values,
+      rows: colourRows.map((row) => ({ ...row, values: { ...row.values, ...values } })),
+    };
+  });
+
+  return { inputs, lists, flags, colours, flagOf, valueIdOf, colourRows, mainKey: mainList?.[0], mains };
+};
+
+const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
+  if (!use)
+    return [{ name: nameOf(kind), kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
+  const starts = { ...startsOf(kind), ...use.given };
+  const { inputs, flags, colours, mainKey, mains } = inputsOf(kind, { tag: use.tag, themes, defaultTheme, starts });
+  const drawnWith = (title, lines, values = {}) => ({
+    name: titleOf(kind, { prefix, title }),
     kind,
-    inputs: { ...startsOf(kind), ...use.given },
+    inputs: { ...starts, ...shownOf(values) },
     given: use.given,
     source: use.source,
     cssFor: use.cssFor,
     html: ['<div data-drawing>', use.opening, ...lines, use.closing, '</div>\n'].join('\n'),
   });
   const whenOf = (when) => (when ? ` data-use-when="${when}"` : '');
-  const browserStates = Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} }));
-  const rowOf = ({ title, values, when }, _, rows) =>
-    `<div data-use-row="${escaped(rowIdOf(values, when))}"${whenOf(when)}>${rows.length > 1 ? `<div data-use-title>${escaped(title)}</div>` : ''}${use.markupWith(values)}</div>`;
-  const tableOf = (key, choices) => {
-    const columns = [
-      { title: REST, values: {} },
-      ...browserStates,
-      ...flags
-        .filter(([flag]) => flag !== key && isControlState(flag))
-        .map(([flag]) => ({ title: wordsOf(flag), values: { [flag]: true } })),
-    ].map((column) => ({ ...column, id: escaped(rowIdOf(column.values, column.when)) }));
-    const hasTitles = choices.length > 1;
-
-    return [
-      '<table data-use-table>',
-      `<tr>${hasTitles ? '<td></td>' : ''}${columns.map(({ id, title }) => `<th scope="col" data-use-column="${id}">${title}</th>`).join('')}</tr>`,
-      ...choices.map(
-        (value) =>
-          `<tr data-use-line="${escaped(rowIdOf({ [key]: value }))}">${hasTitles ? `<th scope="row">${escaped(wordsOf(value))}</th>` : ''}${columns
-            .map(
-              ({ id, values, when }) =>
-                `<td data-use-column="${id}"><div data-use-cell${whenOf(when)}>${use.markupWith({ [key]: value, ...values })}</div></td>`,
-            )
-            .join('')}</tr>`,
-      ),
-      '</table>',
-    ];
-  };
+  const rowOf = (row, _, rows) =>
+    `<div data-use-row="${idOf(row)}"${whenOf(row.when)}>${rows.length > 1 ? `<div data-use-title>${escaped(row.title)}</div>` : ''}${use.markupWith(row.values)}</div>`;
+  const cellOf = (values, when) => `<div data-use-cell${whenOf(when)}>${use.markupWith(values)}</div>`;
+  const columnsOf = (keys) => [
+    { title: REST, values: {} },
+    ...BROWSER_COLUMNS,
+    ...keys.map((key) => ({ title: wordsOf(key), values: { [key]: true } })),
+  ];
+  const tableOfUse = (key, rows) =>
+    tableOf({
+      columns: columnsOf(flags.filter((flag) => flag !== key && isControlState(flag))),
+      rows,
+      cellOf,
+      isUse: true,
+    });
+  const paired = colours.length && themes.length > 1 ? mains : [];
+  const inPairs = paired.length ? [mainKey, colours[0]] : [];
 
   return [
-    drawnWith(
-      flags.length ? 'States' : '',
-      [
-        { title: REST, values: {} },
-        ...browserStates,
-        ...flags.map(([key]) => ({ title: wordsOf(key), values: { [key]: true } })),
-      ].map(rowOf),
-    ),
-    ...open.flatMap(([key, { values, open: isOpen, theme }]) => {
-      const choices = theme ? themes : isOpen ? [] : (values ?? []);
+    drawnWith(flags.length ? 'States' : '', columnsOf(flags).map(rowOf)),
+    ...paired.map(({ title, values, rows }) => drawnWith(title, [tableOfUse(mainKey, rows)], values)),
+    ...inputs.flatMap(([key, { values, open, theme }]) => {
+      const choices = theme ? themes : open ? [] : (values ?? []);
+      const rows = choices.map((value) => ({ title: wordsOf(value), values: { [key]: value } }));
 
-      return choices.length ? [drawnWith(wordsOf(key), tableOf(key, choices))] : [];
+      return rows.length && !inPairs.includes(key) ? [drawnWith(wordsOf(key), [tableOfUse(key, rows)])] : [];
     }),
   ];
 };
@@ -412,22 +453,19 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
 const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
   const { element, text, isBound, markupWith } = sample;
   const own = sdkClasses().find(({ name }) => name === kind);
-  const inputs = Object.entries(own.inputs).filter(([, { creationOnly }]) => !creationOnly);
   const behaviours = [
     ...sdkClassesOn(element),
     ...sdkClasses().filter(({ part, name }) => part === own.part && name.endsWith('Directive')),
   ];
-  const lists = inputs.filter(
-    ([key, { values, open }]) => values && !open && !registry.hasProperty(element.name, key, []),
-  );
-  const flags = inputs
-    .filter(([, { type, default: start }]) => type === 'boolean' && start !== true)
-    .map(([key]) => key);
-  const states = flags.filter((key) => behaviours.some((one) => one.name !== kind && key in one.inputs));
-  const colours = inputs.filter(([, { theme }]) => theme).map(([key]) => key);
   const starts = startsOf(kind);
-  const flagOf = (key) => flags.find((flag) => key.startsWith(flag) && /^\p{Lu}/u.test(key.slice(flag.length)));
-  const name = wordsOf(kind.replace(/Component$/u, ''));
+  const { lists, flags, colours, flagOf, valueIdOf, colourRows, mainKey, mains } = inputsOf(kind, {
+    tag: element.name,
+    themes,
+    defaultTheme,
+    starts,
+  });
+  const states = flags.filter((key) => behaviours.some((one) => one.name !== kind && key in one.inputs));
+  const name = nameOf(kind);
   const label = text || (isBound ? name : '');
   const hostAttributes = element.attributes
     .filter(
@@ -445,59 +483,21 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
 
     return `<${element.name} ${attributes}>${markupWith(label)}</${element.name}>`;
   };
-  const restOf = (key) =>
-    starts[key]?.value ?? (own.inputs[key].theme && own.inputs[key].unset ? defaultTheme : undefined);
-  const valueIdOf = (key, value) => (value === restOf(key) ? REST_ROW : rowIdOf({ [key]: value }));
-  const idOf = ({ id, values = {}, when }) => escaped(id ?? rowIdOf(values, when));
-  const tableOf = (columns, rows) =>
-    [
-      '<table>',
-      ...(columns.length > 1
-        ? [
-            `<tr>${rows.length > 1 ? '<td></td>' : ''}${columns.map((column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`).join('')}</tr>`,
-          ]
-        : []),
-      ...rows.map(
-        ({ title, values, id }) =>
-          `<tr data-use-line="${escaped(id)}">${rows.length > 1 ? `<th scope="row">${escaped(title)}</th>` : ''}${columns
-            .map(
-              (column) =>
-                `<td data-use-column="${idOf(column)}">${cellOf({ ...values, ...column.values }, column.when)}</td>`,
-            )
-            .join('')}</tr>`,
-      ),
-      '</table>',
-    ].join('\n');
   const drawingOf = (title, { columns, rows, values = {} }) => ({
-    name: [prefix && name, title].filter(Boolean).join(' · ') || name,
+    name: titleOf(kind, { prefix, title }),
     kind,
     inputs: { ...starts, ...shownOf(values) },
-    html: `<div data-drawing>\n${tableOf(columns, rows)}\n</div>\n`,
+    html: `<div data-drawing>\n${tableOf({ columns, rows, cellOf })}\n</div>\n`,
   });
 
   const columns = [
     { title: REST },
-    ...(OPERABLE.includes(element.name)
-      ? Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when }))
-      : []),
+    ...(OPERABLE.includes(element.name) ? BROWSER_COLUMNS : []),
     ...states.map((key) => ({ title: wordsOf(key), values: { [key]: true } })),
   ];
-  const [colour, ...furtherColours] = colours;
-  const colourRows = (key, values = {}) =>
-    themes.map((theme) => ({ id: valueIdOf(key, theme), title: wordsOf(theme), values: { ...values, [key]: theme } }));
-  const rows = colour && themes.length ? colourRows(colour) : [{ id: REST_ROW, title: '', values: {} }];
-  const mainList = lists.find(([key]) => !flagOf(key));
-  const main = mainList
-    ? mainList[1].values.map((value) => {
-        const values = { [mainList[0]]: value };
-
-        return drawingOf(wordsOf(value), {
-          columns,
-          values,
-          rows: rows.map((row) => ({ ...row, values: { ...row.values, ...values } })),
-        });
-      })
-    : [drawingOf('', { columns, rows })];
+  const main = mains.length
+    ? mains.map(({ title, values, rows }) => drawingOf(title, { columns, rows, values }))
+    : [drawingOf('', { columns, rows: colourRows })];
   const asColumns = (key, values) =>
     values.map((value) => ({
       id: valueIdOf(key, value),
@@ -505,8 +505,8 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
       values: { [key]: value, ...(flagOf(key) && { [flagOf(key)]: true }) },
     }));
   const further = [
-    ...lists.filter((one) => one !== mainList).map(([key, { values }]) => [key, values]),
-    ...(themes.length ? furtherColours.map((key) => [key, themes]) : []),
+    ...lists.filter(([key]) => key !== mainKey).map(([key, { values }]) => [key, values]),
+    ...(themes.length ? colours.slice(1).map((key) => [key, themes]) : []),
     ...flags.filter((key) => !states.includes(key)).map((key) => [key, [false, true]]),
   ].map(([key, values]) =>
     drawingOf(wordsOf(key), { columns: asColumns(key, values), rows: [{ id: REST_ROW, title: '', values: {} }] }),
@@ -529,7 +529,7 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
       .map((place) => useOf(place, folder))
       .find(Boolean);
 
-    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places), themes, prefix });
+    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places), themes, defaultTheme, prefix });
   });
 };
 
