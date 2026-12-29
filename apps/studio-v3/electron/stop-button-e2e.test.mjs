@@ -4,6 +4,7 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { CASES, studioOf } from './fixtures/further-studio.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
@@ -375,7 +376,7 @@ for (const [at, pick] of PICKS.entries())
     await studio.script([
       { when: 'bernommen', steps: [{ starts: [section, NEW], files: { [section]: 'halb', [NEW]: 'halb' } }, { gate }] },
     ]);
-    await studio.row(CASES[at].startRow).first().click({ timeout: 60_000 });
+    await partVariantsRowIn(page).click({ timeout: 60_000 });
     const chip = page.locator(`[data-chip="section:${pick.section}:r1:wide:desktop"] [role="button"]`);
     await waitFor(async () => (await chip.count()) > 0, 'the round', 60_000);
     await studio.fit();
