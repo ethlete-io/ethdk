@@ -482,6 +482,29 @@ test('shop: a row of an own component leaves for an equal one, the one at rest k
   });
 });
 
+test('a row of a table without row titles is noted under the name of its table', (t) => {
+  const columns = [
+    ['rest', 'Default'],
+    [':hover', 'Hover'],
+  ];
+  const shop = ownTablesOf(t, 'knopf', {
+    columns,
+    tables: [
+      { name: 'Knopf', isRest: true, lines: { rest: ['Voll', 10, 20], 'art=leise': ['Leise', 10, 60] } },
+      { name: 'Besetzt: An', lines: { 'besetzt=true': ['', 10, 20] } },
+    ],
+  });
+  assert.deepEqual(shop['knopf-use-inputs-1'].notes, ['Voll = Besetzt: An']);
+  const club = ownTablesOf(t, 'spiel', {
+    columns,
+    tables: [
+      { name: 'Heim · Offen', isRest: true, lines: { rest: ['', 10, 20] } },
+      { name: 'Live: An', lines: { 'live=true': ['', 10, 20], 'eng=true': ['Eng', 30, 60] } },
+    ],
+  });
+  assert.deepEqual(club['spiel-use-inputs-1'].notes, ['Heim · Offen = Live: An']);
+});
+
 test('club: a table leaves for the equal one at rest, a flag for the row at rest of another table', (t) => {
   const found = ownTablesOf(t, 'spiel', {
     columns: [

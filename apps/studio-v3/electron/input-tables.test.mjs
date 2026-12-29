@@ -20,13 +20,14 @@ const tablesOf = (t, id, { tag, html, source, drawings }) => {
   const component = { id };
   assert.deepEqual(drawComponentsIn(folder, [component]), []);
 
-  return component.drawings.map(({ id: drawing, name, error }) => {
+  return component.drawings.map(({ id: drawing, name, isTriedOnly, error }) => {
     assert.equal(error, undefined);
     const markup = readFileSync(join(dir, 'drawings', drawing, `${drawing}.html`), 'utf8');
     const all = (pattern) => [...markup.matchAll(pattern)].map(([, text]) => text);
 
     return {
       name,
+      isTriedOnly: !!isTriedOnly,
       isTable: markup.includes('data-use-table'),
       columns: all(/<th scope="col"[^>]*>([^<]*)</gu),
       rows: all(/<th scope="row">([^<]*)</gu),
@@ -34,6 +35,8 @@ const tablesOf = (t, id, { tag, html, source, drawings }) => {
     };
   });
 };
+
+const standingOf = (drawings) => drawings.filter(({ isTriedOnly }) => !isTriedOnly);
 
 const BUTTON = {
   tag: 'button',
@@ -51,13 +54,14 @@ const NOTE = {
 };
 
 test('a component to operate shows each pair of its unions and each flag beside the states of the browser', (t) => {
-  const tables = tablesOf(t, 'knopf', BUTTON);
+  const [held, ...tables] = tablesOf(t, 'knopf', BUTTON);
+  assert.deepEqual([held.name, held.isTriedOnly, held.isTable], ['Normal', true, false]);
   assert.deepEqual(
     tables.map(({ name, rows }) => [name, rows]),
     [
       ['Voll', ['Ruhig', 'Laut']],
       ['Leise', ['Ruhig', 'Laut']],
-      ['knopf', []],
+      ['Besetzt: An', []],
     ],
   );
   for (const { columns } of tables) assert.deepEqual(columns, ['Default', 'Hover', 'Focus', 'Active', 'Disabled']);
@@ -104,7 +108,7 @@ const placedOn = async (t, id, { page, ...part }) => {
   });
   const { components } = (await startStateOf(product)).page;
 
-  return components.find((one) => one.id === id).drawings.map(({ id: drawing, name }) => [drawing, name]);
+  return standingOf(components.find((one) => one.id === id).drawings).map(({ id: drawing, name }) => [drawing, name]);
 };
 
 test('a component without drawings of the agent shows its place only as a cell of the table', async (t) => {
@@ -113,7 +117,7 @@ test('a component without drawings of the agent shows its place only as a cell o
   assert.deepEqual(await placedOn(t, 'knopf', { ...BUTTON, page }), [
     ['knopf-use-inputs-1', 'Voll'],
     ['knopf-use-inputs-2', 'Leise'],
-    ['knopf-use-inputs-3', 'knopf'],
+    ['knopf-use-inputs-3', 'Besetzt: An'],
   ]);
 });
 
@@ -135,8 +139,8 @@ test('a drawing of the agent leaves for the cell that shows the same, one with a
     '',
   );
   assert.deepEqual(
-    tablesOf(t, 'knopf', { ...BUTTON, drawings }).map(({ name }) => name),
-    ['Lang', 'Voll', 'Leise', 'knopf'],
+    standingOf(tablesOf(t, 'knopf', { ...BUTTON, drawings })).map(({ name }) => name),
+    ['Lang', 'Voll', 'Leise', 'Besetzt: An'],
   );
 });
 
@@ -144,4 +148,57 @@ test('a second place that differs only in a value of the table is its cell', asy
   const page =
     '<main data-section="tafel" data-name="Tafel"><p studio-component-stand></p><p studio-component-stand stand="fertig"></p></main>';
   assert.deepEqual(await placedOn(t, 'stand', { ...NOTE, page }), [['stand-use-inputs-1', 'stand']]);
+});
+
+const LINK = {
+  tag: 'a',
+  html: '{{ ziel() }}',
+  source: "export class Verweis { public ziel = input('Tabelle'); public rang = input<'haupt' | 'neben'>('haupt'); }",
+};
+const linkDrawn = (name, more = '', on = '') =>
+  `<nav data-drawing="${name}"${on}><a studio-component-verweis href="#t"${more}></a></nav>`;
+const buttonDrawn = (name, more = '', on = '') =>
+  `<div data-drawing="${name}" class="w"${on}><button studio-component-knopf type="button"${more}></button></div>`;
+
+test('shop: a drawing for a state of the browser leaves for its cell, any difference keeps it', (t) => {
+  const drawings = [
+    buttonDrawn('Berührt', '', ' data-when=":hover"'),
+    buttonDrawn('Normal'),
+    buttonDrawn('Laut gedrückt', ' ton="laut"', ' data-when="[studio-component-knopf]:active:hover"'),
+    buttonDrawn('Nur gedrückt', '', ' data-when=":active"'),
+    buttonDrawn('Anderer Text', ' text="Los"', ' data-when=":hover"'),
+    buttonDrawn('Gesperrt berührt', ' disabled', ' data-when=":hover"'),
+    buttonDrawn('Teil berührt', '', ' data-when=".w:hover"'),
+  ].join('');
+  const [held, ...standing] = tablesOf(t, 'knopf', { ...BUTTON, drawings });
+  assert.deepEqual([held.name, held.isTriedOnly], ['Normal', true]);
+  assert.deepEqual(
+    standing.map(({ name }) => name),
+    ['Nur gedrückt', 'Anderer Text', 'Gesperrt berührt', 'Teil berührt', 'Voll', 'Leise', 'Besetzt: An'],
+  );
+});
+
+test('club: a link drawn with the focus leaves for its cell, one after another link stays', (t) => {
+  const second = `<nav data-drawing="Zweiter" data-when=":focus-visible"><a href="#x">x</a><a studio-component-verweis href="#t"></a></nav>`;
+  const drawings = [
+    linkDrawn('Ruhe'),
+    linkDrawn('Fokus', ' rang="neben"', ' data-when="a:focus-visible"'),
+    second,
+  ].join('');
+  assert.deepEqual(
+    standingOf(tablesOf(t, 'verweis', { ...LINK, drawings })).map(({ name }) => name),
+    ['Zweiter', 'verweis'],
+  );
+});
+
+test('a table with one row carries the title of the row', (t) => {
+  const states = ['', ':hover', ':focus-visible', ':hover:active'];
+  const drawings = states
+    .map((when) => linkDrawn(`Ruhe ${when}`, ' rang="haupt"', when && ` data-when="${when}"`))
+    .join('');
+  const tables = tablesOf(t, 'verweis', { ...LINK, drawings }).filter(({ isTable }) => isTable);
+  assert.deepEqual(
+    tables.map(({ name, rows }) => [name, rows]),
+    [['Neben', []]],
+  );
 });

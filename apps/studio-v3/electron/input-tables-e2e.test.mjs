@@ -124,6 +124,70 @@ for (const [name, { part, files, note, rows }] of Object.entries(EQUAL))
     assert.deepEqual(last.at(-1), { note, rows });
   });
 
+const TRIED = {
+  shop: {
+    part: 'Knopf',
+    files: PAGE,
+    field: 'art',
+    choice: 'Leise',
+    start: 'Voll',
+    rows: ['Voll', 'Leise'],
+    look: { text: 'Bezahlen', color: 'rgb(2, 2, 2)' },
+  },
+  verein: {
+    part: 'Spielstand',
+    files: {
+      ...EQUAL.verein.files,
+      'pages/start/page.html':
+        '<main data-section="tafel" data-name="Tafel"><a studio-component-spielstand href="#tafel"></a></main>',
+      'components/spielstand/spielstand.json': JSON.stringify({ name: 'Spielstand', tag: 'a' }),
+      'components/spielstand/spielstand.drawings.html':
+        '<div data-drawing="Vor dem Spiel"><a studio-component-spielstand href="#tafel" phase="ruhe"></a></div>',
+    },
+    field: 'phase',
+    choice: 'Live',
+    start: 'Ruhe',
+    rows: ['Halbzeit', 'Live', 'Ruhe'],
+    look: { text: 'Läuft', color: 'rgb(9, 9, 9)' },
+  },
+};
+
+for (const [name, { part, files, field, choice, start, rows, look }] of Object.entries(TRIED))
+  test(
+    `${name}: a tried value shows beside the table, whose cells keep their look`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, shot } = await openProduct(t, files);
+      await pick(part);
+      const tables = () => shownIn(canvas);
+      await waitFor(async () => (await tables())[0]?.rows.length, 'the table', 60_000);
+      const before = await tables();
+      assert.deepEqual([...before[0].rows].sort(), [...rows].sort());
+      const input = page.locator(`[data-input-field="${field}"]`);
+      await waitFor(async () => (await input.textContent()).includes(start), `the start value ${start}`, 30_000);
+      const tried = () =>
+        canvas()
+          .locator('[data-frame-box]:not([data-frame-box*="-use-inputs-"]) [data-drawing]')
+          .evaluateAll((all) =>
+            all
+              .filter((one) => one.checkVisibility())
+              .map((one) => one.querySelector('[studio-component-knopf], [studio-component-spielstand]') ?? one)
+              .map((one) => ({ text: one.textContent.trim(), color: getComputedStyle(one).backgroundColor })),
+          );
+      assert.deepEqual(await tried(), []);
+      await input.locator('et-select').click();
+      await page.getByRole('option', { name: choice, exact: true }).click();
+      let last = null;
+      await waitFor(
+        async () => JSON.stringify((last = await tried())) === JSON.stringify([look]),
+        'the tried look',
+        30_000,
+      ).catch(async () => assert.fail(JSON.stringify([last, await tables()])));
+      await shot(`input-tables-tried-${name}`);
+      assert.deepEqual(await tables(), before);
+    },
+  );
+
 const REAL = process.env['STUDIO_REAL_PRODUCT'];
 
 test('the reported component', { skip: !REAL, timeout: 300_000 }, async (t) => {

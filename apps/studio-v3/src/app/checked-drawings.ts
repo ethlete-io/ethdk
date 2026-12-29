@@ -34,27 +34,29 @@ const partFramesOf = (shown: readonly CanvasFrame[], { productId, page }: AskedS
     const { component } = page;
     if (!component) return [];
 
-    return drawings.flatMap(({ id: drawingId, file, row, error, device = 'desktop' }, index): CanvasFrame[] => {
-      const frame = frames.find((one) => (one.device ?? 'desktop') === device) ?? frames[0];
-      if (!frame) return [];
-      const { error: _pageError, condition: _condition, ...own } = component;
-      const use = index === 0 && row ? { sectionId: null, component: null, row } : null;
+    return drawings.flatMap(
+      ({ id: drawingId, file, row, error, isTriedOnly, device = 'desktop' }, index): CanvasFrame[] => {
+        const frame = frames.find((one) => (one.device ?? 'desktop') === device) ?? frames[0];
+        if (!frame || isTriedOnly) return [];
+        const { error: _pageError, condition: _condition, ...own } = component;
+        const use = index === 0 && row ? { sectionId: null, component: null, row } : null;
 
-      return [
-        {
-          ...frame,
-          id: `checked-${id}/${drawingId}`,
-          device,
-          page: {
-            ...page,
-            component: { ...own, file, ...(error && { error }) },
-            alone: 'data-drawing',
-            drawingOf: attribute,
-            trial: { use, values: {} },
+        return [
+          {
+            ...frame,
+            id: `checked-${id}/${drawingId}`,
+            device,
+            page: {
+              ...page,
+              component: { ...own, file, ...(error && { error }) },
+              alone: 'data-drawing',
+              drawingOf: attribute,
+              trial: { use, values: {} },
+            },
           },
-        },
-      ];
-    });
+        ];
+      },
+    );
   });
 
 /** The drawings `asked` has for the page and for each component and section that `shown` draws, in the look of the shown frames; none for what it does not draw. */

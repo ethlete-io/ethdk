@@ -317,6 +317,8 @@ export type StartPage = {
       /** Set on a table of the values of the inputs; `isRest` on the one that holds the look at rest. */
       isTable?: boolean;
       isRest?: boolean;
+      /** Set on the first drawing when a cell of a table shows the same: it stands only while a value is tried. */
+      isTriedOnly?: boolean;
       row?: RowInputs;
       error?: string;
     }[];

@@ -331,7 +331,11 @@ export const leavingOwnOf = (folder, part, shots) => {
         }
         const [other, one] = same;
         table.ids.push(id);
-        nameAt(other, other.titles[titles].get(one) || other.drawing.name, table.titles[titles].get(id));
+        nameAt(
+          other,
+          other.titles[titles].get(one) || other.drawing.name,
+          table.titles[titles].get(id) || (along === 'line' && table.drawing.name),
+        );
       }
       if (along === 'line' && ids.every((id) => table.ids.includes(id))) {
         table.isGone = true;

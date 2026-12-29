@@ -22,7 +22,8 @@ import {
 const registry = new DomElementSchemaRegistry();
 const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 const EMPTY_SHELL = /<([a-z][\w-]*)[^>]*\sdata-drawing-shell[^>]*><\/\1>\s*/giu;
-const NONE = { tables: [], repeated: [] };
+const holdsOperable = (markup) => new RegExp(`<et-|tabindex|<(?:${OPERABLE.join('|')})\\b`, 'iu').test(markup);
+const NONE = { tables: [], repeated: [], held: null };
 const KEPT_IN_PLACE = '[data-use] { position: relative !important; inset: auto !important; }\n';
 
 const elementsWith = (nodes, attribute) => {
@@ -63,19 +64,48 @@ const shapeOf = (base, { inputs, at, id }) => {
   return text.replaceAll(`studio-${id}-level-`, '');
 };
 
+/** A drawing the agent made, if it holds the component once, as it is at rest; `when` is the state of the browser it names. */
+const authoredOf = ({ html }, attribute) => {
+  const [top] = parseTemplate(html, 'drawing.html').nodes;
+  if (!(top instanceof TmplAstElement)) return null;
+  const [own, ...others] = elementsWith([top], attribute);
+  if (!own || others.length) return null;
+  const whens = elementsWith([top], 'data-when').map((holder) => ({ holder, when: attributeOf(holder, 'data-when') }));
+  const markup = without(html, [attributeOf(top, 'data-drawing'), ...whens.map(({ when }) => when)]);
+  const [element] = elementsWith(parseTemplate(markup, 'drawing.html').nodes, attribute);
+
+  return {
+    element,
+    markup,
+    from: 0,
+    when: whens.map(({ when }) => when.value.trim()).join(' '),
+    isWhenOnOwn: whens.length === 1 && [top, own].includes(whens[0].holder),
+    drawingWith: (table) => ({ html: `<div data-drawing>\n${table}\n</div>\n` }),
+  };
+};
+
 /** The first drawing the agent made that holds the component once and names no state of the browser. */
 const authoredBaseOf = (drawn, attribute) => {
-  for (const { html } of drawn) {
-    const [top] = parseTemplate(html, 'drawing.html').nodes;
-    if (!(top instanceof TmplAstElement) || elementsWith([top], 'data-when').length) continue;
-    if (elementsWith([top], attribute).length !== 1) continue;
-    const markup = without(html, [attributeOf(top, 'data-drawing')]);
-    const [element] = elementsWith(parseTemplate(markup, 'drawing.html').nodes, attribute);
-
-    return { element, markup, from: 0, drawingWith: (table) => ({ html: `<div data-drawing>\n${table}\n</div>\n` }) };
+  for (const one of drawn) {
+    const base = authoredOf(one, attribute);
+    if (base && !base.when) return base;
   }
 
   return null;
+};
+
+const statesIn = (when) => when.split(':').filter(Boolean).sort().join(':');
+
+/** The state of a cell that `one` names for the component itself; undefined for any other, also where the cell would show it on another element. */
+const cellStateOf = ({ element, markup, when, isWhenOnOwn }, { attribute, controls }) => {
+  const states = STATES_AT_END.exec(when)?.[0] ?? '';
+  const place = when.slice(0, when.length - states.length).trim();
+  const before = markup.slice(0, element.sourceSpan.start.offset);
+  const isOwn = isWhenOnOwn && ['', `[${attribute}]`, element.name].includes(place);
+  const isControlled = [...element.attributes, ...element.inputs].some(({ name }) => controls.includes(name));
+  if (!isOwn || isControlled || !OPERABLE.includes(element.name) || holdsOperable(before)) return undefined;
+
+  return BROWSER_COLUMNS.find((column) => statesIn(column.when) === statesIn(states))?.when;
 };
 
 /** The place Studio drew itself: the table stands where the component stands, all around it stays. */
@@ -170,7 +200,8 @@ const groupsOf = (inputs) => {
  * The drawings of what the inputs of a component declare, each value beside the states of the browser: none for one whose
  * inputs declare no set of values. `drawn` are the drawings the agent made, a row they show in full is left out;
  * `placed` are those of the places without them, each with its `id`;
- * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect.
+ * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect,
+ * `held` the one of them that comes back while a value is tried.
  */
 export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source }) => {
   const sets = fields.filter(
@@ -185,10 +216,7 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
   const inputs = rowsOf(sets, inputValuesAt(sets, base.element));
   const rests = Object.fromEntries(inputs.map(({ key, rest }) => [key, rest]));
   const lookOf = (values, when = '') => JSON.stringify([inputs.map(({ key }) => values[key] ?? null), when]);
-  const isOperable =
-    OPERABLE.includes(tag) ||
-    /<et-|tabindex/iu.test(source) ||
-    new RegExp(`<(?:${OPERABLE.join('|')})\\b`, 'iu').test(source);
+  const isOperable = OPERABLE.includes(tag) || holdsOperable(source);
   const controls = controlFlags.map(({ definition: { key } }) => key);
   if (!controls.includes('disabled') && registry.hasProperty(tag, 'disabled', [])) controls.push('disabled');
   const columns = [
@@ -219,25 +247,38 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
       ),
     ),
   );
-  const shapeIn = (one, key) => {
+  const shapeIn = (one, key, when) => {
     const at = inputValuesAt(sets, one.element);
 
     return {
-      look: lookOf(Object.fromEntries(rowsOf(sets, at).map(({ key: input, rest }) => [input, rest]))),
+      look: lookOf(Object.fromEntries(rowsOf(sets, at).map(({ key: input, rest }) => [input, rest])), when),
       shape: shapeOf(one, { inputs, at, id: key }),
     };
   };
   const { shape: drawnShape } = shapeIn(base, drawn.length ? 'data-drawing' : `${id}-use-inputs-1`);
   const isRepeated = (one, key) => {
     if (!one) return false;
-    const { look, shape } = shapeIn(one, key);
+    const when = one.when ? cellStateOf(one, { attribute, controls }) : '';
+    if (when === undefined) return false;
+    const { look, shape } = shapeIn(one, key, when);
 
     return cells.has(look) && shape === drawnShape;
   };
   const repeated = [
-    ...drawn.filter((one) => isRepeated(authoredBaseOf([one], attribute), 'data-drawing')),
+    ...drawn.filter((one) => isRepeated(authoredOf(one, attribute), 'data-drawing')),
     ...placed.filter((one) => isRepeated(placedBaseOf(one, one.width), one.id ?? id)),
   ];
+
+  /** One row has no title beside it, so its table carries it. */
+  const titleOf = (group) => {
+    const [only, ...others] = group.rows;
+    const isNamed = !others.length && only.title !== REST;
+
+    return [group.name, isNamed && only.title].filter(Boolean).join(' · ') || name;
+  };
+  const first = drawn.length
+    ? drawn.find((one) => !repeated.includes(one) || !authoredOf(one, attribute).when)
+    : placed[0];
 
   const tables = groups.map((group, index) => {
     const key = `${id}-use-inputs-${index + 1}`;
@@ -247,7 +288,7 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     return {
       ...drawing,
       id: key,
-      name: group.name || name,
+      name: titleOf(group),
       css: `${drawing.css ?? ''}${KEPT_IN_PLACE}${tableCss()}`,
       isTable: true,
       isRest: group.rows.some(
@@ -256,5 +297,5 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     };
   });
 
-  return { tables, repeated };
+  return { tables, repeated, held: repeated.includes(first) ? first : null };
 };

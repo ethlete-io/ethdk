@@ -311,17 +311,25 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
     const drawings = drawingsLeftOf(pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings, leaving);
     if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
       const repeated = input.repeatedErrors()?.frames ?? [];
-      const shown = drawings.filter(
+      const tried = triedOf(trials.desktop ?? trials.phone);
+      const isTried = tried.entry !== undefined || Object.keys(tried.values).length > 0;
+      const held = drawings[0]?.isTriedOnly ? drawings[0] : null;
+      const standing = held ? drawings.slice(1) : drawings;
+      const atRest = held && !isTried ? standing.find(({ isRest }) => isRest) : null;
+      const shown = standing.filter(
         ({ id }) =>
           !isUseDrawing(alone.id, id) ||
           !repeated.some((frame) => frame.startsWith(`${drawnFrameOfComponent(alone, id)}:`)),
       );
       const drawn = {
         component: { id: alone.id, pickedId: alone.pickedId, name: alone.name, attribute: from.alone },
-        drawings: shown.length === 1 && drawings.length > 1 ? shown.map((one) => ({ ...one, name: '' })) : shown,
-        triedId: drawings[0]?.id,
+        drawings: [
+          ...(held && isTried ? [{ ...held, name: 'Ausprobiert' }] : []),
+          ...(shown.length === 1 && standing.length > 1 ? shown.map((one) => ({ ...one, name: '' })) : shown),
+        ],
+        triedId: (atRest ?? drawings[0])?.id,
         page: { ...from.page, component: from.page.component },
-        tried: triedOf(trials.desktop ?? trials.phone),
+        tried,
         leaving,
         current,
         heights: input.heights(),

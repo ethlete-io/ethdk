@@ -1462,7 +1462,10 @@ export class DesignComponentSiteComponent {
       const drawingOf = this.page()?.drawingOf;
       // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
       const inParent = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
-      const inDrawing = drawingOf && target?.hasAttribute(drawingOf) ? target : inParent;
+      const atRest =
+        // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this table, no template of its own holds it
+        drawingOf?.startsWith('studio-') && target?.querySelector<HTMLElement>(`[data-use-line="rest"] [${drawingOf}]`);
+      const inDrawing = drawingOf && target?.hasAttribute(drawingOf) ? target : atRest || inParent;
       const tried = drawingOf ? (inDrawing ?? null) : target;
       if (drawingOf?.startsWith('sdk-') && target) this.tryInDrawing(target, values);
       this.shownInputs.set(this.componentTrial.show(tried, { values, row: this.trial()?.use?.row, entry }));

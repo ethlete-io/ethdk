@@ -309,7 +309,7 @@ const inputDrawingsIn = (folder, baustein, { place, drawn, placed, uses, fields,
       fields,
     });
 
-  const { tables, repeated } = inputTablesOf(
+  const { tables, repeated, held } = inputTablesOf(
     { id: baustein.id, name: nameOf(baustein), attribute: baustein.attribute },
     {
       fields: inputFieldsOf(read('.html'), read('.component.ts'), slotsIn(baustein)),
@@ -321,7 +321,7 @@ const inputDrawingsIn = (folder, baustein, { place, drawn, placed, uses, fields,
   );
   const on = place && { device: place.device ?? place.only ?? 'desktop', page: place.page };
 
-  return { tables: tables.map((drawing) => ({ ...drawing, ...on })), repeated };
+  return { tables: tables.map((drawing) => ({ ...drawing, ...on })), repeated, held };
 };
 
 /** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
@@ -338,7 +338,11 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
   else if (!drawn.length && !errors.length) drawn.push(...useDrawingsIn(root, baustein, { uses, fields, bausteine }));
   if (baustein.kind === 'component' && !errors.length) {
-    const { tables, repeated } = inputDrawingsIn(root, baustein, {
+    const {
+      tables,
+      repeated,
+      held: tried,
+    } = inputDrawingsIn(root, baustein, {
       place: isAuthored ? undefined : (held?.place ?? drawn[0]?.place),
       drawn: isAuthored ? drawn : [],
       placed: isAuthored ? [] : drawn.filter(({ device }) => device === drawn[0].device),
@@ -346,7 +350,8 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
       fields,
       bausteine,
     });
-    drawn.splice(0, drawn.length, ...drawn.filter((one) => !repeated.includes(one)), ...tables);
+    const standing = drawn.filter((one) => !repeated.includes(one));
+    drawn.splice(0, drawn.length, ...(tried ? [{ ...tried, isTriedOnly: true }] : []), ...standing, ...tables);
   }
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
@@ -378,7 +383,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
 
   const isPlaceOld = !!own && held.place.stand !== stand;
   const drawings = drawn.map(
-    ({ name, html, css = '', body, device, page, row, isTable, isRest, error: ownError }, index) => {
+    ({ name, html, css = '', body, device, page, row, isTable, isRest, isTriedOnly, error: ownError }, index) => {
       const id = ids[index];
       const folder = join(dir, id);
       const template = `${id}.html`;
@@ -402,6 +407,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
         ...(row && { row }),
         ...(isTable && { isTable }),
         ...(isRest && { isRest }),
+        ...(isTriedOnly && { isTriedOnly }),
         ...(failed && { error: failed }),
       };
     },
