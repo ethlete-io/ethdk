@@ -14,7 +14,7 @@ import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const WISH = 'Ergänze die Zeile.';
 const LINE = 'Direkt ergänzt';
-const [HALL, JOINERY] = PICKS;
+const [HALL] = PICKS;
 const CASES = [
   {
     one: HALL,
@@ -26,16 +26,17 @@ const CASES = [
     word: 'Abschnitt',
     shownIn: 'page:desktop',
   },
-  {
-    one: JOINERY,
+  ...PICKS.map((one) => ({
+    one,
     kind: 'component',
-    id: JOINERY.piece,
+    id: one.piece,
     alternative: 'nested',
     recommended: 'nested',
+    broken: ['itself', 'silent'],
     rowsIn: componentRowsIn,
     word: 'Komponente',
-    shownIn: `drawing-${JOINERY.piece}-`,
-  },
+    shownIn: `drawing-${one.piece}-`,
+  })),
 ];
 
 const textsIn = async (dir, wanted) =>
@@ -73,7 +74,7 @@ const agentOf = async (t, script) => {
   return { told: () => readFile(turns, 'utf8').catch(() => '') };
 };
 
-for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of CASES) {
+for (const { one, kind, id, alternative, recommended, broken = [], rowsIn, word, shownIn } of CASES) {
   test(
     `${one.name}: the variants of a ${kind} stay while it is changed directly, and the pick and the change are undone`,
     { timeout: 280_000 },
@@ -97,6 +98,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       const agent = await agentOf(t, [
         { when: WISH, files: drawn, say: 'Fertig.' },
         { when: 'bernommen', files: {}, say: 'Gut.' },
+        { when: 'Korrigiere die Runden-Dateien.', files: {}, say: 'Gut.' },
       ]);
       const app = await openProduct(t, files);
       const { page, product, canvas, shot } = app;
@@ -121,7 +123,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       await rowsIn(page, name).first().click();
       await waitFor(async () => (await variant().count()) > 0, 'the variants stand', 60_000);
       await answersBecome(1, 'the answers stand');
-      await shot(`keeps-${kind}-1-before`);
+      await shot(`keeps-${one.name}-${kind}-1-before`);
 
       const field = page.getByLabel('Nachricht an den Agent');
       await field.fill(WISH);
@@ -129,20 +131,29 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       await waitFor(async () => (await htmlNow()).includes(LINE), 'the change is on the page', 90_000);
       await waitFor(async () => (await lineShown()) > 0, 'the canvas shows the change');
       assert.match(await agent.told(), new RegExp(`Offen in Studio: Runde 1 \\(${word} ${id}\\) mit „`, 'u'));
+      const brokenLines = () =>
+        Promise.all(
+          broken.map((draft) => page.locator('et-chat-panel').getByText(`„${draft}“ ist nicht dabei`).count()),
+        );
+      await waitFor(async () => (await brokenLines()).every((count) => count > 0), 'the chat names the broken drafts');
       await canUndo();
       const changed = await htmlNow();
       await waitFor(async () => (await variant().count()) > 0, 'the variants still stand');
       await answersBecome(1, 'the answers still stand');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await chipSettled(app, chip);
-      await shot(`keeps-${kind}-2-changed`);
+      assert.deepEqual(
+        await brokenLines(),
+        broken.map(() => 1),
+      );
+      await shot(`keeps-${one.name}-${kind}-2-changed`);
 
       await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await htmlNow()) !== changed, 'the variant is taken', 60_000);
       await waitFor(async () => (await variant().count()) === 0, 'the round is closed');
       await answersBecome(0, 'the answers are gone');
-      await shot(`keeps-${kind}-3-picked`);
+      await shot(`keeps-${one.name}-${kind}-3-picked`);
 
       await undoOnce();
       assert.equal(await htmlNow(), changed);
@@ -150,7 +161,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       await undoOnce();
       assert.equal(await htmlNow(), before);
       await waitFor(async () => (await variant().count()) > 0 && (await lineShown()) === 0, 'only the change goes');
-      await shot(`keeps-${kind}-4-undone`);
+      await shot(`keeps-${one.name}-${kind}-4-undone`);
     },
   );
 }
