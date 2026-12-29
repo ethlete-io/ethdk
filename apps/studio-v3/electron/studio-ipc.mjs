@@ -41,7 +41,7 @@ import {
   settleNewSections,
   removePrinciple,
 } from './adopt.mjs';
-import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
+import { confirmedPrinciplesOf, questionSetOf, withAnswers, withoutAnswers } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { noteTurn, takeLeftTurn, turnEnded } from './left-turn.mjs';
 import { productWatchOf } from './product-watch.mjs';
@@ -964,11 +964,8 @@ export function registerStudioIpc({
     if (!changed.length) return;
     const folder = productFolderOf(productId);
     const path = join('start', 'answers.json');
-    const answers = { ...(await readJson(join(folder, path))) };
-    for (const { answered, left } of changed) {
-      if (!left) Object.assign(answers, answered);
-      else for (const id of Object.keys(answered)) delete answers[id];
-    }
+    let answers = await readJson(join(folder, path));
+    for (const { answered, left } of changed) answers = (left ? withoutAnswers : withAnswers)(answers, answered);
     await writeProduct(folder, { next: { [path]: jsonTextOf(answers) } });
   };
   const stepOfState =
@@ -1407,7 +1404,7 @@ export function registerStudioIpc({
       const folder = productFolderOf(productId);
       const path = join('start', 'answers.json');
       const stored = await readJson(join(folder, path));
-      await writeProduct(folder, { next: { [path]: jsonTextOf({ ...stored, ...answers }) } });
+      await writeProduct(folder, { next: { [path]: jsonTextOf(withAnswers(stored, answers)) } });
       const answer = await chat.answerBeside(key, productId, set, answers);
       if (!answer) return;
 
@@ -1634,7 +1631,7 @@ export function registerStudioIpc({
       if (start) {
         const stored = await readJson(join(start, 'answers.json'));
         await writeProduct(folder, {
-          next: { [join('start', 'answers.json')]: jsonTextOf({ ...stored, ...answers }) },
+          next: { [join('start', 'answers.json')]: jsonTextOf(withAnswers(stored, answers)) },
         });
         for (const principle of set ? confirmedPrinciplesOf(set, answers) : []) {
           await adoptPrinciple(folder, principle);

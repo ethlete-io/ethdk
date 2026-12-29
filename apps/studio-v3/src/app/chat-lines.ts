@@ -8,12 +8,17 @@ export const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 const labelOf = (question: Question, id: string) =>
   id === UNSURE_ID ? UNSURE_LABEL : (question.options.find((option) => option.id === id)?.label ?? id);
 
+/** Whether the person answers `question` in their own words only; they may leave it empty. */
+export const isOpenQuestion = ({ options }: Question) => !options.length;
+
 export const linesOf = (questions: Question[], answers: Answers) =>
   questions
-    .filter(({ id }) => answers[id]?.length)
-    .map(
-      (question) => question.text + ' ' + (answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', '),
-    );
+    .filter((question) => answers[question.id]?.length || (answers[question.id] && isOpenQuestion(question)))
+    .map((question) => {
+      const labels = (answers[question.id] ?? []).map((id) => labelOf(question, id));
+
+      return `${question.text} ${labels.join(', ') || 'Übersprungen'}`;
+    });
 
 export type StateLine = { id: string; text: string; undone: boolean; isCurrent: boolean };
 

@@ -8,6 +8,7 @@ import { dataSetOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
+import { picturedWordsOf } from './questions.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { hasSdkBase } from './sdk-base.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
@@ -276,6 +277,7 @@ const colorsFactOf = (folder, text) => {
 };
 
 const BRIEF_FILE = 'start/brief.json';
+const ANSWERS_FILE = 'start/answers.json';
 const DIRECTION_FILE = 'start/direction.json';
 
 const jsonWithoutOf = (text, keys) => {
@@ -293,6 +295,9 @@ const OWN_COLOR_STEPS = ['logo', 'farben'];
 
 /** The prompt line of the person's principles in `start/brief.json`; null when there is none. */
 export const principlesFactOf = (folder) => principlesLineOf(principlesOf(jsonAt(folder, BRIEF_FILE)));
+
+/** What the person pictures, as they typed it; null when they skipped the question. */
+export const picturedIn = (folder) => picturedWordsOf(jsonAt(folder, ANSWERS_FILE));
 
 const isSplitPage = (folder, id) => jsonAt(folder, pageFilesOf(id).page)?.split === true;
 
@@ -352,6 +357,8 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   if (icons.length) facts.push(`- Icons in ${ICONS_ASSETS}/ (studio-icon names): ${icons.join(', ')}`);
   const principles = principlesFactOf(folder);
   if (principles) facts.push(`- ${principles}`);
+  const pictured = picturedIn(folder);
+  if (pictured) facts.push(`- Was sich die Person vorstellt, in ihren eigenen Worten: „${pictured}“`);
   const given = givenFilesIn(folder);
   if (given.length) facts.push(`- Dateien der Person, ihr Inhalt steht hier nicht: ${given.join(', ')}`);
   let dataFiles;

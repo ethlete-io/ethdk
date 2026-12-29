@@ -27,7 +27,7 @@ import {
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
 import { injectCanHover } from '@ethlete/core';
-import { linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
+import { isOpenQuestion, linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
 import { RoundElsewhere } from './open-variants';
@@ -274,7 +274,20 @@ const checkedOptionsOf = (
                   @for (question of item.set.questions; track question.id) {
                     <div class="flex flex-col gap-1">
                       <span class="text-sm font-semibold">{{ question.text }}</span>
-                      @if (question.choice === 'single') {
+                      @if (IS_OPEN_QUESTION(question)) {
+                        <et-form-field size="sm">
+                          <et-textarea
+                            [value]="ownTextOf(item.id, question.id)"
+                            [rows]="3"
+                            [maxRows]="8"
+                            [disabled]="isLocked(item)"
+                            [aria-label]="question.text"
+                            (valueChange)="setOwnText({ itemId: item.id, questionId: question.id, text: $event })"
+                            resize="none"
+                          />
+                        </et-form-field>
+                        <span class="text-xs text-et-surface-text-muted">In deinen Worten, freiwillig</span>
+                      } @else if (question.choice === 'single') {
                         <et-radio-group
                           [value]="pickOf(item.id, question.id)"
                           [disabled]="isLocked(item)"
@@ -333,7 +346,7 @@ const checkedOptionsOf = (
                     type="button"
                     size="sm"
                   >
-                    Antworten
+                    {{ isSkipped(item) ? 'Überspringen' : 'Antworten' }}
                   </button>
                 </div>
               }
@@ -578,6 +591,7 @@ export class ChatPanelComponent {
   protected readonly WAY_BACK = WAY_BACK;
   protected readonly WAY_BACK_ICON = CLOCK_ICON.name;
   protected readonly OWN_ID = OWN_ID;
+  protected readonly IS_OPEN_QUESTION = isOpenQuestion;
   protected readonly DRAFT_PLACE_OF = draftPlaceOf;
 
   private visibleReplies = computed(() => {
@@ -711,11 +725,19 @@ export class ChatPanelComponent {
 
   protected isComplete(item: ChatItem) {
     if (item.kind !== 'questions') return false;
-    const answers = this.answersOf(item.id);
+    const answers = this.answersOf(item);
 
     const isAnswered = ({ id }: Question) => (answers[id]?.length ?? 0) > 0;
 
-    return item.set.whileDrawing ? item.set.questions.some(isAnswered) : item.set.questions.every(isAnswered);
+    return item.set.whileDrawing
+      ? item.set.questions.some(isAnswered)
+      : item.set.questions.every((question) => isOpenQuestion(question) || isAnswered(question));
+  }
+
+  protected isSkipped(item: Extract<ChatItem, { kind: 'questions' }>) {
+    const answers = this.answersOf(item);
+
+    return item.set.questions.every((question) => isOpenQuestion(question) && !answers[question.id]?.length);
   }
 
   protected isLocked(item: Extract<ChatItem, { kind: 'questions' }>) {
@@ -741,7 +763,7 @@ export class ChatPanelComponent {
   protected submit(item: ChatItem) {
     if (item.kind !== 'questions' || !this.isComplete(item)) return;
 
-    const answers = this.answersOf(item.id);
+    const answers = this.answersOf(item);
     this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
     this.dismissReplies();
   }
@@ -877,8 +899,9 @@ export class ChatPanelComponent {
     if (key) this.dismissedReplies.update((keys) => new Set(keys).add(key));
   }
 
-  private answersOf(itemId: string): Answers {
-    const picks = this.picks()[itemId] ?? {};
+  private answersOf({ id: itemId, set }: Extract<ChatItem, { kind: 'questions' }>): Answers {
+    const open = set.questions.filter(isOpenQuestion).map(({ id }) => [id, [OWN_ID]]);
+    const picks: Answers = { ...this.picks()[itemId], ...Object.fromEntries(open) };
 
     return Object.fromEntries(
       Object.entries(picks).map(([questionId, ids]) => [

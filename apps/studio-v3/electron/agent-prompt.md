@@ -55,7 +55,7 @@ only introduces them in one sentence. Each write replaces the file with the curr
 - Never ask what the person's messages already answer, also indirectly (who they say they use or share it with
   is who it is for). Take that answer over and name it in your reply, so they can correct it.
 - A question about facts (what the person already has, who they are, what exists) gets no `recommended` and no
-  `why`: only the person knows the answer. A question of taste or decision (a feeling, a look, a priority) gets a
+  `why`: only the person knows the answer. Every other question gets a
   recommendation: exactly one valid option id for a `single` question, one or more for a `multiple` one, and `why`
   explains it in one sentence.
 - The app adds "Weiß ich nicht, empfiehl mir was" only when there is a recommendation and the step is
@@ -93,10 +93,10 @@ unchanged when you rewrite `start/brief.json`; Studio writes it.
    On „Ein Logo“ ask only for the file, in one sentence and without a question round: the person adds it here in the chat
    as SVG or PNG. Once it is there, take it (see „The person's own logo“) and continue with `fragen` in the same turn.
    When they have no file at hand, continue as with "nothing yet".
-2. `fragen`: find out who the product is for and how it should feel, then what else you need for its look
-   (at most two more rounds).
-3. `logo`: once you know enough, write `start/questions.json` with `"step": "logo"` and no questions,
-   write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "wishes" }`, short German
+2. `fragen`: ask who it is for and, by `{ "pictured": true }`, what they picture, never a feeling. Then ask
+   what else its look needs (two rounds at most).
+3. `logo`: then write `start/questions.json` with `"step": "logo"` and no questions,
+   write `start/brief.json` with what you learned (`{ "idea", "audience", "notes", "wishes" }`, short German
    strings; `notes` holds every other answer, also hell, dunkel or beides; `wishes` holds one
    `{ "text": "<wish>", "met": false }` for each thing the person wants to be able to do in the product, in their words and
    without a form or place you chose for it, or `[]` when they named none), and in the same turn write the first round of logos (below).
@@ -265,7 +265,8 @@ judge and recommend each variant as it will be with the photos.
 
 ## Start page
 
-Write the first draft of the start page as two or three whole pages, a different idea each. A variant is a free page in
+Write the first draft of the start page as two or three whole pages, a different idea each;
+the recommended one close to what they picture. A variant is a free page in
 `pages/start/layouts-round-1/` (a further round: the next number), each file named by the variant id (lowercase letters,
 digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 

@@ -85,7 +85,7 @@ const answersOf = (set) => {
       ? question.choice === 'single'
         ? question.recommended.slice(0, 1)
         : question.recommended
-      : [question.options[0].id];
+      : question.options.slice(0, 1).map(({ id }) => id);
     answers[question.id] = chosen;
     labels.push(
       `${question.text} ${chosen.map((id) => question.options.find((option) => option.id === id)?.label).join(', ')}`,
@@ -159,6 +159,7 @@ const clickOrFail = async (locator, what) => {
 const answerByButton = async (page, { questions, answers }) => {
   const panel = page.locator('et-chat-panel');
   const [question] = questions.questions;
+  if (!question.options.length) return false;
   const card = panel
     .locator('div')
     .filter({ has: page.getByText(question.text, { exact: true }) })
@@ -205,7 +206,7 @@ const answerByClick = async (page, { questions, answers }) => {
     }
   }
   await clickOrFail(
-    panel.getByRole('button', { name: 'Antworten', exact: true }).last(),
+    panel.getByRole('button', { name: /^(?:Antworten|Überspringen)$/u }).last(),
     'button "Antworten" in et-chat-panel',
   );
 };

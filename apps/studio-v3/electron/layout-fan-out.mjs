@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
-import { sessionStepFor, stepFactsOf } from './agent-session.mjs';
+import { picturedIn, sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
@@ -166,6 +166,14 @@ const lookLineOf = (variant) => {
   return ` Look: ${colors.primary} and ${colors.text} on ${colors.background}, ${fonts.heading} with ${fonts.body}, radius ${radius}.`;
 };
 
+const closenessLineOf = (variant, folder) => {
+  if (!picturedIn(folder)) return '';
+
+  return variant.recommended
+    ? '\nThis page stays close to what the person pictures: where the direction says otherwise, their own words hold.'
+    : '\nThis page may depart from what the person pictures.';
+};
+
 const lookFactOf = (variant, sdkBase) => {
   const { direction, foundations } = lookOf(variant.foundations, variant);
   const levels = sdkBase ? `\nIts ${themesFactOf(productThemesOf(direction, foundations.farben.colors))}.` : '';
@@ -187,7 +195,7 @@ export const workerPromptOf = (variant, brief, folder, request = null, sdkBase =
     : 'an icon the adopted set lacks as a new `assets/icons/<name>.svg`';
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel.
-${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}${variant.meets?.length ? `\nThe wishes the person can meet on it: ${variant.meets.map((wish) => `„${wish}“`).join(', ')}` : ''}${hasLook ? lookFactOf(variant, sdkBase) : ''}
+${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}${variant.meets?.length ? `\nThe wishes the person can meet on it: ${variant.meets.map((wish) => `„${wish}“`).join(', ')}` : ''}${closenessLineOf(variant, folder)}${hasLook ? lookFactOf(variant, sdkBase) : ''}
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`${hasLook ? '' : ' and any further file of `foundations/`'} as you need them.

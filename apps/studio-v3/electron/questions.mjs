@@ -43,7 +43,40 @@ const optionOf = (option, index) => {
   return { id: option.id, label: option.label, ...(option.alone === true ? { alone: true } : {}) };
 };
 
+const PICTURED_ID = 'pictured';
+
+/** The open question every product gets; Studio words it, so nothing in it steers the answer. */
+const PICTURED_QUESTION = {
+  id: PICTURED_ID,
+  text: 'Wie stellst du es dir vor?',
+  options: [],
+  recommended: [],
+  why: '',
+  choice: 'single',
+  freeText: true,
+};
+
+/** What the person pictures, as they typed it, from the `answers` of `start/answers.json`; null when they skipped it. */
+export const picturedWordsOf = (answers) => {
+  const words = answers?.[PICTURED_ID]?.[0];
+
+  return isText(words) ? words : null;
+};
+
+/** `stored` with `answers` over it; a skipped question keeps the words given to it before. */
+export const withAnswers = (stored, answers) => ({
+  ...stored,
+  ...Object.fromEntries(Object.entries(answers).filter(([id, given]) => given.length || !stored?.[id]?.length)),
+});
+
+/** `stored` without `answers`; a skipped question leaves the words given to it before. */
+export const withoutAnswers = (stored, answers) =>
+  Object.fromEntries(
+    Object.entries(stored ?? {}).filter(([id, given]) => !answers[id] || (given.length && !answers[id].length)),
+  );
+
 const questionOf = (question, index) => {
+  if (question?.pictured === true) return PICTURED_QUESTION;
   if (!question || !isText(question.id) || !isText(question.text)) {
     throw new Error(`Frage ${index + 1} braucht "id" und "text"`);
   }
