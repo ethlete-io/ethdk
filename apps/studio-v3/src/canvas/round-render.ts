@@ -101,7 +101,8 @@ type RoundRenderInput = {
 
 type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
   page: StartPage & { component: NonNullable<StartPage['component']> };
-  sdkPart: NonNullable<StartPage['sdkParts']>[number];
+  /** `attribute` places an own component, whose tables are drawn the same way. */
+  sdkPart: NonNullable<StartPage['sdkParts']>[number] & { attribute?: string };
 };
 
 type RoundRender = {
@@ -976,7 +977,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       const layout =
         current &&
         drawingsLayoutOf({
-          component: { id, pickedId: id, name: sdkPart.name, attribute: id.replaceAll('/', '-') },
+          component: { id, pickedId: id, name: sdkPart.name, attribute: sdkPart.attribute ?? id.replaceAll('/', '-') },
           drawings: sdkPart.drawings ?? [],
           page,
           tried: { values: {} },

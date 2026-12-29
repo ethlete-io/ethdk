@@ -21,6 +21,8 @@ import {
 
 const registry = new DomElementSchemaRegistry();
 const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
+const EMPTY_SHELL = /<([a-z][\w-]*)[^>]*\sdata-drawing-shell[^>]*><\/\1>\s*/giu;
+const NONE = { tables: [], repeated: [] };
 const KEPT_IN_PLACE = '[data-use] { position: relative !important; inset: auto !important; }\n';
 
 const elementsWith = (nodes, attribute) => {
@@ -48,6 +50,18 @@ const without = (markup, attributes) =>
       (text, { sourceSpan }) => text.slice(0, sourceSpan.start.offset) + text.slice(sourceSpan.end.offset),
       markup,
     );
+
+/** What `base` draws apart from the values of `inputs` it is known to have, as one text without its `id`. */
+const shapeOf = (base, { inputs, at, id }) => {
+  const known = [...base.element.attributes, ...base.element.inputs].filter(({ name }) =>
+    inputs.some(({ key }) => key === name && at[key] && 'value' in at[key]),
+  );
+  const { html, css = '', levels = [] } = base.drawingWith(without(base.markup, known));
+  const placeOf = (markup) => markup.replaceAll(EMPTY_SHELL, '').replaceAll(/\s+/gu, ' ').replaceAll(' >', '>');
+  const text = JSON.stringify([placeOf(html), css, levels.map((level) => [placeOf(level.html), level.css])]);
+
+  return text.replaceAll(`studio-${id}-level-`, '');
+};
 
 /** The first drawing the agent made that holds the component once and names no state of the browser. */
 const authoredBaseOf = (drawn, attribute) => {
@@ -155,16 +169,17 @@ const groupsOf = (inputs) => {
 /**
  * The drawings of what the inputs of a component declare, each value beside the states of the browser: none for one whose
  * inputs declare no set of values. `drawn` are the drawings the agent made, a row they show in full is left out;
- * `placedIn` gives without them the drawing of a place by the key of its levels. `hasRest` says that a cell shows the look at that place.
+ * `placed` are those of the places without them, each with its `id`;
+ * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect.
  */
-export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placedIn, source }) => {
+export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source }) => {
   const sets = fields.filter(
     ({ definition: { kind, choices } }) => kind === 'flag' || (kind === 'state' && choices.length > 1),
   );
-  if (!sets.length) return [];
+  if (!sets.length) return NONE;
   const baseOf = (key) => (drawn.length ? authoredBaseOf(drawn, attribute) : placedIn(key));
   const base = baseOf(`${id}-use-inputs-1`);
-  if (!base) return [];
+  if (!base) return NONE;
   const tag = base.element.name;
   const controlFlags = sets.filter(({ definition: { key, kind } }) => kind === 'flag' && isControlState(key));
   const inputs = rowsOf(sets, inputValuesAt(sets, base.element));
@@ -197,19 +212,49 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placedIn
     .map((group) => ({ ...group, rows: group.rows.filter(isNew) }))
     .filter(({ rows }) => rows.length && (rows.length > 1 || rows[0].id !== REST_ROW || columns.length > 1));
 
-  return groups.flatMap((group, index) => {
+  const cells = new Set(
+    groups.flatMap(({ rows }) =>
+      rows.flatMap(({ values }) =>
+        columns.map((column) => lookOf({ ...rests, ...values, ...column.values }, column.when)),
+      ),
+    ),
+  );
+  const shapeIn = (one, key) => {
+    const at = inputValuesAt(sets, one.element);
+
+    return {
+      look: lookOf(Object.fromEntries(rowsOf(sets, at).map(({ key: input, rest }) => [input, rest]))),
+      shape: shapeOf(one, { inputs, at, id: key }),
+    };
+  };
+  const { shape: drawnShape } = shapeIn(base, drawn.length ? 'data-drawing' : `${id}-use-inputs-1`);
+  const isRepeated = (one, key) => {
+    if (!one) return false;
+    const { look, shape } = shapeIn(one, key);
+
+    return cells.has(look) && shape === drawnShape;
+  };
+  const repeated = [
+    ...drawn.filter((one) => isRepeated(authoredBaseOf([one], attribute), 'data-drawing')),
+    ...placed.filter((one) => isRepeated(placedBaseOf(one, one.width), one.id ?? id)),
+  ];
+
+  const tables = groups.map((group, index) => {
     const key = `${id}-use-inputs-${index + 1}`;
     const used = index ? baseOf(key) : base;
     const drawing = used.drawingWith(tableOf({ columns, rows: group.rows, cellOf: cellOf(used), isUse: true }));
 
-    return [
-      {
-        ...drawing,
-        id: key,
-        name: group.name || name,
-        css: `${drawing.css ?? ''}${KEPT_IN_PLACE}${tableCss()}`,
-        hasRest: group.rows.some(({ values }) => lookOf({ ...rests, ...values }) === lookOf(rests)),
-      },
-    ];
+    return {
+      ...drawing,
+      id: key,
+      name: group.name || name,
+      css: `${drawing.css ?? ''}${KEPT_IN_PLACE}${tableCss()}`,
+      isTable: true,
+      isRest: group.rows.some(
+        ({ id: row, values }) => row === REST_ROW && lookOf({ ...rests, ...values }) === lookOf(rests),
+      ),
+    };
   });
+
+  return { tables, repeated };
 };

@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
+
 const shownIn = (canvas) =>
   canvas()
     .locator('[data-frame-box*="-use-inputs-"]')
@@ -66,10 +68,66 @@ test('shop: each value of an input stands beside the states of the browser', { t
   assert.equal(leise[0], 'rgb(2, 2, 2)');
 });
 
+const EQUAL = {
+  shop: {
+    part: 'Knopf',
+    files: {
+      ...PAGE,
+      'components/knopf/knopf.css': PAGE['components/knopf/knopf.css'].replace('rgb(2, 2, 2)', 'rgb(90, 90, 90)'),
+      'components/knopf/knopf.component.ts':
+        "export class Knopf { public text = input.required<string>(); public art = input<'voll' | 'leise' | 'gleich'>('voll'); }",
+    },
+    note: 'Voll = Gleich',
+    rows: ['Voll', 'Leise'],
+  },
+  verein: {
+    part: 'Spielstand',
+    files: {
+      'pages/start/page.html':
+        '<main data-section="tafel" data-name="Tafel"><p studio-component-spielstand></p><p studio-component-spielstand phase="live"></p></main>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      'components/spielstand/spielstand.json': JSON.stringify({ name: 'Spielstand', tag: 'p' }),
+      'components/spielstand/spielstand.html': "{{ phase() === 'live' ? 'Läuft' : 'Pause' }}",
+      'components/spielstand/spielstand.css': ':host { background: rgb(9, 9, 9); color: white; }',
+      'components/spielstand/spielstand.component.ts':
+        "export class Spielstand { public phase = input<'halbzeit' | 'live' | 'ruhe'>('ruhe'); }",
+    },
+    note: 'Ruhe = Halbzeit',
+    rows: ['Ruhe', 'Live'],
+  },
+};
+
+for (const [name, { part, files, note, rows }] of Object.entries(EQUAL))
+  test(`${name}: a row that looks like the one at rest is only named there`, { timeout: 300_000 }, async (t) => {
+    const { canvas, pick, shot, output } = await openProduct(t, files);
+    await waitFor(() => /sdk-alike \{"part":"own:/u.test(output()), 'the compared table', 120_000);
+    await pick(part);
+    const seen = () =>
+      canvas()
+        .locator('[data-frame-box*="-use-inputs-"] [data-drawing]')
+        .evaluateAll((drawings) =>
+          drawings
+            .filter((one) => one.checkVisibility() && one.querySelector('[data-use-table], table'))
+            .map((one) => ({
+              note: one.dataset.useAlso,
+              rows: [...one.querySelectorAll('th[scope="row"]')]
+                .filter((title) => title.checkVisibility())
+                .map((title) => title.textContent),
+            })),
+        );
+    let last = null;
+    await waitFor(async () => (last = await seen()).some((one) => one.note), 'the note', 60_000).catch(() =>
+      assert.fail(JSON.stringify([last, output().match(/sdk-alike .*/gu)])),
+    );
+    await shot(`input-tables-equal-${name}`);
+    assert.deepEqual(last.at(-1), { note, rows });
+  });
+
 const REAL = process.env['STUDIO_REAL_PRODUCT'];
 
 test('the reported component', { skip: !REAL, timeout: 300_000 }, async (t) => {
-  const { page, canvas, pick, shot } = await openProduct(t, PAGE, {
+  const { page, canvas, pick, shot, output } = await openProduct(t, PAGE, {
     prepare: (design) => {
       const product = join(design, 'produkt-a');
       for (const name of ['pages', 'components', 'elements'])
@@ -78,6 +136,8 @@ test('the reported component', { skip: !REAL, timeout: 300_000 }, async (t) => {
     },
   });
   await page.screenshot({ path: join(process.env['STUDIO_SHOT_DIR'], 'real-start.png') });
+  await waitFor(() => /sdk-alike \{"part":"own:statushinweis"/u.test(output()), 'the compared table', 200_000);
+  console.log((output().match(/sdk-alike .*/gu) ?? []).join('\n'));
   await pick('Statushinweis');
   await waitFor(async () => (await shownIn(canvas)).some(({ rows }) => rows.length), 'the table', 90_000);
   await shot('input-tables-real');

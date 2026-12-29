@@ -65,7 +65,7 @@ import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } 
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
 import { alonePageWidthKeyOf, CanvasFrame, CanvasLayout } from './canvas-layout';
-import { AskedPlace, canMovePlace, canvasOf, layoutAtOf } from './shell-canvas';
+import { AskedPlace, canMovePlace, canvasOf, drawingsLeftOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
@@ -984,10 +984,29 @@ export class StudioShellComponent {
 
     return opened && `${this.chat()?.key}:${this.chat()?.pageId}:${opened}`;
   });
+  private openOwnKey = computed(() => {
+    const alone = this.aloneComponent();
+
+    return alone && `${this.selected()}:${alone.pickedId}`;
+  });
+  /** What leaves the drawings of the open component, as it was known when it was opened. */
+  private ownLeaving = linkedSignal<string | null, LeavingDrawings>({
+    source: this.openOwnKey,
+    computation: () =>
+      untracked(() => {
+        const alone = this.aloneComponent();
+        const productId = this.design()?.productId;
+
+        return (alone && productId && this.bridge.sdkLeaving()[productId]?.[`own:${alone.id}`]) || {};
+      }),
+  });
   private firstDrawingId = computed(() => {
     const id = this.aloneComponent()?.id;
 
-    return pagePartsOf(this.design()?.page).find((part) => part.id === id)?.drawings?.[0]?.id;
+    return drawingsLeftOf(
+      pagePartsOf(this.design()?.page).find((part) => part.id === id)?.drawings,
+      this.ownLeaving(),
+    )?.[0]?.id;
   });
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
@@ -1360,7 +1379,7 @@ export class StudioShellComponent {
         const part = page?.component && page.sdkParts?.find((one) => one.id === id && one.drawings);
 
         if (!page || !part) return [];
-        const drawings = part.drawings?.filter((drawing) => !leaving[drawing.id]?.isGone);
+        const drawings = drawingsLeftOf(part.drawings, leaving);
 
         return [{ part: { ...part, drawings }, page, leaving }];
       })[0] ?? null
@@ -1511,7 +1530,8 @@ export class StudioShellComponent {
     const frames = this.aloneFrames();
     const page = (frames?.desktop ?? frames?.phone)?.page;
 
-    const drawing = pagePartsOf(page).find(({ id }) => id === this.aloneComponent()?.id)?.drawings?.[0];
+    const part = pagePartsOf(page).find(({ id }) => id === this.aloneComponent()?.id);
+    const drawing = drawingsLeftOf(part?.drawings, this.ownLeaving())?.[0];
 
     return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
   });
@@ -1802,6 +1822,7 @@ export class StudioShellComponent {
       aloneSdkRow: this.aloneSdkRow,
       sdkFrames: this.sdkFrames,
       sdkDrawn: this.sdkDrawn,
+      ownLeaving: this.ownLeaving,
       markedSdkDrawing: this.markedSdkDrawing,
       sdkTried: this.sdkTried,
       design: this.design,

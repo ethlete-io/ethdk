@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { placeStandOf } from './drawing-places.mjs';
-import { SDK_DRAWINGS_DIR } from './page-files.mjs';
+import { COMPONENTS_DIR, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
 import { REST, REST_ROW } from './sdk-drawings.mjs';
 
@@ -17,11 +17,29 @@ const filesUnder = (folder) =>
 /** `file` of a drawing as it lies in `folder`: a state names the files of the product also when it was read from the shown copy. */
 const fileIn = (folder, file) => {
   const path = file.replaceAll('\\', '/');
+  const own = path.lastIndexOf(`/${basename(folder)}/${COMPONENTS_DIR}/`);
+  if (own >= 0) return join(folder, path.slice(own + basename(folder).length + 2));
 
   return join(folder, path.slice(path.lastIndexOf(`${SDK_DRAWINGS_DIR.replaceAll('\\', '/')}/`)));
 };
 
-const markupOf = (folder, { file }) => readFileSync(fileIn(folder, file).replace(/\.component\.ts$/u, '.html'), 'utf8');
+/** The folders of a drawing: its own and those of its levels, of which the last holds the table. */
+const foldersOf = (folder, { id, file }) => {
+  const own = dirname(fileIn(folder, file));
+  const levels = existsSync(dirname(own))
+    ? readdirSync(dirname(own)).filter((name) => name.startsWith(`${id}-level-`))
+    : [];
+
+  return [own, ...levels.sort().map((name) => join(dirname(own), name))];
+};
+
+const markupOf = (folder, drawing) =>
+  foldersOf(folder, drawing)
+    .map((own) => readFileSync(join(own, `${basename(own)}.html`), 'utf8'))
+    .join('\n');
+
+/** What the id of an own component starts with among the parts, so it is never taken for one of the SDK. */
+const OWN_PART = 'own:';
 
 const rowCountOf = (folder, drawing) =>
   markupOf(folder, drawing).split(/<div data-use-row=|<td data-use-column=/u).length - 1;
@@ -55,10 +73,10 @@ const cellsOf = (shot) => (shot?.sections ?? []).filter(({ column }) => column !
 const pictureKeyOf = (folder, part, stand = placeStandOf(folder)) => {
   const hash = createHash('sha256').update(`${stand}:${part.id}`);
   const themes = join(folder, THEMES_FILE);
-  const drawn = part.drawings.flatMap(({ file, device = 'desktop' }) => {
-    hash.update(`${device}:`);
+  const drawn = part.drawings.flatMap((drawing) => {
+    hash.update(`${drawing.device ?? 'desktop'}:`);
 
-    return filesUnder(dirname(fileIn(folder, file)));
+    return foldersOf(folder, drawing).flatMap(filesUnder);
   });
   for (const file of [...drawn, ...(existsSync(themes) ? [themes] : [])]) hash.update(readFileSync(file));
   for (const file of filesUnder(join(folder, 'assets'))) {
@@ -250,6 +268,112 @@ export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
   );
 };
 
+/** The rows and columns of the tables of an own component that look like another one in every cell, in the shape of `leavingOf`. The look at rest comes first, so it stays and carries the names; a whole table leaves for one with the same rows. */
+export const leavingOwnOf = (folder, part, shots) => {
+  const tables = part.drawings
+    .toSorted((one, other) => Number(!!other.isRest) - Number(!!one.isRest))
+    .map((drawing) => ({
+      drawing,
+      shot: shotOf(shots, drawing),
+      titles: titlesOf(folder, drawing),
+      ids: [],
+      notes: new Map(),
+      isGone: false,
+    }))
+    .filter(({ shot }) => cellsOf(shot).length);
+  const restFirst = (ids) => [...ids].sort((one, other) => Number(other === REST_ROW) - Number(one === REST_ROW));
+  const areAlike = ([table, cells], [other, others], across) =>
+    cells.length === others.length &&
+    cells.every((cell) => {
+      const same = others.find((one) => one[across] === cell[across]);
+
+      return !!same && looksLike(pixelsOf(table.shot, cell), pixelsOf(other.shot, same));
+    });
+  const nameAt = (table, title, name) => {
+    if (title && name) table.notes.set(title, [...(table.notes.get(title) ?? []), name]);
+  };
+  const idsOf = (table, along) => restFirst(new Set(cellsOf(table.shot).map((cell) => cell[along])));
+  const cellsAt = (table, along, id) => cellsOf(table.shot).filter((cell) => cell[along] === id);
+  const home = tables.find(({ drawing }) => drawing.isRest);
+
+  for (const [at, table] of tables.entries()) {
+    const own = idsOf(table, 'line');
+    const twin = tables.slice(0, at).find((other) => {
+      const others = idsOf(other, 'line');
+
+      return (
+        !other.isGone &&
+        own.length === others.length &&
+        own.every(
+          (id) =>
+            others.includes(id) &&
+            areAlike([table, cellsAt(table, 'line', id)], [other, cellsAt(other, 'line', id)], 'column'),
+        )
+      );
+    });
+    if (twin) {
+      nameAt(twin, twin.drawing.name, table.drawing.name);
+      table.isGone = true;
+      continue;
+    }
+    for (const [along, across, titles] of [
+      ['line', 'column', 'lines'],
+      ['column', 'line', 'columns'],
+    ]) {
+      const ids = idsOf(table, along);
+      const kept = ids.includes(REST_ROW) || along === 'column' || !home || home === table ? [] : [[home, REST_ROW]];
+      for (const id of ids) {
+        const cells = cellsAt(table, along, id);
+        const same = kept.find(([other, one]) => areAlike([table, cells], [other, cellsAt(other, along, one)], across));
+        if (!same) {
+          kept.push([table, id]);
+          continue;
+        }
+        const [other, one] = same;
+        table.ids.push(id);
+        nameAt(other, other.titles[titles].get(one) || other.drawing.name, table.titles[titles].get(id));
+      }
+      if (along === 'line' && ids.every((id) => table.ids.includes(id))) {
+        table.isGone = true;
+        break;
+      }
+    }
+  }
+
+  return Object.fromEntries(
+    tables.flatMap(({ drawing, ids, notes, isGone }) =>
+      ids.length || notes.size || isGone
+        ? [
+            [
+              drawing.id,
+              {
+                ids,
+                names: {},
+                ...(notes.size && { notes: [...notes].map(([title, names]) => `${title} = ${names.join(', ')}`) }),
+                ...(isGone && { isGone }),
+              },
+            ],
+          ]
+        : [],
+    ),
+  );
+};
+
+const ownPartsOf = (page) =>
+  (page.components ?? []).flatMap((component) =>
+    component.drawings?.some(({ isTable }) => isTable)
+      ? [
+          {
+            id: `${OWN_PART}${component.id}`,
+            name: component.name,
+            isOwn: true,
+            attribute: component.alone?.desktop ?? component.alone?.phone ?? undefined,
+            drawings: component.drawings.filter(({ isTable, error }) => isTable && !error),
+          },
+        ]
+      : [],
+  );
+
 const hasAllRows = (folder, part, shots) =>
   part.drawings.every((drawing) => {
     const count = rowCountOf(folder, drawing);
@@ -273,7 +397,7 @@ const areSameShots = (shots, others) =>
     );
   });
 
-/** Compares the rows and columns of every SDK drawing of a product with the one at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
+/** Compares the rows and columns of every SDK drawing and every table of an own component of a product with the one at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
 export const sdkAlikeOf = ({
   renderSdkPart,
   isBusy = () => false,
@@ -295,6 +419,11 @@ export const sdkAlikeOf = ({
     }
 
     if (!areSameShots(...shots)) return null;
+    if (part.isOwn) {
+      const leaving = leavingOwnOf(folder, part, shots[0]);
+
+      return { rows: Object.fromEntries(Object.entries(leaving).map(([id, { ids }]) => [id, ids])), leaving };
+    }
     const isHome = (drawing) => titlesOf(folder, drawing).columns.get(REST_ROW) === REST;
 
     return {
@@ -320,7 +449,7 @@ export const sdkAlikeOf = ({
     if (!isCurrent() || pictureKeyOf(folder, part) !== key) return false;
     if (!found && !isLastTry) return true;
     const rows = found?.rows ?? null;
-    answers.set(heldKey(folder, part), { key, rows, homes: found?.homes, twins: found?.twins });
+    answers.set(heldKey(folder, part), { ...found, key, rows });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;
@@ -336,7 +465,9 @@ export const sdkAlikeOf = ({
         held.flatMap((part) => {
           const answer = answers.get(heldKey(folder, part));
 
-          return answer.key === pictureKeyOf(folder, part, stand) ? [[part.id, leavingOf(folder, part, answer)]] : [];
+          return answer.key === pictureKeyOf(folder, part, stand)
+            ? [[part.id, answer.leaving ?? leavingOf(folder, part, answer)]]
+            : [];
         }),
       ),
     );
@@ -349,7 +480,7 @@ export const sdkAlikeOf = ({
     const isCurrent = () => runs.get(folder) === run;
     const parts = new Map();
     for (const { page } of state.pages ?? [])
-      for (const part of (page?.component && page.sdkParts) || [])
+      for (const part of page?.component ? [...(page.sdkParts ?? []), ...ownPartsOf(page)] : [])
         if (part.drawings && !parts.has(part.id)) parts.set(part.id, { part, page });
     const shown = { ...state, pages: undefined };
     const all = [...parts.values()].map(({ part }) => part);

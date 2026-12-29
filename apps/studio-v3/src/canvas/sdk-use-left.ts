@@ -10,7 +10,7 @@ const GRID_TITLES = {
   lines: '[data-use-line="rest"] > th',
 };
 
-/** Hides what looks like the row at rest in an SDK drawing and adds its names to the title of that row, in a grid above the table. */
+/** Hides what looks like the row at rest in a drawing and adds its names to the title of that row, in a grid above the table. */
 export const leaveOut = (
   drawing: HTMLElement,
   { leaving, renderer }: { leaving?: LeavingRows; renderer: AngularRenderer },
@@ -32,5 +32,5 @@ export const leaveOut = (
 
     return title && names ? [`${title} = ${names}`] : [];
   });
-  setNames(drawing, notes.join('\n'));
+  setNames(drawing, [...notes, ...(leaving?.notes ?? [])].join('\n'));
 };

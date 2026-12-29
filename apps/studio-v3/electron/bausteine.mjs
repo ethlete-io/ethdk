@@ -297,7 +297,7 @@ const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
   }));
 };
 
-const inputDrawingsIn = (folder, baustein, { place, drawn, uses, fields, bausteine }) => {
+const inputDrawingsIn = (folder, baustein, { place, drawn, placed, uses, fields, bausteine }) => {
   const read = (ending) => textOf(join(baustein.dir, `${baustein.id}${ending}`)) ?? '';
   const drawingAt = (key) =>
     place &&
@@ -309,18 +309,19 @@ const inputDrawingsIn = (folder, baustein, { place, drawn, uses, fields, baustei
       fields,
     });
 
-  return inputTablesOf(
+  const { tables, repeated } = inputTablesOf(
     { id: baustein.id, name: nameOf(baustein), attribute: baustein.attribute },
     {
       fields: inputFieldsOf(read('.html'), read('.component.ts'), slotsIn(baustein)),
       drawn,
+      placed,
       source: sourceUnder(baustein, bausteine),
       placedIn: (key) => placedBaseOf(drawingAt(key), place?.width),
     },
-  ).map((drawing) => ({
-    ...drawing,
-    ...(place && { device: place.device ?? place.only ?? 'desktop', page: place.page }),
-  }));
+  );
+  const on = place && { device: place.device ?? place.only ?? 'desktop', page: place.page };
+
+  return { tables: tables.map((drawing) => ({ ...drawing, ...on })), repeated };
 };
 
 /** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
@@ -337,15 +338,15 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
   else if (!drawn.length && !errors.length) drawn.push(...useDrawingsIn(root, baustein, { uses, fields, bausteine }));
   if (baustein.kind === 'component' && !errors.length) {
-    const tables = inputDrawingsIn(root, baustein, {
+    const { tables, repeated } = inputDrawingsIn(root, baustein, {
       place: isAuthored ? undefined : (held?.place ?? drawn[0]?.place),
       drawn: isAuthored ? drawn : [],
+      placed: isAuthored ? [] : drawn.filter(({ device }) => device === drawn[0].device),
       uses,
       fields,
       bausteine,
     });
-    if (!isAuthored && tables.some(({ hasRest }) => hasRest)) drawn.shift();
-    drawn.push(...tables);
+    drawn.splice(0, drawn.length, ...drawn.filter((one) => !repeated.includes(one)), ...tables);
   }
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
@@ -376,31 +377,35 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
     .find(Boolean);
 
   const isPlaceOld = !!own && held.place.stand !== stand;
-  const drawings = drawn.map(({ name, html, css = '', body, device, page, row, error: ownError }, index) => {
-    const id = ids[index];
-    const folder = join(dir, id);
-    const template = `${id}.html`;
-    const hasStyle = !!css || (isWritten(id, `${id}.css`) && existsSync(join(folder, `${id}.css`)));
-    writeTexts(folder, { [template]: html, ...(hasStyle && { [`${id}.css`]: css }) });
-    const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: !!body };
-    const { error } = scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
-      root,
-      bausteine: [...bausteine, ...levels],
-      files,
-      ...(body && { body: body(folder), isCheckedWithPage: true }),
-    });
-    const failed = errors.length ? errors.map(String).join('\n') : (ownError ?? failedLevel ?? error);
+  const drawings = drawn.map(
+    ({ name, html, css = '', body, device, page, row, isTable, isRest, error: ownError }, index) => {
+      const id = ids[index];
+      const folder = join(dir, id);
+      const template = `${id}.html`;
+      const hasStyle = !!css || (isWritten(id, `${id}.css`) && existsSync(join(folder, `${id}.css`)));
+      writeTexts(folder, { [template]: html, ...(hasStyle && { [`${id}.css`]: css }) });
+      const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: !!body };
+      const { error } = scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
+        root,
+        bausteine: [...bausteine, ...levels],
+        files,
+        ...(body && { body: body(folder), isCheckedWithPage: true }),
+      });
+      const failed = errors.length ? errors.map(String).join('\n') : (ownError ?? failedLevel ?? error);
 
-    return {
-      id,
-      name,
-      file: join(folder, files.source),
-      ...(device && { device, page }),
-      ...(isPlaceOld && { isPlaceOld }),
-      ...(row && { row }),
-      ...(failed && { error: failed }),
-    };
-  });
+      return {
+        id,
+        name,
+        file: join(folder, files.source),
+        ...(device && { device, page }),
+        ...(isPlaceOld && { isPlaceOld }),
+        ...(row && { row }),
+        ...(isTable && { isTable }),
+        ...(isRest && { isRest }),
+        ...(failed && { error: failed }),
+      };
+    },
+  );
   if (own) held.drawn = drawings;
 
   return drawings;

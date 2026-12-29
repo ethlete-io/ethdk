@@ -51,8 +51,7 @@ const NOTE = {
 };
 
 test('a component to operate shows each pair of its unions and each flag beside the states of the browser', (t) => {
-  const [own, ...tables] = tablesOf(t, 'knopf', BUTTON);
-  assert.equal(own.isTable, false);
+  const tables = tablesOf(t, 'knopf', BUTTON);
   assert.deepEqual(
     tables.map(({ name, rows }) => [name, rows]),
     [
@@ -127,4 +126,22 @@ test('a second place with another text stays beside the table', async (t) => {
     ['stand-use-2', 'Ost'],
     ['stand-use-inputs-1', 'stand'],
   ]);
+});
+
+test('a drawing of the agent leaves for the cell that shows the same, one with another content stays', (t) => {
+  const drawn = (name, inputs, text = '') =>
+    `<div data-drawing="${name}" class="w"><button studio-component-knopf ${inputs}${text} type="button"></button></div>`;
+  const drawings = [drawn('Normal', ''), drawn('Laut', 'ton="laut"'), drawn('Lang', 'ton="laut"', ' text="Los"')].join(
+    '',
+  );
+  assert.deepEqual(
+    tablesOf(t, 'knopf', { ...BUTTON, drawings }).map(({ name }) => name),
+    ['Lang', 'Voll', 'Leise', 'knopf'],
+  );
+});
+
+test('a second place that differs only in a value of the table is its cell', async (t) => {
+  const page =
+    '<main data-section="tafel" data-name="Tafel"><p studio-component-stand></p><p studio-component-stand stand="fertig"></p></main>';
+  assert.deepEqual(await placedOn(t, 'stand', { ...NOTE, page }), [['stand-use-inputs-1', 'stand']]);
 });

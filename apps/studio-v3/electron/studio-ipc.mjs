@@ -200,7 +200,7 @@ export function registerStudioIpc({
       onLeaving: (folder, parts) => emit({ type: 'sdk-leaving', productId: basename(folder), parts }),
     });
   const watch = productWatchOf({
-    onShown: (folder, state) => state.base === 'sdk' && void sdkAlike?.warm(folder, state),
+    onShown: (folder, state) => void sdkAlike?.warm(folder, state),
     run,
     emit,
     productFolderOf,

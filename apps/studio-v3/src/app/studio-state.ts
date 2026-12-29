@@ -314,6 +314,9 @@ export type StartPage = {
       page?: string;
       isPlaceOld?: boolean;
       isPlaceGone?: boolean;
+      /** Set on a table of the values of the inputs; `isRest` on the one that holds the look at rest. */
+      isTable?: boolean;
+      isRest?: boolean;
       row?: RowInputs;
       error?: string;
     }[];
@@ -331,10 +334,12 @@ export type StartPage = {
   }[];
 };
 
-/** What leaves an SDK drawing because it looks like the row at rest: the `ids` of its rows, columns and lines, and the `names` to add to the title at rest. */
+/** What leaves a drawing because it looks like another row of it: the `ids` of its rows, columns and lines, and the `names` to add to the title at rest. */
 export type LeavingRows = {
   ids: string[];
   names: Partial<Record<'rows' | 'columns' | 'lines', string>>;
+  /** What the rows and columns that stay in a table of an own component stand for too. */
+  notes?: string[];
   isGone?: boolean;
 };
 

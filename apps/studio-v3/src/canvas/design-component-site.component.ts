@@ -1452,10 +1452,8 @@ export class DesignComponentSiteComponent {
     const useWidth = this.openUse(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     this.takeOwnWidth(host, { target, useWidth });
-    if (target && this.isSdkDrawing()) {
-      leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
-      placeUses(target, { width: this.width(), renderer: this.renderer });
-    }
+    if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
+    if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     this.watchOpened(target);
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();

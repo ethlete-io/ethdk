@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { roundRenderOf } from './round-render.mjs';
-import { alikeRowsOf, homesOf, leavingOf, sdkAlikeOf, twinsOf } from './sdk-alike.mjs';
+import { alikeRowsOf, homesOf, leavingOf, leavingOwnOf, sdkAlikeOf, twinsOf } from './sdk-alike.mjs';
 
 const WIDTH = 4;
 const ROWS = ['rest', 'touched=true', 'busy=true'];
@@ -409,3 +409,94 @@ for (const [name, { ids, colour, rest, others }] of Object.entries(PAIRS)) {
     });
   });
 }
+
+/** The tables of an own component by their name: each line with its title and one color value for each column. */
+const ownTablesOf = (t, id, { columns, tables }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'studio-own-alike-'));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const drawn = tables.map(({ name, isRest, lines }, index) => {
+    const drawing = `${id}-use-inputs-${index + 1}`;
+    const file = join(folder, 'components', id, 'drawings', drawing, `${drawing}.component.ts`);
+    mkdirSync(dirname(file), { recursive: true });
+    const heads = columns.map(([key, title]) => `<th scope="col" data-use-column="${key}">${title}</th>`);
+    const rows = Object.entries(lines).map(
+      ([key, [title]]) => `<tr data-use-line="${key}"><th scope="row">${title}</th></tr>`,
+    );
+    writeFileSync(file.replace('.component.ts', '.html'), [...heads, ...rows].join(''));
+    const cells = Object.entries(lines).flatMap(([line, [, ...values]]) =>
+      values.map((value, at) => ({ line, column: columns[at][0], value })),
+    );
+
+    return {
+      drawing: { id: drawing, name, file, isTable: true, ...(isRest && { isRest }) },
+      shot: {
+        id: `drawing-${drawing}`,
+        width: WIDTH,
+        hiddenRows: 0,
+        bitmap: Buffer.concat(cells.map(({ value }) => Buffer.alloc(WIDTH * 4, value))),
+        sections: cells.map((cell, y) => ({
+          ...cell,
+          id: `${cell.line} ${cell.column}`,
+          x: 0,
+          y,
+          width: WIDTH,
+          height: 1,
+        })),
+      },
+    };
+  });
+
+  return leavingOwnOf(
+    folder,
+    { id, drawings: drawn.map(({ drawing }) => drawing) },
+    drawn.map(({ shot }) => shot),
+  );
+};
+
+test('shop: a row of an own component leaves for an equal one, the one at rest keeps its name', (t) => {
+  const found = ownTablesOf(t, 'knopf', {
+    columns: [
+      ['rest', 'Default'],
+      [':hover', 'Hover'],
+      [':focus-visible', 'Focus'],
+    ],
+    tables: [
+      {
+        name: 'Knopf',
+        isRest: true,
+        lines: {
+          'art=leise': ['Leise', 10, 20, 20],
+          rest: ['Voll', 10, 20, 20],
+          'art=laut': ['Laut', 10, 90, 90],
+          'art=gross': ['Gross', 10, 90, 90],
+        },
+      },
+    ],
+  });
+  assert.deepEqual(found, {
+    'knopf-use-inputs-1': {
+      ids: ['art=leise', 'art=gross', ':focus-visible'],
+      names: {},
+      notes: ['Voll = Leise', 'Laut = Gross', 'Hover = Focus'],
+    },
+  });
+});
+
+test('club: a table leaves for the equal one at rest, a flag for the row at rest of another table', (t) => {
+  const found = ownTablesOf(t, 'spiel', {
+    columns: [
+      ['rest', 'Default'],
+      [':hover', 'Hover'],
+    ],
+    tables: [
+      { name: 'Heim', lines: { rest: ['Offen', 10, 20], 'stand=aus': ['Aus', 30, 40] } },
+      { name: 'Gast', isRest: true, lines: { rest: ['Offen', 10, 20], 'stand=aus': ['Aus', 30, 40] } },
+      { name: 'Spiel', lines: { 'live=true': ['Live', 10, 20], 'eng=true': ['Eng', 10, 60] } },
+    ],
+  });
+  assert.deepEqual(found, {
+    'spiel-use-inputs-1': { ids: [], names: {}, isGone: true },
+    'spiel-use-inputs-2': { ids: [], names: {}, notes: ['Gast = Heim', 'Offen = Live'] },
+    'spiel-use-inputs-3': { ids: ['live=true'], names: {} },
+  });
+});

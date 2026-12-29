@@ -189,12 +189,17 @@ export const canvasOf = (
 export type SdkPart = NonNullable<StartPage['sdkParts']>[number];
 export type SdkDrawing = NonNullable<SdkPart['drawings']>[number];
 
+/** `drawings` without those that left as a whole. */
+export const drawingsLeftOf = <T extends { id: string }>(drawings: T[] | undefined, leaving: LeavingDrawings) =>
+  drawings?.filter(({ id }) => !leaving[id]?.isGone);
+
 type LayoutInput = Readonly<{
   canvasState: () => ReturnType<typeof canvasOf>;
   sdkTried: () => NonNullable<Parameters<typeof sdkLayoutOf>[0]['tried']>;
   aloneSdkRow: () => ComponentTreeRow | null;
   sdkFrames: () => SdkFrame[] | null;
   sdkDrawn: () => { part: SdkPart; page: StartPage; leaving?: LeavingDrawings } | null;
+  ownLeaving?: () => LeavingDrawings;
   markedSdkDrawing: () => SdkDrawing | null;
   design: () => ChatDesign | null;
   heights: () => PageHeights['heights'];
@@ -302,7 +307,8 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   if (current && page?.split && alone && aloneFrames) {
     const trials = input.pageTrial();
     const from = aloneFrames.desktop ?? aloneFrames.phone;
-    const drawings = pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings;
+    const leaving = input.ownLeaving?.() ?? {};
+    const drawings = drawingsLeftOf(pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings, leaving);
     if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
       const repeated = input.repeatedErrors()?.frames ?? [];
       const shown = drawings.filter(
@@ -316,6 +322,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
         triedId: drawings[0]?.id,
         page: { ...from.page, component: from.page.component },
         tried: triedOf(trials.desktop ?? trials.phone),
+        leaving,
         current,
         heights: input.heights(),
         room: input.sdkRoom(),
