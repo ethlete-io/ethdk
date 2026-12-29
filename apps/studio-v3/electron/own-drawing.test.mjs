@@ -20,7 +20,7 @@ const PRODUCTS = {
       <section studio-component-rahmen><div class="breit" style="margin: 9px" id="x" studio-component-zeile [titel]="titel"><i>{{ one.holz }} {{ platz }}{{ mass }}</i></div></section> } }</main>`,
     way: [['pages/zwei/page.html', '<div class="breit"']],
     templates: [
-      `<div style="display: flex; flex-direction: column; width: 343.5px">
+      `<div data-drawing-place style="display: flex; flex-direction: column; width: 343.5px">
 <main data-drawing-around>
 @let mass = 'cm';
 @for (one of arbeiten; track one.titel; let platz = $index) {
@@ -56,7 +56,7 @@ const PRODUCTS = {
       ['components/halle/halle.html', '<p'],
     ],
     templates: [
-      `<div style="display: flex; flex-direction: column; width: 720px">
+      `<div data-drawing-place style="display: flex; flex-direction: column; width: 720px">
 @for (one of hallen(); track one.name) {
 <section studio-auftrag-level-1 data-drawing-around class="a" [reihen]="one.reihen"></section>
 }

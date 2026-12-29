@@ -232,7 +232,7 @@ const openDrawing = async ({ page, canvas, pick, shot }, part) => {
     `the drawings of ${row}`,
   );
   for (const { edges } of frames)
-    for (const edge of edges) assert.ok(Math.abs(edge) <= 0.03, `${row}: the page shows ${edge} px beside the drawing`);
+    for (const edge of edges) assert.ok(edge >= 23.97 && edge <= 25.03, `${row}: a margin of ${edge} px`);
   const chosen = page.getByRole('radio', { name: device === 'phone' ? 'Mobil' : 'Desktop', exact: true });
   await waitFor(
     async () => (await chosen.getAttribute('aria-checked')) === 'true',
@@ -420,3 +420,179 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
     },
   );
 }
+
+const oneSection = (id, { html, css, page, beside }) => ({
+  'pages/start/page.html': `<section studio-element-${id} data-section="${id}" data-name="Bereich"></section>
+${beside}`,
+  'pages/start/page.css': page,
+  'pages/start/page.component.ts': 'export class Seite {}',
+  ...part('elements', id, {
+    name: 'Bereich',
+    page: 'start',
+    tag: 'section',
+    html,
+    css,
+    source: 'export class Bereich {}',
+  }),
+});
+
+const FRAMED = [
+  {
+    name: 'bakery',
+    files: {
+      ...oneSection('theke', {
+        html: '<div class="reihe"><article studio-component-angebot></article></div><p><a href="#" studio-component-preis></a></p>',
+        css: ':host { display: block; padding: 40px 60px; } .reihe { max-width: 1100px; margin: 0 auto; }',
+        page: 'body { font-family: Georgia, serif; background: rgb(250, 244, 232); color: rgb(38, 30, 24); } .fenster { width: 640px; padding: 30px; background: rgb(120, 60, 30); color: white; }',
+        beside:
+          '<main class="fenster"><aside studio-element-zeiten data-section="zeiten" data-name="Zeiten"></aside></main>',
+      }),
+      ...part('elements', 'zeiten', {
+        name: 'Zeiten',
+        page: 'start',
+        tag: 'aside',
+        html: 'Ab sechs Uhr<i> auch sonntags</i>',
+        css: ':host { display: block; padding: 12px 1vw; } i { display: none; } @media (min-width: 1200px) { i { display: inline; } }',
+        source: 'export class Zeiten {}',
+      }),
+      ...part('components', 'angebot', {
+        name: 'Angebot',
+        tag: 'article',
+        html: '<b>Roggenbrot</b> <i>aus dem Steinofen</i>',
+        css: ':host { display: flex; justify-content: space-between; padding: 30px 5vw; background: rgb(226, 206, 170); } i { display: none; } @media (min-width: 1200px) { i { display: inline; } }',
+        source: 'export class Angebot {}',
+      }),
+      ...part('components', 'preis', {
+        name: 'Preis',
+        tag: 'a',
+        html: 'ab 4 Euro<i> je Laib</i>',
+        css: ':host { display: inline-block; box-sizing: border-box; width: 180px; padding: 12px 1vw; background: rgb(38, 30, 24); color: rgb(250, 240, 225); } i { display: none; } @media (min-width: 1200px) { i { display: inline; } }',
+        source: 'export class Preis {}',
+      }),
+    },
+    parts: [
+      { kind: 'element', id: 'zeiten', row: 'Zeiten', width: 640, vw: 1, ground: 'rgb(120, 60, 30)' },
+      { id: 'angebot', row: 'Angebot', width: 1100, vw: 5, ground: 'rgb(250, 244, 232)' },
+      { id: 'preis', row: 'Preis', width: 180, vw: 1, ground: 'rgb(250, 244, 232)' },
+    ],
+  },
+  {
+    name: 'ferry port',
+    files: {
+      ...oneSection('abfahrt', {
+        html: '<div studio-component-meldung></div><ul><li studio-component-anleger></li></ul>',
+        css: ':host { display: block; background: rgb(20, 40, 90); } ul { display: flex; margin: 0; padding: 50px; list-style: none; }',
+        page: '.steg { display: flex; justify-content: center; } .steg div { padding: 0 40px; background: rgb(0, 90, 80); color: white; }',
+        beside:
+          '<div class="steg"><div><nav studio-element-wege data-section="wege" data-name="Wege"></nav></div></div>',
+      }),
+      ...part('elements', 'wege', {
+        name: 'Wege',
+        page: 'start',
+        tag: 'nav',
+        html: 'Zum <i>großen</i> Parkplatz',
+        css: ':host { display: block; box-sizing: border-box; width: 320px; padding: 10px 2vw; } i { display: none; } @media (min-width: 1000px) { i { display: inline; } }',
+        source: 'export class Wege {}',
+      }),
+      ...part('components', 'meldung', {
+        name: 'Meldung',
+        tag: 'div',
+        html: 'Heute <i>alle Schiffe</i> pünktlich',
+        css: ':host { display: block; padding: 18px 2vw; border-bottom: 4px solid rgb(240, 200, 60); color: white; } i { display: none; } @media (min-width: 1000px) { i { display: inline; } }',
+        source: 'export class Meldung {}',
+      }),
+      ...part('components', 'anleger', {
+        name: 'Anleger',
+        tag: 'li',
+        html: 'Kai 7 <i>Nord</i>',
+        css: ':host { flex: 0 0 240px; box-sizing: border-box; padding: 20px 3vw; background: white; color: rgb(20, 40, 90); } i { display: none; } @media (min-width: 1000px) { i { display: inline; } }',
+        source: 'export class Anleger {}',
+      }),
+    },
+    parts: [
+      { kind: 'element', id: 'wege', row: 'Wege', width: 320, vw: 2, ground: 'rgb(0, 90, 80)' },
+      { id: 'meldung', row: 'Meldung', width: 'screen', vw: 2, ground: 'rgb(20, 40, 90)' },
+      { id: 'anleger', row: 'Anleger', width: 240, vw: 3, ground: 'rgb(20, 40, 90)' },
+    ],
+  },
+];
+
+/** The first use of `id` seen on the canvas: how wide it is, the room its frame keeps on each side, and the screen its styles see, and the ground at two corners. */
+const framedIn = (canvas, { kind = 'component', id }) =>
+  canvas()
+    .locator('[data-frame-box]')
+    .first()
+    .evaluate((frame, attribute) => {
+      const use = [...frame.querySelectorAll(`[${attribute}]`)].find((one) => one.getClientRects().length);
+      if (!use) return null;
+      const [outer, inner] = [frame, use].map((one) => one.getBoundingClientRect());
+      const scale = inner.width / use.offsetWidth;
+
+      return {
+        width: use.offsetWidth,
+        margins: [
+          inner.left - outer.left,
+          inner.top - outer.top,
+          outer.right - inner.right,
+          outer.bottom - inner.bottom,
+        ].map((margin) => Math.round(margin / scale - frame.clientLeft)),
+        isWide: getComputedStyle(use.querySelector('i')).display !== 'none',
+        padding: parseFloat(getComputedStyle(use).paddingLeft),
+        host: frame.querySelector('[data-design-host]')?.offsetWidth,
+        grounds: [
+          [outer.left, outer.top],
+          [outer.right, outer.bottom],
+        ].map(([x, y]) => {
+          const [dx, dy] = [x === outer.left ? 4 : -4, y === outer.top ? 4 : -4];
+          const under = [...frame.querySelectorAll('[data-design-host]')]
+            .flatMap((host) => [...host.parentElement.children].filter((one) => one !== host))
+            .filter((one) => {
+              const box = one.getBoundingClientRect();
+
+              return box.left <= x + dx && box.right >= x + dx && box.top <= y + dy && box.bottom >= y + dy;
+            })
+            .map((one) => getComputedStyle(one).backgroundColor);
+
+          return under.findLast((color) => color !== 'rgba(0, 0, 0, 0)');
+        }),
+      };
+    }, `studio-${kind}-${id}`);
+
+for (const { name, files, parts } of FRAMED)
+  test(
+    `${name}: a component drawn from its use keeps the screen of the page and has four equal margins`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot } = await openProduct(t, files);
+      const onPage = {};
+      for (const one of parts)
+        onPage[one.id] = await until(
+          () => framedIn(canvas, one),
+          (found) => !!found?.width,
+          `${one.id} on the page`,
+        );
+      const drawn = {};
+      const wanted = {};
+      for (const { kind, id, row, width, vw, ground } of parts) {
+        const { host, padding } = onPage[id];
+        assert.ok(Math.abs(padding - (host * vw) / 100) < 0.1, `${id} on the page: ${padding} px of ${host}`);
+        await pick(row);
+        if (kind) await pick(row);
+        wanted[id] = {
+          width: width === 'screen' ? host : width,
+          margins: [24, 24, 24, 24],
+          isWide: true,
+          padding,
+          host,
+          grounds: [ground, ground],
+        };
+        await waitFor(
+          async () => JSON.stringify((drawn[id] = await framedIn(canvas, { kind, id }))) === JSON.stringify(wanted[id]),
+          `${id} alone`,
+          15_000,
+        ).catch(() => undefined);
+        await shot(`framed-${id}`);
+      }
+      assert.deepEqual(drawn, wanted);
+    },
+  );

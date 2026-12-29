@@ -483,8 +483,8 @@ export class DesignComponentSiteComponent {
 
     return width === null ? null : width / 100;
   });
-  /** The drawing of the agent this frame shows, and the attribute of what it draws. */
-  private namedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
+  /** The drawing this frame shows, by the agent or from a use, and the attribute of what it draws; null for a table. */
+  private framedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -523,7 +523,7 @@ export class DesignComponentSiteComponent {
     const box = this.alone() && !this.error() ? this.measuredAlone() : null;
     if (!box || !this.isScreenUsed()) return box;
     const height = DESIGN_DEVICES[this.device()].height;
-    if (this.namedDrawing())
+    if (this.framedDrawing())
       return {
         left: 0,
         top: 0,
@@ -689,9 +689,9 @@ export class DesignComponentSiteComponent {
         this.groundChanges();
         const box = this.aloneBox();
         const host = this.host().nativeElement;
-        const named = this.namedDrawing();
+        const framed = this.framedDrawing();
         this.grounds.set(
-          !box ? [] : named ? groundsOfDrawing(host, { ...named, box }) : groundsBeyondPageOf(host, box),
+          !box ? [] : framed ? groundsOfDrawing(host, { ...framed, box }) : groundsBeyondPageOf(host, box),
         );
       },
     });
@@ -1469,8 +1469,9 @@ export class DesignComponentSiteComponent {
     this.takeOwnWidth(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     const drawingOf = this.page()?.drawingOf;
-    const named = target?.dataset['drawing'] && drawingOf ? { drawing: target, attribute: drawingOf } : null;
-    this.namedDrawing.set(named);
+    const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
+    const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;
+    this.framedDrawing.set(framed);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     this.watchOpened(target);
@@ -1500,8 +1501,8 @@ export class DesignComponentSiteComponent {
     const measure = () => {
       if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
       this.measuredAlone.set(
-        named
-          ? drawingBoxOf(host, named)
+        framed
+          ? drawingBoxOf(host, framed)
           : target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string', isDrawing: !!drawingOf }),
       );
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);

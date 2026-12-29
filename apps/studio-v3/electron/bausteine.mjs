@@ -193,7 +193,7 @@ const ownDrawingIn = (folder, baustein, { place, bausteine, key = baustein.id, o
   return {
     ...(standIns && { given: { ...place.given, ...standIns.given }, isUnfilled: standIns.isUnfilled }),
     html: isMeasured
-      ? `<div style="display: flex; flex-direction: column; width: ${place.width}px">\n${first}</div>\n`
+      ? `<div data-drawing-place style="display: flex; flex-direction: column; width: ${place.width}px">\n${first}</div>\n`
       : `<div>\n${first}</div>\n`,
     css: `${textOf(levels[0].styleFile) ?? ''}${aroundCss}`,
     body: bodyFrom(levels[0].sourceFile),

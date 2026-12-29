@@ -238,6 +238,7 @@ export const aloneBoxOf = (
 };
 
 const DRAWING_MARGIN = 24;
+const PLACE_ATTRIBUTE = 'data-drawing-place';
 const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
 
 const usesIn = (drawing: HTMLElement, attribute: string) =>
@@ -276,7 +277,7 @@ export const drawingBoxOf = (
   };
 };
 
-/** The backgrounds of `drawing` and of the page under `host` that fill the width of the screen, continued to all sides of `box`, the lowest first. */
+/** The backgrounds of `drawing` and of the page under `host` that fill the width of the screen, or of the place it was measured at, continued to all sides of `box`, the lowest first. */
 export const groundsOfDrawing = (
   host: HTMLElement,
   { drawing, attribute, box }: { drawing: HTMLElement; attribute: string; box: AloneBox },
@@ -286,8 +287,10 @@ export const groundsOfDrawing = (
   const [use] = usesIn(drawing, attribute);
   if (!scale || !use) return [];
 
+  const place = use.closest<HTMLElement>(`[${PLACE_ATTRIBUTE}]`);
+
   return [host, ...ancestorsIn(host, use).reverse()]
-    .filter((element) => element.offsetWidth >= host.offsetWidth)
+    .filter((element) => element.offsetWidth >= (place?.contains(element) ? place : host).offsetWidth)
     .map((element) => {
       const rect = element.getBoundingClientRect();
       const x = (rect.left - page.left) / scale - box.left;
