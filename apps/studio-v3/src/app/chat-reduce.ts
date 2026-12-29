@@ -1,4 +1,5 @@
 import { withDeliveredLines, withHistory, withoutActivityLines, withoutOpenQuestions } from './chat-items.ts';
+import { shownRoundsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   Answers,
@@ -175,11 +176,21 @@ const stepWith = ({ step, productStep }: Chat, next: GuideStep | null) => {
   return isBehind ? next : laterStepOf(step, next);
 };
 
-/** Names the open rounds `rounds`: equal only for the same ones. */
-export const openRoundsKeyOf = (rounds: readonly Pick<SectionRound, 'section' | 'number' | 'component'>[]) =>
-  rounds
-    .map(({ section, number, component }) => `${component ? 'component' : 'section'}:${section}:${number}`)
-    .join('|');
+type OpenRounds = {
+  sectionRounds: readonly Pick<SectionRound, 'section' | 'number' | 'component'>[];
+  layoutRounds: readonly { number: number }[];
+  adoptedUpTo: Chat['adoptedUpTo'];
+};
+
+export const openRoundKeysOf = ({ sectionRounds, layoutRounds, adoptedUpTo }: OpenRounds) => [
+  ...sectionRounds.map(
+    ({ section, number, component }) => `${component ? 'component' : 'section'}:${section}:${number}`,
+  ),
+  ...shownRoundsOf([...layoutRounds], adoptedUpTo.startseite ?? null).map(({ number }) => `page:${number}`),
+];
+
+/** Names the open rounds of the shown page: equal only for the same ones. */
+export const openRoundsKeyOf = (rounds: OpenRounds) => openRoundKeysOf(rounds).join('|');
 
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
@@ -331,7 +342,11 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
         isRoundStep:
-          openRoundsKeyOf(action.sectionRounds ?? []) === openRoundsKeyOf(chat.sectionRounds)
+          openRoundsKeyOf({
+            sectionRounds: action.sectionRounds ?? [],
+            layoutRounds: action.layoutRounds ?? [],
+            adoptedUpTo: action.adoptedUpTo ?? {},
+          }) === openRoundsKeyOf(chat)
             ? chat.isRoundStep
             : chat.stepping,
         changing: action.changing ?? [],

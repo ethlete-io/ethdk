@@ -424,3 +424,75 @@ test('the files of the work name the places that stand: a section, a component o
     'a new variant, another page and files that draw nothing have no place',
   );
 });
+
+for (const product of ['kaffee-shop', 'lagerleitstand'])
+  test(`${product}: a later page round stands in work from its first file until the work is over, a direct one never does`, async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'studio-later-rounds-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const round = (number) => join(folder, product, `pages/start/layouts-round-${number}`);
+    mkdirSync(round(1), { recursive: true });
+    writeFileSync(join(round(1), 'a.html'), '<p>a</p>');
+    const { starts } = trackerOf();
+    const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
+    const shown = { pageId: 'start', page: null, layoutRounds: [{ number: 1, variants: [{ id: 'a' }] }] };
+    const markedOf = (state, isWorkedOn = true) =>
+      starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn }).layoutRounds;
+    const writes = (number, id) =>
+      starts.event(session, { type: 'tool', name: 'Write', path: join(round(number), `${id}.html`) });
+
+    starts.turnStarted(session);
+    writes(1, 'a');
+    assert.deepEqual(markedOf(shown), shown.layoutRounds);
+    writes(2, 'b');
+    assert.deepEqual(
+      markedOf(shown).map(({ number }) => number),
+      [1, 2],
+    );
+    assert.equal(markedOf(shown)[1].variants[0].id, 'b');
+    const grown = { ...shown, layoutRounds: [...shown.layoutRounds, { number: 2, variants: [{ id: 'b' }] }] };
+    assert.equal(markedOf(grown)[1].variants[0].inWork, true);
+    await starts.turnEnded(session);
+    assert.equal(markedOf(grown)[1].variants[0].inWork, true);
+    assert.deepEqual(markedOf(grown, false), grown.layoutRounds);
+
+    mkdirSync(round(3), { recursive: true });
+    writeFileSync(join(round(3), 'c.json'), JSON.stringify({ direct: true }));
+    writes(3, 'c');
+    assert.deepEqual(markedOf(shown), shown.layoutRounds);
+  });
+
+for (const { product, page } of [
+  { product: 'kaffee-shop', page: 'start' },
+  { product: 'sportverein', page: 'termine' },
+])
+  test(`${product}: a new page round written by a command, which names no file, stands in work once the command is through`, (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'studio-command-rounds-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const { starts } = trackerOf();
+    const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
+    const state = { pageId: page, page: null, layoutRounds: [] };
+    const command = (number, files) => {
+      const dir = join(folder, product, `pages/${page}/layouts-round-${number}`);
+      starts.event(session, { type: 'tool', id: `run-${number}`, name: 'Bash', path: null });
+      mkdirSync(dir, { recursive: true });
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+      starts.event(session, { type: 'tool-result', id: `run-${number}`, error: false });
+    };
+    const shownIds = () =>
+      starts
+        .marked(product, state, () => session, { isHeldOnly: true })
+        .layoutRounds.map(({ number, variants }) => [number, ...variants.map(({ id }) => id)]);
+
+    starts.turnStarted(session);
+    command(1, { 'a.html': '<p>a</p>', 'b.html': '<p>b</p>' });
+    assert.deepEqual(shownIds(), [[1, 'a', 'b']]);
+    starts.turnEnded(session);
+    starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn: false });
+
+    starts.turnStarted(session);
+    command(1, { 'a.html': '<p>neu</p>' });
+    assert.deepEqual(shownIds(), [], 'a round that stood is no new one');
+    command(2, { 'c.html': '<p>c</p>', 'c.json': JSON.stringify({ direct: true }) });
+    assert.deepEqual(shownIds(), [], 'a direct change appears in one step');
+    starts.clear();
+  });

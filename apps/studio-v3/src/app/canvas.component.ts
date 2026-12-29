@@ -1347,6 +1347,7 @@ export class CanvasComponent {
 
   private seenRounds: number | null = null;
   private seenRoundsKey: string | null = null;
+  private seenRoundsPlace: string | null = null;
   /** The views to go back through after steps of undo and redo; null once anything else moved the view. */
   private stepViews: readonly StepView[] | null = null;
   private handMove = NO_HAND_MOVE;
@@ -1562,12 +1563,17 @@ export class CanvasComponent {
       const next = this.held.newRound();
       if (!next) return;
       untracked(() => {
+        const target = this.held.viewTarget();
+        const place = target && zoomKeyOf(target);
+        if (place !== this.seenRoundsPlace) this.seenRounds = null;
+        this.seenRoundsPlace = place;
         this.keepZoomOnLanding();
         this.takeStep(this.held.layoutAt());
         const row = newRoundPanOf({
           previous: this.seenRounds,
           count: next.count,
           rowId: next.row,
+          isStep: next.isStep,
           isMovedByHand: this.handMove.isMoved,
         });
         if (this.seenRounds !== null && next.count > this.seenRounds) this.handMove = handMoveOnLanding(this.handMove);
@@ -1838,6 +1844,10 @@ export class CanvasComponent {
     if (!frames.length) return;
 
     this.panToBoxes([roundBoxOf(layout, { frames, view: this.viewOnScreen(), device })], { onlyIfHidden: true });
+  }
+
+  public panToPageTop() {
+    this.panToRow('page');
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {

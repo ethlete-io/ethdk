@@ -555,6 +555,16 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
+const shownOptionsOf = (round: CanvasRound, rounds: readonly CanvasRound[]) =>
+  rounds.some(
+    ({ number, kind, targetId }) =>
+      number > round.number &&
+      (kind ?? null) === (round.kind ?? null) &&
+      (targetId ?? null) === (round.targetId ?? null),
+  )
+    ? round.options.map((option) => ({ ...option, recommended: false }))
+    : round.options;
+
 /** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownWidths` a frame not drawn yet takes the width its device has in `layout`. */
 export const withRoundsOf = (
   layout: CanvasLayout,
@@ -599,7 +609,7 @@ export const withRoundsOf = (
       continue;
     }
     y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
-    round.options.forEach((choice, index) => {
+    shownOptionsOf(round, rounds).forEach((choice, index) => {
       if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
       y += CHIP_H * unit;
       place(
@@ -764,7 +774,7 @@ export const pageVariantsLayoutOf = ({
       continue;
     }
     y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
-    round.options.forEach((option, index) => {
+    shownOptionsOf(round, rounds).forEach((option, index) => {
       if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
       y += CHIP_H * unit;
       const pair = pairOf({
@@ -1437,18 +1447,20 @@ export const rowPanOf = (
   return row ? padding - row.y * scale : null;
 };
 
-/** The row to pan to when `count` open rounds follow `previous`: the newest round's row once the count has grown, else null; null too after the person moved the view by hand during the turn. */
+/** The row to pan to when `count` open rounds follow `previous`: the newest round's row once the count has grown, else null; null too for a step of undo or redo and after the person moved the view by hand during the turn. */
 export const newRoundPanOf = ({
   previous,
   count,
   rowId,
+  isStep = false,
   isMovedByHand = false,
 }: {
   previous: number | null;
   count: number;
   rowId: string | null;
+  isStep?: boolean;
   isMovedByHand?: boolean;
-}) => (previous !== null && count > previous && !isMovedByHand ? rowId : null);
+}) => (previous !== null && count > previous && !isStep && !isMovedByHand ? rowId : null);
 
 /** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
 export const viewNeedsFit = (

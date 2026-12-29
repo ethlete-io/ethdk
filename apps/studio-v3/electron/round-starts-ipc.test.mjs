@@ -188,7 +188,7 @@ const variantFiles = (id, name) => [
 ];
 
 test(
-  'a layout round 2 shows nothing while its files land one by one, then the whole round once',
+  'a layout round 2 stands in work from its first file until the turn ends, then drawn',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
@@ -218,14 +218,16 @@ test(
       await studio.call('chat:send', { ...studio.request, text: 'Noch eine Runde.', step: 'startseite' });
       await until(async () => (await studio.turns()).length === 1, 'the turn');
       await delay(500);
-      const since = starts(studio.events).length;
+      const frameIds = () => shownOf(layoutRoundOf(lastStart(studio.events), 2)).map(([id]) => id);
+      assert.deepEqual(frameIds(), ['laut', 'ruhig'], 'both frames stand before a file landed');
       assert.equal((await studio.launches()).filter(({ role }) => role === 'worker').length, 0);
       for (const gate of ['a1', 'a2']) {
         await studio.open(gate);
         await delay(700);
-        assert.equal(starts(studio.events).length, since, 'nothing shows before the end of the turn');
+        assert.deepEqual(frameIds(), ['laut', 'ruhig']);
+        assert.ok(layoutRoundOf(lastStart(studio.events), 2).variants.every(({ inWork }) => inWork));
       }
-      assert.equal(layoutRoundOf(lastStart(studio.events), 2), null);
+      const since = starts(studio.events).length;
       const ends = busyEnds(studio.events);
       await studio.open('a3');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
@@ -237,7 +239,8 @@ test(
           ['ruhig', 'drawn'],
         ],
       );
-      assert.equal(starts(studio.events).length, since + 1, 'the round lands once');
+      for (const state of starts(studio.events).slice(since))
+        assert.equal(shownOf(layoutRoundOf(state, 2)).length, 2, 'the round never goes away while it lands');
     } finally {
       await studio.close();
     }

@@ -152,14 +152,14 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
     undrawn.set(folder, new Map(entries));
   };
 
-  const begin = (folder, { split, round = null, open }, request) => {
+  const begin = (folder, { split, round = null, newest = round, open }, request) => {
     const { productId, handed, onWritten, keep = () => undefined } = request;
     const asked = namesTurnOf(split, { spawn: spawnOf(), timeoutMs });
     let isStopped = false;
     const own = askedIn(split);
     const later = new Map([...open].filter(([key]) => !own.has(key)));
     const turn = {
-      round,
+      newest,
       split,
       open: new Map([...later, ...own]),
       written: null,
@@ -193,7 +193,7 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
         if (isRenaming) onRenamed(productId, finished.renamed);
         let result = null;
         try {
-          result = await writeNames(folder, { split, round, answer, finished, isDropped });
+          result = await writeNames(folder, { split, round, newest, answer, finished, isDropped });
         } finally {
           if (isRenaming && result?.state !== 'named') {
             onRenamed(productId, {});
@@ -318,8 +318,8 @@ export function namesAfterPickOf({ spawnOf, timeoutMs, running, tracked, onRenam
     isWriting: (folder) => writing.has(folder),
     seen: (folder, { pageId, layoutRounds }) => {
       const turn = turns.get(folder);
-      if (!turn || turn.round === null || (pageId ?? START_PAGE_ID) !== START_PAGE_ID) return;
-      if (layoutRounds?.some(({ number }) => number > turn.round)) stop(folder);
+      if (!turn || turn.newest === null || (pageId ?? START_PAGE_ID) !== START_PAGE_ID) return;
+      if (layoutRounds?.some(({ number }) => number > turn.newest)) stop(folder);
     },
   };
 }

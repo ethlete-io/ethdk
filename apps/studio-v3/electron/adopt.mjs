@@ -16,6 +16,7 @@ import {
   briefMeeting,
   isPageId,
   freePageOf,
+  layoutRoundNumberOf,
   layoutVariantOf,
   ownFilesOf,
   pageFilesOf,
@@ -65,7 +66,7 @@ import { variantFilesOf } from './variant-page-files.mjs';
 /** What a pick that Studio does not take now throws; the window reads its name and shows the sentence beside the button. */
 export const pickNotTaken = (text) => Object.assign(new Error(text), { name: 'PickNotTakenError' });
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`, on a page the newest that is not among `request.inWork`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round, newest }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
 export async function adoptOption(folder, request) {
   await finishReplaceFiles(request.into ?? folder);
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
@@ -90,7 +91,7 @@ const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts|drawings\.html)$/u;
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 
-/** The newest round of each step the person took a pick of. */
+/** Per step the round up to which the person's last pick settled every round; `drawnBefore` names the later start page rounds that were in work at that pick. */
 const ADOPTED_JSON = join('start', 'adopted.json');
 
 const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -114,6 +115,16 @@ const adoptedJsonOf = async (folder, state, step) => {
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[step]] ?? []).map((round) => round.number));
 
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
+};
+
+/** What a pick of page round `round` settles: every one of `layoutRounds` up to `settled`, the newest that is not `inWork`. `drawnBefore` are the later rounds that started before the pick, `newest` is the last round there is in the page folder `dir`. */
+const settledByPick = async (dir, { round, layoutRounds, inWork }) => {
+  const written = (await readdir(dir).catch(() => [])).map((name) => layoutRoundNumberOf(name) ?? 0);
+  const finished = layoutRounds.map(({ number }) => number).filter((number) => !inWork.includes(number));
+  const settled = Math.max(round, ...finished);
+  const later = [...new Set([...written, ...inWork])].filter((number) => number > settled).sort((a, b) => a - b);
+
+  return { settled, newest: later.at(-1) ?? settled, ...(later.length ? { drawnBefore: later } : {}) };
 };
 
 /** Writes the files of the change the person made; its line in the chat stands with them or not at all. */
@@ -312,7 +323,7 @@ async function adoptSectionAlternative(
   };
 }
 
-/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and every newer round of the same place. */
+/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and, on a section or a component, every newer round of the same place. */
 export const isPlaceRewritten = async (
   folder,
   shownFolder,
@@ -323,7 +334,8 @@ export const isPlaceRewritten = async (
     : [...new Set([pageId, section ? START_PAGE_ID : pageId])].map(pageFilesOf);
   const prefix = `${section ?? 'layouts'}-round-`;
   const isSettled = (name, number) =>
-    DRAWN_FILE.test(name) && (number === round ? name.startsWith(`${id}.`) : !after && number > round);
+    DRAWN_FILE.test(name) &&
+    (number === round ? name.startsWith(`${id}.`) : section !== null && !after && number > round);
   const paths = new Set();
   for (const root of [folder, shownFolder])
     for (const { dir } of owners)
@@ -425,7 +437,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
-const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, drawnPages }, dry) => {
+const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, drawnPages, inWork = [] }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
   if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -457,11 +469,17 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into, dr
   if (dry) return { refused };
   const { pickedDrawingsOf } = await import('./page-drawings.mjs');
   const met = await metBy(folder, relative(folder, join(roundDir, `${id}.json`)), { into, pageId, drawnPages });
+  const { settled, drawnBefore } = await settledByPick(join(into ?? folder, files.dir), {
+    round,
+    layoutRounds,
+    inWork,
+  });
   const page = {
     free: true,
     split: true,
     name: JSON.parse(json).page.name.trim(),
-    round: Math.max(...layoutRounds.map(({ number }) => number)),
+    round: settled,
+    drawnBefore,
     replaced: true,
   };
   const entries = [
@@ -513,7 +531,7 @@ export const splitCheckOf = async (folder, pick) => {
 async function adoptLayoutVariant(
   folder,
   state,
-  { round, id, pageId = START_PAGE_ID, change = null, into, drawnPages },
+  { round, id, pageId = START_PAGE_ID, change = null, into, drawnPages, inWork = [] },
   { dry = false } = {},
 ) {
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
@@ -524,12 +542,11 @@ async function adoptLayoutVariant(
   const files = pageFilesOf(pageId);
   const adoptedPath = join(folder, 'start', 'adopted.json');
   if (pageId !== START_PAGE_ID)
-    return adoptFurtherVariant(folder, { pageId, round, id, change, into, drawnPages }, dry);
+    return adoptFurtherVariant(folder, { pageId, round, id, change, into, drawnPages, inWork }, dry);
   const stands = existsSync(join(folder, files.page));
   if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
   const roundDir = join(folder, files.dir, `layouts-round-${round}`);
   const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
-  const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
   const drawnHtml = await readText(join(roundDir, `${id}.html`));
   const { css, source: writtenSource } = await variantFilesOf(folder, { pageId, round, id, html: drawnHtml });
   layoutVariantOf(text, id, { html: drawnHtml ?? undefined, css });
@@ -571,6 +588,11 @@ async function adoptLayoutVariant(
   const met = await metBy(folder, relative(folder, join(roundDir, `${id}.json`)), { into, pageId, drawnPages });
   const gone = stands ? [...removed, ...Object.values(ownFilesOf(pageId))] : [];
   const isGone = (path) => gone.some((own) => path === own || path.startsWith(`${own}/`));
+  const { settled, newest, drawnBefore } = await settledByPick(join(into ?? folder, files.dir), {
+    round,
+    layoutRounds: state.layoutRounds,
+    inWork,
+  });
   const entries = [
     ...Object.entries(look.next)
       .filter(([path]) => !isGone(path))
@@ -582,13 +604,13 @@ async function adoptLayoutVariant(
     ...pickedDrawingsOf(folder, { pageId, roundDir: relative(folder, roundDir), id, files: split.files }),
     ...copies,
     ...Object.entries(met.next).map(([path, text]) => [join(folder, path), text]),
-    [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
+    [adoptedPath, jsonOf({ ...(await readJson(adoptedPath)), startseite: settled, drawnBefore })],
   ];
   await (stands
     ? replacePage(folder, pageId, entries, [...removed, ...look.remove, ...met.remove], { into, line: lineOf(change) })
     : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [...look.remove, ...met.remove] }));
 
-  return { split, round: newest };
+  return { split, round: settled, newest };
 }
 
 /** The folder of the section or component round `round` shown on page `pageId`. */

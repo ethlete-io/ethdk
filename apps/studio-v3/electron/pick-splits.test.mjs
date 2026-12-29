@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { adoptOption, PickRefusal } from './adopt.mjs';
+import { adoptOption, isPlaceRewritten, PickRefusal } from './adopt.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { startStateOf } from './product-state.mjs';
 import { writeNames } from './split-names-write.mjs';
+import { variantFilesOf } from './variant-page-files.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const CASES = [
@@ -29,7 +30,8 @@ const productOf = async (t, id) => {
     read: (path) => readFile(join(folder, path), 'utf8').catch(() => null),
     write: (path, text) => writeFile(join(folder, path), text),
     ids: async () => ({ elements: await ids('elements'), components: await ids('components') }),
-    pick: async (round) => (await adoptOption(folder, { step: 'startseite', round, id: 'seite' })).picked,
+    pick: async (round, inWork = []) =>
+      (await adoptOption(folder, { step: 'startseite', round, id: 'seite', inWork })).picked,
     tree: async () => {
       const files = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((one) => one.isFile());
       const paths = files.map((one) => join(one.parentPath, one.name)).sort();
@@ -158,5 +160,61 @@ for (const { id, section } of CASES) {
       await made.write(path, whole);
       assert.deepEqual(await made.errors(), []);
     }
+  });
+}
+
+for (const { id } of CASES)
+  test(`${id}: the older round is picked while a newer one is written, which stays open and can be picked after it`, async (t) => {
+    const made = await productOf(t, id);
+    const copy = `${made.folder}-shown`;
+    t.after(() => rm(copy, { recursive: true, force: true }));
+    await cp(made.folder, copy, { recursive: true });
+    await cp(join(made.folder, `${ROUND}1`), join(made.folder, `${ROUND}2`), { recursive: true });
+    const isRewritten = () =>
+      isPlaceRewritten(made.folder, copy, { round: 1, id: 'seite', section: null, pageId: 'start' });
+    assert.equal(await isRewritten(), false);
+
+    await cp(join(made.folder, `${ROUND}2`), join(copy, `${ROUND}2`), { recursive: true });
+    const { newest } = await made.pick(1, [2]);
+    assert.equal(newest, 2);
+    assert.equal(JSON.parse(await made.read('start/adopted.json')).startseite, 1);
+    await made.pick(2);
+    assert.equal(JSON.parse(await made.read('start/adopted.json')).startseite, 2);
+
+    await made.write(`${ROUND}1/seite.html`, '<section data-section="neu">Neu</section>');
+    assert.equal(await isRewritten(), true);
+  });
+
+for (const { id } of CASES) {
+  test(`${id}: a finished newer round closes with a pick of an older one, one in work stays open`, async (t) => {
+    const made = await productOf(t, id);
+    for (const number of [2, 3])
+      await cp(join(made.folder, `${ROUND}1`), join(made.folder, `${ROUND}${number}`), { recursive: true });
+    await made.pick(1, [3]);
+
+    assert.equal((await startStateOf(made.folder)).adoptedUpTo.startseite, 2);
+  });
+
+  test(`${id}: a round in work keeps the look of the page it was drawn on, whatever is picked meanwhile`, async (t) => {
+    const made = await productOf(t, id);
+    const cssOf = async (round) =>
+      (await variantFilesOf(made.folder, { pageId: 'start', round, id: 'seite', html: '<main></main>' })).css;
+    const draw = async (round, css) => {
+      await cp(join(made.folder, `${ROUND}1`), join(made.folder, `${ROUND}${round}`), { recursive: true });
+      await (css ? made.write(`${ROUND}${round}/seite.css`, css) : rm(join(made.folder, `${ROUND}${round}/seite.css`)));
+    };
+    await draw(2, null);
+    await made.pick(1, [2]);
+    assert.equal(await cssOf(2), '', 'no page stood yet');
+
+    await made.pick(2);
+    await made.write('pages/start/page.css', '.alt { color: red; }');
+    await draw(3, 'body { color: blue; }');
+    await draw(4, null);
+    assert.equal(await cssOf(4), '.alt { color: red; }');
+    await made.pick(3, [4]);
+    assert.equal(await cssOf(4), '.alt { color: red; }', 'the page before the pick');
+    await draw(5, null);
+    assert.match(await cssOf(5), /color: blue/u);
   });
 }

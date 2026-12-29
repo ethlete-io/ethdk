@@ -179,7 +179,7 @@ import {
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
-import { handledCommentsOf, heldCommentIdsOf, openRoundsKeyOf } from './chat-reduce';
+import { handledCommentsOf, heldCommentIdsOf, openRoundKeysOf, openRoundsKeyOf } from './chat-reduce';
 import { StateListComponent } from './state-list.component';
 import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { PageAsk, pageWishOf } from './missing-page';
@@ -894,6 +894,7 @@ export class StudioShellComponent {
     id: string;
     section: string;
   } | null = null;
+  private pickedPageRound: { key: string; pageId?: string | null; number: number } | null = null;
   protected adoptRefusal = signal<string | null>(null);
   private marks = 0;
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
@@ -1823,12 +1824,13 @@ export class StudioShellComponent {
   });
   protected newRound = computed(() => {
     const chat = this.chat();
-    if (!chat || !this.changeMode()) return null;
     const newest = this.shownRounds().at(-1);
+    const hasPageRound = this.step() === 'startseite' && !!newest;
+    if (!chat || !(this.changeMode() || hasPageRound)) return null;
 
     return {
-      count: chat.sectionRounds.length,
-      key: openRoundsKeyOf(chat.sectionRounds),
+      count: openRoundKeysOf(chat).length,
+      key: openRoundsKeyOf(chat),
       isStep: chat.isRoundStep,
       row: newest ? roundRowIdOf(newest) : null,
       device: this.outlineDevice(),
@@ -2052,6 +2054,18 @@ export class StudioShellComponent {
 
       this.adoptReveal = null;
       untracked(() => this.requestReveal({ section: pending.section, onlyIfHidden: true }));
+    });
+
+    effect(() => {
+      const chat = this.chat();
+      const picked = this.pickedPageRound;
+      if (!picked) return;
+      const isSamePage = chat?.key === picked.key && chat.pageId === picked.pageId;
+      const open = isSamePage ? shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) : [];
+      if (open.some(({ number }) => number === picked.number)) return;
+
+      this.pickedPageRound = null;
+      if (open.length) untracked(() => this.canvas()?.panToPageTop());
     });
 
     effect(() => {
@@ -2529,6 +2543,7 @@ export class StudioShellComponent {
         name: variant.label,
       }),
     });
+    if (step === 'startseite') this.pickedPageRound = { key: chat.key, pageId: chat.pageId, number: variant.round };
     this.mark({ type: 'selectionCleared' });
   }
 
@@ -2998,6 +3013,7 @@ export class StudioShellComponent {
       const current = this.chat();
       if (current?.key !== chat.key || current.pageId !== chat.pageId || this.step() !== step) return false;
       this.adoptReveal = null;
+      this.pickedPageRound = null;
       if (this.marks === marks) this.canvasMark.set(picked);
       this.adoptRefusal.set(text);
 

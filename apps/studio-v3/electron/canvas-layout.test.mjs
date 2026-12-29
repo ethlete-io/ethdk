@@ -401,6 +401,7 @@ test('a new round pans to its row only once the round count has grown', () => {
   assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1' }), 'round-1');
   assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: null }), null);
   assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1', isMovedByHand: true }), null);
+  assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1', isStep: true }), null);
 });
 
 test('panning to a row puts its heading at the padding below the top and keeps the zoom', () => {
@@ -717,4 +718,18 @@ test('a mark of the work stands at its place in each frame that shows it, and no
   assert.deepEqual(marksOf({ ...section('ruhig'), drawn: { kind: null, round: 2, option: 'ruhig' } }), [
     ['option', []],
   ]);
+});
+
+test('only the newest round of a place keeps its recommendation, with and without an adopted page', () => {
+  const option = { ...directionOf('a'), page };
+  const roundsOf = (...places) =>
+    places.map((place, index) => ({ ...directionRound(index + 1), options: [option], ...place }));
+  const recommendedIn = ({ frames }) => frames.filter(({ recommended }) => recommended).map(({ round }) => round);
+  const expanded = new Set([1, 2]);
+  const ofPage = roundsOf({}, {});
+  const ofPlaces = roundsOf({ kind: 'section', targetId: 'hero' }, { kind: 'section', targetId: 'fuss' });
+
+  assert.deepEqual(recommendedIn(pageVariantsLayoutOf({ rounds: ofPage, expanded })), [2]);
+  assert.deepEqual(recommendedIn(pageLayoutOf({ option, rounds: ofPage, expanded })), [2]);
+  assert.equal(new Set(recommendedIn(pageLayoutOf({ option, rounds: ofPlaces, expanded }))).size, 2);
 });

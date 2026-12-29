@@ -194,7 +194,10 @@ export function registerStudioIpc({
     fanOutOf: () => fanOut,
     looksOf: () => looks,
     startedOf: (productId, state) => {
-      const marked = starts.marked(productId, state, chat.liveSession, { isHeldOnly: true });
+      const marked = starts.marked(productId, state, chat.liveSession, {
+        isHeldOnly: true,
+        isWorkedOn: isWorkedOn(productId),
+      });
       names.seen(productFolderOf(productId), marked);
 
       return marked;
@@ -1342,6 +1345,7 @@ export function registerStudioIpc({
         component,
         pageId,
         drawnPages: drawnPagesOf(productId),
+        inWork: starts.inWorkOn(productId, pageId),
       }).catch((error) => {
         pickSettled(null);
         if (error instanceof PickRefusal) return { refusal: error.message };

@@ -127,11 +127,11 @@ export const hasUnnamed = async (folder) => {
   return all.some(Boolean);
 };
 
-const isPageNew = async (folder, round) => {
+const isPageNew = async (folder, { round, newest }) => {
   const adopted = JSON.parse((await readIfPresent(join(folder, 'start', 'adopted.json'))) ?? '{}');
   const dirs = await readdir(join(folder, START_DIR)).catch(() => []);
 
-  return adopted.startseite !== round || dirs.some((dir) => layoutRoundNumberOf(dir) > round);
+  return adopted.startseite !== round || dirs.some((dir) => layoutRoundNumberOf(dir) > newest);
 };
 
 const commentIn = (path, text) => {
@@ -328,17 +328,17 @@ const labelWritesOf = (folder, texts, { split, finished, only = null }) => {
  * Writes the `answer` of a names turn over the split it was asked for, in one journalled write (`named`). A Baustein that something
  * beside the split names keeps its id and gets the visible name, the names of its inputs follow in the files outside the split (each that all of them can take), and once somebody changed a file of the split
  * that holds for all of them (`labels`); `renamed`, as `finishedSplitOf` returns it, is what got another id. Nothing is written once
- * the start page has a newer round or pick than `round`, its number in `start/adopted.json` when the split was written (`dropped`);
+ * the start page has another pick than `round`, its number in `start/adopted.json` when the split was written, or a round after `newest`, the last one there was then (`dropped`);
  * without a `round` that does not count. `isDropped` is asked once the write has its turn.
  */
 export const writeNames = async (
   folder,
-  { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false },
+  { split, answer, round = null, newest = round, finished = finishedSplitOf(split, answer), isDropped = () => false },
 ) => {
   const wrote = { next: {}, remove: [] };
   if (isDropped()) return { state: 'dropped', renamed: {}, wrote };
   await finishReplaceFiles(folder);
-  if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {}, wrote };
+  if (round !== null && (await isPageNew(folder, { round, newest }))) return { state: 'dropped', renamed: {}, wrote };
   const write = async (next, { remove = [], draws = true }) => {
     const { sources } = await replaceFiles(folder, { next, remove, draws });
     // Studio completes the component sources right after they are written.

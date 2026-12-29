@@ -281,7 +281,7 @@ for (const one of CASES) {
 
 for (const one of CASES) {
   test(
-    `${one.id}: a new round of the start page lands whole, pair below pair, and nothing moves before`,
+    `${one.id}: a new round of the start page has its frames as soon as the agent draws it, and nothing moves when it lands`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, script, say, shows } = await studioOf(t, one);
@@ -294,7 +294,7 @@ for (const one of CASES) {
       await script([
         {
           when: 'Zeichne neue Wege.',
-          steps: [{ files: firstOf(files) }],
+          steps: [{ starts: Object.keys(firstOf(files)), files: firstOf(files) }],
           gate,
           files,
           say: 'Gezeichnet.',
@@ -312,15 +312,24 @@ for (const one of CASES) {
         },
       ]);
       await shows('r1:seite:desktop', '');
-      const before = await settled(page);
+      const framesOf = ({ frames }, round) => frames.filter(({ id }) => id.startsWith(`r${round}:`));
+      const idsOf = (view, round) => framesOf(view, round).map(({ id }) => id);
+      const assertStarted = async (view, round) => {
+        assert.deepEqual(idsOf(view, round), [`r${round}:a:desktop`, `r${round}:a:phone`]);
+        assert.ok(framesOf(view, round).every(({ inWork }) => inWork));
+        const { height } = await page.locator('et-canvas').boundingBox();
+        const top = view.ty + framesOf(view, round)[0].y * view.scale;
+        assert.ok(top >= 0 && top < height / 2, `round ${round} starts in the upper half of the view, at ${top}`);
+      };
+      await settled(page);
       await say('Zeichne neue Wege.');
-      await written(join(product, dir, 'a.json'));
-      await standsStill(page, before, 'the canvas stands still while the agent draws the second variant');
+      await taken(page, 'r2:a:desktop');
+      const drawing = await settled(page);
+      await assertStarted(drawing, 2);
       await shot(page, `${one.id}-start-round-1-drawing`);
       const room = await page.locator('et-canvas').boundingBox();
-      const pairs = ({ frames }) => frames.filter(({ id }) => id.startsWith('r2:'));
       const assertStand = async (view) => {
-        const [desktop, phone, nextDesktop, nextPhone] = pairs(view);
+        const [desktop, phone, nextDesktop, nextPhone] = framesOf(view, 2);
         assert.deepEqual([desktop.y, desktop.x], [phone.y, nextDesktop.x]);
         assert.equal(nextDesktop.y, nextPhone.y);
         assert.ok(nextDesktop.y > desktop.y + desktop.h, 'the second pair stands below the first');
@@ -330,10 +339,10 @@ for (const one of CASES) {
       for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r2:${id}:${device}`, 'Neuer Weg');
       const after = await settled(page);
       await shot(page, `${one.id}-start-round-2-after`);
-      t.diagnostic(JSON.stringify({ before, after }));
+      t.diagnostic(JSON.stringify({ drawing, after }));
       await assertStand(after);
-      assert.deepEqual(cameraOf(after), cameraOf(before), 'zoom and position');
-      const top = after.ty + pairs(after)[0].y * after.scale;
+      assert.deepEqual(cameraOf(after), cameraOf(drawing), 'zoom and position');
+      const top = after.ty + framesOf(after, 2)[0].y * after.scale;
       assert.ok(top >= 0 && top < room.height, 'the first landed variant starts in the view');
       const chips = page.locator('[data-chip^="r2:"] [role="button"]');
       await chips.first().focus();
@@ -346,13 +355,16 @@ for (const one of CASES) {
       }
       assert.deepEqual(reached, ['r2:a:desktop', 'r2:a:phone', 'r2:b:desktop', 'r2:b:phone']);
 
-      const onlyIds = async () => (await settled(page)).frames.map(({ id }) => id).filter((id) => id.startsWith('r3:'));
       await say('Zeichne eine Seite.');
-      assert.deepEqual(await onlyIds(), []);
+      await taken(page, 'r3:a:desktop');
+      const onlyDrawing = await settled(page);
+      await assertStarted(onlyDrawing, 3);
       await shot(page, `${one.id}-one-1-drawing`);
       await writeFile(onlyGate, '');
       for (const device of BOTH) await shows(`r3:a:${device}`, 'Eine Seite');
-      assert.deepEqual(await onlyIds(), ['r3:a:desktop', 'r3:a:phone']);
+      const onlyAfter = await settled(page);
+      assert.deepEqual(idsOf(onlyAfter, 3), ['r3:a:desktop', 'r3:a:phone']);
+      assert.deepEqual(cameraOf(onlyAfter), cameraOf(onlyDrawing), 'zoom and position');
       assert.equal(await page.locator('[data-chip^="r3:"]').getByText('Empfehlung').count(), 0);
       await shot(page, `${one.id}-one-2-after`);
     },

@@ -275,6 +275,8 @@ const PLANNING = 'Wird geplant';
 /** Tracks the rounds a chat agent has started but not yet written, per product, so Studio shows each at once: a round opened at turn start shows one planning placeholder, and a write into a round file shows that round (a layout round one placeholder per variant) until its files land or the turn ends. */
 export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const pending = new Map();
+  /** Per product the new page rounds whose turn is over and which the shown copy does not hold yet. */
+  const landing = new Map();
   const timers = new Map();
 
   const entriesOf = (productId) => pending.get(productId) ?? [];
@@ -318,54 +320,73 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
 
   const isOfRunningTurn = (entry, session) => !entry.turn || entry.turn === session?.unanswered?.[0]?.round;
 
+  const noteWrite = (session, path) => {
+    const written = productPathOf(session.root, path);
+    const round = written ? roundOfPath(written.path) : null;
+    if (!round) return false;
+    const entries = entriesOf(written.productId);
+    const entry =
+      entries.find((candidate) => sameRound(candidate, round)) ??
+      entries.find(
+        (candidate) => candidate.kind === round.kind && candidate.planning && isOfRunningTurn(candidate, session),
+      ) ??
+      null;
+    const ids = [...(entry?.ids ?? []), round.variantId].filter(
+      (id, index, all) => id !== null && all.indexOf(id) === index,
+    );
+    const standing = written.productId === session.productId ? [...(session.standing ?? [])] : [];
+    const variantPath = variantPathOf(written.path);
+    const isDrawn = !path.endsWith('.json');
+    const answersPins =
+      written.productId === session.productId &&
+      !session.openTurns?.quiet &&
+      !!session.standingRounds?.has(roundKeyOf(round));
+    const next = {
+      ...(entry ?? { key: session.key, held: false }),
+      dir: join(session.root, written.productId, dirname(variantPath)),
+      drawn: !!entry?.drawn || isDrawn,
+      rewritten: [...(entry?.rewritten ?? []), ...(standing.includes(variantPath) ? [round.variantId] : [])],
+      kind: round.kind,
+      number: round.number,
+      pageId: round.pageId,
+      target: round.target ?? null,
+      after: !!round.after,
+      component: !!round.component,
+      planning: false,
+      isNew: !!entry?.isNew || !session.standingRounds?.has(roundKeyOf(round)),
+      answersPins: !!entry?.answersPins || answersPins,
+      ids,
+    };
+    pending.set(written.productId, [...entries.filter((candidate) => candidate !== entry), next]);
+    void refresh(session.key, written.productId);
+
+    return true;
+  };
+
+  /** Shows the new page rounds a command of `session` wrote: its event names no file. */
+  const noteCommandWrites = (session) => {
+    if (!session.productId || !session.standingRounds) return;
+    const entries = entriesOf(session.productId);
+    const folder = join(session.root, session.productId);
+    for (const path of standingIn(folder)) {
+      const round = roundOfPath(`${path}.html`);
+      if (round.kind !== 'layout' || session.standingRounds.has(roundKeyOf(round))) continue;
+      const entry = entries.find((candidate) => sameRound(candidate, round));
+      if (entry && (entry.key !== session.key || entry.ids.includes(round.variantId))) continue;
+      noteWrite(session, join(folder, `${path}.html`));
+    }
+  };
+
   /** Feeds one event of a chat agent's turn: its state goes into every placeholder of its turn, and a write into a round file shows that round. */
   const event = (session, event) => {
     if (event.type === 'turn-end' || event.type === 'exit') return;
     const steps = stepsOf(session);
     const before = steps.status();
     steps.handle(event);
-    const written =
-      event.type === 'tool' && ['Write', 'Edit'].includes(event.name) && event.path
-        ? productPathOf(session.root, event.path)
-        : null;
-    const round = written ? roundOfPath(written.path) : null;
-    if (round) {
-      const entries = entriesOf(written.productId);
-      const entry =
-        entries.find((candidate) => sameRound(candidate, round)) ??
-        entries.find(
-          (candidate) => candidate.kind === round.kind && candidate.planning && isOfRunningTurn(candidate, session),
-        ) ??
-        null;
-      const ids = [...(entry?.ids ?? []), round.variantId].filter(
-        (id, index, all) => id !== null && all.indexOf(id) === index,
-      );
-      const standing = written.productId === session.productId ? [...(session.standing ?? [])] : [];
-      const variantPath = variantPathOf(written.path);
-      const isDrawn = !event.path.endsWith('.json');
-      const answersPins =
-        written.productId === session.productId &&
-        !session.openTurns?.quiet &&
-        !!session.standingRounds?.has(roundKeyOf(round));
-      const next = {
-        ...(entry ?? { key: session.key, held: false }),
-        dir: join(session.root, written.productId, dirname(variantPath)),
-        drawn: !!entry?.drawn || isDrawn,
-        rewritten: [...(entry?.rewritten ?? []), ...(standing.includes(variantPath) ? [round.variantId] : [])],
-        kind: round.kind,
-        number: round.number,
-        pageId: round.pageId,
-        target: round.target ?? null,
-        after: !!round.after,
-        component: !!round.component,
-        planning: false,
-        answersPins: !!entry?.answersPins || answersPins,
-        ids,
-      };
-      pending.set(written.productId, [...entries.filter((candidate) => candidate !== entry), next]);
-      void refresh(session.key, written.productId);
-      return;
-    }
+    if (event.type === 'tool' && event.name === 'Bash') (session.commands ??= new Set()).add(event.id);
+    if (event.type === 'tool-result' && session.commands?.delete(event.id)) noteCommandWrites(session);
+    const isWrite = event.type === 'tool' && ['Write', 'Edit'].includes(event.name) && event.path;
+    if (isWrite && noteWrite(session, event.path)) return;
     if (steps.status() === before) return;
     for (const [productId, entries] of pending) {
       if (entries.some(({ key }) => key === session.key)) show(session.key, productId);
@@ -416,6 +437,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const kept = entries.filter((entry) => isKeptBy(entry, session, ended));
       if (kept.length === entries.length) continue;
       keep(productId, kept);
+      const early = entries.filter((entry) => !kept.includes(entry) && isShownEarly(entry));
+      if (early.length) landing.set(productId, [...(landing.get(productId) ?? []), ...early]);
       const { turnStartedAt } = session;
       const answering = entries.filter((entry) => entry.answersPins && !kept.includes(entry));
       const answered = answering.length
@@ -461,14 +484,36 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const withRewritten = ({ rewritten = [] }, variants) =>
     variants.map((variant) => (rewritten.includes(variant.id) ? { ...variant, inWork: true } : variant));
 
+  const isShownEarly = (entry) =>
+    entry.kind === 'layout' && !!entry.isNew && !entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true);
+
+  const shownEntriesOf = (productId, isWorkedOn) => {
+    if (!isWorkedOn) landing.delete(productId);
+    const entries = entriesOf(productId);
+    const ended = landing.get(productId) ?? [];
+    const early = entries.filter((entry) => !entry.held && isShownEarly(entry));
+
+    return [
+      ...entries.filter(({ held }) => held),
+      ...early,
+      ...ended.filter((entry) => !early.some((one) => sameRound(one, entry))),
+    ];
+  };
+
+  const inWorkOn = (productId, pageId) =>
+    [...entriesOf(productId), ...(landing.get(productId) ?? [])]
+      .filter((entry) => entry.kind === 'layout' && (entry.pageId ?? START_PAGE_ID) === pageId && entry.number)
+      .map(({ number }) => number);
+
   const stateTextOf = (entry, steps) =>
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
   /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
-  const marked = (productId, state, sessionOf = () => null, { isHeldOnly = false } = {}) => {
+  const marked = (productId, state, sessionOf = () => null, { isHeldOnly = false, isWorkedOn = true } = {}) => {
     let shown = state;
     const direct = [];
-    for (const entry of entriesOf(productId).filter(({ held }) => held || !isHeldOnly)) {
+    for (const entry of isHeldOnly ? shownEntriesOf(productId, isWorkedOn) : entriesOf(productId)) {
+      const isEarly = isHeldOnly && !entry.held;
       const session = sessionOf(entry.key);
       const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
       const drawing = stateTextOf(entry, steps);
@@ -476,10 +521,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         if ((state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
         const rounds = shown.layoutRounds ?? [];
         const landed = rounds.find(({ number }) => number === entry.number) ?? null;
-        if (state.page && !(landed && entry.rewritten?.length)) continue;
-        const variants = withRewritten(entry, landed?.variants ?? []);
+        if (state.page && !isEarly && !(landed && entry.rewritten?.length)) continue;
+        const variants = isEarly
+          ? (landed?.variants ?? []).map((variant) => ({ ...variant, inWork: true }))
+          : withRewritten(entry, landed?.variants ?? []);
         const started = missingOf(entry, { landed: variants, label: 'Variante', drawing });
-        if (landed && !started.length && !entry.rewritten?.length) continue;
+        if (landed && !started.length && !isEarly && !entry.rewritten?.length) continue;
         const round = {
           ...(landed ?? { number: entry.number, files: 0, note: '', replies: [], ...pageNameIn(state) }),
           variants: [...variants, ...started].sort(byFileOrder),
@@ -585,7 +632,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
     pending.clear();
+    landing.clear();
   };
 
-  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, clear };
+  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, inWorkOn, clear };
 }
