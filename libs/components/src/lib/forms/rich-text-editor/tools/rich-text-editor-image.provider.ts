@@ -405,6 +405,7 @@ const createImageToolController = (config: RichTextEditorImageToolConfig) => {
                   fallbackPlacements: ['top'],
                   offset: 10,
                   arrowPadding: 16,
+                  shift: { crossAxis: true },
                   autoCloseIfReferenceHidden: true,
                 });
               },

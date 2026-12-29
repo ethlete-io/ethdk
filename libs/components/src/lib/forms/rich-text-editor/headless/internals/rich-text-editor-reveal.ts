@@ -4,9 +4,6 @@ const SCROLL_CONTAINER_OVERFLOW = /auto|scroll|hidden/;
 
 const intersects = (target: Span, view: Span) => target.end > view.start && target.start < view.end;
 
-const hasEdgeInside = (target: Span, view: Span) =>
-  (target.start >= view.start && target.start < view.end) || (target.end > view.start && target.end <= view.end);
-
 const distanceToCenter = (target: Span, view: Span) => {
   const isTall = target.end - target.start > (view.end - view.start) / 2;
 
@@ -64,7 +61,7 @@ export const revealForPopover = (node: Node, rect: () => DOMRect) => {
 
     const y = { start: top, end: bottom };
     const x = { start: left, end: right };
-    const deltaY = intersects(y, box.y) && hasEdgeInside(y, box.y) ? 0 : distanceToCenter(y, box.y);
+    const deltaY = intersects(y, box.y) ? 0 : distanceToCenter(y, box.y);
     const deltaX = intersects(x, box.x) ? 0 : distanceToCenter(x, box.x);
 
     // A smooth scroll would still have the text out of view when the popover measures it, which closes it.

@@ -69,6 +69,7 @@ export const setupRichTextEditorLinkEditor = (editor: RichTextEditorDirective, h
       fallbackPlacements: ['top'],
       offset: 10,
       arrowPadding: 16,
+      shift: { crossAxis: true },
       autoCloseIfReferenceHidden: true,
     });
   };

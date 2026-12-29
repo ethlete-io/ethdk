@@ -50,6 +50,32 @@ const expectOnScreen = async (page: Page, target: Locator) => {
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
 };
 
+const insertImage = async (page: Page, root: Locator) => {
+  const image = root.locator('.et-rte-content img').first();
+  const chooser = page.waitForEvent('filechooser');
+
+  await toolOf(root, 'Image').click();
+  await (await chooser).setFiles(IMAGE_PATH);
+  await expect(image).toBeVisible({ timeout: 10_000 });
+
+  return image;
+};
+
+const TALL_POSITIONS = ['top visible', 'both ends out of view', 'bottom visible'] as const;
+
+const scrollTallTo = async (page: Page, target: Locator, position: (typeof TALL_POSITIONS)[number]) => {
+  const { y, height } = await boxOf(target);
+  const viewport = viewportOf(page);
+  const top = {
+    'top visible': y - 100,
+    'both ends out of view': y + (height - viewport.height) / 2,
+    'bottom visible': y + height - viewport.height + 100,
+  }[position];
+
+  expect(height).toBeGreaterThan(viewport.height + 200);
+  await page.evaluate((delta) => window.scrollBy({ top: delta, behavior: 'instant' }), top);
+};
+
 test.describe('rich-text-editor / a popover for text out of view', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: the narrow layout is a sheet');
 
@@ -90,13 +116,9 @@ test.describe('rich-text-editor / a popover for text out of view', () => {
 
   test('Image scrolls the selected image into view and stays open', async ({ page }) => {
     const root = await openStory(page, IMAGES_ID);
-    const image = root.locator('.et-rte-content img').first();
 
     await typeLongText(page, root);
-    const chooser = page.waitForEvent('filechooser');
-    await toolOf(root, 'Image').click();
-    await (await chooser).setFiles(IMAGE_PATH);
-    await expect(image).toBeVisible({ timeout: 10_000 });
+    const image = await insertImage(page, root);
     await selectNode(image);
     await toolOf(root, 'Image').click();
     await expect(imageCardOf(page)).toBeVisible();
@@ -112,6 +134,49 @@ test.describe('rich-text-editor / a popover for text out of view', () => {
     await expect(imageCardOf(page)).toBeVisible();
     await expect(image).toBeInViewport();
   });
+
+  for (const position of TALL_POSITIONS) {
+    test(`Link opens on screen without a scroll for a selection taller than the view, ${position}`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, DEFAULT_ID);
+      const scroller = await SCROLLERS.page(page);
+
+      await root.locator('.et-rte-content').click();
+      await page.keyboard.type('first');
+      for (let line = 0; line < EMPTY_LINES; line++) await page.keyboard.press('Enter');
+      await page.keyboard.type('target');
+      await page.keyboard.press('ControlOrMeta+a');
+      await scrollTallTo(page, root.locator('.et-rte-content'), position);
+      const before = await scrollTopOf(scroller);
+      await toolOf(root, 'Link').evaluate((button: HTMLElement) => button.click());
+      await settle(page, 600);
+
+      await expect(linkCardOf(page).locator('input[type="url"]')).toBeFocused();
+      await expectOnScreen(page, linkCardOf(page));
+      expect(await scrollTopOf(scroller)).toBe(before);
+    });
+
+    test(`Image opens on screen without a scroll for an image taller than the view, ${position}`, async ({ page }) => {
+      const root = await openStory(page, IMAGES_ID);
+      const scroller = await SCROLLERS.page(page);
+
+      await root.locator('.et-rte-content').click();
+      await page.addStyleTag({
+        content: '.et-rte-content img { height: 1600px !important; max-height: none !important }',
+      });
+      const image = await insertImage(page, root);
+
+      await scrollTallTo(page, image, position);
+      const before = await scrollTopOf(scroller);
+      await image.evaluate((element: HTMLElement) => element.click());
+      await settle(page, 600);
+
+      await expect(imageCardOf(page)).toBeVisible();
+      await expectOnScreen(page, imageCardOf(page));
+      expect(await scrollTopOf(scroller)).toBe(before);
+    });
+  }
 });
 
 test.describe('rich-text-editor / a leaving popover', () => {
