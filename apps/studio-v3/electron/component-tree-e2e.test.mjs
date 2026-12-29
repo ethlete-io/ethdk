@@ -56,18 +56,15 @@ const PRODUCTS = [
     phoneOnly: { name: 'Telefon', words: 'Montag bis Samstag' },
     jump: { component: 'auftrag', name: 'Auftrag' },
     inner: { component: 'stand', name: 'Stand' },
-    uses: ['Rückruf', 'Termin', 'Anrufen', 'Drucken', 'Liste laden'],
-    titles: ['Startseite', 'Startseite', 'Startseite', 'Startseite', 'Preise'],
     sdkUsed: {
       labels: ['Startseite · Annahme', 'Preise · Liste'],
       words: 'Liste laden',
       marks: ['Rückruf', 'Liste laden'],
+      onPhone: ['Rückruf', 'Termin', 'Anrufen', 'Drucken', 'Teilen'],
       context: 'Preise › Liste › Button (2 Stellen)',
     },
     contexts: { auftrag: 'Auftrag', stand: 'Auftrag › Stand' },
-    edited: 'Termin',
-    phone: 'Anrufen',
-    pinned: { pageId: 'preise', sdk: { part: 'button', sections: ['liste'] } },
+    edited: { file: 'components/auftrag/auftrag.html', text: 'Rückruf' },
     only: { desktop: 'Bis 18 Uhr', phone: 'Anruf genügt' },
     section: { id: 'annahme', name: 'Annahme' },
   },
@@ -96,19 +93,16 @@ const PRODUCTS = [
     phoneOnly: { name: 'Treffpunkt', words: 'Hintereingang' },
     jump: { component: 'abend', name: 'Probenabend' },
     inner: { component: 'ort', name: 'Ort' },
-    uses: ['Mitsingen', 'Mehr', 'Anrufen'],
-    titles: [],
     sdkUsed: {
       labels: ['Startseite · Proben'],
       words: 'Mitsingen',
       marks: ['Mitsingen', 'Mehr', 'Anrufen'],
+      onPhone: ['Mitsingen', 'Mehr', 'Anrufen'],
       context: 'Startseite › Proben › Button (3 Stellen)',
     },
     contexts: { abend: 'Probenabend', ort: 'Probenabend › Ort' },
-    edited: 'Mitsingen',
-    phone: 'Anrufen',
+    edited: { file: 'elements/proben/proben.html', text: 'Mitsingen' },
     opened: 'Mehr',
-    pinned: { sdk: { part: 'button', sections: ['proben'] } },
     only: { desktop: 'Gäste willkommen', phone: 'Heute offen' },
     section: { id: 'proben', name: 'Proben' },
   },
@@ -123,18 +117,13 @@ for (const {
   inner,
   used: usedOn,
   phoneOnly,
-  uses,
   sdkUsed,
   contexts,
-  titles,
   edited,
-  phone,
   opened,
-  pinned,
-  section,
 } of PRODUCTS) {
   test(
-    `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part shows each of its uses alone`,
+    `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part shows its drawings and leads to each of its uses`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, canvas, errors } = await openProduct(t, files);
@@ -177,16 +166,26 @@ for (const {
       assert.ok((await marked(tree)).includes(inner.name));
 
       await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
-      const boxes = canvas().locator('[data-frame-box^="sdk-button-"]');
-      const drawn = canvas().locator('[data-frame-box^="sdk-button-"] [data-studio-alone]');
-      await waitFor(async () => (await drawn.count()) === uses.length, 'one frame for each use', 60_000);
-      assert.deepEqual(
-        (await drawn.allInnerTexts()).map((text) => text.trim()),
-        uses,
-      );
-      assert.equal(await boxes.count(), uses.length);
-      const onPhone = canvas().locator('[data-frame-box^="sdk-button-"][data-frame-box$=":phone"] [data-studio-alone]');
-      assert.deepEqual(await onPhone.allInnerTexts(), phone ? [phone] : []);
+      const boxes = canvas().locator('[data-frame-box^="drawing-sdk-button-"]');
+      const drawn = boxes.locator('[data-drawing]:not([inert] *)');
+      const names = page.locator('[data-chip^="drawing-sdk-button-"]');
+      const drawingsShown = async () => {
+        await waitFor(
+          async () => {
+            const count = await boxes.count();
+
+            return count > 1 && (await drawn.count()) === count && (await names.count()) === count;
+          },
+          'a name and a drawing in each frame',
+          60_000,
+        );
+        const shownNames = (await names.allInnerTexts()).map((text) => text.trim());
+        assert.ok(shownNames.every(Boolean));
+        assert.equal(new Set(shownNames).size, shownNames.length, `each name once: ${shownNames}`);
+
+        return shownNames;
+      };
+      const drawingNames = await drawingsShown();
       assert.equal(await canvas().locator('[data-alone-missing]').count(), 0);
       assert.ok((await marked(tree)).includes('Button'));
       await page.getByText('/ Button', { exact: true }).waitFor();
@@ -270,6 +269,10 @@ for (const {
         `the view moves only as far as needed, the page ends at ${pageEnd}`,
       );
       await shot('sdk-place');
+      await open({ name: 'Button' });
+      await sdkRows.first().locator('.et-tree-node-label').click();
+      await marksAre('phone', sdkUsed.onPhone);
+      await shot('sdk-place-phone');
       for (const one of [jump, inner]) {
         for (const { label, words } of usedOn) {
           await open(one);
@@ -308,14 +311,10 @@ for (const {
       await shot('used-phone');
 
       await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
-      await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 60_000);
+      assert.deepEqual(await drawingsShown(), drawingNames);
       assert.equal(await outline.count(), 0);
       assert.equal(await page.getByLabel('Gerät', { exact: true }).count(), 0);
-      const chips = async () => (await page.locator('[data-chip^="sdk-"]').allInnerTexts()).filter(Boolean);
-      await waitFor(async () => (await chips()).length === titles.length, 'the names of the uses', 10_000);
-      assert.deepEqual(await chips(), titles);
-
-      const at = await drawn.last().boundingBox();
+      const at = await drawn.first().boundingBox();
       await page.getByRole('button', { name: 'Kommentar (C)' }).click();
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
       await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Größer');
@@ -326,11 +325,11 @@ for (const {
 
         return file && JSON.parse(await readFile(join(product, 'comments', file), 'utf8'));
       }, 'the comment');
-      const { pageId, sdk, componentId } = stored;
-      assert.deepEqual({ ...(pageId && { pageId }), sdk, componentId }, { ...pinned, componentId: undefined });
+      assert.equal(stored.optionName, drawingNames[0], 'the comment names its drawing');
+      assert.equal(stored.section, 'Button', 'the comment names the component');
       await page.waitForTimeout(500);
       await shot('sdk-pin');
-      assert.equal(await drawn.count(), uses.length);
+      assert.deepEqual(await drawingsShown(), drawingNames);
 
       if (opened) {
         await entries.filter({ hasText: 'Menu' }).locator('.et-tree-node-label').click();
@@ -347,7 +346,7 @@ for (const {
         await page.waitForTimeout(500);
         await shot('sdk-menu');
         await entries.filter({ hasText: 'Button' }).last().locator('.et-tree-node-label').click();
-        await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 30_000);
+        assert.deepEqual(await drawingsShown(), drawingNames);
       }
 
       const inCanvas = await (await canvas().locator('body').elementHandle()).ownerFrame();
@@ -358,7 +357,7 @@ for (const {
           requestAnimationFrame(look);
         };
         look();
-      }, uses.length);
+      });
       // The canvas draws the page anew before Studio tells it the new places.
       await page.evaluate(() => {
         const send = MessagePort.prototype.postMessage;
@@ -366,19 +365,14 @@ for (const {
           setTimeout(() => send.apply(this, message), 1000);
         };
       });
-      const template = join(product, 'elements', section.id, `${section.id}.html`);
+      const template = join(product, edited.file);
       const before = await readFile(template, 'utf8');
-      await writeFile(template, `<p>Neu</p>${before.replace(edited, `${edited} neu`)}`);
-      await waitFor(
-        async () => (await drawn.allInnerTexts()).map((text) => text.trim()).includes(`${edited} neu`),
-        'the frame follows the edit',
-        30_000,
-      );
+      await writeFile(template, `<p>Neu</p>${before.replace(edited.text, `${edited.text} neu`)}`);
+      const areEdited = async () => (await drawn.allInnerTexts()).every((text) => text.includes(`${edited.text} neu`));
+      await waitFor(areEdited, 'the drawings follow the edit', 30_000);
       await page.waitForTimeout(4000);
-      assert.deepEqual(
-        (await drawn.allInnerTexts()).map((text) => text.trim()),
-        uses.map((text) => (text === edited ? `${text} neu` : text)),
-      );
+      assert.ok(await areEdited());
+      assert.deepEqual(await drawingsShown(), drawingNames);
       assert.equal(await inCanvas.evaluate(() => window.wasMissing), false);
       await shot('sdk-edited');
       assert.deepEqual(errors, []);
@@ -490,7 +484,7 @@ for (const { name, files, rows, deep, component, changed } of DEEP) {
       await page.waitForTimeout(500);
       await shot('deep');
 
-      const at = await drawn.last().boundingBox();
+      const at = await drawn.first().boundingBox();
       await page.getByRole('button', { name: 'Kommentar (C)' }).click();
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
       await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Größer');

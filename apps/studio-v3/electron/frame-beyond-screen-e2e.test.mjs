@@ -260,7 +260,7 @@ for (const product of ['tischlerei', 'lagerleitstand'])
         const before = await stateOfAll();
         await shot(`${product}-${opener}-before`);
         await pick('Button');
-        await canvas().locator('[data-frame-box^="sdk-button-"]').first().waitFor({ timeout: 30_000 });
+        await canvas().locator('[data-frame-box^="drawing-sdk-button-"]').first().waitFor({ timeout: 30_000 });
         await page.waitForTimeout(1500);
         await watchOutsideFrames(canvas());
         await pick('Startseite');

@@ -46,8 +46,9 @@ const picturesOf = async (page, { act, name, restMs }) => {
   await act();
   const loading = page.locator('nav[aria-label="Explorer"] .et-tree-node-label et-spinner');
   await waitFor(async () => (await loading.count()) === 0, 'the end of the tree spinner', 60_000);
-  let last = { at: from };
-  while (Date.now() - Math.max(from, last.at) < restMs) {
+  const loaded = Date.now();
+  let last = { at: loaded };
+  while (Date.now() - Math.max(loaded, last.at) < restMs) {
     await pause(250);
     last = (await canvas.evaluate(() => globalThis.viewPictures.at(-1))) ?? last;
   }
@@ -177,7 +178,7 @@ test(
     };
     const pictures = await picturesOf(page, { act, name: 'old-view', restMs: 3000 });
     assertOneStep(t, 'old-view', pictures);
-    assert.match(pictures.canvas.at(-1).picture, /^sdk-button-/u);
+    assert.match(pictures.canvas.at(-1).picture, /^drawing-sdk-button-/u);
     assert.equal(await spinner.count(), 0, 'nothing loads any more');
   },
 );
@@ -194,7 +195,7 @@ test('another view asked for closes the prototype before that view is ready', { 
   await pause(500);
   assert.equal(await screen.count(), 0, 'the prototype is closed while the next view is prepared');
   await release();
-  await canvas.locator('[data-frame-box^="sdk-button-"]').first().waitFor();
+  await canvas.locator('[data-frame-box^="drawing-sdk-button-"]').first().waitFor();
   assert.equal(await screen.count(), 0);
 });
 
@@ -397,11 +398,17 @@ for (const [name, files, pageBody, outer, inner] of [
   });
 }
 
-/** The frames of the component's view once they stayed the same for 3 s. */
-const framesAtRest = async (canvas) => {
-  await canvas.locator('[data-frame-box^="sdk-button"]').first().waitFor({ state: 'attached' });
+/** The frames of the view that starts with `first` once they stayed the same for 3 s, their sizes too. */
+const framesAtRest = async (canvas, first) => {
+  await canvas.locator(`[data-frame-box^="${first}"]`).first().waitFor({ state: 'attached' });
   const read = () =>
-    canvas.evaluate(() => [...document.querySelectorAll('[data-frame-box]')].map(({ dataset }) => dataset.frameBox));
+    canvas.evaluate(() =>
+      [...document.querySelectorAll('[data-frame-box]')].map((box) => {
+        const { left, top, width, height } = box.getBoundingClientRect();
+
+        return `${box.dataset.frameBox}@${[left, top, width, height].map(Math.round)}`;
+      }),
+    );
   let last = await read();
   const end = Date.now() + 25_000;
   for (let since = Date.now(); Date.now() - since < 3000; await pause(50)) {
@@ -411,8 +418,19 @@ const framesAtRest = async (canvas) => {
     assert.ok(since < end, `the canvas never rests: ${now}`);
   }
 
-  return last;
+  return last.map((frame) => frame.split('@')[0]);
 };
+const BUTTON_FRAME = /^drawing-sdk-button-[^:]+:desktop$/u;
+const PAGE_FRAMES = ['page:desktop', 'page:phone'];
+const assertButtonAtRest = async (canvas) => {
+  const frames = await framesAtRest(canvas, 'drawing-sdk-button-');
+  assert.ok(
+    frames.every((id) => BUTTON_FRAME.test(id)),
+    `only drawings of the button: ${frames}`,
+  );
+  assert.equal(new Set(frames).size, frames.length, 'each drawing once');
+};
+const openUse = (page) => page.locator('et-tree[aria-label="Verwendet"] .et-tree-node-label').first().click();
 const lateScript = `import { signal } from '@angular/core';
 export class Seite {
   public isOpen = signal(false);
@@ -432,7 +450,14 @@ for (const [name, late, script] of [
     await pause(4000);
     await pick('Button');
     const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
-    assert.deepEqual(await framesAtRest(canvas), ['sdk-button-0-0:desktop', 'sdk-button-1-0:desktop']);
+    await assertButtonAtRest(canvas);
+    await openUse(page);
+    const marks = canvas.locator('[data-frame-box="page:desktop"] .outline-et-tone-brand-fill');
+    await waitFor(async () => (await marks.count()) === 2, 'the mark on both uses', 20_000);
+    const use = await canvas.locator('[data-frame-box="page:desktop"] [et-button]').last().boundingBox();
+    const mark = await marks.last().boundingBox();
+    assert.ok(Math.abs(mark.x - use.x) < 4 && Math.abs(mark.y - use.y) < 4, 'the late use is marked where it stands');
+    assert.deepEqual(await framesAtRest(canvas, 'page:'), PAGE_FRAMES);
     if (process.env.STUDIO_SHOT_DIR) {
       await page.screenshot({ path: `${process.env.STUDIO_SHOT_DIR}/${script ? 'timer' : 'defer'}.png` });
     }
@@ -450,22 +475,34 @@ test('a picture that never finishes loading does not hold the view', { timeout: 
   const canvas = page.frames().find((frame) => frame.url().includes('canvas'));
   await canvas.evaluate(() => Object.defineProperty(HTMLImageElement.prototype, 'complete', { get: () => false }));
   await pick('Button');
-  assert.deepEqual(await framesAtRest(canvas), ['sdk-button-0-0:desktop']);
+  await assertButtonAtRest(canvas);
+  await pick('Startseite');
+  assert.deepEqual(await framesAtRest(canvas, 'page:'), PAGE_FRAMES);
+  assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
 });
 
 /** For a page that reads `Math.<name>`: its code may not name a global object. */
 const setInCanvas = (canvas, name, value) =>
   canvas.evaluate(([key, given]) => Object.assign(Math, { [key]: given }), [name, value]);
+/** A page left stays mounted; with new words it is mounted anew. The drawings of the button show them once they are read. */
+const writeWords = async ({ product, canvas }, before, after) => {
+  const file = join(product, 'pages/start/page.html');
+  await writeFile(file, (await readFile(file, 'utf8')).replace(before, after));
+  await canvas().locator('[data-drawing]:not([inert] *)').getByText(after, { exact: true }).first().waitFor();
+};
 
 test('a use drawn only the first time does not keep the view busy', { timeout: 120_000 }, async (t) => {
   const files = pageWith(`${button('Neu', 'filled')}@if (isOpen) {${button('Merken', 'outline')}}`, 'white');
   files['pages/start/page.component.ts'] = `const hints = Math as unknown as { hintsLeft?: number };
 export class Seite { public isOpen = !!hints.hintsLeft && !!hints.hintsLeft--; }`;
-  const { page, pick, canvas } = await openProduct(t, files);
+  const { page, product, pick, canvas } = await openProduct(t, files);
   await pause(4000);
-  await setInCanvas(canvas(), 'hintsLeft', 1);
   await pick('Button');
-  assert.deepEqual(await framesAtRest(canvas()), ['sdk-button-0-0:desktop']);
+  await assertButtonAtRest(canvas());
+  await writeWords({ product, canvas }, 'Neu', 'Anlegen');
+  await setInCanvas(canvas(), 'hintsLeft', 1);
+  await openUse(page);
+  assert.deepEqual(await framesAtRest(canvas(), 'page:'), PAGE_FRAMES);
   assert.equal(await canvas().evaluate(() => Math.hintsLeft), 0, 'the page read the hint');
   assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
 });
@@ -499,9 +536,12 @@ for (const [name, tag, html] of [
   });
 }
 
-test('a drawing that fails still takes the place in one step', { timeout: 120_000 }, async (t) => {
-  const files = pageWith(button('Kaufen', 'filled'), 'white');
-  files['pages/start/page.component.ts'] = `const runs = Math as unknown as { failed?: number };
+test(
+  'a page that fails leaves the drawings of its button alone and still takes the place in one step',
+  { timeout: 120_000 },
+  async (t) => {
+    const files = pageWith(button('Kaufen', 'filled'), 'white');
+    files['pages/start/page.component.ts'] = `const runs = Math as unknown as { failed?: number };
 export class Seite {
   public constructor() {
     if (runs.failed === undefined) return;
@@ -509,17 +549,24 @@ export class Seite {
     throw new Error('kaputt');
   }
 }`;
-  const { page, pick, canvas } = await openProduct(t, files);
-  await pause(4000);
-  await canvas().getByText('Kaufen').first().waitFor();
-  await setInCanvas(canvas(), 'failed', 0);
-  const pictures = await picturesOf(page, { act: () => pick('Button'), name: 'failed', restMs: 3000 });
-  assert.ok((await canvas().evaluate(() => Math.failed)) > 0, 'the page ran and failed');
-  assertOneStep(t, 'failed', pictures);
-  assert.match(pictures.canvas.at(-1).picture, /^sdk-button-/u);
-  await canvas().getByText('Wegen eines Fehlers').first().waitFor();
-  assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
-});
+    const { page, product, pick, canvas } = await openProduct(t, files);
+    await pause(4000);
+    await canvas().getByText('Kaufen').first().waitFor();
+    await setInCanvas(canvas(), 'failed', 0);
+    const drawings = await picturesOf(page, { act: () => pick('Button'), name: 'failed-button', restMs: 3000 });
+    assertOneStep(t, 'failed-button', drawings);
+    assert.match(drawings.canvas.at(-1).picture, /^drawing-sdk-button-/u);
+    assert.equal(await canvas().getByText('Wegen eines Fehlers').count(), 0, 'the button is drawn without the page');
+    await writeWords({ product, canvas }, 'Kaufen', 'Bestellen');
+    await assertButtonAtRest(canvas());
+    const pictures = await picturesOf(page, { act: () => pick('Startseite'), name: 'failed', restMs: 3000 });
+    assert.ok((await canvas().evaluate(() => Math.failed)) > 0, 'the page ran and failed');
+    assertOneStep(t, 'failed', pictures);
+    assert.match(pictures.canvas.at(-1).picture, /^page:desktop@/u);
+    await canvas().getByText('Wegen eines Fehlers').first().waitFor();
+    assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');
+  },
+);
 
 const pictureOf = (width) =>
   PNG.sync.write(Object.assign(new PNG({ width, height: 20 }), { data: Buffer.alloc(width * 80, 200) }));
