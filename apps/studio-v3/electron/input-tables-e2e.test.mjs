@@ -582,6 +582,113 @@ for (const [name, { part, files, top, bottom }] of Object.entries(ON_GROUND))
     },
   );
 
+const NAMED_ON = {
+  shop: { part: IN_SECTION.shop.part, files: IN_SECTION.shop.files },
+  verein: { part: IN_TEXT.verein.part, files: IN_TEXT.verein.files },
+  verlauf: {
+    part: 'termin',
+    files: {
+      ...ON_GROUND.verein.files,
+      'elements/tafel/tafel.css':
+        ':host { display: flex; } b { flex: 1; } .feld { width: 220px; padding: 20px; color: rgb(128, 128, 128); background: linear-gradient(90deg, rgb(0, 0, 0), rgb(255, 255, 255)); }',
+    },
+  },
+  bild: {
+    part: 'termin',
+    files: {
+      ...ON_GROUND.verein.files,
+      'elements/tafel/tafel.css': `:host { display: flex; } b { flex: 1; } .feld { width: 220px; padding: 20px; color: rgb(128, 128, 128); background: url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path fill="#000" d="M0 0h8v8H0z"/><path fill="#fff" d="M0 0h4v8H0z"/></svg>')}"); }`,
+    },
+  },
+  lesbar: { part: ON_GROUND.shop.part, files: ON_GROUND.shop.files, isKept: true },
+};
+
+const NAMES = ':is([data-use-table] th, [data-use-title])';
+
+const contrastsIn = async ({ page, canvas }, frame) => {
+  const box = canvas().locator(frame).first();
+  await box.locator(NAMES).evaluateAll((all) => {
+    for (const one of all)
+      if (one.textContent.trim()) one.firstChild.data = '\u2588'.repeat(one.textContent.trim().length);
+  });
+  await page.waitForTimeout(1500);
+  const places = await box.locator(NAMES).evaluateAll((all) =>
+    all
+      .filter((one) => one.checkVisibility() && one.textContent.trim())
+      .map((one) => {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        const [text, own] = [range.getClientRects()[0], one.getBoundingClientRect()];
+
+        return {
+          x: (text.left - own.left) / own.width,
+          y: (text.top - own.top) / own.height,
+          width: text.width / own.width,
+          height: text.height / own.height,
+        };
+      }),
+  );
+  const shown = box.locator(NAMES).filter({ hasText: '\u2588' }).filter({ visible: true });
+  const boxes = await Promise.all((await shown.all()).map((one) => one.boundingBox()));
+  const drawn = PNG.sync.read(await page.screenshot());
+  await shown.evaluateAll((all) => {
+    for (const one of all) one.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+  });
+  await page.waitForTimeout(300);
+  const without = PNG.sync.read(await page.screenshot());
+  const at = ({ data, width }, x, y) => [...data.subarray((y * width + x) * 4).subarray(0, 3)];
+
+  return places.map(({ x, y, width, height }, index) => {
+    const own = boxes[index];
+    const row = Math.round(own.y + (y + height / 2) * own.height);
+    const from = own.x + x * own.width;
+    const length = width * own.width;
+    const steps = Array.from({ length: 31 }, (_, step) => Math.round(from + (0.1 + (0.8 * step) / 30) * length));
+
+    return Math.min(
+      ...steps.map((column) =>
+        Math.max(...[-2, 0, 2].map((by) => contrastOf(at(drawn, column + by, row), at(without, column + by, row)))),
+      ),
+    );
+  });
+};
+
+for (const [name, { part, files, isKept }] of Object.entries(NAMED_ON))
+  test(`${name}: the names of a table are readable on the ground drawn there`, { timeout: 300_000 }, async (t) => {
+    const opened = await openProduct(t, files);
+    const { canvas, pick, shot } = opened;
+    const frame = '[data-frame-box*="-use-inputs-"]';
+    await pick(part);
+    await waitFor(async () => (await shownIn(canvas))[0]?.rows.length, 'the table', 60_000);
+    await opened.page.waitForTimeout(2000);
+    await shot(`input-tables-names-${name}`);
+    const looks = await canvas()
+      .locator(frame)
+      .first()
+      .locator(NAMES)
+      .evaluateAll((all) =>
+        all
+          .filter((one) => one.checkVisibility() && one.textContent.trim())
+          .map((one) => {
+            const { color, opacity, backgroundColor, webkitTextFillColor } = getComputedStyle(one);
+
+            return { color, opacity, backgroundColor, webkitTextFillColor };
+          }),
+      );
+    const contrasts = await contrastsIn(opened, frame);
+    assert.ok(contrasts.length > 1);
+    assert.ok(
+      contrasts.every((one) => one >= 4.5),
+      contrasts.map((one) => one.toFixed(2)).join(', '),
+    );
+    if (!isKept) return;
+    for (const { color, opacity, backgroundColor, webkitTextFillColor } of looks) {
+      assert.equal(opacity, '0.7');
+      assert.equal(backgroundColor, 'rgba(0, 0, 0, 0)');
+      assert.equal(webkitTextFillColor, color);
+    }
+  });
+
 const EQUAL = {
   shop: {
     part: 'Knopf',

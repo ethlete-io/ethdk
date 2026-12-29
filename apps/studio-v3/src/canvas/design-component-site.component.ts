@@ -131,6 +131,7 @@ import { PAIR_ROWS, pairRowsIn, pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-r
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 import { isValueTable, layGroundUnder } from './table-ground';
+import { keepNamesReadable$, namesOnGroundOf } from './table-names';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
 const STANDING_WAIT = 3000;
@@ -501,6 +502,7 @@ export class DesignComponentSiteComponent {
   /** The drawing this frame shows, by the agent or from a use, and the attribute of what it draws; null for a table. */
   private framedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
   private valueTable = signal<HTMLElement | null>(null);
+  private tableNames$ = new Subject<ReturnType<typeof namesOnGroundOf>>();
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   /** The size of one component in the table of inputs this frame shows; null when it shows none. */
   public tableUseSize = signal<{ width: number; height: number } | null>(null, {
@@ -721,6 +723,7 @@ export class DesignComponentSiteComponent {
         );
         const table = this.valueTable();
         if (box && table) layGroundUnder(table, { host, box, renderer: this.renderer });
+        this.tableNames$.next(box && table ? namesOnGroundOf(table, { host, box }) : null);
       },
     });
     afterRenderEffect({
@@ -886,6 +889,7 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    keepNamesReadable$(this.tableNames$, this.renderer).pipe(takeUntilDestroyed()).subscribe();
     this.rebuilt$
       .pipe(
         switchMap(() => this.showStates$()),

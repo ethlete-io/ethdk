@@ -5,7 +5,7 @@ import { signalElementMutations } from '@ethlete/core';
 import { fromEvent, merge, tap } from 'rxjs';
 import { mix, Rgb } from '../app/direction-theme';
 
-type Paint = { color: Rgb; alpha: number };
+export type Paint = { color: Rgb; alpha: number };
 /** What one layer may show at a point: one paint, or several where it is not known which. */
 type Layer = readonly Paint[];
 
@@ -18,7 +18,7 @@ const COLORS = /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/gu;
 const paints = new Map<string, Paint>();
 let pixel: CanvasRenderingContext2D | null = null;
 
-const paintOf = (css: string): Paint => {
+export const paintOf = (css: string): Paint => {
   const known = paints.get(css);
   if (known) return known;
   pixel ??= new OffscreenCanvas(1, 1).getContext('2d', {
