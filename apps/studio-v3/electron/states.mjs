@@ -676,14 +676,16 @@ export const stateSince = (dir, known) => {
 
 /**
  * What turns the `folder`, which holds the current state, into those of the state `id`: `next` and `remove` for `replaceFiles`, and the comment `marks` of that state.
- * The files `keeps` are not deleted; name the same ones to `enterState`. With `isOwn` (see `offStatesOf`) an agent works in `folder`: its files stay. A state with a missing or broken file throws and changes nothing.
+ * The files `keeps` are not deleted; name the same ones to `enterState`. With `isOwn` (see `offStatesOf`) an agent works in `folder`: its files stay, and a way over a file it has changed is refused with `busyText`. A state with a missing or broken file throws and changes nothing.
  */
-export const changeTo = (dir, folder, id, { keeps = [], isOwn = null } = {}) =>
+export const changeTo = (dir, folder, id, { keeps = [], isOwn = null, busyText = '' } = {}) =>
   queued(dir, async () => {
     const [history, paths] = await Promise.all([readHistory(dir), pathsIn(folder)]);
     const [from, to] = await Promise.all([history?.current, id].map(async (one) => listOf(dir, stateIn(history, one))));
     const { list: now } = isOwn ? await readFolder(dir, folder) : { list: null };
-    const leaves = new Set(isOwn ? besideOf({ from, to, now, extra: history.extra, isOwn }).leaves : []);
+    const beside = isOwn ? besideOf({ from, to, now, extra: history.extra, isOwn }) : { leaves: [], isOff: false };
+    if (beside.isOff) throw refusalOf(busyText);
+    const leaves = new Set(beside.leaves);
     const next = {};
     await Promise.all(
       Object.keys(to.files)

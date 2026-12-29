@@ -1090,22 +1090,23 @@ export function registerStudioIpc({
       const before = await historyOf(dir);
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       const isOwn = isBeside ? isOfRunningWork(productId) : null;
-      if (id && isOwn && (await offStatesOf(dir, folder, { isOwn })).includes(id))
-        throw refusalOf(`${what} geht wieder, sobald der Agent fertig ist.`);
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
-        // The marks by place go before the files change: a page drawn in the new order would show them on a sibling.
-        if (changesOrder(before.states, before.current, id)) emit({ key, type: 'order-stepped' });
+        const busyText = `${what} geht wieder, sobald der Agent fertig ist.`;
+        const begins = () => {
+          // The marks by place go before the files change: a page drawn in the new order would show them on a sibling.
+          if (changesOrder(before.states, before.current, id)) emit({ key, type: 'order-stepped' });
+          names.stop(folder, { isStep: true });
+          if (isBeside) chat.stepsBeside(productId);
+        };
         const changed = await pathsBetween(dir, before.current, id);
-        names.stop(folder, { isStep: true });
         await watch.choosingPage(productId, async () => {
           const keeps = await picturesInChat(productId);
           if (isBeside) {
             const { placesOfStep, placeTextsIn } = await import('./step-places.mjs');
             const textsBefore = placeTextsIn(folder);
-            chat.stepsBeside(productId);
             const shown = join(designRootOf(shownProject()), productId);
-            const written = await goToState(dir, folder, id, { keeps, isOwn, shown });
+            const written = await goToState(dir, folder, id, { keeps, isOwn, busyText, shown, begins });
             broughtBeside.set(productId, new Set([...(broughtBeside.get(productId) ?? []), ...written]));
             const turns = sessionsOn(productId).filter(({ openTurns }) => openTurns.open);
             picksInTurn.stepped(
@@ -1113,7 +1114,7 @@ export function registerStudioIpc({
               folder,
               placesOfStep(textsBefore, placeTextsIn(folder)),
             );
-          } else await goToState(dir, folder, id, { keeps });
+          } else await goToState(dir, folder, id, { keeps, begins });
           lastKept.set(productId, { id, isFollowed: false });
           watch.stepDrawFindings(productId, id);
           await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));

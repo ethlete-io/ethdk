@@ -9,7 +9,18 @@ import { useTextWriter } from './atomic-write.mjs';
 import { designSourceOf } from './design-component.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { syncShown } from './shown-copy.mjs';
-import { aimAt, changeTo, enterState, historyOf, keepState, statesDirOf, standsOf, stepsOf } from './states.mjs';
+import { goToState } from './state-steps.mjs';
+import {
+  aimAt,
+  changeTo,
+  enterState,
+  historyOf,
+  keepState,
+  offStatesOf,
+  statesDirOf,
+  standsOf,
+  stepsOf,
+} from './states.mjs';
 
 const PRODUCTS = ['tischlerei', 'lagerleitstand'];
 const FONT = Buffer.from([0, 1, 0, 0, 0xff, 0xfe, 0x80, 0x0d, 0x0a, 0]);
@@ -357,3 +368,26 @@ test('a folder a state does not know goes whole, and a file that has to stay mak
   assert.deepEqual(await keepState(dir, folder), { id: first.id, isNew: false });
   assert.equal((await historyOf(dir)).redo, second.id);
 });
+
+for (const product of PRODUCTS)
+  test(`${product}: a step beside an agent that wrote a file of the way after the check is refused and changes nothing`, async (t) => {
+    const { dir, folder, write, bytes } = await productOf(t, product);
+    const first = await keepState(dir, folder);
+    await write(PAGE, '<h1>zweiter Stand</h1>');
+    await keepState(dir, folder);
+    const isOwn = () => false;
+    assert.deepEqual(await offStatesOf(dir, folder, { isOwn }), []);
+
+    await write(PAGE, '<h1>vom Agent</h1>');
+    const [files, history] = [await bytes(), await historyOf(dir)];
+    let hasBegun = false;
+    const step = goToState(dir, folder, first.id, {
+      isOwn,
+      busyText: 'Rückgängig geht wieder.',
+      begins: () => (hasBegun = true),
+    });
+    await assert.rejects(step, /^RefusalError: Rückgängig geht wieder\.$/u);
+    assert.deepEqual(await bytes(), files);
+    assert.deepEqual(await historyOf(dir), history);
+    assert.equal(hasBegun, false);
+  });

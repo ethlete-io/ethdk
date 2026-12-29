@@ -4,10 +4,16 @@ import { aimAt, changeTo, enterState, untouchedAimOf } from './states.mjs';
 
 /**
  * Call it under `serialized(folder)`, with the files of the folder kept as the current state: what is not kept is lost.
- * While an agent works in it, name its files with `isOwn` and the `shown` copy instead; `offStatesOf` says where it cannot go. Resolves with the paths it wrote.
+ * While an agent works in it, name its files with `isOwn` and the `shown` copy instead; `offStatesOf` says where it cannot go, and such a step is refused with `busyText`. `begins` runs once the step is sure to go, before the first file changes. Resolves with the paths it wrote.
  */
-export const goToState = async (dir, folder, id, { keeps = [], isOwn = null, shown = folder } = {}) => {
-  const { next, remove, marks } = await changeTo(dir, folder, id, { keeps, isOwn });
+export const goToState = async (
+  dir,
+  folder,
+  id,
+  { keeps = [], isOwn = null, busyText, shown = folder, begins = () => undefined } = {},
+) => {
+  const { next, remove, marks } = await changeTo(dir, folder, id, { keeps, isOwn, busyText });
+  begins();
   const comments = await commentsMarkedAs(folder, marks);
   // Before the files: a stop from here on is finished by `finishStep`.
   await aimAt(dir, id, { keeps });
