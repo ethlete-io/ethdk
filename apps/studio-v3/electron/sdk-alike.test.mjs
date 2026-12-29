@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { roundRenderOf } from './round-render.mjs';
-import { alikeRowsOf, sdkAlikeOf } from './sdk-alike.mjs';
+import { alikeRowsOf, homesOf, leavingOf, sdkAlikeOf } from './sdk-alike.mjs';
 
 const WIDTH = 4;
 const ROWS = ['rest', 'touched=true', 'busy=true'];
@@ -203,3 +203,90 @@ for (const [name, { lines, alike }] of Object.entries({
   },
 }))
   test(`in a grid ${name}`, () => assert.deepEqual(alikeRowsOf(GRID, gridOf(lines)), alike));
+
+const htmlOf = {
+  rows: (rows) =>
+    Object.entries(rows)
+      .map(([id, title]) => `<div data-use-row="${id}"><div data-use-title>${title}</div></div>`)
+      .join(''),
+  columns: (columns) =>
+    `<table><tr>${Object.entries(columns)
+      .map(([id, title]) => `<th scope="col" data-use-column="${id}">${title}</th>`)
+      .join('')}</tr></table>`,
+};
+
+/** A product with one component whose drawings are `[id, name, markup]`. */
+const drawnProductOf = (t, drawings) => {
+  const folder = mkdtempSync(join(tmpdir(), 'studio-sdk-leaving-'));
+  t.after(() => rmSync(folder, { recursive: true }));
+
+  return {
+    folder,
+    part: {
+      id: 'teil',
+      drawings: drawings.map(([id, name, html]) => {
+        const file = join(folder, SDK_DRAWINGS_DIR, 'teil', id, `${id}.component.ts`);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file.replace('.component.ts', '.html'), html);
+
+        return { id, name, kind: 'Teil', file };
+      }),
+    },
+  };
+};
+
+test('a value that looks like the rest leaves its drawing and is named at the rest, a drawing without a row leaves', (t) => {
+  const { folder, part } = drawnProductOf(t, [
+    ['zustand', 'States', htmlOf.rows({ rest: 'Default', 'zu=true': 'Zu' })],
+    ['art', 'Feld · Art', htmlOf.rows({ 'art=a&#38;b': 'A&#38;b', 'art=lang': 'Lang' })],
+    ['ton', 'Ton', htmlOf.rows({ 'ton=rot': 'Rot' })],
+  ]);
+  const homes = { art: 'zustand', ton: 'zustand' };
+  assert.deepEqual(
+    leavingOf(folder, part, { homes, rows: { zustand: ['zu=true'], art: ['art=a&b'], ton: ['ton=rot'] } }),
+    {
+      zustand: { ids: ['zu=true'], names: { rows: 'Zu · Art: A&b · Ton: Rot' } },
+      art: { ids: ['art=a&b'], names: {} },
+      ton: { ids: ['ton=rot'], names: {}, isGone: true },
+    },
+  );
+});
+
+test('a grid leaves only when the component at rest in another one can carry its names', (t) => {
+  const { folder, part } = drawnProductOf(t, [
+    ['voll', 'Voll', htmlOf.columns({ rest: 'Default', ':hover': 'Hover' })],
+    ['breit', 'Breit', htmlOf.columns({ rest: 'Aus', 'breit=true': 'An' })],
+  ]);
+  const rows = { breit: ['breit=true'] };
+  assert.deepEqual(leavingOf(folder, part, { rows, homes: { breit: 'voll' } }), {
+    voll: { ids: [], names: { columns: 'Breit: Aus, An' } },
+    breit: { ids: ['breit=true'], names: {}, isGone: true },
+  });
+  assert.deepEqual(leavingOf(folder, part, { rows, homes: {} }), {
+    breit: { ids: ['breit=true'], names: { columns: 'An' } },
+  });
+});
+
+test('the home of a grid shows the same component at rest', () => {
+  const drawings = ['voll', 'breit', 'gedrueckt'].map((id) => ({ id, name: id, kind: 'Knopf' }));
+  const shots = [10, 10, 90].map((value, at) => ({
+    ...gridOf({ rest: { rest: value } })[0],
+    id: `drawing-${drawings[at].id}`,
+  }));
+  assert.deepEqual(
+    homesOf({ drawings }, shots, ({ id }) => id === 'voll'),
+    { breit: 'voll' },
+  );
+});
+
+test('what leaves is told with the answer and taken back by an edit', async (t) => {
+  const { folder, part, state } = productOf(t);
+  const told = [];
+  const { warm } = alikeWith([STEADY], { onLeaving: (_, parts) => told.push(parts) });
+  await warm(folder, state);
+  assert.deepEqual(told, [{}, { [part.id]: { 'feld-states': { ids: ['touched=true'], names: { rows: 'true' } } } }]);
+  writeFileSync(join(folder, FOUNDATIONS), ':root { --grund: black; }');
+  const again = warm(folder, state);
+  assert.deepEqual(told.at(-1), {});
+  await again;
+});

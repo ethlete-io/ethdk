@@ -43,6 +43,7 @@ import {
   StudioApi,
   StudioComment,
   Steps,
+  SdkLeaving,
   StudioEvent,
   ViewChange,
   MissingState,
@@ -87,6 +88,18 @@ class StudioBridge {
     map(({ key }) => key),
   );
 
+  /** By product and SDK component what leaves its drawings the next time it is opened. */
+  public sdkLeaving = toSignal(
+    this.events$.pipe(
+      filter((event) => event.type === 'sdk-leaving'),
+      scan(
+        (held, { productId, parts }) => ({ ...held, [productId]: parts }),
+        {} as Record<string, SdkLeaving['parts']>,
+      ),
+    ),
+    { initialValue: {} as Record<string, SdkLeaving['parts']> },
+  );
+
   /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */
   private running = new Map<string, { count: number; next: keyof Steps | null }>();
 
@@ -97,7 +110,8 @@ class StudioBridge {
   private state = toSignal(
     merge(
       this.events$.pipe(
-        filter((event): event is Exclude<StudioEvent, StatesAsked> => {
+        filter((event): event is Exclude<StudioEvent, StatesAsked | SdkLeaving> => {
+          if (event.type === 'sdk-leaving') return false;
           if (event.type !== 'states-asked') return true;
           if (this.asks$.observed) this.asks$.next(event);
           else if (event.asked) this.answerNamedStates(event.id, []);

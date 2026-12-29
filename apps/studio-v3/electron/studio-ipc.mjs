@@ -190,7 +190,14 @@ export function registerStudioIpc({
       ? join(designRootOf(shownProject()), basename(folder))
       : null,
   );
-  const sdkAlike = renderSdkPart && sdkAlikeOf({ renderSdkPart, isBusy: isRenderBusy, onAnswer: sdkAlikeLogged });
+  const sdkAlike =
+    renderSdkPart &&
+    sdkAlikeOf({
+      renderSdkPart,
+      isBusy: isRenderBusy,
+      onAnswer: sdkAlikeLogged,
+      onLeaving: (folder, parts) => emit({ type: 'sdk-leaving', productId: basename(folder), parts }),
+    });
   const watch = productWatchOf({
     onShown: (folder, state) => state.base === 'sdk' && void sdkAlike?.warm(folder, state),
     run,

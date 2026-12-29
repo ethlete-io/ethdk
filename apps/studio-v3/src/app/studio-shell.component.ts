@@ -192,6 +192,7 @@ import {
   Chat,
   GUIDE_STEPS,
   GuideStep,
+  LeavingDrawings,
   Product,
   ViewZoom,
   Answers,
@@ -1330,15 +1331,36 @@ export class StudioShellComponent {
       askedAt: this.askedAt(),
     }),
   );
+  // Not inline as the source below: Angular reruns the computation for an equal key too, so each state would change the open view.
+  private openSdkKey = computed(() => {
+    const value = this.aloneSdkValue();
+
+    return value && `${this.selected()}:${value}`;
+  });
+  /** What leaves the drawings of the open SDK component, as it was known when it was opened. */
+  private sdkLeaving = linkedSignal<string | null, LeavingDrawings>({
+    source: this.openSdkKey,
+    computation: () =>
+      untracked(() => {
+        const row = this.aloneSdkRow();
+        const productId = this.design()?.productId;
+
+        return (row && productId && this.bridge.sdkLeaving()[productId]?.[sdkPartIdOf(row.value)]) || {};
+      }),
+  });
   private sdkDrawn = computed(() => {
     const row = this.aloneSdkRow();
     const id = row && sdkPartIdOf(row.value);
+    const leaving = this.sdkLeaving();
 
     return (
       (this.design()?.pages ?? []).flatMap(({ page }) => {
         const part = page?.component && page.sdkParts?.find((one) => one.id === id && one.drawings);
 
-        return page && part ? [{ part, page }] : [];
+        if (!page || !part) return [];
+        const drawings = part.drawings?.filter((drawing) => !leaving[drawing.id]?.isGone);
+
+        return [{ part: { ...part, drawings }, page, leaving }];
       })[0] ?? null
     );
   });

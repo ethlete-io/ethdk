@@ -21,7 +21,8 @@ import { sdkClasses, sdkClassesOn, sdkPartIdsOn, sdkPartsOn } from './sdk-hosts.
 
 const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
 const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
-const REST = 'Default';
+/** The title of a component as it stands without a value or state of its own. */
+export const REST = 'Default';
 /** The id of the row or column all others beside it are compared with. */
 export const REST_ROW = 'rest';
 const registry = new DomElementSchemaRegistry();
@@ -505,15 +506,22 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
   });
 };
 
+/** The room for the names added to a title. The rules below keep it out of the width of the uses. */
+const NAMES_WIDTH = 240;
+
 const STYLE = `${AROUND_CSS}:host, [data-drawing] { display: block; width: max-content; }
 [data-drawing] { padding: 24px; }
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
 th { font-size: 12px; font-weight: 400; text-align: start; white-space: nowrap; opacity: 0.7; }
 td { white-space: nowrap; }
 [data-use-row] { box-sizing: content-box; width: max-content; }
-[data-use-row] + [data-use-row] { margin-top: 24px; }
+[data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: 12px; opacity: 0.7; }
-[data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title] { display: none; }
+[data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }
+[data-use-left] { display: none; }
+[data-drawing]:is([data-use-also], :has([data-use-also])) { box-sizing: content-box; min-width: ${NAMES_WIDTH}px; }
+[data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; overflow-wrap: anywhere; }
+[data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: 12px; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 `;
 
 const colorThemesIn = (folder) => {

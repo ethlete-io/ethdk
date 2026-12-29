@@ -275,6 +275,8 @@ export type StartPage = {
   /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
   /** The attribute of the component the page is a drawing of. */
   drawingOf?: string;
+  /** What the drawing leaves out while it is open. */
+  leaving?: LeavingRows;
   /** `own` counts the paths that lead to the element itself, before those of its openers. `isMeasured`: the page is drawn whole and only answers where it shows `alone`. */
   aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs; isMeasured?: true };
   /** The place whose component stands alone, and the values tried out on it by input. */
@@ -328,6 +330,17 @@ export type StartPage = {
     drawings?: { id: string; name: string; file: string; kind: string; inputs: ShownInputs; error?: string }[];
   }[];
 };
+
+/** What leaves an SDK drawing because it looks like the row at rest: the `ids` of its rows, columns and lines, and the `names` to add to the title at rest. */
+export type LeavingRows = {
+  ids: string[];
+  names: Partial<Record<'rows' | 'columns' | 'lines', string>>;
+  isGone?: boolean;
+};
+
+export type LeavingDrawings = Record<string, LeavingRows>;
+
+export type SdkLeaving = { type: 'sdk-leaving'; productId: string; parts: Record<string, LeavingDrawings> };
 
 export type PageLook = {
   direction: Omit<Direction, 'sample' | 'foundations'>;
@@ -663,6 +676,7 @@ export type MissingState = { component: string | null; words: string };
 
 export type StudioEvent =
   | StatesAsked
+  | SdkLeaving
   | { type: 'project'; project: ProjectInfo | null }
   | { key: string; type: 'text'; id: string; text: string; before?: string[] }
   | { key: string; type: 'history'; items: ChatItem[] }

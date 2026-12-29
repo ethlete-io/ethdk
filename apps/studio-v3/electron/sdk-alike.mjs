@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { placeStandOf } from './drawing-places.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
-import { REST_ROW } from './sdk-drawings.mjs';
+import { REST, REST_ROW } from './sdk-drawings.mjs';
 
 const filesUnder = (folder) =>
   existsSync(folder)
@@ -21,16 +21,40 @@ const fileIn = (folder, file) => {
   return join(folder, path.slice(path.lastIndexOf(`${SDK_DRAWINGS_DIR.replaceAll('\\', '/')}/`)));
 };
 
-const rowCountOf = (folder, { file }) =>
-  readFileSync(fileIn(folder, file).replace(/\.component\.ts$/u, '.html'), 'utf8').split(
-    /<div data-use-row=|<td data-use-column=/u,
-  ).length - 1;
+const markupOf = (folder, { file }) => readFileSync(fileIn(folder, file).replace(/\.component\.ts$/u, '.html'), 'utf8');
+
+const rowCountOf = (folder, drawing) =>
+  markupOf(folder, drawing).split(/<div data-use-row=|<td data-use-column=/u).length - 1;
+
+const TITLES = {
+  rows: /<div data-use-row="([^"]*)"[^>]*>(?:<div data-use-title>([^<]*)<)?/gu,
+  columns: /<th scope="col" data-use-column="([^"]*)">([^<]*)</gu,
+  lines: /<tr data-use-line="([^"]*)"><th scope="row">([^<]*)</gu,
+};
+const plainOf = (text) => text.replace(/&#(\d+);/gu, (_, code) => String.fromCodePoint(Number(code)));
+
+/** The titles of the rows, columns and lines of a drawing by their ids. */
+const titlesOf = (folder, drawing) => {
+  const markup = markupOf(folder, drawing);
+
+  return Object.fromEntries(
+    Object.entries(TITLES).map(([along, title]) => [
+      along,
+      new Map(
+        [...markup.matchAll(title)].map(([, id, text]) => [
+          plainOf(id),
+          plainOf(text ?? id.slice(id.indexOf('=') + 1)),
+        ]),
+      ),
+    ]),
+  );
+};
 
 const shotOf = (shots, { id, name }) => shots.find((shot) => shot.id === (name ? `drawing-${id}` : 'drawing'));
 
 /** What the picture of the drawings of `part` depends on, as one hash. The answers live as long as the process, so its SDK build is the same for all. */
-const pictureKeyOf = (folder, part) => {
-  const hash = createHash('sha256').update(`${placeStandOf(folder)}:${part.id}`);
+const pictureKeyOf = (folder, part, stand = placeStandOf(folder)) => {
+  const hash = createHash('sha256').update(`${stand}:${part.id}`);
   const themes = join(folder, THEMES_FILE);
   const drawn = part.drawings.flatMap(({ file, device = 'desktop' }) => {
     hash.update(`${device}:`);
@@ -116,6 +140,64 @@ export const alikeRowsOf = (part, shots) =>
     }),
   ]);
 
+const restCellOf = (shot) => shot?.sections.find(({ line, column }) => line === REST_ROW && column === REST_ROW);
+
+/** By drawing the one whose row at rest its own rows are compared with. `isHome` tells which grid shows the component at rest by that name. */
+export const homesOf = (part, shots, isHome) => {
+  const found = part.drawings.map((drawing) => ({ drawing, shot: shotOf(shots, drawing) }));
+  const homes = {};
+  for (const { drawing, shot } of found) {
+    const others = found.filter((one) => one.drawing.kind === drawing.kind && one.drawing !== drawing);
+    const cell = restCellOf(shot);
+    const home = shot?.sections.some(({ column }) => column !== undefined)
+      ? others.find(
+          (one) =>
+            cell &&
+            !isHome(drawing) &&
+            isHome(one.drawing) &&
+            restCellOf(one.shot) &&
+            looksLike(pixelsOf(shot, cell), pixelsOf(one.shot, restCellOf(one.shot))),
+        )
+      : others.find((one) => one.shot?.sections.some(({ id }) => id === REST_ROW));
+    if (home) homes[drawing.id] = home.drawing.id;
+  }
+
+  return homes;
+};
+
+/** What leaves each drawing of `part` as `{ ids, names, isGone }`: `names` are added to the title of its row, column or line at rest, `isGone` when nothing of its own is left in it. */
+export const leavingOf = (folder, part, { rows, homes }) => {
+  const drawings = part.drawings.map((drawing) => ({ ...drawing, titles: titlesOf(folder, drawing) }));
+  const names = new Map(drawings.map(({ id }) => [id, { rows: [], columns: [], lines: [] }]));
+  const gone = new Set();
+  for (const { id, name, titles } of drawings) {
+    const ids = new Set(rows[id]);
+    const home = drawings.find((one) => one.id === homes[id]);
+    const all = Object.values(titles).flatMap((along) => [...along]);
+    const left = all.filter(([key]) => ids.has(key));
+    if (!left.length) continue;
+    const isAll = all.every(([key]) => key === REST_ROW || ids.has(key));
+    if (home && (isAll || titles.rows.size)) {
+      const own = (isAll ? all : left).map(([, title]) => title);
+      names.get(home.id)[titles.rows.size ? 'rows' : 'columns'].push(`${name.split(' · ').at(-1)}: ${own.join(', ')}`);
+      if (isAll) gone.add(id);
+    } else
+      for (const [along, own] of Object.entries(titles))
+        names.get(id)[along].push(...[...own].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));
+  }
+
+  return Object.fromEntries(
+    drawings.flatMap(({ id }) => {
+      const added = Object.entries(names.get(id)).flatMap(([along, own]) =>
+        own.length ? [[along, own.join(' · ')]] : [],
+      );
+      if (!rows[id] && !added.length) return [];
+
+      return [[id, { ids: rows[id] ?? [], names: Object.fromEntries(added), ...(gone.has(id) && { isGone: true }) }]];
+    }),
+  );
+};
+
 const hasAllRows = (folder, part, shots) =>
   part.drawings.every((drawing) => {
     const count = rowCountOf(folder, drawing);
@@ -140,21 +222,30 @@ const areSameShots = (shots, others) =>
   });
 
 /** Compares the rows and columns of every SDK drawing of a product with the one at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
-export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () => undefined, pauseMs = 1500 }) => {
+export const sdkAlikeOf = ({
+  renderSdkPart,
+  isBusy = () => false,
+  onAnswer = () => undefined,
+  onLeaving = () => undefined,
+  pauseMs = 1500,
+}) => {
   const answers = new Map();
   const runs = new Map();
   let last = Promise.resolve();
   const heldKey = (folder, part) => `${folder}|${part.id}`;
 
-  /** The equal rows, null when two pictures do not agree on all rows. */
-  const rowsOf = async (folder, { part, page, state }) => {
+  /** The equal rows and the homes of the drawings, null when two pictures do not agree on all rows. */
+  const foundIn = async (folder, { part, page, state }) => {
     const shots = [];
     for (let picture = 0; picture < 2; picture++) {
       shots.push((await renderSdkPart(state, page, part)).shots);
       if (!hasAllRows(folder, part, shots[picture])) return null;
     }
 
-    return areSameShots(...shots) ? alikeRowsOf(part, shots[0]) : null;
+    if (!areSameShots(...shots)) return null;
+    const isHome = (drawing) => titlesOf(folder, drawing).columns.get(REST_ROW) === REST;
+
+    return { rows: alikeRowsOf(part, shots[0]), homes: homesOf(part, shots[0], isHome) };
   };
 
   /** Whether `one` needs a later try. */
@@ -164,18 +255,35 @@ export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () 
     const key = pictureKeyOf(folder, part);
     if (answers.get(heldKey(folder, part))?.key === key) return false;
     const startedAt = performance.now();
-    const rows = await rowsOf(folder, one).catch((error) => {
+    const found = await foundIn(folder, one).catch((error) => {
       if (error.isGivenUp) throw error;
 
       return null;
     });
     // Order: read again after the pictures, a file written during them belongs to another one.
     if (!isCurrent() || pictureKeyOf(folder, part) !== key) return false;
-    if (!rows && !isLastTry) return true;
-    answers.set(heldKey(folder, part), { key, rows });
+    if (!found && !isLastTry) return true;
+    const rows = found?.rows ?? null;
+    answers.set(heldKey(folder, part), { key, rows, homes: found?.homes });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;
+  };
+
+  /** Tells by component what leaves the drawings of `parts`; one without an answer for what the files hold now is not in it. */
+  const tellLeaving = (folder, parts) => {
+    const held = parts.filter((part) => answers.get(heldKey(folder, part))?.rows);
+    const stand = held.length ? placeStandOf(folder) : undefined;
+    onLeaving(
+      folder,
+      Object.fromEntries(
+        held.flatMap((part) => {
+          const answer = answers.get(heldKey(folder, part));
+
+          return answer.key === pictureKeyOf(folder, part, stand) ? [[part.id, leavingOf(folder, part, answer)]] : [];
+        }),
+      ),
+    );
   };
 
   /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. */
@@ -188,6 +296,8 @@ export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () 
       for (const part of (page?.component && page.sdkParts) || [])
         if (part.drawings && !parts.has(part.id)) parts.set(part.id, { part, page });
     const shown = { ...state, pages: undefined };
+    const all = [...parts.values()].map(({ part }) => part);
+    tellLeaving(folder, all);
     const due = [...parts.values()].map((one) => ({ ...one, state: shown, isLastTry: false }));
     last = last.then(async () => {
       for (const one of due) {
@@ -197,6 +307,7 @@ export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () 
         try {
           if (await compare(folder, one, { isCurrent, isLastTry: one.isLastTry }))
             due.push({ ...one, isLastTry: true });
+          else if (isCurrent()) tellLeaving(folder, all);
         } catch (error) {
           if (error.isGivenUp) due.push(one);
         }

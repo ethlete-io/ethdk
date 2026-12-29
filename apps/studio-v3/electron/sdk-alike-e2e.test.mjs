@@ -1,5 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
@@ -73,4 +75,110 @@ for (const [name, { html, equal, different }] of Object.entries(GRIDS))
     const alike = Object.values(rows).flat();
     for (const id of equal) assert.ok(alike.includes(id), `${id} looks like the rest`);
     for (const id of different) assert.ok(!alike.includes(id), `${id} is seen`);
+  });
+
+const NARROW = PRODUCTS.tischlerei.html.replace('180px', '140px');
+const LEAVING = {
+  tischlerei: {
+    ...{ name: 'Form field', part: 'form-field', row: 'labelMode=floating-outside' },
+    html: NARROW,
+    changed: NARROW.replace('<et-select ', '<et-label>Holz</et-label><et-select '),
+  },
+  lagerleitstand: {
+    ...{ name: 'Button', part: 'button', row: 'iconAlignment=end' },
+    html: GRIDS.lagerleitstand.html,
+    changed: GRIDS.lagerleitstand.html.replace(
+      'Tor 4',
+      '<i ngProjectAs="[etIcon]" style="display: block; width: 14px; height: 14px; background: currentColor"></i>Tor 4',
+    ),
+  },
+};
+
+const shownIn = () => {
+  const drawings = [...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"] [data-drawing]')];
+  const seen = drawings
+    .flatMap((drawing) => [...drawing.querySelectorAll('[data-use-row], th[data-use-column], [data-use-line]')])
+    .filter((one) => one.checkVisibility());
+
+  return {
+    ids: seen.map(({ dataset }) => dataset.useRow ?? dataset.useColumn ?? dataset.useLine),
+    names: drawings.flatMap((drawing) =>
+      [drawing, ...drawing.querySelectorAll('[data-use-also]')].flatMap(({ dataset }) => dataset.useAlso ?? []),
+    ),
+    widths: Object.fromEntries(
+      seen.flatMap((one) =>
+        one.matches('tr')
+          ? []
+          : [
+              [
+                `${one.closest('[data-frame-id]').dataset.frameId} ${one.dataset.useRow ?? one.dataset.useColumn}`,
+                one.offsetWidth,
+              ],
+            ],
+      ),
+    ),
+    cut: drawings.filter((drawing) => drawing.scrollWidth > drawing.clientWidth).length,
+  };
+};
+
+for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVING))
+  test(`${product}: what looks like the component at rest is left out the next time it is opened`, async (t) => {
+    const { output, pick, shot, page, canvas, product: folder } = await openProduct(t, pageOf(html));
+    const answers = () =>
+      [...output().matchAll(/sdk-alike (\{.*\})/gu)]
+        .map(([, json]) => JSON.parse(json))
+        .filter((answer) => answer.part.endsWith(part));
+    const shown = () =>
+      canvas()
+        .evaluate(shownIn)
+        .catch(() => ({ ids: [] }));
+    const open = async (step) => {
+      await pick(name);
+      await waitFor(async () => (await shown()).ids.includes('rest'), `the drawings, ${step}`, 60_000);
+      let last;
+      await waitFor(
+        async () => {
+          const before = last;
+          last = JSON.stringify(await shown());
+          await page.waitForTimeout(2500);
+
+          return last === before;
+        },
+        `the drawings at rest, ${step}`,
+        60_000,
+      );
+      await shot(`${product}-${step}`);
+
+      return JSON.parse(last);
+    };
+    const close = async () => {
+      await pick('Startseite');
+      await waitFor(async () => !(await shown()).ids.length, 'the page');
+    };
+    assert.equal(answers().length, 0);
+    const all = await open('all');
+    assert.ok(all.ids.includes(row), 'without an answer every row is there');
+    assert.deepEqual(all.names, []);
+    await waitFor(() => answers().length, 'the answer', 90_000);
+    await page.waitForTimeout(1000);
+    assert.deepEqual(await shown(), all, 'an answer moves nothing in the open view');
+
+    await close();
+    const less = await open('less');
+    assert.ok(!less.ids.includes(row) && less.ids.length < all.ids.length, 'the equal row is left out');
+    assert.ok(less.ids.includes(':focus-visible'));
+    assert.ok(less.names.length, 'its name stands at the rest');
+    const kept = Object.keys(less.widths).filter((id) => id in all.widths);
+    assert.ok(kept.some((id) => id.endsWith(' rest')));
+    const widthsIn = ({ widths }) => kept.map((id) => `${id}: ${widths[id]}`);
+    assert.deepEqual(widthsIn(less), widthsIn(all), 'the names move nothing');
+    assert.equal(less.cut, 0, 'the names stay in the drawing');
+
+    const before = answers().length;
+    await writeFile(join(folder, 'pages/start/page.html'), pageOf(changed)['pages/start/page.html']);
+    await waitFor(() => answers().length > before, 'the answer after the edit', 90_000);
+    await page.waitForTimeout(1000);
+    assert.ok(!(await shown()).ids.includes(row), 'the open view keeps what it shows');
+    await close();
+    assert.ok((await open('changed')).ids.includes(row), 'the row that differs now is back');
   });

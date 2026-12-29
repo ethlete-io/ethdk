@@ -23,7 +23,7 @@ import { drawingsLayoutOf, sdkLayoutOf } from './sdk-layout.ts';
 import type { ComponentFrames, MeasureFrame, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
+import type { GuideStep, LeavingDrawings, SectionAlternative, StartPage } from './studio-state';
 
 const DRAWING_FILE =
   /\/\.ethlete\/design\/[^/]+\/(?:sdk-drawings|(?:elements|components)\/[^/]+\/drawings)\/[^/]+\/[^/]+$/u;
@@ -193,7 +193,7 @@ type LayoutInput = Readonly<{
   sdkTried: () => NonNullable<Parameters<typeof sdkLayoutOf>[0]['tried']>;
   aloneSdkRow: () => ComponentTreeRow | null;
   sdkFrames: () => SdkFrame[] | null;
-  sdkDrawn: () => { part: SdkPart; page: StartPage } | null;
+  sdkDrawn: () => { part: SdkPart; page: StartPage; leaving?: LeavingDrawings } | null;
   markedSdkDrawing: () => SdkDrawing | null;
   design: () => ChatDesign | null;
   heights: () => PageHeights['heights'];
@@ -232,7 +232,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   const sdkFrames = input.sdkFrames();
   const sdkDrawn = input.sdkDrawn();
   if (current && sdkRow && sdkDrawn?.part.drawings && sdkDrawn.page.component) {
-    const { part, page: from } = sdkDrawn;
+    const { part, page: from, leaving } = sdkDrawn;
     const id = `sdk-${part.id}`;
     const drawn = {
       component: {
@@ -246,6 +246,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
       page: { ...from, component: sdkDrawn.page.component },
       tried: input.sdkTried(),
       triedId: input.markedSdkDrawing()?.id,
+      leaving,
       current,
       heights: input.heights(),
       room: input.sdkRoom(),

@@ -11,6 +11,7 @@ import type {
   PickedPictures,
   ProjectInfo,
   QuestionSet,
+  SdkLeaving,
   SectionRound,
   Stand,
   StudioComment,
@@ -20,7 +21,7 @@ import type {
 import { laterStepOf, pastedFileOf } from './studio-state.ts';
 
 export type Action =
-  | Exclude<StudioEvent, StatesAsked>
+  | Exclude<StudioEvent, StatesAsked | SdkLeaving>
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'adopting' }
   | { key: string; type: 'stepping'; stepping: boolean }

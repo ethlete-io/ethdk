@@ -112,6 +112,7 @@ import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
+import { leaveOut } from './sdk-use-left';
 import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
@@ -1421,6 +1422,7 @@ export class DesignComponentSiteComponent {
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     this.takeOwnWidth(host, target);
     if (target && this.isSdkDrawing()) {
+      leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
       placeUses(target, { width: this.width(), renderer: this.renderer });
     }
     this.watchOpened(target);
