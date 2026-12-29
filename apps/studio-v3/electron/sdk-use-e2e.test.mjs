@@ -13,6 +13,10 @@ const selectOf = (label, options) =>
   `<et-form-field style="width: 180px"><et-select aria-label="${label}" placeholder="${label}">${options
     .map((one) => `<et-select-option value="${one}">${one}</et-select-option>`)
     .join('')}</et-select></et-form-field>`;
+const menuOf = (label, entries) =>
+  `<div etMenu style="width: max-content"><button et-button etMenuTrigger type="button">${label}</button><ng-template etMenuSurface><et-menu>${entries
+    .map((one) => `<button et-menu-item type="button">${one}</button>`)
+    .join('')}</et-menu></ng-template></div>`;
 const WOODS = 'Eiche Buche Esche Ahorn Kiefer Fichte Lärche Tanne Birke Erle Linde Ulme Eibe Nuss'.split(' ');
 const PRODUCTS = {
   tischlerei: {
@@ -176,5 +180,49 @@ for (const [name, { files, heading, opensAbove = false }] of Object.entries(PROD
       () => drawn[0].heights.every((height, at) => height > before[at]),
       'the tried size in every row of the first drawing',
     );
-    assert.ok(drawn.every(({ error }) => !error));
+    assert.deepEqual(
+      drawn.flatMap(({ error }) => error ?? []),
+      [],
+    );
+  });
+
+const MENUS = {
+  tischlerei: { label: 'Mehr', entries: ['Drucken', 'Teilen'] },
+  lagerleitstand: { label: 'Tor 4', entries: ['Freigeben', 'Sperren', 'Lkw rufen'] },
+};
+
+for (const [name, { label, entries }] of Object.entries(MENUS))
+  test(`${name}: a menu stands closed and open with its entries, covers nothing and takes no focus`, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(t, BODY(menuOf(label, entries)));
+    await pick('Menu');
+    await waitFor(() => canvas().locator('[data-frame-box^="drawing-sdk-menu"] .et-menu').count(), 'the open menu');
+    await canvasFitted(page);
+    await page.waitForTimeout(1500);
+    const drawn = await canvas().evaluate(drawnIn);
+    await shot(`${name}-menu`);
+    const [{ panes, titles, frame, error }] = drawn;
+    assert.equal(error, null);
+    assert.equal(drawn.length, 1);
+    assert.deepEqual(await canvas().locator('.et-menu [et-menu-item]').allInnerTexts(), entries);
+    assert.equal(titles.length, 2, 'closed and open');
+    assert.deepEqual(
+      titles.filter((title) => touches(panes[0], title)),
+      [],
+      'the menu covers no title',
+    );
+    assert.ok(panes[0].bottom <= frame.bottom && panes[0].right <= frame.right, 'the frame holds the whole menu');
+    assert.equal(await canvas().locator('.et-menu :focus').count(), 0, 'no entry takes the focus');
+
+    const boxOf = (locator) => locator.boundingBox();
+    const inFrame = await boxOf(canvas().locator('[data-frame-box^="drawing-sdk-menu"]'));
+    const title = await boxOf(canvas().locator('[data-use-title]').first());
+    for (const [x, y] of [
+      [inFrame.x + inFrame.width + 40, inFrame.y + inFrame.height / 2],
+      [title.x + title.width / 2, title.y + title.height / 2],
+    ]) {
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(700);
+      assert.equal(await canvas().locator('.et-menu').count(), 1, `the menu stays open after a click at ${x}, ${y}`);
+    }
+    await shot(`${name}-menu-clicked`);
   });

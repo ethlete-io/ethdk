@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -237,5 +237,67 @@ for (const [name, { files, path, loop, text }] of Object.entries(LISTS)) {
     const [{ html }] = sdkDrawingsOf([alone.place], [], alone.folder);
     assert.ok(!html.includes('{{') && !html.includes('@for'));
     assert.match(html, />Button</u);
+  });
+}
+
+const LAYERS = {
+  tischlerei: {
+    kind: 'MenuComponent',
+    opener: '<div etMenu [(open)]="offen">',
+    before: '<button et-button etMenuTrigger type="button">Mehr</button><ng-template etMenuSurface>',
+    layer: '<et-menu><button et-menu-item type="button">Drucken</button><button et-menu-item>Teilen</button></et-menu>',
+    opened: '<div etMenu data-use-around [open]="true">',
+    asked: '[(open)]="offen"',
+  },
+  lagerleitstand: {
+    kind: 'OverlayBodyComponent',
+    opener: '<section class="tor" etOverlay>',
+    before: '<p><button et-button etOverlayTrigger type="button">Tor 4</button></p><ng-template etOverlaySurface>',
+    layer: '<et-overlay-body>Ein Lkw wartet</et-overlay-body>',
+    opened: '<section etOverlay [open]="true" class="tor">',
+    asked: 'class="tor"',
+  },
+};
+const tagsOf = (html, attribute) =>
+  [...html.matchAll(new RegExp(`<\\w+ [^>]*${attribute}[^>]*>`, 'gu'))].map(([tag]) =>
+    tag.slice(1, -1).split(' ').filter(Boolean).sort().join(' '),
+  );
+
+for (const [name, { kind, opener, before, layer, opened, asked }] of Object.entries(LAYERS)) {
+  const file = 'pages/start/page.html';
+  const pageOf = (t, page) => {
+    const folder = mkdtempSync(join(tmpdir(), 'sdk-drawings-'));
+    t.after(() => rmSync(folder, { recursive: true }));
+    mkdirSync(join(folder, dirname(file)), { recursive: true });
+    writeFileSync(join(folder, file), page);
+    writeFileSync(join(folder, 'pages/start/page.component.ts'), 'export class Seite {\n  offen = false;\n}');
+    const at = (text) => [{ file, offset: page.indexOf(text) }];
+
+    return { folder, place: { kind, markup: layer, path: at(layer), openers: [at(opener)] } };
+  };
+  const tag = opener.includes('<div') ? 'div' : 'section';
+  const whole = `${opener}${before}${layer}</ng-template></${tag}>`;
+
+  test(`${name}: a layer is drawn closed and open, by the element of the page that opens it`, (t) => {
+    const { folder, place } = pageOf(t, whole);
+    const [{ html }, ...others] = sdkDrawingsOf([place], [], folder);
+    assert.deepEqual(others, []);
+    const [closed, open, ...further] = tagsOf(html, opener.includes('etMenu') ? 'etMenu' : 'etOverlay')
+      .filter((one) => one.startsWith(tag) || one.includes(` ${tag}`))
+      .filter((one) => !/Trigger|Surface/u.test(one))
+      .filter((_, at, all) => at === 0 || at === all.length - 1);
+    assert.deepEqual(further, []);
+    assert.ok(closed.includes(asked), closed);
+    assert.equal(open, tagsOf(opened, '')[0]);
+    assert.equal(html.split('[open]="true"').length, 2);
+    assert.match(html, /data-use-row="open=true"><div data-use-title>Open</u);
+  });
+
+  test(`${name}: a layer without what opens it says so, and is never drawn alone`, (t) => {
+    const bare = layer.replace(/>.*</u, '>Nichts da<');
+    const { folder, place } = pageOf(t, `@if (offen; as da) {${whole.replace(layer, bare)}}`);
+    const path = [{ file, offset: readFileSync(join(folder, file), 'utf8').indexOf(bare) }];
+    const [{ html }] = sdkDrawingsOf([{ ...place, markup: bare, path }], [], folder);
+    assert.match(html, /lässt sich hier nicht allein zeigen/u);
   });
 }

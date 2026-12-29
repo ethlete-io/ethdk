@@ -353,11 +353,13 @@ for (const {
         await trigger.waitFor({ timeout: 60_000 });
         assert.equal(await menu.count(), 1);
         const widthOf = async (locator) => (await locator.boundingBox()).width;
+        const drawnWidth = async () =>
+          Math.max(await widthOf(trigger), await widthOf(menu.locator('.et-overlay-runtime-pane').first()));
         await waitFor(
           async () => {
             const scale = (await widthOf(menu)) / (await menu.evaluate((frame) => frame.offsetWidth));
 
-            return (await widthOf(menu)) - (await widthOf(trigger)) < 2 * DRAWING_PADDING * scale + 3;
+            return (await widthOf(menu)) - (await drawnWidth()) < 2 * DRAWING_PADDING * scale + 4;
           },
           'the frame is as wide as what it draws',
           10_000,

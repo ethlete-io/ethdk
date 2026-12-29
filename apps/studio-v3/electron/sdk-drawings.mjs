@@ -75,9 +75,20 @@ const contentOf = (element, markup) => {
   };
 };
 
+const partOf = (kind) => sdkClasses().find(({ name }) => name === kind).part;
+
+const ownOpenerOf = ({ kind, openers = [] }, folder) =>
+  openers
+    .map((path) => path.at(-1))
+    .find(({ file, offset }) => {
+      const stand = standOf(parseTemplate(textOf(join(folder, file)), file).nodes, offset);
+
+      return stand && sdkPartIdsOn(stand.element).has(partOf(kind));
+    });
+
 const sampleOf = (kind, places, folder) => {
   const samples = places
-    .filter((place) => place.kind === kind && place.markup && !place.isInSdk)
+    .filter((place) => place.kind === kind && place.markup && !place.isInSdk && !ownOpenerOf(place, folder))
     .flatMap((place) => {
       const { markup } = place;
       const [element] = parseTemplate(markup, 'use.html').nodes;
@@ -263,6 +274,25 @@ const holdsTrigger = (opener) => {
   );
 };
 
+/** The input that opens the layer of `opener`: the only true or false its part both takes and changes itself. */
+const openKeyOf = (opener, part) =>
+  [...sdkClassesOn(opener)]
+    .filter((one) => one.part === part)
+    .flatMap(({ inputs }) => Object.entries(inputs))
+    .find(([, { type, twoWay }]) => twoWay && type === 'boolean')?.[0];
+
+const cutsFor = (element, values, mark = '') => {
+  const at = element.sourceSpan.start.offset + 1 + element.name.length;
+  const written = [...element.attributes, ...element.inputs, ...element.outputs]
+    .filter(({ name }) => name in values || (name.endsWith('Change') && name.slice(0, -6) in values))
+    .map(({ sourceSpan }) => ({ from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' }));
+  const added = Object.entries(values)
+    .map((entry) => ` ${attributeOf(entry)}`)
+    .join('');
+
+  return [{ from: at, to: at, text: mark + added }, ...written];
+};
+
 const readingOf = (place, folder, { around, lets, offset, text }) => {
   if (around.some((node) => node.variables?.length || node.expressionAlias)) return null;
   const steps = stepsBefore([...around.filter(isLoop), ...lets], offset);
@@ -290,16 +320,7 @@ const inFirstEntry = (sample, folder) => {
 
 /** `markup`, which starts at `from` of its file, with `values` at `element`, marked as the use. */
 export const withValues = (markup, { element, from: start, values, more = [] }) => {
-  const at = element.sourceSpan.start.offset + 1 + element.name.length;
-  const written = [...element.attributes, ...element.inputs, ...element.outputs]
-    .filter(({ name }) => name in values || (name.endsWith('Change') && name.slice(0, -6) in values))
-    .map(({ sourceSpan }) => ({ from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' }));
-  const added = Object.entries(values)
-    .map((entry) => ` ${attributeOf(entry)}`)
-    .join('');
-  const cuts = new Map(
-    [{ from: at, to: at, text: ` data-use${added}` }, ...written, ...more].map((one) => [one.from, one]),
-  );
+  const cuts = new Map([...cutsFor(element, values, ' data-use'), ...more].map((one) => [one.from, one]));
 
   return [...cuts.values()]
     .sort((a, b) => b.from - a.from)
@@ -319,6 +340,10 @@ const useOf = (place, folder) => {
     ? around.findLast((node) => node instanceof TmplAstElement && sdkPartsOn(node).parts.length)
     : null;
   const holder = around.find((node) => node === inSdk || isOpener(node));
+  const ownOpener = ownOpenerOf(place, folder);
+  const opener = ownOpener && around.find((node) => node.sourceSpan.start.offset === ownOpener.offset);
+  if (ownOpener && (ownOpener.file !== file || !opener)) return null;
+  const openKey = opener && openKeyOf(opener, partOf(place.kind));
   const root = holder ?? element;
   const outer = holder ? around.slice(0, around.indexOf(holder)) : around;
   const { start, end } = root.sourceSpan;
@@ -334,13 +359,16 @@ const useOf = (place, folder) => {
     tag: element.name,
     given: givenTo(place.kind, element),
     cssFor: (dir) => place.path.map((one, at) => cssOf(one.file, { folder, dir, at })).join('\n'),
-    markupWith: (values) => {
-      const shellAt = start.offset + 1 + root.name.length;
-      const shell =
-        holder && isOpener(holder) && holdsTrigger(holder)
-          ? [{ from: shellAt, to: shellAt, text: ' data-use-around' }]
-          : [];
-      const next = withValues(markup, { element, from: start.offset, values, more: shell });
+    openKey,
+    markupWith: (values, { isOpened = false } = {}) => {
+      const shell = holder && isOpener(holder) && holdsTrigger(holder) ? holder : null;
+      const opened = isOpened ? opener : null;
+      const more = [...new Set([shell, opened])]
+        .filter(Boolean)
+        .flatMap((node) =>
+          cutsFor(node, node === opened ? { [openKey]: true } : {}, node === shell ? ' data-use-around' : ''),
+        );
+      const next = withValues(markup, { element, from: start.offset, values, more });
 
       return [
         ...shells.map(([open]) => open),
@@ -352,9 +380,11 @@ const useOf = (place, folder) => {
 };
 
 /** A use from its tag alone, with its plain attributes and text; null when that leaves a required input or the content empty. */
-const knownUseOf = (kind, places) => {
+const knownUseOf = (kind, places, folder) => {
   const own = sdkClasses().find(({ name }) => name === kind);
-  for (const { markup } of places.filter((place) => place.kind === kind && place.markup)) {
+  for (const { markup } of places.filter(
+    (place) => place.kind === kind && place.markup && !ownOpenerOf(place, folder),
+  )) {
     const [element] = parseTemplate(markup, 'use.html').nodes;
     if (!(element instanceof TmplAstElement)) continue;
     const given = element.attributes.map(({ name }) => name);
@@ -464,13 +494,16 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
   });
   const whenOf = (when) => (when ? ` data-use-when="${when}"` : '');
   const rowOf = (row, _, rows) =>
-    `<div data-use-row="${idOf(row)}"${whenOf(row.when)}>${rows.length > 1 ? `<div data-use-title>${escaped(row.title)}</div>` : ''}${use.markupWith(row.values)}</div>`;
+    `<div data-use-row="${idOf(row)}"${whenOf(row.when)}>${rows.length > 1 ? `<div data-use-title>${escaped(row.title)}</div>` : ''}${use.markupWith(row.values, row)}</div>`;
   const cellOf = (values, when) => `<div data-use-cell${whenOf(when)}>${use.markupWith(values)}</div>`;
   const columnsOf = (keys) => [
     { title: REST, values: {} },
     ...BROWSER_COLUMNS,
     ...keys.map((key) => ({ title: wordsOf(key), values: { [key]: true } })),
   ];
+  const openRows = use.openKey
+    ? [{ id: rowIdOf({ [use.openKey]: true }), title: wordsOf(use.openKey), values: {}, isOpened: true }]
+    : [];
   const tableOfUse = (key, rows) =>
     tableOf({
       columns: columnsOf(flags.filter((flag) => flag !== key && isControlState(flag))),
@@ -482,7 +515,7 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
   const inPairs = paired.length ? [mainKey, colours[0]] : [];
 
   return [
-    drawnWith(flags.length ? 'States' : '', columnsOf(flags).map(rowOf)),
+    drawnWith(flags.length ? 'States' : '', [...columnsOf(flags), ...openRows].map(rowOf)),
     ...paired.map(({ title, values, rows }) => drawnWith(title, [tableOfUse(mainKey, rows)], values)),
     ...inputs.flatMap(([key, { values, open, theme }]) => {
       const choices = theme ? themes : open ? [] : (values ?? []);
@@ -579,7 +612,7 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
       .map((place) => useOf(place, folder))
       .find(Boolean);
 
-    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places), themes, defaultTheme, prefix });
+    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places, folder), themes, defaultTheme, prefix });
   });
 };
 
