@@ -16,7 +16,7 @@ const STATES = 'Zeichne auch die anderen Zustände.';
 const IN_STATE = 'Hier etwas ruhiger.';
 const QUESTION = 'Wie ruhig soll es werden?';
 
-const scriptOf = ({ pages }) => {
+const scriptOf = ({ id: caseId, pages }) => {
   const [first] = pages;
   const { id, name } = first.section;
   const dir = `pages/${first.id}/${id}-round-1`;
@@ -54,6 +54,7 @@ const scriptOf = ({ pages }) => {
       files: {
         'start/questions.json': JSON.stringify({
           step: 'startseite',
+          ...(caseId === 'tischlerei' ? { whileDrawing: true } : {}),
           questions: [
             {
               id: 'ruhe',
