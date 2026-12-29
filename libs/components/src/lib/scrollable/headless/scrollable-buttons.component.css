@@ -1,8 +1,7 @@
 @layer components.sdk {
   @property --et-scrollable-buttons-offset {
-    syntax: '<length>';
+    syntax: '*';
     inherits: true;
-    initial-value: 0px;
   }
 
   @property --et-scrollable-buttons-extent {
@@ -17,7 +16,8 @@
 
     .et-scrollable-button {
       position: absolute;
-      --_et-scrollable-button-extent: var(--et-scrollable-buttons-extent, calc(var(--_et-icon-button-size) + 0.4rem));
+      --_et-scrollable-button-extent: var(--et-scrollable-buttons-extent, var(--_et-icon-button-size));
+      --_et-scrollable-button-offset: var(--et-scrollable-buttons-offset, 0.4rem);
       opacity: 0;
     }
   }
@@ -27,7 +27,7 @@
     &:not([direction]) {
       & .et-scrollable-button--start {
         inset-block-start: calc(50% - var(--_et-scrollable-button-extent) / 2);
-        inset-inline: var(--et-scrollable-buttons-offset) 0;
+        inset-inline: var(--_et-scrollable-button-offset) 0;
         transform: translateX(-10px);
 
         & .et-icon--et-chevron {
@@ -45,7 +45,7 @@
 
       & .et-scrollable-button--end {
         inset-block-start: calc(50% - var(--_et-scrollable-button-extent) / 2);
-        inset-inline: calc(100% - var(--_et-scrollable-button-extent) - var(--et-scrollable-buttons-offset)) 0;
+        inset-inline: auto var(--_et-scrollable-button-offset);
         transform: translateX(10px);
 
         & .et-icon--et-chevron {
@@ -64,7 +64,7 @@
 
     &[direction='vertical'] {
       & .et-scrollable-button--start {
-        inset-block-start: var(--et-scrollable-buttons-offset);
+        inset-block-start: var(--_et-scrollable-button-offset);
         inset-inline-start: calc(50% - var(--_et-scrollable-button-extent) / 2);
         transform: translateY(-10px);
 
@@ -74,7 +74,7 @@
       }
 
       & .et-scrollable-button--end {
-        inset-block-end: var(--et-scrollable-buttons-offset);
+        inset-block-end: var(--_et-scrollable-button-offset);
         inset-inline-start: calc(50% - var(--_et-scrollable-button-extent) / 2);
         transform: translateY(10px);
 

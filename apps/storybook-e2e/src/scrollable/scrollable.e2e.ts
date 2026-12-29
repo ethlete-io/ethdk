@@ -746,6 +746,103 @@ test('inside buttons lie over the tabs and leave no clipped gap at the edges whi
   await expect(previous).toHaveCSS('opacity', '0');
 });
 
+test.describe('scrollable / inside button place', () => {
+  const EDGE_GAP = 4;
+
+  async function readButtonPlace(host: Locator) {
+    await host.locator(CONTAINER).evaluate((el) => {
+      el.scrollLeft = ((getComputedStyle(el).direction === 'rtl' ? -1 : 1) * (el.scrollWidth - el.clientWidth)) / 2;
+      el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+    });
+
+    for (const selector of [PREVIOUS_BUTTON, NEXT_BUTTON]) {
+      const button = host.locator(selector);
+
+      await expect(button).toHaveCSS('opacity', '1');
+      await button.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    }
+
+    const track = await boxOf(host.locator('.et-scrollable-wrapper'));
+    const places = [];
+
+    for (const selector of [PREVIOUS_BUTTON, NEXT_BUTTON]) {
+      const button = await boxOf(host.locator(selector));
+
+      places.push({
+        left: button.x - track.x,
+        right: track.x + track.width - button.x - button.width,
+        top: button.y - track.y,
+        bottom: track.y + track.height - button.y - button.height,
+      });
+    }
+
+    const [previous, next] = places as [(typeof places)[number], (typeof places)[number]];
+
+    return { previous, next };
+  }
+
+  const expectCentred = (one: number, other: number) => expect.soft(Math.abs(one - other)).toBeLessThanOrEqual(1);
+
+  for (const buttonSize of ['xs', 'sm', 'md', 'lg', 'xl']) {
+    test(`${buttonSize} buttons stand equally far from both edges and in the middle of a row`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_STORY_ID, { args: { buttonSize } });
+      const { previous, next } = await readButtonPlace(root.locator(HOST));
+
+      expect.soft(previous.left).toBeCloseTo(EDGE_GAP, 0);
+      expect.soft(next.right).toBeCloseTo(EDGE_GAP, 0);
+      expectCentred(previous.top, previous.bottom);
+      expectCentred(next.top, next.bottom);
+    });
+  }
+
+  test('the buttons of a tab bar stand equally far from both edges', async ({ page }) => {
+    const root = await openStory(page, TAB_BAR_STORY_ID);
+    const { previous, next } = await readButtonPlace(root.locator(HOST));
+
+    expect.soft(previous.left).toBeCloseTo(EDGE_GAP, 0);
+    expect.soft(next.right).toBeCloseTo(EDGE_GAP, 0);
+  });
+
+  test('the buttons stand equally far from both edges under rtl', async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => (document.documentElement.dir = 'rtl'));
+    });
+    const root = await openStory(page, DEFAULT_STORY_ID);
+    const { previous, next } = await readButtonPlace(root.locator(HOST));
+
+    expect.soft(previous.right).toBeCloseTo(EDGE_GAP, 0);
+    expect.soft(next.left).toBeCloseTo(EDGE_GAP, 0);
+  });
+
+  test('the buttons of a vertical track stand equally far from both edges and in its middle', async ({ page }) => {
+    const root = await openStory(page, VERTICAL_STORY_ID);
+    const { previous, next } = await readButtonPlace(root.locator(HOST));
+
+    expect.soft(previous.top).toBeCloseTo(EDGE_GAP, 0);
+    expect.soft(next.bottom).toBeCloseTo(EDGE_GAP, 0);
+    expectCentred(previous.left, previous.right);
+    expectCentred(next.left, next.right);
+  });
+
+  test('an own offset applies to both edges, also 0 and with an own extent', async ({ page }) => {
+    const root = await openStory(page, PROVIDED_BUTTON_COLOR_STORY_ID);
+    const plain = await readButtonPlace(root.getByTestId('tokens'));
+    const sized = await readButtonPlace(root.getByTestId('extent'));
+
+    await page.addStyleTag({
+      content: '[data-testid="input-color"] { --et-scrollable-buttons-offset: 0; }',
+    });
+    const flush = await readButtonPlace(root.getByTestId('input-color'));
+
+    expect.soft(plain.previous.left).toBeCloseTo(10, 0);
+    expect.soft(plain.next.right).toBeCloseTo(10, 0);
+    expect.soft(sized.previous.left).toBeCloseTo(10, 0);
+    expect.soft(sized.next.right).toBeCloseTo(10, 0);
+    expect.soft(flush.previous.left).toBeCloseTo(0, 0);
+    expect.soft(flush.next.right).toBeCloseTo(0, 0);
+  });
+});
+
 test.describe('scrollable / scroll origin and margin', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: button clicks');
 
