@@ -11,6 +11,7 @@ import {
 } from '@angular/compiler';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative } from 'node:path';
+import { TITLE_SIZE_MIN, TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { bausteineIn } from './bausteine.mjs';
 import { scaffoldDesignComponent } from './design-component.mjs';
 import { drawingIdsOf } from './drawings-file.mjs';
@@ -621,22 +622,25 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
 /** The room for the names added to a title. The rules below keep it out of the width of the uses. */
 const NAMES_WIDTH = 240;
 
+const TITLE_SIZE = `var(${TITLE_SIZE_PROPERTY}, ${TITLE_SIZE_MIN}px)`;
+
 export const tableCss = () => `:host, [data-drawing] { display: block; width: max-content; }
 [data-drawing] { padding: 24px; }
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
-th { font-size: 12px; font-weight: 400; text-align: start; white-space: nowrap; opacity: 0.7; }
+th { max-width: 12em; font-size: ${TITLE_SIZE}; font-weight: 400; text-align: start; overflow-wrap: anywhere; text-wrap: balance; opacity: 0.7; }
+th[scope="col"] { max-width: 10em; vertical-align: bottom; }
 td { white-space: nowrap; }
 [data-use-table] { border-spacing: 32px 24px; margin: -24px; }
 [data-use-table] td { vertical-align: top; white-space: inherit; }
 [data-use-table] tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
 [data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
-[data-use-title] { margin-bottom: 8px; font-size: 12px; opacity: 0.7; }
+[data-use-title] { margin-bottom: 8px; font-size: ${TITLE_SIZE}; opacity: 0.7; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }
 [data-use-left] { display: none; }
 [data-drawing]:is([data-use-also], :has([data-use-also])) { box-sizing: content-box; min-width: ${NAMES_WIDTH}px; }
 [data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; overflow-wrap: anywhere; }
-[data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: 12px; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
+[data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: ${TITLE_SIZE}; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 `;
 
 const STYLE = `${AROUND_CSS}${tableCss()}`;

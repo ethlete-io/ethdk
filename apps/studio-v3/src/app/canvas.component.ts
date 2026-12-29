@@ -138,6 +138,7 @@ import {
   anchorXOf,
   anchorYOf,
   zoomByHandOf,
+  FIT_PADDING,
   zoomToFitHeight,
   zoomToFitWidth,
   draftAtOf,
@@ -244,7 +245,6 @@ const FIT_ICON: IconDefinition = {
   data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`,
 };
 
-const FIT_PADDING = 72;
 const FIT_TOOLS_GAP = 10;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;

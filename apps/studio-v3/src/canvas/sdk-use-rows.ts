@@ -1,10 +1,15 @@
 /* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
+import { FIT_PADDING } from '../app/canvas-layout.ts';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark.ts';
+import { TITLE_SIZE_MIN, TITLE_SIZE_PROPERTY } from './table-title-size.ts';
 
 export const USE_WHEN_ATTRIBUTE = 'data-use-when';
 export const USE_IDLE_ATTRIBUTE = 'data-use-idle';
+
+const TITLE_SIZE_ON_SCREEN = 14;
+const ROOM_MIN = 320;
 
 const isOperable = (element: HTMLElement) =>
   element.tabIndex >= 0 && !element.matches(':disabled') && element.checkVisibility();
@@ -28,4 +33,16 @@ export const operatedIn = (row: Element) => {
   const inside = [...use.querySelectorAll<HTMLElement>('*')].filter(isOperable);
 
   return inside.find((one) => !one.hasAttribute(SOURCE_PLACE_ATTRIBUTE)) ?? inside[0] ?? null;
+};
+
+export const sizeTitles = (host: HTMLElement, renderer: AngularRenderer) => {
+  const room = Math.max(ROOM_MIN, host.ownerDocument.documentElement.clientWidth - 2 * FIT_PADDING);
+  const drawings = host.matches('[data-drawing]') ? [host] : host.querySelectorAll<HTMLElement>('[data-drawing]');
+  for (const drawing of drawings) {
+    if (!drawing.querySelector('[data-use-column], [data-use-row]')) continue;
+    // Order: the size widens the drawing, so the width is read without it.
+    renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, null);
+    const size = Math.round((TITLE_SIZE_ON_SCREEN * drawing.offsetWidth) / room);
+    if (size > TITLE_SIZE_MIN) renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, `${size}px`);
+  }
 };

@@ -819,6 +819,8 @@ export const anchorYOf = (layout: CanvasLayout, { anchor, fallback }: { anchor: 
   return anchor.inFrame ? frame.y + anchor.offset : frame.y - anchor.offset / layout.zoom;
 };
 
+export const FIT_PADDING = 72;
+
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 export const MIN_FIT_SCALE = 0.001;
