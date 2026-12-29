@@ -33,6 +33,7 @@ const layoutAtWith = (named) => {
     canvasState: () => ({ current: option, rounds: [], adoptedRound: null }),
     aloneSdkRow: () => null,
     sdkFrames: () => null,
+    sdkDrawn: () => null,
     aloneComponent: () => ({ id: 'teil', pickedId: 'teil', name: 'Teil' }),
     aloneFrames: () => ({ desktop: { id: 'x', page, alone: 'studio-component-teil', key: 'k' } }),
     measureFrame: () => null,

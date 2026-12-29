@@ -95,6 +95,7 @@ const layoutInput = (state = {}) => {
     canvasState: canvasOf(state.design ?? design, { step, roundSection: null, roundComponent: null, askedAt: null }),
     aloneSdkRow: null,
     sdkFrames: null,
+    sdkDrawn: null,
     design,
     heights: {},
     aloneComponent: null,
