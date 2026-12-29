@@ -97,6 +97,8 @@ export const roundDrawingsOf = async (folder, roundDir, id) => {
   return errors.length ? [{ id: null, name: null, error: errors.join('\n') }] : drawings;
 };
 
+const errorOf = (findings) => findings.find(({ kind, text }) => kind === 'not-drawn' && text)?.text ?? null;
+
 const isUndrawn = ({ findings }) => findings.some(({ kind }) => kind === 'not-drawn');
 
 /** `rendered`, what `render(state, id)` gives for the page variant `shown`, with the `state` and the variant it shows: one that is not drawn in the state its frame opens with is drawn without it. */
@@ -174,7 +176,7 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
   const lines = [...renderedFindingLinesOf(findings), ...open];
   const count = findings.length + open.length;
   // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
-  if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
+  if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines, error: errorOf(findings) };
   variant.renderedKey = key;
   variant.undrawn = undrawn;
   if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count, undrawn };
@@ -566,13 +568,15 @@ export function chatLooksOf({
   const restoreBest = async (look, id, content) => {
     const { best } = look.variants.get(id);
     // A page of before a data set or its look changed may read fields or icons that are gone.
-    if (!best || JSON.stringify([best.sets, best.look]) !== JSON.stringify([content.sets, content.look])) return;
+    if (!best || JSON.stringify([best.sets, best.look]) !== JSON.stringify([content.sets, content.look])) return false;
     const paths = filesOf(look, id);
     for (const ext of VARIANT_FILES) {
       if (best.files[ext] === content.files[ext]) continue;
-      if (look.session.isStopping) return;
+      if (look.session.isStopping) return true;
       await putVariantFile(look, join(look.folder, paths[ext]), best.missing.includes(ext) ? null : best.files[ext]);
     }
+
+    return true;
   };
 
   const dropUndrawn = async (look, id) => {
@@ -687,7 +691,9 @@ export function chatLooksOf({
     if (!isLive(look)) return null;
     if (next.type === 'settled' || (next.type === 'refused' && !mayRefuse(variant))) {
       variant.done = true;
-      await restoreBest(look, id, content);
+      const isDrawn = await restoreBest(look, id, content);
+      if (!isLive(look)) return null;
+      if (isDrawn || next.error) told(look, look.pageId, shown, isDrawn ? null : next.error);
       await dropUndrawn(look, id);
 
       return null;
@@ -700,6 +706,14 @@ export function chatLooksOf({
 
     return { shots: next.shots ?? [], isRequested, text: `Variante „${name}“:\n${text}` };
   };
+
+  const told = (look, pageId, { id, name }, error) =>
+    watch.variantLooked(look.session.key, look.session.productId, {
+      pageId,
+      round: look.place ? sectionRoundTagOf(look.place) : `layout:${look.number}`,
+      variant: { id, name },
+      error,
+    });
 
   const isLookedAt = ({ only }, id) => !only || only.has(id);
 
@@ -719,9 +733,11 @@ export function chatLooksOf({
   };
 
   const lookAtPlace = async (look, shotDir) => {
-    // One look per change: what the agent leaves after it goes on.
-    if (look.asked) return [];
+    // One look per change: what the agent leaves after it goes on, but a variant that still shows only its error.
+    const again = look.asked ? look.undrawn : null;
+    if (again && !again.size) return [];
     look.asked = true;
+    look.undrawn = new Set();
     const found = await watch.tracked(() => placeStateOf(look));
     if (!isLive(look) || !found?.state.page?.component) return [];
     const { state, round } = found;
@@ -733,6 +749,7 @@ export function chatLooksOf({
     const steps = [];
     const isRequested = requestsOf(look.session).length > 0;
     for (const { id, name, component, unreadable } of round.alternatives) {
+      if (again && !again.has(id)) continue;
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
       const drawId = `${look.place.section}-${look.number}-${id}`;
       const changed = await changeShotsOf({
@@ -749,9 +766,13 @@ export function chatLooksOf({
         console.error(`Studio v3: round render of ${look.place.section} ${id}: ${error.message}`);
         recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
 
-        return { shots: [], findings: [], unchanged: [], places: {} };
+        return { shots: [], findings: [], unchanged: [], places: {}, isFailed: true };
       });
       if (!isLive(look)) return [];
+      const error = errorOf(changed.findings);
+      if (error && !again) look.undrawn.add(id);
+      else if (error || !(changed.isFailed || isUndrawn(changed))) told(look, state.pageId, { id, name }, error);
+      if (again) continue;
       const drawings = (await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id)).slice(1);
       const {
         shots,

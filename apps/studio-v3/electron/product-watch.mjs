@@ -12,12 +12,13 @@ import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
 import { isReplacing, pathsAheadOf, readWhole, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
-import { missingVariantLineOf } from './turn-check.mjs';
+import { failedLineOf, missingVariantLineOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
 import {
   markFindingsOf,
   roundFindingsOf,
   splitFindingOf,
+  undrawnFindingOf,
   withDrawnRecommendationsOf,
   withoutFailedOf,
   withRoundsInWorkOf,
@@ -410,10 +411,30 @@ export const productWatchOf = ({
     }
   };
   const splitFindings = new Map();
+  const drawFindings = new Map();
+  const drawKeyOf = (folder, { pageId, round, id = '' }) =>
+    `${folder}|${round.startsWith('component:') ? '*' : (pageId ?? START_PAGE_ID)}|${round}|${id}`;
+  const heldDrawFindingsOf = (folder, { pageId }) =>
+    [...drawFindings].flatMap(([key, finding]) =>
+      key.startsWith(`${folder}|${pageId ?? START_PAGE_ID}|`) || key.startsWith(`${folder}|*|`) ? [finding] : [],
+    );
+  const variantLooked = (key, productId, { pageId, round, variant, error = null }) => {
+    const folder = productFolderOf(productId);
+    const at = drawKeyOf(folder, { pageId, round, id: variant.id });
+    const isKnown = drawFindings.delete(at);
+    if (error === null && !isKnown) return;
+    if (error !== null) {
+      const finding = undrawnFindingOf({ round, variant, error });
+      drawFindings.set(at, finding);
+      releaseRoundFindings(productId, [finding.key]);
+      if (!isKnown) emit({ key, type: 'error', text: failedLineOf([variant.name]) });
+    }
+    void refresh(key, productId);
+  };
   /** Notes what the checks found on `productId` so far; the result goes back to it once the files are back too. */
   const notedFindings = (productId) => {
     const folder = productFolderOf(productId);
-    const found = [sizeFindings, splitFindings].map((findings) => {
+    const found = [sizeFindings, splitFindings, drawFindings].map((findings) => {
       const own = () => [...findings].filter(([key]) => key.startsWith(`${folder}/`) || key.startsWith(`${folder}|`));
 
       return { findings, own, before: own() };
@@ -483,7 +504,11 @@ export const productWatchOf = ({
   };
   const allRoundFindingsOf = (folder, state, { readsClasses = false } = {}) => {
     const lackingIn = readsClasses ? (variant) => lackingInVariantOf(folder, variant) : undefined;
-    const held = [...heldSizeFindingsOf(state), ...heldSplitFindingsOf(folder, state)];
+    const held = [
+      ...heldSizeFindingsOf(state),
+      ...heldSplitFindingsOf(folder, state),
+      ...heldDrawFindingsOf(folder, state),
+    ];
 
     return [...roundFindingsOf({ state, lackingIn }), ...held];
   };
@@ -647,6 +672,7 @@ export const productWatchOf = ({
     releasedFindings.clear();
     sizeFindings.clear();
     splitFindings.clear();
+    drawFindings.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
@@ -664,6 +690,7 @@ export const productWatchOf = ({
     checkSizes,
     openRoundFindingsOf,
     checkSplits,
+    variantLooked,
     notedFindings,
     releaseRoundFindings,
     workEnded,

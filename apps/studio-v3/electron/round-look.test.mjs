@@ -544,7 +544,12 @@ const toldAbout = async (product, file) => {
   const findings = [pageSpace, wideOf('h1')];
   const looks = chatLooksOf({
     chat: { liveSession: () => session, send: async (_key, _product, text) => told.push(text) },
-    watch: { tracked: (read) => read(), refresh: async () => undefined, openRoundFindingsOf: () => [] },
+    watch: {
+      tracked: (read) => read(),
+      refresh: async () => undefined,
+      openRoundFindingsOf: () => [],
+      variantLooked: () => undefined,
+    },
     productFolderOf: () => product,
     renderCheck: async () => ({ findings, shots: [] }),
     renderBitmaps: async (_state, _number, id, { device }) => {
@@ -1162,5 +1167,92 @@ for (const one of CASES)
         more: { name: 'Weg' },
       });
       assert.deepEqual(ids, ['b', 'c']);
+    });
+  }
+
+const FAILED_B = '„Weg b“ ist nicht dabei, weil der Entwurf nicht gelungen ist.';
+const RUN_ERROR = 'h1 fehlt';
+const AGAIN = 'Versuch es noch einmal.';
+
+const runRoundOf = async (t, one, kind, { text }) => {
+  const isPage = kind === 'start page';
+  const isDrawn = (css) => css.includes('margin: 1px');
+  const findingsOf = (id, css) => (/(?:^|-)b$/u.test(id) && !isDrawn(css) ? [{ ...undrawnOf('h1'), text }] : []);
+  const window = pressWindow();
+  let place;
+  const cssOf = (id) => readFile(join(studio.product, `${place.dir}/${id}.css`), 'utf8').catch(() => '');
+  const studio = await studioWith(t, one, {
+    render: findingsOf,
+    window: isPage
+      ? {}
+      : {
+          ...window,
+          renderBitmaps: async (state, number, id, options) => {
+            const drawn = await window.renderBitmaps(state, number, id, options);
+
+            const findings = findingsOf(id, await cssOf('b'));
+            const bitmap = Buffer.alloc(PAGE.width * PAGE.height * 4, 99);
+
+            return findings.length ? { shots: drawn.shots.map((shot) => ({ ...shot, bitmap })), findings } : drawn;
+          },
+        },
+    prepare: async (product) => {
+      place = await PLACES[kind](product, one);
+    },
+    script: [],
+  });
+  const html = (id) => (isPage ? htmlOf(id) : `<p>${id}</p>`);
+  const drawing = (id, css) => alternativeOf(place.dir, id, { html: html(id), css });
+  await writeFile(
+    join(studio.dir, 'script.json'),
+    JSON.stringify([
+      { when: AGAIN, say: 'Neu.', files: drawing('b', 'p { margin: 1px; }') },
+      { when: LOOK, say: 'Passt.' },
+      { when: WISH, say: 'Gezeichnet.', files: { ...drawing('a', FAULTY), ...drawing('b', FAULTY) } },
+    ]),
+  );
+  const start = () => studio.events.findLast(({ type }) => type === 'start');
+  const shown = () =>
+    (isPage
+      ? studio.variants()
+      : start()?.sectionRounds.find(({ section }) => section === place.target)?.alternatives) ?? [];
+
+  return {
+    ...studio,
+    shown: () => shown().map(({ id, recommended }) => [id, recommended]),
+    isIdle: () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false,
+    asks: async () => (await studio.turns()).filter((turn) => turn.includes('Die Seite wird nicht gezeichnet')).length,
+    errorLines: () => studio.events.filter(({ type }) => type === 'error').map((event) => event.text),
+  };
+};
+
+for (const one of CASES)
+  for (const kind of ['start page', 'section', 'component']) {
+    test(`${one.id}: a draft of a ${kind} round that still shows only its error after the repair leaves it until it is drawn`, async (t) => {
+      const studio = await runRoundOf(t, one, kind, { text: RUN_ERROR });
+      await studio.say(WISH);
+      await until(() => studio.shown().length === 1 && studio.isIdle(), 'one draft is left');
+
+      assert.deepEqual(studio.shown(), [['a', false]]);
+      assert.equal(await studio.asks(), 1, 'one repair came first');
+      assert.deepEqual(studio.errorLines(), [FAILED_B]);
+
+      await studio.say(AGAIN);
+      await until(() => studio.shown().length === 2 && studio.isIdle(), 'the draft that is drawn now is back');
+      assert.deepEqual(studio.errorLines(), [FAILED_B]);
+    });
+
+    test(`${one.id}: a draft of a ${kind} round that is only not ready stays in it`, async (t) => {
+      const studio = await runRoundOf(t, one, kind, { text: null });
+      await studio.say(WISH);
+      await until(async () => (await studio.asks()) === 1, 'the repair');
+      await until(() => studio.shown().length === 2 && studio.isIdle(), 'the round');
+      await delay(1_000);
+
+      assert.deepEqual(studio.shown(), [
+        ['a', true],
+        ['b', false],
+      ]);
+      assert.deepEqual(studio.errorLines(), []);
     });
   }

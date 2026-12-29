@@ -182,6 +182,18 @@ export const withoutFailedOf = (state, givenUp) => {
   return { ...state, layoutRounds, sectionRounds, ...(pages ? { pages } : {}) };
 };
 
+export const undrawnFindingOf = ({ rule = 'not-drawn', round, variant, error }) => ({
+  blocksPick: true,
+  only: new Set([variant.id]),
+  rule,
+  reason: NOT_DRAWN,
+  key: `round:${variant.id}:${error}`,
+  round,
+  variant: variant.name,
+  variantId: variant.id,
+  text: error,
+});
+
 /** The start state as the window shows it: each round recommends an option that is drawn. `inWork` and the placeholders must already be set. */
 export const withDrawnRecommendationsOf = (state) => ({
   ...state,
@@ -324,17 +336,7 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
       text: `${dir}/ ${text}`,
     })),
     ...unreadableIn(state).flatMap(({ round, variant, errors }) =>
-      errors.map((error) => ({
-        blocksPick: true,
-        only: new Set([variant.id]),
-        rule: 'not-read',
-        reason: NOT_DRAWN,
-        key: `round:${variant.id}:${error}`,
-        round: sectionRoundTagOf(round),
-        variant: variant.name,
-        variantId: variant.id,
-        text: error,
-      })),
+      errors.map((error) => undrawnFindingOf({ rule: 'not-read', round: sectionRoundTagOf(round), variant, error })),
     ),
     ...refused.flatMap(({ tag, file, variant, direct, lines, isUndrawn, blocksPick }) =>
       lines.map((line) => ({
