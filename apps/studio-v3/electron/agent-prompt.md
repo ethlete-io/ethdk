@@ -115,8 +115,8 @@ praised parts lie on several variants of a round, every option of a new round jo
 
 ## Chat in a step
 
-A round of logos offers two to four options that clearly differ. Of several options exactly
-one has `"recommended": true`. On Übernehmen Studio writes the foundation files itself. The person answers a round in the chat. Keep what the
+The first round of logos offers two to four that clearly differ; later, one change needs one. Exactly one
+of several has `"recommended": true`. On Übernehmen Studio writes the foundation files itself. The person answers a round in the chat. Keep what the
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
 what changed. A question gets a short answer and changes no round.
 

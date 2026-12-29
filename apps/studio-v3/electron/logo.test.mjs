@@ -33,7 +33,22 @@ test('a logo round without exactly one recommendation or with a bad id is refuse
   assert.throws(() => logoRoundOf(withLogos(logos.map((logo) => ({ ...logo, recommended: false }))), 1));
   assert.throws(() => logoRoundOf(withLogos(logos.map((logo) => ({ ...logo, recommended: true }))), 1));
   assert.throws(() => logoRoundOf(withLogos([{ ...logos[0], id: '../x' }, logos[1]]), 1));
-  assert.throws(() => logoRoundOf(withLogos([logos[0]]), 1));
+});
+
+test('one change of the picked logo is a round of one logo, the first round keeps its choice', () => {
+  const shop = { ...JSON.parse(round).logos[0], recommended: undefined };
+  const tool = { ...shop, id: 'fetter', name: 'Fetter', why: 'Der Schriftzug steht fetter.' };
+  const textOf = (...logos) => JSON.stringify({ ...JSON.parse(round), logos });
+
+  for (const logo of [shop, tool, { ...tool, recommended: true }]) {
+    assert.deepEqual(
+      logoRoundOf(textOf(logo), 2).logos.map(({ id }) => id),
+      [logo.id],
+    );
+    assert.throws(() => logoRoundOf(textOf(logo), 1), /zwei bis vier/);
+  }
+  assert.throws(() => logoRoundOf(textOf(), 2), /ein bis vier/);
+  assert.throws(() => logoRoundOf(textOf(shop, tool), 2), /Genau ein Logo/);
 });
 
 test('a drawn logo turns its text into outlines and keeps no text or font reference', async () => {
