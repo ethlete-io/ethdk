@@ -288,7 +288,8 @@ const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
   );
 
   return drawn.map(({ id, place, use, own }, index) => ({
-    ...(names[index] && { id }),
+    id,
+    isOnly: !names[index],
     place,
     name: names[index],
     device: use.only ?? 'desktop',
@@ -355,7 +356,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   }
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
-  const ids = drawn.map(({ id }, index) => id ?? names[index]);
+  const ids = drawn.map(({ id, isOnly }, index) => (isOnly ? names[index] : (id ?? names[index])));
   const levels = drawn.flatMap((one) => one.levels ?? []);
   const kept = [...ids, ...levels.map(({ id }) => id)];
   const isWritten = (name, one) => isGeneratedDrawing([dirname(baustein.path), 'drawings', name, one].join('/'));

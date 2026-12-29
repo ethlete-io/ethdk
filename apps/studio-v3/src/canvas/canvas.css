@@ -156,8 +156,9 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   min-height: calc(100 * var(--studio-vh));
 }
 
-/* The page keeps its room around a Baustein shown alone; its frame is cropped to it. */
-[data-studio-alone-path]
+/* The page keeps its room around a Baustein shown alone; its frame is cropped to it.
+   The attribute stands twice to win over the `visibility` a drawing's own css forces on every `[data-drawing]`. */
+[data-studio-alone-path][data-studio-alone-path]
   :not(
     [data-studio-alone-path],
     [data-studio-alone],

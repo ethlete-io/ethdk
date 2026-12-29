@@ -101,6 +101,9 @@ const CLUB = {
   }),
 };
 
+const SPIEL_TABLE = 'DefaultGegen NordHeimspielHeim: AusGegen NordHeim: AnGegen NordHeimspiel';
+const tableFrameOf = (id) => drawingFrameOf(id).replace(/(?=:)/u, '-use-inputs-1');
+
 const BOTH = ['desktop', 'phone'];
 const CASES = [
   {
@@ -131,7 +134,13 @@ const CASES = [
     sections: { desktop: 1, phone: 2 },
     phoneSection: 'Leiste',
     alone: [
-      { id: 'spiel', row: 'Spiel', text: 'Gegen NordHeimspiel', styles: { '.heim': ['color', 'rgb(200, 30, 40)'] } },
+      {
+        id: 'spiel',
+        row: 'Spiel',
+        text: 'Gegen NordHeimspiel',
+        table: SPIEL_TABLE,
+        styles: { '.heim': ['color', 'rgb(200, 30, 40)'] },
+      },
       { id: 'kasten', row: 'Kasten', text: 'VereinsheimKommt vorbei', styles: { '': ['borderTopWidth', '2px'] } },
       {
         id: 'ziele',
@@ -199,22 +208,32 @@ const openProduct = async (t, files) => {
               height: Math.round(target?.getBoundingClientRect().height ?? 0) > 0,
               fits: box.scrollHeight <= box.clientHeight && box.scrollWidth <= box.clientWidth,
               error: frame.querySelector('[data-design-error], [data-section-error]')?.textContent ?? null,
+              beside: [...host.querySelectorAll('[data-free-el]')].filter(
+                (element) =>
+                  !element.closest('[data-studio-alone]') &&
+                  !element.hasAttribute('data-studio-alone-path') &&
+                  element.checkVisibility({ visibilityProperty: true }),
+              ).length,
             };
           }),
         { id, selectors },
       );
-  const expectAlone = async ({ id, text, device = 'desktop', styles = {} }) => {
+  /** A component with a `table` stands in it at rest; a `tried` value stands beside it. */
+  const expectAlone = async ({ id, text, table, tried, device = 'desktop', styles = {} }) => {
     const selectors = Object.entries(styles).map(([selector, [name]]) => [selector, name]);
+    const drawn = (frame, text, own) => ({
+      frame,
+      text,
+      own,
+      styles: Object.values(styles).map(([, value]) => value),
+      height: true,
+      fits: true,
+      error: null,
+      beside: 0,
+    });
     const expected = [
-      {
-        frame: drawingFrameOf(id, device),
-        text,
-        own: text,
-        styles: Object.values(styles).map(([, value]) => value),
-        height: true,
-        fits: true,
-        error: null,
-      },
+      ...(!table || tried ? [drawn(drawingFrameOf(id, device), tried ?? text, tried ?? text)] : []),
+      ...(table ? [drawn(tableFrameOf(id), table, text)] : []),
     ];
     let last = null;
     await waitFor(
@@ -233,7 +252,14 @@ const openProduct = async (t, files) => {
 
 const TRIALS = {
   shop: { row: 'Sorte', id: 'sorte', start: 'Huila14 Euro', field: 'name', value: 'Probe', tried: 'Probe14 Euro' },
-  club: { row: 'Spiel', id: 'spiel', start: 'Gegen NordHeimspiel', field: 'heim', tried: 'Gegen Nord' },
+  club: {
+    row: 'Spiel',
+    id: 'spiel',
+    start: 'Gegen NordHeimspiel',
+    field: 'heim',
+    tried: 'Gegen Nord',
+    table: SPIEL_TABLE,
+  },
 };
 
 const PICTURES = { huila: [214, 140, 60], nyeri: [40, 120, 200] };
@@ -270,7 +296,7 @@ for (const { name, files } of CASES) {
     `an input of a component of the ${name} page is tried out and writes no file`,
     { timeout: 300_000 },
     async (t) => {
-      const { row, id, start, field, value, tried } = TRIALS[name];
+      const { row, id, start, field, value, tried, table } = TRIALS[name];
       const { turns } = await fakeClaude(t, [{ when: '', files: {}, say: 'Verstanden.' }]);
       const { page, product, canvas, open, pick, expectAlone } = await openProduct(t, {
         ...files,
@@ -279,28 +305,28 @@ for (const { name, files } of CASES) {
       const inputs = page.locator('[data-section-stack="eingaben"]');
       assert.equal(await inputs.count(), 0);
       await pick(row);
-      await expectAlone({ id, text: start });
+      await expectAlone({ id, text: start, table });
       const before = await storedFilesIn(product, { encoding: 'base64' });
       const control = inputs.locator(`[data-input-field="${field}"] input`);
       const toggle = inputs.locator(`[data-input-field="${field}"]`).getByRole('switch');
       const change = () => (value ? control.fill(value) : toggle.click());
       await change();
-      await expectAlone({ id, text: tried });
+      await expectAlone({ id, text: start, table, tried });
       if (shotDir) await page.screenshot({ path: join(shotDir, `inputs-${name}.png`) });
       await inputs.getByRole('button', { name: 'Zurücksetzen' }).click();
-      await expectAlone({ id, text: start });
+      await expectAlone({ id, text: start, table });
       await change();
-      await expectAlone({ id, text: tried });
+      await expectAlone({ id, text: start, table, tried });
       await page.locator('nav[aria-label="Explorer"] [title="Startseite"]').first().click();
       await waitFor(async () => (await inputs.count()) === 0, 'the inputs go with the component');
       await pick(row);
-      await expectAlone({ id, text: start });
+      await expectAlone({ id, text: start, table });
       await change();
-      await expectAlone({ id, text: tried });
+      await expectAlone({ id, text: start, table, tried });
       await page.reload();
       await open();
       await pick(row);
-      await expectAlone({ id, text: start });
+      await expectAlone({ id, text: start, table });
       assert.deepEqual(await storedFilesIn(product, { encoding: 'base64' }), before);
       if (name !== 'shop') return;
       const drawnColors = () =>
@@ -527,7 +553,7 @@ const SPLIT_CASES = [
     name: 'club',
     files: overflowing(CLUB_PAGE, { component: 'spiel' }),
     oneDevice: { row: 'Leiste', device: 'phone' },
-    component: { id: 'spiel', row: 'Spiel' },
+    component: { id: 'spiel', row: 'Spiel', isInTable: true },
     marked: { id: 'verein', row: 'Verein' },
   },
 ];
@@ -646,7 +672,7 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
       );
 
       await pick(component.row);
-      const frames = [drawingFrameOf(component.id)];
+      const frames = [component.isInTable ? tableFrameOf(component.id) : drawingFrameOf(component.id)];
       const alone = await settledFrames(split, frames);
       await shot(`body-overflow-${name}-${component.id}`);
       assert.deepEqual(
