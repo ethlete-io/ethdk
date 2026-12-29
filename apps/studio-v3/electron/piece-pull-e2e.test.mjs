@@ -440,7 +440,7 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
         orderPieces: () => {
           bridge.api = api;
 
-          return Promise.reject(new Error(sentence));
+          return Promise.reject(Object.assign(new Error(sentence), { name: 'RefusalError' }));
         },
       });
     }, BUSY);

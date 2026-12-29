@@ -156,7 +156,7 @@ test('files that cannot be read are named and let the message go', async (t) => 
   studio.reads[1].reject(new Error('Platte weg'));
   await settle();
   assert.deepEqual(studio.sent()[1], ['Noch einmal.', '']);
-  assert.ok(studio.lines().includes('Platte weg'));
+  assert.ok(studio.lines().includes('Das hat gerade nicht geklappt. Versuch es noch einmal.'));
 });
 
 test('files taken away while they arrive let the message go and stay away', async (t) => {
@@ -249,7 +249,8 @@ for (const [what, ask] of [
       assert.deepEqual(workOf(studio), working);
       studio.emit({ type: 'busy', busy: true });
       assert.deepEqual(workOf(studio), working);
-      studio.reads.at(-1).reject(new Error('Warte.'));
+      const refusal = "Error invoking remote method 'option:adopt': PickNotTakenError: Warte.";
+      studio.reads.at(-1).reject(new Error(refusal));
       await settle();
       assert.deepEqual(workOf(studio), working);
       assert.equal(studio.chat().items.at(-1).text, 'Warte.');

@@ -4,6 +4,7 @@ import { isAssetId } from '../src/app/studio-image.ts';
 import { dataReadsOf, dataSetsOfClass } from './data-loops.mjs';
 import { splitBodiesOf } from './page-bodies.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
+import { refusalOf } from './refusal.mjs';
 
 export const DATA_DIR = 'data';
 
@@ -361,7 +362,7 @@ export async function writeDataRow(folder, { id, shown, at, fields }) {
   const set = filledListOf(list, kinds);
   const index = at === null ? set.rows.length : standingIndexOf(set.rows, shown, at, list);
   if (index < 0) {
-    throw new Error(
+    throw refusalOf(
       `Deine Änderung in „${list.name}“ ist nicht gespeichert: Die Zeile wurde inzwischen geändert oder entfernt.`,
     );
   }

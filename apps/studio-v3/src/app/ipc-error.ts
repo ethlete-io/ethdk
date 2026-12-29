@@ -21,3 +21,10 @@ export const unwrapIpcErrors = <T extends object>(api: T): T =>
         : member,
     ]),
   ) as T;
+
+const FOR_THE_PERSON = ['RefusalError', 'PickNotTakenError'];
+const FAILED = 'Das hat gerade nicht geklappt. Versuch es noch einmal.';
+
+/** What the chat says about a call that failed: the sentence of a refusal, of anything else only that it failed. */
+export const chatErrorTextOf = (error: unknown) =>
+  error instanceof Error && FOR_THE_PERSON.includes(error.name) ? error.message : FAILED;

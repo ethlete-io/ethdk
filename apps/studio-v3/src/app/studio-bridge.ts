@@ -24,7 +24,7 @@ import {
 } from 'rxjs';
 import { FixedOrder, FrameError, OrderPlaces } from './canvas-messages';
 import { Action, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
-import { unwrapIpcErrors } from './ipc-error';
+import { chatErrorTextOf, unwrapIpcErrors } from './ipc-error';
 import {
   AdoptRequest,
   AgentSettings,
@@ -53,11 +53,11 @@ import {
 } from './studio-state';
 import { zoomKeyOf } from './view-key';
 
-const errorOf = (key: string, error: unknown): Action => ({
-  key,
-  type: 'error',
-  text: error instanceof Error ? error.message : String(error),
-});
+const errorOf = (key: string, error: unknown): Action => {
+  console.error(error);
+
+  return { key, type: 'error', text: chatErrorTextOf(error) };
+};
 
 class StudioBridge {
   private document = inject(DOCUMENT);

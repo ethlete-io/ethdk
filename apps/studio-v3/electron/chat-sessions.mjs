@@ -54,6 +54,7 @@ import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { messageWithMovedOf, withMoved } from './chat-pictures.mjs';
 import { linesOf } from '../src/app/chat-lines.ts';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
+import { refusalOf } from './refusal.mjs';
 
 const CHANGING_TOOLS = new Set(['Write', 'Edit', 'Delete', 'Bash']);
 const PLANNING_STATUS = 'Plant die Startseite';
@@ -382,7 +383,7 @@ export const chatSessionsOf = ({
   /** Hands the session of the chat to `use`, in one write of the product queue; a wait for a running turn stays outside of it. */
   const withSession = async (key, productId, requested, options, use) => {
     const projectPath = options.retry?.project ?? run.project;
-    if (!projectPath) throw new Error('Kein Projekt geöffnet');
+    if (!projectPath) throw refusalOf('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const folder = productId ? join(root, productId) : root;
     await options.beforeSession?.();
@@ -415,7 +416,7 @@ export const chatSessionsOf = ({
     { only = null, retry = null, waits = false, delivers = retry?.delivers ?? [], at = run.generation },
   ) => {
     const projectPath = retry?.project ?? run.project;
-    if (!projectPath) throw new Error('Kein Projekt geöffnet');
+    if (!projectPath) throw refusalOf('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const cwd = productId ? join(root, productId) : root;
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested, {

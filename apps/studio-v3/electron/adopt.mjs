@@ -61,6 +61,7 @@ import {
 } from './product-state.mjs';
 import { isAheadOfCopy } from './shown-copy.mjs';
 import { variantFilesOf } from './variant-page-files.mjs';
+import { refusalOf } from './refusal.mjs';
 
 /** What a pick that Studio does not take now throws; the window reads its name and shows the sentence beside the button. */
 export const pickNotTaken = (text) => Object.assign(new Error(text), { name: 'PickNotTakenError' });
@@ -166,7 +167,7 @@ const ownHtmlOf = async (folder, pageId) => {
 
 const splitStartPageOf = async (folder) => {
   const start = await readPageOf(folder, START_PAGE_ID);
-  if (!start?.split) throw new Error(NOT_SPLIT_REFUSAL);
+  if (!start?.split) throw refusalOf(NOT_SPLIT_REFUSAL);
 
   return start;
 };
@@ -178,7 +179,7 @@ const ownSectionsOf = async (folder, pageId, section) => {
   if (pageId === START_PAGE_ID) return start.sections;
   const html = await ownHtmlOf(folder, pageId);
   const { frameIdsOf } = await import('./further-page.mjs');
-  if (frameIdsOf(start.free.html).includes(section)) throw new Error(FRAME_SECTION_REFUSAL);
+  if (frameIdsOf(start.free.html).includes(section)) throw refusalOf(FRAME_SECTION_REFUSAL);
 
   return freePageOf({ html }).sections;
 };
@@ -544,7 +545,7 @@ async function adoptLayoutVariant(
   if (pageId !== START_PAGE_ID)
     return adoptFurtherVariant(folder, { pageId, round, id, change, into, drawnPages, inWork }, dry);
   const stands = existsSync(join(folder, files.page));
-  if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
+  if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw refusalOf('Die Startseite steht schon');
   const roundDir = join(folder, files.dir, `layouts-round-${round}`);
   const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
   const drawnHtml = await readText(join(roundDir, `${id}.html`));
@@ -689,7 +690,7 @@ export const adoptPrinciple = (folder, proposal) => writePrinciples(folder, (lis
 /** Removes the principle `text` from `start/brief.json`. */
 export const removePrinciple = (folder, text) =>
   writePrinciples(folder, (list) => {
-    if (!list.includes(text)) throw new Error(`Den Grundsatz „${text}“ gibt es nicht`);
+    if (!list.includes(text)) throw refusalOf(`Den Grundsatz „${text}“ gibt es nicht`);
 
     return list.filter((item) => item !== text);
   });

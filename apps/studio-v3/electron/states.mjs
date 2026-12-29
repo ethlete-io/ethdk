@@ -14,6 +14,7 @@ import { queueOf } from './queue.mjs';
 import { SDK_PACKAGES } from './sdk-hosts.mjs';
 import { SET_TYPES_FILE } from './set-types.mjs';
 import { draftsIn, shownProjectOf, takenOf } from './shown-copy.mjs';
+import { refusalOf } from './refusal.mjs';
 
 const HISTORY = 'history.json';
 const UNREADABLE_HISTORY = 'history.unreadable.json';
@@ -98,7 +99,7 @@ export const statesDirOf = (userData, project, productId) =>
 const contentPathOf = (dir, hash) => join(dir, CONTENTS, hash);
 
 const wholeOf = (content, hash) => {
-  if (!content || hashOf(content) !== hash) throw new Error(BROKEN_STATE);
+  if (!content || hashOf(content) !== hash) throw refusalOf(BROKEN_STATE);
 
   return content;
 };
@@ -143,7 +144,7 @@ const writeHistory = (dir, history) => writeAtomic(join(dir, HISTORY), JSON.stri
 
 const stateIn = (history, id) => {
   const state = history?.states.find((one) => one.id === id);
-  if (!state) throw new Error(history ? UNKNOWN_STATE : BROKEN_HISTORY);
+  if (!state) throw refusalOf(history ? UNKNOWN_STATE : BROKEN_HISTORY);
 
   return state;
 };
@@ -670,7 +671,7 @@ export const changeTo = (dir, folder, id, { keeps = [] } = {}) =>
 export const enterState = (dir, id, { keeps = [] } = {}) =>
   queued(dir, async () => {
     const history = await readHistory(dir);
-    if (!history) throw new Error(BROKEN_HISTORY);
+    if (!history) throw refusalOf(BROKEN_HISTORY);
     await enterIn(dir, history, id, keeps);
     await writeHistory(dir, history);
   });

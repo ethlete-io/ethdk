@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ipcErrorText, unwrapIpcErrors } from '../src/app/ipc-error.ts';
+import { chatErrorTextOf, ipcErrorText, unwrapIpcErrors } from '../src/app/ipc-error.ts';
 
 const electronText =
   "Error invoking remote method 'agent-settings:set': Error: Der Konfigurationsordner ist kein Ordner";
@@ -31,4 +31,17 @@ test('a named error keeps its name, so the window can tell a refused pick from a
     message: 'Warte.',
   });
   await assert.rejects(rejecting("Error invoking remote method 'option:adopt': Error: Warte."), { name: 'Error' });
+});
+
+test('the chat shows the sentence of a refusal, and of any other error only that it failed', async () => {
+  const shown = (text) =>
+    unwrapIpcErrors({ call: () => Promise.reject(new Error(`Error invoking remote method 'x': ${text}`)) })
+      .call()
+      .catch(chatErrorTextOf);
+  const failed = 'Das hat gerade nicht geklappt. Versuch es noch einmal.';
+  assert.equal(await shown('RefusalError: Der letzte Abschnitt bleibt'), 'Der letzte Abschnitt bleibt');
+  assert.equal(await shown('PickNotTakenError: Die Runde ist noch in Arbeit.'), 'Die Runde ist noch in Arbeit.');
+  assert.equal(await shown("Error: EACCES: permission denied, open '/daten/chat.json'"), failed);
+  assert.equal(await shown('TypeError: x is undefined'), failed);
+  assert.equal(chatErrorTextOf('text'), failed);
 });

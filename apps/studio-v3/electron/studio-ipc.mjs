@@ -102,6 +102,7 @@ import { openLinksLineOf } from './page-links.mjs';
 import { openDirectPathsOf, picksInTurnOf } from './picks-in-turn.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
 import { productWritesSettled, queueOf, serialized } from './queue.mjs';
+import { refusalOf } from './refusal.mjs';
 import { randomUUID } from 'node:crypto';
 
 const questionSetIn = async (start) => {
@@ -591,7 +592,7 @@ export function registerStudioIpc({
   /** Whether an agent or a check works on `productId`; a look runs inside a check. A check that asks leaves itself out as `own`. */
   const isWorkedOn = (productId, own = null) => sessionsOn(productId).some((session) => isWorking(session, own));
   const refuseDuringTurn = async (productId, what) => {
-    if (await isWorkedOnOnceBound(productId)) throw new Error(`${what} geht wieder, sobald der Agent fertig ist.`);
+    if (await isWorkedOnOnceBound(productId)) throw refusalOf(`${what} geht wieder, sobald der Agent fertig ist.`);
   };
   const isWorkedOnOnceBound = async (productId, own = null) => {
     await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
@@ -1236,7 +1237,7 @@ export function registerStudioIpc({
       return projectInfo();
     },
     'project:open': async () => {
-      if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
+      if (run.switching) throw refusalOf('Das Projekt wird gerade gewechselt.');
       const picked = await dialog.showOpenDialog(window, {
         title: 'Projekt öffnen',
         defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
@@ -1789,7 +1790,7 @@ export function registerStudioIpc({
     const handler = duringSwitch.has(channel)
       ? bare
       : async (event, ...sent) => {
-          if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
+          if (run.switching) throw refusalOf('Das Projekt wird gerade gewechselt.');
           const args = [event, ...(run.project ? shownPaths().toProduct(sent) : sent)];
           if (changesProduct.has(channel)) repairs.changed(args[1].productId);
 

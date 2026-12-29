@@ -67,7 +67,7 @@ test('a round for a further page names the start page that is not split yet, and
     );
     await assert.rejects(
       adoptOption(folder, { step: 'startseite', pageId: 'sammlung', round: 1, id: 'a' }),
-      /^Error: Die Startseite ist noch nicht in Abschnitte aufgeteilt$/u,
+      /^RefusalError: Die Startseite ist noch nicht in Abschnitte aufgeteilt$/u,
     );
     assert.equal(existsSync(join(folder, 'pages', 'sammlung', 'page.json')), false);
   } finally {

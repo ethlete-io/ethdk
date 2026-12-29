@@ -8,6 +8,7 @@ import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './page-bodies.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { stillsChangeOf } from './video-stills.mjs';
+import { refusalOf } from './refusal.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 
@@ -197,9 +198,9 @@ export async function swapImage(folder, { id, name, bytes, pages, data: rows = {
   const data = Buffer.from(bytes);
   const fault = imageFaultOf(name, data.length);
   if (fault)
-    throw new Error(`"${name}" ist ${fault}${fault === NO_IMAGE ? ' (png, jpg, webp, gif, mp4, webm, mov)' : ''}`);
+    throw refusalOf(`"${name}" ist ${fault}${fault === NO_IMAGE ? ' (png, jpg, webp, gif, mp4, webm, mov)' : ''}`);
   const stills = isVideoFile(name) ? await stillsOfBytes(name, data, stillsOf) : [];
-  if (!stills) throw new Error(`"${name}" ${UNPLAYABLE}`);
+  if (!stills) throw refusalOf(`"${name}" ${UNPLAYABLE}`);
   const record = await readImageRecord(folder);
   const file = imageFileOf(id, name);
   const before = record[id]?.file;

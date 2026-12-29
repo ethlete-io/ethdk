@@ -1,3 +1,5 @@
+import { refusalOf } from './refusal.mjs';
+
 const MAX_PRINCIPLES = 7;
 
 const MAX_CHARS = 200;
@@ -31,7 +33,7 @@ export const checkedProposalOf = (proposal, list) => {
     );
   }
   if (list.some((item, index) => item === text && index + 1 !== replaces)) {
-    throw new Error(`Den Grundsatz „${text}“ gibt es schon`);
+    throw refusalOf(`Den Grundsatz „${text}“ gibt es schon`);
   }
 
   return replaces === null ? { text } : { text, replaces };

@@ -26,6 +26,7 @@ import {
   visitReads,
 } from './section-contract.mjs';
 import { editedOf, nullSafeClassOf, nullSafeTemplateOf, nullsOf, settledOn } from './split-null-safe.mjs';
+import { refusalOf } from './refusal.mjs';
 
 const WRITERS = new Set(['set', 'update']);
 const ALWAYS = Symbol('runs on its own');
@@ -283,7 +284,7 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   const shownHtml = textOf(join(folder, pageFiles.html));
   const element = sectionElementOf(html, section);
   if (!element) throw new Error(`Abschnitt "${section}" gibt es in ${files.html} nicht`);
-  if (!sections.some(({ id, area }) => id !== section && !area)) throw new Error('Der letzte Abschnitt bleibt');
+  if (!sections.some(({ id, area }) => id !== section && !area)) throw refusalOf('Der letzte Abschnitt bleibt');
 
   const bausteine = bausteineIn(folder, basename(folder));
   const bausteinOf = (one) => bausteine.find(({ attribute }) => hasAttribute(one, attribute)) ?? null;
