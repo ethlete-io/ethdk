@@ -12712,6 +12712,11 @@
               "default": false,
               "doc": "A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent."
             },
+            "rowActivatesOnly": {
+              "type": "boolean",
+              "default": false,
+              "doc": "A click on the row of a branch, or Enter, only selects and activates it, without expanding or collapsing it."
+            },
             "toErrorMessage": {
               "type": "(error: unknown) => string",
               "doc": "Turns a `loadChildren` failure into the message shown on the branch that failed."
@@ -12757,6 +12762,11 @@
               "type": "boolean",
               "default": false,
               "doc": "A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent."
+            },
+            "rowActivatesOnly": {
+              "type": "boolean",
+              "default": false,
+              "doc": "A click on the row of a branch, or Enter, only selects and activates it, without expanding or collapsing it."
             },
             "toErrorMessage": {
               "type": "(error: unknown) => string",

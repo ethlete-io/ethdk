@@ -12,6 +12,7 @@ The default tree: an indented, themed, keyboard-navigable rendering of a hierarc
 - `[(expandedValues)]`: `readonly T[]`; default `[]`. The values of the expanded branches.
 - `disabled`: `boolean`; default `false`. Refuse to expand, select or move focus with the arrow keys.
 - `markerExpandsOnly`: `boolean`; default `false`. A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent.
+- `rowActivatesOnly`: `boolean`; default `false`. A click on the row of a branch, or Enter, only selects and activates it, without expanding or collapsing it.
 - `toErrorMessage`: `(error: unknown) => string`. Turns a `loadChildren` failure into the message shown on the branch that failed.
 
 ## `[etTree]`
@@ -25,6 +26,7 @@ An ARIA tree over a lazily loaded hierarchy: owns the expansion state, the selec
 - `[(expandedValues)]`: `readonly T[]`; default `[]`. The values of the expanded branches.
 - `disabled`: `boolean`; default `false`. Refuse to expand, select or move focus with the arrow keys.
 - `markerExpandsOnly`: `boolean`; default `false`. A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent.
+- `rowActivatesOnly`: `boolean`; default `false`. A click on the row of a branch, or Enter, only selects and activates it, without expanding or collapsing it.
 - `toErrorMessage`: `(error: unknown) => string`. Turns a `loadChildren` failure into the message shown on the branch that failed.
 
 ## `et-tree-marker`

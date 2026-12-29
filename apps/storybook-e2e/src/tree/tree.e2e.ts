@@ -6,6 +6,7 @@ const DISABLED_STORY_ID = 'components-data-display-tree--disabled';
 const MULTI_SELECT_STORY_ID = 'components-data-display-tree--multi-select';
 const NAVIGATION_ONLY_STORY_ID = 'components-data-display-tree--navigation-only';
 const MARKER_EXPANDS_ONLY_STORY_ID = 'components-data-display-tree--marker-expands-only';
+const ROW_ACTIVATES_ONLY_STORY_ID = 'components-data-display-tree--row-activates-only';
 const LAZY_LOADING_STORY_ID = 'components-data-display-tree--lazy-loading';
 
 const INDENT_PX = 18;
@@ -124,6 +125,28 @@ test.describe('tree / keyboard', () => {
     await pressKey(page, 'ArrowLeft');
 
     await expect(src).toHaveAttribute('aria-expanded', 'false');
+    await expect(src).toBeFocused();
+  });
+
+  test('with rowActivatesOnly Enter selects a branch and only the arrow keys fold it', async ({ page }) => {
+    const root = await openStory(page, ROW_ACTIVATES_ONLY_STORY_ID);
+    const src = root.getByRole('treeitem', { name: 'src' });
+
+    await pressKey(page, 'Tab');
+    await expect(src).toHaveAttribute('aria-expanded', 'true');
+
+    await pressKey(page, 'Enter');
+    await expect(src).toHaveAttribute('aria-selected', 'true');
+    await expect(src).toHaveAttribute('aria-expanded', 'true');
+
+    await pressKey(page, 'ArrowLeft');
+    await expect(src).toHaveAttribute('aria-expanded', 'false');
+
+    await pressKey(page, 'Enter');
+    await expect(src).toHaveAttribute('aria-expanded', 'false');
+
+    await pressKey(page, 'ArrowRight');
+    await expect(src).toHaveAttribute('aria-expanded', 'true');
     await expect(src).toBeFocused();
   });
 
@@ -358,6 +381,22 @@ test.describe('tree / marker', () => {
     await docs.locator('.et-tree-node-label').click({ position: { x: 4, y: 6 } });
     await expect(docs).toHaveAttribute('aria-expanded', 'true');
     await expect(docs).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+test.describe('tree / row', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: clicks at an exact offset');
+
+  test('with rowActivatesOnly a click on the label selects and only the marker folds', async ({ page }) => {
+    const root = await openStory(page, ROW_ACTIVATES_ONLY_STORY_ID);
+    const docs = root.getByRole('treeitem', { name: 'docs' });
+
+    await docs.locator('.et-tree-node-label').click({ position: { x: 4, y: 6 } });
+    await expect(docs).toHaveAttribute('aria-selected', 'true');
+    await expect(docs).toHaveAttribute('aria-expanded', 'false');
+
+    await docs.locator('.et-tree-node-chevron').click();
+    await expect(docs).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

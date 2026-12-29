@@ -62,6 +62,7 @@ Two nodes sharing a value expand, select and focus as one. For a file tree that 
 | `compareWith`       | `(a: T, b: T) => boolean`          | `(a, b) => a === b` | Value equality. Override when node values are objects.                                                                                            |
 | `disabled`          | `boolean`                          | `false`             | Nothing expands or selects; rows stay readable and reachable.                                                                                     |
 | `markerExpandsOnly` | `boolean`                          | `false`             | A click on the marker of a branch only expands or collapses it ([below](#selection)).                                                             |
+| `rowActivatesOnly`  | `boolean`                          | `false`             | A click on the row of a branch, or <kbd>Enter</kbd>, only selects and activates it ([below](#selection)).                                         |
 | `toErrorMessage`    | `(error: unknown) => string`       | `Error.message`     | Turns a failed load into the text shown on the branch.                                                                                            |
 | `labels`            | `Partial<TreeLabels> \| null`      | `null`              | Per-instance overrides of `TREE_LABELS`: `loading` (root loading), `empty` (root loaded nothing), `retry` (appended to a failed level's message). |
 
@@ -100,6 +101,8 @@ Set `markerExpandsOnly` when selecting a row has an effect of its own, such as o
 ```html
 <et-tree [(value)]="openPage" [dataSource]="pages" markerExpandsOnly aria-label="Pages" />
 ```
+
+Set `rowActivatesOnly` when selecting a branch must not fold it. A click on the row and <kbd>Enter</kbd> then only select it and fire `nodeActivate`; the marker, <kbd>→</kbd> and <kbd>←</kbd> still expand and collapse, and a click on a failed branch still reloads it. Without `markerExpandsOnly`, a click on the marker also selects, so set both to keep the two actions apart.
 
 The two modes look different on purpose. `single` fills the one selected row with the accent and tints its label to match. `multiple` never fills a selected row at all - a run of adjacent selections would merge into one accent block - so it states the selection through a leading check box instead, the way [select](/components/select) and [cascader](/components/cascader) do, and keeps the fill for hover and press. The box renders on every row whether or not it is selected, so ticking one never shifts its label.
 
@@ -161,7 +164,7 @@ Rows are `role="treeitem"` with `aria-level`, `aria-posinset`, `aria-setsize`, `
 | <kbd>→</kbd>                     | Expands a collapsed branch, or moves into an expanded one                                                                |
 | <kbd>←</kbd>                     | Collapses an expanded branch, or moves to the parent                                                                     |
 | <kbd>Home</kbd> / <kbd>End</kbd> | First / last visible row                                                                                                 |
-| <kbd>Enter</kbd>                 | Activates the row - selects, expands, or retries a failed branch                                                         |
+| <kbd>Enter</kbd>                 | Activates the row - selects, expands (not with `rowActivatesOnly`), or retries a failed branch                           |
 | <kbd>Space</kbd>                 | Selects the row without expanding it; mid type-ahead, extends the query                                                  |
 | <kbd>\*</kbd>                    | Expands every sibling of the focused row                                                                                 |
 | any character                    | Type-ahead: focuses the next row whose label starts with what was typed; repeating one letter cycles through its matches |

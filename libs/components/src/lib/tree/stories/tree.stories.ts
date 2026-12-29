@@ -5,7 +5,14 @@ export default {
   title: 'Components/Data display/Tree',
   component: TreeStorybookComponent,
   decorators: [moduleMetadata({ imports: [TreeStorybookComponent] })],
-  args: { selectionMode: 'single', disabled: false, async: false, customRows: false, markerExpandsOnly: false },
+  args: {
+    selectionMode: 'single',
+    disabled: false,
+    async: false,
+    customRows: false,
+    markerExpandsOnly: false,
+    rowActivatesOnly: false,
+  },
   argTypes: { selectionMode: { control: 'inline-radio', options: ['none', 'single', 'multiple'] } },
 } as Meta<TreeStorybookComponent>;
 
@@ -67,6 +74,18 @@ export const MarkerExpandsOnly: Story = {
       description: {
         story:
           '`markerExpandsOnly` keeps a click on a branch marker from selecting: the marker expands and collapses, the rest of the row still does both.',
+      },
+    },
+  },
+};
+
+export const RowActivatesOnly: Story = {
+  args: { rowActivatesOnly: true, markerExpandsOnly: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`rowActivatesOnly` keeps a click on a branch row and Enter from expanding: they only select, and the marker and the arrow keys expand and collapse.',
       },
     },
   },

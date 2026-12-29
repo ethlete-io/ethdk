@@ -41,6 +41,7 @@ const markerFor = (row: TreeRow<unknown>): TreeMarker => {
         'expandedValues',
         'disabled',
         'markerExpandsOnly',
+        'rowActivatesOnly',
         'toErrorMessage',
       ],
       outputs: ['valueChange', 'expandedValuesChange', 'nodeActivate'],
