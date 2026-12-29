@@ -17,7 +17,7 @@ import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishT
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { draftStatesOf, withClassHead } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
-import { freshLook, mayRefuse, nextLookOf, repairPromptOf, withOpenedOf } from './round-look.mjs';
+import { freshLook, mayRefuse, nextLookOf, repairPromptOf, roundDrawingsOf, withOpenedOf } from './round-look.mjs';
 import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -581,15 +581,16 @@ export function layoutFanOutOf({
       render: async () => {
         if (!renderCheck) return { findings: [] };
         const dir = round.shotDir?.dir ?? null;
-        const drawId = `${round.number}-${worker.id}-${worker.looks}`;
+        const drawn = variantIn(round, worker, state);
 
         return withOpenedOf(
           {
-            folder: round.folder,
-            roundDir: round.dir,
             state,
-            drawn: variantIn(round, worker, state),
-            drawId,
+            id: worker.id,
+            drawId: `${round.number}-${worker.id}-${worker.looks}`,
+            component: drawn.page.component,
+            drawn,
+            drawings: await roundDrawingsOf(round.folder, round.dir, worker.id),
             dir,
             renderBitmaps,
             savePng,

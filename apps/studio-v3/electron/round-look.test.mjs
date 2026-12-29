@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { adoptOption } from './adopt.mjs';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 import { readComments } from './comments.mjs';
@@ -71,7 +72,7 @@ line({ type: 'turn.completed', usage: {} });
 const studioWith = async (
   t,
   one,
-  { render, script = [], files = {}, number = 2, prepare = null, cli = 'claude', window = {} },
+  { render, script = [], files = {}, number = 2, prepare = null, cli = 'claude', window = {}, env = {} },
 ) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-'));
   const { project, product } = await productOf(dir, one);
@@ -109,6 +110,7 @@ const studioWith = async (
     FAKE_AGENT_PROJECT: project,
     FAKE_AGENT_SCRIPT: join(dir, 'script.json'),
     FAKE_AGENT_TURN_LOG: join(dir, 'turns.log'),
+    ...env,
   });
   const rendered = [];
   const handlers = new Map();
@@ -685,3 +687,40 @@ for (const cli of ['claude', 'codex']) {
     assert.doesNotMatch(look, /„Ruhe“/u);
   });
 }
+
+for (const [one, section, component] of [
+  [lager, 'kennzahlen', 'kennzahl'],
+  [tischlerei, 'fragen', 'frage'],
+])
+  for (const [kind, own, round] of [
+    ['section', `elements/${section}/${section}`, `pages/start/${section}-round-1`],
+    ['component', `components/${component}/${component}`, `components/${component}/${component}-round-1`],
+  ])
+    test(`${one.id}: the look at a ${kind} round shows each state its drawings open`, async (t) => {
+      const pick = { step: 'startseite', round: 1, id: 'seite', pageId: 'start' };
+      const studio = await studioWith(t, one, {
+        render: () => [],
+        prepare: (product) => adoptOption(product, pick),
+        env: { FAKE_AGENT_NAMES_GATE: '/never' },
+        window: pressWindow(),
+      });
+      const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
+      const [html, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
+      const drawings = '<page data-drawing="Ruhe"></page><page data-drawing="Teil offen" data-press="auf"></page>';
+      const files = {
+        ...alternativeOf(round, 'a', { html: `${html}<button id="auf">Auf</button>`, css, source }),
+        ...alternativeOf(round, 'b', { html: `${html}<p>Mehr</p>`, css, source }),
+        [`${round}/a.drawings.html`]: drawings,
+      };
+      const script = [
+        { when: LOOK, say: 'Passt.' },
+        { when: WISH, say: PROMISE, files },
+      ];
+      await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
+      await studio.say(WISH);
+      await until(async () => (await studio.looks()).length, 'the look');
+      const [look] = await studio.looks();
+      assert.match(look, /Desktop, „Teil offen“ \(8×844 px\)/u);
+      assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
+      assert.doesNotMatch(look, /„Ruhe“/u);
+    });

@@ -72,33 +72,20 @@ export const repairPromptOf = (
   return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
-const drawingsIn = async (folder, roundDir, id) => {
+/** The drawings the variant `id` in `roundDir` brings along; its frame shows the first one. */
+export const roundDrawingsOf = async (folder, roundDir, id) => {
   const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
 
   return pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id)).drawings;
 };
 
-/** `rendered` with a picture of each state of the variant `drawn` that its `drawings` in `roundDir` name; its other pictures show the first one. */
-export const withOpenedOf = async (
-  { folder, roundDir, state, drawn, drawId, dir, renderBitmaps, savePng },
-  rendered,
-) => {
-  if (!dir || !renderBitmaps || !savePng || rendered.findings.some(({ kind }) => kind === 'not-drawn')) return rendered;
-  const { id } = drawn;
-  const { component } = drawn.page;
+/** `rendered` with a picture of each of the `drawings` of the page with `component`; `input` is that of `openedShotsOf`. */
+export const withOpenedOf = async (input, rendered) => {
+  const { id, drawings, dir, renderBitmaps, savePng } = input;
+  if (!drawings.length || !dir || !renderBitmaps || !savePng) return rendered;
+  if (rendered.findings.some(({ kind }) => kind === 'not-drawn')) return rendered;
   try {
-    const drawings = await drawingsIn(folder, roundDir, id);
-    const opened = await openedShotsOf({
-      state,
-      id,
-      drawId,
-      component,
-      drawn,
-      drawings,
-      dir,
-      renderBitmaps,
-      savePng,
-    });
+    const opened = await openedShotsOf(input);
 
     return {
       ...rendered,
@@ -500,7 +487,7 @@ export function chatLooksOf({
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
       look: ownLook,
-      drawings: await drawingsIn(look.folder, relative(look.folder, look.dir), id),
+      drawings: await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id),
     };
   };
 
@@ -596,10 +583,11 @@ export function chatLooksOf({
             const whole = ownOf(look, content, await renderCheck(state, look.number, id, { shotDir }));
             const rendered = await withPlacesOf(look, { shown, state, before, variant, shotDir }, whole);
             const drawId = `${look.number}-${id}-${variant.looks}`;
-            const roundDir = relative(look.folder, look.dir);
+            const { component } = shown.page;
+            const { drawings } = content;
 
             return withOpenedOf(
-              { folder: look.folder, roundDir, state, drawn: shown, drawId, dir: shotDir, renderBitmaps, savePng },
+              { state, id, drawId, component, drawn: shown, drawings, dir: shotDir, renderBitmaps, savePng },
               rendered,
             );
           },
@@ -675,10 +663,9 @@ export function chatLooksOf({
         return { shots: [], findings: [], unchanged: [], places: {} };
       });
       if (!isLive(look)) return [];
-      const drawings = (await drawingsOf(look, id)).slice(1);
+      const drawings = (await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id)).slice(1);
       const { shots, findings, unchanged, places } = await withOpenedOf(
-        look,
-        { id: drawId, drawId, state, component, drawings, shotDir },
+        { state, id: drawId, drawId, component, drawings, dir: shotDir, renderBitmaps, savePng },
         changed,
       );
       if (!isLive(look)) return [];
