@@ -306,8 +306,9 @@ const opened = async (t, { name, files }) => {
       [],
       'the other device keeps its mark',
     );
+    if (file === PAGE) assert.equal(beside.length, frames[0].length - 1, 'each device of the page has the mark');
     for (const { frame: one, marked } of await looks(keys))
-      assert.equal(marked, keys[0], `${one}: the mark went with the piece`);
+      assert.equal(marked, [frame, ...beside].includes(one) ? keys[0] : '', `${one}: the mark went with the piece`);
   };
   const step = async ({ file, keys, order, by = 'Control+z', back, what }) => {
     await watch(keys);
@@ -328,9 +329,11 @@ const opened = async (t, { name, files }) => {
   };
 
   const names = async (words, at, why) => {
+    const isNamed = ({ rows }) => rows.join().includes(words.with(at, `>${words[at]}`).join());
+    await waitFor(async () => isNamed(await said()), 'the Aufbau follows', 20_000).catch(() => null);
     const { context, rows } = await said();
     t.diagnostic(`${why}: ${context} ${rows}`);
-    assert.ok(rows.join().includes(words.with(at, `>${words[at]}`).join()), `${why}: Aufbau marks ${rows}`);
+    assert.ok(isNamed({ rows }), `${why}: Aufbau marks ${rows}`);
     assert.ok(context.endsWith(` ${words[at]}`), `${why}: ${context}`);
   };
   const jumpBack = async (by) => {
@@ -397,7 +400,7 @@ describe('the mark of a pulled piece', { concurrency: 3 }, () => {
       const frame = (await app.looks(keys)).find(({ order }) => order)?.frame;
       t.diagnostic(`alone ${component}: ${JSON.stringify([await app.looks(keys), frame])}`);
       await app.mark({ frame, keys });
-      await app.drag({ file, frame, keys, word: names[0] });
+      await app.drag({ file, frame, keys, shots: 'alone', word: names[0] });
       await app.names(moved(names, 2), 2, 'after the drop');
       const after = moved(keys, 2);
       await app.mark({ frame, keys, key: keys[1], clicks: 1 });
