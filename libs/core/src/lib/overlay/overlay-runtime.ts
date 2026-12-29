@@ -27,7 +27,13 @@ import {
 } from './overlay-focus';
 import { DEFAULT_OVERLAY_LAYER, OVERLAY_LAYER_ATTRIBUTE, isOnHigherOverlayLayer } from './overlay-layer';
 import { overlayContains } from './overlay-foreign-layer';
-import { resetPositioningStyles, setBackdropStyles, setBaseElementStyles, setupPositioning } from './overlay-position';
+import {
+  ignorePointer,
+  resetPositioningStyles,
+  setBackdropStyles,
+  setBaseElementStyles,
+  setupPositioning,
+} from './overlay-position';
 import { OverlayRuntimeRef, createOverlayRuntimeRef } from './overlay-runtime-ref';
 import {
   OverlayRuntimeCloseEvent,
@@ -436,6 +442,8 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
 
           return;
         }
+
+        if (config.modal === false && !currentHasBackdrop) ignorePointer(paneElement, renderer);
 
         if (config.animationDelegate?.leave) {
           config.animationDelegate.leave({ lifecycle, elements: overlayRef.elements, closeEvent });

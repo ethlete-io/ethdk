@@ -43,7 +43,7 @@ ref.afterClosed().subscribe(({ result, source }) => {
 | `animationDelegate`                                        | -                    | Custom `enter`/`leave` drivers (must settle the lifecycle).                                                                                                                                                                                                                                                                                                                |
 | `zIndex`                                                   | `2147483003`         | The stacking level to mount at - see [stacking levels](#stacking-levels).                                                                                                                                                                                                                                                                                                  |
 
-If the mounted component exposes an `animatedLifecycle` signal (an [`AnimatedLifecycleDirective`](/core/animations)), the runtime drives its enter/leave transitions and waits for `'left'` before tearing down; otherwise open/close is synchronous.
+If the mounted component exposes an `animatedLifecycle` signal (an [`AnimatedLifecycleDirective`](/core/animations)), the runtime drives its enter/leave transitions and waits for `'left'` before tearing down; otherwise open/close is synchronous. A non-modal overlay without a backdrop takes no pointer events while it leaves, so a press reaches what lies under it.
 
 ## Stacking levels
 

@@ -49,6 +49,17 @@ export const setBaseElementStyles = (
   });
 };
 
+export const ignorePointer = (paneElement: HTMLElement, renderer: AngularRenderer) => {
+  renderer.setStyle(paneElement, { pointerEvents: 'none' });
+
+  const view = paneElement.ownerDocument.defaultView;
+  const stillInteractive = [...paneElement.querySelectorAll<HTMLElement>('*')].filter(
+    (element) => view?.getComputedStyle(element).pointerEvents !== 'none',
+  );
+
+  for (const element of stillInteractive) renderer.setStyle(element, { pointerEvents: 'none' });
+};
+
 export const setBackdropStyles = (backdropElement: HTMLElement, renderer: AngularRenderer) => {
   renderer.setStyle(backdropElement, {
     position: 'absolute',
