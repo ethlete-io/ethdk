@@ -50,7 +50,7 @@ const PRODUCTS = [
       Veraltet: 'TreppenAus einem Stammab 4.000 Euro · 6 WochenDafür anfragenStand von gestern',
     },
     table: {
-      Default: 'TischeAus Eicheab 750 Euro · 5 WochenDafür anfragen',
+      'Default · Geladen': 'TischeAus Eicheab 750 Euro · 5 WochenDafür anfragen',
       'Offen: An': 'Wird geholt',
       'Alt: An': 'TischeAus Eicheab 750 Euro · 5 WochenDafür anfragenStand von gestern',
     },

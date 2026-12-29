@@ -147,7 +147,7 @@ const TRIED = {
     field: 'phase',
     choice: 'Live',
     start: 'Ruhe',
-    rows: ['Halbzeit', 'Live', 'Ruhe'],
+    rows: ['Halbzeit', 'Live', 'Ruhe · Vor dem Spiel'],
     look: { text: 'Läuft', color: 'rgb(9, 9, 9)' },
   },
 };

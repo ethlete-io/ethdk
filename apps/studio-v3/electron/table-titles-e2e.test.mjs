@@ -25,6 +25,7 @@ const tablesIn = (canvas) =>
         const cellBoxes = cells.map((cell) => cell.getBoundingClientRect());
 
         return {
+          texts: titles.map(({ textContent }) => textContent),
           sizes: titles.map((title) => parseFloat(getComputedStyle(title).fontSize) * scale),
           note: drawing.dataset.useAlso ? parseFloat(getComputedStyle(drawing, '::before').fontSize) * scale : null,
           covering: titles
@@ -75,11 +76,14 @@ const PRODUCTS = {
   tischlerei: {
     part: 'Hinweis',
     cellWidth: 700,
+    named: 'Ruhig · Termin steht und die Werkstatt meldet sich am Vortag',
     files: {
       ...page(
         '<main data-section="werkstatt" data-name="Werkstatt" style="width: 700px"><p studio-component-hinweis></p></main>',
       ),
       'components/hinweis/hinweis.json': JSON.stringify({ name: 'Hinweis', tag: 'p' }),
+      'components/hinweis/hinweis.drawings.html':
+        '<div data-drawing="Termin steht und die Werkstatt meldet sich am Vortag"><p studio-component-hinweis></p></div>',
       'components/hinweis/hinweis.html':
         '@if (mitAusfuehrlicherErklaerung()) {<b>Lang</b>}<button type="button" [class]="anlass()">Termin</button>',
       'components/hinweis/hinweis.css':
@@ -91,11 +95,14 @@ const PRODUCTS = {
   lagerleitstand: {
     part: 'Torzeile',
     cellWidth: 900,
+    named: 'Belegt · Rampe gesperrt',
     files: {
       ...page(
         '<main data-section="tore" data-name="Tore" style="width: 900px"><a href="#" studio-component-torzeile></a></main>',
       ),
       'components/torzeile/torzeile.json': JSON.stringify({ name: 'Torzeile', tag: 'a' }),
+      'components/torzeile/torzeile.drawings.html':
+        '<div data-drawing="frei"><a href="#" studio-component-torzeile></a></div><div data-drawing="Rampe gesperrt"><a href="#" studio-component-torzeile stand="belegt"></a></div>',
       'components/torzeile/torzeile.html': '<span>Tor 4</span><i>{{ stand() }}</i>',
       'components/torzeile/torzeile.css':
         ':host { display: flex; box-sizing: border-box; width: 900px; justify-content: space-between; padding: 6px 12px; font: 14px monospace; background: rgb(240, 240, 240); color: black; }',
@@ -131,13 +138,15 @@ const assertReadable = (tables) => {
   }
 };
 
-for (const [name, { files, part, cellWidth }] of Object.entries(PRODUCTS))
+for (const [name, { files, part, cellWidth, named }] of Object.entries(PRODUCTS))
   test(`${name}: the titles of a wide table can be read when the component opens`, { timeout: 300_000 }, async (t) => {
     const { page: window, canvas, pick, shot } = await openProduct(t, files);
     await pick(part);
     const opened = await settledTables(canvas, ([{ sizes }]) => sizes.length > 4);
     await shot(`table-titles-${name}`);
     assertReadable(opened);
+    assert.ok(opened[0].texts.includes(named), opened[0].texts.join(', '));
+    assert.ok(!opened[0].texts.some((text) => text.endsWith('· frei')), 'a name that says the title stands once');
     assert.ok(
       opened[0].lines.some((lines) => lines > 1),
       'a long title wraps',

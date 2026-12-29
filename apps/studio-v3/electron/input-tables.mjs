@@ -162,10 +162,19 @@ const rowsOf = (fields, at) =>
       rows: (choices ?? [false, true]).map((value) => ({
         id: value === rest ? REST_ROW : rowIdOf({ [key]: value }),
         title: titleOf(value),
+        word: kind === 'flag' && !value ? '' : kind === 'state' ? labelOf(value) : label,
         values: value === rest ? {} : { [key]: value },
       })),
     };
   });
+
+const sameText = (one, other) => one.trim().toLowerCase() === other.trim().toLowerCase();
+
+/** The title of a row with the `names` of the drawings it shows, without one that `known` already says. */
+const withNames = (title, names, known) =>
+  names
+    .filter((name, at) => ![...known, title, ...names.slice(0, at)].some((one) => sameText(one, name)))
+    .reduce((text, name) => `${text} · ${name}`, title);
 
 /** The tables of `rows` with their titles: the first two unions as pairs, every other value once below the look at rest. */
 const groupsOf = (inputs) => {
@@ -201,7 +210,7 @@ const groupsOf = (inputs) => {
  * inputs declare no set of values. `drawn` are the drawings the agent made, a row they show in full is left out;
  * `placed` are those of the places without them, each with its `id`;
  * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect,
- * `held` the one of them that comes back while a value is tried.
+ * `held` the one of them that comes back while a value is tried. The name of one of `drawn` goes to the row that shows it.
  */
 export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source }) => {
   const sets = fields.filter(
@@ -240,12 +249,14 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     .map((group) => ({ ...group, rows: group.rows.filter(isNew) }))
     .filter(({ rows }) => rows.length && (rows.length > 1 || rows[0].id !== REST_ROW || columns.length > 1));
 
-  const cells = new Set(
-    groups.flatMap(({ rows }) =>
-      rows.flatMap(({ values }) =>
-        columns.map((column) => lookOf({ ...rests, ...values, ...column.values }, column.when)),
-      ),
-    ),
+  const rowOfLook = new Map(
+    groups
+      .flatMap(({ rows }) =>
+        rows.flatMap((row) =>
+          columns.map((column) => [lookOf({ ...rests, ...row.values, ...column.values }, column.when), row]),
+        ),
+      )
+      .reverse(),
   );
   const shapeIn = (one, key, when) => {
     const at = inputValuesAt(sets, one.element);
@@ -256,25 +267,30 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     };
   };
   const { shape: drawnShape } = shapeIn(base, drawn.length ? 'data-drawing' : `${id}-use-inputs-1`);
-  const isRepeated = (one, key) => {
-    if (!one) return false;
+  const rowShowing = (one, key) => {
+    if (!one) return undefined;
     const when = one.when ? cellStateOf(one, { attribute, controls }) : '';
-    if (when === undefined) return false;
+    if (when === undefined) return undefined;
     const { look, shape } = shapeIn(one, key, when);
 
-    return cells.has(look) && shape === drawnShape;
+    return shape === drawnShape ? rowOfLook.get(look) : undefined;
   };
+  const rowOfDrawn = new Map(drawn.map((one) => [one, rowShowing(authoredOf(one, attribute), 'data-drawing')]));
   const repeated = [
-    ...drawn.filter((one) => isRepeated(authoredOf(one, attribute), 'data-drawing')),
-    ...placed.filter((one) => isRepeated(placedBaseOf(one, one.width), one.id ?? id)),
+    ...drawn.filter((one) => rowOfDrawn.get(one)),
+    ...placed.filter((one) => rowShowing(placedBaseOf(one, one.width), one.id ?? id)),
   ];
+  const namesIn = (row) => drawn.filter((one) => rowOfDrawn.get(one) === row).map((one) => one.name);
+  const titledRowsOf = (group) =>
+    group.rows.map((row) => ({ ...row, title: withNames(row.title, namesIn(row), [row.word ?? '', group.name]) }));
 
   /** One row has no title beside it, so its table carries it. */
   const titleOf = (group) => {
     const [only, ...others] = group.rows;
     const isNamed = !others.length && only.title !== REST;
+    const title = [group.name, isNamed && only.title].filter(Boolean).join(' · ') || name;
 
-    return [group.name, isNamed && only.title].filter(Boolean).join(' · ') || name;
+    return others.length ? title : withNames(title, namesIn(only), [only.word ?? '', only.title, group.name]);
   };
   const first = drawn.length
     ? drawn.find((one) => !repeated.includes(one) || !authoredOf(one, attribute).when)
@@ -283,7 +299,9 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
   const tables = groups.map((group, index) => {
     const key = `${id}-use-inputs-${index + 1}`;
     const used = index ? baseOf(key) : base;
-    const drawing = used.drawingWith(tableOf({ columns, rows: group.rows, cellOf: cellOf(used), isUse: true }));
+    const drawing = used.drawingWith(
+      tableOf({ columns, rows: titledRowsOf(group), cellOf: cellOf(used), isUse: true }),
+    );
 
     return {
       ...drawing,

@@ -59,7 +59,7 @@ test('a component to operate shows each pair of its unions and each flag beside 
   assert.deepEqual(
     tables.map(({ name, rows }) => [name, rows]),
     [
-      ['Voll', ['Ruhig', 'Laut']],
+      ['Voll', ['Ruhig · Normal', 'Laut']],
       ['Leise', ['Ruhig', 'Laut']],
       ['Besetzt: An', []],
     ],
@@ -188,6 +188,37 @@ test('club: a link drawn with the focus leaves for its cell, one after another l
   assert.deepEqual(
     standingOf(tablesOf(t, 'verweis', { ...LINK, drawings })).map(({ name }) => name),
     ['Zweiter', 'verweis'],
+  );
+});
+
+test('shop: a row carries the name of each drawing it shows once, none that says its title', (t) => {
+  const drawings = [
+    buttonDrawn('Bereit'),
+    buttonDrawn('Berührt', '', ' data-when=":hover"'),
+    buttonDrawn('bereit'),
+    buttonDrawn('Laut', ' ton="laut"'),
+    buttonDrawn('Leise', ' art="leise"'),
+    buttonDrawn('Besetzt', ' [besetzt]="true"'),
+    buttonDrawn('Senden &amp; {warten}', ' [besetzt]="true"'),
+    buttonDrawn('Anderer Text', ' ton="laut" text="Los"'),
+  ].join('');
+  const tables = tablesOf(t, 'knopf', { ...BUTTON, drawings }).filter(({ isTable }) => isTable);
+  assert.deepEqual(
+    tables.map(({ name, rows }) => [name, rows]),
+    [
+      ['Voll', ['Ruhig · Bereit · Berührt', 'Laut']],
+      ['Leise', ['Ruhig', 'Laut']],
+      ['Besetzt: An · Senden & {warten}', []],
+    ],
+  );
+});
+
+test('club: a drawing at rest and one of another value each name their own row', (t) => {
+  const drawings = [linkDrawn('Zur Tabelle'), linkDrawn('Zum Verein', ' rang="neben"')].join('');
+  const tables = tablesOf(t, 'verweis', { ...LINK, drawings }).filter(({ isTable }) => isTable);
+  assert.deepEqual(
+    tables.map(({ rows }) => rows),
+    [['Haupt · Zur Tabelle', 'Neben · Zum Verein']],
   );
 });
 
