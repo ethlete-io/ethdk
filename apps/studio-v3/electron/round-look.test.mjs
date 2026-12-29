@@ -65,6 +65,8 @@ for (const [path, content] of Object.entries(step?.files ?? {})) {
 }
 const line = (event) => console.log(JSON.stringify(event));
 line({ type: 'thread.started', thread_id: 'thread-1' });
+const changes = Object.keys(step?.files ?? {}).map((path) => ({ path, kind: 'update' }));
+if (changes.length) line({ type: 'item.completed', item: { id: 'i0', type: 'file_change', status: 'completed', changes } });
 line({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: step?.say ?? 'ok' } });
 line({ type: 'turn.completed', usage: {} });
 `;
@@ -625,7 +627,12 @@ for (const cli of ['claude', 'codex']) {
       render: () => [],
       script: [
         { when: 'nach deiner Änderung', say: REPAIRED },
-        { when: LOOK, say: 'Ich ändere den Rand.', files: { [`${ROUND}/a.css`]: CALM } },
+        {
+          when: LOOK,
+          say: 'Ich ändere den Rand.',
+          files: { [`${ROUND}/a.css`]: CALM },
+          starts: [`${ROUND}/a.css`],
+        },
         askedFor,
       ],
     });
@@ -635,17 +642,18 @@ for (const cli of ['claude', 'codex']) {
     assert.deepEqual([...saidIn(studio)], [PROMISE, REPAIRED]);
   });
 
-  test(`${cli}: the chat ends with the word that the page fits`, async (t) => {
-    const studio = await studioWith(t, lager, {
-      cli,
-      render: () => [],
-      script: [{ when: LOOK, say: 'Passt.' }, askedFor],
+  for (const one of CASES)
+    test(`${cli}, ${one.id}: a look that changes nothing adds no line to the chat`, async (t) => {
+      const studio = await studioWith(t, one, {
+        cli,
+        render: () => [],
+        script: [{ when: LOOK, say: 'Passt.' }, askedFor],
+      });
+      await studio.say(WISH);
+      await until(async () => (await studio.looks()).length === 1, 'the look');
+      await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+      assert.deepEqual([...saidIn(studio)], [PROMISE]);
     });
-    await studio.say(WISH);
-    await until(() => saidIn(studio).has('Passt.'), 'the outcome');
-    assert.deepEqual([...saidIn(studio)], [PROMISE, 'Passt.']);
-    assert.equal((await studio.looks()).length, 1);
-  });
 
   test(`${cli}: a stop during the look leaves no late sentence`, async (t) => {
     const gate = await gateFileOf(t);
@@ -790,3 +798,51 @@ for (const one of CASES) {
     assert.doesNotMatch(page, /Bricht/u);
   });
 }
+
+for (const one of CASES)
+  test(`${one.id}: a questions file that broke before Studio opened goes to the agent, the chat holds nothing of it`, async (t) => {
+    const studio = await studioWith(t, one, {
+      render: () => [],
+      prepare: async (product) => {
+        await mkdir(join(product, 'start'), { recursive: true });
+        await writeFile(join(product, 'start/questions.json'), '{"questions":"nope"}');
+      },
+      script: [{ when: WISH, say: PROMISE }],
+    });
+    await studio.say(WISH);
+    await until(
+      async () => (await studio.turns()).some((turn) => turn.includes('start/questions.json ist ungültig')),
+      'the agent gets the file back',
+    );
+    await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+      [],
+    );
+  });
+
+for (const one of CASES)
+  test(`${one.id}: a questions file the agent gave up on leaves the chat usable and goes back with the next message`, async (t) => {
+    const next = 'Und noch etwas ruhiger.';
+    const studio = await studioWith(t, one, {
+      render: () => [],
+      script: [
+        { when: next, say: 'Gern.' },
+        { when: WISH, say: PROMISE, files: { 'start/questions.json': '{"questions":"nope"}' } },
+      ],
+    });
+    const asks = async () =>
+      (await studio.turns()).filter((turn) => turn.includes('start/questions.json ist ungültig')).length;
+    const ended = () => until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+    await studio.say(WISH);
+    await until(async () => (await asks()) === 3, 'the last repair');
+    await ended();
+    await studio.say(next);
+    await until(() => saidIn(studio).has('Gern.'), 'the answer to the next message');
+    await until(async () => (await asks()) > 3, 'the file goes back to the agent');
+    await ended();
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+      [],
+    );
+  });

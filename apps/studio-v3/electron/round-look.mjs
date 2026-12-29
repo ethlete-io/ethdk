@@ -54,7 +54,7 @@ const REQUEST_JUDGEMENT =
 const REQUEST_HEAD = 'Das hat die Person verlangt:';
 
 const OUTCOME =
-  'Sag der Person danach in einem kurzen Satz, was du seit ihrer Nachricht nachgebessert hast, oder dass es passt.';
+  'Hast du seit der Nachricht der Person etwas nachgebessert, sag ihr danach in einem kurzen Satz, was. Sonst antworte nicht.';
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';

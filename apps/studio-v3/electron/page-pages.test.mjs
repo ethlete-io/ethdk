@@ -135,10 +135,10 @@ test('an adopt on the start page cannot take a round of the further page with th
   assert.deepEqual(startFilesOf(folder), before);
 });
 
-test('the give-up line and the read hint name the page, not the start page', () => {
+test('the give-up line holds no page id, the read hint names the page', () => {
   const error = 'pages/bibliotheksseite/page.json ist ungültig: Abschnitt 2 ("hero"): <script> ist nicht erlaubt';
 
-  assert.equal(gaveUpLineOf(error), 'Studio hat die Seite „bibliotheksseite“ nicht übernommen; es bleibt, wie es war.');
+  assert.equal(gaveUpLineOf(error), 'Studio hat eine Seite nicht übernommen; es bleibt, wie es war.');
 
   const hint = freshStepTurnOf(root, 'startseite', 'Hallo', { id: 'bibliotheksseite', name: 'Bibliotheksseite' });
   assert.match(hint, /Gezeigt ist die Bibliotheksseite \(Ordner pages\/bibliotheksseite\/\)/);

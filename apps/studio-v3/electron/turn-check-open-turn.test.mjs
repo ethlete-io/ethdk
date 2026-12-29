@@ -70,7 +70,7 @@ test('a questions file the next open turn is still writing is not sent back to t
     assert.deepEqual(errors(), [], 'a file the agent still repairs is not named in the chat');
     for (let turn = 0; turn < 4; turn++) await afterTurn('kino', session, () => undefined);
     assert.equal(sent.length, 3);
-    assert.deepEqual(errors(), ['Studio hat die Fragen des Agenten nicht übernommen; es bleibt, wie es war.']);
+    assert.deepEqual(errors(), [], 'nor is one the agent gave up on');
   } finally {
     await rm(dir, { recursive: true });
   }

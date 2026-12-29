@@ -165,3 +165,14 @@ export function questionSetOf(text, { principles = null } = {}) {
 
   return { step: data.step, questions, ...(isBeside ? { whileDrawing: true } : {}) };
 }
+
+/** The text of a questions file, or null when Studio cannot read it: the check after the next turn then sends it back to the agent. */
+export const readableQuestionsOf = (text) => {
+  try {
+    questionSetOf(text);
+
+    return text;
+  } catch {
+    return null;
+  }
+};

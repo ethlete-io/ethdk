@@ -542,7 +542,7 @@ export const productWatchOf = ({
         return;
       emit({ key, type: 'questions', set });
     } catch (error) {
-      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+      console.warn(`Studio v3: the questions of ${productId} do not show: ${error.message}`);
     }
   };
 

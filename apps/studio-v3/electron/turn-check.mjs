@@ -29,17 +29,16 @@ const REFUSED_FILE_NAMES = [
   [/^comments\//u, 'ein Kommentar'],
   [/^pages\/start\/layouts-round-/u, 'die Entwürfe der Startseite'],
   [/^pages\/[^/]+\/layouts-round-/u, 'die Entwürfe der Seite'],
-  [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
 ];
-
-const pageWordOf = (pageId) => (pageId === START_PAGE_ID ? 'Startseite' : `Seite „${pageId}“`);
 
 /** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
 export const gaveUpLineOf = (error) => {
   const file = /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? error;
   const pageId = pageIdOfFile(file);
   const subject = pageId
-    ? `die ${pageWordOf(pageId)}`
+    ? pageId === START_PAGE_ID
+      ? 'die Startseite'
+      : 'eine Seite'
     : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
   console.warn(`Studio v3: the agent did not fix ${error}`);
 
@@ -48,7 +47,7 @@ export const gaveUpLineOf = (error) => {
 
 const BROKEN_READERS_LINE = 'Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.';
 
-/** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. */
+/** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. An item with `isAskedAgain` starts anew with the next user turn. */
 export function checkTrackerOf() {
   const asked = new Map();
   const gaveUp = new Set();
@@ -61,6 +60,7 @@ export function checkTrackerOf() {
         turn = userTurn;
         repairs = 0;
         asked.clear();
+        for (const { key, isAskedAgain } of items) if (isAskedAgain) gaveUp.delete(key);
       }
       const keys = new Set(items.map((item) => item.key));
       for (const key of [...gaveUp]) if (!keys.has(key)) gaveUp.delete(key);
@@ -141,7 +141,8 @@ export function turnCheckOf({
 }) {
   const { fix, giveUp: ended } = tracker.step(
     [
-      ...[...questionErrors, ...refusals].map((error) => ({ key: error, refusal: error })),
+      ...questionErrors.map((error) => ({ key: error, refusal: error, isAskedAgain: true })),
+      ...refusals.map((error) => ({ key: error, refusal: error })),
       ...findings.map((finding) => ({ key: finding.key, finding })),
       ...roundFindings.map((finding) => ({ key: finding.key, roundFinding: finding })),
     ],
@@ -150,7 +151,8 @@ export function turnCheckOf({
   // What a direct round leaves open is told once, when Studio drops that round.
   const giveUp = ended.filter(({ roundFinding }) => !roundFinding?.direct);
   const brokenGiveUp = giveUp.filter(({ refusal }) => brokenReaders.includes(refusal));
-  for (const { refusal } of brokenGiveUp) console.warn(`Studio v3: the agent did not fix ${refusal}`);
+  const unasked = giveUp.filter(({ refusal }) => questionErrors.includes(refusal));
+  for (const { refusal } of [...brokenGiveUp, ...unasked]) console.warn(`Studio v3: the agent did not fix ${refusal}`);
   const unreadable = fix.flatMap(({ refusal }) => (refusal ? [refusal] : []));
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
@@ -171,7 +173,7 @@ export function turnCheckOf({
   return {
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
     giveUp: giveUp
-      .filter(({ refusal }) => !brokenReaders.includes(refusal))
+      .filter(({ refusal }) => !brokenReaders.includes(refusal) && !questionErrors.includes(refusal))
       .filter(({ refusal }) => !quietRefusals.includes(refusal) || missingVariantLineOf(refusal))
       .filter(({ roundFinding }) => !roundFinding)
       .map(({ refusal, finding }) =>

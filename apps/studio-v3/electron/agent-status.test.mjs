@@ -27,13 +27,7 @@ test('a real run names its tools and replies, turn by turn', () => {
   }
 
   assert.deepEqual(turns, [
-    [
-      'Liest eine Datei',
-      'Liest das Briefing',
-      'Sieht sich die Dateien an',
-      'Schreibt Farbvorschläge',
-      'Schreibt die Antwort',
-    ],
+    ['Arbeitet …', 'Liest das Briefing', 'Arbeitet …', 'Schreibt Farbvorschläge', 'Schreibt die Antwort'],
     ['Liest die Farben', 'Schreibt Schriftvorschläge', 'Schreibt die Antwort'],
     ['Liest die Schrift', 'Schreibt Abstandsvorschläge', 'Schreibt die Antwort'],
     ['Schreibt die Antwort'],
@@ -173,7 +167,7 @@ test('every step file has its own status', () => {
   assert.equal(statusOf('Edit', 'start/colors-round-3.json'), 'Schreibt Farbvorschläge');
   assert.equal(statusOf('Read', 'foundations/spacing/spacing.json'), 'Liest die Abstände');
   assert.equal(statusOf('Read', 'start/answers.json'), 'Liest die Antworten');
-  assert.equal(statusOf('Read', 'notes.md'), 'Liest eine Datei');
+  assert.equal(statusOf('Read', 'notes.md'), 'Arbeitet …');
   assert.equal(statusOf('Write', 'pages/werkstatt/layouts-round-1/an-der-bank.css'), 'Zeichnet eine Variante');
   assert.equal(statusOf('Write', 'pages/werkstatt/new-sections-round-1/a.html'), 'Zeichnet einen Vorschlag');
   assert.equal(statusOf('Write', 'components/karte/karte-round-1/schmal.html'), 'Zeichnet eine Alternative');
@@ -182,8 +176,8 @@ test('every step file has its own status', () => {
 test('files outside the folder and unknown tools fall back to a general status', () => {
   const folder = '/p/.ethlete/design/minzwerk';
 
-  assert.equal(agentStatusOf({ type: 'tool', name: 'Read', path: '/etc/hosts' }, folder), 'Liest eine Datei');
-  assert.equal(agentStatusOf({ type: 'tool', name: 'Write', path: null }, folder), 'Schreibt eine Datei');
+  assert.equal(agentStatusOf({ type: 'tool', name: 'Read', path: '/etc/hosts' }, folder), 'Arbeitet …');
+  assert.equal(agentStatusOf({ type: 'tool', name: 'Write', path: null }, folder), 'Arbeitet …');
   assert.equal(agentStatusOf({ type: 'tool', name: 'Unbekannt', path: null }, folder), 'Arbeitet …');
   assert.equal(agentStatusOf({ type: 'turn-end', error: null }, folder), null);
 });

@@ -34,7 +34,7 @@ process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     mkdirSync(join(process.cwd(), 'start'), { recursive: true });
     writeFileSync(join(process.cwd(), 'start', 'notes.txt'), 'written by the agent');
-    writeFileSync(join(process.cwd(), 'start', 'questions.json'), '{"questions":"nope"}');
+    writeFileSync(join(process.cwd(), 'start', 'colors-round-1.json'), '{"options":"nope"}');
     const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
     emit({ type: 'stream_event', event: { type: 'message_start', message: { id: 'msg_1' } } });
     emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
@@ -156,14 +156,16 @@ test(
       'a later turn is the silent repair turn',
     );
     assert.ok(
-      repairs.some(({ message }) => /questions\.json ist ungültig/.test(message)),
+      repairs.some(({ message }) => /colors-round-1\.json ist ungültig/.test(message)),
       'the reason of the refusal is recorded with the repair turn',
     );
 
     const kinds = verdicts.map(({ event }) => event.type);
     assert.ok(kinds.includes('busy'), kinds.join());
     assert.ok(
-      verdicts.some(({ event }) => event.type === 'error' && /Fragen des Agenten nicht übernommen/.test(event.text)),
+      verdicts.some(
+        ({ event }) => event.type === 'error' && /neue Vorschläge für die Farben nicht übernommen/.test(event.text),
+      ),
       "Studio's refusal is recorded",
     );
 

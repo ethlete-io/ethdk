@@ -256,7 +256,7 @@ const roundStatusOf = (path, inside) => {
 
 const fileStatusOf = (path, folder, writes) => {
   const inside = path && folder ? productPathOf(path, folder) : null;
-  if (!inside) return writes ? 'Schreibt eine Datei' : 'Liest eine Datei';
+  if (!inside) return WORKING;
 
   const candidates = [inside, inside.replace(/^[^/]+\//, '')];
   const roundStatus = writes && candidates.map((candidate) => roundStatusOf(path, candidate)).find(Boolean);
@@ -266,7 +266,7 @@ const fileStatusOf = (path, folder, writes) => {
     if (candidates.some((candidate) => pattern.test(candidate))) return writes ? write : read;
   }
 
-  return writes ? 'Schreibt eine Datei' : 'Liest eine Datei';
+  return WORKING;
 };
 
 const shortOf = (text) => (text.length > MAX_ABOUT ? `${text.slice(0, MAX_ABOUT - 1).trimEnd()}…` : text);
@@ -289,10 +289,6 @@ export function agentStatusOf(event, folder) {
     case 'Write':
     case 'Edit':
       return fileStatusOf(event.path, folder, true);
-    case 'Glob':
-      return 'Sieht sich die Dateien an';
-    case 'Grep':
-      return 'Durchsucht die Dateien';
     case 'WebSearch':
     case 'web_search':
       return searchStatusOf(event.about);

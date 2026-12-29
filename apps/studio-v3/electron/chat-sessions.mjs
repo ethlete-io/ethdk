@@ -25,6 +25,7 @@ import {
 import { writeProduct } from './product-write.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
+import { readableQuestionsOf } from './questions.mjs';
 import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
 import { checkTrackerOf } from './turn-check.mjs';
 import { agentStatusOf, thinkingStatusOf, turnClockOf } from './agent-status.mjs';
@@ -53,6 +54,7 @@ import { messageWithMovedOf, withMoved } from './chat-pictures.mjs';
 import { linesOf } from '../src/app/chat-lines.ts';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
+const CHANGING_TOOLS = new Set(['Write', 'Edit', 'Delete', 'Bash']);
 const PLANNING_STATUS = 'Plant die Startseite';
 const CHECK_LIMIT_MS = 180_000;
 const NOT_ON_PAGE = new Set(['start/questions.json', 'start/chat.json', 'start/agent-sessions.json']);
@@ -209,6 +211,7 @@ export const chatSessionsOf = ({
   };
   const dropClosingWords = (session) => {
     session.closingWords = null;
+    session.hasLookChanged = false;
     for (const turn of session.unanswered) turn.tellsOutcome = false;
   };
   /** Shows the answer `id` at once unless its turn changed the page. */
@@ -221,8 +224,9 @@ export const chatSessionsOf = ({
     if (!isPage && !session.isStopping && isCurrent(session.generation)) showAnswers(session, [id]);
   };
   const publishIdle = (session, outcome = session.outcome) => {
-    if (session.closingWords) recordAnswer(session, session.closingWords);
+    if (session.closingWords && session.hasLookChanged) recordAnswer(session, session.closingWords);
     session.closingWords = null;
+    session.hasLookChanged = false;
     showAnswers(session);
     let questions = [];
     if (session.pendingQuestions.size) {
@@ -476,10 +480,12 @@ export const chatSessionsOf = ({
       written: null,
       writes: new Set(),
       pendingWrites: new Map(),
+      lookCalls: new Set(),
+      hasLookChanged: false,
       questions: previous
         ? previous.questions
         : productId
-          ? await readText(join(cwd, 'start', 'questions.json'))
+          ? readableQuestionsOf(await readText(join(cwd, 'start', 'questions.json')))
           : null,
       settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
       pendingQuestions: previous?.pendingQuestions ?? new Map(),
@@ -611,7 +617,10 @@ export const chatSessionsOf = ({
               new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
             );
         if (written && event.id) session.pendingWrites.set(event.id, written);
+        if (event.type === 'tool' && session.unanswered[0]?.tellsOutcome && CHANGING_TOOLS.has(event.name))
+          session.lookCalls.add(event.id);
         if (event.type === 'tool-result') {
+          if (session.lookCalls.delete(event.id) && !event.error) session.hasLookChanged = true;
           const pending = session.pendingWrites.get(event.id);
           if (pending && !event.error && !reservedByOthersOf([...sessions.values()], session).has(pending)) {
             session.writes.add(pending);
