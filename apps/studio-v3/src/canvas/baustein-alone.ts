@@ -117,6 +117,18 @@ const unionOf = (a: Edges, b: Edges): Edges =>
         bottom: Math.max(a.bottom, b.bottom),
       };
 
+const backgroundOf = (element: HTMLElement) => {
+  const style = getComputedStyle(element);
+
+  return {
+    'background-color': style.backgroundColor,
+    'background-image': style.backgroundImage,
+    'background-size': style.backgroundSize,
+    'background-position': style.backgroundPosition,
+    'background-repeat': style.backgroundRepeat,
+  };
+};
+
 const NO_SHADOW = /^rgba\(0, 0, 0, 0\)|inset/u;
 
 const withShadowsOf = (rect: Edges, { shadows, scale }: { shadows: string; scale: number }) =>
@@ -156,7 +168,12 @@ const paintsOrPresses = (element: Element, style: CSSStyleDeclaration) =>
 /** The edges of all that `element` draws within `clip`, also what stands out of its own box. With `isDrawnOnly` a box counts only when it paints or can be pressed. */
 const drawnEdgesOf = (
   element: Element,
-  { clip, scale, isDrawnOnly }: { clip: Edges; scale: number; isDrawnOnly: boolean },
+  {
+    clip,
+    scale,
+    isDrawnOnly,
+    hasShadows = true,
+  }: { clip: Edges; scale: number; isDrawnOnly: boolean; hasShadows?: boolean },
 ): Edges => {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
@@ -165,7 +182,10 @@ const drawnEdgesOf = (
   const isVisible = style.visibility === 'visible';
   let edges =
     isVisible && (!isDrawnOnly || paintsOrPresses(element, style))
-      ? unionOf(nothing, overlapOf(withShadowsOf(rect, { shadows: style.boxShadow, scale }), clip))
+      ? unionOf(
+          nothing,
+          overlapOf(withShadowsOf(rect, { shadows: hasShadows ? style.boxShadow : 'none', scale }), clip),
+        )
       : nothing;
   const inner = overlapOf(clip, {
     left: style.overflowX === 'visible' ? -Infinity : rect.left,
@@ -174,7 +194,8 @@ const drawnEdgesOf = (
     bottom: style.overflowY === 'visible' ? Infinity : rect.bottom,
   });
   for (const node of element.childNodes) {
-    if (node instanceof Element) edges = unionOf(edges, drawnEdgesOf(node, { clip: inner, scale, isDrawnOnly }));
+    if (node instanceof Element)
+      edges = unionOf(edges, drawnEdgesOf(node, { clip: inner, scale, isDrawnOnly, hasShadows }));
     if (!isVisible || !(node instanceof Text) || !node.data.trim()) continue;
     const range = element.ownerDocument.createRange();
     range.selectNodeContents(node);
@@ -216,6 +237,76 @@ export const aloneBoxOf = (
   return { left, top, width, height, clip: `inset(${cuts.map((cut) => `${cut.toFixed(2)}px`).join(' ')})` };
 };
 
+const DRAWING_MARGIN = 24;
+const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+
+const usesIn = (drawing: HTMLElement, attribute: string) =>
+  drawing.hasAttribute(attribute) ? [drawing] : [...drawing.querySelectorAll<HTMLElement>(`[${attribute}]`)];
+
+/** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin; what stands around it there counts only when it places nothing to be seen. */
+export const drawingBoxOf = (
+  host: HTMLElement,
+  { drawing, attribute }: { drawing: HTMLElement; attribute: string },
+): AloneBox | null => {
+  const page = host.getBoundingClientRect();
+  const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
+  if (!scale) return null;
+  const margin = DRAWING_MARGIN * scale;
+  const boxes = usesIn(drawing, attribute).flatMap((use) => {
+    const [bare, shaded] = [false, true].map((hasShadows) =>
+      drawnEdgesOf(use, { clip: EVERYWHERE, scale, isDrawnOnly: false, hasShadows }),
+    ) as [Edges, Edges];
+    if (bare.right <= bare.left || bare.bottom <= bare.top) return [];
+    const { left, top, right, bottom } = bare;
+
+    return [
+      unionOf({ left: left - margin, top: top - margin, right: right + margin, bottom: bottom + margin }, shaded),
+    ];
+  });
+  if (!boxes.length) return aloneBoxOf(host, { target: drawing, isDrawnOnly: false, isDrawing: true });
+  const edges = boxes.reduce(unionOf);
+  const left = Math.floor((edges.left - page.left) / scale + 0.01);
+  const top = Math.floor((edges.top - page.top) / scale + 0.01);
+
+  return {
+    left,
+    top,
+    width: Math.ceil((edges.right - page.left) / scale - 0.01) - left,
+    height: Math.ceil((edges.bottom - page.top) / scale - 0.01) - top,
+  };
+};
+
+/** The backgrounds of `drawing` and of the page under `host` that fill the width of the screen, continued to all sides of `box`, the lowest first. */
+export const groundsOfDrawing = (
+  host: HTMLElement,
+  { drawing, attribute, box }: { drawing: HTMLElement; attribute: string; box: AloneBox },
+): Record<string, string>[] => {
+  const page = host.getBoundingClientRect();
+  const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
+  const [use] = usesIn(drawing, attribute);
+  if (!scale || !use) return [];
+
+  return [host, ...ancestorsIn(host, use).reverse()]
+    .filter((element) => element.offsetWidth >= host.offsetWidth)
+    .map((element) => {
+      const rect = element.getBoundingClientRect();
+      const x = (rect.left - page.left) / scale - box.left;
+      const y = (rect.top - page.top) / scale - box.top;
+      const [left, top] = [Math.max(0, x), Math.max(0, y)];
+      const right = Math.max(0, box.width - x - element.offsetWidth);
+      const bottom = Math.max(0, box.height - y - element.offsetHeight);
+
+      return {
+        left: `${x - left}px`,
+        top: `${y - top}px`,
+        width: `${element.offsetWidth}px`,
+        height: `${element.offsetHeight}px`,
+        'border-width': `${top}px ${right}px ${bottom}px ${left}px`,
+        ...backgroundOf(element),
+      };
+    });
+};
+
 /** The backgrounds of the page under `host`, continued to where `box` reaches beyond the page's sides, the lowest first; none while it stays within them. */
 export const groundsBeyondPageOf = (host: HTMLElement, box: AloneBox): Record<string, string>[] => {
   const width = host.offsetWidth;
@@ -224,20 +315,12 @@ export const groundsBeyondPageOf = (host: HTMLElement, box: AloneBox): Record<st
   if (!width || (!left && !right)) return [];
   const body = host.querySelector<HTMLElement>(':scope > [data-free-body]');
 
-  return [host, ...(body && body.offsetWidth >= width ? [body] : [])].map((element) => {
-    const style = getComputedStyle(element);
-
-    return {
-      left: `${-box.left - left}px`,
-      top: `${(element === host ? 0 : element.offsetTop) - box.top}px`,
-      width: `${width}px`,
-      height: `${element.offsetHeight}px`,
-      'border-width': `0 ${right}px 0 ${left}px`,
-      'background-color': style.backgroundColor,
-      'background-image': style.backgroundImage,
-      'background-size': style.backgroundSize,
-      'background-position': style.backgroundPosition,
-      'background-repeat': style.backgroundRepeat,
-    };
-  });
+  return [host, ...(body && body.offsetWidth >= width ? [body] : [])].map((element) => ({
+    left: `${-box.left - left}px`,
+    top: `${(element === host ? 0 : element.offsetTop) - box.top}px`,
+    width: `${width}px`,
+    height: `${element.offsetHeight}px`,
+    'border-width': `0 ${right}px 0 ${left}px`,
+    ...backgroundOf(element),
+  }));
 };

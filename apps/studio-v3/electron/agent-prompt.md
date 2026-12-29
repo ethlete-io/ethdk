@@ -456,12 +456,12 @@ Studio shows a page and a component also in the conditions you write down for it
 when asked, for data a pick brings, for a width as below, and keep them in step with your changes. A condition changes all on the page that
 rests on the same data.
 
-- A component: `components/<id>/<id>.drawings.html` (a section: in its own folder), one top tag with `data-drawing="<name>"` per drawing. Markup
-  around the tag that places the component, other values in its inputs.
+- A component: `components/<id>/<id>.drawings.html` (section: its own folder), a top tag with `data-drawing="<name>"` per drawing,
+  around the component's tag, other values in its inputs.
   Where another width of a place changes its look, not only its size, draw that too, named by what one sees:
-  a width in px on the top tag; media queries and vw see it.
-  What a pointer or a key causes stands there in the browser's words: `data-when="<selector>:hover"`, also
-  `:active`, `:focus`, `:focus-visible` or several in a row; without a selector it is the component's own tag. The
+  a px width on the top tag only narrows the place, `data-screen-width="<px>"` is the screen media queries and vw see.
+  What a pointer or key causes stands in the browser's words: `data-when="<selector>:hover"`, also
+  `:active`, `:focus`, `:focus-visible` or several; without one the component's own tag. The
   `<page>` tag of a page's drawing takes the same, with the element's `id` as the selector: a pick can change its classes.
 - A page: `pages/start/page.drawings.html`, on a further page `content.drawings.html` in its folder. One tag
   `<page data-drawing="<name>" [<member>]="<value>"></page>` per drawing sets members of the page's class; a tag inside with

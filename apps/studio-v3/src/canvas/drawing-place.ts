@@ -74,16 +74,12 @@ export const drawingPlaceIn = (
   return path && width > 0 ? { path, width, ...(height && { height }) } : null;
 };
 
-/** The width in px that the markup or the styles of a drawing's own element set, null when it only fills or fits. */
-export const drawingWidthOf = (target: HTMLElement) => {
-  const styles = target.computedStyleMap();
-  const isSet = ['width', 'max-width'].some((property) => {
-    const value = styles.get(property);
+/** The width in px of the screen the drawing in `host` names as the one it is seen on; null for that of its device. */
+export const drawingScreenIn = (host: HTMLElement) => {
+  const named = host.querySelector<HTMLElement>('[data-drawing][data-screen-width]');
+  const width = parseFloat(named?.dataset['screenWidth'] ?? '');
 
-    return value instanceof CSSUnitValue && value.unit === 'px';
-  });
-
-  return isSet && target.offsetWidth > 0 ? target.offsetWidth : null;
+  return width > 0 ? width : null;
 };
 
 const ROOM_ATTRIBUTE = 'data-drawing-room';

@@ -83,6 +83,8 @@ import {
   AloneTarget,
   aloneBoxOf,
   aloneBoxPartsOf,
+  drawingBoxOf,
+  groundsOfDrawing,
   groundsBeyondPageOf,
   isSameBox,
   showBausteinAlone,
@@ -106,7 +108,7 @@ import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import { drawingPlaceIn, drawingWidthOf, keepRoomIn, openDrawingIn } from './drawing-place';
+import { drawingPlaceIn, drawingScreenIn, keepRoomIn, openDrawingIn } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -471,7 +473,7 @@ export class DesignComponentSiteComponent {
   public showsNote = computed(() => (this.error() !== null && !this.grows()) || this.aloneMissing());
   /** What a note is multiplied by to stand as large as the names of the frames. */
   protected labelUnit = computed(() => labelUnitOf(this.isNext() ? this.zoom.next() : this.zoom.shown()));
-  /** The width the shown drawing gives itself, which its media queries and `vw` follow; null while it takes that of the device. */
+  /** The width of the screen the shown drawing is seen on, which its media queries and `vw` follow; null for that of the device. */
   protected ownWidth = signal<number | null>(null);
   private useWidth = signal<number | null>(null);
   /** The width of the page the component is shown out of: that of the phone where the page of this device does not show it. */
@@ -481,6 +483,8 @@ export class DesignComponentSiteComponent {
 
     return width === null ? null : width / 100;
   });
+  /** The drawing of the agent this frame shows, and the attribute of what it draws. */
+  private namedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -518,12 +522,20 @@ export class DesignComponentSiteComponent {
   public aloneBox = computed(() => {
     const box = this.alone() && !this.error() ? this.measuredAlone() : null;
     if (!box || !this.isScreenUsed()) return box;
+    const height = DESIGN_DEVICES[this.device()].height;
+    if (this.namedDrawing())
+      return {
+        left: 0,
+        top: 0,
+        width: Math.max(box.left + box.width, this.ownWidth() ?? this.width()),
+        height: Math.max(box.top + box.height, height),
+      };
 
     return {
       ...box,
       clip: undefined,
       width: Math.max(box.width, this.width()),
-      height: Math.max(box.height, DESIGN_DEVICES[this.device()].height),
+      height: Math.max(box.height, height),
     };
   });
   protected grounds = signal<Record<string, string>[]>([], {
@@ -676,7 +688,11 @@ export class DesignComponentSiteComponent {
         this.hostStyle();
         this.groundChanges();
         const box = this.aloneBox();
-        this.grounds.set(box ? groundsBeyondPageOf(this.host().nativeElement, box) : []);
+        const host = this.host().nativeElement;
+        const named = this.namedDrawing();
+        this.grounds.set(
+          !box ? [] : named ? groundsOfDrawing(host, { ...named, box }) : groundsBeyondPageOf(host, box),
+        );
       },
     });
     afterRenderEffect({
@@ -1450,9 +1466,11 @@ export class DesignComponentSiteComponent {
     }
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
-    const useWidth = this.openUse(host);
+    this.takeOwnWidth(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
-    this.takeOwnWidth(host, { target, useWidth });
+    const drawingOf = this.page()?.drawingOf;
+    const named = target?.dataset['drawing'] && drawingOf ? { drawing: target, attribute: drawingOf } : null;
+    this.namedDrawing.set(named);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     this.watchOpened(target);
@@ -1460,7 +1478,6 @@ export class DesignComponentSiteComponent {
     const use = this.aloneUse();
     const entry = this.trial()?.entry;
     if (typeof alone === 'string') {
-      const drawingOf = this.page()?.drawingOf;
       // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
       const inParent = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
       const atRest =
@@ -1483,12 +1500,9 @@ export class DesignComponentSiteComponent {
     const measure = () => {
       if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
       this.measuredAlone.set(
-        target &&
-          aloneBoxOf(host, {
-            target,
-            isDrawnOnly: typeof alone !== 'string',
-            isDrawing: !!this.page()?.drawingOf,
-          }),
+        named
+          ? drawingBoxOf(host, named)
+          : target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string', isDrawing: !!drawingOf }),
       );
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
     };
@@ -1559,19 +1573,13 @@ export class DesignComponentSiteComponent {
     return useWidth;
   }
 
-  private takeOwnWidth(
-    host: HTMLElement,
-    { target, useWidth }: { target: HTMLElement | null; useWidth: number | null },
-  ) {
-    const isNamed = !!this.page()?.drawingOf && !!target?.dataset['drawing'];
-    // Read at the width of the device: a width that itself follows the media would swing between two states.
-    if (isNamed || (this.ownWidth() !== null && useWidth === null)) this.layOutAt(host, null);
-    const own = isNamed && target ? drawingWidthOf(target) : null;
-    if (own !== null) this.layOutAt(host, own);
-    const isKept = own !== null && target?.offsetWidth === own;
-    if (own !== null && !isKept) this.layOutAt(host, null);
+  /** Order: what the drawing shows is looked for after this, a width of the screen can hide it. */
+  private takeOwnWidth(host: HTMLElement) {
+    const screen = this.page()?.drawingOf ? drawingScreenIn(host) : null;
+    const useWidth = this.openUse(host);
+    if (screen !== null || (this.ownWidth() !== null && useWidth === null)) this.layOutAt(host, screen);
     this.useWidth.set(useWidth);
-    if (!this.kept) this.ownWidth.set(isKept ? own : useWidth);
+    if (!this.kept) this.ownWidth.set(screen ?? useWidth);
   }
 
   private showUse(

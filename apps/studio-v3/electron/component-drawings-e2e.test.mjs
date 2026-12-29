@@ -175,15 +175,15 @@ const WIDTHS = {
 };
 
 for (const [name, { html, css }] of Object.entries(WIDTHS)) {
-  test(`${name}: a drawing follows the width its own element has`, async (t) => {
+  test(`${name}: a drawing is seen on the screen it names, never on one as wide as its own element`, async (t) => {
     const files = {
       ...productOf({
         markup: '<div studio-component-zeile titel="Platz"></div>',
         html,
         inputs: "titel = input('');",
-        drawings: `<div data-drawing="Eng" style="width: 320px"><div studio-component-zeile titel="Eng"></div></div>
-<div data-drawing="Weit" style="max-width: 800px"><div studio-component-zeile titel="Weit"></div></div>
-<div data-drawing="Passend" style="display: inline-block"><div studio-component-zeile titel="Passend"></div></div>
+        drawings: `<div data-drawing="Eng" data-screen-width="320"><div studio-component-zeile titel="Eng"></div></div>
+<div data-drawing="Weit" data-screen-width="800"><div studio-component-zeile titel="Weit"></div></div>
+<div data-drawing="Passend" style="width: 320px"><div studio-component-zeile titel="Passend"></div></div>
 <div data-drawing="Frei"><div studio-component-zeile titel="Frei"></div></div>`,
       }),
       'components/zeile/zeile.css': css,
@@ -238,8 +238,8 @@ const PLACE_WIDTHS = {
       markup: '<button type="button" studio-component-zeile [nr]="71"></button>',
       inputs: 'nr = input.required<number>();',
       html: '<span class="innen"><strong>Auftrag {{ nr() }}</strong><small>Halle Nord, Tor 4</small></span>',
-      drawings: `<div data-drawing="Eine Zeile" style="width: 900px"><button type="button" studio-component-zeile [nr]="71"></button></div>
-<div data-drawing="Zwei Zeilen" style="width: 340px"><button type="button" studio-component-zeile [nr]="71"></button></div>`,
+      drawings: `<div data-drawing="Eine Zeile" data-screen-width="900"><button type="button" studio-component-zeile [nr]="71"></button></div>
+<div data-drawing="Zwei Zeilen" data-screen-width="340"><button type="button" studio-component-zeile [nr]="71"></button></div>`,
     }),
     css: ':host { display: block; width: 100%; padding: 16px; background: rgb(20, 40, 90); color: white; } .innen { display: flex; flex-direction: column; gap: 8px; } @media (min-width: 600px) { .innen { flex-direction: row; } }',
     drawn: [
@@ -287,5 +287,61 @@ for (const [name, { files, css, drawn }] of Object.entries(PLACE_WIDTHS)) {
     assert.ok(one.isInView && other.isInView, JSON.stringify([one, other]));
     assert.ok(one.right <= other.left || one.bottom <= other.top, 'the drawings stand apart');
     await shot(`part-widths-${name.replace(' ', '-')}`);
+  });
+}
+
+const NARROW = {
+  shop: {
+    around: [
+      '<ul data-drawing="Normal" data-screen-width="768" style="margin: 0; padding: 8px; list-style: none; background: rgb(38, 30, 24)">',
+      '</ul>',
+    ],
+    use: '<li studio-component-zeile style="width: 200px"></li>',
+    css: ':host { display: block; box-sizing: border-box; height: 120px; padding-left: 10vw; background: rgb(226, 206, 170); } i { display: none; } @media (min-width: 768px) { i { display: inline; } }',
+  },
+  'control room': {
+    around: [
+      '<div data-drawing="Normal" data-screen-width="1000" style="display: flex; justify-content: center">',
+      '</div>',
+    ],
+    use: '<button type="button" studio-component-zeile></button>',
+    css: ':host { width: 160px; box-sizing: border-box; padding: 16px 0 16px 10vw; border: 0; background: rgb(20, 40, 90); color: white; } i { display: none; } @media (min-width: 900px) { i { display: block; } }',
+  },
+};
+
+for (const [name, { around, use, css }] of Object.entries(NARROW)) {
+  test(`${name}: a narrow component on a wide screen has a small frame with four equal margins`, async (t) => {
+    const { canvas, pick, shot } = await openProduct(t, {
+      ...productOf({ markup: use, html: '<b>A</b><i>breit</i>', inputs: '', drawings: around.join(use) }),
+      'components/zeile/zeile.css': css,
+    });
+    await pick('Zeile');
+    const read = () =>
+      canvas()
+        .locator('[data-frame-box^="drawing-"]')
+        .first()
+        .evaluate((frame) => {
+          const component = frame.querySelector('[data-studio-alone] [studio-component-zeile]');
+          const [outer, inner] = [frame, component].map((one) => one.getBoundingClientRect());
+          const scale = inner.width / component.offsetWidth;
+          const border = frame.clientLeft;
+
+          return {
+            margins: [
+              inner.left - outer.left,
+              inner.top - outer.top,
+              outer.right - inner.right,
+              outer.bottom - inner.bottom,
+            ].map((margin) => Math.round(margin / scale - border)),
+            isWide: getComputedStyle(component.querySelector('i')).display !== 'none',
+            vw: Math.round(parseFloat(getComputedStyle(component).paddingLeft) * 10),
+          };
+        });
+    const wanted = { margins: [24, 24, 24, 24], isWide: true, vw: name === 'shop' ? 768 : 1000 };
+    let last;
+    await waitFor(async () => JSON.stringify((last = await read())) === JSON.stringify(wanted), 'the frame').catch(() =>
+      assert.deepEqual(last, wanted),
+    );
+    await shot(`narrow-${name.replace(' ', '-')}`);
   });
 }
