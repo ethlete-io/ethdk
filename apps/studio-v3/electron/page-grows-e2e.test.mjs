@@ -514,3 +514,88 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       );
     },
   );
+
+const FAULTS = {
+  a: { added: '<et-buton>Los</et-buton>', member: '', shown: /<et-buton> ist kein SDK-Element/u },
+  b: { added: '<p>{{ late.id }}</p>', member: '\n  late?: { id: string };', shown: null },
+};
+
+for (const id of ['kaffee-shop', 'lagerleitstand'])
+  test(
+    `${id}: a finished page that stays wrong after its repair shows its error or goes, never the page before it`,
+    { timeout: 240_000 },
+    async (t) => {
+      const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+      const [html, css, drawn] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const gates = await mkdtemp(join(tmpdir(), 'studio-page-wrong-gates-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const [good, ends] = ['good', 'ends'].map((name) => join(gates, name));
+      const cut = html.indexOf('</section>') + '</section>'.length;
+      const script = Object.entries(FAULTS).flatMap(([variant, { added, member }]) => {
+        const [style, source, template] = ['css', 'component.ts', 'html'].map((end) => `${ROUND}/${variant}.${end}`);
+        const body = drawn.replace(/export class \w+ \{/u, `$&${member}`);
+
+        return [
+          {
+            when: ['Studio runs one session per variant', `id \`${variant}\``],
+            steps: [
+              { starts: [style, source], files: { [style]: css, [source]: body } },
+              { gate: good, stream: { file: template, text: html.slice(0, cut), isFirst: true } },
+              { gate: ends, stream: { file: template, text: html.slice(cut) + added, isLast: true } },
+              { starts: [template], files: { [template]: html + added } },
+            ],
+            say: 'Fertig.',
+          },
+          { when: [`${variant}.html`], say: 'Fertig.' },
+        ];
+      });
+      const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+      await page.evaluate(
+        (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+        id,
+      );
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await writeFile(good, '');
+      const frames = Object.keys(FAULTS).map((variant) => `r1:${variant}:desktop`);
+      const canvas = await waitFor(async () => {
+        const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+        const counts = frame && frames.map((one) => frame.locator(`[data-frame-box="${one}"] section`).count());
+
+        return counts && (await Promise.all(counts)).every(Boolean) ? frame : null;
+      }, 'the first states');
+      await page.waitForTimeout(GAP);
+      await writeFile(ends, '');
+      for (const frame of frames)
+        await waitFor(
+          async () => !(await page.locator(`[data-chip="${frame}"] [data-in-work]`).count()),
+          `the mark of ${frame} goes`,
+          120_000,
+        );
+      const stateOf = (frame) =>
+        canvas.evaluate((one) => {
+          const box = document.querySelector(`[data-frame-box="${one}"]`);
+          const isSeen = (section) => section.checkVisibility({ opacityProperty: true }) && section.offsetHeight > 0;
+
+          return {
+            error: box?.querySelector('[data-design-error]')?.textContent.trim() ?? null,
+            sections: [...(box?.querySelectorAll('section') ?? [])].filter(isSeen).length,
+          };
+        }, frame);
+      await page.waitForTimeout(2 * GAP);
+      const states = await Promise.all(frames.map(stateOf));
+      t.diagnostic(JSON.stringify(states));
+      if (shotDir) {
+        await mkdir(shotDir, { recursive: true });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: join(shotDir, `${id}-wrong.png`) });
+      }
+      for (const [at, { shown }] of Object.values(FAULTS).entries()) {
+        if (shown) assert.match(states[at].error ?? '', shown, frames[at]);
+        else assert.equal(states[at].error, null, frames[at]);
+        assert.equal(states[at].sections, 0, frames[at]);
+      }
+      const turns = await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8');
+      assert.match(turns, FAULTS.a.shown, 'the agent gets the finding for its repair');
+    },
+  );
