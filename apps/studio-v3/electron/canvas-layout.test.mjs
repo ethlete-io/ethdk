@@ -492,6 +492,32 @@ test('an alternative of a place on the page is one device screen high, also befo
   );
 });
 
+test('a variant that breaks a part rule draws only while it is in work, finished it shows its error', () => {
+  const component = { file: 'a.component.ts', unknownElements: ['et-buton'], error: 'Kein SDK-Element', draws: true };
+  const drawsOf = (inWork) =>
+    pageVariantsLayoutOf({
+      rounds: [
+        {
+          number: 1,
+          title: '',
+          plural: '',
+          replies: [],
+          options: [{ ...directionOf('a'), inWork, page: { ...page, component } }],
+        },
+      ],
+      current: null,
+      expanded: new Set(),
+    }).frames.map((frame) => frame.page.component.draws);
+
+  assert.deepEqual(
+    [drawsOf(true), drawsOf(false)],
+    [
+      [true, true],
+      [false, false],
+    ],
+  );
+});
+
 test('a page shorter than one screen keeps its height, and a round for the whole page stays full height', () => {
   const heightsOf = (kind, measured) => {
     const { frames } = pageLayoutOf({

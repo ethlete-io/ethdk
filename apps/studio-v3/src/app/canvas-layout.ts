@@ -203,6 +203,12 @@ type LayoutInput = {
   zoom?: number;
 };
 
+/** `page` as its frame shows it: only one still in work draws in spite of its error. */
+const shownPageOf = ({ page, inWork }: CanvasOption, variant: boolean): StartPage | null =>
+  page?.component?.draws && !(variant && inWork)
+    ? { ...page, component: { ...page.component, draws: false } }
+    : (page ?? null);
+
 const frameOf = (
   option: CanvasOption,
   { idBase, selectId, round, adoptedRound, x, y, h, kind = null, targetId = null }: UnitInput,
@@ -224,7 +230,7 @@ const frameOf = (
     view: option.view ?? null,
     logo: option.logo ?? null,
     logoInverse: option.logoInverse ?? null,
-    page: option.page ?? null,
+    page: shownPageOf(option, variant),
     kind,
     targetId,
     ...(variant && option.section ? { section: option.section } : {}),
