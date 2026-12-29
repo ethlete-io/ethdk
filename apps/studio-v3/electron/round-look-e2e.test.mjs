@@ -35,7 +35,7 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
     const { page, shows } = studio;
     const round = `pages/${pageId}/layouts-round-${number}`;
     const shared = pageId === 'start' ? ' data-shared' : '';
-    const html = `<section data-section="gruss" data-name="Gruß"${shared}><h1>Werktags sind wir ab sieben Uhr in der Halle</h1></section>`;
+    const html = `<section data-section="gruss" data-name="Gruß"${shared}><h1 style="margin: 0">Werktags sind wir ab sieben Uhr in der Halle</h1></section>`;
     const more = name ? { page: { name } } : {};
     await studio.script([
       { when: LOOK, say: 'Repariert.', gate, files: { [`${round}/a.css`]: REPAIRED } },
@@ -118,7 +118,7 @@ test(
     const { page } = studio;
     const drawn = (pageId, number, title, more = {}) => {
       const [section, name, shared] = pageId === 'start' ? ['gruss', 'Gruß', ' data-shared'] : ['dienst', 'Dienst', ''];
-      const html = `<section data-section="${section}" data-name="${name}"${shared}><h1>${title}</h1></section>`;
+      const html = `<section data-section="${section}" data-name="${name}"${shared}><h1 style="margin: 0">${title}</h1></section>`;
       const round = `pages/${pageId}/layouts-round-${number}`;
 
       return {
