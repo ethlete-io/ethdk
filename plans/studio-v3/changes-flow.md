@@ -22,7 +22,7 @@ skeleton. B1797 removes it.
 | Sample data with datasets (normal, one, many, long, no image, empty, loading, error) | missing: content is inline literal items                                                                                                                            | `sectionViewOf` render boundary                         |
 | Comment pin -> round of the part, changes it everywhere                              | partly: pins carry frame, section name, coords, desktop/phone; no part id, dataset, width; agent answers with a round of the step                                   | pin hit-test, draft/send                                |
 
-v2 reference for B1801/B1802: `apps/studio-v2/server/product-assets.mts` (Fest vs Beispiel: `assets/` fixed
+v2 reference for B1801/B1802 (in git before 91489082c2): `apps/studio-v2/server/product-assets.mts` (Fest vs Beispiel: `assets/` fixed
 files vs `sample-data/media/` for API/CMS records), `product-samples.mts` + `sample-data/shapes.ts` + records
 (`parts.json` binds part input -> shape, records, cases), edge states `definePart({ dataStates })` in
 `libs/studio/design/define-part.ts`. Take the model (fixed vs sample, records with cases), not the code.

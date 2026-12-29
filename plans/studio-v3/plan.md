@@ -12,7 +12,7 @@ In [principles.md](principles.md), the only place for them. Every v3 feature is 
 ## Decisions (Tom, 16.12.)
 
 - v2 is not developed further. Its CI job goes now (B1746), the uncommitted B1730 files are discarded,
-  `apps/studio-v2` is deleted once v3 part 1 works; until then v2 is reference for the technical base only.
+  `apps/studio-v2` is deleted since 29.12. (91489082c2); git holds it.
 - Build method: every slice ends in something Tom clicks through in v3 himself, the size of one prototype step
   (e.g. "pick colours with live preview"). Built only while Tom is present; Tom accepts a slice before the next
   starts. No unattended feature builds, no builder session pair.
