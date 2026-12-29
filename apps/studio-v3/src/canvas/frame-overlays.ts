@@ -13,6 +13,7 @@ import {
   injectBreakpointObserver,
   injectRenderer,
   OverlayRuntime,
+  OverlayRuntimePositionStrategy,
   provideBreakpointObserver,
   provideOverlayRuntime,
 } from '@ethlete/core';
@@ -61,7 +62,21 @@ const frameDocumentOf = (container: HTMLElement, box: HTMLElement) => {
   });
 };
 
-const createFrameRuntime = (): OverlayRuntime => {
+/** Where an overlay asks to stand, with no window that turns, moves or hides it. */
+const atItsOwnPlace = <T extends OverlayRuntimePositionStrategy | undefined>(strategy: T): T =>
+  strategy?.kind === 'anchored'
+    ? {
+        ...strategy,
+        fallbackPlacements: [],
+        minAvailableSpace: undefined,
+        shift: false,
+        autoResize: false,
+        autoHide: false,
+        autoCloseIfReferenceHidden: false,
+      }
+    : strategy;
+
+const createFrameRuntime = (growsWithOpened: () => boolean): OverlayRuntime => {
   const runtime = OVERLAY_RUNTIME_PROVIDERS[0].useFactory();
 
   return {
@@ -69,15 +84,20 @@ const createFrameRuntime = (): OverlayRuntime => {
     mount: ({ container, ...config }, onMount) => {
       const box = container && frameBoxOf(container);
 
-      return runtime.mount(
-        box ? { ...config, document: frameDocumentOf(container, box) } : { ...config, container },
-        onMount,
-      );
+      const placed = box ? { ...config, document: frameDocumentOf(container, box) } : { ...config, container };
+      if (!growsWithOpened()) return runtime.mount(placed, onMount);
+
+      const ref = runtime.mount({ ...placed, positionStrategy: atItsOwnPlace(config.positionStrategy) }, onMount);
+      const place = ref.updatePositionStrategy;
+      ref.updatePositionStrategy = (strategy) => place(atItsOwnPlace(strategy));
+
+      return ref;
     },
   };
 };
 
-export const createFrameOverlays = (host: Element) => {
+/** `growsWithOpened`: the frame makes room for what opens in it, so the window sets an overlay no limit. */
+export const createFrameOverlays = (host: Element, { growsWithOpened }: { growsWithOpened: () => boolean }) => {
   const studioBreakpoints = injectBreakpointObserver();
   let opening: BreakpointObserver | null = null;
   const breakpointsOfOpening: BreakpointObserver = {
@@ -90,7 +110,7 @@ export const createFrameOverlays = (host: Element) => {
   const injector = createEnvironmentInjector(
     [
       { provide: BREAKPOINT_OBSERVER_PROVIDERS[0].provide, useValue: breakpointsOfOpening },
-      { provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: createFrameRuntime },
+      { provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: () => createFrameRuntime(growsWithOpened) },
       OVERLAY_MANAGER_PROVIDERS,
     ],
     inject(EnvironmentInjector),

@@ -112,6 +112,7 @@ import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
+import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 
@@ -498,9 +499,15 @@ export class DesignComponentSiteComponent {
   private badgeWidths = signal(new Map<string, number>(), {
     equal: (a, b) => a.size === b.size && [...a].every(([set, width]) => b.get(set) === width),
   });
-  public readonly overlays = createFrameOverlays(this.elementRef.nativeElement);
+  private isSdkDrawing = computed(() => !!this.page()?.drawingOf?.startsWith('sdk-'));
+  public readonly overlays = createFrameOverlays(this.elementRef.nativeElement, {
+    growsWithOpened: () => this.isSdkDrawing(),
+  });
+  private hasRoomForOpened = signal(false);
+  private stopRoomWatch: (() => void) | null = null;
   private isScreenUsed = computed(
-    () => !!this.overlays.openOverlays().length || hasFrameModal(this.host().nativeElement),
+    () =>
+      (!!this.overlays.openOverlays().length && !this.hasRoomForOpened()) || hasFrameModal(this.host().nativeElement),
   );
   /** The Baustein shown alone, as the page draws it; null while the frame shows none. */
   public aloneBox = computed(() => {
@@ -905,6 +912,7 @@ export class DesignComponentSiteComponent {
     this.destroyRef.onDestroy(() => {
       stopObserving();
       this.stopAloneWatch?.();
+      this.stopRoomWatch?.();
       this.frames.settle(this.frameKey());
       this.stopRouting?.();
       this.reveal();
@@ -1409,6 +1417,10 @@ export class DesignComponentSiteComponent {
     const place = placeElementOf(host, this.trial()?.use);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     this.takeOwnWidth(host, target);
+    if (target && this.isSdkDrawing()) {
+      placeUses(target, { width: this.width(), renderer: this.renderer });
+    }
+    this.watchOpened(target);
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();
     const entry = this.trial()?.entry;
@@ -1446,9 +1458,43 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
   }
 
+  private watchOpened(target: HTMLElement | null) {
+    this.stopRoomWatch?.();
+    this.stopRoomWatch = null;
+    if (!target || !this.isSdkDrawing()) {
+      this.hasRoomForOpened.set(false);
+
+      return;
+    }
+    const overlays = this.overlays.openOverlays();
+    const panes = overlays.flatMap(({ elements }) => elements?.paneElement ?? []);
+    const makeRoom = () => {
+      const opened = overlays.flatMap(({ elements, config }): Opened[] => {
+        const pane = elements?.paneElement;
+        const origin = config.origin instanceof Event ? config.origin.target : config.origin;
+
+        return pane?.dataset['overlayPlacement'] && origin instanceof Element && target.contains(origin)
+          ? [{ pane, origin }]
+          : [];
+      });
+      makeRoomFor(target, { opened, renderer: this.renderer });
+      this.hasRoomForOpened.set(!!opened.length && opened.length === overlays.length);
+    };
+    makeRoom();
+    if (!panes.length) return;
+    // eslint-disable-next-line ethlete/no-native-observers -- the signal utility watches one element, an overlay moves without a new size
+    const moves = new MutationObserver(makeRoom);
+    for (const pane of panes) moves.observe(pane, { attributeFilter: ['style', 'data-overlay-placement'] });
+    const stopSizes = observeBorderBoxes(panes, makeRoom);
+    this.stopRoomWatch = () => {
+      moves.disconnect();
+      stopSizes();
+    };
+  }
+
   private tryInDrawing(drawing: HTMLElement, values: Readonly<Record<string, InputValue>>) {
     // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it
-    for (const element of drawing.querySelectorAll('td > *')) {
+    for (const element of drawing.querySelectorAll('td > *, [data-use]')) {
       const trial = this.drawingTrials.get(element) ?? componentTrial();
       this.drawingTrials.set(element, trial);
       trial.show(element, { values, sdk: true });

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { isGeneratedDrawing } from './page-files.mjs';
-import { drawSdkPartsIn } from './sdk-drawings.mjs';
+import { drawSdkPartsIn, sdkDrawingsOf } from './sdk-drawings.mjs';
 
 const partOf = (markup) => ({ id: 'button', name: 'Button', places: [{ kind: 'ButtonComponent', markup }] });
 
@@ -32,4 +32,18 @@ for (const [name, markup] of Object.entries({
     assert.ok(!existsSync(join(all, 'button', 'alt')));
     drawSdkPartsIn(folder, []);
     assert.deepEqual(readdirSync(all), []);
+  });
+
+for (const [name, { heading, refused }] of Object.entries({
+  tischlerei: { heading: 'Noch keine Anfrage', refused: '<et-empty-state [heading]="titel" />' },
+  lagerleitstand: { heading: 'Tor 4 ist frei', refused: '<et-empty-state description="Kein Lkw wartet." />' },
+}))
+  test(`${name}: a use inside an SDK component without a known place is drawn from its tag, one that cannot stand alone says so`, () => {
+    const drawn = (markup) => sdkDrawingsOf([{ kind: 'EmptyStateComponent', isInSdk: true, markup }], []);
+    const [first] = drawn(`<et-empty-state heading="${heading}">Bitte warten</et-empty-state>`);
+    assert.match(first.html, new RegExp(`<et-empty-state data-use heading="${heading}">Bitte warten<`, 'u'));
+    assert.equal(first.inputs.heading.value, heading);
+    const [sentence, ...others] = drawn(refused);
+    assert.match(sentence.html, /lässt sich hier nicht allein zeigen/u);
+    assert.deepEqual(others, []);
   });

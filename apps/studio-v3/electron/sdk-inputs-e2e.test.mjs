@@ -50,7 +50,7 @@ const drawnIn = (canvas) =>
     .locator('[data-frame-box]')
     .evaluateAll((frames) =>
       frames.map((frame) => {
-        const cells = [...frame.querySelectorAll('[data-drawing] td > *')];
+        const cells = [...frame.querySelectorAll('[data-drawing] td > *, [data-drawing] [data-use]')];
         const elements = cells.length ? cells : [...frame.querySelectorAll('[data-studio-alone]')].slice(0, 1);
         const isMarked = !!elements.length && elements.every((element) => element.isSameMark);
         for (const element of elements) element.isSameMark = true;
@@ -98,7 +98,12 @@ for (const [name, cases] of Object.entries(CASES)) {
   test(`${name}: an SDK component opened alone has its inputs as fields; a trial changes the drawing and no file`, async (t) => {
     const { page, product, canvas, pick } = await openProduct(t, await filesOf(name));
     const isOwn = (path) => !path.startsWith('sdk-drawings/');
-    const before = await readTree(product, isOwn);
+    const before = await waitFor(async () => {
+      const files = await readTree(product, isOwn);
+      const bausteine = Object.keys(files).filter((path) => /^(?:elements|components)\/.+\.html$/u.test(path));
+
+      return bausteine.every((path) => files[path.replace(/\.html$/u, '.component.ts')]) && files;
+    }, 'Studio has written the classes of the product');
     const inputs = page.locator('[data-section-stack="eingaben"]');
     for (const { row, field, choice, isEmpty } of cases) {
       const label = `${row}.${field}`;

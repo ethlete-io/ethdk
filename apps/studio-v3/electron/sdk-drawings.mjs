@@ -3,12 +3,18 @@ import {
   parseTemplate,
   TmplAstBoundText,
   TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstRecursiveVisitor,
   TmplAstText,
+  LiteralPrimitive,
+  tmplAstVisitAll,
 } from '@angular/compiler';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join, posix, relative } from 'node:path';
+import { bausteineIn } from './bausteine.mjs';
 import { scaffoldDesignComponent } from './design-component.mjs';
 import { drawingIdsOf } from './drawings-file.mjs';
+import { AROUND_CSS } from './own-drawing.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { themesIn, THEMES_FILE } from './product-themes.mjs';
 import { sdkClasses, sdkClassesOn, sdkPartsOn } from './sdk-hosts.mjs';
@@ -75,6 +81,270 @@ const startsOf = (kind) =>
   );
 
 const attributeOf = ([key, value]) => (typeof value === 'boolean' ? `[${key}]="${value}"` : `${key}="${value}"`);
+
+const standOf = (nodes, offset) => {
+  let found = null;
+  let around = [];
+  let lets = [];
+  const inside = (node, visit) => {
+    const [outer, outerLets] = [around, lets];
+    around = [...around, node];
+    visit();
+    around = outer;
+    lets = outerLets;
+  };
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        if (element.sourceSpan.start.offset === offset) found = { element, around, lets };
+        else inside(element, () => super.visitElement(element));
+      }
+      visitTemplate(template) {
+        inside(template, () => super.visitTemplate(template));
+      }
+      visitForLoopBlock(block) {
+        inside(block, () => super.visitForLoopBlock(block));
+      }
+      visitIfBlockBranch(branch) {
+        inside(branch, () => super.visitIfBlockBranch(branch));
+      }
+      visitLetDeclaration(declaration) {
+        lets = [...lets, declaration];
+      }
+    })(),
+    nodes,
+  );
+
+  return found;
+};
+
+/** What the markup of `element` gives the inputs of `kind`; an input whose value only the running page knows is empty. */
+const givenTo = (kind, element) => {
+  const { inputs } = sdkClasses().find(({ name }) => name === kind);
+  const written = element.attributes.map(({ name, value }) => [
+    name,
+    inputs[name]?.type === 'boolean' ? value !== 'false' : value,
+  ]);
+  const bound = element.inputs.map(({ name, value }) => [
+    name,
+    value.ast instanceof LiteralPrimitive ? value.ast.value : undefined,
+  ]);
+
+  return shownOf(Object.fromEntries([...written, ...bound].filter(([name]) => name in inputs)));
+};
+
+const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+
+const stepsBefore = (nodes, offset) =>
+  nodes
+    .filter((node) => node.sourceSpan.start.offset < offset)
+    .sort((a, b) => a.sourceSpan.start.offset - b.sourceSpan.start.offset);
+
+const openingOf = (steps) =>
+  steps
+    .map((node) =>
+      node instanceof TmplAstForLoopBlock
+        ? `@for (${node.item.name} of (${node.expression.source}).slice(0, 1); track $index) {`
+        : `@let ${node.name} = ${node.value.source};`,
+    )
+    .join('\n');
+
+const isLoop = (node) => node instanceof TmplAstForLoopBlock;
+const isRead = (name, text) => new RegExp(`(?<![\\w.$-])${name}\\(`, 'u').test(text);
+
+/** The class the markup `text` reads from, an input followed to where its component is used; null where that cannot be said. */
+const originOf = (path, text, folder) => {
+  const { file } = path.at(-1);
+  const source = textOf(join(folder, file.replace(/\.html$/u, '.component.ts')));
+  const inputs = [...source.matchAll(/(\w+)\s*=\s*(?:input|model)(?:\.required)?\b/gu)].map(([, name]) => name);
+  const read = inputs.filter((name) => isRead(name, text));
+  if (!read.length) return { source, opening: '', closing: '', filled: (own) => own };
+  const members = [...source.matchAll(/^ {2}(?:(?:public|protected|private|readonly) )*(\w+)(?:\s*=|\(|<|:)/gmu)].map(
+    ([, name]) => name,
+  );
+  if (path.length < 2 || members.some((name) => !inputs.includes(name) && isRead(name, text))) return null;
+  const { file: outerFile, offset } = path.at(-2);
+  const page = textOf(join(folder, outerFile));
+  const stand = standOf(parseTemplate(page, outerFile).nodes, offset);
+  if (!stand || stand.around.some((node) => node.variables?.length || node.expressionAlias)) return null;
+  const given = new Map(stand.element.inputs.map(({ name, value }) => [name, value.source]));
+  for (const { name, value } of stand.element.attributes) given.set(name, `'${value.replaceAll("'", "\\'")}'`);
+  if (read.some((name) => !given.has(name))) return null;
+  const fill = (own) =>
+    read.reduce(
+      (filled, name) => filled.replace(new RegExp(`(?<![\\w.$-])${name}\\(\\)`, 'gu'), () => `(${given.get(name)})`),
+      own,
+    );
+  const steps = stepsBefore([...stand.around.filter(isLoop), ...stand.lets], offset);
+  const opening = openingOf(steps);
+  const outer = originOf(path.slice(0, -1), opening + fill(text), folder);
+
+  return (
+    outer && {
+      source: outer.source,
+      opening: `${outer.opening}\n${outer.filled(opening)}`,
+      closing: '}'.repeat(steps.filter(isLoop).length) + outer.closing,
+      filled: (own) => outer.filled(fill(own)),
+    }
+  );
+};
+
+const cssOf = (file, { folder, dir, at }) =>
+  textOf(join(folder, file.replace(/\.html$/u, '.css')))
+    .replace(/:host\(((?:[^()]|\([^()]*\))*)\)/gu, (_, asked) => `[data-use-host="${at}"]${asked}`)
+    .replace(/:host(?![\w-])/gu, `[data-use-host="${at}"]`)
+    .replace(/url\(\s*(['"]?)(\.{1,2}\/[^'")]+)\1\s*\)/gu, (_, quote, url) => {
+      const from = relative(join(folder, dir), join(folder, dirname(file), url)).replaceAll('\\', '/');
+
+      return `url(${quote}${posix.normalize(from)}${quote})`;
+    });
+
+const shellsOf = (path, folder, inner) =>
+  path.flatMap(({ file, offset }, at) => {
+    const stand = standOf(parseTemplate(textOf(join(folder, file)), file).nodes, offset);
+    const around = at === path.length - 1 ? inner : [...(stand?.around ?? []), stand?.element];
+
+    return around
+      .filter((node) => node instanceof TmplAstElement)
+      .map((node) => ({ node, host: node === stand?.element ? at + 1 : null }));
+  });
+
+const shellTagOf = ({ node, host }) => {
+  const tag = /^[a-z][a-z0-9]*$/u.test(node.name) && !sdkPartsOn(node).parts.length ? node.name : 'div';
+  const look = node.attributes
+    .filter(({ name }) => name === 'class' || name === 'style')
+    .map(({ sourceSpan }) => sourceSpan.toString());
+
+  return [
+    `<${[tag, 'data-use-around', ...(host ? [`data-use-host="${host}"`] : []), ...look].join(' ')}>`,
+    `</${tag}>`,
+  ];
+};
+
+/** A use as it stands on its page; null where a value comes from outside the class it reads from. */
+const useOf = (place, folder) => {
+  const { file, offset } = place.path.at(-1);
+  const page = textOf(join(folder, file));
+  const stand = standOf(parseTemplate(page, file).nodes, offset);
+  if (!stand) return null;
+  const { element, around, lets } = stand;
+  const holder = place.isInSdk
+    ? around.findLast((node) => node instanceof TmplAstElement && sdkPartsOn(node).parts.length)
+    : null;
+  const root = holder ?? element;
+  const outer = holder ? around.slice(0, around.indexOf(holder)) : around;
+  if (outer.some((node) => node.variables?.length || node.expressionAlias)) return null;
+  const { start, end } = root.sourceSpan;
+  const steps = stepsBefore([...outer.filter(isLoop), ...lets], start.offset);
+  const opening = openingOf(steps);
+  const closing = '}'.repeat(steps.filter(isLoop).length);
+  const markup = page.slice(start.offset, end.offset);
+  const origin = originOf(place.path, opening + markup, folder);
+  if (!origin) return null;
+  const shells = shellsOf(place.path, folder, outer).map(shellTagOf);
+
+  return {
+    opening: `${origin.opening}\n${origin.filled(opening)}`,
+    closing: closing + origin.closing,
+    source: origin.source,
+    given: givenTo(place.kind, element),
+    cssFor: (dir) => place.path.map((one, at) => cssOf(one.file, { folder, dir, at })).join('\n'),
+    markupWith: (values) => {
+      const at = element.sourceSpan.start.offset + 1 + element.name.length;
+      const written = [...element.attributes, ...element.inputs, ...element.outputs]
+        .filter(({ name }) => name in values || (name.endsWith('Change') && name.slice(0, -6) in values))
+        .map(({ sourceSpan }) => ({ from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' }));
+      const added = Object.entries(values)
+        .map((entry) => ` ${attributeOf(entry)}`)
+        .join('');
+      const cuts = new Map([{ from: at, to: at, text: ` data-use${added}` }, ...written].map((one) => [one.from, one]));
+
+      const next = [...cuts.values()]
+        .sort((a, b) => b.from - a.from)
+        .reduce(
+          (text, { from, to, text: added }) =>
+            text.slice(0, from - start.offset) + added + text.slice(to - start.offset),
+          markup,
+        );
+
+      return [...shells.map(([open]) => open), origin.filled(next), ...shells.map(([, close]) => close).reverse()].join(
+        '',
+      );
+    },
+  };
+};
+
+/** A use from its tag alone, with its plain attributes and text; null when that leaves a required input or the content empty. */
+const knownUseOf = (kind, places) => {
+  const own = sdkClasses().find(({ name }) => name === kind);
+  for (const { markup } of places.filter((place) => place.kind === kind && place.markup)) {
+    const [element] = parseTemplate(markup, 'use.html').nodes;
+    if (!(element instanceof TmplAstElement)) continue;
+    const given = element.attributes.map(({ name }) => name);
+    if (Object.entries(own.inputs).some(([key, { required }]) => required && !given.includes(key))) continue;
+    const text = contentOf(element, markup)?.text ?? '';
+    if (own.holdsContent && !text) continue;
+
+    return {
+      opening: '',
+      closing: '',
+      given: givenTo(kind, element),
+      cssFor: () => '',
+      markupWith: (values) => {
+        const kept = element.attributes.filter(({ name }) => !(name in values));
+        const attributes = [
+          ...kept.map(({ sourceSpan }) => sourceSpan.toString()),
+          ...Object.entries(values).map(attributeOf),
+        ];
+
+        return `<${[element.name, 'data-use', ...attributes].join(' ')}>${escaped(text)}</${element.name}>`;
+      },
+    };
+  }
+
+  return null;
+};
+
+const NOT_DRAWN = 'Diese Komponente lässt sich hier nicht allein zeigen. Auf deinen Seiten siehst du sie im Einsatz.';
+
+const drawingsOfUse = (kind, { use, themes, prefix }) => {
+  const { inputs } = sdkClasses().find(({ name }) => name === kind);
+  const open = Object.entries(inputs).filter(([, { creationOnly }]) => !creationOnly);
+  const flags = open.filter(([, { type, default: start }]) => type === 'boolean' && start !== true);
+  const name = wordsOf(kind.replace(/Component$/u, ''));
+  if (!use) return [{ name, kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
+  const drawingOf = (title, rows) => ({
+    name: [prefix && name, title].filter(Boolean).join(' · ') || name,
+    kind,
+    inputs: { ...startsOf(kind), ...use.given },
+    given: use.given,
+    source: use.source,
+    cssFor: use.cssFor,
+    html: [
+      '<div data-drawing>',
+      use.opening,
+      ...rows.map(
+        ({ title: rowTitle, values }) =>
+          `<div data-use-row>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
+      ),
+      use.closing,
+      '</div>\n',
+    ].join('\n'),
+  });
+  const valuesOf = (key, values) => values.map((value) => ({ title: wordsOf(value), values: { [key]: value } }));
+
+  return [
+    drawingOf(flags.length ? 'States' : '', [
+      { title: REST, values: {} },
+      ...flags.map(([key]) => ({ title: wordsOf(key), values: { [key]: true } })),
+    ]),
+    ...open.flatMap(([key, { values, open: isOpen, theme }]) => {
+      const choices = theme ? themes : isOpen ? [] : (values ?? []);
+
+      return choices.length ? [drawingOf(wordsOf(key), valuesOf(key, choices))] : [];
+    }),
+  ];
+};
 
 const drawingsOfKind = (kind, { sample, themes, prefix }) => {
   const { element, text, isBound, icons } = sample;
@@ -174,21 +444,32 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
   return [...main, ...further];
 };
 
-export const sdkDrawingsOf = (places, themes) => {
+export const sdkDrawingsOf = (places, themes, folder) => {
   const kinds = [...new Set(places.map(({ kind }) => kind))].sort();
   const samples = kinds.map((kind) => sampleOf(kind, places));
-  if (samples.includes(null)) return [];
+  const prefix = kinds.length > 1;
 
-  return kinds.flatMap((kind, index) =>
-    drawingsOfKind(kind, { sample: samples[index], themes, prefix: kinds.length > 1 }),
-  );
+  return kinds.flatMap((kind, index) => {
+    if (samples[index]) return drawingsOfKind(kind, { sample: samples[index], themes, prefix });
+    const use = places
+      .filter((place) => place.kind === kind && place.markup && place.path)
+      .sort((a, b) => !!a.isInSdk - !!b.isInSdk)
+      .values()
+      .map((place) => useOf(place, folder))
+      .find(Boolean);
+
+    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places), themes, prefix });
+  });
 };
 
-const STYLE = `:host, [data-drawing] { display: block; width: max-content; }
+const STYLE = `${AROUND_CSS}:host, [data-drawing] { display: block; width: max-content; }
 [data-drawing] { padding: 24px; }
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
 th { font-size: 12px; font-weight: 400; text-align: start; white-space: nowrap; opacity: 0.7; }
 td { white-space: nowrap; }
+[data-use-row] { box-sizing: content-box; width: max-content; }
+[data-use-row] + [data-use-row] { margin-top: 24px; }
+[data-use-title] { margin-bottom: 8px; font-size: 12px; opacity: 0.7; }
 `;
 
 const themeNamesIn = (folder) => {
@@ -211,28 +492,34 @@ export const drawSdkPartsIn = (folder, parts, { isPartial = false } = {}) => {
   const all = join(folder, SDK_DRAWINGS_DIR);
   const keptParts = new Set();
   const themes = themeNamesIn(folder);
+  const bausteine = bausteineIn(folder, basename(folder));
   for (const [partId, same] of Map.groupBy(parts, ({ id }) => id)) {
     const drawn = sdkDrawingsOf(
       same.flatMap(({ places }) => places),
       themes,
+      folder,
     );
     const ids = drawingIdsOf(drawn.map(({ name }) => name));
     const partDir = partId.replaceAll('/', '-');
     if (!isPartial) removeOthers(join(all, partDir), new Set(ids));
     if (drawn.length) keptParts.add(partDir);
-    const drawings = drawn.map(({ name, html, kind, inputs }, index) => {
+    const drawings = drawn.map(({ name, html, kind, inputs, source, cssFor }, index) => {
       const id = ids[index];
       const dir = join(folder, SDK_DRAWINGS_DIR, partDir, id);
       mkdirSync(dir, { recursive: true });
       writeChanged(join(dir, `${id}.html`), html);
-      writeChanged(join(dir, `${id}.css`), STYLE);
+      writeChanged(join(dir, `${id}.css`), `${cssFor?.(relative(folder, dir)) ?? ''}${STYLE}`);
       const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-      const { error } = scaffoldDesignComponent(dir, ['sdk', partDir, id], { root: folder, files });
+      const { error } = scaffoldDesignComponent(dir, ['sdk', partDir, id], {
+        root: folder,
+        files,
+        ...(source && { body: source, bausteine, isCheckedWithPage: true }),
+      });
 
       return { id, name, file: join(dir, files.source), kind, inputs, ...(error && { error }) };
     });
     if (!drawings.length) continue;
-    const inputStarts = Object.fromEntries(drawings.map(({ kind }) => [kind, startsOf(kind)]));
+    const inputStarts = Object.fromEntries(drawn.map(({ kind, given }) => [kind, { ...startsOf(kind), ...given }]));
     for (const part of same) Object.assign(part, { drawings, inputStarts });
   }
   if (!isPartial) removeOthers(all, keptParts);

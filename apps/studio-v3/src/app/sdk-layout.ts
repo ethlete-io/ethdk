@@ -214,8 +214,10 @@ export const drawingsLayoutOf = ({
   });
   const [first] = layouts;
   if (!first) return null;
-  const cells = layouts.flatMap(({ name, optionId, layout }) =>
-    layout.frames.map((frame) => ({
+  const cells = layouts.flatMap(({ name: drawingName, optionId, layout }) => {
+    const name = drawingName === component.name ? '' : drawingName;
+
+    return layout.frames.map((frame) => ({
       frame: {
         ...frame,
         optionId,
@@ -223,8 +225,8 @@ export const drawingsLayoutOf = ({
         selectLabel: name ? `${name} · ${component.name}` : component.name,
       },
       width: Math.max(frame.w, Math.ceil(labelWidthOf(name))),
-    })),
-  );
+    }));
+  });
 
   const placed = placedLayoutOf(first.layout, {
     cells,

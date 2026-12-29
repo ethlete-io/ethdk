@@ -1,0 +1,128 @@
+/* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
+import { AngularRenderer } from '@ethlete/core';
+
+const UNPLACED = {
+  position: 'relative',
+  inset: 'auto',
+  flex: 'none',
+  'align-self': 'start',
+  margin: '0',
+  'min-width': '0',
+  'max-width': 'none',
+};
+
+const written = new WeakMap<HTMLElement, Record<string, string | null>>();
+
+/** The styles the markup itself gives a use, read before Studio sets its own in their place. */
+const writtenStylesOf = (use: HTMLElement) => {
+  const styles =
+    written.get(use) ??
+    Object.fromEntries(
+      [...Object.keys(UNPLACED), 'width'].map((name) => [name, use.style.getPropertyValue(name) || null]),
+    );
+  written.set(use, styles);
+
+  return styles;
+};
+
+const usesIn = (row: HTMLElement) => {
+  const shells = [...row.querySelectorAll<HTMLElement>('[data-use-around]')];
+  const use = (shells.at(-1) ?? row).querySelector<HTMLElement>(':scope > :not([data-use-title], [data-use-around])');
+
+  return { shells, use };
+};
+
+/** Gives each use of an SDK drawing the width the elements around it leave it at `width`, then takes their room away. */
+export const placeUses = (drawing: HTMLElement, { width, renderer }: { width: number; renderer: AngularRenderer }) => {
+  const rows = [...drawing.querySelectorAll<HTMLElement>('[data-use-row]')].map((row) => ({ row, ...usesIn(row) }));
+  const setAll = (element: HTMLElement, styles: Record<string, string | null>) => {
+    for (const [name, value] of Object.entries(styles)) renderer.setCssProperty(element, name, value);
+  };
+  for (const { row, shells, use } of rows) {
+    if (!use || !shells.length) continue;
+    setAll(row, { width: `${width}px` });
+    setAll(use, writtenStylesOf(use));
+    for (const shell of shells) renderer.removeAttribute(shell, 'data-drawing-around');
+  }
+  const given = rows.map(({ use }) => use?.offsetWidth ?? 0);
+  for (const { row, shells, use } of rows) {
+    if (!use || !shells.length) continue;
+    for (const shell of shells) renderer.setAttribute(shell, 'data-drawing-around', '');
+    setAll(row, { width: null });
+    setAll(use, UNPLACED);
+  }
+  const natural = rows.map(({ use }) => use?.offsetWidth ?? 0);
+  rows.forEach(({ use, shells }, at) => {
+    const own = given[at] ?? 0;
+    if (use && shells.length && own && natural[at] !== own) setAll(use, { width: `${own}px` });
+  });
+};
+
+export type Opened = { pane: HTMLElement; origin: Element };
+type Box = Record<(typeof SIDES)[number], number>;
+
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+const TITLE_GAP = 8;
+
+const fromOrigins = new WeakMap<HTMLElement, { at: string; offsets: Box }>();
+
+/** Where a pane stands at its origin, also while it has not followed the last move of its origin yet. */
+const boxAtOrigin = ({ pane, origin }: Opened, scale: number): Box => {
+  const own = origin.getBoundingClientRect();
+  const now = pane.getBoundingClientRect();
+  const at = [pane.style.transform, pane.offsetWidth, pane.offsetHeight].join();
+  const known = fromOrigins.get(pane);
+  const boxOf = (sideOf: (side: (typeof SIDES)[number]) => number): Box => ({
+    top: sideOf('top'),
+    right: sideOf('right'),
+    bottom: sideOf('bottom'),
+    left: sideOf('left'),
+  });
+  const offsets = known?.at === at ? known.offsets : boxOf((side) => (now[side] - own[side]) / scale);
+  fromOrigins.set(pane, { at, offsets });
+
+  return boxOf((side) => own[side] + offsets[side] * scale);
+};
+
+const roomAbove = (title: HTMLElement, { boxes, scale }: { boxes: readonly Box[]; scale: number }) => {
+  const covered = (title.getBoundingClientRect().bottom - Math.min(...boxes.map(({ top }) => top))) / scale;
+  const room = parseFloat(getComputedStyle(title).marginBottom);
+
+  return { room, next: Math.ceil(Math.max(TITLE_GAP, covered + room + TITLE_GAP) - 0.01) };
+};
+
+/** Pads each row of an SDK drawing by what opens beyond it, and has the opened panes follow when that moves a row. */
+export const makeRoomFor = (
+  drawing: HTMLElement,
+  { opened, renderer }: { opened: readonly Opened[]; renderer: AngularRenderer },
+) => {
+  const scale = drawing.getBoundingClientRect().width / drawing.offsetWidth || 1;
+  let isMoved = false;
+  const setRoom = (element: HTMLElement, room: Record<string, string | null>) => {
+    renderer.setCssProperties(element, room);
+    isMoved = true;
+  };
+  for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row]')) {
+    const inRow = opened.filter(({ origin }) => row.contains(origin));
+    const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
+    if (title) {
+      const above = inRow.filter((one) => boxAtOrigin(one, scale).top < one.origin.getBoundingClientRect().top);
+      const { room, next } = roomAbove(title, { boxes: above.map((one) => boxAtOrigin(one, scale)), scale });
+      if (above.length && Math.abs(next - room) >= 1) setRoom(title, { 'margin-bottom': `${next}px` });
+      else if (!above.length && title.style.marginBottom) setRoom(title, { 'margin-bottom': null });
+    }
+    const own = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    const boxes = inRow.map((one) => boxAtOrigin(one, scale));
+    for (const side of SIDES) {
+      if (title && side === 'top') continue;
+      const sign = side === 'top' || side === 'left' ? -1 : 1;
+      const room = parseFloat(style.getPropertyValue(`padding-${side}`));
+      const beyond = boxes.map((box) => (sign * (box[side] - own[side])) / scale + room);
+      const next = Math.ceil(Math.max(0, ...beyond) - 0.01);
+      if (Math.abs(next - room) >= 1) setRoom(row, { [`padding-${side}`]: next ? `${next}px` : null });
+    }
+  }
+  // Order: after every row has its room. The SDK places a pane anew on a scroll of the window, but misses a move of its origin out of sight.
+  if (isMoved && opened.length) drawing.ownerDocument.defaultView?.dispatchEvent(new Event('scroll'));
+};
