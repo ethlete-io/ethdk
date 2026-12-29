@@ -1,7 +1,0 @@
-{
-  "products": {
-    "product-a": {
-      "base": "@ethlete/components"
-    }
-  }
-}

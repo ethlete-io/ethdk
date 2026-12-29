@@ -38,7 +38,6 @@ import {
 } from './part-task';
 import { readImplemented } from './implemented-record';
 import { repoRootOf } from './reachable-files';
-import { isStudioV2Product, productDirOf } from './product';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { THEMING_TEXT } from './theming-text';
 import { changesOnlyThemeBridge, foundationTokensOf } from './theme-bridge';
@@ -177,12 +176,6 @@ export const designTask = async (options: {
     console.error(product);
 
     return 1;
-  }
-
-  if (isStudioV2Product(productDirOf({ target, product: product.name }))) {
-    console.error(`${product.name} is a Studio v2 product: ${invocation} task does not apply to it.`);
-
-    return 2;
   }
 
   const tasks: TaskPart[] = [];
