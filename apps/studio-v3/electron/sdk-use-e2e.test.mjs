@@ -21,7 +21,7 @@ const WOODS = 'Eiche Buche Esche Ahorn Kiefer Fichte Lärche Tanne Birke Erle Li
 const PRODUCTS = {
   tischlerei: {
     files: BODY(
-      `<et-empty-state heading="Noch keine Anfrage" description="Hier stehen neue Anfragen." />${selectOf('Holz', WOODS)}`,
+      `<et-empty-state heading="Noch keine Anfrage" description="Hier stehen neue Anfragen." /><et-form-field etToggletip="In Zentimetern" [etToggletipOpen]="true" style="width: 260px"><et-input aria-label="Länge" /></et-form-field>${selectOf('Holz', WOODS)}`,
     ),
     heading: 'Noch keine Anfrage',
   },
@@ -31,7 +31,6 @@ const PRODUCTS = {
       "protected readonly hinweis = 'Kein Lkw wartet.';",
     ),
     heading: 'Tor 4 ist frei',
-    opensAbove: true,
   },
 };
 
@@ -59,7 +58,7 @@ const drawnIn = () =>
 const touches = (one, other) =>
   one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
 
-for (const [name, { files, heading, opensAbove = false }] of Object.entries(PRODUCTS))
+for (const [name, { files, heading }] of Object.entries(PRODUCTS))
   test(`${name}: an SDK component that lives from its place opens as its page uses it, and what it opens covers nothing`, async (t) => {
     const { page, canvas, pick, shot } = await openProduct(t, files);
     let drawn = [];
@@ -155,21 +154,19 @@ for (const [name, { files, heading, opensAbove = false }] of Object.entries(PROD
 
     await pick('Form field');
     await read(() => drawn[0].heights.length, 'the form field');
-    if (opensAbove) {
-      await read(() => drawn[0].panes.length === drawn[0].uses.length, 'a hint at every use');
-      await page.waitForTimeout(1500);
-      drawn = await canvas().evaluate(drawnIn);
-      await shot(`${name}-above`);
-      const [{ panes, uses, titles, frame }] = drawn;
-      assert.ok(titles.length > 1, 'rows with titles');
-      assert.deepEqual(
-        panes.flatMap((pane) => [...uses, ...titles].filter((other) => touches(pane, other))),
-        [],
-        'what opens above covers no title',
-      );
-      assert.ok(panes.every(({ bottom }) => uses.some(({ top }) => top >= bottom && top - bottom < 14)));
-      assert.ok(panes.every(({ top, left, right }) => top >= frame.top && left >= frame.left && right <= frame.right));
-    }
+    await read(() => drawn[0].panes.length === drawn[0].uses.length, 'a hint at every use');
+    await page.waitForTimeout(1500);
+    drawn = await canvas().evaluate(drawnIn);
+    await shot(`${name}-above`);
+    const [{ panes, uses, titles, frame }] = drawn;
+    assert.ok(titles.length > 1, 'rows with titles');
+    assert.deepEqual(
+      panes.flatMap((pane) => [...uses, ...titles].filter((other) => touches(pane, other))),
+      [],
+      'what opens above covers no title',
+    );
+    assert.ok(panes.every(({ bottom }) => uses.some(({ top }) => top >= bottom && top - bottom < 14)));
+    assert.ok(panes.every(({ top, left, right }) => top >= frame.top && left >= frame.left && right <= frame.right));
     const before = drawn[0].heights;
     await inputs.locator('[data-input-field="size"] et-select').click();
     await page

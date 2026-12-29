@@ -1535,13 +1535,19 @@ export class DesignComponentSiteComponent {
     };
     makeRoom();
     if (!panes.length) return;
+    const moved$ = new Subject<void>();
+    // Order: the SDK places each pane in a microtask of its own; room measured in between grows without end and freezes Studio.
+    const rooms = moved$
+      .pipe(auditTime(0, animationFrameScheduler), takeUntilDestroyed(this.destroyRef))
+      .subscribe(makeRoom);
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility watches one element, an overlay moves without a new size
-    const moves = new MutationObserver(makeRoom);
+    const moves = new MutationObserver(() => moved$.next());
     for (const pane of panes) moves.observe(pane, { attributeFilter: ['style', 'data-overlay-placement'] });
-    const stopSizes = observeBorderBoxes(panes, makeRoom);
+    const stopSizes = observeBorderBoxes(panes, () => moved$.next());
     this.stopRoomWatch = () => {
       moves.disconnect();
       stopSizes();
+      rooms.unsubscribe();
     };
   }
 
