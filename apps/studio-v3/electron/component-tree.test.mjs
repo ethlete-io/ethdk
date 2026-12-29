@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { splitPartsIn } from './bausteine.mjs';
+import { sdkDrawingsOf } from './sdk-drawings.mjs';
 import { splitOf as splitPageOf } from './split-start-page.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -305,6 +306,42 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
     assert.ok(tonal.places[0].markup.includes('{{ one }}'));
     assert.equal(row.places.filter(({ section }) => section === 'probe').length, 13);
     assert.equal(row.uses.flatMap(({ places }) => places).length, row.places.length);
+  });
+}
+
+for (const [name, { inside, outside, words }] of Object.entries({
+  tischlerei: {
+    inside: `<et-scrollable>${button('size="lg"', 'Maße')}${button('size="lg"', 'Holzarten')}</et-scrollable>`,
+    outside: [button('size="lg"', 'Anfragen'), button('size="lg"', 'Anrufen')],
+    words: 'Anfragen',
+  },
+  lagerleitstand: {
+    inside: '<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>',
+    outside: ['<a et-button href="/plan">Plan</a>', '<a et-button href="/lkw">Lkw</a>'],
+    words: 'Plan',
+  },
+})) {
+  test(`${name}: of equal uses the first outside another SDK component is the one drawn, wherever it stands`, () => {
+    const markupsOf = (...pages) => {
+      const sdkPreviews = new Set();
+      const places = pages.flatMap((html, at) =>
+        splitPartsIn('.', `seite-${at}`, html, { split: false, sdkPreviews })
+          .sdkParts.filter(({ id }) => id === 'button')
+          .flatMap((part) => part.places),
+      );
+
+      return { places, markups: places.flatMap(({ markup }) => markup ?? []) };
+    };
+    const [first] = outside;
+    const all = outside.join('');
+    for (const pages of [[inside + all], [inside, all]]) {
+      const { places, markups } = markupsOf(...pages);
+      assert.equal(markups.length, 2);
+      assert.equal(markups[1], first);
+      const [{ html }] = sdkDrawingsOf(places, []);
+      assert.match(html, new RegExp(`<td[^>]*><(?:a|button) [^>]*>${words}<`, 'u'));
+    }
+    assert.deepEqual(markupsOf(all + inside).markups, [first]);
   });
 }
 

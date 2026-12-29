@@ -494,7 +494,7 @@ const DEEP = [
       at: 1,
       name: 'Button',
       part: 'button',
-      shows: 'a:has-text("Anfahrt"), a:has-text("Alle Spiele")',
+      shows: 'td a:has-text("Alle Spiele")',
       used: ['Startseite · Spiele'],
     },
     component: { at: 0, id: 'spiel', renamed: 'Begegnung' },
