@@ -179,6 +179,17 @@ export const sdkNameAtIn = (host: HTMLElement, point: { x: number; y: number }) 
     point,
   ) || null;
 
+export const drawingHeadingsAtIn = (host: HTMLElement, point: { x: number; y: number }) => {
+  const cell = [...host.querySelectorAll<HTMLTableCellElement>('[data-drawing] :is(td, th)')].find((one) =>
+    rectHolds(shownRectOf(one), point),
+  );
+  const row = cell?.closest('tr');
+  const column = cell && cell.closest('table')?.rows[0]?.cells[cell.cellIndex];
+  const headings = new Set([row?.querySelector('th[scope="row"]'), column?.matches('[scope="col"]') ? column : null]);
+
+  return [...headings].flatMap((heading) => heading?.textContent?.trim() || []);
+};
+
 /** The rendered section under a canvas point, with its `data-name`. */
 export const renderedSectionAt = (dom: ReturnType<typeof freeSectionDomOf>, point: { x: number; y: number }) => {
   const id = dom.sectionIdAt(point);

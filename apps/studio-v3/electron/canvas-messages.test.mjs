@@ -123,6 +123,8 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(pointInfoOf({ ...info, components: [{ id: 'c' }] }), null);
   assert.deepEqual(pointInfoOf({ ...info, sdkPart: 'et-button' }), { ...info, sdkPart: 'et-button' });
   assert.equal(pointInfoOf({ ...info, sdkPart: 3 }), null);
+  assert.deepEqual(pointInfoOf({ ...info, headings: ['Rot'] }), { ...info, headings: ['Rot'] });
+  assert.equal(pointInfoOf({ ...info, headings: [3] }), null);
   assert.deepEqual(sectionRectsOf([{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }]), [
     { frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 },
   ]);

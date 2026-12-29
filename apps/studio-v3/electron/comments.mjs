@@ -6,10 +6,11 @@ import { isPageId, roundKindOf, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
-const sdkOf = ({ part, sections = [] }) => {
-  if (!isText(part) || !Array.isArray(sections) || !sections.every(isText)) throw new Error('sdk ist ungültig');
+const sdkOf = ({ part, sections = [], drawn }) => {
+  const isValid = [sections, drawn ?? []].every((words) => Array.isArray(words) && words.every(isText));
+  if (!isText(part) || !isValid) throw new Error('sdk ist ungültig');
 
-  return { part: part.trim(), sections };
+  return { part: part.trim(), sections, ...(drawn && { drawn }) };
 };
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const DEVICES = ['desktop', 'phone'];
@@ -24,6 +25,7 @@ const commentFileOf = (id) => join(COMMENTS_DIR, `${id}.json`);
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
  * `sdk` names the SDK component that stood alone on the canvas and the sections of the page that use it so.
+ * With `sdk.drawn` it sits on a drawing of that component, on no page: the headings of the cell there, none beside a cell.
  * `sdkPart` names the SDK component the page writes under the pin: the agent is told it, the person never sees it.
  * `componentId` names the component that stood alone on the canvas; `x` and `y` are then points of its own frame.
  * Both fall by one when an answer rewrites that round, so the round itself answers the comment.
@@ -206,7 +208,8 @@ const isOnWholePage = (comment) =>
 
 const sdkTextOf = ({ sdk }) => {
   if (!sdk) return '';
-  const { part, sections } = sdk;
+  const { part, sections, drawn } = sdk;
+  if (drawn?.length) return `, SDK-Komponente ${part} (${drawn.join(' · ')})`;
   if (!sections.length) return `, SDK-Komponente ${part}`;
 
   return `, SDK-Komponente ${part} (${sections.length > 1 ? 'Abschnitte' : 'Abschnitt'} ${sections.join(', ')})`;
@@ -217,7 +220,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId || comment.sdk ? `, Seite ${comment.pageId ?? START_PAGE_ID}` : ''}${sdkTextOf(comment)}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${[comment.section, comment.sdkPart].filter(Boolean).join(' · ')}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${!comment.sdk?.drawn && (comment.pageId || comment.sdk) ? `, Seite ${comment.pageId ?? START_PAGE_ID}` : ''}${sdkTextOf(comment)}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${[comment.section, comment.sdkPart].filter(Boolean).join(' · ')}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

@@ -2741,7 +2741,7 @@ export class StudioShellComponent {
       section:
         pinLabelOf({
           frame: '',
-          section: sdk ? null : (alone?.name ?? section),
+          section: sdk && !sdk.drawn ? null : (alone?.name ?? section),
         }) || null,
       ...(sdkPart && !sdk && !alone ? { sdkPart } : {}),
       ...(page && page !== START_PAGE_ID ? { pageId: page } : {}),

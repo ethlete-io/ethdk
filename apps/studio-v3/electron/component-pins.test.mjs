@@ -4,8 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf } from '../src/app/canvas-layout.ts';
+import { layoutAtOf } from '../src/app/shell-canvas.ts';
 import { sdkLayoutOf } from '../src/app/sdk-layout.ts';
-import { addComment, commentOf, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
+import {
+  addComment,
+  commentOf,
+  draftsAgain,
+  messageWithCommentsOf,
+  readComments,
+  sendDrafts,
+  targetOf,
+} from './comments.mjs';
 
 const pinOf = (fields = {}) => ({
   id: 'pin',
@@ -270,4 +279,61 @@ test('a pin stands on its use in the second row', () => {
 
   assert.equal(pin.frameId, last.id);
   assert.ok(pin.x >= last.x && pin.x <= last.x + last.w && pin.y >= last.y && pin.y <= last.y + last.h);
+});
+
+const drawnLayoutOf = (id, names) => {
+  const drawings = names.map((name, at) => ({ id: `d${at}`, name, file: `d${at}.ts` }));
+  const from = { ...page, component: { file: 'seite.ts' } };
+
+  return layoutAtOf({
+    canvasState: () => ({ current: option, rounds: [], adoptedRound: null }),
+    aloneSdkRow: () => ({ value: `sdk:${id}`, label: 'Teil' }),
+    sdkFrames: () => [],
+    sdkDrawn: () => ({ part: { id, name: 'Teil', drawings }, page: from }),
+    markedSdkDrawing: () => null,
+    sdkTried: () => ({ values: {} }),
+    heights: () => ({}),
+    sdkRoom: () => null,
+    labelWidthOf: () => 75,
+    expanded: () => new Set(),
+  })(1);
+};
+
+test('a comment on a drawing of an SDK component names that component and what is drawn there, on no page', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'component-pins-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const layout = drawnLayoutOf('teil', ['Voll', 'Leer']);
+  const [first, second] = layout.frames;
+  const placeOf = (frame, headings) => ({
+    ...pinPlaceOf({ frame, headings, sectionId: null }),
+    option: frame.optionId,
+    optionName: frame.label,
+    componentId: undefined,
+    section: 'Teil',
+  });
+  const place = placeOf(second, ['Rot', 'Gedrückt']);
+  assert.deepEqual(place.sdk, { part: 'teil', sections: [], drawn: ['Rot', 'Gedrückt'] });
+
+  await addComment(folder, pinOf({ ...place, pageId: 'zwei' }));
+  const ids = (await readComments(folder)).comments.map(({ id }) => id);
+  await sendDrafts(folder, ids, { newestRoundOf: async () => 3 });
+  const sent = (await readComments(folder)).comments;
+  const told = messageWithCommentsOf('', sent);
+  assert.match(told, /„Leer“, SDK-Komponente teil \(Rot · Gedrückt\), Breite 1280, Bereich Teil, Punkt x 40/u);
+  assert.doesNotMatch(told, /, Komponente|, Seite/u);
+  await draftsAgain(folder, ids);
+  const drafts = (await readComments(folder)).comments;
+  for (const pins of [sent, drafts]) {
+    const open = openPinsOf(pins, { step: 'startseite', pageId: 'start', rounds: [] });
+    assert.deepEqual(
+      pinsOnCanvasOf(layout, { pins: open }).map(({ frameId }) => frameId),
+      [second.id],
+    );
+    assert.deepEqual(shownOn(drawnLayoutOf('anderes', ['Voll', 'Leer']), open), []);
+    assert.deepEqual(shownOn(wholePage, open), []);
+  }
+
+  const beside = commentOf(pinOf(placeOf(first, [])));
+  assert.match(messageWithCommentsOf('', [beside]), /„Voll“, SDK-Komponente teil, Breite/u);
+  assert.throws(() => commentOf(pinOf({ sdk: { part: 'teil', drawn: 'Rot' } })), /sdk ist ungültig/u);
 });

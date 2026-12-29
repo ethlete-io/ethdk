@@ -65,9 +65,14 @@ export type CanvasRound = {
 
 /** The component a frame shows alone, without the page around it. */
 /** An SDK component in one use on a page: `sections` are the ids of the sections that use it so. */
-export type SdkUsePlace = { part: string; sections: string[] };
+export type SdkUsePlace = {
+  part: string;
+  sections: string[];
+  /** Set only on a drawing of the component, even when empty: the table headings of the point. */
+  drawn?: string[];
+};
 
-type FrameComponent = { id: string; name: string; sdk?: SdkUsePlace & { pageId: string } };
+type FrameComponent = { id: string; name: string; sdk?: SdkUsePlace & { pageId?: string } };
 
 export type CanvasFrame = {
   id: string;
@@ -990,7 +995,8 @@ export const openPinsOf = <T extends FramePin>(
 
 const frameHoldsSdkPin = ({ component }: CanvasFrame, { sdk, pageId = 'start' }: FramePin) =>
   component?.sdk?.part === sdk?.part &&
-  component?.sdk?.pageId === pageId &&
+  !component?.sdk?.drawn === !sdk?.drawn &&
+  (!!sdk?.drawn || component?.sdk?.pageId === pageId) &&
   JSON.stringify(component?.sdk?.sections) === JSON.stringify(sdk?.sections);
 
 const frameHoldsTarget = (
@@ -1335,8 +1341,10 @@ export const pinPlaceOf = ({
   componentId = null,
   sectionId,
   sectionY = null,
+  headings = [],
 }: {
   componentId?: string | null;
+  headings?: readonly string[];
   sectionY?: number | null;
   frame: {
     w: number;
@@ -1360,7 +1368,11 @@ export const pinPlaceOf = ({
   if (frame.component?.sdk) {
     const { pageId, ...sdk } = frame.component.sdk;
 
-    return { sdk, pageId, width: frame.pageW ?? frame.w };
+    return {
+      sdk: { ...sdk, ...(sdk.drawn && { drawn: [...headings] }) },
+      ...(pageId && { pageId }),
+      width: frame.pageW ?? frame.w,
+    };
   }
   if (frame.component) {
     const section = sectionOfPart(frame.component.id);
@@ -1510,7 +1522,8 @@ export const layoutChangeNeedsFit = (
   (!moved &&
     view.width > 0 &&
     view.height > 0 &&
-    (isWiderThanView(layout, { ...view, heights }) || layout.frames.some(({ component }) => component?.sdk)));
+    (isWiderThanView(layout, { ...view, heights }) ||
+      layout.frames.some(({ component }) => component?.sdk && !component.sdk.drawn)));
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
 export const commentBoxPlacementOf = ({

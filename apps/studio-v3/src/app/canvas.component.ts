@@ -3288,11 +3288,11 @@ export class CanvasComponent {
     hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
     { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
   ) {
-    const { components, sectionId, sectionTop } = info;
+    const { components, sectionId, sectionTop, headings } = info;
     const componentId = components.at(-1)?.id ?? null;
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
-    const place = pinPlaceOf({ frame: hit.frame, componentId, sectionId, sectionY });
+    const place = pinPlaceOf({ frame: hit.frame, componentId, sectionId, sectionY, headings });
     const placed = hit.frame.page?.components?.find(({ id }) => id === place.componentId);
     const componentName = hit.frame.component?.name ?? placed?.name;
     const section = componentName ?? info.sectionName;

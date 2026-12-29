@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { CanvasFrame, CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
+import type { CanvasFrame, CanvasLayout, CanvasOption, CanvasRound, SdkUsePlace } from './canvas-layout';
 import { CHIP_H, labelUnitOf, pageLayoutOf, withRoundsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkFrame } from './sdk-screen';
@@ -171,7 +171,7 @@ export const drawingsLayoutOf = ({
   expanded,
 }: {
   /** `pickedId` is the id it was opened with: its frames keep their ids when it gets its next name. */
-  component: { id: string; pickedId: string; name: string; attribute: string };
+  component: { id: string; pickedId: string; name: string; attribute: string; sdk?: SdkUsePlace };
   drawings: NonNullable<NonNullable<StartPage['components']>[number]['drawings']>;
   page: StartPage & { component: NonNullable<StartPage['component']> };
   tried: { values: SdkTried['values']; entry?: number };
@@ -208,7 +208,7 @@ export const drawingsLayoutOf = ({
         label: component.name,
         idBase,
         fit: true,
-        component: { id: component.id, name: component.name },
+        component: { id: component.id, name: component.name, ...(component.sdk && { sdk: component.sdk }) },
       }),
     };
   });

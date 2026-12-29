@@ -235,7 +235,13 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
     const { part, page: from } = sdkDrawn;
     const id = `sdk-${part.id}`;
     const drawn = {
-      component: { id, pickedId: id, name: sdkRow.label, attribute: id.replaceAll('/', '-') },
+      component: {
+        id,
+        pickedId: id,
+        name: sdkRow.label,
+        attribute: id.replaceAll('/', '-'),
+        sdk: { part: part.id, sections: [], drawn: [] },
+      },
       drawings: sdkDrawn.part.drawings,
       page: { ...from, component: sdkDrawn.page.component },
       tried: input.sdkTried(),

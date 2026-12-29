@@ -501,7 +501,7 @@ export type CommentDraft = {
   text: string;
   pageId?: string;
   componentId?: string;
-  sdk?: { part: string; sections: string[] };
+  sdk?: { part: string; sections: string[]; drawn?: string[] };
   sectionId?: string;
   sectionY?: number;
   newSection?: boolean;

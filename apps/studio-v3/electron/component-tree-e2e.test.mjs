@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { commentOf, messageWithCommentsOf } from './comments.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
@@ -381,6 +382,61 @@ for (const {
       assert.equal(await inCanvas.evaluate(() => window.wasMissing), false);
       await shot('sdk-edited');
       assert.deepEqual(errors, []);
+    },
+  );
+}
+
+for (const { name, files, jump } of PRODUCTS) {
+  test(
+    `the ${name}: a comment on a drawing of an SDK component names that component, its variant and its state`,
+    { timeout: 180_000 },
+    async (t) => {
+      const { page, product, canvas, pick } = await openProduct(t, files);
+      await pick('Button');
+      const boxes = canvas().locator('[data-frame-box^="drawing-sdk-button-"]');
+      const drawing = boxes.locator('[data-drawing]').first();
+      await drawing.waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1000);
+      const variant = (await page.locator('[data-chip^="drawing-sdk-button-"]').first().innerText()).trim();
+      const row = drawing.locator('tr').last();
+      const headings = await row.evaluate((element) => {
+        const { rows } = element.closest('table');
+
+        return [element.querySelector('th'), rows[0].cells[2]].map(({ textContent }) => textContent.trim());
+      });
+      assert.ok(headings.every(Boolean));
+      const at = await row.locator('td').nth(1).boundingBox();
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Größer');
+      await page.keyboard.press('Enter');
+      const stored = await waitFor(async () => {
+        const [file] = await readdir(join(product, 'comments')).catch(() => []);
+
+        return file && JSON.parse(await readFile(join(product, 'comments', file), 'utf8'));
+      }, 'the comment');
+      assert.deepEqual([stored.sdk?.part, stored.componentId], ['button', undefined]);
+      assert.deepEqual(stored.sdk.drawn, headings);
+      const told = messageWithCommentsOf('', [commentOf(stored)]);
+      t.diagnostic(told);
+      assert.ok(
+        told.includes(
+          `Stand „${variant}“, SDK-Komponente button (${headings.join(' · ')}), Breite 1280, Bereich Button,`,
+        ),
+        told,
+      );
+      const pin = page.locator('[data-pin]');
+      const isOnItsCell = async () => {
+        const [box, cell] = [await pin.boundingBox(), await row.locator('td').nth(1).boundingBox()];
+
+        return !!box && !!cell && box.x < cell.x + cell.width && box.x + box.width > cell.x;
+      };
+      await waitFor(isOnItsCell, 'the comment on its drawing', 20_000);
+      if (shotDir) await page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-sdk-comment.png`) });
+      await pick(jump.name);
+      await waitFor(async () => (await pin.count()) === 0, 'the other component without the comment', 30_000);
+      await pick('Button');
+      await waitFor(isOnItsCell, 'the comment on its drawing again', 30_000);
     },
   );
 }

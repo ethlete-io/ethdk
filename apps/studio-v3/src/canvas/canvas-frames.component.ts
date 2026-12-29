@@ -107,6 +107,7 @@ import {
   pageElementKeysOf,
   PageMemory,
 } from './opened-outline';
+import { drawingHeadingsAtIn } from './free-section-dom';
 import { openAreaKeyAt } from './open-areas-dom';
 import { publishRoundRender } from './round-render';
 import { foundPlaceOf } from './sought-places-dom';
@@ -774,12 +775,14 @@ export class CanvasFramesComponent {
       const open = shown && !shown.site.alone() ? openAreaKeyAt(shown.element, point) : null;
       const sectionName = this.siteOf(frameId)?.sectionAt(point) ?? null;
       const sdkPart = sectionName && pageSite?.sdkPartAt(point);
+      const headings = shown ? drawingHeadingsAtIn(shown.element, point) : [];
       const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
 
       return {
         sectionId,
         sectionName,
         ...(sdkPart && { sdkPart }),
+        ...(headings.length && { headings }),
         components: opened?.components ?? inSection,
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
         ...(element && { element }),

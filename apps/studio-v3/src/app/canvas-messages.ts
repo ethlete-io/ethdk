@@ -165,6 +165,7 @@ export type CanvasPointInfo = {
   sectionName: string | null;
   /** The tag or directive of the SDK component there, for the agent only. */
   sdkPart?: string;
+  headings?: readonly string[];
   /** The component places there, the outermost first. */
   components: ComponentPlace[];
   sectionTop: number | null;
@@ -1144,6 +1145,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
   const sdkPart = info['sdkPart'] === undefined ? undefined : textOf(info['sdkPart']);
+  const headings = info['headings'] === undefined ? undefined : listOf(info['headings'], textOf);
   const components = listOf(info['components'], componentPlaceOf);
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
@@ -1154,6 +1156,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     sectionId === undefined ||
     sectionName === undefined ||
     sdkPart === null ||
+    headings === null ||
     components === null ||
     sectionTop === undefined ||
     element === null ||
@@ -1166,6 +1169,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     sectionId,
     sectionName,
     ...(sdkPart && { sdkPart }),
+    ...(headings && { headings }),
     components,
     sectionTop,
     ...(element && { element }),
