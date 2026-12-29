@@ -265,6 +265,76 @@ for (const [name, { part, count, files }] of Object.entries(OWN_ROWS))
     assert.deepEqual([...new Set(shown)], [count]);
   });
 
+const IN_TEXT = {
+  shop: {
+    part: 'Marke',
+    rows: ['Voll', 'Leise'],
+    color: 'rgb(120, 40, 10)',
+    files: {
+      ...PAGE,
+      'pages/start/page.html':
+        '<main data-section="text" data-name="Text"><p class="satz">Heute <b studio-component-marke></b> im Regal</p></main>',
+      'pages/start/page.css': '.satz { color: rgb(120, 40, 10); }',
+      ...partOf('components', 'marke', {
+        name: 'Marke',
+        tag: 'b',
+        html: '<span [class.leise]="art() === \'leise\'">frisch</span>',
+        css: '.leise { opacity: 0.5; }',
+        source: "export class Marke { public art = input<'voll' | 'leise'>('voll'); }",
+      }),
+    },
+  },
+  verein: {
+    part: 'Stand',
+    rows: ['Live', 'Ende'],
+    color: 'rgb(10, 60, 140)',
+    files: {
+      ...PAGE,
+      'pages/start/page.html': '<section studio-element-kopf data-section="kopf" data-name="Kopf"></section>',
+      ...partOf('elements', 'kopf', {
+        name: 'Kopf',
+        page: 'start',
+        tag: 'section',
+        html: '<div><p>Spiel <i studio-component-stand></i></div>',
+        css: 'p { color: rgb(10, 60, 140); }',
+        source: 'export class Kopf {}',
+      }),
+      ...partOf('components', 'stand', {
+        name: 'Stand',
+        tag: 'i',
+        html: '{{ phase() }}',
+        css: ':host { padding: 4px; }',
+        source: "export class Stand { public phase = input<'live' | 'ende'>('ende'); }",
+      }),
+    },
+  },
+};
+
+for (const [name, { part, rows, color, files }] of Object.entries(IN_TEXT))
+  test(
+    `${name}: a component inside a paragraph has its table, with the rules of the page`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot } = await openProduct(t, files);
+      await pick(part);
+      await waitFor(
+        async () => (await shownIn(canvas)).some((one) => one.error || one.rows.length),
+        'the table',
+        60_000,
+      ).catch(() => null);
+      await shot(`input-tables-text-${name}`);
+      const [seen] = await shownIn(canvas);
+      assert.equal(seen?.error, null);
+      assert.deepEqual([...seen.rows].sort(), [...rows].sort());
+      const colors = await canvas()
+        .locator('[data-frame-box*="-use-inputs-"]')
+        .first()
+        .locator('[data-use]')
+        .evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => getComputedStyle(one).color));
+      assert.deepEqual([...new Set(colors)], [color]);
+    },
+  );
+
 const EQUAL = {
   shop: {
     part: 'Knopf',

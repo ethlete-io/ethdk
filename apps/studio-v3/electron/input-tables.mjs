@@ -140,8 +140,11 @@ export const placedBaseOf = (own, width) => {
   const cut = last.html.length - html.length;
   const markup = html.slice(start.offset, end.offset - cut);
   const [element] = parseTemplate(markup, 'drawing.html').nodes;
+  const placedAs = (tag, table) =>
+    `${html.slice(0, start.offset)}<${tag} data-drawing>\n${table}\n</${tag}>${html.slice(end.offset - cut)}`;
+  const holder = parseTemplate(placedAs('div', ''), 'drawing.html').errors ? 'span' : 'div';
   const drawingWith = (table) => {
-    const text = `${html.slice(0, start.offset)}<div data-drawing>\n${table}\n</div>${html.slice(end.offset - cut)}`;
+    const text = placedAs(holder, table);
 
     return levels.length
       ? { ...own, levels: [...levels.slice(0, -1), { ...last, html: text }] }
