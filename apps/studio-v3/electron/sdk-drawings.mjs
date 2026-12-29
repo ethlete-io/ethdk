@@ -17,7 +17,7 @@ import { drawingIdsOf } from './drawings-file.mjs';
 import { AROUND_CSS } from './own-drawing.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { themesIn, THEMES_FILE } from './product-themes.mjs';
-import { sdkClasses, sdkClassesOn, sdkPartsOn } from './sdk-hosts.mjs';
+import { sdkClasses, sdkClassesOn, sdkPartIdsOn, sdkPartsOn } from './sdk-hosts.mjs';
 
 const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
 const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
@@ -228,6 +228,14 @@ const shellTagOf = ({ node, host }) => {
   ];
 };
 
+const holdsTrigger = (opener) => {
+  const parts = sdkPartIdsOn(opener);
+
+  return opener.children.some(
+    (node) => node instanceof TmplAstElement && [...sdkPartIdsOn(node)].some((part) => parts.has(part)),
+  );
+};
+
 /** A use as it stands on its page; null where a value comes from outside the class it reads from. */
 const useOf = (place, folder) => {
   const { file, offset } = place.path.at(-1);
@@ -235,9 +243,12 @@ const useOf = (place, folder) => {
   const stand = standOf(parseTemplate(page, file).nodes, offset);
   if (!stand) return null;
   const { element, around, lets } = stand;
-  const holder = place.isInSdk
+  const openers = new Set((place.openers ?? []).map((path) => path.at(-1)).map((at) => `${at.file}:${at.offset}`));
+  const isOpener = (node) => openers.has(`${file}:${node.sourceSpan.start.offset}`);
+  const inSdk = place.isInSdk
     ? around.findLast((node) => node instanceof TmplAstElement && sdkPartsOn(node).parts.length)
     : null;
+  const holder = around.find((node) => node === inSdk || isOpener(node));
   const root = holder ?? element;
   const outer = holder ? around.slice(0, around.indexOf(holder)) : around;
   if (outer.some((node) => node.variables?.length || node.expressionAlias)) return null;
@@ -264,7 +275,14 @@ const useOf = (place, folder) => {
       const added = Object.entries(values)
         .map((entry) => ` ${attributeOf(entry)}`)
         .join('');
-      const cuts = new Map([{ from: at, to: at, text: ` data-use${added}` }, ...written].map((one) => [one.from, one]));
+      const shellAt = start.offset + 1 + root.name.length;
+      const shell =
+        holder && isOpener(holder) && holdsTrigger(holder)
+          ? [{ from: shellAt, to: shellAt, text: ' data-use-around' }]
+          : [];
+      const cuts = new Map(
+        [{ from: at, to: at, text: ` data-use${added}` }, ...written, ...shell].map((one) => [one.from, one]),
+      );
 
       const next = [...cuts.values()]
         .sort((a, b) => b.from - a.from)

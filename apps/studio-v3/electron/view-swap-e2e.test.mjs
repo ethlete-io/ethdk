@@ -146,7 +146,7 @@ test(
     };
     const quick = await picturesOf(page, { act, name: 'quick', restMs: 3000 });
     assertSteps(t, 'quick', quick);
-    assert.match(quick.canvas.at(-1).picture, /^sdk-divider-\S+$/u);
+    assert.match(quick.canvas.at(-1).picture, /^drawing-sdk-divider-\S+(?: drawing-sdk-divider-\S+)*$/u);
     assert.match(quick.studio.at(-1).picture, /^Divider@/u);
     assert.ok(quick.canvas.length <= 3, `quick: the canvas shows ${quick.canvas.length} pictures`);
     assert.equal(await page.locator('et-spinner').count(), 0, 'nothing loads any more');

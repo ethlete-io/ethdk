@@ -19,6 +19,7 @@ const part = (dir, id, { name, tag, html, page, css = '', source }) => ({
 const ONE_DEVICE_CSS =
   ' .schmal { display: none; } @media (max-width: 600px) { .schmal { display: block; } .breit { display: none; } }';
 
+const DRAWING_PADDING = 24;
 const INNER_WORDS = { stand: 'Bereit zur Abholung', ort: 'Gemeindesaal' };
 
 const PRODUCTS = [
@@ -333,13 +334,17 @@ for (const {
 
       if (opened) {
         await entries.filter({ hasText: 'Menu' }).locator('.et-tree-node-label').click();
-        const menu = canvas().locator('[data-frame-box^="sdk-menu-"]');
-        const trigger = menu.locator('[data-studio-alone] button');
+        const menu = canvas().locator('[data-frame-box^="drawing-sdk-menu-"]');
+        const trigger = menu.locator('[data-drawing] button').filter({ hasText: opened }).first();
         await trigger.waitFor({ timeout: 60_000 });
         assert.equal(await menu.count(), 1);
         const widthOf = async (locator) => (await locator.boundingBox()).width;
         await waitFor(
-          async () => (await widthOf(menu)) < (await widthOf(trigger)) * 1.2,
+          async () => {
+            const scale = (await widthOf(menu)) / (await menu.evaluate((frame) => frame.offsetWidth));
+
+            return (await widthOf(menu)) - (await widthOf(trigger)) < 2 * DRAWING_PADDING * scale + 3;
+          },
           'the frame is as wide as what it draws',
           10_000,
         );
@@ -398,7 +403,13 @@ const DEEP = [
       }),
     },
     rows: ['1 Termin', '1 Form field', '2 Input'],
-    deep: { at: 2, name: 'Input', part: 'forms/input', frames: 2, used: ['Startseite · Anfrage'] },
+    deep: {
+      at: 2,
+      name: 'Input',
+      part: 'forms/input',
+      shows: 'input[placeholder^="Ihr "]',
+      used: ['Startseite · Anfrage'],
+    },
     changed: {
       file: 'components/termin/termin.html',
       html: '<h2>Wann passt es?</h2><button et-button type="button">Wählen</button>',
@@ -423,7 +434,13 @@ const DEEP = [
       }),
     },
     rows: ['1 Spiel', '1 Button', '1 Scrollable'],
-    deep: { at: 1, name: 'Button', part: 'button', frames: 1, used: ['Startseite · Spiele'] },
+    deep: {
+      at: 1,
+      name: 'Button',
+      part: 'button',
+      shows: 'a:has-text("Anfahrt"), a:has-text("Alle Spiele")',
+      used: ['Startseite · Spiele'],
+    },
     component: { at: 0, id: 'spiel', renamed: 'Begegnung' },
     changed: {
       file: 'elements/spiele/spiele.html',
@@ -471,8 +488,17 @@ for (const { name, files, rows, deep, component, changed } of DEEP) {
       }
 
       await entries.nth(deep.at).locator('.et-tree-node-label').click();
-      const drawn = canvas().locator(`[data-frame-box^="sdk-${deep.part}-"] [data-studio-alone]`);
-      await waitFor(async () => (await drawn.count()) >= deep.frames, 'the uses of the part', 60_000);
+      const boxes = canvas().locator(`[data-frame-box^="drawing-sdk-${deep.part}-"]`);
+      const drawn = boxes.locator('[data-drawing]:not([inert] *)').filter({ has: canvas().locator(deep.shows) });
+      await waitFor(
+        async () => {
+          const count = await boxes.count();
+
+          return count > 0 && (await drawn.count()) === count;
+        },
+        'the part as its page uses it in each of its drawings',
+        60_000,
+      );
       await page.getByText(`/ ${deep.name}`, { exact: true }).waitFor();
       assert.deepEqual(await marked(), [deep.at]);
       assert.deepEqual(await shown(), rows);
@@ -494,7 +520,7 @@ for (const { name, files, rows, deep, component, changed } of DEEP) {
 
         return file && JSON.parse(await readFile(join(product, 'comments', file), 'utf8'));
       }, 'the comment');
-      assert.equal(stored.sdk.part, deep.part);
+      assert.equal(stored.section, deep.name, 'the comment names the component');
 
       await writeFile(join(product, changed.file), changed.html);
       await rowsAre(changed.rows);
