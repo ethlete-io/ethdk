@@ -115,16 +115,12 @@ export const markFindingsOf = ({ pageId, round, variant, refused }) => {
   }));
 };
 
-const hasSharedMark = (page) => new JSDOM(page.free.html).window.document.querySelector('[data-shared]') !== null;
-
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. `lackingIn` adds what else a variant `{ file, html, sets }` reads that its data sets lack. */
 export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const drawnFree = [];
   const refused = [];
   const roundFindings = [];
-  const unshared = [];
-  const hasFurtherPage = state.pages?.some(({ id }) => id !== START_PAGE_ID) === true;
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
       const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
@@ -149,9 +145,6 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
           variant,
           iconsDir: variant.look ? lookIconsDirOf(round.number, variant.id) : undefined,
         });
-        if (pageId === START_PAGE_ID && hasFurtherPage && !hasSharedMark(variant.page)) {
-          unshared.push({ tag, file: `${dir}/${variant.id}.html`, variant });
-        }
         const component = variant.page.component;
         if (component?.refusals?.length) {
           refused.push({
@@ -239,15 +232,6 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
       round: tag,
       variant: null,
       text: `${dir}/ ${text}`,
-    })),
-    ...unshared.map(({ tag, file, variant }) => ({
-      rule: 'no-shared',
-      unseen: true,
-      reason: 'kein Abschnitt ist als geteilt markiert',
-      key: `round:${file}:${variant.id}:no-shared`,
-      round: tag,
-      variant: variant.name,
-      text: `${file}, Variante „${variant.name}“: die Seite hat keinen Abschnitt mit "data-shared". Das Produkt hat weitere Seiten: markiere jeden Abschnitt, den jede Seite teilt.`,
     })),
     ...refused.flatMap(({ tag, file, variant, direct, lines, blocksPick }) =>
       lines.map((line) => ({

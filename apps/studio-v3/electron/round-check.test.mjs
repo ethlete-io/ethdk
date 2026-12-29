@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
-import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import { markFindingsOf, roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
 import { roundStartsOf } from './round-starts.mjs';
 import { checkTrackerOf, roundGaveUpLinesOf, turnCheckOf } from './turn-check.mjs';
 
@@ -125,22 +125,24 @@ test('a layout round of an unpicked further page is checked per variant and name
   );
 });
 
-test('a drawn start page without a shared mark is named only when the product has another page', () => {
-  const page = (html) => ({ free: { html, css: '' } });
-  const variant = (id, html) => ({ id, name: id, recommended: id === 'a', page: page(html) });
-  const state = (html, more) => ({
-    pageId: 'start',
-    layoutRounds: [{ number: 1, files: 2, variants: [variant('a', html), variant('b', html)] }],
-    ...more,
-  });
-  const rulesOf = (given) => roundFindingsOf({ state: given }).map(({ rule }) => rule);
-  const bare = '<header data-section="kopf"></header><main data-section="liste"></main>';
-  const marked = '<div data-section="wege" data-shared></div><main data-section="liste"></main>';
+test('a start page that shares nothing with the further pages of its product is no finding', () => {
+  const rulesOf = (html, furtherId) => {
+    const page = { free: { html, css: '' } };
+    const variants = ['a', 'b'].map((id) => ({ id, name: id, recommended: id === 'a', page }));
 
-  const pages = [{ id: 'start' }, { id: 'kontakt' }];
-  assert.deepEqual(rulesOf(state(bare, { pages })), ['no-shared', 'no-shared']);
-  assert.deepEqual(rulesOf(state(bare, { openWishes: ['Kontakt'], pages: [{ id: 'start' }] })), []);
-  assert.deepEqual(rulesOf(state(marked, { pages })), []);
+    return roundFindingsOf({
+      state: {
+        pageId: 'start',
+        layoutRounds: [{ number: 1, files: 2, variants }],
+        pages: [{ id: 'start' }, { id: furtherId }],
+      },
+    }).map(({ rule }) => rule);
+  };
+  const shop = '<header data-section="kopf"></header><main data-section="regal"></main>';
+  const tool = '<section data-section="auftraege"></section><aside data-section="protokoll"></aside>';
+
+  assert.deepEqual(rulesOf(shop, 'kontakt'), []);
+  assert.deepEqual(rulesOf(tool, 'einstellungen'), []);
 });
 
 test('a picked page is not checked again, its open section round is', () => {
@@ -416,9 +418,15 @@ test('the chat names what the person sees wrong in a variant, once each, and sta
       layoutRounds: [{ number: 1, files: 2, variants: [variant('a'), variant('b')] }],
     };
     const findings = roundFindingsOf({ state }).filter(({ variant: name }) => name === 'A');
-    assert.ok(findings.length);
+    const unseen = markFindingsOf({
+      pageId: 'start',
+      round: 1,
+      variant: variant('a'),
+      refused: [{ mark: 'Termin', reason: 'steht nur einmal' }],
+    });
+    assert.equal(unseen.length, 1);
 
-    return roundGaveUpLinesOf(findings);
+    return roundGaveUpLinesOf([...findings, ...unseen]);
   };
 
   assert.deepEqual(linesOf('<main data-section="liste"><p>Text</p></main>'), []);
