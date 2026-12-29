@@ -276,5 +276,5 @@ export const drawingsLayoutOf = ({
     labelGap: CHIP_H * labelUnitOf(zoom),
   });
 
-  return withRoundsOf(placed, { rounds, heights, expanded, hasKnownWidths: true });
+  return withRoundsOf(placed, { rounds, heights, expanded, hasKnownSizes: true });
 };

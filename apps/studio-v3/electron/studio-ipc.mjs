@@ -1343,10 +1343,13 @@ export function registerStudioIpc({
       if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
         throw pickNotTaken('Die Runde ist noch in Arbeit.');
       const shownFolder = await watch.broughtShown(productId);
+      const inWork = section
+        ? starts.inWorkAt(productId, { pageId, target: section, component, after })
+        : starts.inWorkOn(productId, pageId);
       if (
         step === 'startseite' &&
         (await isWorkedOnOnceBound(productId)) &&
-        (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId }))
+        (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId, inWork }))
       )
         throw pickNotTaken('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
       const again = sessionStepOf(await stepOf(shownFolder)) !== step;
@@ -1377,7 +1380,7 @@ export function registerStudioIpc({
         component,
         pageId,
         drawnPages: drawnPagesOf(productId),
-        inWork: starts.inWorkOn(productId, pageId),
+        inWork,
       }).catch((error) => {
         pickSettled(null);
         if (error instanceof PickRefusal) return { refusal: error.message };

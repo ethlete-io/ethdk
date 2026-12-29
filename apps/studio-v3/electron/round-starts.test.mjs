@@ -496,3 +496,50 @@ for (const { product, page } of [
     assert.deepEqual(shownIds(), [], 'a direct change appears in one step');
     starts.clear();
   });
+
+for (const { product, target, component } of [
+  { product: 'kaffee-shop', target: 'regal', component: false },
+  { product: 'sportverein', target: 'spiel', component: true },
+])
+  test(`${product}: a new ${component ? 'component' : 'section'} round stands in work from its first .json until the work is over, a direct one never does`, async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'studio-section-starts-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const { starts } = trackerOf();
+    const session = { ...sessionOf(), key: product, root, cwd: root, productId: product };
+    const place = { pageId: 'start', target, component };
+    const state = { pageId: 'start', page: { components: [{ id: target }] }, sectionRounds: [] };
+    const markedOf = (sectionRounds, isWorkedOn = true) =>
+      starts.marked(product, { ...state, sectionRounds }, () => session, { isHeldOnly: true, isWorkedOn })
+        .sectionRounds;
+    const writes = (number, file, text) => {
+      const dir = join(root, product, component ? `components/${target}` : 'pages/start', `${target}-round-${number}`);
+      mkdirSync(dir, { recursive: true });
+      starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
+      writeFileSync(join(dir, file), text);
+      starts.event(session, { type: 'tool-result', id: file, error: false });
+    };
+
+    starts.turnStarted(session);
+    writes(2, 'a.html', '<p>a</p>');
+    assert.deepEqual(markedOf([]), [], 'nothing tells a round from a direct change yet');
+    writes(2, 'a.json', JSON.stringify({ name: 'Ruhig' }));
+    assert.deepEqual(
+      markedOf([]).map(({ number, alternatives }) => [
+        number,
+        ...alternatives.map(({ name, inWork }) => [name, inWork]),
+      ]),
+      [[2, ['Ruhig', true]]],
+    );
+    assert.deepEqual(starts.inWorkAt(product, place), [2]);
+    writes(3, 'a.json', JSON.stringify({ name: 'Gleich', direct: true }));
+    assert.deepEqual(
+      markedOf([]).map(({ number }) => number),
+      [2],
+    );
+    assert.deepEqual(starts.inWorkAt(product, place), [2]);
+    const landed = [{ section: target, component, number: 2, alternatives: [{ id: 'a', name: 'Ruhig' }] }];
+    await starts.turnEnded(session);
+    assert.equal(markedOf(landed)[0].alternatives[0].inWork, true);
+    assert.deepEqual(markedOf(landed, false), landed);
+    starts.clear();
+  });

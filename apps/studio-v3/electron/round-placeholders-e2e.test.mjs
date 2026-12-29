@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { markSectionIn } from './fixtures/explorer-rows.mjs';
 import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
@@ -37,6 +37,9 @@ const settled = async (page) => {
   return viewOf(page);
 };
 
+/** The start of the frame id of the opened component `id`: a component drawn as a table names the use after it. */
+const drawingOf = (id) => `drawing-${id}-${id}`;
+
 /** The canvas draws the frame `id` before Studio's own view of it follows: only then are its place and zoom the ones that stay. */
 const taken = (page, id) =>
   waitFor(
@@ -44,7 +47,9 @@ const taken = (page, id) =>
       page.evaluate((wanted) => {
         const view = window.ng.getComponent(document.querySelector('et-canvas'));
 
-        return view.fittedKey() === view.held.fitKey() && view.layout().frames.some((frame) => frame.id === wanted);
+        return (
+          view.fittedKey() === view.held.fitKey() && view.layout().frames.some((frame) => frame.id.startsWith(wanted))
+        );
       }, id),
     `Studio shows ${id} at its own zoom`,
     30_000,
@@ -371,14 +376,38 @@ for (const one of CASES) {
   );
 }
 
+const withText = (files, path, pairs) => ({
+  ...files,
+  [path]: pairs.reduce((text, [from, to]) => {
+    assert.ok(text.includes(from), `${path} holds ${from}`);
+
+    return text.replace(from, to);
+  }, files[path]),
+});
+
+/** An input that is on or off makes the standing drawing a table, whatever the uses give it: here it is a text, the same in both uses. */
+const CLUB_WITHOUT_TABLE = [
+  [
+    'pages/start/page.component.ts',
+    [
+      ['heim: true', "heim: 'ja'"],
+      ['heim: false', "heim: 'ja'"],
+    ],
+  ],
+  ['elements/spieltag/spieltag.component.ts', [['heim: boolean', 'heim: string']]],
+  ['components/spiel/spiel.component.ts', [['heim = input.required<boolean>', 'heim = input.required<string>']]],
+].reduce((files, [path, pairs]) => withText(files, path, pairs), CLUB);
+
 const SPLIT = [
   { id: 'kaffeeladen', files: SHOP, section: 'regal', component: 'sorte' },
   { id: 'sportverein', files: CLUB, section: 'spieltag', component: 'spiel' },
 ];
 
-for (const { id, files, section, component } of SPLIT) {
+const SPLIT_ONCE = SPLIT.map((one) => (one.files === CLUB ? { ...one, files: CLUB_WITHOUT_TABLE } : one));
+
+for (const { id, files, section, component } of SPLIT_ONCE) {
   test(
-    `${id}: a section and a component round land whole, the view goes there unless the person moved it`,
+    `${id}: a section and a component round have their frames as soon as the agent draws them, and nothing moves when they land`,
     { timeout: 300_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-placeholders-'));
@@ -409,7 +438,7 @@ for (const { id, files, section, component } of SPLIT) {
       ].map(([kind, round, when, alternatives]) => {
         const gate = join(dir, `${kind}-${round}-gate`);
         const all = Object.assign({}, ...alternatives);
-        const steps = [{ files: alternatives[0] }];
+        const steps = [{ starts: Object.keys(alternatives[0]), files: alternatives[0] }];
 
         return {
           kind,
@@ -432,40 +461,162 @@ for (const { id, files, section, component } of SPLIT) {
       for (const { kind, when, gate, first, round, isMovedByHand } of turns) {
         if (kind === 'section') await markSectionIn(page, titleOf(section));
         else await pick(titleOf(component));
-        if (kind === 'component') await taken(page, drawingFrameOf(component));
+        if (kind === 'component') await taken(page, drawingOf(component));
         const before = await settled(page);
         const input = page.getByLabel('Nachricht an den Agent');
         await input.fill(when);
         await input.press('Enter');
         await written(join(product, first));
-        await standsStill(page, before, `${kind}: the canvas stands still while the agent draws`);
+        const ofRound = ({ frames }) =>
+          frames.filter(({ id }) => id.startsWith(`${kind}:`) && id.includes(`:r${round}:`));
+        await waitFor(async () => ofRound(await viewOf(page)).length === 2, `${kind}: the frames stand`, 30_000);
+        const drawing = await settled(page);
         await shot(page, `${id}-${kind}-${round}-1-drawing`);
+        assert.ok(ofRound(drawing).every(({ inWork }) => inWork));
+        assert.equal(drawing.scale, before.scale, `${kind}: the zoom stays`);
+        const { height } = await page.locator('et-canvas').boundingBox();
+        const top = drawing.ty + Math.min(...ofRound(drawing).map(({ y }) => y)) * drawing.scale;
+        assert.ok(top >= 0 && top < height / 2, `${kind}: the round starts in the upper half of the view, at ${top}`);
+        if (round === 2) assert.equal(await page.locator('[data-chip*=":r1:"]').count(), 0, 'the older round folds');
         if (isMovedByHand) {
           const box = await page.locator('et-canvas').boundingBox();
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await page.mouse.wheel(90, 0);
         }
         const moved = await settled(page);
-        assert.equal(moved.tx !== before.tx, isMovedByHand);
+        assert.equal(moved.tx !== drawing.tx, isMovedByHand);
         await writeFile(gate, '');
-        const ofRound = ({ frames }) =>
-          frames.filter(({ id }) => id.startsWith(`${kind}:`) && id.includes(`:r${round}:`));
         await waitFor(async () => ofRound(await viewOf(page)).length === 6, `${kind}: the whole round stands`, 60_000);
         const after = await settled(page);
         await shot(page, `${id}-${kind}-${round}-2-after`);
         t.diagnostic(`${kind} ${JSON.stringify([before, after].map(cameraOf))}`);
         assert.equal(ofRound(after).length, 6);
-        assert.equal(after.scale, before.scale, `${kind}: the zoom stays`);
-        if (isMovedByHand) assert.deepEqual(cameraOf(after), cameraOf(moved), `${kind}: the view stays`);
-        else {
-          const { height } = await page.locator('et-canvas').boundingBox();
-          const top = after.ty + Math.min(...ofRound(after).map(({ y }) => y)) * after.scale;
-          assert.ok(top >= 0 && top < height / 2, `${kind}: the round starts in the upper half of the view, at ${top}`);
-        }
+        assert.ok(ofRound(after).every(({ inWork }) => !inWork));
+        assert.deepEqual(cameraOf(after), cameraOf(moved), `${kind}: the view stays`);
+        const sizesOf = (view) =>
+          ofRound(view)
+            .slice(0, kind === 'component' ? 1 : 2)
+            .map(({ w, h }) => [w, h]);
+        assert.deepEqual(sizesOf(drawing), sizesOf(after), `${kind}: the empty frames have the size of the variant`);
       }
     },
   );
 }
+
+const SAID = {
+  regal: ['{{ titel() }}', 'Heute frisch'],
+  sorte: [' Euro', ' Taler'],
+  spieltag: ['Spieltag', 'Heimrunde'],
+  spiel: ['Gegen ', 'Zu Gast: '],
+};
+
+for (const { id, files, section, component } of SPLIT)
+  for (const [kind, name] of [
+    ['section', section],
+    ['component', component],
+  ])
+    test(
+      `${id}: an option of the older ${kind} round is picked while the newer one is drawn, which stays open`,
+      { timeout: 300_000 },
+      async (t) => {
+        const dir = await mkdtemp(join(tmpdir(), 'studio-v3-older-round-'));
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const script = join(dir, 'script.json');
+        const gate = join(dir, 'gate');
+        await fakeAgentOf(t, { dir, project: dir, script });
+        const { page, product, pick, canvas } = await openProduct(t, files);
+        const home = `${kind === 'component' ? 'components' : 'elements'}/${name}/${name}`;
+        const [html, css, source] = ['html', 'css', 'component.ts'].map((type) => files[`${home}.${type}`]);
+        const [from, to] = SAID[name];
+        const said = html.replace(from, to);
+        assert.notEqual(said, html);
+        const roundOf = (number) =>
+          ['a', 'b'].map((key) =>
+            alternativeOf(
+              `${kind === 'component' ? `components/${name}` : 'pages/start'}/${name}-round-${number}`,
+              key,
+              { html: number === 1 && key === 'b' ? said : html, css, source },
+            ),
+          );
+        const [older, newer] = [roundOf(1), roundOf(2)];
+        const say = 'Gezeichnet.';
+        await writeFile(
+          script,
+          JSON.stringify([
+            { when: 'Bitte ruhiger.', files: Object.assign({}, ...older), say },
+            {
+              when: 'Und jetzt lauter.',
+              steps: [{ starts: Object.keys(newer[0]), files: newer[0] }],
+              gate,
+              files: Object.assign({}, ...newer),
+              say,
+            },
+            { when: 'bernommen', files: {}, say: 'Gut.' },
+          ]),
+        );
+        await waitFor(
+          async () => (await canvas().locator('[data-frame-box="page:desktop"] [data-ready]').count()) > 0,
+          'the page paints',
+        );
+        await taken(page, 'page:desktop');
+        const title = name[0].toUpperCase() + name.slice(1);
+        if (kind === 'section') await markSectionIn(page, title);
+        else await pick(title);
+        const input = page.getByLabel('Nachricht an den Agent');
+        const framesOf = async (number) =>
+          (await viewOf(page)).frames.filter((frame) => frame.id.startsWith(`${kind}:${name}:r${number}:`));
+        const row = (number) => page.locator(`[data-row="round-${number}"]`);
+        const chip = (key) => page.locator(`[data-chip="${key}"]`);
+        const button = page.getByRole('button', { name: 'Übernehmen', exact: true });
+        const status = page.locator('et-chat-panel span.whitespace-pre-line');
+        const read = () => readFile(join(product, `${home}.html`), 'utf8');
+
+        await input.fill('Bitte ruhiger.');
+        await input.press('Enter');
+        await waitFor(async () => (await framesOf(1)).length === 4, 'the older round stands', 60_000);
+        await waitFor(async () => (await status.count()) === 0, 'the agent is free', 60_000);
+        await input.fill('Und jetzt lauter.');
+        await input.press('Enter');
+        await waitFor(async () => (await framesOf(2)).length === 2, 'the newer round is in work', 60_000);
+        await waitFor(async () => (await framesOf(1)).length === 0, 'the older round folds');
+        await settled(page);
+
+        await row(1).getByRole('button').click();
+        await waitFor(async () => (await framesOf(1)).length === 4, 'the older round opens');
+        await settled(page);
+        const olderFrame = `${kind}:${name}:r1:b:desktop`;
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await settled(page);
+        assert.equal(await row(1).getByText('Empfehlung').count(), 0);
+        assert.equal(await chip(`${kind}:${name}:r1:a:desktop`).getByText('Empfehlung').count(), 0);
+        await chip(olderFrame).locator('[role="button"]').click();
+        await shot(page, `${id}-${kind}-older-1-chosen`);
+        await button.click({ timeout: 20_000 });
+        await waitFor(async () => (await read()).includes(to), 'the older option is taken', 30_000);
+        await waitFor(async () => (await row(1).count()) === 0, 'the picked round closes', 20_000);
+        await settled(page);
+        await shot(page, `${id}-${kind}-older-2-picked`);
+        assert.equal(await status.count(), 1, 'the agent still works');
+        assert.deepEqual(
+          (await framesOf(2)).map(({ inWork }) => inWork),
+          [true, true],
+          'the newer round stays, in work',
+        );
+
+        await writeFile(gate, '');
+        await waitFor(
+          async () => {
+            const frames = await framesOf(2);
+
+            return frames.length === 4 && frames.every(({ inWork }) => !inWork);
+          },
+          'the newer round lands open',
+          60_000,
+        );
+        await shot(page, `${id}-${kind}-older-3-landed`);
+        assert.ok((await read()).includes(to), 'the pick stands');
+      },
+    );
 
 for (const { id, files, section } of SPLIT) {
   test(
@@ -522,7 +673,7 @@ for (const { id, files, section } of SPLIT) {
 
 /** Opens the component again after the page: its first view fits the page's width, only the next one its own. */
 const reopen = async ({ page, pick }, { component, title }) => {
-  const stands = () => taken(page, drawingFrameOf(component));
+  const stands = () => taken(page, drawingOf(component));
   await pick(title);
   await stands();
   await settled(page);
@@ -560,7 +711,7 @@ const drawnIn = async ({ page, canvas }, { id, component }) => {
   };
 };
 
-for (const { id, files, component } of SPLIT) {
+for (const { id, files, component } of SPLIT_ONCE) {
   for (const isWider of [false, true]) {
     test(
       `${id}: a component round ${isWider ? 'with a variant wider than the view' : 'as wide as its component'} keeps the zoom when it lands`,

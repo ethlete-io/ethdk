@@ -49,6 +49,8 @@ const alonePagesOf = (
     }),
   );
 
+const isEmptyFrame = ({ inWork, component }: SectionAlternative) => !!inWork && !component;
+
 export const canvasOf = (
   chat: ChatDesign | null,
   {
@@ -104,7 +106,7 @@ export const canvasOf = (
                 inWork: alternative.inWork,
                 drawing: alternative.drawing,
                 ...site,
-                page: shown,
+                page: isEmptyFrame(alternative) ? null : shown,
               })),
             }),
           ),
@@ -122,7 +124,7 @@ export const canvasOf = (
         inWork: alternative.inWork,
         drawing: alternative.drawing,
         ...site,
-        page: { ...page, component: alternative.component },
+        page: isEmptyFrame(alternative) ? null : { ...page, component: alternative.component },
       });
       const added = (page.split ? newSectionRoundsOf(chat.sectionRounds) : []).map(({ alternatives, ...round }) => ({
         ...round,

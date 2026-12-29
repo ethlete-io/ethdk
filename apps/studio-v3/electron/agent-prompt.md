@@ -440,7 +440,8 @@ describes an idea: of several answers one may take a described picture or compar
 wish by other means. In doubt a round.
 A direct change is a section round with a single alternative whose `.json` also holds `"direct": true`, without
 `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows its `name` as the line in
-the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. A change to a part with open options goes into
+the chat: name what changed, not the look. Of a round and of a direct change write the first `.json` before any other file:
+Studio tells the two apart by it and shows the frames of a round from then on. Change only what the wish names, from the section as it stands. A change to a part with open options goes into
 the files of each of them too, so a pick loses nothing. Reply only with
 what it adds or removes on one frame width, or what a look fixed.
 A wish to move a section or leave it out is a direct change too, on every page: its `.json` has no html beside it and holds

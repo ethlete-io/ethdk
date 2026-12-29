@@ -299,18 +299,19 @@ for (const [name, last] of [
   ['its turn ends', { reply: 'Neue Highlights.' }],
   ['the agent process exits with an error', { exit: true }],
 ]) {
-  test(`a section round shows nothing until ${name}`, { timeout: 60_000 }, async () => {
+  test(`a section round shows its frames until ${name}`, { timeout: 60_000 }, async () => {
     const sectionRoundOf = (start) =>
       start?.sectionRounds?.find(({ section, number }) => section === 'hero' && number === 2) ?? null;
+    const inWorkOf = (start) => sectionRoundOf(start).alternatives.map(({ id, inWork }) => [id, !!inWork]);
     const studio = await studioWith({
       keepPage: true,
       plan: (alternative) => ({
         1: [
-          { stream: 'pages/start/hero-round-2/a.html' },
           { gate: 's1' },
           { write: 'pages/start/hero-round-2/a.html', text: alternative.html },
           { write: 'pages/start/hero-round-2/a.css', text: alternative.css },
           { write: 'pages/start/hero-round-2/a.json', text: alternative.json },
+          { stream: 'pages/start/hero-round-2/a.json' },
           { gate: 's2' },
           last,
         ],
@@ -339,8 +340,8 @@ for (const [name, last] of [
       await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
       await until(async () => (await studio.turns()).length === 1, 'the turn');
       await studio.open('s1');
-      await delay(700);
-      assert.equal(sectionRoundOf(lastStart(studio.events)), null, 'nothing shows before the end of the turn');
+      await until(() => sectionRoundOf(lastStart(studio.events)), 'the round shown from its first .json on');
+      assert.deepEqual(inWorkOf(lastStart(studio.events)), [['a', true]]);
       const ends = busyEnds(studio.events);
       await studio.open('s2');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
@@ -355,6 +356,7 @@ for (const [name, last] of [
         [['a', 'drawn']],
         'the round is there once the turn is over',
       );
+      await until(() => !inWorkOf(lastStart(studio.events))[0][1], 'the drawn round once the work is over');
     } finally {
       await studio.close();
     }

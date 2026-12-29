@@ -420,7 +420,7 @@ type PairInput = {
   deviceIds?: Partial<Record<FrameDevice, string>>;
   component?: FrameComponent;
   /** The width of `component` on a device, for a frame whose own is not measured yet. */
-  knownWidths?: Partial<Record<FrameDevice, number>>;
+  knownSizes?: Partial<Record<FrameDevice, { w?: number; h: number }>>;
   /** Whether the page stands here in its condition, below the page itself. */
   isState?: boolean;
 };
@@ -442,14 +442,16 @@ const pairOf = ({
   devicePages,
   deviceIds,
   component,
-  knownWidths,
+  knownSizes,
   isState = round !== null && !fit && !!option.page?.component?.condition,
 }: PairInput): CanvasFrame[] => {
   const idOf = (suffix: FrameDevice) => deviceIds?.[suffix] ?? `${idBase}:${suffix}`;
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
   const expectedOf = (suffix: 'desktop' | 'phone') =>
-    (kind && !fit && heights[`page:${suffix}`]) || (option.inWork ? screenH[suffix] : FRAME_MIN_H);
+    (kind && !fit && heights[`page:${suffix}`]) ||
+    knownSizes?.[suffix]?.h ||
+    (option.inWork ? screenH[suffix] : FRAME_MIN_H);
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)));
   const shown = [
@@ -466,10 +468,10 @@ const pairOf = ({
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = idOf(suffix);
-    const w = (component && (heights[aloneWidthKeyOf(id)] || knownWidths?.[suffix])) || pageW;
+    const w = (component && (heights[aloneWidthKeyOf(id)] || knownSizes?.[suffix]?.w)) || pageW;
     const contentH = contentOf(suffix);
     const page = devicePages?.[suffix];
-    const frame = frameOf(page ? { ...option, page } : option, {
+    const frame = frameOf(page && option.page ? { ...option, page } : option, {
       idBase: id,
       selectId: round === null ? id : selectId,
       round,
@@ -572,19 +574,19 @@ const shownOptionsOf = (round: CanvasRound, rounds: readonly CanvasRound[]) =>
     ? round.options.map((option) => ({ ...option, recommended: false }))
     : round.options;
 
-/** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownWidths` a frame not drawn yet takes the width its device has in `layout`. */
+/** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownSizes` a frame not drawn yet takes the size its device has in `layout`. */
 export const withRoundsOf = (
   layout: CanvasLayout,
   {
     rounds,
     heights,
     expanded,
-    hasKnownWidths,
+    hasKnownSizes,
   }: {
     rounds: readonly CanvasRound[];
     heights: Readonly<Record<string, number>>;
     expanded: ReadonlySet<number>;
-    hasKnownWidths: boolean;
+    hasKnownSizes: boolean;
   },
 ): CanvasLayout => {
   if (!rounds.length) return layout;
@@ -597,7 +599,15 @@ export const withRoundsOf = (
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
-  const knownWidths = hasKnownWidths ? Object.fromEntries(frames.map(({ device, w }) => [device, w])) : {};
+  const [standing] = frames;
+  const knownSizes =
+    hasKnownSizes && standing
+      ? {
+          desktop: { h: standing.h },
+          phone: { h: standing.h },
+          ...Object.fromEntries([...frames].reverse().map(({ device, w, h }) => [device, { w, h }])),
+        }
+      : {};
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
@@ -630,7 +640,7 @@ export const withRoundsOf = (
           heights,
           marked: null,
           only: round.only,
-          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages, knownWidths } : {}),
+          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages, knownSizes } : {}),
         }),
       );
     });
@@ -739,7 +749,7 @@ export const pageLayoutOf = ({
 
   return withRoundsOf(
     { rows, frames, bounds: { width: Math.max(0, ...frames.map((frame) => frame.x + frame.w)), height: y }, zoom },
-    { rounds, heights, expanded, hasKnownWidths: !!component },
+    { rounds, heights, expanded, hasKnownSizes: !!component },
   );
 };
 

@@ -218,3 +218,38 @@ for (const { id } of CASES) {
     assert.match(await cssOf(5), /color: blue/u);
   });
 }
+
+for (const { id, section } of CASES)
+  test(`${id}: the older round of a section is picked while a newer one is written, which stays open`, async (t) => {
+    const made = await productOf(t, id);
+    await made.pick(1);
+    const roundOf = (number) => `pages/start/${section}-round-${number}`;
+    const draw = async (number) => {
+      await mkdir(join(made.folder, roundOf(number)), { recursive: true });
+      const html = `<section data-section="${section}" data-name="Neu"><h2>Weg ${number}</h2></section>`;
+      await writeFile(join(made.folder, roundOf(number), 'a.html'), html);
+      await writeFile(join(made.folder, roundOf(number), 'a.css'), '');
+      await writeFile(
+        join(made.folder, roundOf(number), 'a.json'),
+        JSON.stringify({ name: `Weg ${number}`, why: 'Weil.' }),
+      );
+    };
+    await draw(1);
+    const copy = `${made.folder}-shown`;
+    t.after(() => rm(copy, { recursive: true, force: true }));
+    await cp(made.folder, copy, { recursive: true });
+    await draw(2);
+    const place = { round: 1, id: 'a', section, pageId: 'start' };
+    assert.equal(await isPlaceRewritten(made.folder, copy, place), true);
+    assert.equal(await isPlaceRewritten(made.folder, copy, { ...place, inWork: [2] }), false);
+
+    const openRounds = async () =>
+      (await startStateOf(made.folder, { pageId: 'start' })).sectionRounds
+        .filter((round) => round.section === section)
+        .map(({ number }) => number);
+    assert.deepEqual(await openRounds(), [1, 2]);
+    await adoptOption(made.folder, { ...place, step: 'startseite', inWork: [2] });
+    assert.deepEqual(await openRounds(), [2]);
+    await adoptOption(made.folder, { ...place, step: 'startseite', round: 2 });
+    assert.deepEqual(await openRounds(), []);
+  });

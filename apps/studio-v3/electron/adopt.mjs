@@ -72,7 +72,7 @@ const goneRefusalOf = (draft) => {
   return refusalOf('Diesen Entwurf gibt es nicht mehr.');
 };
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`, on a page the newest that is not among `request.inWork`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round, newest }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`, on a page, a section or a component the newest that is not among `request.inWork`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round, newest }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
 export async function adoptOption(folder, request) {
   await finishReplaceFiles(request.into ?? folder);
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
@@ -236,6 +236,7 @@ async function adoptSectionAlternative(
     toProduct = (value) => value,
     clearsPages,
     drawnPages,
+    inWork = [],
   },
   { dry = false } = {},
 ) {
@@ -264,7 +265,10 @@ async function adoptSectionAlternative(
   const newest = Math.max(
     round,
     ...ownerRounds
-      .filter((candidate) => candidate.section === section && roundKindOf(candidate) === kind)
+      .filter(
+        (candidate) =>
+          candidate.section === section && roundKindOf(candidate) === kind && !inWork.includes(candidate.number),
+      )
       .map((candidate) => candidate.number),
   );
   const settleKey = settleKeyOf(after ? alternative.section.id : section, after);
@@ -330,11 +334,11 @@ async function adoptSectionAlternative(
   };
 }
 
-/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and, on a section or a component, every newer round of the same place. */
+/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and, on a section or a component, every newer round of the same place that is not among `inWork`. */
 export const isPlaceRewritten = async (
   folder,
   shownFolder,
-  { round, id, section = null, component = false, after = false, pageId },
+  { round, id, section = null, component = false, after = false, pageId, inWork = [] },
 ) => {
   const owners = component
     ? [componentRoundsOf(section)]
@@ -342,7 +346,9 @@ export const isPlaceRewritten = async (
   const prefix = `${section ?? 'layouts'}-round-`;
   const isSettled = (name, number) =>
     DRAWN_FILE.test(name) &&
-    (number === round ? name.startsWith(`${id}.`) : section !== null && !after && number > round);
+    (number === round
+      ? name.startsWith(`${id}.`)
+      : section !== null && !after && number > round && !inWork.includes(number));
   const paths = new Set();
   for (const root of [folder, shownFolder])
     for (const { dir } of owners)

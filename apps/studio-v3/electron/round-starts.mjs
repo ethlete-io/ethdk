@@ -275,7 +275,7 @@ const PLANNING = 'Wird geplant';
 /** Tracks the rounds a chat agent has started but not yet written, per product, so Studio shows each at once: a round opened at turn start shows one planning placeholder, and a write into a round file shows that round (a layout round one placeholder per variant) until its files land or the turn ends. */
 export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const pending = new Map();
-  /** Per product the new page rounds whose turn is over and which the shown copy does not hold yet. */
+  /** Per product the new rounds whose turn is over and which the shown copy does not hold yet. */
   const landing = new Map();
   const timers = new Map();
 
@@ -363,14 +363,14 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     return true;
   };
 
-  /** Shows the new page rounds a command of `session` wrote: its event names no file. */
+  /** Shows the new rounds a command of `session` wrote: its event names no file. */
   const noteCommandWrites = (session) => {
     if (!session.productId || !session.standingRounds) return;
     const entries = entriesOf(session.productId);
     const folder = join(session.root, session.productId);
     for (const path of standingIn(folder)) {
       const round = roundOfPath(`${path}.html`);
-      if (round.kind !== 'layout' || session.standingRounds.has(roundKeyOf(round))) continue;
+      if (session.standingRounds.has(roundKeyOf(round))) continue;
       const entry = entries.find((candidate) => sameRound(candidate, round));
       if (entry && (entry.key !== session.key || entry.ids.includes(round.variantId))) continue;
       noteWrite(session, join(folder, `${path}.html`));
@@ -385,8 +385,14 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     steps.handle(event);
     if (event.type === 'tool' && event.name === 'Bash') (session.commands ??= new Set()).add(event.id);
     if (event.type === 'tool-result' && session.commands?.delete(event.id)) noteCommandWrites(session);
+    if (event.type === 'tool-result' && session.roundWrites?.delete(event.id))
+      void refresh(session.key, session.productId);
     const isWrite = event.type === 'tool' && ['Write', 'Edit'].includes(event.name) && event.path;
-    if (isWrite && noteWrite(session, event.path)) return;
+    if (isWrite && noteWrite(session, event.path)) {
+      if (event.path.endsWith('.json')) (session.roundWrites ??= new Set()).add(event.id);
+
+      return;
+    }
     if (steps.status() === before) return;
     for (const [productId, entries] of pending) {
       if (entries.some(({ key }) => key === session.key)) show(session.key, productId);
@@ -484,8 +490,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const withRewritten = ({ rewritten = [] }, variants) =>
     variants.map((variant) => (rewritten.includes(variant.id) ? { ...variant, inWork: true } : variant));
 
-  const isShownEarly = (entry) =>
-    entry.kind === 'layout' && !!entry.isNew && !entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true);
+  const isShownEarly = (entry) => {
+    if (!entry.isNew) return false;
+    if (entry.kind === 'section') return sectionKindOf(entry) === 'round';
+
+    return entry.kind === 'layout' && !entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true);
+  };
 
   const shownEntriesOf = (productId, isWorkedOn) => {
     if (!isWorkedOn) landing.delete(productId);
@@ -503,6 +513,19 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const inWorkOn = (productId, pageId) =>
     [...entriesOf(productId), ...(landing.get(productId) ?? [])]
       .filter((entry) => entry.kind === 'layout' && (entry.pageId ?? START_PAGE_ID) === pageId && entry.number)
+      .map(({ number }) => number);
+
+  /** The numbers of the rounds in work at the place `target`, a section of page `pageId` or a component, that stand as frames already. */
+  const inWorkAt = (productId, { pageId, target, component = false, after = false }) =>
+    [...entriesOf(productId), ...(landing.get(productId) ?? [])]
+      .filter(
+        (entry) =>
+          entry.kind === 'section' &&
+          isShownEarly(entry) &&
+          entry.target === target &&
+          roundKindOf(entry) === roundKindOf({ component, after }) &&
+          (component || entry.pageId === pageId),
+      )
       .map(({ number }) => number);
 
   const stateTextOf = (entry, steps) =>
@@ -551,10 +574,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         }
         const rounds = shown.sectionRounds ?? [];
         const landed = rounds.find((candidate) => isSameTarget(candidate, entry)) ?? null;
-        const alternatives = withRewritten(
-          entry,
-          (landed?.alternatives ?? []).filter(({ id, unreadable }) => !unreadable || !entry.ids.includes(id)),
+        const readable = (landed?.alternatives ?? []).filter(
+          ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
         );
+        const alternatives = isEarly
+          ? readable.map((alternative) => ({ ...alternative, inWork: true }))
+          : withRewritten(entry, readable);
         const missing = missingOf(entry, {
           landed: alternatives,
           label: entry.after ? 'Vorschlag' : 'Alternative',
@@ -562,7 +587,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         });
         const isOpen = kind === 'open' && !alternatives.length;
         const started = isOpen ? missing.slice(0, 1).map((option) => ({ ...option, name: '' })) : missing;
-        if (landed && !started.length && !entry.rewritten?.length) continue;
+        if (landed && !started.length && !isEarly && !entry.rewritten?.length) continue;
         const sectionless = (option) => ({ ...option, section: null });
         const round = {
           ...(landed ?? {
@@ -635,5 +660,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     landing.clear();
   };
 
-  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, inWorkOn, clear };
+  return { open, turnStarted, event, drawnIn, openedIn, turnEnded, end, marked, pagesOf, inWorkOn, inWorkAt, clear };
 }
