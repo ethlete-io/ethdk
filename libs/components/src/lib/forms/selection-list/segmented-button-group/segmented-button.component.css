@@ -161,7 +161,7 @@
     :where(et-segmented-button-group[data-variant='tabs']) & {
       --et-segmented-button-hover: transparent;
       --et-segmented-button-press-scale: 1;
-      --et-segmented-button-focus-ring-offset: 2px;
+      --et-segmented-button-focus-ring-offset: -2px;
 
       border-radius: 0.5rem;
       color: var(--et-tab-inactive-color, var(--et-surface-control-text, currentColor));

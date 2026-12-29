@@ -1,5 +1,15 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { boxOf, expectFocusVisible, openStory, pressKey, pressKeys, touchDrag, viewportOf } from '../support';
+import {
+  boxOf,
+  expectFocusVisible,
+  expectOnlyFocusRing,
+  openStory,
+  pressKey,
+  pressKeys,
+  tabUntilFocused,
+  touchDrag,
+  viewportOf,
+} from '../support';
 
 const DEFAULT_ID = 'components-date-time-scheduler--default';
 const WEEK_ID = 'components-date-time-scheduler--week';
@@ -164,6 +174,17 @@ test.describe('scheduler / focus', () => {
 
     await pressKey(page, 'Tab');
     await expect(page.locator('et-scheduler-time-grid-view :focus')).toHaveCount(0);
+  });
+
+  test('the first and the last appointment of the agenda draw one whole ring', async ({ page }) => {
+    const root = await openStory(page, AGENDA_ID);
+    const appointments = root.locator('.et-scheduler-agenda-view .et-scheduler-appointment');
+
+    await tabUntilFocused(page, appointments.first());
+    await expectOnlyFocusRing(appointments.first(), appointments.first());
+
+    await appointments.last().focus();
+    await expectOnlyFocusRing(appointments.last(), appointments.last());
   });
 });
 

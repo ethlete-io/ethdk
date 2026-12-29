@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openStory, pressKey } from '../support';
+import { boxOf, expectOnlyFocusRing, openStory, pressKey } from '../support';
+
+const DEFAULT_STORY_ID = 'components-forms-selection-list-segmented-button-group--default';
 
 const IN_SCROLLABLE_STORY_ID = 'components-forms-selection-list-segmented-button-group--in-scrollable';
 
@@ -80,5 +82,28 @@ test.describe('segmented button group', () => {
 
       expect((await boxOf(group)).width).toBeGreaterThan(100);
     });
+  }
+});
+
+test.describe('segmented button group / focus', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard focus');
+
+  for (const variant of ['pill', 'tabs']) {
+    for (const size of ['sm', 'md', 'lg']) {
+      for (const stretch of [false, true]) {
+        test(`every segment draws one whole ring: ${variant}, ${size}, stretch ${stretch}`, async ({ page }) => {
+          const root = await openStory(page, DEFAULT_STORY_ID, { args: { variant, size, stretch } });
+          const segments = root.locator('et-segmented-button');
+
+          await expect(segments).toHaveCount(3);
+          await pressKey(page, 'Tab');
+
+          for (const segment of await segments.all()) {
+            await expectOnlyFocusRing(segment, segment);
+            await pressKey(page, 'ArrowRight');
+          }
+        });
+      }
+    }
   }
 });

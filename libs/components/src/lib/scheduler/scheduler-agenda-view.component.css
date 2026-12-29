@@ -12,6 +12,11 @@
     flex-direction: column;
     gap: 12px;
     min-block-size: 0;
+    /* Room for an appointment's focus ring (2px outline + 1px offset) inside the clip; the negative margin keeps the layout size. */
+    margin-inline: -3px;
+    margin-block-end: -3px;
+    padding-inline: 3px;
+    padding-block-end: 3px;
     overflow-y: auto;
   }
 
