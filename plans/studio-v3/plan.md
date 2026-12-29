@@ -1652,4 +1652,15 @@ Against the principles, all found in the code:
 - P9 The prompt sends the person to "Teile", a place that is gone (two lines). Checked. The old step "Richtung" is dead code.
 - P10 Images are no `et-picture` (Q16 ok, 20.12.). Checked. `studio-media` came later without his word; Tom decides.
 
-Built without a question: A1 to A6, A9, A13, A14, P1 to P7, P9 and the measurement A15. For Tom: A7, A11, A12, A16, P8, P10.
+Built without a question: A1 to A6, A9, A13, A14, P1 to P7, P9 and the measurement A15.
+
+Decided by Tom (29.12. 10:41):
+
+- A7: the mark "überschrieben" at SDK parts comes back, without a required reason.
+- A11: "Beides" builds light and dark with a switch.
+- A12: handing a design to an app comes only when everything else here works ("das kommt erst wenn hier sonst alles läuft").
+- A16: open variants can be dropped without a pick, a small action at the variants.
+- P8: a colour option with weak contrast is shown, with a mark.
+- H56 at SDK components: the choice "Eintrag" stays away, their drawings show all values already.
+- P10: `studio-media` stays, Q16 (`et-picture`) is dropped.
+- A first page round in which every draft fails is not drawn again by itself: the chat says so, the next message starts anew.
