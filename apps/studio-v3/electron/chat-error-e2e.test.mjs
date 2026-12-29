@@ -17,6 +17,16 @@ const reply = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.
 
 const GOOD = '<main data-section="kopf">Willkommen</main>';
 
+const FAILS_ON_LOAD = `import { Component } from '@angular/core';
+throw new Error('beim Laden gescheitert');
+@Component({
+  selector: 'studio-design-variante-a',
+  templateUrl: './variante-a.html',
+  styleUrl: './variante-a.css',
+})
+export class Variante {}
+`;
+
 const PRODUCTS = [
   {
     id: 'blumenladen',
@@ -30,8 +40,9 @@ const PRODUCTS = [
   {
     id: 'schreinerei',
     name: 'Schreinerei',
-    html: '<section data-section="kopf"><p>{ offen</p></section>',
-    sent: /variante-a\.component\.ts: .*Die Vorlage ist fehlerhaft/u,
+    html: GOOD,
+    source: FAILS_ON_LOAD,
+    sent: /variante-a\.component\.ts: .*beim Laden gescheitert/u,
   },
   { id: 'turnverein', name: 'Turnverein', html: GOOD, sent: null },
 ];
@@ -48,6 +59,7 @@ const productOf = async (design, template, product) => {
   await rm(start, { recursive: true, force: true });
   const round = join(start, 'layouts-round-1');
   await mkdir(round, { recursive: true });
+  if (product.source) await writeFile(join(round, 'variante-a.component.ts'), product.source);
   for (const variant of ['variante-a', 'variante-b']) {
     await writeFile(join(round, `${variant}.html`), variant === 'variante-a' ? product.html : GOOD);
     await writeFile(join(round, `${variant}.css`), '');
@@ -160,7 +172,10 @@ setInterval(() => undefined, 1000);
       console.log(sent.slice(-700));
       await page.locator('et-chat-panel').getByText(message, { exact: true }).waitFor({ timeout: 10_000 });
       const chat = await page.locator('et-chat-panel').innerText();
-      assert.doesNotMatch(chat, /Fehler in der gezeigten Ansicht|variante-a\.component|HTML-Zeile|fehlerhaft/u);
+      assert.doesNotMatch(
+        chat,
+        /Fehler in der gezeigten Ansicht|variante-a\.component|HTML-Zeile|beim Laden gescheitert/u,
+      );
       if (product.sent) assert.match(sent.replaceAll('\\n', ' '), product.sent);
       else assert.doesNotMatch(sent, /Fehler in der gezeigten Ansicht/u);
     }
