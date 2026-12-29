@@ -24,7 +24,14 @@ const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 const EMPTY_SHELL = /<([a-z][\w-]*)[^>]*\sdata-drawing-shell[^>]*><\/\1>\s*/giu;
 const holdsOperable = (markup) => new RegExp(`<et-|tabindex|<(?:${OPERABLE.join('|')})\\b`, 'iu').test(markup);
 const NONE = { tables: [], repeated: [], held: null };
-const KEPT_IN_PLACE = '[data-use] { position: relative !important; inset: auto !important; }\n';
+const KEPT_IN_PLACE = `[data-drawing] { align-self: start !important; }
+[data-use] { position: relative !important; inset: auto !important; }
+[data-drawing-aside] { position: absolute !important; }
+[data-drawing-layout="grid"] [data-use-cell] { display: grid; }
+[data-drawing-layout="table"] [data-use-cell] { display: table; border-collapse: var(--studio-place-collapse); border-spacing: var(--studio-place-spacing); }
+[data-drawing-width] [data-use-cell] { width: var(--studio-place-width) !important; }
+[data-drawing-width="use"] [data-use] { box-sizing: border-box !important; width: var(--studio-place-width) !important; }
+`;
 
 const elementsWith = (nodes, attribute) => {
   const found = [];
@@ -141,7 +148,7 @@ export const placedBaseOf = (own, width) => {
   const markup = html.slice(start.offset, end.offset - cut);
   const [element] = parseTemplate(markup, 'drawing.html').nodes;
   const placedAs = (tag, table) =>
-    `${html.slice(0, start.offset)}<${tag} data-drawing>\n${table}\n</${tag}>${html.slice(end.offset - cut)}`;
+    `${html.slice(0, start.offset)}<${tag} data-drawing${width ? '' : ' data-drawing-unmeasured'}>\n${table}\n</${tag}>${html.slice(end.offset - cut)}`;
   const holder = parseTemplate(placedAs('div', ''), 'drawing.html').errors ? 'span' : 'div';
   const drawingWith = (table) => {
     const text = placedAs(holder, table);

@@ -335,6 +335,108 @@ for (const [name, { part, rows, color, files }] of Object.entries(IN_TEXT))
     },
   );
 
+const placedPartOf = (id, { tag, css, html = '{{ text() }}' }) => ({
+  [`components/${id}/${id}.json`]: JSON.stringify({ name: id, tag }),
+  [`components/${id}/${id}.html`]: html,
+  [`components/${id}/${id}.css`]: css,
+  [`components/${id}/${id}.component.ts`]: `export class Teil { public text = input.required<string>(); public art = input<'voll' | 'leise'>('voll'); }`,
+});
+
+const PLACED = {
+  shop: {
+    files: {
+      'pages/start/page.html':
+        '<main data-section="regal" data-name="Regal"><div class="raster"><article studio-component-angebot text="Huila"></article><i>frei</i></div><div><a studio-component-marke href="#regal" text="Neu"></a></div></main>',
+      'pages/start/page.css':
+        '.raster { display: grid; grid-template-columns: 420px 1fr; gap: 20px; } main { padding: 24px; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('angebot', {
+        tag: 'article',
+        css: ':host { display: block; padding: 20px; background: white; }',
+      }),
+      ...placedPartOf('marke', {
+        tag: 'a',
+        css: ':host { display: inline-block; padding: 4px 12px; background: white; }',
+      }),
+    },
+    widths: { angebot: 420 },
+    own: 'marke',
+  },
+  verein: {
+    files: {
+      'pages/start/page.html':
+        '<section data-section="tafel" data-name="Tafel"><div class="zeile"><b>Heute</b><button studio-component-meldung type="button" text="Training"></button></div><div class="zeile"><span studio-component-stand text="2 zu 1"></span></div></section>',
+      'pages/start/page.css':
+        '.zeile { display: flex; width: 700px; } b { flex: 0 0 150px; } .zeile > button { flex: 1; margin-left: 50px; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('meldung', { tag: 'button', css: ':host { padding: 12px 30px; background: gold; }' }),
+      ...placedPartOf('stand', { tag: 'span', css: ':host { display: flex; padding: 8px; background: gold; }' }),
+    },
+    widths: { meldung: 500 },
+    own: 'stand',
+  },
+};
+
+for (const [name, { files, widths, own }] of Object.entries(PLACED))
+  test(
+    `${name}: a component is in each cell as wide as its place on the page makes it, or as it is itself`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot } = await openProduct(t, files);
+      const usesIn = (frame, id) =>
+        canvas()
+          .locator(`[data-frame-id="${frame}"][data-ready] [studio-component-${id}]`)
+          .evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => one.offsetWidth));
+      const onPage = {};
+      for (const id of [...Object.keys(widths), own])
+        await waitFor(async () => ([onPage[id]] = await usesIn('page:desktop', id))[0], `${id} on the page`, 60_000);
+      for (const [id, width] of Object.entries(widths)) assert.equal(onPage[id], width);
+      for (const [id, width] of Object.entries(onPage)) {
+        await pick(id);
+        let last = null;
+        await waitFor(
+          async () => {
+            last = await canvas()
+              .locator(`[data-frame-box*="${id}-use-inputs-"] [data-ready]`)
+              .locator(`[studio-component-${id}]`)
+              .evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => one.offsetWidth));
+
+            return last.length > 1 && last.every((one) => Math.abs(one - width) <= 1);
+          },
+          `${id} in its cells`,
+          30_000,
+        ).catch(() => assert.fail(`${id}: ${last} instead of ${width}`));
+        await shot(`input-tables-width-${name}-${id}`);
+      }
+      const measured = await canvas()
+        .locator(`[data-frame-box*="${own}-use-inputs-"] [data-ready] [studio-component-${own}]`)
+        .first()
+        .evaluate(async (use) => {
+          const frames = (count) =>
+            new Promise((done) => (count ? requestAnimationFrame(() => done(frames(count - 1))) : done()));
+          let moves = 0;
+          const observer = new MutationObserver((changes) => (moves += changes.length));
+          observer.observe(use.closest('[data-ready]'), { subtree: true, childList: true });
+          use.append(document.createComment('changed'));
+          await frames(10);
+          const settled = moves;
+          await frames(10);
+          observer.disconnect();
+
+          return {
+            isMeasuredAgain: settled > 1,
+            isAtRest: moves === settled,
+            isInCell: !!use.closest('[data-use-cell]'),
+          };
+        });
+      assert.deepEqual(measured, {
+        isMeasuredAgain: true,
+        isAtRest: true,
+        isInCell: true,
+      });
+    },
+  );
+
 const EQUAL = {
   shop: {
     part: 'Knopf',

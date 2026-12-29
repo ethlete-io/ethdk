@@ -11,9 +11,11 @@ import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 const shotDir = process.env['STUDIO_V3_ALONE_SIZE_SHOTS'];
 const DEVICES = ['desktop', 'phone'];
 const SIDES = ['left', 'above', 'right', 'below'];
+const MARGIN = 24;
 
 /** `html` with the agent's component mark on the first element that starts with each tag of `marks`. */
 const markedIn = (html, marks) =>
@@ -89,8 +91,32 @@ const sizesIn = (canvas, frameId, ids) =>
     ids,
   );
 
+/** The room between the value table shown in the frame `frameId`, with its row names and the note above it, and the edges of its frame; null while rows that look the same are not joined yet. */
+const tableRoomIn = (canvas, frameId, isJoined) =>
+  canvas.locator(`[data-frame-id="${frameId}"][data-ready]`).evaluate((frame, isJoined) => {
+    const drawing = frame.querySelector('[data-design-host] [data-studio-alone]');
+    if (isJoined && !drawing.querySelector('[data-use-left]')) return null;
+    const box = frame.closest('[data-frame-box]');
+    const outer = box.getBoundingClientRect();
+    const zoom = outer.width / box.offsetWidth;
+    const cells = [...drawing.querySelectorAll('[data-use-table] > tr > :is(th, td)')]
+      .filter((one) => one.checkVisibility())
+      .map((one) => one.getBoundingClientRect());
+    const edgeOf = (pick, edge) => pick(...cells.map((cell) => cell[edge]));
+    const noteTop = drawing.hasAttribute('data-use-also')
+      ? drawing.getBoundingClientRect().top + parseFloat(getComputedStyle(drawing).paddingTop) * zoom
+      : Infinity;
+
+    return {
+      left: (edgeOf(Math.min, 'left') - outer.left) / zoom - box.clientLeft,
+      above: (Math.min(noteTop, edgeOf(Math.min, 'top')) - outer.top) / zoom - box.clientTop,
+      right: (outer.right - edgeOf(Math.max, 'right')) / zoom - box.clientLeft,
+      below: (outer.bottom - edgeOf(Math.max, 'bottom')) / zoom - box.clientTop,
+    };
+  }, isJoined);
+
 const openStart = async (t, { dir, project, id }) => {
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page, output } = await launchCanvasApp(t, { dir, project });
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.locator('et-select-option').filter({ hasText: id }).first().click();
@@ -134,22 +160,22 @@ const openStart = async (t, { dir, project, id }) => {
       [],
     );
 
-    return frames[0];
+    return frames.find((id) => id.includes('-use-inputs-')) ?? frames[0];
   };
 
-  return { page, canvas, pick };
+  return { page, canvas, pick, output };
 };
 
 const PRODUCTS = [
   {
     id: 'lagerleitstand',
     marks: { tabellenkopf: '<thead' },
-    shown: [{ id: 'kennzahl' }, { id: 'tabellenkopf' }, { id: 'tbody' }, { id: 'nav' }],
+    shown: [{ id: 'kennzahl' }, { id: 'tabellenkopf' }, { id: 'tbody', outside: { right: 49 } }, { id: 'nav' }],
   },
   {
     id: 'tischlerei',
     marks: { bildraster: '<div class="werkraster"' },
-    shown: [{ id: 'werk' }, { id: 'angebot' }, { id: 'frage' }, { id: 'bildraster' }],
+    shown: [{ id: 'werk' }, { id: 'angebot', isJoined: true }, { id: 'frage' }, { id: 'bildraster' }],
   },
   {
     id: 'tischlerei',
@@ -160,7 +186,7 @@ const PRODUCTS = [
 .angebot { height: 100%; box-sizing: border-box; overflow: hidden; }
 .werke { height: 400px; }
 .werkraster { height: 40%; overflow: auto; }`,
-    shown: [{ id: 'angebot' }, { id: 'bildraster' }],
+    shown: [{ id: 'angebot', isJoined: true }, { id: 'bildraster' }],
   },
   {
     id: 'lagerleitstand',
@@ -179,7 +205,7 @@ const PRODUCTS = [
 .werke { margin-top: -120px; padding-top: 0; }
 .werk { box-shadow: -12px 0 32px 0 rgb(0 0 0 / 0.4); }
 .werkraster { margin-top: -90px; }`,
-    shown: [{ id: 'werk', outside: { left: 44, above: 32, right: 20, below: 32 } }],
+    shown: [{ id: 'werk', shadow: { left: 44, above: 32, right: 20, below: 32 } }],
   },
   {
     id: 'kaffee-shop',
@@ -190,14 +216,14 @@ const PRODUCTS = [
 
 for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   test(
-    `a component of the split ${name} page is alone as wide as on its page and as high as it is itself or its row makes it, in a frame that ends with it on every side`,
+    `a component of the split ${name} page is alone as wide as on its page and as high as it is itself or its row makes it, in a frame with an even margin around it`,
     {
       timeout: 600_000,
     },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
       const { project, idOf } = await projectOf(dir, { id, marks, extraCss });
-      const { page, canvas, pick } = await openStart(t, { dir, project, id });
+      const { page, canvas, pick, output } = await openStart(t, { dir, project, id });
       const onPage = {};
       for (const device of DEVICES) {
         onPage[device] = await sizesIn(
@@ -208,14 +234,25 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
       }
       if (shotDir) await page.screenshot({ path: join(shotDir, `${name.replaceAll(' ', '-')}.png`) });
       const differing = [];
-      for (const { id: called, isRowHigh = false, outside = {} } of shown) {
+      for (const { id: called, isRowHigh = false, isJoined = false, outside = {}, shadow = {} } of shown) {
         const component = idOf(called);
+        if (isJoined)
+          await waitFor(() => output().includes(`sdk-alike {"part":"own:${component}"`), 'the compared table', 120_000);
         const frameId = await pick(component);
         {
           const device = 'desktop';
           const expected = onPage[device][component];
-          const measure = async () => (await sizesIn(canvas, frameId, [component]))[component];
-          const roomOf = (side) => outside[side] ?? 0;
+          const isTable = frameId.includes('-use-inputs-');
+          const measure = async () => {
+            const { [component]: size } = await sizesIn(canvas, frameId, [component]);
+
+            if (!size || !isTable) return size;
+            const room = await tableRoomIn(canvas, frameId, isJoined);
+
+            return room && { ...size, ...room };
+          };
+          const roomOf = (side) =>
+            isTable ? MARGIN + (outside[side] ?? 0) : Math.max(MARGIN + (outside[side] ?? 0), shadow[side] ?? 0);
           const fits = (alone) =>
             Math.abs(expected.width - alone.width) <= 1 &&
             Math.abs((isRowHigh ? expected.height : expected.ownHeight) - alone.height) <= 1 &&
@@ -227,7 +264,7 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
               return size && fits(size) ? size : null;
             },
             `${component} on ${device} alone`,
-            3_000,
+            isJoined ? 15_000 : 3_000,
           ).catch(measure);
           if (process.env['STUDIO_V3_ALONE_SIZE_LOG'])
             console.log(JSON.stringify({ name, component: called, device, expected, alone }));
@@ -259,7 +296,7 @@ test('a component shown alone grows with an image in it that arrives late', { ti
     async () => {
       const { height, below } = await sizeOf();
 
-      return height > 900 && Math.abs(below) <= 2;
+      return height > 900 && Math.abs(below - MARGIN) <= 2;
     },
     'the frame ends with the component and its tall image',
     5_000,

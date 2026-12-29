@@ -117,7 +117,7 @@ import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import { drawingPlaceIn, drawingScreenIn, keepRoomIn, openDrawingIn } from './drawing-place';
+import { drawingPlaceIn, drawingScreenIn, keepRoomIn, keepWidthIn, openDrawingIn } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -504,6 +504,9 @@ export class DesignComponentSiteComponent {
   private shownFor: readonly unknown[] = [];
   // eslint-disable-next-line ethlete/no-native-observers -- `showAlone` takes the changes it has seen out of it
   private aloneChanges = new MutationObserver((changes) => this.showAloneAfter(changes));
+  /** An update of the page's template rebuilds it without the alone marks, which hides it all; an effect would set them again only after a frame was painted. */
+  // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
+  private rebuilds = new MutationObserver((changes) => this.showRebuilt(changes));
   /** What the frame found of the use it shows alone; null until it knows. */
   public aloneDrawn = signal<SdkDrawn | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private notDrawn$ = new Subject<string | null>();
@@ -776,21 +779,8 @@ export class DesignComponentSiteComponent {
       childList: true,
       characterData: true,
     });
-    // An update of the page's template rebuilds it without the alone marks, which hides it all; the effect below would
-    // set them again only after a frame was painted.
-    // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
-    const rebuilds = new MutationObserver((changes) => {
-      this.holdCondition();
-      this.showAloneAfter(this.aloneChanges.takeRecords());
-      if (changes.some(({ target }) => this.host().nativeElement.contains(target))) {
-        this.remeasureMark();
-        if (this.isDrawn) this.rebuilt$.next();
-        else if (this.isAwaitingStates) this.markStates();
-      }
-      this.pressRebuiltAgain();
-    });
-    rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
-    this.destroyRef.onDestroy(() => rebuilds.disconnect());
+    this.rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
+    this.destroyRef.onDestroy(() => this.rebuilds.disconnect());
     // Ordering: observes after `rebuilds`, which holds the condition before the drawing is shown.
     this.aloneChanges.observe(this.elementRef.nativeElement, { subtree: true, childList: true, characterData: true });
     this.destroyRef.onDestroy(() => this.aloneChanges.disconnect());
@@ -1474,6 +1464,17 @@ export class DesignComponentSiteComponent {
     );
   }
 
+  private showRebuilt(changes: readonly MutationRecord[]) {
+    this.holdCondition();
+    this.showAloneAfter(this.aloneChanges.takeRecords());
+    if (changes.some(({ target }) => this.host().nativeElement.contains(target))) {
+      this.remeasureMark();
+      if (this.isDrawn) this.rebuilt$.next();
+      else if (this.isAwaitingStates) this.markStates();
+    }
+    this.pressRebuiltAgain();
+  }
+
   private showAloneAfter(changes: readonly MutationRecord[]) {
     const host = this.host().nativeElement;
     if (changes.some(({ target }) => host.contains(target))) this.showAlone();
@@ -1631,8 +1632,18 @@ export class DesignComponentSiteComponent {
 
     const useWidth = openDrawingIn(host, { phone: PAGE_PHONE_W, renderer: this.renderer, layOutAt });
     keepRoomIn(host, this.renderer);
+    this.withoutRebuild(() => keepWidthIn(host, this.renderer));
 
     return useWidth;
+  }
+
+  /** Order: `change` leaves the page as it was; seen as a rebuild it would show the drawing again, which calls it again. */
+  private withoutRebuild(change: () => void) {
+    const pending = this.rebuilds.takeRecords();
+    change();
+    this.rebuilds.takeRecords();
+    this.aloneChanges.takeRecords();
+    if (pending.length) queueMicrotask(() => this.showRebuilt(pending));
   }
 
   /** Order: what the drawing shows is looked for after this, a width of the screen can hide it. */
