@@ -336,6 +336,8 @@ export function registerStudioIpc({
     chat,
     recorder,
     starts,
+    renderBitmaps,
+    savePng,
     ...layoutFanOut,
   });
   const looks = chatLooksOf({

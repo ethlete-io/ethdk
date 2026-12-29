@@ -72,6 +72,46 @@ export const repairPromptOf = (
   return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
+const drawingsIn = async (folder, roundDir, id) => {
+  const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
+
+  return pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id)).drawings;
+};
+
+/** `rendered` with a picture of each state of the variant `drawn` that its `drawings` in `roundDir` name; its other pictures show the first one. */
+export const withOpenedOf = async (
+  { folder, roundDir, state, drawn, drawId, dir, renderBitmaps, savePng },
+  rendered,
+) => {
+  if (!dir || !renderBitmaps || !savePng || rendered.findings.some(({ kind }) => kind === 'not-drawn')) return rendered;
+  const { id } = drawn;
+  const { component } = drawn.page;
+  try {
+    const drawings = await drawingsIn(folder, roundDir, id);
+    const opened = await openedShotsOf({
+      state,
+      id,
+      drawId,
+      component,
+      drawn,
+      drawings,
+      dir,
+      renderBitmaps,
+      savePng,
+    });
+
+    return {
+      ...rendered,
+      findings: [...rendered.findings, ...opened.findings],
+      shots: [...(rendered.shots ?? []), ...opened.shots],
+    };
+  } catch (error) {
+    console.error(`Studio v3: the opened states of ${id} are not drawn: ${error.message}`);
+
+    return rendered;
+  }
+};
+
 export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
 
 export const mayRefuse = (variant) => {
@@ -451,30 +491,6 @@ export function chatLooksOf({
     };
   };
 
-  const drawingsOf = async ({ folder, dir }, id) => {
-    const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
-
-    return pageDrawingsIn(folder, roundDrawingsFileOf(relative(folder, dir), id)).drawings;
-  };
-
-  /** `rendered` with a picture of each state the variant `id` names in its drawings; its other pictures show the first one. */
-  const withOpenedOf = async (look, { id, drawId, state, component, drawn, drawings, shotDir }, rendered) => {
-    if (!drawings.length || !renderBitmaps || !savePng || rendered.findings.some(({ kind }) => kind === 'not-drawn'))
-      return rendered;
-    const input = { state, id, drawId, component, drawn, drawings, dir: shotDir, renderBitmaps, savePng };
-    const opened = await openedShotsOf(input).catch((error) => {
-      console.error(`Studio v3: the opened states of ${id} are not drawn: ${error.message}`);
-
-      return { shots: [], findings: [] };
-    });
-
-    return {
-      ...rendered,
-      findings: [...rendered.findings, ...opened.findings],
-      shots: [...(rendered.shots ?? []), ...opened.shots],
-    };
-  };
-
   const contentOf = async (look, { id, look: ownLook = null }, state) => {
     const paths = filesOf(look, id);
     const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
@@ -484,7 +500,7 @@ export function chatLooksOf({
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
       look: ownLook,
-      drawings: await drawingsOf(look, id),
+      drawings: await drawingsIn(look.folder, relative(look.folder, look.dir), id),
     };
   };
 
@@ -579,11 +595,13 @@ export function chatLooksOf({
           render: async () => {
             const whole = ownOf(look, content, await renderCheck(state, look.number, id, { shotDir }));
             const rendered = await withPlacesOf(look, { shown, state, before, variant, shotDir }, whole);
-            const { component } = shown.page;
-            const { drawings } = content;
             const drawId = `${look.number}-${id}-${variant.looks}`;
+            const roundDir = relative(look.folder, look.dir);
 
-            return withOpenedOf(look, { id, drawId, state, component, drawn: shown, drawings, shotDir }, rendered);
+            return withOpenedOf(
+              { folder: look.folder, roundDir, state, drawn: shown, drawId, dir: shotDir, renderBitmaps, savePng },
+              rendered,
+            );
           },
           onFailed: (error) => {
             console.error(`Studio v3: round render of ${id}: ${error.message}`);

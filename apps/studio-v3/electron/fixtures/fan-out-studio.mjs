@@ -104,6 +104,8 @@ const variantReply = () => {
   fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
   const classes = fs.existsSync(path.join(dir, 'classes.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'classes.json'), 'utf8'))[variant] : null;
   if (classes) fs.writeFileSync(path.join(process.cwd(), files.html.replace(/\\.html$/u, '.component.ts')), classes[n - 1] ?? classes.at(-1));
+  const drawings = path.join(dir, 'drawings.json');
+  if (fs.existsSync(drawings)) fs.writeFileSync(path.join(process.cwd(), files.html.replace(/\\.html$/u, '.drawings.html')), JSON.parse(fs.readFileSync(drawings, 'utf8')));
   const sets = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
   if (sets && files.data) {
     fs.mkdirSync(path.dirname(path.join(process.cwd(), files.data)), { recursive: true });
@@ -205,6 +207,7 @@ export const studioWith = async ({
   bad = {},
   dialog = {},
   renderCheck = null,
+  window: hidden = {},
   openRender = null,
   fixture = null,
   steps = false,
@@ -257,6 +260,7 @@ export const studioWith = async ({
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
+    ...hidden,
     layoutFanOut: {
       ...(growing ? { draftEveryMs: 0 } : {}),
       ...(renderCheck ? { renderCheck } : {}),

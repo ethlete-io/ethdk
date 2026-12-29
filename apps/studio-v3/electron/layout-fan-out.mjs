@@ -17,7 +17,7 @@ import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishT
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { draftStatesOf, withClassHead } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
-import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
+import { freshLook, mayRefuse, nextLookOf, repairPromptOf, withOpenedOf } from './round-look.mjs';
 import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -34,7 +34,7 @@ const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 /** The files of one version of a variant, kept and restored together; its data sets stand in `setsFileOf`. */
-const VERSION_FILES = ['html', 'css', 'component.ts'];
+const VERSION_FILES = ['html', 'css', 'component.ts', 'drawings.html'];
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file but the questions with "whileDrawing", if you have any. Name a different idea for each variant and answer with only this JSON, no other text:
@@ -199,7 +199,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`${hasLook ? '' : ' and any further file of `foundations/`'} as you need them.
-Write the page as „Page files“ says with Write and Edit, in this order, since Studio shows it while you write its html: when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`; \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them and reads no \`document\`, of \`window\` only \`matchMedia\`; Studio writes the imports and the decorator); \`${dir}/${variant.id}.css\` (only for what utilities cannot say); last \`${dir}/${variant.id}.html\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except ${icons} (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. End the turn with one short sentence.`;
+Write the page as „Page files“ says with Write and Edit, in this order, since Studio shows it while you write its html: when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`; \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them and reads no \`document\`, of \`window\` only \`matchMedia\`; Studio writes the imports and the decorator); \`${dir}/${variant.id}.css\` (only for what utilities cannot say); then \`${dir}/${variant.id}.html\`; last, when the page opens or changes something on an action, \`${dir}/${variant.id}.drawings.html\`: \`<page data-drawing="Ruhe"></page>\`, then one such tag per state, with a short German name and \`data-press="<id>"\`, the \`id\`s of the html to press in order, or \`[<member>]="<value>"\` for a \`signal\` of the class with a literal value. Studio shows you each state. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except ${icons} (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. End the turn with one short sentence.`;
 };
 
 const announcementOf = (names, recommended, missing) => {
@@ -252,6 +252,8 @@ export function layoutFanOutOf({
   workerTimeoutMs = WORKER_TIMEOUT_MS,
   draftEveryMs = undefined,
   renderCheck = null,
+  renderBitmaps = null,
+  savePng = null,
   openRender = null,
   starts = null,
   now = () => performance.now(),
@@ -492,7 +494,7 @@ export function layoutFanOutOf({
     // The class goes first: Vite keeps asking for the template and styles of a class that is still there.
     await rm(fileOf(round, worker, 'component.ts'), { force: true });
     await Promise.all([
-      ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
+      ...['json', 'html', 'css', 'drawings.html'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
       rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
       rm(join(round.folder, lookIconsDirOf(round.number, worker.id)), { recursive: true, force: true }),
     ]);
@@ -576,10 +578,25 @@ export function layoutFanOutOf({
       content: { files, sets, look: variantIn(round, worker, state)?.look ?? null, text, variant: worker.variant },
       state,
       open,
-      render: async () =>
-        renderCheck
-          ? renderCheck(state, round.number, worker.id, { shotDir: round.shotDir?.dir ?? null })
-          : { findings: [] },
+      render: async () => {
+        if (!renderCheck) return { findings: [] };
+        const dir = round.shotDir?.dir ?? null;
+        const drawId = `${round.number}-${worker.id}-${worker.looks}`;
+
+        return withOpenedOf(
+          {
+            folder: round.folder,
+            roundDir: round.dir,
+            state,
+            drawn: variantIn(round, worker, state),
+            drawId,
+            dir,
+            renderBitmaps,
+            savePng,
+          },
+          await renderCheck(state, round.number, worker.id, { shotDir: dir }),
+        );
+      },
       onFailed: renderFailedOf(round, worker),
     });
     if (!active(round, worker)) return;
