@@ -422,6 +422,8 @@ export type ProductDataSet = {
   id: string;
   name: string;
   source: string;
+  /** The kind of entry its rows name by their `id`, which then stays as it is. */
+  entries?: string;
   fields: Record<string, string>;
   rows: DataRow[];
   uses: DataUse[];

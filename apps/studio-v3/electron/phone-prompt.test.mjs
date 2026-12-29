@@ -118,8 +118,12 @@ test('a variant session may write its data sets, and no sentence prefers its own
   assert.match(worker, /`pages\/start\/layouts-round-1\/data\/a\.json`/u);
   assert.match(worker, /`pages\/start\/layouts-round-1\/a\.component\.ts`/u);
   const prompt = instructionsOf(false);
-  assert.equal(prompt.split('"rows": [{ "<feld>": "<Text>" }]').length, 2, 'the data set format stands once');
-  assert.match(prompt, /A field listed in `images` holds each row's own picture id/u);
+  assert.equal(
+    prompt.split('"rows": [{ "id": "<entry>", "<feld>": "<Text>" }]').length,
+    2,
+    'the data set format stands once',
+  );
+  assert.match(prompt, /A field in `images` holds a picture id/u);
   assert.match(prompt, /at most 100\) for THIS/u);
   assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
   assert.equal(

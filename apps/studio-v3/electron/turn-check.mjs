@@ -8,7 +8,7 @@ import { designRootOf, readJson, readText, startStateOf } from './product-state.
 import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { lookErrorForAgentOf } from './page-look.mjs';
-import { DATA_DIR } from './data-sets.mjs';
+import { DATA_DIR, ENTRIES_DIR } from './data-sets.mjs';
 import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
 
 const MAX_ASKS = 3;
@@ -303,7 +303,9 @@ export const turnAfterOf = ({
     const { writesOfTurn } = session;
     const isWritten = (path) =>
       !!writesOfTurn && (writesOfTurn.names(join(folder, path)) || writesOfTurn.mayHaveChanged(join(folder, path)));
-    const isSetChanged = (id) => isWritten(`${DATA_DIR}/${id}.json`);
+    const kinds = new Map(state.dataSets.map(({ id, entries }) => [id, entries]));
+    const isSetChanged = (id) =>
+      isWritten(`${DATA_DIR}/${id}.json`) || (kinds.get(id) && isWritten(`${ENTRIES_DIR}/${kinds.get(id)}.json`));
     const areSetsChanged = isWritten(DATA_DIR) || state.dataSets.some(({ id }) => isSetChanged(id));
     const readerPages = areSetsChanged
       ? state.pages.filter(({ id, openRounds }) => openRounds.length && !drawnBesides.includes(id)).map(({ id }) => id)

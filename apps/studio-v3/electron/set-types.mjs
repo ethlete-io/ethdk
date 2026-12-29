@@ -1,62 +1,56 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_DIR, dataSetOf, readDataSets } from './data-sets.mjs';
+import { DATA_DIR, readDataSets } from './data-sets.mjs';
 import { writeIfUnchanged } from './design-component.mjs';
 
 /** The generated list of a product's data sets, beside the data folder. */
 export const SET_TYPES_FILE = 'data-sets.d.ts';
 
-const setTypesOf = (ids) =>
+const keyOf = (id) => (/^[a-z]\w*$/u.test(id) ? id : `'${id}'`);
+
+const typeOf = ({ id, entries, fields }) => {
+  if (!entries) return `typeof import('./${DATA_DIR}/${id}.json')`;
+  const record = `Record<${Object.keys(fields)
+    .map((field) => `'${field}'`)
+    .join(' | ')}, string>`;
+
+  return `{ fields: ${record}; rows: ${record}[] }`;
+};
+
+const setTypesOf = (sets) =>
   [
     `import 'studio:design';`,
     '',
     `declare module 'studio:design' {`,
     '  interface StudioSets {',
-    ...[...ids]
-      .sort()
-      .map((id) => `    ${/^[a-z]\w*$/u.test(id) ? id : `'${id}'`}: typeof import('./${DATA_DIR}/${id}.json');`),
+    ...[...sets]
+      .sort((one, other) => (one.id < other.id ? -1 : 1))
+      .map((set) => `    ${keyOf(set.id)}: ${typeOf(set)};`),
     '  }',
     '}',
     '',
   ].join('\n');
 
-/** Names the data sets `ids` of the product `folder` to TypeScript, which reads the fields of `StudioRow<'<id>'>` from the set's own json; a product without a set has no list. */
-export function writeSetTypes(folder, ids) {
+/** Names the data `sets` of the product `folder` to TypeScript, which reads the fields of `StudioRow<'<id>'>` from the set's own json, or from here when its rows name entries; a product without a set has no list. */
+export function writeSetTypes(folder, sets) {
   const path = join(folder, SET_TYPES_FILE);
   const known = existsSync(path) ? readFileSync(path, 'utf8') : null;
-  if (!ids.length) {
+  if (!sets.length) {
     if (known !== null) rmSync(path);
 
     return;
   }
-  const text = setTypesOf(ids);
+  const text = setTypesOf(sets);
   if (known !== text) writeIfUnchanged(path, known, text);
 }
-
-const setIdOf = (path) => (path.startsWith(`${DATA_DIR}/`) ? /^[^/]+\/([^/]+)\.json$/u.exec(path)?.[1] : undefined);
-
-const isSet = (id, content) => {
-  try {
-    return Boolean(dataSetOf(String(content), id));
-  } catch {
-    return false;
-  }
-};
 
 /** The change `{ next, remove }` of the product `folder` together with the list its data sets need after it, so that both are written, finished and taken back as one. */
 export async function withSetTypes(folder, { next, remove }) {
   const isData = (path) => path === DATA_DIR || path.startsWith(`${DATA_DIR}/`);
   if (![...Object.keys(next), ...remove].some(isData)) return { next, remove };
-  const ids = new Set(Object.keys(await readDataSets(folder)));
-  for (const id of ids) if (remove.some((path) => path === DATA_DIR || setIdOf(path) === id)) ids.delete(id);
-  for (const [path, content] of Object.entries(next)) {
-    const id = setIdOf(path);
-    if (id === undefined) continue;
-    if (isSet(id, content)) ids.add(id);
-    else ids.delete(id);
-  }
+  const sets = Object.values(await readDataSets(folder, [], { next, remove }));
 
-  return ids.size
-    ? { next: { ...next, [SET_TYPES_FILE]: setTypesOf(ids) }, remove }
+  return sets.length
+    ? { next: { ...next, [SET_TYPES_FILE]: setTypesOf(sets) }, remove }
     : { next, remove: [...remove, SET_TYPES_FILE] };
 }

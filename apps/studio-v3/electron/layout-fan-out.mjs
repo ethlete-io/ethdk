@@ -10,7 +10,7 @@ import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
-import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
+import { DATA_DIR, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { jsonTextOf } from './product-write.mjs';
 import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
@@ -208,7 +208,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`${hasLook ? '' : ' and any further file of `foundations/`'} as you need them.
-Write the page as „Page files“ says with Write and Edit, in this order, since Studio shows it while you write its html: when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`; \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them and reads no \`document\`, of \`window\` only \`matchMedia\`; Studio writes the imports and the decorator); \`${dir}/${variant.id}.css\` (only for what utilities cannot say); then \`${dir}/${variant.id}.html\`; last, when the page opens or changes something on an action, \`${dir}/${variant.id}.drawings.html\`: \`<page data-drawing="Ruhe"></page>\`, then one such tag per state, with a short German name and \`data-press="<id>"\`, the \`id\`s of the html to press in order, or \`[<member>]="<value>"\` for a \`signal\` of the class with a literal value. Studio shows you each state. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except ${icons} (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. End the turn with one short sentence.`;
+Write the page as „Page files“ says with Write and Edit, in this order, since Studio shows it while you write its html: when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`; \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them and reads no \`document\`, of \`window\` only \`matchMedia\`; Studio writes the imports and the decorator); \`${dir}/${variant.id}.css\` (only for what utilities cannot say); then \`${dir}/${variant.id}.html\`; last, when the page opens or changes something on an action, \`${dir}/${variant.id}.drawings.html\`: \`<page data-drawing="Ruhe"></page>\`, then one such tag per state, with a short German name and \`data-press="<id>"\`, the \`id\`s of the html to press in order, or \`[<member>]="<value>"\` for a \`signal\` of the class with a literal value. Studio shows you each state. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`, and beside \`sets\` the \`entries\` your sets name and \`${DATA_DIR}/entries/\` lacks. Write no other file, except ${icons} (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. End the turn with one short sentence.`;
 };
 
 const announcementOf = (names, recommended, missing) => {
@@ -515,7 +515,9 @@ export function layoutFanOutOf({
   const plannedSetsOf = async (round, worker) => {
     const file = setsFileOf(round.dir, worker.id);
     try {
-      return { sets: roundSetsOf(await readText(join(round.folder, file))), errors: [] };
+      const text = await readText(join(round.folder, file));
+
+      return { sets: roundDataOf(text, await readRoundBase(round.folder)).sets, errors: [] };
     } catch (error) {
       return { sets: {}, errors: [`${file}: ${error.message}`] };
     }

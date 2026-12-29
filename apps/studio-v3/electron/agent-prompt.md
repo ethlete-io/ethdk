@@ -361,21 +361,20 @@ The rows of the data set `data/<id>.json` are a signal of the page, its id in ca
 `@for (one of <setId>(); track one.<feld>) { … {{ one.<feld> }} … }` with a field unique per row, else `track $index`.
 <!-- block:studio-elements -->
 
-Where the picture or its label comes from a row or a member of the class, `studio-media` takes `[asset]` and `[label]` as
-bindings, each in place of the plain attribute.
+For a picture or label from a row or the class, `studio-media` takes `[asset]` and `[label]`.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
-Lists that come from a server are data sets, never fixed copy. In every round, also a direct
-change, the new sets of a variant or alternative stand in `<round folder>/data/<its id>.json` as
-`{ "sets": { "<id>": <data set> } }`; Studio moves those the picked one reads to `data/<id>.json`. Each data set is
+Lists that come from a server are data sets, never fixed copy. New data of a variant or direct change stands in `<round folder>/data/<its id>.json` as `{ "entries": { "<kind>": <entries> }, "sets": { "<id>": <data set> } }`;
+a pick moves it to `data/entries/<kind>.json` and `data/<id>.json`. A data set is
 
-`{ "name": "<lesbarer Name>", "source": "<woher später>", "fields": { "<feld>": "<Bezeichnung>" },
-"images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with German dummy rows
-(at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
-and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"<Bildfeld>": "bild-1"`. Any
-other custom element and a loop
-over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
+`{ "name": "<Name>", "source": "<woher später>", "entries": "<kind>", "fields": { "<feld>": "<Bezeichnung>" },
+"images": ["<Bildfeld>"], "rows": [{ "id": "<entry>", "<feld>": "<Text>" }] }`, entries are
+`{ "fields": {…}, "entries": { "<entry>": { "<feld>": "<Text>" } } }`. What several lists show is one entry
+with all fields; a list adds its own fields to its `id`. Rows of one list need no `entries`. Reuse
+what exists; an entry you rewrite changes everywhere. German rows (at most <!-- block:data-set-max-rows -->) for THIS product. Ids: a-z, 0-9, -.
+A field in `images` holds a picture id. Another custom element or
+a missing set or field is a refusal.
 A variant with a refusal or a finding is not done: fix every one before you end the turn.
 
 Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by

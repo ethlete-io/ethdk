@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { givenFilesIn } from './chat-files.mjs';
 import { componentFactsOf } from './component-facts.mjs';
-import { dataSetOf } from './data-sets.mjs';
+import { dataListOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
@@ -369,8 +369,10 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   }
   for (const file of dataFiles) {
     try {
-      const set = dataSetOf(textAt(folder, `${DATA_DIR}/${file}`), file.slice(0, -'.json'.length));
-      facts.push(`- Datensatz ${DATA_DIR}/${file}: Felder ${Object.keys(set.fields).join(', ')}`);
+      const set = dataListOf(textAt(folder, `${DATA_DIR}/${file}`), file.slice(0, -'.json'.length));
+      facts.push(
+        `- Datensatz ${DATA_DIR}/${file}: Felder ${Object.keys(set.fields).join(', ')}${set.entries ? `, dazu die der Einträge in ${DATA_DIR}/entries/${set.entries}.json` : ''}`,
+      );
     } catch {
       continue;
     }

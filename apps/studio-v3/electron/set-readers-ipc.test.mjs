@@ -17,6 +17,12 @@ const setOf = (fields) =>
     fields: Object.fromEntries(fields.map((field) => [field, field])),
     rows: [Object.fromEntries(fields.map((field) => [field, 'eins']))],
   });
+const listOfEntries = JSON.stringify({ name: 'Liste', entries: 'posten', rows: [{ id: 'eins' }] });
+const entriesOf = (fields) =>
+  JSON.stringify({
+    fields: Object.fromEntries(fields.map((field) => [field, field])),
+    entries: { eins: Object.fromEntries(fields.map((field) => [field, 'eins'])) },
+  });
 const classOf = (name, body) =>
   `import { Component, computed } from '@angular/core';\nimport { injectStudioRows } from 'studio:design';\n\n@Component({ selector: '${name}', templateUrl: './${name}.html' })\nexport class Teil {\n${body}}\n`;
 
@@ -46,16 +52,22 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-for (const one of CASES)
-  test(`${one.id}: a change of a shared data set goes back to the agent with every open variant, component and further page it breaks`, async (t) => {
+for (const [one, hasEntries] of CASES.flatMap((one) => [
+  [one, false],
+  [one, true],
+]))
+  test(`${one.id}: a change of ${hasEntries ? 'the entries of a shared data set' : 'a shared data set'} goes back to the agent with every open variant, component and further page it breaks`, async (t) => {
     const { set, field, other } = PRODUCTS[one.id];
     const member = set.replace(/-(.)/gu, (_, letter) => letter.toUpperCase());
     const studio = await studioWith(t, one);
     const { folder, events } = studio;
     const data = join(folder, `data/${set}.json`);
+    const changedFile = hasEntries ? join(folder, 'data/entries/posten.json') : data;
+    const contentOf = hasEntries ? entriesOf : setOf;
     const round = 'pages/team/layouts-round-1';
     const files = {
-      [data]: setOf([field, other]),
+      ...(hasEntries ? { [data]: listOfEntries } : {}),
+      [changedFile]: contentOf([field, other]),
       [join(folder, `${round}/schleife.html`)]:
         `<main><section data-section="team" data-name="Team">@for (one of ${member}(); track $index) {<p>{{ one.${field} }}</p>}</section></main>`,
       [join(folder, `${round}/klasse.html`)]:
@@ -92,7 +104,11 @@ for (const one of CASES)
     }
     await writeFile(
       join(studio.userData, 'bin/claude'),
-      FAKE({ dir: studio.userData, changes: { [data]: setOf([other]) }, repairs: { [data]: setOf([field, other]) } }),
+      FAKE({
+        dir: studio.userData,
+        changes: { [changedFile]: contentOf([other]) },
+        repairs: { [changedFile]: contentOf([field, other]) },
+      }),
       { mode: 0o755 },
     );
     const idle = async () => {

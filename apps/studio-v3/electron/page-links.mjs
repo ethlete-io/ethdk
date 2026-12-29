@@ -104,7 +104,10 @@ const linksOn = (id, read) => {
   const literalsOf = (path) => {
     const source = read(`${path}.component.ts`);
 
-    return [source, ...dataSetsOfClass(source).map((set) => read(`data/${set}.json`))].flatMap(quotedIn);
+    const lists = dataSetsOfClass(source).map((set) => read(`data/${set}.json`));
+    const kinds = lists.flatMap((text) => /"entries"\s*:\s*"([a-z0-9-]+)"/u.exec(text)?.[1] ?? []);
+
+    return [source, ...lists, ...kinds.map((kind) => read(`data/entries/${kind}.json`))].flatMap(quotedIn);
   };
   const paths = [...new Set(elements.map(({ path }) => path))];
   /** The values attribute `name` can have: `isFixed` when the markup alone says it, null without the attribute. */

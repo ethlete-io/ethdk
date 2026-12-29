@@ -131,15 +131,23 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                     <tr [attr.data-data-row]="rowIndex">
                       @for (field of fieldsOf(set); track field.key) {
                         <td class="px-1 py-0.5">
-                          <et-form-field size="sm">
-                            <et-input
-                              [value]="row[field.key] ?? ''"
-                              [aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                          @if (field.isFixed) {
+                            <span
                               [attr.data-data-cell]="rowIndex + ':' + field.key"
-                              (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
-                              (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
-                            />
-                          </et-form-field>
+                              class="text-et-surface-text-muted"
+                              >{{ row[field.key] }}</span
+                            >
+                          } @else {
+                            <et-form-field size="sm">
+                              <et-input
+                                [value]="row[field.key] ?? ''"
+                                [aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                                [attr.data-data-cell]="rowIndex + ':' + field.key"
+                                (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
+                                (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
+                              />
+                            </et-form-field>
+                          }
                         </td>
                       }
                       <td class="w-0 px-1 py-0.5">
@@ -243,7 +251,11 @@ export class PartBoardComponent {
   }
 
   protected fieldsOf(set: ProductDataSet) {
-    return Object.entries(set.fields).map(([key, label]) => ({ key, label }));
+    return Object.entries(set.fields).map(([key, label]) => ({
+      key,
+      label,
+      isFixed: key === 'id' && Boolean(set.entries),
+    }));
   }
 
   protected cellEdited(draft: { rowIndex: number; key: string; value: string }) {

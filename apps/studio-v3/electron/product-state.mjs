@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, drawnIconsOf, roundNumberOf } from './directions.mjs';
-import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
+import { dataRowsOf, dataSetsOf, readDataSets, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { drawnCssOf, SDK_DRAWINGS_DIR, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { takeUsedPasted } from './pasted-use.mjs';
@@ -427,16 +427,16 @@ const parserInto =
 
 const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false }) => {
   const parsed = parserInto(errors);
-  /** The data sets a variant or alternative brings along, as written; an unreadable file is reported and counts as none. */
+  let roundBase = null;
+  /** The data a variant or alternative brings along (see `roundDataOf`); an unreadable file is reported and counts as none. */
   const ownSetsOf = async (roundDir, id) => {
     const file = `${roundDir}/data/${id}.json`;
 
-    return (await parsed(join(folder, file), file, roundSetsOf)) ?? {};
+    const base = await (roundBase ??= readRoundBase(folder));
+
+    return (await parsed(join(folder, file), file, (text) => roundDataOf(text, base))) ?? roundDataOf(null);
   };
-  const withOwnSets = (component, sets) =>
-    Object.keys(sets).length
-      ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
-      : component;
+  const withOwnSets = (component, { dataSets }) => (dataSets.length ? { ...component, dataSets } : component);
   const clashLinesOf = (clashing, roundDir, id) =>
     clashing.map(
       (set) =>
@@ -483,7 +483,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         return {
           ...alternative,
           component: await withDrawing(
-            withOwnSets(Object.keys(sets).length ? { ...component, setsReader: className } : component, sets),
+            withOwnSets(sets.dataSets.length ? { ...component, setsReader: className } : component, sets),
             { roundDir, id: alternative.id, parts: [round.section, alternative.section?.id] },
           ),
         };
@@ -507,7 +507,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       );
       const sets = await ownSetsOf(roundDir, id);
       const { clashingSetsOf } = await import('./round-sets.mjs');
-      const clashing = await clashingSetsOf(folder, { page, content: { html, source }, sets });
+      const clashing = await clashingSetsOf(folder, { page, content: { html, source }, sets: sets.sets });
 
       return {
         content,

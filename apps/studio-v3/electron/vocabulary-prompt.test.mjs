@@ -32,6 +32,7 @@ const NOT_A_PROMPT_LIST = new Set([
   'REJECT_REPLY',
   'AGENT_REPLIES_MAX',
   'DATA_DIR',
+  'ENTRIES_DIR',
   'NEW_SECTIONS',
   'TYPE_SCALE',
 ]);

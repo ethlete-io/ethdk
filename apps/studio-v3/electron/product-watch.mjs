@@ -245,7 +245,7 @@ export const productWatchOf = ({
     if (copy) void writeProductSources(key, folder);
     // Only here, after the check of the generation: a read that outlives its watch must not write into a folder that is being deleted.
     if (state.dataRows) {
-      for (const one of [folder, copy?.folder ?? folder]) writeSetTypes(one, Object.keys(state.dataRows));
+      for (const one of [folder, copy?.folder ?? folder]) writeSetTypes(one, state.dataSets);
     }
     const fanOut = fanOutOf();
     let open = openRoundFindingsOf(productId, state);
