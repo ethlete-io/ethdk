@@ -37,12 +37,15 @@ const agentOf = async (t, script) => {
     FAKE_AGENT_PROJECT: dir,
     FAKE_AGENT_SCRIPT: join(dir, 'script.json'),
     STUDIO_V3_RECORD: '',
+    FAKE_AGENT_TURN_LOG: join(dir, 'turns.jsonl'),
   });
   t.after(async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
   });
 };
+
+const NONE_RECOMMENDED = 'verein-round-3/ genau eine Alternative braucht';
 
 const textOf = (markup) => markup.replace(/<[^>]+>/gu, '');
 
@@ -280,11 +283,23 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
           ).catch(async (error) => {
             throw new Error(`${error.message}: ${await inRound(at + 1)} chips, ${JSON.stringify(await standing())}`);
           });
-        if (kind === 'refused') await page.getByText('Die Runde ist nicht vollständig.').first().waitFor();
+        if (kind === 'refused') {
+          await waitFor(
+            async () => (await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8')).includes(NONE_RECOMMENDED),
+            'the agent is asked for the missing recommendation',
+          );
+          await waitFor(async () => !(await page.locator('[data-in-work]').count()), 'every alternative can be picked');
+        }
         await waitFor(() => input.isEnabled(), 'the agent is free again');
         await page.waitForTimeout(1500);
         assert.equal(await context.count(), 1, `${label} is still selected after „${when}“`);
         assert.deepEqual([await drawn(), await changing()], [0, 0]);
+        if (kind !== 'direct') assert.equal(await inRound(at + 1), 6, 'the whole round still stands');
+        assert.equal(await page.locator('[data-in-work]').count(), 0, 'nothing is left in work');
+        const marks = await page.getByText('Empfehlung', { exact: true }).count();
+        assert.equal(marks > 0, kind === 'round', `${marks} recommendations after „${when}“`);
+        const errors = await page.locator('et-chat-panel .text-et-tone-danger-text').allInnerTexts();
+        assert.deepEqual(errors, [], 'the person misses nothing, so the chat names nothing');
         await shot(`g24-${name}-${kind}-3-landed`);
       }
     },
