@@ -117,7 +117,13 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     ...more,
     window: {
       isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+      webContents: {
+        on: () => undefined,
+        send: (_name, event) => {
+          events.push(event);
+          if (event.type === 'states-asked' && event.asked) call('canvas:named-states', { id: event.id, missing: [] });
+        },
+      },
     },
   };
   let end = registerStudioIpc(host);

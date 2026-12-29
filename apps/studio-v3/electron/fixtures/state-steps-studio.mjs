@@ -33,6 +33,16 @@ const bytesOf = async (folder) => {
   );
 };
 
+const bytesUnlessFileGone = async (folder) => {
+  try {
+    return await bytesOf(folder);
+  } catch (error) {
+    if (error.code !== 'ENOENT' || error.path === folder) throw error;
+
+    return null;
+  }
+};
+
 export const editOutside = async (folder, name = 'fremd') => {
   await fs.mkdir(join(folder, 'assets/images'), { recursive: true });
   await fs.writeFile(join(folder, `assets/images/${name}.svg`), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
@@ -72,19 +82,20 @@ export const begun = async (t, one, { isOpen = true, add = () => undefined } = {
   };
 
   const settled = async () => {
-      let last = null;
-      await until(async () => {
-        await productWritesSettled();
-        const now = JSON.stringify(await bytesOf(studio.folder));
-        const isSame = now === last;
-        last = now;
-        if (!isSame) await delay(300);
+    let last = null;
+    await until(async () => {
+      await productWritesSettled();
+      const bytes = await bytesUnlessFileGone(studio.folder);
+      const now = bytes && JSON.stringify(bytes);
+      const isSame = now !== null && now === last;
+      last = now;
+      if (!isSame) await delay(300);
 
-        return isSame;
-      }, 'files that stay');
+      return isSame;
+    }, 'files that stay');
 
-      return JSON.parse(last);
-    };
+    return JSON.parse(last);
+  };
 
   return {
     ...studio,
