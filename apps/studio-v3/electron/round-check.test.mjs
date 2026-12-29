@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
-import { markFindingsOf, roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import {
+  markFindingsOf,
+  recommendedOf,
+  roundFindingsOf,
+  withDrawnRecommendationsOf,
+  withRoundsInWorkOf,
+} from './round-check.mjs';
 import { roundStartsOf } from './round-starts.mjs';
 import { checkTrackerOf, roundGaveUpLinesOf, turnCheckOf } from './turn-check.mjs';
 
@@ -363,9 +369,40 @@ test('the fault line offers the pick exactly for the faults a variant can be pic
     assert.ok(line, `${what}: the fault is found`);
     assert.equal(line.includes('Du kannst sie trotzdem wählen.'), pickable, `${what}: ${line}`);
     assert.equal(line.includes('geht gerade nicht. Nimm eine andere.'), !pickable, `${what}: ${line}`);
+    const isDrawn = what.endsWith('unknown icon');
+    assert.equal(line.includes('wird wegen eines Fehlers nichts gezeichnet'), pickable && !isDrawn, `${what}: ${line}`);
     const refused = await pick();
     assert.equal(refused === null, pickable, `${what}: ${refused}`);
   }
+});
+
+test('a round recommends an option that is drawn, of a page as of a section', () => {
+  const [good, bad] = [{}, { error: 'Fehler' }];
+  const cases = [
+    ['the planned one is drawn', [good, bad, good], {}, 'a'],
+    ['the planned one is not drawn', [bad, bad, good], {}, 'c'],
+    ['none is drawn', [bad, bad, bad], {}, null],
+    ['the planned one is in work', [bad, good, good], { a: true }, 'a'],
+    ['another one is in work', [bad, good, good], { c: true }, null],
+  ];
+  for (const [what, components, inWork, expected] of cases) {
+    const options = components.map((component, at) => {
+      const id = 'abc'[at];
+
+      return { id, recommended: !at, inWork: !!inWork[id], component };
+    });
+    const state = withDrawnRecommendationsOf({
+      layoutRounds: [{ variants: options.map(({ component, ...one }) => ({ ...one, page: { component } })) }],
+      sectionRounds: [{ alternatives: options }],
+    });
+    for (const shown of [state.layoutRounds[0].variants, state.sectionRounds[0].alternatives]) {
+      const marked = shown.filter(({ recommended }) => recommended).map(({ id }) => id);
+      assert.deepEqual(marked, expected ? [expected] : [], what);
+      assert.equal(recommendedOf(shown)?.id ?? null, expected, what);
+    }
+  }
+  const single = withDrawnRecommendationsOf({ layoutRounds: [{ variants: [{ id: 'a', recommended: false }] }] });
+  assert.equal(single.layoutRounds[0].variants[0].recommended, false, 'a round without a recommendation gets none');
 });
 
 test('a field the data lacks is named before the pick, with the file, for a page variant and a section alternative', () => {

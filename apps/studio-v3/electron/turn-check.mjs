@@ -10,6 +10,7 @@ import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { lookErrorForAgentOf } from './page-look.mjs';
 import { DATA_DIR, ENTRIES_DIR } from './data-sets.mjs';
 import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
+import { NOT_DRAWN } from './round-check.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -108,7 +109,7 @@ export const roundGaveUpLinesOf = (findings) =>
     const reasons = new Set(open.filter(({ unseen }) => !unseen).map(({ reason }) => reason));
 
     return reasons.size
-      ? `In der Variante „${variant}“ ${[...reasons].join(' und ')}. Du kannst sie trotzdem wählen.`
+      ? `In der Variante „${variant}“ ${reasons.has(NOT_DRAWN) ? NOT_DRAWN : [...reasons].join(' und ')}. Du kannst sie trotzdem wählen.`
       : [];
   });
 

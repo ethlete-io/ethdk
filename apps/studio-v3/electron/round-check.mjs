@@ -115,6 +115,40 @@ export const markFindingsOf = ({ pageId, round, variant, refused }) => {
   }));
 };
 
+/** The reason of a finding that keeps a variant from being drawn. */
+export const NOT_DRAWN = 'wird wegen eines Fehlers nichts gezeichnet';
+
+const isDrawn = ({ unreadable, page, component = page?.component }) => !unreadable && !component?.error;
+
+/** The one of `options`, those of one round, to recommend: the planned one, else the first that is drawn once none is in work; null when there is none. */
+export const recommendedOf = (options) => {
+  const planned = options.find(({ recommended }) => recommended);
+  if (planned && (planned.inWork || isDrawn(planned))) return planned;
+  if (options.some(({ inWork, unreadable }) => inWork && !unreadable)) return null;
+
+  return options.find(isDrawn) ?? null;
+};
+
+const withDrawnRecommendation = (options) => {
+  if (!options.some(({ recommended }) => recommended)) return options;
+  const best = recommendedOf(options);
+
+  return options.map((option) => ({ ...option, recommended: option === best }));
+};
+
+/** The start state as the window shows it: each round recommends an option that is drawn. `inWork` and the placeholders must already be set. */
+export const withDrawnRecommendationsOf = (state) => ({
+  ...state,
+  layoutRounds: (state.layoutRounds ?? []).map((round) => ({
+    ...round,
+    variants: withDrawnRecommendation(round.variants),
+  })),
+  sectionRounds: (state.sectionRounds ?? []).map((round) => ({
+    ...round,
+    alternatives: withDrawnRecommendation(round.alternatives),
+  })),
+});
+
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. `lackingIn` adds what else a variant `{ file, html, sets }` reads that its data sets lack. */
 export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
@@ -152,6 +186,7 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
             file: `${dir}/${variant.id}.html`,
             variant,
             lines: component.refusals,
+            isUndrawn: !!component.error,
             blocksPick:
               component.blocksPick === true || (pageId !== START_PAGE_ID && component.blocksFurtherPick === true),
           });
@@ -233,12 +268,12 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
       variant: null,
       text: `${dir}/ ${text}`,
     })),
-    ...refused.flatMap(({ tag, file, variant, direct, lines, blocksPick }) =>
+    ...refused.flatMap(({ tag, file, variant, direct, lines, isUndrawn, blocksPick }) =>
       lines.map((line) => ({
         ...(direct ? { direct } : {}),
         blocksPick,
         rule: 'design-refusal',
-        reason: 'fehlt ein Teil',
+        reason: isUndrawn ? NOT_DRAWN : 'fehlt ein Teil',
         key: `round:${file}:${variant.id}:${line}`,
         round: tag,
         variant: variant.name,

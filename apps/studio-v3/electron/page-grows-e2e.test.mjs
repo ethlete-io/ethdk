@@ -595,6 +595,11 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
         else assert.equal(states[at].error, null, frames[at]);
         assert.equal(states[at].sections, 0, frames[at]);
       }
+      const markIn = (variant) => page.locator(`[data-chip="r1:${variant}:desktop"]`).getByText('Empfehlung').count();
+      assert.deepEqual(await Promise.all(['a', 'c'].map(markIn)), [0, 1], 'the mark stands on the page that is drawn');
+      const lines = await page.locator('body').innerText();
+      assert.match(lines, /Empfohlen: „Entwurf 3“/u);
+      assert.match(lines, /In der Variante „Entwurf 1“ wird wegen eines Fehlers nichts gezeichnet\./u);
       const turns = await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8');
       assert.match(turns, FAULTS.a.shown, 'the agent gets the finding for its repair');
     },

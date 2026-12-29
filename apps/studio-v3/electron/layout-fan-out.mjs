@@ -32,7 +32,7 @@ import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
-import { markFindingsOf, roundFindingsOf } from './round-check.mjs';
+import { markFindingsOf, recommendedOf, roundFindingsOf } from './round-check.mjs';
 import { turnWritesOf } from './turn-writes.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
@@ -220,7 +220,7 @@ const announcementOf = (names, recommended, missing) => {
           .join(', ')} und „${names.at(-1)}“`
       : `„${names[0]}“`;
 
-  return `${names.length === 3 ? 'Drei' : 'Zwei'} Seiten zur Auswahl: ${listed}. Empfohlen: „${recommended}“.${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
+  return `${names.length === 3 ? 'Drei' : 'Zwei'} Seiten zur Auswahl: ${listed}.${recommended ? ` Empfohlen: „${recommended}“.` : ''}${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
 };
 
 const hasStartPageOf = async (folder) => {
@@ -730,18 +730,18 @@ export function layoutFanOutOf({
 
   const refresh = (round) => watch.refresh(round.key, round.session.productId);
 
-  /** Releases the findings the workers left in the round: each had its repairs, so they no longer keep the person from it. Returns them. */
+  /** Releases the findings the workers left in the round: each had its repairs, so they no longer keep the person from it. Returns them with the state they stand in. */
   const releaseLeftoversOf = async (round) => {
     const tag = activeRoundOf(round.folder).tag;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
-    if (!live(round)) return [];
+    if (!live(round)) return null;
     const leftovers = roundFindingsOf({ state }).filter((finding) => finding.round === tag);
     watch.releaseRoundFindings(
       round.session.productId,
       leftovers.map(({ key }) => key),
     );
 
-    return leftovers;
+    return { state, leftovers };
   };
 
   const closeRound = async (round) => {
@@ -754,16 +754,17 @@ export function layoutFanOutOf({
       else survivors.push({ worker, page, name: worker.name });
     }
     if (!live(round)) return;
-    const recommended =
-      survivors.find(({ worker }) => worker.id === round.recommended) ?? (survivors.length > 1 ? survivors[0] : null);
-    if (recommended && recommended.worker.id !== round.recommended) {
-      const head = JSON.parse(await readFile(fileOf(round, recommended.worker), 'utf8'));
+    const isPlannedLeft = survivors.some(({ worker }) => worker.id === round.recommended);
+    if (!isPlannedLeft && survivors.length > 1) {
+      const [{ worker: next }] = survivors;
+      const head = JSON.parse(await readFile(fileOf(round, next), 'utf8'));
       if (!live(round)) return;
-      await writeText(round, recommended.worker, `${JSON.stringify({ ...head, recommended: true }, null, 2)}\n`);
+      await writeText(round, next, `${JSON.stringify({ ...head, recommended: true }, null, 2)}\n`);
     }
     if (!live(round)) return;
-    const leftovers = await releaseLeftoversOf(round);
-    if (!live(round)) return;
+    const released = await releaseLeftoversOf(round);
+    if (!released || !live(round)) return;
+    const { state, leftovers } = released;
     round.closed = true;
     round.session.isRoundClosed = true;
     clearTimeout(round.refreshTimer);
@@ -774,7 +775,7 @@ export function layoutFanOutOf({
     if (survivors.length >= 2) {
       const text = announcementOf(
         survivors.map(({ name }) => name),
-        recommended.name,
+        recommendedOf(state.layoutRounds?.find(({ number }) => number === round.number)?.variants ?? [])?.name ?? null,
         round.workers.filter((worker) => !survivors.some((one) => one.worker === worker)).map(({ name }) => name),
       );
       const id = randomUUID();

@@ -13,7 +13,13 @@ import { isReplacing, pathsAheadOf, readWhole, syncShown } from './shown-copy.mj
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
-import { markFindingsOf, roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
+import {
+  markFindingsOf,
+  roundFindingsOf,
+  splitFindingOf,
+  withDrawnRecommendationsOf,
+  withRoundsInWorkOf,
+} from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { shownColourRoundsOf } from './sdk-rules.mjs';
 import { lackingInVariantOf } from './set-readers.mjs';
@@ -261,7 +267,7 @@ export const productWatchOf = ({
     else if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
-    const placed = looksOf()?.withPlaces?.(folder, marked) ?? marked;
+    const placed = withDrawnRecommendationsOf(looksOf()?.withPlaces?.(folder, marked) ?? marked);
     // Before the wait below: work that ends during it keeps its places until it lands.
     const isAsked = askedOf(productId);
     // What the copy does not have yet is what the work wrote since the last landing.
