@@ -41,6 +41,11 @@ export const checkedProposalOf = (proposal, list) => {
 
 /** The list after a confirmed proposal: the new item at the end, or in place of item `replaces`. */
 export const withPrincipleOf = (list, proposal) => {
+  if (!proposal?.replaces && list.length >= MAX_PRINCIPLES) {
+    throw refusalOf(
+      `Der Grundsatz „${checkedPrincipleOf(proposal?.text)}“ ist nicht dabei: Die Grundsätze sind voll (höchstens ${MAX_PRINCIPLES}). Entferne zuerst einen.`,
+    );
+  }
   const { text, replaces } = checkedProposalOf(proposal, list);
 
   return replaces ? list.map((item, index) => (index + 1 === replaces ? text : item)) : [...list, text];

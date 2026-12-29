@@ -195,8 +195,14 @@ for (const { name, files, split } of PRODUCTS) {
       [`${own}/c.css`]: '',
     });
     const before = await textsUnder(product);
-    await assert.rejects(pick(product, 'b'), /Alternative „B“ lässt sich nicht übernehmen: .*"fehlt"/u);
-    await assert.rejects(pick(product, 'c'), /Alternative „c“ lässt sich nicht übernehmen: c\.json ist ungültig/u);
+    await assert.rejects(
+      pick(product, 'b'),
+      /^RefusalError: „B“ lässt sich nicht übernehmen: Darin steckt ein Fehler\.$/u,
+    );
+    await assert.rejects(
+      pick(product, 'c'),
+      /^RefusalError: „c“ lässt sich nicht übernehmen: Darin steckt ein Fehler\.$/u,
+    );
     assert.deepEqual(await textsUnder(product), before);
   });
 

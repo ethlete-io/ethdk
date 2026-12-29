@@ -1674,7 +1674,10 @@ export function registerStudioIpc({
           next: { [join('start', 'answers.json')]: jsonTextOf(withAnswers(stored, answers)) },
         });
         for (const principle of set ? confirmedPrinciplesOf(set, answers) : []) {
-          await adoptPrinciple(folder, principle);
+          await adoptPrinciple(folder, principle).catch((error) => {
+            if (error.name !== 'RefusalError') throw error;
+            emit({ key, type: 'error', text: error.message });
+          });
         }
       }
 

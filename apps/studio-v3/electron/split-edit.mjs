@@ -7,6 +7,7 @@ import { ELEMENTS_DIR, drawnCssOf } from './page-files.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
+import { refusalOf } from './refusal.mjs';
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
 import {
@@ -130,7 +131,8 @@ export async function pickedSectionOf(
 ) {
   const { id, name, section: own, component, unreadable } = alternative;
   if (unreadable || component?.error) {
-    throw new Error(`Alternative „${name}“ lässt sich nicht übernehmen: ${component?.error ?? 'sie ist nicht lesbar'}`);
+    console.error(`Studio v3: ${roundDir}/${id} is not taken: ${component?.error ?? 'it cannot be read'}`);
+    throw refusalOf(`„${name}“ lässt sich nicht übernehmen: Darin steckt ein Fehler.`);
   }
   const pagePath = join(folder, ownFilesOf(pageId).html);
   const pageHtml = readFileSync(pagePath, 'utf8');
