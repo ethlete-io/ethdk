@@ -18,6 +18,19 @@ export const drawingsOfText = (text, path) => {
 /** `drawingsOfText` of the file `path`; one that is not there holds none. */
 export const drawingsIn = (path) => drawingsOfText(existsSync(path) ? readFileSync(path, 'utf8') : '', path);
 
+/** `text` without the drawings of `ids`; null when it holds no other one. */
+export const withoutDrawings = (text, ids) => {
+  const { drawn } = drawingsOfText(text, '');
+  const all = drawingIdsOf(drawn.map(({ name }) => name));
+  const left = drawn.filter((_, index) => !ids.includes(all[index]));
+
+  return left.length === drawn.length && left.length
+    ? text
+    : left.length
+      ? `${left.map(({ html }) => html).join('\n')}\n`
+      : null;
+};
+
 /** An id for each drawing by its name, so one that comes or goes leaves those of the others as they are. */
 export const drawingIdsOf = (names) => {
   const taken = new Set();

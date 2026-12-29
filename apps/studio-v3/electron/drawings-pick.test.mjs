@@ -92,16 +92,7 @@ for (const [name, { two, html, opened, source, drawings, values, press }] of Obj
     }
   });
 
-  test(`${name}: a drawing that names nothing of the product is told and not picked`, async (t) => {
-    const { state, write } = await productOf(t);
-    await write({ [`${ROUND}/a.drawings.html`]: '<page data-drawing="X"><p studio-element-fort [a]="1"></p></page>' });
-    assert.match(
-      (await state()).layoutRounds[0].variants[0].page.component.error,
-      /a\.drawings\.html.*studio-element-fort/u,
-    );
-  });
-
-  test(`${name}: an error of a later drawing is told, and the frame shows the first one`, async (t) => {
+  test(`${name}: a drawing Studio cannot read leaves the variant, and the frame shows the first readable one`, async (t) => {
     const { state, write } = await productOf(t);
     const [first] = drawings.split('\n');
     const variantOf = async (text) => {
@@ -109,17 +100,40 @@ for (const [name, { two, html, opened, source, drawings, values, press }] of Obj
 
       return (await state()).layoutRounds[0].variants[0].page.component;
     };
-    for (const later of ['<p studio-element-fort></p>', '<p [a]="fort"></p>', '<p [a]="1 +"></p>']) {
-      const wrong = `<page data-drawing="X">${later}</page>`;
-      const component = await variantOf(`${first}\n${wrong}\n`);
-      assert.equal(component.error, undefined, later);
-      assert.deepEqual(component.condition.members, values);
-      assert.ok(component.refusals.length, later);
-      for (const line of component.refusals) assert.match(line, /a\.drawings\.html ist ungültig: /u);
-      const shown = await variantOf(`${wrong}\n${first}\n`);
-      assert.equal(shown.error, shown.refusals.join('\n'), later);
-      assert.equal(shown.refusals.length, component.refusals.length, later);
+    for (const part of ['<p studio-element-fort></p>', '<p [a]="fort"></p>', '<p [a]="1 +"></p>']) {
+      const wrong = `<page data-drawing="X">${part}</page>`;
+      for (const text of [`${first}\n${wrong}\n`, `${wrong}\n${first}\n`, wrong]) {
+        const component = await variantOf(text);
+        assert.deepEqual([component.error, component.refusals], [undefined, undefined], text);
+        assert.deepEqual(component.condition?.members, text === wrong ? undefined : values);
+      }
     }
+  });
+
+  test(`${name}: the pick of a later page round leaves a drawing Studio cannot read behind`, async (t) => {
+    const { pick, read, state, write } = await productOf(t);
+    await pick();
+    const wrong = ['<p studio-element-fort></p>', '<p [a]="fort"></p>', '<p [a]="1 +"></p>'].map(
+      (part, index) => `<page data-drawing="Falsch ${index}">${part}</page>`,
+    );
+    const picks = async (round, text) => {
+      const later = `pages/start/layouts-round-${round}`;
+      await write({
+        [`${later}/a.json`]: JSON.stringify({ name: 'A', why: 'Ein Satz.', recommended: true }),
+        [`${later}/a.html`]: html(opened),
+        [`${later}/a.component.ts`]: source,
+        [`${later}/a.drawings.html`]: text,
+      });
+      await pick({ round });
+    };
+    await picks(2, `${wrong[0]}\n${drawings}${wrong.slice(1).join('\n')}\n`);
+    const { page, errors } = await state();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(settledOf(page.drawings[0]), values);
+    assert.doesNotMatch(await read(FILE), /Falsch/u);
+
+    await picks(3, wrong[1]);
+    assert.equal(await read(FILE), null);
   });
 
   test(`${name}: the pick of a section adds its drawings to those of the page; undo and the shown copy carry them`, async (t) => {

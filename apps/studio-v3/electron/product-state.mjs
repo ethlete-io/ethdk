@@ -465,6 +465,14 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
     return withClashes(drawn, linesOf(drawings), linesOf(drawings.slice(0, 1)));
   };
+  /** A page variant stands without a drawing Studio cannot read, which only its look names. */
+  const withPageDrawing = async (component, { roundDir, id }) => {
+    const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
+    const { drawings } = pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id));
+    const shown = drawings.find(({ error }) => !error);
+
+    return shown ? { ...component, condition: shown.condition } : component;
+  };
   const withAlternativeSetsOf = async (round, roundDir) => {
     const alternatives = await Promise.all(
       round.alternatives.map(async (alternative) => {
@@ -505,10 +513,13 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         content,
         html: page.html,
         css: page.css,
-        component: await withDrawing(withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets), {
-          roundDir,
-          id,
-        }),
+        component: await withPageDrawing(
+          withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
+          {
+            roundDir,
+            id,
+          },
+        ),
       };
     } catch (error) {
       return { content, error: error.message };
@@ -593,7 +604,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         text,
         html,
         css,
-        component: await withDrawing(withOwnSets(component, await ownSetsOf(roundDir, id)), { roundDir, id }),
+        component: await withPageDrawing(withOwnSets(component, await ownSetsOf(roundDir, id)), { roundDir, id }),
       });
     }
 

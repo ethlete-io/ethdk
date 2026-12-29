@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
+import { withoutDrawings } from './drawings-file.mjs';
 import { picturedIn, sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
@@ -17,7 +18,15 @@ import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishT
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { draftStatesOf, withClassHead } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
-import { freshLook, mayRefuse, nextLookOf, repairPromptOf, roundDrawingsOf, withOpenedOf } from './round-look.mjs';
+import {
+  drawnPageOf,
+  freshLook,
+  mayRefuse,
+  nextLookOf,
+  repairPromptOf,
+  roundDrawingsOf,
+  withOpenedOf,
+} from './round-look.mjs';
 import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -582,6 +591,12 @@ export function layoutFanOutOf({
         if (!renderCheck) return { findings: [] };
         const dir = round.shotDir?.dir ?? null;
         const drawn = variantIn(round, worker, state);
+        const { rendered } = await drawnPageOf({
+          state,
+          round: round.number,
+          shown: drawn,
+          render: (one, id) => renderCheck(one, round.number, id, { shotDir: dir }),
+        });
 
         return withOpenedOf(
           {
@@ -595,7 +610,7 @@ export function layoutFanOutOf({
             renderBitmaps,
             savePng,
           },
-          await renderCheck(state, round.number, worker.id, { shotDir: dir }),
+          rendered,
         );
       },
       onFailed: renderFailedOf(round, worker),
@@ -644,18 +659,25 @@ export function layoutFanOutOf({
     await sendBack(round, worker, lines);
   };
 
-  const sendBack = async (round, worker, lines, { shots = [], only = null, again = false } = {}) => {
+  const sendBack = async (round, worker, lines, { undrawn = [], shots = [], only = null, again = false } = {}) => {
     worker.state = 'repairing';
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
     if (!active(round, worker)) return;
-    const message = repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only, again });
+    const message = repairPromptOf(lines, { undrawn, shots, files: filesNamedOf(round, worker), only, again });
     recorder?.sent({ key: worker.key, sessionId: worker.sessionId, variant: worker.id, message, sent: message });
     worker.agent.send(message, { images: shots.map(({ path }) => path) });
   };
 
   const restoreBestOf = async (round, worker) => {
-    const { files, sets, text, variant } = worker.best;
+    const { sets, text, variant, undrawn } = worker.best;
+    const files = { ...worker.best.files };
+    const drawings = files['drawings.html'];
+    if (drawings && undrawn.length)
+      files['drawings.html'] = withoutDrawings(
+        drawings,
+        undrawn.map(({ id }) => id),
+      );
     const pathOf = (ext) => `${round.dir}/${worker.id}.${ext}`;
     const setsFile = setsFileOf(round.dir, worker.id);
     const texts = {

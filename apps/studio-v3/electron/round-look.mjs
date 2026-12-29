@@ -4,7 +4,15 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { changeShotsOf, drawPageNow, HOVER, hoverShotsOf, openedShotsOf, variantShotsOf } from './change-shots.mjs';
+import {
+  changeShotsOf,
+  drawPageNow,
+  HOVER,
+  hoverShotsOf,
+  openedShotsOf,
+  showsAtRest,
+  variantShotsOf,
+} from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
 import {
   componentRoundsOf,
@@ -49,6 +57,7 @@ const OUTCOME =
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
+const STATE_FINDINGS = 'Die Seite steht, aber diese Zustände aus ihrer `.drawings.html` zeigt Studio nicht:';
 const looksLikeThePageOf = (id) =>
   `Die Seite sieht damit aus wie vorher: öffnet sich die Änderung erst, zeichne die Seite in \`${id}.drawings.html\` so, dass man sie sieht; zeigt sie nur ein Teil mit anderen Eingaben, zeichne sie in dessen eigener \`.drawings.html\``;
 
@@ -59,11 +68,11 @@ const onlyLineOf = (only) =>
 
 export const repairPromptOf = (
   lines,
-  { shots = [], files, unchanged = [], only = null, again = false, isPlace = false, isRequested = false },
+  { undrawn = [], shots = [], files, unchanged = [], only = null, again = false, isPlace = false, isRequested = false },
 ) => {
-  const findings = lines.length
-    ? `${isPlace ? PLACE_FINDINGS : REFUSED}\n${lines.map((line) => `- ${line}`).join('\n')}\n`
-    : '';
+  const listOf = (head, list) => (list.length ? `${head}\n${list.map((line) => `- ${line}`).join('\n')}\n` : '');
+  const states = undrawn.map(({ name, reason }) => (name ? `„${name}“: ${reason}` : reason));
+  const findings = listOf(isPlace ? PLACE_FINDINGS : REFUSED, lines) + listOf(STATE_FINDINGS, states);
   if (!shots.length && !unchanged.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
   const listed = [
     ...shots.map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`),
@@ -73,38 +82,64 @@ export const repairPromptOf = (
 
   const hover = shots.some(({ state }) => state === HOVER) ? ` ${HOVER_JUDGEMENT}` : '';
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${hover}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${hover}${findings ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 /** The drawings the variant `id` in `roundDir` brings along; its frame shows the first one. */
 export const roundDrawingsOf = async (folder, roundDir, id) => {
   const { pageDrawingsIn, roundDrawingsFileOf } = await import('./page-drawings.mjs');
 
-  return pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id)).drawings;
+  const { drawings, errors } = pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id));
+
+  return errors.length ? [{ id: null, name: null, error: errors.join('\n') }] : drawings;
+};
+
+const isUndrawn = ({ findings }) => findings.some(({ kind }) => kind === 'not-drawn');
+
+/** `rendered`, what `render(state, id)` gives for the page variant `shown`, with the `state` and the variant it shows: one that is not drawn in the state its frame opens with is drawn without it. */
+export const drawnPageOf = async ({ state, round, shown, render }) => {
+  const rendered = await render(state, shown.id);
+  const { component } = shown.page;
+  if (!isUndrawn(rendered) || !component.condition || showsAtRest(component.condition))
+    return { state, shown, rendered };
+  // Under its own id the frame would count as ready with the state drawn before.
+  const id = `${shown.id}-zu`;
+  const rest = { ...shown, id, page: { ...shown.page, component: { ...component, condition: undefined } } };
+  const atRest = {
+    ...state,
+    layoutRounds: state.layoutRounds.map((one) =>
+      one.number === round ? { ...one, variants: one.variants.map((own) => (own.id === shown.id ? rest : own)) } : one,
+    ),
+  };
+
+  return { state: atRest, shown: rest, rendered: await render(atRest, id) };
 };
 
 /** `rendered` with a picture of each of the `drawings` of the page with `component` and of what the pointer changes on it; `input` is that of `openedShotsOf` and `hoverShotsOf`. */
 export const withOpenedOf = async (input, rendered) => {
-  const { id, dir, renderBitmaps, savePng } = input;
-  if (!dir || !renderBitmaps || !savePng) return rendered;
-  if (rendered.findings.some(({ kind }) => kind === 'not-drawn')) return rendered;
+  const { id, drawings, dir, renderBitmaps, savePng } = input;
+  if (isUndrawn(rendered)) return rendered;
+  let undrawn = drawings.flatMap(({ id: state, name, error }) => (error ? [{ id: state, name, reason: error }] : []));
+  if (!dir || !renderBitmaps || !savePng) return { ...rendered, undrawn };
   try {
     const opened = await openedShotsOf(input);
+    undrawn = [...undrawn, ...opened.undrawn];
     const hovered = await hoverShotsOf(input);
 
     return {
       ...rendered,
       findings: [...rendered.findings, ...opened.findings],
       shots: [...(rendered.shots ?? []), ...opened.shots, ...hovered.shots],
+      undrawn,
     };
   } catch (error) {
     console.error(`Studio v3: the opened states of ${id} are not drawn: ${error.message}`);
 
-    return rendered;
+    return { ...rendered, undrawn };
   }
 };
 
-export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
+export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null, told: [] });
 
 export const mayRefuse = (variant) => {
   if (variant.refusalRepairs >= MAX_REFUSAL_REPAIRS) return false;
@@ -131,20 +166,23 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
 
     return { type: 'settled' };
   }
-  const { findings, shots = [], unchanged = [], only = null } = rendered;
+  const { findings, shots = [], unchanged = [], only = null, undrawn = [] } = rendered;
   const lines = [...renderedFindingLinesOf(findings), ...open];
   const count = findings.length + open.length;
   // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
   if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
   variant.renderedKey = key;
-  if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count };
+  if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count, undrawn };
   const isWorthALook = findings.length || shots.length || unchanged.length || (open.length && !variant.looks);
   if (variant.looks >= MAX_LOOKS || !isWorthALook) return { type: 'settled' };
   variant.looks++;
+  const untold = undrawn.filter(({ name }) => !variant.told.includes(name));
+  variant.told.push(...untold.map(({ name }) => name));
 
   return {
     type: 'look',
     lines,
+    undrawn: untold,
     shots,
     unchanged,
     only: only ?? onlyNodesOf(content.files.html),
@@ -592,8 +630,14 @@ export function chatLooksOf({
           content,
           state,
           render: async () => {
-            const whole = ownOf(look, content, await renderCheck(state, look.number, id, { shotDir }));
-            const rendered = await withPlacesOf(look, { shown, state, before, variant, shotDir }, whole);
+            const drawn = await drawnPageOf({
+              state,
+              round: look.number,
+              shown,
+              render: (one, as) => renderCheck(one, look.number, as, { shotDir }),
+            });
+            const whole = ownOf(look, content, drawn.rendered);
+            const rendered = await withPlacesOf(look, { ...drawn, before, variant, shotDir }, whole);
             const drawId = `${look.number}-${id}-${variant.looks}`;
             const { component } = shown.page;
             const { drawings } = content;
@@ -676,7 +720,13 @@ export function chatLooksOf({
       });
       if (!isLive(look)) return [];
       const drawings = (await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id)).slice(1);
-      const { shots, findings, unchanged, places } = await withOpenedOf(
+      const {
+        shots,
+        findings,
+        unchanged,
+        places,
+        undrawn = [],
+      } = await withOpenedOf(
         { state, id: drawId, drawId, component, drawings, pageNow, dir: shotDir, renderBitmaps, savePng },
         changed,
       );
@@ -685,7 +735,7 @@ export function chatLooksOf({
       const lines = renderedFindingLinesOf(findings);
       if (!shots.length && unchanged.length && !component.condition && !(await isShownAtPart(look)))
         lines.push(looksLikeThePageOf(id));
-      if (!shots.length && !lines.length) continue;
+      if (!shots.length && !lines.length && !undrawn.length) continue;
       const files = namesIn(look.dir)
         .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
         .map((file) => `\`${relative(look.folder, join(look.dir, file))}\``)
@@ -693,7 +743,7 @@ export function chatLooksOf({
       steps.push({
         shots,
         isRequested: isRequested && shots.length > 0,
-        text: `Variante „${name}“:\n${repairPromptOf(lines, { shots, unchanged: shots.length ? unchanged : [], files, isPlace: true, isRequested })}`,
+        text: `Variante „${name}“:\n${repairPromptOf(lines, { undrawn, shots, unchanged: shots.length ? unchanged : [], files, isPlace: true, isRequested })}`,
       });
     }
 

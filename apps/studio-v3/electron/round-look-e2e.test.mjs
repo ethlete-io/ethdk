@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, CASES, studioOf, wishOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
@@ -164,6 +165,66 @@ test(
     await studio.shows('page:phone', 'Wer spät da ist');
   },
 );
+
+for (const [one, { title, member }] of [
+  [tischlerei, { title: 'Guten Morgen in der Werkstatt', member: 'holz' }],
+  [lager, { title: 'Guten Morgen in der Halle', member: 'tor' }],
+])
+  test(`${one.id}: a page whose first state throws is drawn at rest`, { timeout: 600_000 }, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-throwing-state-'));
+    const log = join(dir, 'turns.log');
+    process.env.FAKE_AGENT_TURN_LOG = log;
+    const studio = await studioOf(t, one).finally(() =>
+      t.after(async () => {
+        delete process.env.FAKE_AGENT_TURN_LOG;
+        await rm(dir, { recursive: true, force: true });
+      }),
+    );
+    const round = 'pages/start/layouts-round-2';
+    const html = `<section data-section="gruss" data-name="Gruß" data-shared><h1>${title}</h1><p>{{ ${member}().length }}</p></section>`;
+    const css = `${REPAIRED} section { min-height: 300px; background: rgb(255, 0, 200); }`;
+    const source = `export class Seite { protected ${member} = signal('Eiche'); }`;
+    const wish = 'Zeig mir die Seite ruhiger.';
+    await studio.script([
+      { when: LOOK, say: 'Repariert.', files: { [`${round}/a.drawings.html`]: '<page data-drawing="Ruhe"></page>' } },
+      {
+        said: wish,
+        say: 'Zwei Wege gezeichnet.',
+        files: {
+          ...alternativeOf(round, 'a', { html, css, source }),
+          [`${round}/a.drawings.html`]: `<page data-drawing="Wirft" [${member}]="null"></page>`,
+          ...alternativeOf(round, 'b', { html: html.replace('Morgen', 'Abend'), css, source }),
+        },
+      },
+    ]);
+    await studio.shows('r1:seite:phone', '');
+    await studio.say(wish);
+    const looks = async () =>
+      (await readFile(log, 'utf8'))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .filter((text) => text.includes(LOOK));
+    await waitFor(async () => (await looks()).length, 'the look at the page', 120_000);
+    const [text] = await looks();
+    const own = text.split(/(?=Variante „Weg )/u).find((part) => part.startsWith('Variante „Weg a“')) ?? '';
+    assert.match(own, /zeigt Studio nicht:\n- „Wirft“: /u, text);
+    assert.doesNotMatch(own, /nicht übernommen/u);
+    const shots = [...own.matchAll(/px\): (.+\.png)$/gmu)].map(([, path]) => path);
+    assert.equal(shots.length, 3, own);
+    for (const path of shots) {
+      const { data } = PNG.sync.read(await readFile(path));
+      let painted = 0;
+      for (let at = 0; at < data.length; at += 4) if (data[at] > 240 && data[at + 1] < 15) painted++;
+      assert.ok(painted > 10_000, `${path} shows the page`);
+    }
+    if (shotDir) {
+      await mkdir(shotDir, { recursive: true });
+      await copyFile(shots[0], join(shotDir, `${one.id}-throwing-state.png`));
+    }
+    await studio.take('r2:a');
+    await studio.shows('page:phone', title);
+  });
 
 for (const one of CASES) {
   test(

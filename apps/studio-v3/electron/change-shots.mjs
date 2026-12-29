@@ -188,7 +188,7 @@ export const variantShotsOf = async ({ before, after, id, drawId, drawnBefore, d
   return { shots, unchanged };
 };
 
-const showsAtRest = ({ members, parts, press, when }) =>
+export const showsAtRest = ({ members, parts, press, when }) =>
   !Object.keys(members).length && !parts.length && !press && !when;
 
 /**
@@ -208,15 +208,30 @@ export const openedShotsOf = async ({
 }) => {
   const shots = [];
   const findings = [];
-  const states = drawings.filter(({ condition }) => !showsAtRest(condition));
-  if (!states.length) return { shots, findings };
+  const undrawn = new Map();
+  const states = drawings.filter(({ condition, error }) => !error && !showsAtRest(condition));
+  if (!states.length) return { shots, findings, undrawn: [] };
   for (const device of DEVICES) {
     const drawnAs = (name, own) =>
       shotOf({ state, id: `${drawId}-${name}`, component: own, drawn, device, renderBitmaps });
     const rest = await drawnAs('zu', { ...shown, condition: undefined });
     for (const { id: stateId, name, condition } of states) {
-      const after = await drawnAs(`auf-${stateId}`, { ...shown, condition });
-      findings.push(...newFindingsOf(rest, after));
+      if (undrawn.has(stateId)) continue;
+      const leave = (reason) => undrawn.set(stateId, { id: stateId, name, reason });
+      let after;
+      try {
+        after = await drawnAs(`auf-${stateId}`, { ...shown, condition });
+      } catch (error) {
+        leave(error.message);
+        continue;
+      }
+      const added = newFindingsOf(rest, after);
+      const broken = added.find(({ kind }) => kind === 'not-drawn');
+      if (broken) {
+        leave(broken.text ?? 'wird nicht fertig gezeichnet');
+        continue;
+      }
+      findings.push(...added);
       const rows = after.opened ? null : changedRowsOf(rest, after);
       if (!after.opened && !rows) continue;
       const place = after.opened ? openedPlaceOf(after.height, after.opened) : placeOf(after.height, rows);
@@ -225,7 +240,7 @@ export const openedShotsOf = async ({
     }
   }
 
-  return { shots, findings };
+  return { shots, findings, undrawn: [...undrawn.values()] };
 };
 
 /** The ranges of rows in `rows` where two pictures of the same size differ; those that share their neighbours are one. */
