@@ -2730,7 +2730,8 @@ export class CanvasComponent {
       return;
     }
     const pageId = frame.page?.alone ? null : shownPageIdOf(frame.page?.component);
-    this.pieceMove.emit({ pageId, pieces, names, rows, text, from, to, space, answered });
+    const drawing = (frame.page?.drawingOf && /^drawing-(.+)$/u.exec(frame.optionId)?.[1]) || null;
+    this.pieceMove.emit({ pageId, drawing, pieces, names, rows, text, from, to, space, answered });
   }
 
   private markPiece(mark: PieceMark) {

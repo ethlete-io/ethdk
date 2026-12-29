@@ -1472,7 +1472,7 @@ export function registerStudioIpc({
     },
     'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
-    'pieces:order': async (_event, { key, productId, pieces, rows, space, text, from, to, pageId = null }) => {
+    'pieces:order': async (_event, { key, productId, pieces, rows, space, text, from, to, drawing, pageId = null }) => {
       const page = actedPageIdOf(key, productId, pageId);
       const at = run.generation;
       await refuseDuringTurn(productId, 'Verschieben');
@@ -1483,6 +1483,7 @@ export function registerStudioIpc({
         text,
         from,
         to,
+        drawing,
       });
       if (fixed) return { isWritten: false, fixed };
       if (reason) return { isWritten: false, reason };

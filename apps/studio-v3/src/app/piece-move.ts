@@ -3,6 +3,8 @@ import type { FixedOrder, PieceDrop } from './canvas-messages';
 
 export type PieceMove = Omit<PieceDrop, 'type' | 'id' | 'frameId'> & {
   pageId: string | null;
+  /** The drawing the piece was pulled in, of a part that stands open alone. */
+  drawing: string | null;
   answered: (answer: { isWritten: boolean; place?: string; fixed?: FixedOrder }) => void;
 };
 

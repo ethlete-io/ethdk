@@ -167,6 +167,67 @@ test('a list handed to a part and read through a getter: its entries move', asyn
   assert.match(await read('pages/start/page.component.ts'), /'Markt'.*'Berg'.*'Hafen'/u);
 });
 
+const wordsIn = (text, words) => [...text.matchAll(words)].map(([, word]) => word).join();
+const linesOf = (text, words) => text.split('\n').map((line) => wordsIn(line, words));
+
+test('a team: the drawings that hand the same entries get the order of the page, through two parts', async (t) => {
+  const { read, pull } = await productOf(t, {
+    'pages/start/page.html': '<section studio-element-kader [leute]="leute" data-section="k" data-name="K"></section>',
+    'pages/start/page.component.ts':
+      "export class Seite { leute = [{ name: 'Ada', tor: 1 }, { name: 'Bo', tor: 2 }, { name: 'Cem', tor: 3 }]; }",
+    ...element(
+      'kader',
+      '<ul studio-component-reihe [wer]="leute()"></ul>',
+      "@Component({ selector: '[studio-element-kader]' })\nexport class Kader { leute = input.required<any[]>(); }",
+    ),
+    'elements/kader/kader.drawings.html': `<section data-drawing="Voll" studio-element-kader [leute]="$any([{ name: 'Ada' }, { name: 'Bo' }, { name: 'Cem' }])"></section>
+<section data-drawing="Leer" studio-element-kader [leute]="[]"></section>`,
+    'components/reihe/reihe.json': '{ "name": "Reihe", "tag": "ul" }',
+    'components/reihe/reihe.css': '',
+    'components/reihe/reihe.html': '@for (one of wer(); track one.name) {<li>{{ one.name }}</li>}',
+    'components/reihe/reihe.component.ts':
+      "@Component({ selector: '[studio-component-reihe]' })\nexport class Reihe { wer = input.required<any[]>(); }",
+    'components/reihe/reihe.drawings.html': `<ul data-drawing="Andere Folge" studio-component-reihe [wer]="[{ name: 'Cem' }, { name: 'Ada' }, { name: 'Bo' }]"></ul>
+<ul data-drawing="Andere Leute" studio-component-reihe [wer]="[{ name: 'Ada' }, { name: 'Bo' }, { name: 'Dana' }]"></ul>`,
+  });
+  const { reason } = await pull('components/reihe/reihe.html', '<li>', { count: 3, from: 0, to: 2 });
+  assert.equal(reason, undefined);
+  const names = /name: '(\w+)'/gu;
+  assert.equal(wordsIn(await read('pages/start/page.component.ts'), names), 'Bo,Cem,Ada');
+  assert.deepEqual(linesOf(await read('elements/kader/kader.drawings.html'), names), ['Bo,Cem,Ada', '']);
+  assert.deepEqual(linesOf(await read('components/reihe/reihe.drawings.html'), names), ['Bo,Cem,Ada', 'Ada,Bo,Dana']);
+});
+
+test('a workshop: the order comes from the drawing that was pulled', async (t) => {
+  const page = "export class Seite { arten = [{ art: 'Holz' }, { art: 'Stein' }, { art: 'Glas' }]; }";
+  const { read, pull } = await productOf(t, {
+    'pages/start/page.html': '<nav studio-element-auswahl [arten]="arten" data-section="a" data-name="A"></nav>',
+    'pages/start/page.component.ts': page,
+    ...element(
+      'auswahl',
+      '@for (one of arten(); track one.art) {<b>{{ one.art }}</b>}',
+      "@Component({ selector: '[studio-element-auswahl]' })\nexport class Auswahl { arten = input.required<any[]>(); }",
+    ),
+    'elements/auswahl/auswahl.drawings.html': `<nav data-drawing="Alle" studio-element-auswahl [arten]="[{ art: 'Glas' }, { art: 'Holz' }, { art: 'Stein' }]"></nav>
+<nav data-drawing="Zwei" studio-element-auswahl [arten]="[{ art: 'Holz' }, { art: 'Stein' }]"></nav>`,
+  });
+  const arts = /art: '(\w+)'/gu;
+  const file = 'elements/auswahl/auswahl.html';
+  const drawings = async () => linesOf(await read('elements/auswahl/auswahl.drawings.html'), arts);
+  const pullIn = (drawing, places) =>
+    pull(file, '<b>', { ...places, order: (folder, request) => writePieceOrder(folder, { ...request, drawing }) });
+
+  assert.equal((await pullIn('zwei', { count: 2, from: 0, to: 1 })).reason, undefined);
+  assert.equal(await read('pages/start/page.component.ts'), page, 'a drawing with fewer entries moves alone');
+  assert.deepEqual(await drawings(), ['Glas,Holz,Stein', 'Stein,Holz']);
+
+  assert.equal((await pullIn('alle', { count: 3, from: 0, to: 1 })).reason, undefined);
+  assert.equal(wordsIn(await read('pages/start/page.component.ts'), arts), 'Holz,Glas,Stein');
+  assert.deepEqual(await drawings(), ['Holz,Glas,Stein', 'Stein,Holz']);
+
+  assert.match((await pullIn('weg', { count: 3, from: 0, to: 1 })).reason, /Zeilen einer Schleife/u);
+});
+
 const UNCLEAR = {
   'a computed list': ["liste = computed(() => ['a', 'b', 'c'].toSorted());", 'liste()', 'sort'],
   'a sorted list': ["liste = ['a', 'b', 'c'];", 'liste.toSorted()', 'sort'],

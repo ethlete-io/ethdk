@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { chooseProduct, element, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.PIECE_PULL_SHOTS;
 const SOURCE = `export class Zeiten {
@@ -27,7 +27,7 @@ const FILES = {
 
 const openLists = async (t, files, tag = 'b') => {
   let product = '';
-  const { page, canvas } = await openProduct(t, files, {
+  const { page, canvas, pick } = await openProduct(t, files, {
     prepare: (design) => {
       product = join(design, 'produkt-a');
     },
@@ -81,7 +81,7 @@ const openLists = async (t, files, tag = 'b') => {
   await rowsOf(tag).first().waitFor({ timeout: 60_000 });
   await page.waitForTimeout(2000);
 
-  return { page, canvas, piecesOf, rowsOf, orderOf, sourceOf, shot, pull, markedRows };
+  return { page, canvas, pick, piecesOf, rowsOf, orderOf, sourceOf, shot, pull, markedRows };
 };
 
 test('a row of static data is pulled and keeps its mark', { timeout: 300_000 }, async (t) => {
@@ -151,6 +151,100 @@ test(
     assert.equal(await page.getByText(/^Setze „/u).count(), 0, 'the agent is not asked');
   },
 );
+
+const OWN_VIEWS = {
+  shop: {
+    files: {
+      ...SHOP,
+      'elements/filter/filter.drawings.html': `<aside data-drawing="Gefüllt" studio-element-filter [sorten]="$any([{ name: 'Nyeri' }, { name: 'Huila' }])"></aside>
+<aside data-drawing="Zu Hause" studio-element-filter [sorten]="[{ name: 'Huila', preis: 1 }, { name: 'Nyeri', preis: 2 }]"></aside>`,
+    },
+    row: 'Filter',
+    tag: 'p',
+    attribute: 'studio-element-filter',
+    own: 'elements/filter/filter.drawings.html',
+    entries: /name: '(\w+)'/gu,
+    before: { page: 'Huila,Nyeri', drawings: ['Nyeri,Huila', 'Huila,Nyeri'] },
+    after: { page: 'Huila,Nyeri', drawings: ['Huila,Nyeri', 'Huila,Nyeri'] },
+  },
+  workshop: {
+    files: {
+      'pages/start/page.html':
+        '<section studio-element-ablauf data-section="ablauf" data-name="Ablauf" [schritte]="schritte"></section>',
+      'pages/start/page.css': 'body { font-family: Arial, sans-serif; }',
+      'pages/start/page.component.ts':
+        "export class Seite { protected readonly schritte = [{ tun: 'Messen' }, { tun: 'Sägen' }, { tun: 'Ölen' }]; }",
+      ...element('ablauf', {
+        name: 'Ablauf',
+        tag: 'section',
+        html: '@for (one of schritte(); track one.tun) {<h3>{{ one.tun }}</h3>}',
+        css: ':host { display: flex; } h3 { margin: 0; padding: 24px; font-size: 28px; }',
+        source: 'export class Ablauf { public schritte = input.required<{ tun: string }[]>(); }',
+      }),
+      'elements/ablauf/ablauf.drawings.html': `<section data-drawing="Ganz" studio-element-ablauf [schritte]="[{ tun: 'Messen' }, { tun: 'Sägen' }, { tun: 'Ölen' }]"></section>
+<section data-drawing="Kurz" studio-element-ablauf [schritte]="[{ tun: 'Messen' }, { tun: 'Ölen' }]"></section>`,
+    },
+    row: 'Ablauf',
+    tag: 'h3',
+    attribute: 'studio-element-ablauf',
+    own: 'elements/ablauf/ablauf.drawings.html',
+    entries: /tun: '([^']+)'/gu,
+    to: 2,
+    before: { page: 'Messen,Sägen,Ölen', drawings: ['Messen,Sägen,Ölen', 'Messen,Ölen'] },
+    after: { page: 'Sägen,Ölen,Messen', drawings: ['Sägen,Ölen,Messen', 'Messen,Ölen'] },
+  },
+};
+for (const [name, { files, row, tag, attribute, own, entries, to = 1, before, after }] of Object.entries(OWN_VIEWS))
+  test(`${name}: a pull in the own view of a section shows what the files say`, { timeout: 300_000 }, async (t) => {
+    const { page, canvas, pick, sourceOf, shot, pull } = await openLists(t, files, tag);
+    const views = () => canvas().locator('et-design-component-site[data-frame-id^="drawing-"]');
+    const wordsIn = (text) => [...text.matchAll(entries)].map(([, word]) => word).join();
+    const written = async () => ({
+      page: wordsIn(await sourceOf('pages/start/page.component.ts')),
+      drawings: (await sourceOf(own)).split('\n').map(wordsIn),
+    });
+    const drawn = () =>
+      views().evaluateAll(
+        (all, tag) => all.map((one) => [...one.querySelectorAll(tag)].map((piece) => piece.innerText.trim()).join()),
+        tag,
+      );
+    const seen = async (read, wanted, why) => {
+      await waitFor(async () => JSON.stringify(await read()) === JSON.stringify(wanted), why, 30_000).catch(() => null);
+      assert.deepEqual(await read(), wanted, why);
+    };
+    const stands = async (wanted, why) => {
+      await seen(written, wanted, `${why}: the files`);
+      await seen(drawn, wanted.drawings, `${why}: the view`);
+      await page.waitForTimeout(1500);
+      assert.deepEqual(await drawn(), wanted.drawings, `${why}: the view stays`);
+    };
+    const open = async () => {
+      await pick(row);
+      await page.waitForTimeout(500);
+      await pick(row);
+      await waitFor(async () => (await views().count()) === before.drawings.length, 'the own view', 30_000);
+    };
+    await open();
+    await stands(before, 'opened');
+    await pull(tag, { to, pieces: views().first().locator(tag) });
+    await stands(after, 'pulled');
+    await shot(`${name}-own-after`);
+    await page.keyboard.press('Control+z');
+    await stands(before, 'undone');
+    await shot(`${name}-own-undo`);
+    await page.keyboard.press('Control+Shift+z');
+    await stands(after, 'redone');
+
+    await page.reload();
+    await chooseProduct(page, /Produkt A/u);
+    await waitFor(async () => Boolean(canvas()), 'the canvas', 60_000);
+    await canvas()
+      .locator(`[data-frame-box="page:desktop"] [${attribute}] ${tag}`)
+      .first()
+      .waitFor({ timeout: 60_000 });
+    await open();
+    await stands(after, 'reloaded');
+  });
 
 const LATER = 'Diese Reihenfolge kommt später vom Server.';
 const SORTED = 'Diese Reihenfolge entsteht durch eine Sortierung.';

@@ -237,7 +237,7 @@ const hangsOnOneOf = (own, { moves, held }) => {
 };
 
 /** `rows` holds per piece `<loop>:<index>` as the page shows it, or an empty text. */
-const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from, to }) => {
+const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from, to, drawing }) => {
   const ways = waysIn(parsed(html));
   const loopsOf = (piece) =>
     (ways.get(piece) ?? unclear(CHANGED)).map(({ node }) => node).filter((node) => node instanceof TmplAstForLoopBlock);
@@ -263,7 +263,8 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
   return (
     reorderedRowsOf({
       ...where,
-      expression: loops[0].expression,
+      loop: loops[0],
+      drawing,
       count: own.length,
       from: from - first,
       to: to - first,
@@ -315,7 +316,7 @@ const contentPiecesOf = (folder, { pageId, drawn, pieces }) => {
   );
 };
 
-const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => {
+const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, drawing = null }) => {
   const places = pieces.map((piece) => PLACE.exec(piece) ?? unclear(APART));
   const [, file] = places[0] ?? unclear(APART);
   if (places.some(([, other]) => other !== file)) unclear(APART);
@@ -326,11 +327,21 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
   const starts = places.map(([, , start]) => Number(start));
   if (!isGeneratedPage(folder, file)) {
     const source = pageId ? ownFilesOf(pageId).source : file.replace(/\.html$/u, '.component.ts');
-    const data = rowOrderOf(folder, { template: file, source, html: drawn, pieces: starts, rows, space, from, to });
-    if (data) return { file: data.path, html: data.text, placeOf: () => pieces[from] };
+    const data = rowOrderOf(folder, {
+      template: file,
+      source,
+      html: drawn,
+      pieces: starts,
+      rows,
+      space,
+      from,
+      to,
+      drawing,
+    });
+    if (data) return { next: data, placeOf: () => pieces[from] };
     const { html, start } = movedOf(drawn, { pieces: starts, space, from, to });
 
-    return { file, html, placeOf: () => `${file}:${start}` };
+    return { next: { [file]: html }, placeOf: () => `${file}:${start}` };
   }
   const { html: own, source } = ownFilesOf(pageId);
   const content = textIn(folder, own);
@@ -345,7 +356,7 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
     from,
     to,
   });
-  if (data) return { file: data.path, html: data.text, placeOf: () => pieces[from] };
+  if (data) return { next: data, placeOf: () => pieces[from] };
 
   const { html, start } = movedOf(content, {
     pieces: contentPieces,
@@ -355,8 +366,7 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
   });
 
   return {
-    file: own,
-    html,
+    next: { [own]: html },
     placeOf: () => {
       const { html: page, contentAt } = pageFrom(folder, pageId);
 
@@ -368,7 +378,7 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
 /** What sets the order of the piece `from` in `fixed` (`server` or `sort`), or nothing: it only reads the product `folder`. */
 export const fixedPieceOrderOf = (folder, request) => {
   try {
-    orderedFileOf(folder, { ...request, to: request.from });
+    orderedFilesOf(folder, { ...request, to: request.from });
   } catch (error) {
     if (error instanceof Fixed) return { fixed: error.message };
     if (!(error instanceof Unclear)) throw error;
@@ -377,13 +387,13 @@ export const fixedPieceOrderOf = (folder, request) => {
   return {};
 };
 
-/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear, or in `fixed` what sets the order (`server` or `sort`): then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
+/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear, or in `fixed` what sets the order (`server` or `sort`): then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, `text` the mark of the text they were drawn from, and `drawing` the id of the drawing of the part they were pulled in, if it was one. Call it under `serialized(folder)`. */
 export const writePieceOrder = async (folder, request) => {
   const { finishReplaceFiles, replaceFiles } = await import('./start-page-replace.mjs');
   await finishReplaceFiles(folder);
   try {
-    const { file, html, placeOf } = orderedFileOf(folder, request);
-    await replaceFiles(folder, { next: { [file]: html }, remove: [], draws: false });
+    const { next, placeOf } = orderedFilesOf(folder, request);
+    await replaceFiles(folder, { next, remove: [], draws: false });
 
     return { place: placeOf() };
   } catch (error) {
