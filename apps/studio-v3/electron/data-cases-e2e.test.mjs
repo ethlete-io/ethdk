@@ -302,6 +302,11 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
               steps: [brokenTurn(3, drawingsNow.replaceAll('data-drawing="', '$&Neu '))],
             },
           ]);
+          await waitFor(
+            async () => (await canvas().locator('[data-frame-id^="drawing-"][data-ready]').count()) > 0,
+            'the opened part is drawn',
+            60_000,
+          );
           const withoutCases = await casesNow();
           await studio.say(HEALED);
           await waitFor(
