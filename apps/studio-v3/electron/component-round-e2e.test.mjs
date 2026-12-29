@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
@@ -144,7 +144,7 @@ for (const one of PICKS.slice(1)) {
           ],
           `[data-frame-box="${frame}"] [studio-component-${piece}] button[et-button] studio-icon`,
         );
-      const allNew = (frame, least = 2) =>
+      const allNew = (frame, least = frame.startsWith('component:') ? 1 : 2) =>
         waitFor(async () => {
           const uses = await usesIn(frame);
 
@@ -161,11 +161,11 @@ for (const one of PICKS.slice(1)) {
 
       await componentRowsIn(page, label).first().click();
       // The frame keeps the id the row had at the click: the window can learn the new names later than the canvas.
-      await canvas()
-        .locator([piece, one.piece].map((id) => `[data-frame-box="${drawingFrameOf(id)}"]`).join(', '))
+      const drawing = canvas()
+        .locator([piece, one.piece].map((id) => `[data-frame-box^="drawing-${id}-"]`).join(', '))
         .filter({ has: canvas().locator(`[studio-component-${piece}]`) })
-        .first()
-        .waitFor();
+        .first();
+      await drawing.waitFor();
 
       const told = (text) =>
         waitFor(async () => (await agent.turns()).includes(text), `the agent is told ${text}`).catch(async (error) => {
@@ -221,7 +221,7 @@ for (const one of PICKS.slice(1)) {
       await page.waitForTimeout(1000);
       await app.shot(`component-${name}-2-round`);
 
-      await pinOn(drawingFrameOf(piece), WISHES[1]);
+      await pinOn(await drawing.getAttribute('data-frame-box'), WISHES[1]);
       await told(`Komponente ${piece}, Breite`);
       await allNew(`component:${piece}:r2:nested:desktop`);
       await answered(WISHES[1]);
@@ -242,7 +242,7 @@ for (const one of PICKS.slice(1)) {
       await row('Team').first().click();
       await canvas().locator('[data-frame-box="page:desktop"] [data-section="gruppe"]').first().waitFor();
       await componentRowsIn(page, label).last().click();
-      await allNew(further, 1);
+      await allNew(further);
       assert.deepEqual(await drawnIn(further), openedFromHome);
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1000);
@@ -296,7 +296,7 @@ for (const [width, height] of [
       await page.setViewportSize({ width, height });
       const label = JSON.parse(files[`components/${one.piece}/${one.piece}.json`]).name;
       const settled = async (id) => {
-        await canvas().locator(`[data-frame-id="${id}"][data-ready]`).waitFor({ timeout: 60_000 });
+        await canvas().locator(`[data-frame-id^="${id}"][data-ready]`).first().waitFor({ timeout: 60_000 });
         await page.waitForTimeout(3_000);
       };
       const headingTop = async () => {
@@ -305,7 +305,7 @@ for (const [width, height] of [
         return (await page.locator('[data-row="round-1"]').boundingBox()).y - view.y;
       };
       await componentRowsIn(page, label).first().click({ timeout: 60_000 });
-      await settled(drawingFrameOf(one.piece));
+      await settled(`drawing-${one.piece}-`);
 
       await writeFile(process.env.FAKE_AGENT_NAMES_GATE, '');
       await waitFor(

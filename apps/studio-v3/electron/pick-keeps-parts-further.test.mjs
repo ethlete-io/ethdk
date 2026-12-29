@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { sectionsOf } from './fixtures/later-section.mjs';
 import { PICKS, writeFiles } from './fixtures/section-pick.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { changeTo, enterState, keepState, statesDirOf } from './states.mjs';
 
@@ -21,7 +22,10 @@ const partsOf = async (folder) => {
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
     .filter(
-      (path) => /^(?:elements|components|pages\/\w+\/(?:page|content)\.)/u.test(path) && !/\/\.|\.g\./u.test(path),
+      (path) =>
+        /^(?:elements|components|pages\/\w+\/(?:page|content)\.)/u.test(path) &&
+        !/\/\.|\.g\./u.test(path) &&
+        !isGeneratedDrawing(path),
     )
     .sort();
 

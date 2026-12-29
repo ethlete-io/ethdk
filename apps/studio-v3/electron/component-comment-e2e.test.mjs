@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
-import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
 
@@ -216,11 +216,10 @@ for (const one of CASES.slice(0, 1)) {
       const workingName = await studio.workingNameOf(component.id);
       await studio.open();
       await componentRow(workingName).first().click({ timeout: 30_000 });
-      const box = canvas.locator(`[data-frame-box="${drawingFrameOf(component.id)}"]`);
-      await waitFor(
-        () => canvas.locator(`[data-frame-id="${drawingFrameOf(component.id)}"][data-ready]`).count(),
-        'the component stands alone',
-      );
+      const drawn = canvas.locator(`[data-frame-id^="drawing-${component.id}-"][data-ready]`).first();
+      await waitFor(() => drawn.count(), 'the component stands alone');
+      const drawingId = await drawn.getAttribute('data-frame-id');
+      const box = canvas.locator(`[data-frame-box="${drawingId}"]`);
       await page.waitForTimeout(1_000);
 
       const at = await box.boundingBox();
@@ -246,9 +245,7 @@ for (const one of CASES.slice(0, 1)) {
       await waitFor(
         () =>
           canvas
-            .locator(
-              `[data-frame-id="${drawingFrameOf(component.id)}"][data-ready] [studio-component-${renamed.componentId}]`,
-            )
+            .locator(`[data-frame-id="${drawingId}"][data-ready] [studio-component-${renamed.componentId}]`)
             .count(),
         'the renamed drawing stands',
       );
@@ -265,9 +262,10 @@ for (const one of CASES.slice(0, 1)) {
       await page.getByRole('button', { name: '1 Kommentar senden' }).click();
       const line = `, Komponente ${renamed.componentId}, Breite 1280, Bereich ${component.next}, Punkt`;
       await waitFor(async () => (await studio.turns()).includes(line), 'the agent is told the component');
-      await page.getByText(`Desktop · ${component.next}`).first().waitFor();
-      assert.equal(await pin.count(), 1);
+      const drawnName = await page.locator(`[data-chip="${drawingId}"]`).innerText();
       await shot('3-sent');
+      await page.getByText(`${drawnName.trim()} · ${component.next}`).first().waitFor();
+      assert.equal(await pin.count(), 1);
 
       await row('Startseite').first().click();
       await waitFor(() => studio.frame('page:desktop').count(), 'the whole page paints');

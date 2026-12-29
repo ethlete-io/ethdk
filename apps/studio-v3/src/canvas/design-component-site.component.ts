@@ -50,7 +50,7 @@ import {
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, labelUnitOf, observeBorderBoxes } from '../app/canvas-layout';
-import { DESIGN_DEVICES } from '../app/design-devices';
+import { DESIGN_DEVICES, PAGE_PHONE_W } from '../app/design-devices';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/direction-theme';
 import { sectionLabelOf, sectionOfPart, sectionPartIdOf } from '../app/explorer-tree';
@@ -106,7 +106,7 @@ import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import { drawingPlaceIn, drawingWidthOf } from './drawing-place';
+import { drawingPlaceIn, drawingWidthOf, keepRoomIn, openDrawingIn } from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -472,6 +472,9 @@ export class DesignComponentSiteComponent {
   protected labelUnit = computed(() => labelUnitOf(this.isNext() ? this.zoom.next() : this.zoom.shown()));
   /** The width the shown drawing gives itself, which its media queries and `vw` follow; null while it takes that of the device. */
   protected ownWidth = signal<number | null>(null);
+  private useWidth = signal<number | null>(null);
+  /** The width of the page the component is shown out of: that of the phone where the page of this device does not show it. */
+  public alonePageWidth = computed(() => this.useWidth() ?? this.width());
   protected vwOfOwnWidth = computed(() => {
     const width = this.alone() ? this.ownWidth() : null;
 
@@ -1419,8 +1422,9 @@ export class DesignComponentSiteComponent {
     }
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
+    const useWidth = this.openUse(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
-    this.takeOwnWidth(host, target);
+    this.takeOwnWidth(host, { target, useWidth });
     if (target && this.isSdkDrawing()) {
       leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
       placeUses(target, { width: this.width(), renderer: this.renderer });
@@ -1432,7 +1436,8 @@ export class DesignComponentSiteComponent {
     if (typeof alone === 'string') {
       const drawingOf = this.page()?.drawingOf;
       // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
-      const inDrawing = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
+      const inParent = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
+      const inDrawing = drawingOf && target?.hasAttribute(drawingOf) ? target : inParent;
       const tried = drawingOf ? (inDrawing ?? null) : target;
       if (drawingOf?.startsWith('sdk-') && target) this.tryInDrawing(target, values);
       this.shownInputs.set(this.componentTrial.show(tried, { values, row: this.trial()?.use?.row, entry }));
@@ -1506,19 +1511,34 @@ export class DesignComponentSiteComponent {
     }
   }
 
-  private takeOwnWidth(host: HTMLElement, target: HTMLElement | null) {
+  private layOutAt(host: HTMLElement, own: number | null) {
+    this.renderer.setStyle(host, { width: `${own ?? this.width()}px` });
+    this.renderer.setCssProperty(host, '--studio-screen-vw', own === null ? null : `${own / 100}px`);
+  }
+
+  private openUse(host: HTMLElement) {
+    if (!this.page()?.drawingOf) return null;
+    const layOutAt = (width: number | null) => this.layOutAt(host, width);
+
+    const useWidth = openDrawingIn(host, { phone: PAGE_PHONE_W, renderer: this.renderer, layOutAt });
+    keepRoomIn(host, this.renderer);
+
+    return useWidth;
+  }
+
+  private takeOwnWidth(
+    host: HTMLElement,
+    { target, useWidth }: { target: HTMLElement | null; useWidth: number | null },
+  ) {
     const isNamed = !!this.page()?.drawingOf && !!target?.dataset['drawing'];
-    const layOutAt = (width: number, isOwn: boolean) => {
-      this.renderer.setStyle(host, { width: `${width}px` });
-      this.renderer.setCssProperty(host, '--studio-screen-vw', isOwn ? `${width / 100}px` : null);
-    };
     // Read at the width of the device: a width that itself follows the media would swing between two states.
-    if (isNamed || this.ownWidth() !== null) layOutAt(this.width(), false);
+    if (isNamed || (this.ownWidth() !== null && useWidth === null)) this.layOutAt(host, null);
     const own = isNamed && target ? drawingWidthOf(target) : null;
-    if (own !== null) layOutAt(own, true);
+    if (own !== null) this.layOutAt(host, own);
     const isKept = own !== null && target?.offsetWidth === own;
-    if (own !== null && !isKept) layOutAt(this.width(), false);
-    if (!this.kept) this.ownWidth.set(isKept ? own : null);
+    if (own !== null && !isKept) this.layOutAt(host, null);
+    this.useWidth.set(useWidth);
+    if (!this.kept) this.ownWidth.set(isKept ? own : useWidth);
   }
 
   private showUse(

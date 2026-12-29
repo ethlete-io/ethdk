@@ -24,6 +24,8 @@ import { AROUND_CSS, elementAt, ownDrawingOf } from './own-drawing.mjs';
 import { rowInputsIn } from './row-inputs.mjs';
 import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
+import { dataListsIn, standInsOf } from './stand-ins.mjs';
+import { differentUsesOf, USE_CSS, useNamesOf } from './use-drawing.mjs';
 
 const KINDS = [
   { dir: ELEMENTS_DIR, kind: 'element' },
@@ -154,39 +156,53 @@ const sourceUnder = (baustein, bausteine, seen = new Set()) => {
   ].join('\n');
 };
 
-/** The one drawing of `baustein` as it stands at `place`, as wide as it is there; null when it no longer stands there. */
-const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
+/** The drawing of `baustein` as it stands at `place`, as wide as it is there, or as its page gives it room where `place` has no width; null when it no longer stands there. `key` names the levels to it; without a width, `otherUses` are the uses and `fields` the inputs that stand in for what the page does not have now. */
+const ownDrawingIn = (folder, baustein, { place, bausteine, key = baustein.id, otherUses, fields }) => {
   const levels = levelsAt(folder, baustein, { place, bausteine });
   if (!levels) return null;
   const { id } = baustein;
-  const levelIdOf = (depth) => `${id}-level-${depth}`;
+  const levelIdOf = (depth) => `${key}-level-${depth}`;
+  const source = sourceUnder(baustein, bausteine);
+  const placeSource = levels.map(({ sourceFile }) => textOf(sourceFile) ?? '').join('\n');
+  const isMeasured = place.width !== undefined;
+  const standIns = isMeasured
+    ? undefined
+    : standInsOf({
+        sources: levels.map(({ sourceFile }) => textOf(sourceFile) ?? ''),
+        markup: [source, ...levels.slice(1).map(({ markup }) => markup)].join('\n'),
+        dataLists: () => dataListsIn(folder),
+        others: otherUses,
+        fields,
+      });
   const own = ownDrawingOf(levels, {
     placeOf: (depth) => `studio-${levelIdOf(depth + 1)}`,
     width: place.width,
     height: place.height,
-    source: sourceUnder(baustein, bausteine),
+    source,
     css: textOf(join(baustein.dir, `${id}.css`)) ?? '',
     placeCss: levels.map(({ styleFile }) => textOf(styleFile) ?? '').join('\n'),
-    placeSource: levels.map(({ sourceFile }) => textOf(sourceFile) ?? '').join('\n'),
+    placeSource,
+    standIns,
   });
   const [first, ...others] = own.templates;
+  const aroundCss = isMeasured ? AROUND_CSS : USE_CSS;
   const rows = [...rowInputsIn(parseTemplate(own.templates.at(-1), `${id}.html`).nodes).entries()];
   const row = rows.find(([element]) => element.attributes.some(({ name }) => name === 'data-drawing'))?.[1];
 
   return {
-    html: `<div style="display: flex; flex-direction: column; width: ${place.width}px">\n${first}</div>\n`,
-    css: `${textOf(levels[0].styleFile) ?? ''}${AROUND_CSS}`,
+    ...(standIns && { given: { ...place.given, ...standIns.given }, isUnfilled: standIns.isUnfilled }),
+    html: isMeasured
+      ? `<div style="display: flex; flex-direction: column; width: ${place.width}px">\n${first}</div>\n`
+      : `<div>\n${first}</div>\n`,
+    css: `${textOf(levels[0].styleFile) ?? ''}${aroundCss}`,
     body: bodyFrom(levels[0].sourceFile),
     levels: others.map((html, index) => {
       const level = levelIdOf(index + 1);
 
       return {
-        id: level,
-        dir: join(baustein.dir, 'drawings', level),
-        attribute: `studio-${level}`,
-        className: designClassOf([...baustein.names, 'drawing', level]).className,
+        ...drawingPartOf(baustein, level),
         html,
-        css: `${textOf(levels[index + 1].styleFile) ?? ''}${AROUND_CSS}`,
+        css: `${textOf(levels[index + 1].styleFile) ?? ''}${aroundCss}`,
         body: bodyFrom(levels[index + 1].sourceFile),
       };
     }),
@@ -195,6 +211,25 @@ const ownDrawingIn = (folder, baustein, { place, bausteine }) => {
       error: `Diese Zeichnung braucht ${own.lost.map((name) => `„${name}“`).join(', ')} von der Seite. Das gibt es ohne die Seite nicht.`,
     }),
   };
+};
+
+export const drawingPartOf = (baustein, id) => ({
+  id,
+  kind: 'drawing',
+  dir: join(baustein.dir, 'drawings', id),
+  attribute: `studio-${id}`,
+  selector: `[studio-${id}]`,
+  className: designClassOf([...baustein.names, 'drawing', id]).className,
+});
+
+export const drawingLevelsOf = (baustein) => {
+  const dir = join(baustein.dir, 'drawings');
+
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((id) => /-level-\d+$/u.test(id))
+        .map((id) => drawingPartOf(baustein, id))
+    : [];
 };
 
 const writeTexts = (folder, texts) => {
@@ -228,8 +263,40 @@ export const sectionPartsIn = (folder, pageId, { sections, html }) =>
     ];
   });
 
-/** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one the drawing of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
-const drawingsOf = (baustein, { root, bausteine, stand }) => {
+const useDrawingsIn = (folder, baustein, { uses, fields, bausteine }) => {
+  const all = differentUsesOf(uses).flatMap((use, index) => {
+    const id = `${baustein.id}-use-${index + 1}`;
+    const otherUses = uses.filter((other) => other !== use);
+    const drawing = ownDrawingIn(folder, baustein, { place: use, bausteine, key: id, otherUses, fields });
+    if (!drawing) return [];
+    const { given, isUnfilled, ...own } = drawing;
+
+    return [{ id, use: { ...use, given }, own, isUnfilled }];
+  });
+  const real = all.filter(({ isUnfilled }) => !isUnfilled);
+  const kept = differentUsesOf((real.length ? real : all).map(({ use }) => use));
+  const drawn = all.filter(({ use }) => kept.includes(use));
+  const sectionNameOf = ({ section }) => {
+    const element = bausteine.find(({ kind, id }) => kind === 'element' && id === section);
+
+    return element ? nameOf(element) : section;
+  };
+  const names = useNamesOf(
+    drawn.map(({ use }) => use),
+    { fields, sectionNameOf },
+  );
+
+  return drawn.map(({ id, use, own }, index) => ({
+    ...(names[index] && { id }),
+    name: names[index],
+    device: use.only ?? 'desktop',
+    page: use.page,
+    ...own,
+  }));
+};
+
+/** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
+const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
   const held = drawn.length || errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
@@ -239,9 +306,11 @@ const drawingsOf = (baustein, { root, bausteine, stand }) => {
       ? held.drawn.map((one) => ({ ...one, isPlaceGone: true }))
       : [];
   if (own) drawn.push({ name: '', device: held.place.device, page: held.place.page, ...own });
+  else if (!drawn.length && !errors.length) drawn.push(...useDrawingsIn(root, baustein, { uses, fields, bausteine }));
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
-  const ids = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
-  const levels = own?.levels ?? [];
+  const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
+  const ids = drawn.map(({ id }, index) => id ?? names[index]);
+  const levels = drawn.flatMap((one) => one.levels ?? []);
   const kept = [...ids, ...levels.map(({ id }) => id)];
   const isWritten = (name, one) => isGeneratedDrawing([dirname(baustein.path), 'drawings', name, one].join('/'));
   const old = written.filter((entry) => entry.isDirectory() && !kept.includes(entry.name)).map(({ name }) => name);
@@ -307,7 +376,13 @@ export const drawComponentsIn = (folder, components) => {
   for (const [id, same] of Map.groupBy(components, (component) => component.id)) {
     const baustein = bausteine.find((one) => partIdOf(one) === id);
     if (!baustein) continue;
-    const drawings = drawingsOf(baustein, { root: folder, bausteine, stand });
+    const drawings = drawingsOf(baustein, {
+      root: folder,
+      bausteine,
+      stand,
+      uses: same.flatMap((component) => usesOf.get(component) ?? []),
+      fields: same.find(({ inputFields }) => inputFields)?.inputFields ?? [],
+    });
     if (drawings.length) for (const component of same) component.drawings = drawings;
     const file = `${baustein.path}.drawings.html`;
     const refusals = drawings.length
@@ -381,6 +456,8 @@ export function scaffoldBausteine(html, bausteine, { root }) {
   return [...lines];
 }
 
+const usesOf = new WeakMap();
+
 const isSplit = (folder, id) => {
   try {
     return JSON.parse(readFileSync(join(folder, pageFilesOf(id).page), 'utf8')).split === true;
@@ -420,11 +497,28 @@ const sdkInputsOn = (element, known, scope) => {
   return [...inputs.values()];
 };
 
+const givenAt = (element, { fields, inputValues, scope, place, row }) =>
+  Object.fromEntries(
+    fields.flatMap(({ definition: { key, kind } }) => {
+      if (kind === 'event') return [];
+      const known = inputValues[key];
+      if (known && 'value' in known) return [[key, { value: known.value }]];
+      const bound = element.inputs.find(({ name }) => name === key);
+      if (!bound) return [];
+      const found = valueOf(bound.value, scope);
+      if (found) return [[key, { value: found.value }]];
+      const { file, offset } = place.path.at(-1);
+
+      return [[key, { source: bound.value.source, file, ...(row?.row.keys.includes(key) && { offset }) }]];
+    }),
+  );
+
 export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPreviews = new Set() } = {}) => {
   const bausteine = split ? bausteineIn(folder, basename(folder)) : [];
   const byAttribute = new Map(bausteine.map((part) => [part.attribute, part]));
   const templates = new Map();
   const places = new Map();
+  const uses = new Map();
   const sdkParts = new Map();
   const inputFields = new Map();
   const counts = new Map();
@@ -543,6 +637,26 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
             if (baustein.kind === 'component') {
               const placed = places.get(baustein) ?? [];
               const inputValues = inputValuesAt(fieldsOf(baustein, template.markup), element);
+              const { startSourceSpan, endSourceSpan } = element;
+              uses.set(baustein, [
+                ...(uses.get(baustein) ?? []),
+                {
+                  page: pageId,
+                  section,
+                  path: place.path,
+                  only: place.only,
+                  given: givenAt(element, {
+                    fields: fieldsOf(baustein, template.markup),
+                    inputValues,
+                    scope,
+                    place,
+                    row: rowOf(element),
+                  }),
+                  inside: endSourceSpan
+                    ? markup.slice(startSourceSpan.end.offset, endSourceSpan.start.offset).trim()
+                    : '',
+                },
+              ]);
               placed.push({
                 ...place,
                 ordinal: ordinalOf(baustein.id, section),
@@ -612,7 +726,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
       const fields = inputFields.get(baustein);
       const shown = DEVICES.filter((device) => placed.some(({ only }) => !DEVICES.includes(only) || only === device));
 
-      return {
+      const component = {
         id: baustein.id,
         name: nameOf(baustein),
         uses: placed.length,
@@ -635,6 +749,9 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         ),
         ...(shown.length === 1 ? { only: shown[0] } : {}),
       };
+      usesOf.set(component, uses.get(baustein));
+
+      return component;
     });
 
   return {

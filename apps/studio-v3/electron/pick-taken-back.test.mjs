@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { goToState } from './state-steps.mjs';
 import { historyOf, keepState } from './states.mjs';
@@ -142,9 +143,15 @@ for (const [name, other] of [
       for (const { id } of places.filter((one) => one !== second)) {
         const own = await read(`elements/${id}/${id}.html`);
         for (const dir of [`elements/${id}`, ...componentsIn(own).map((one) => `components/${one}`)])
-          for (const path of Object.keys(before).filter((one) => one.startsWith(`${dir}/`)))
+          for (const path of Object.keys(before).filter((one) => one.startsWith(`${dir}/`) && !isGeneratedDrawing(one)))
             assert.equal(after[path], before[path], path);
       }
+      for (const part of partsIn(after)) assert.ok(`${part}/${part.split('/')[1]}.html` in after, part);
+      await keep();
+      await stepTo(old);
+      assert.deepEqual(changedIn(await treeOf(folder), before), []);
+      await pick(2, 'a');
+      assert.deepEqual(changedIn(await treeOf(folder), after), []);
       await keep();
       await stepTo(old);
       assert.deepEqual(await shownOf(2), drawn);

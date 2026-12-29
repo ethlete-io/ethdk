@@ -377,6 +377,8 @@ const PAGE_PHONE_GAP = 160;
 /** The key in the measured heights of the width of the component that the frame `frameId` shows alone. */
 export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
 
+export const alonePageWidthKeyOf = (frameId: string) => `${frameId}:page-width`;
+
 const isStateOfPage = ({ page, variant }: CanvasFrame) =>
   !variant && !page?.alone && !page?.drawingOf && !!page?.component?.condition;
 
@@ -1399,8 +1401,8 @@ export const pinPlaceOf = ({
 };
 
 /** The name a comment on `frame` keeps of it: a drawing of a component that has none is named by its device, the component stands beside it. */
-export const commentNameOf = ({ page, label, device, selectLabel }: CanvasFrame) =>
-  page?.drawingOf ? label || DEVICE_LABELS[device ?? 'desktop'] : selectLabel;
+export const commentNameOf = ({ page, label, device, selectLabel, variant }: CanvasFrame) =>
+  page?.drawingOf && !variant ? label || DEVICE_LABELS[device ?? 'desktop'] : selectLabel;
 
 /** The pin form's heading and the "Bereich" of the sent message: the frame and its section, e.g. "Desktop · Bühne". */
 export const pinLabelOf = ({ frame, section }: { frame: string; section: string | null }) =>

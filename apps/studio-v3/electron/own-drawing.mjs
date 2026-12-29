@@ -1,4 +1,5 @@
 import {
+  TmplAstBoundText,
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
   LiteralMap,
@@ -14,14 +15,23 @@ import {
   TmplAstSwitchBlock,
   TmplAstSwitchBlockCaseGroup,
   TmplAstTemplate,
+  TmplAstText,
 } from '@angular/compiler';
+import { heldLetOf, openedAttributeOf, openedBlockOf, safeReadsOf, unmetLetOf } from './use-drawing.mjs';
 
 /** What the page gives a place beside its values: where it stands, and the names other code finds it by. */
 const PLACING = /^(?:class|style|id|ngClass|ngStyle|data-.*)$/u;
 /** What Studio itself reads on the element of a section or of a component. */
 const STUDIO_MARK = /^(?:studio-.*|data-(?:section|name|only|studio.*))$/u;
 const PLAIN_TAG = /^[a-z][a-z0-9]*$/u;
+const VOID_TAG = /^(?:br|hr|img|input|source|track|wbr|area|embed|col)$/u;
+const LOADING_TAG = /^(?:img|picture|source|video|audio|track|iframe|embed|object|input|link|script|style)$/u;
+const SHELL_TAG = /^(?!ng-)[a-z][a-z0-9]*(?:-[a-z0-9-]+)?$/u;
+const SHELL_LOOK =
+  /^(?:class|style|id|ngClass|ngStyle|data-.*|width|height|colspan|rowspan|span|hidden|open|popover|dir|type|size|cols|rows|viewBox|preserveAspectRatio)$/iu;
 const AROUND = 'data-drawing-around';
+const SHELL = 'data-drawing-shell';
+const unmetMarkOf = (name) => (name ? [`[attr.data-drawing-unmet]="${name} ? '' : null"`] : []);
 const STRUCTURAL = /\s(\*[\w-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)/u;
 
 /** Takes the room, not the look, from the elements around the use: what it inherits, the rules that name them and their ground stay. A column, never a grid: in a grid a height of the use in % resolves against its own content. */
@@ -73,6 +83,13 @@ const wayTo = (nodes, offset) => {
       open.push(node);
       if (node instanceof TmplAstElement && node.sourceSpan.start.offset === offset) way = [...open];
       else super.visit(node);
+      open.pop();
+    }
+    // Angular calls this one past `visit`.
+    visitForLoopBlockEmpty(block) {
+      if (way) return;
+      open.push(block);
+      super.visitForLoopBlockEmpty(block);
       open.pop();
     }
   })();
@@ -264,6 +281,15 @@ const useOf = (markup, element, { width, height, hostNames, variables }) => {
   );
 };
 
+const wholeUseOf = (markup, element, unmet) => {
+  const { start, end } = element.startSourceSpan;
+  const inside = markup.slice(end.offset, element.sourceSpan.end.offset);
+
+  const marks = ['data-drawing', ...unmetMarkOf(unmet)].join(' ');
+
+  return markup.slice(start.offset, end.offset).replace(/\s*(\/?>)$/u, ` ${marks}$1`) + inside;
+};
+
 /** What styles find `element` by, or set on it, without what reads a name of `gone`. */
 const lookOf = (element, gone) =>
   [...element.attributes, ...element.inputs]
@@ -271,6 +297,12 @@ const lookOf = (element, gone) =>
     .filter(({ name }) => !STUDIO_MARK.test(name))
     .filter((one) => ![...namesIn([one]).read].some((name) => gone.has(name)))
     .map(({ sourceSpan }) => sourceSpan.toString());
+
+/** The references of `element` that mean the same on the tag that stands for it: none that asks for a directive the tag does not carry. */
+const keptReferencesOf = (element, isLevel = false) =>
+  PLAIN_TAG.test(element.name) && (isLevel || !element.attributes.some(({ name }) => /^(?:et|studio)-/u.test(name)))
+    ? element.references.filter(({ value }) => !value)
+    : [];
 
 /** The block `node` opens around `next` on the way to the use, as it is written; elements open none. */
 const blockOf = (node, next, markup) => {
@@ -316,6 +348,101 @@ const readTemplateOf = ({ head, place, tail }) => {
   return used.head.length + used.tail.length < head.length + tail.length ? readTemplateOf(used) : { html, ...names };
 };
 
+const isPlain = (node) =>
+  node instanceof TmplAstText ||
+  node instanceof TmplAstBoundText ||
+  (node instanceof TmplAstElement &&
+    PLAIN_TAG.test(node.name) &&
+    !LOADING_TAG.test(node.name) &&
+    !node.references.length &&
+    !node.outputs.length &&
+    !node.attributes.some(({ name }) => STUDIO_MARK.test(name)) &&
+    node.children.every(isPlain));
+
+const unreadableIn = (nodes, { offset, gone }) => {
+  const all = new Set(gone);
+  const visitor = new (class extends CombinedRecursiveAstVisitor {
+    visitLetDeclaration(one) {
+      if (one.sourceSpan.start.offset > offset || [...namesIn([one]).read].some((name) => all.has(name)))
+        all.add(one.name);
+    }
+  })();
+  for (const node of nodes) visitor.visit(node);
+
+  return all;
+};
+
+/** Mounts and loads nothing. Text stays only in an element of nothing but text, where it can give a column its width; blocks stay as written, so each row and branch counts. */
+const shellOf = (node, { markup, gone }) => {
+  const readsGone = (one) => {
+    const { read, declared } = namesIn([one]);
+
+    return [...read].some((name) => gone.has(name) && !declared.has(name));
+  };
+  const shellsOf = (nodes) => {
+    const lets = nodes.filter((one) => one instanceof TmplAstLetDeclaration).map(({ name }) => name);
+
+    return nodes.map((one) => shellOf(one, { markup, gone: new Set([...gone, ...lets]) })).join('');
+  };
+  if (node instanceof TmplAstElement) {
+    if (node.name === 'ng-container') return shellsOf(node.children);
+    const name = node.name.replace(/^:(svg|math):\1$/u, '$1');
+    if (!SHELL_TAG.test(name)) return '';
+    const tag = PLAIN_TAG.test(name) ? name : 'div';
+    const look = [...node.attributes, ...node.inputs]
+      .filter(({ name, sourceSpan }) => SHELL_LOOK.test(name) || /^\[(?:class|style)\./u.test(sourceSpan.toString()))
+      .filter(({ name }) => name === 'data-only' || !STUDIO_MARK.test(name))
+      .filter((one) => !readsGone(one))
+      .map(({ sourceSpan }) => sourceSpan.toString());
+    const inside =
+      isPlain(node) && !readsGone(node)
+        ? markup.slice(node.startSourceSpan.end.offset, node.endSourceSpan?.start.offset ?? node.sourceSpan.end.offset)
+        : '';
+
+    return `<${[tag, SHELL, 'inert', ...look].join(' ')}>${VOID_TAG.test(tag) ? '' : `${inside}</${tag}>`}\n`;
+  }
+  if (node instanceof TmplAstForLoopBlock) {
+    if (readsGone(node.expression)) return '';
+    const empty = node.empty ? `} @empty {\n${shellsOf(node.empty.children)}` : '';
+
+    return `${node.startSourceSpan.toString()}\n${shellsOf(node.children)}${empty}}\n`;
+  }
+  if (node instanceof TmplAstIfBlock) {
+    if (node.branches.some(({ expression }) => expression && readsGone(expression))) return '';
+
+    return `${node.branches.map((one) => `${one.startSourceSpan.toString()}\n${shellsOf(one.children)}`).join('} ')}}\n`;
+  }
+  if (node instanceof TmplAstSwitchBlock) {
+    const cases = node.groups.flatMap((group) => group.cases);
+    if ([node, ...cases].some(({ expression }) => expression && readsGone(expression))) return '';
+    const groups = node.groups.map(
+      (group) =>
+        `${group.cases.map((one) => one.startSourceSpan.toString()).join('\n')}\n${shellsOf(group.children)}}\n`,
+    );
+
+    return `${node.startSourceSpan.toString()}\n${groups.join('')}}\n`;
+  }
+  if (node instanceof TmplAstTemplate) {
+    const structural = STRUCTURAL.exec(node.startSourceSpan.toString());
+    if (!structural || node.templateAttrs.some(readsGone)) return '';
+
+    return `<ng-container ${structural[1]}>${shellsOf(node.children)}</ng-container>\n`;
+  }
+
+  return '';
+};
+
+const besideOf = (siblings, { offset, markup, gone }) => {
+  const sides = { before: '', after: '' };
+  for (const one of siblings) {
+    const { start, end } = one.sourceSpan;
+    if (start.offset <= offset && offset < end.offset) continue;
+    sides[start.offset < offset ? 'before' : 'after'] += shellOf(one, { markup, gone });
+  }
+
+  return sides;
+};
+
 const childrenOf = (node) =>
   node instanceof TmplAstIfBlock || node instanceof TmplAstSwitchBlock ? [] : (node.children ?? []);
 
@@ -323,22 +450,30 @@ const childrenOf = (node) =>
  * The templates that draw one use of a component on its own, from the page to the use. `levels` lead there: each the
  * `markup` and `nodes` of a template and the `offset` of the element in it that places the next one. The loops,
  * conditions and each `@let` the use needs stay as written, the elements around it only with their look (`AROUND_CSS`). `placeOf` names the attribute that
- * places the level after a depth, `width` is that of the use in px, `height` its height where something in it has none without that, `css` the styles of the component, `source` its markup and code, `placeCss` those around the use, `placeSource` the code there. `lost` holds the names the use reads from what went; `null` without the use.
+ * places the level after a depth, `width` is that of the use in px, `height` its height where something in it has none without that, `css` the styles of the component, `source` its markup and code, `placeCss` those around the use, `placeSource` the code there. Without a `width` nothing measured the use: it keeps its tag, every block around it is taken, and `standIns` give what the page does not have now. `lost` holds the names the use reads from what went; `null` without the use.
  */
-export const ownDrawingOf = (levels, { placeOf, width, height, css, source = '', placeCss, placeSource }) => {
+export const ownDrawingOf = (levels, { placeOf, width, height, css, source = '', placeCss, placeSource, standIns }) => {
   const hostNames = new Set([...hostNamesOf(css), ...variantNamesOf(source), ...variableNamesOf(placeCss)]);
   const variables = quotedVariablesOf(placeSource);
+  const isMeasured = width !== undefined;
   const templates = [];
   const lost = new Set();
+  let isInLoop = false;
 
   for (const [depth, { markup, nodes, offset }] of levels.entries()) {
     const way = wayTo(nodes, offset);
     if (!way) return null;
     const element = way.at(-1);
     const isUse = depth === levels.length - 1;
-    const gone = new Set(referencesIn(nodes));
+    const kept = way
+      .filter((node) => node instanceof TmplAstElement)
+      .flatMap((node) => (isMeasured || (node === element && isUse) ? [] : keptReferencesOf(node, node === element)));
+    const gone = new Set(referencesIn(nodes).filter((name) => !kept.some((one) => one.name === name)));
+    const referencesOf = (node) =>
+      node.references.filter((one) => kept.includes(one)).map(({ sourceSpan }) => sourceSpan.toString());
     const head = [];
     const tail = [];
+    let unmet = '';
     const open = (siblings) => {
       for (const one of siblings) {
         if (!(one instanceof TmplAstLetDeclaration) || one.sourceSpan.start.offset > offset) continue;
@@ -349,39 +484,72 @@ export const ownDrawingOf = (levels, { placeOf, width, height, css, source = '',
       tail.unshift(...unseenIn(inside, { offset, markup }));
       open(inside);
     };
+    const openBeside = (siblings) => {
+      if (isMeasured) return;
+      const { before, after } = besideOf(siblings, {
+        offset,
+        markup,
+        gone: unreadableIn(nodes, { offset, gone }),
+      });
+      head.push({ text: before });
+      tail.unshift({ text: after });
+    };
     openView(nodes);
+    openBeside(nodes);
     for (const [at, node] of way.entries()) {
       if (node === element) break;
-      const block = blockOf(node, way[at + 1], markup);
+      const block = isMeasured
+        ? blockOf(node, way[at + 1], markup)
+        : openedBlockOf(node, way[at + 1], markup, standIns.isEmpty);
+      const unmetLet = isInLoop && !isMeasured ? unmetLetOf(node, way[at + 1], { markup, before: unmet }) : null;
+      if (unmetLet) {
+        unmet = unmetLet.name;
+        head.push({ names: [unmet], text: unmetLet.text });
+      }
+      if (node instanceof TmplAstForLoopBlock && !(way[at + 1] instanceof TmplAstForLoopBlockEmpty)) isInLoop = true;
       if (block) {
         head.push({ text: block[0] });
         tail.unshift({ text: block[1] });
       } else if (node instanceof TmplAstTemplate) for (const { name } of node.variables) gone.add(name);
       else if (node instanceof TmplAstElement && PLAIN_TAG.test(node.name)) {
-        head.push({ text: `<${[node.name, AROUND, ...lookOf(node, gone)].join(' ')}>\n` });
+        const opened = isMeasured ? [] : openedAttributeOf(node.name);
+        head.push({
+          text: `<${[node.name, AROUND, ...opened, ...referencesOf(node), ...lookOf(node, gone)].join(' ')}>\n`,
+        });
         tail.unshift({ text: `</${node.name}>\n` });
+      } else if (!isMeasured && node instanceof TmplAstElement && !node.name.startsWith('ng-')) {
+        head.push({ text: `<div ${AROUND} style="display: flex; align-items: flex-start">\n` });
+        tail.unshift({ text: '</div>\n' });
       }
       if (!(node instanceof TmplAstIfBlockBranch) && !(node instanceof TmplAstSwitchBlockCaseGroup))
         open(childrenOf(node));
       else openView(node.children);
       if (node instanceof TmplAstForLoopBlock || node instanceof TmplAstForLoopBlockEmpty)
         tail.unshift(...unseenIn(node.children, { offset, markup }));
+      openBeside(childrenOf(node));
     }
     const inputs = element.inputs.filter(({ name }) => !PLACING.test(name));
     const tag = PLAIN_TAG.test(element.name) ? element.name : 'div';
     const place = isUse
-      ? useOf(markup, element, { width, height, hostNames, variables })
+      ? isMeasured
+        ? useOf(markup, element, { width, height, hostNames, variables })
+        : wholeUseOf(markup, element, unmet)
       : `<${tag} ${[
           placeOf(depth),
           AROUND,
+          ...unmetMarkOf(unmet),
+          ...referencesOf(element),
           ...lookOf(element, gone),
           ...[...element.attributes, ...inputs]
             .filter(({ name }) => !PLACING.test(name) && !name.startsWith('studio-'))
             .map(({ sourceSpan }) => sourceSpan.toString()),
         ].join(' ')}></${tag}>`;
     const { html, read, declared } = readTemplateOf({ head, place, tail });
-    for (const name of read) if (gone.has(name) && !declared.has(name)) lost.add(name);
-    templates.push(html);
+    const missing = [...read].filter((name) => gone.has(name) && !declared.has(name));
+    if (isMeasured) {
+      for (const name of missing) lost.add(name);
+      templates.push(html);
+    } else templates.push(standIns.fill(safeReadsOf(missing.map((name) => heldLetOf(name)).join('') + html)));
   }
 
   return { templates, lost: [...lost] };

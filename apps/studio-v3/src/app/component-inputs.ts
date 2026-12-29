@@ -45,7 +45,7 @@ export type InputTrial = {
   chosenEntry?: number;
 };
 
-const labelOf = (name: string) => {
+export const labelOf = (name: string) => {
   const words = name
     .replace(/([\p{Lu}])([\p{Lu}][\p{Ll}])/gu, '$1 $2')
     .replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2')

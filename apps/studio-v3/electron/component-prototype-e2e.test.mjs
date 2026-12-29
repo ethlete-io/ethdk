@@ -49,15 +49,16 @@ for (const [key, product] of Object.entries(PRODUCTS))
         await waitFor(async () => {
           const frames = (await framesOf()).filter(({ id, ready }) => id.startsWith('drawing-') && ready);
 
-          return frames.length === 1 && frames;
-        }, 'the drawing of the component')
+          return frames.length === 2 && frames;
+        }, 'a drawing of each place of the component')
       ).map(({ id, text }) => [id, text]);
       assert.ok(
         own.every(([id]) => !/:r\d+:/u.test(id)),
         `no round: ${JSON.stringify(own)}`,
       );
 
-      assert.ok(own[0][1].includes(product.wide), `the canvas shows ${product.wide}: ${JSON.stringify(own)}`);
+      for (const [at, title] of [product.wide, product.narrow].entries())
+        assert.ok(own[at][1].includes(title), `the canvas shows ${title}: ${JSON.stringify(own)}`);
 
       const seen = async (device, { title, background }) => {
         const screen = await openPrototype({ page, canvas: canvas() }, device);
@@ -79,7 +80,7 @@ for (const [key, product] of Object.entries(PRODUCTS))
         await shot(`${key}-component-${device}`);
       };
       await seen('desktop', { title: product.wide, background: 'rgb(226, 206, 170)' });
-      await seen('phone', { title: product.wide, background: 'rgb(20, 40, 90)' });
+      await seen('phone', { title: product.narrow, background: 'rgb(20, 40, 90)' });
       await leavePrototype({ page, canvas: canvas() });
       assert.deepEqual(errors, []);
     },

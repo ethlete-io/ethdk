@@ -1,7 +1,7 @@
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
-import { BAUSTEIN_ID, bausteineIn, scaffoldBausteine } from './bausteine.mjs';
+import { BAUSTEIN_ID, bausteineIn, drawingLevelsOf, drawingPartOf, scaffoldBausteine } from './bausteine.mjs';
 import {
   designClassOf,
   freePageNamesOf,
@@ -151,7 +151,17 @@ export const withSectionNameOf = (html, section, name) => {
  * constructor and queries stay theirs. A directive on the place of each of `replaced` provides the class shown there
  * under the class it stands for, so a `viewChild` that names that class still finds it.
  */
-const aroundSourceOf = ({ names, base, placeSelector = null, template, style, read, bausteine, replaced }) => {
+const aroundSourceOf = ({
+  names,
+  base,
+  placeSelector = null,
+  isFree = !placeSelector,
+  template,
+  style,
+  read,
+  bausteine,
+  replaced,
+}) => {
   const { className, selector } = designClassOf(names);
   const standInOf = (index) => `${className}StandIn${index || ''}`;
   const imports = [
@@ -181,7 +191,7 @@ const aroundSourceOf = ({ names, base, placeSelector = null, template, style, re
     `  selector: '${placeSelector ? `${placeSelector}, ` : ''}${selector}',`,
     `  templateUrl: '${template}',`,
     ...(style ? [`  styleUrl: '${style}',`] : []),
-    ...(placeSelector ? [] : [`  host: { 'data-free-body': '' },`]),
+    ...(isFree ? [`  host: { 'data-free-body': '' },`] : []),
     `  imports: [${imports.join(', ')}],`,
     '})',
     `export class ${className} extends ${base.className} {}`,
@@ -367,6 +377,91 @@ const placesOf = (folder, { product, current, bausteine }) => {
   };
 };
 
+const aroundWriterOf = ({ dir, id, names, current, context }) => {
+  const { className } = designClassOf(names);
+  const isAround = (baustein) => baustein !== current && placedIn(htmlOf(baustein), context).includes(current);
+  const aroundNamesOf = ({ kind, id: ownId }) => [...names, 'around', kind, ownId];
+  const originalOf = (baustein) => ({
+    className: baustein.className,
+    from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
+  });
+  const shownOf = (baustein) => {
+    if (baustein === current) return { className, from: `./${id}.component` };
+    if (!isAround(baustein)) return originalOf(baustein);
+
+    return {
+      className: designClassOf(aroundNamesOf(baustein)).className,
+      from: `./${id}.${baustein.kind}.${baustein.id}.page.component`,
+    };
+  };
+  const writeAround = (path, { read, ...rest }) =>
+    writeGenerated(
+      path,
+      aroundSourceOf({
+        ...rest,
+        read,
+        bausteine: (read.used ?? []).map(shownOf),
+        replaced: (read.used ?? [])
+          .filter((baustein) => baustein === current || isAround(baustein))
+          .map((baustein) => ({
+            selector: baustein.selector,
+            className: shownOf(baustein).className,
+            current: originalOf(baustein),
+          })),
+      }),
+    );
+  const pathFrom = (from, name) => (existsSync(join(from, name)) ? importPathOf(dir, join(from, name)) : null);
+  const writeAroundIn = (html) => {
+    return placedIn(html, context)
+      .filter(isAround)
+      .map((baustein) => {
+        const name = `${id}.${baustein.kind}.${baustein.id}.page.component.ts`;
+        writeAround(join(dir, name), {
+          names: aroundNamesOf(baustein),
+          base: originalOf(baustein),
+          placeSelector: baustein.selector,
+          template: pathFrom(baustein.dir, `${baustein.id}.html`),
+          style: pathFrom(baustein.dir, `${baustein.id}.css`),
+          read: templateImportsOf(htmlOf(baustein), `${baustein.id}.html`, context),
+        });
+
+        return name;
+      });
+  };
+
+  return { originalOf, pathFrom, writeAround, writeAroundIn };
+};
+
+const alternativeNamesOf = (product, roundDir, id) => [product, 'component', ...roundDir.split('/').slice(-1), id];
+
+export function scaffoldDrawingPreview({ folder, section, roundDir, id, drawing }) {
+  const product = basename(folder);
+  const dir = join(folder, roundDir);
+  const bausteine = bausteineIn(folder, product);
+  const current = bausteine.find((baustein) => baustein.kind === 'component' && baustein.id === section);
+  const context = { bausteine: [...bausteine, ...drawingLevelsOf(current)] };
+  const names = alternativeNamesOf(product, roundDir, id);
+  const { originalOf, pathFrom, writeAround, writeAroundIn } = aroundWriterOf({ dir, id, names, current, context });
+  const drawn = drawingPartOf(current, drawing.id);
+  const html = htmlOf(drawn);
+  const own = `${id}.drawing.${drawing.id}.page.component.ts`;
+  const file = join(dir, own);
+  const written = [own, ...writeAroundIn(html)];
+  writeAround(file, {
+    names: [...names, 'drawing', drawing.id, 'page'],
+    base: originalOf(drawn),
+    isFree: textOf(drawing.file).includes(`'data-free-body'`),
+    template: pathFrom(drawn.dir, `${drawing.id}.html`),
+    style: pathFrom(drawn.dir, `${drawing.id}.css`),
+    read: templateImportsOf(html, `${drawing.id}.html`, context),
+  });
+  for (const name of readdirSync(dir))
+    if (name.startsWith(`${id}.drawing.`) && name.endsWith('.page.component.ts') && !written.includes(name))
+      rmSync(join(dir, name));
+
+  return file;
+}
+
 /** Writes what the canvas needs to show one alternative of the component `round.section` at every place of page `pageId` in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.<pageId>.page.component.ts`, and `<id>.<kind>.<id>.page.component.ts` for each Baustein around a place. Returns what `scaffoldSectionPreview` returns; the contract is that of every place in the product. */
 export function scaffoldComponentPreview({ folder, product, pageId, roundDir, page, round, alternative }) {
   const { id, free } = alternative;
@@ -390,7 +485,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
   if (placedByAlternative.includes(current)) {
     return refused([`${id}.html: der Baustein "${current.id}" enthält sich selbst`]);
   }
-  const names = [product, 'component', ...roundDir.split('/').slice(-1), id];
+  const names = alternativeNamesOf(product, roundDir, id);
   const { className, selector: ownSelector } = designClassOf(names);
   const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
   const { uses, around } = placesOf(folder, { product, current, bausteine });
@@ -439,48 +534,8 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     scaffold();
   }
 
-  const isAround = (baustein) => baustein !== current && placedIn(htmlOf(baustein), context).includes(current);
-  const aroundNamesOf = ({ kind, id: ownId }) => [...names, 'around', kind, ownId];
-  const originalOf = (baustein) => ({
-    className: baustein.className,
-    from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
-  });
-  const shownOf = (baustein) => {
-    if (baustein === current) return { className, from: `./${id}.component` };
-    if (!isAround(baustein)) return originalOf(baustein);
-
-    return {
-      className: designClassOf(aroundNamesOf(baustein)).className,
-      from: `./${id}.${baustein.kind}.${baustein.id}.page.component`,
-    };
-  };
-  const writeAround = (path, { read, ...rest }) =>
-    writeGenerated(
-      path,
-      aroundSourceOf({
-        ...rest,
-        read,
-        bausteine: (read.used ?? []).map(shownOf),
-        replaced: (read.used ?? [])
-          .filter((baustein) => baustein === current || isAround(baustein))
-          .map((baustein) => ({
-            selector: baustein.selector,
-            className: shownOf(baustein).className,
-            current: originalOf(baustein),
-          })),
-      }),
-    );
-  const pathFrom = (from, name) => (existsSync(join(from, name)) ? importPathOf(dir, join(from, name)) : null);
-  for (const baustein of placedIn(page.free.html, context).filter(isAround)) {
-    writeAround(join(dir, `${id}.${baustein.kind}.${baustein.id}.page.component.ts`), {
-      names: aroundNamesOf(baustein),
-      base: originalOf(baustein),
-      placeSelector: baustein.selector,
-      template: pathFrom(baustein.dir, `${baustein.id}.html`),
-      style: pathFrom(baustein.dir, `${baustein.id}.css`),
-      read: templateImportsOf(htmlOf(baustein), `${baustein.id}.html`, context),
-    });
-  }
+  const { pathFrom, writeAround, writeAroundIn } = aroundWriterOf({ dir, id, names, current, context });
+  writeAroundIn(page.free.html);
   writeAround(file, {
     names: [...names, pageId, 'page'],
     base: {

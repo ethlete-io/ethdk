@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const BOTH = ['desktop', 'phone'];
-const NOTE = 'Keine Seite zeigt diese Komponente gerade.';
 
 const component = (id, { name, tag, html, css, source }) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name, tag }),
@@ -31,6 +30,8 @@ const PRODUCTS = [
     name: 'workshop: folded to no height',
     id: 'termin',
     row: 'Termin',
+    tag: 'p',
+    first: 'Montag um acht',
     words: 'Dienstag um neun',
     page: 'kontakt',
     field: 'text',
@@ -57,6 +58,8 @@ const PRODUCTS = [
     name: 'choir: laid over the page but not visible',
     id: 'probe',
     row: 'Probe',
+    tag: 'article',
+    first: 'Bass im Keller',
     words: 'Alt im Saal',
     page: 'stimmen',
     field: 'ort',
@@ -91,35 +94,37 @@ const framesShown = (canvas) =>
         note: frame.querySelector('[data-alone-missing]')?.textContent.trim() ?? null,
       })),
     );
-const expectFrames = async (canvas, expected) => {
+const expectDrawn = async (canvas, texts) => {
   let last = null;
   await waitFor(
     async () => {
       last = await framesShown(canvas);
 
-      return JSON.stringify(last) === JSON.stringify(expected);
+      return (
+        last.length === texts.length &&
+        last.every(({ id, text, note }, at) => id.startsWith('drawing-') && text === texts[at] && note === null)
+      );
     },
-    'the component alone',
+    'the drawings of the uses',
     30_000,
-  ).catch(() => assert.deepEqual(last, expected));
+  ).catch(() => assert.deepEqual(last, texts));
 };
 
-for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS) {
+for (const { name, id, row, tag, first, words, page: pageId, field, own, files } of PRODUCTS) {
   test(`${name}: the component comes from the page that shows it`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, pick, shot } = await openProduct(t, files);
-    const drawn = (text) => [{ id: drawingFrameOf(id), text, note: null }];
     await pick(row);
-    await expectFrames(canvas, drawn(words));
+    await expectDrawn(canvas, [first, words]);
     await shot(`component-page-${id}`);
     const input = page.locator(`[data-section-stack="eingaben"] [data-input-field="${field}"] input`);
-    assert.equal(await input.inputValue(), words);
+    assert.equal(await input.inputValue(), first);
     await input.fill('Ausprobiert');
-    await expectFrames(canvas, drawn('Ausprobiert'));
+    await expectDrawn(canvas, ['Ausprobiert', words]);
     await page.getByRole('button', { name: 'Zurücksetzen' }).click();
-    await expectFrames(canvas, drawn(words));
+    await expectDrawn(canvas, [first, words]);
     const template = join(product, `components/${id}/${id}.html`);
     await writeFile(template, `${await readFile(template, 'utf8')}<i> neu</i>`);
-    await expectFrames(canvas, drawn(`${words} neu`));
+    await expectDrawn(canvas, [`${first} neu`, `${words} neu`]);
   });
 
   test(
@@ -128,7 +133,7 @@ for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS
     async (t) => {
       const { page, product, canvas, pick, shot } = await openProduct(t, files);
       await pick(row);
-      await expectFrames(canvas, [{ id: drawingFrameOf(id), text: words, note: null }]);
+      await expectDrawn(canvas, [first, words]);
       const input = page.locator('[data-section-stack="eingaben"] [data-input-field="dauer"] input');
       assert.equal(await input.inputValue(), own);
       const part = join(product, 'components', id, id);
@@ -147,7 +152,7 @@ for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS
       const wanted = ['erste', 'zweite'].flatMap((variant) =>
         BOTH.map((device) => ({
           id: `component:${id}:r1:${variant}:${device}`,
-          text: `${words} ${variant}`,
+          text: `${first} ${variant}`,
           note: null,
         })),
       );
@@ -183,16 +188,46 @@ for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS
     },
   );
 
-  test(`${name}: with every place closed the note stays`, { timeout: 300_000 }, async (t) => {
+  test(`${name}: with every place closed each use is drawn itself`, { timeout: 300_000 }, async (t) => {
     const { canvas, pick, shot } = await openProduct(t, {
       ...files,
-      [`pages/${pageId}/content.css`]: '.halt { height: 0; overflow: hidden; }',
+      [`pages/${pageId}/content.css`]: '.halt { display: none; }',
     });
     await pick(row);
-    const noted = [{ id: `placeless-${id}@start:desktop`, text: null, note: NOTE }];
-    await expectFrames(canvas, noted);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    assert.deepEqual(await framesShown(canvas), noted);
+    await expectDrawn(canvas, [first, words]);
     await shot(`component-page-${id}-closed`);
   });
+
+  test(
+    `${name}: a use in a branch not taken and in a row not there shows something real`,
+    { timeout: 300_000 },
+    async (t) => {
+      const place = (value) => `<${tag} studio-component-${id} ${value}></${tag}>`;
+      const { canvas, pick, shot } = await openProduct(t, {
+        ...files,
+        'data/orte.json': JSON.stringify({
+          name: 'Orte',
+          fields: { id: 'Kennung', lage: 'Lage' },
+          rows: [{ id: 'a', lage: 'Am Hafen' }],
+        }),
+        'pages/start/page.html': `<main data-section="alles" data-name="Alles"><h1>Alles</h1>
+@if (gewaehlt(); as eins) { ${place(`[${field}]="eins.wort + ' ab acht'"`)} }
+@if (gewaehlt()) { ${place(`[${field}]="gewaehlt().ende"`)} }
+@switch (stand()) { @case ('zu') { ${place(`${field}="Zugemacht"`)} } @default { <i>offen</i> } }
+@for (one of leer(); track one.id) { ${place(`[${field}]="one.lage"`)} }
+@for (one of nirgends(); track one.id) { ${place(`[${field}]="one.unbekannt.lang + '!'"`)} }</main>`,
+        'pages/start/page.component.ts': `import { signal } from '@angular/core';
+export class Seite {
+  gewaehlt = signal<{ wort: string; ende: string } | null>(null);
+  alle = [{ wort: 'Freitag', ende: 'Bis zehn' }];
+  stand = signal('auf');
+  leer = signal<{ id: string; lage: string }[]>([]);
+  nirgends = signal<{ id: string; unbekannt: { lang: string } }[]>([]);
+}`,
+      });
+      await pick(row);
+      await expectDrawn(canvas, ['Freitag ab acht', 'Bis zehn', 'Zugemacht', 'Am Hafen', words]);
+      await shot(`component-page-${id}-branches`);
+    },
+  );
 }

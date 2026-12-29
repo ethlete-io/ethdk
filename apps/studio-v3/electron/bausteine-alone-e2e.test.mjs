@@ -407,7 +407,7 @@ for (const { name, files, section, sections, phoneSection, alone } of CASES) {
 }
 
 test(
-  'a component alone follows an edit of its files and of its page, says when the page stops showing it, and shows its own late error',
+  'a component alone follows an edit of its files and of its page, stays when the page stops showing it, and shows its own late error',
   { timeout: 300_000 },
   async (t) => {
     const { product, canvas, pick, expectAlone } = await openProduct(t, SHOP);
@@ -425,12 +425,7 @@ test(
     await edit('elements/regal/regal.component.ts', "'Huila'", "'Antigua'");
     await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit('elements/regal/regal.html', 'of sorten;', 'of sorten.slice(grenze);');
-    await waitFor(
-      async () => (await canvas().locator('[data-alone-missing]').count()) === 1,
-      'the note of a component the page does not show',
-      30_000,
-    );
-    assert.equal(await canvas().locator(SHOWN_HOST).first().innerText(), '');
+    await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit('elements/regal/regal.html', '.slice(grenze)', '.slice(0)');
     await expectAlone({ ...sorte, text: 'Antigua neu14 Euro' });
     await edit('elements/regal/regal.html', '.slice(0)', '');
@@ -505,48 +500,6 @@ test(
     assert.equal(await canvas().locator('[data-design-error]').count(), 1, 'one more event of the drawn template');
     await writeFile(template, html);
     await expectAlone(sorte);
-  },
-);
-
-test(
-  'a late error of a component alone never ends the measuring of its page after an edit',
-  { timeout: 300_000 },
-  async (t) => {
-    const html = THROWING_SHOP['components/sorte/sorte.html'];
-    const { product, canvas, pick, expectAlone } = await openProduct(t, THROWING_SHOP);
-    const [sorte] = CASES[0].alone;
-    await pick(sorte.row);
-    await expectAlone(sorte);
-    await canvas().evaluate((shownHost) => {
-      const seen = { errors: [], measured: [], missing: 'a measured page' };
-      const add = (list, value) => list.includes(value) || list.push(value);
-      globalThis.lateError = seen;
-      // No timer in here: it would belong to the page the observer reports, and end with it.
-      new MutationObserver(() => {
-        for (const site of document.querySelectorAll('[data-frame-id*="measure-"]')) {
-          add(seen.measured, site.dataset.frameId);
-          if (!seen.missing) continue;
-          const name = document.querySelector(`${shownHost} .name`);
-          const isMeasuredDrawn = !!site.querySelector('[data-design-host] .name');
-          seen.missing = [!name && 'the shown drawing', !isMeasuredDrawn && 'the component on the measured page']
-            .filter(Boolean)
-            .join(' and ');
-          if (!seen.missing) name.dispatchEvent(new Event('spaet'));
-        }
-        for (const error of document.querySelectorAll('[data-design-error]'))
-          add(seen.errors, error.dataset.designError);
-      }).observe(document.body, { subtree: true, childList: true });
-    }, SHOWN_HOST);
-    const seen = () => canvas().evaluate(() => globalThis.lateError);
-    await writeFile(join(product, 'components/sorte/sorte.html'), html.replace('{{ name() }}', '{{ name() }} neu'));
-    await waitFor(async () => !(await seen()).missing, 'the click beside a measured page', 60_000).catch(async () =>
-      assert.equal((await seen()).missing, '', 'missing for the click beside a measured page'),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
-    const { errors, measured } = await seen();
-    assert.deepEqual(errors, [drawingFrameOf('sorte')], 'only the shown drawing says it');
-    assert.equal(measured.length, 1, `measured once: ${measured}`);
-    assert.match(measured[0], /:desktop$/u);
   },
 );
 

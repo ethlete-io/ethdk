@@ -32,19 +32,19 @@ export const writeFiles = async (product, files) => {
 /**
  * Writes the page `name` split over `product`, with an open round after `section`: `like` is built from the pieces of the
  * page, `wide` has one more thing in the first of them, `fresh` is a structure the product does not have. `pages` are the whole page with `like` or `wide` in its place, never split,
- * and `placedBy` is the class there that the page places it by. `named` gives every component and input of the split a name.
+ * and `placedBy` is the class there that the page places it by. `named` gives every component and input of the split a name, `names` those by key.
  */
 export const writeSectionPick = async (
   product,
   { name, section, piece },
-  { pageId = 'start', replaces = false, named = false } = {},
+  { pageId = 'start', replaces = false, named = false, names = {} } = {},
 ) => {
   await cp(join(PAGES, name), product, { recursive: true });
   const base = join(PAGES, name, 'pages/start/layouts-round-1/seite.');
   const read = (ending) => readFile(`${base}${ending}`, 'utf8');
   const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
   const split = splitOf(page);
-  const { files } = named ? namedSplitOf(split) : split;
+  const { files } = named ? namedSplitOf(split, names) : split;
   const grown = grownPageOf(page, section);
   const own = sectionsOf(grown.html).find((one) => one.name === `${section}-neu`);
   const markup = grown.html.slice(own.from, own.to);
@@ -88,12 +88,13 @@ export const writeSectionPick = async (
 /**
  * Writes the split page `name` over `product` with an open round of the component `piece`, which stands inside an element and
  * once in a plain section of the page: `nested` places another component of the product, `silent` lacks the inputs its places
- * pass, `itself` places the component it stands for.
+ * pass, `itself` places the component it stands for. `named` as in `writeSectionPick`; the component keeps its folder.
  */
-export const writeComponentPick = async (product, one) => {
-  const { files, dir: pageRound } = await writeSectionPick(product, one);
-  await rm(join(product, pageRound), { recursive: true });
+export const writeComponentPick = async (product, one, { named = false } = {}) => {
   const { piece } = one;
+  const names = { [`components/${piece}`]: `${piece[0].toUpperCase()}${piece.slice(1)}` };
+  const { files, dir: pageRound } = await writeSectionPick(product, one, { named, names });
+  await rm(join(product, pageRound), { recursive: true });
   const page = await readFile(join(product, 'pages/start/page.html'), 'utf8');
   const { tag } = JSON.parse(files[`components/${piece}/${piece}.json`]);
   const at = page.lastIndexOf('</section>') + '</section>'.length;

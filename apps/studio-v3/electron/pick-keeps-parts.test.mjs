@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const PLACED = /<(\w+)(?:[^<>"]|"[^"]*")*?\sstudio-element-([\w-]+)(?:[^<>"]|"[^"]*")*><\/\1>/gu;
@@ -16,7 +17,12 @@ const partsOf = async (folder) => {
   const paths = files
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-    .filter((path) => /^(?:elements|components|pages\/start\/page\.)/u.test(path) && !/\/\.|\.g\./u.test(path))
+    .filter(
+      (path) =>
+        /^(?:elements|components|pages\/start\/page\.)/u.test(path) &&
+        !/\/\.|\.g\./u.test(path) &&
+        !isGeneratedDrawing(path),
+    )
     .sort();
 
   return Object.fromEntries(

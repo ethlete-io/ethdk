@@ -4,8 +4,6 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { freePort } from './fixtures/free-port.mjs';
-import { inMain } from './fixtures/in-main.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const part = (dir, id, { name, tag, html, css, source, ...rest }) => ({
@@ -80,6 +78,7 @@ const PRODUCTS = [
         isStretched: true,
         device: 'desktop',
         text: 'Huila aus Hochlagen, langsam geröstet',
+        others: ['Verborgen aus Hochlagen, langsam geröstet'],
         goesFrom: 'elements/regal/regal.html',
         withoutPlace: (html) =>
           html.replace(
@@ -156,12 +155,13 @@ const PRODUCTS = [
         row: 'Stand',
         device: 'desktop',
         text: 'Endstand 2:1',
+        others: ['Endstand 0:0'],
         goesFrom: 'elements/plan/plan.html',
         withoutPlace: (html) =>
           html.replace(/<ol>.*<\/ol>/u, '<p>Tabelle <span studio-component-stand tore="4:4"></span></p>'),
         next: 'Endstand 4:4',
       },
-      { id: 'rahmen', row: 'Rahmen', device: 'desktop', text: 'Training Dienstag Freitag' },
+      { id: 'rahmen', row: 'Rahmen', device: 'desktop', text: 'Training Dienstag Freitag', others: ['Heim Platz 2'] },
       { id: 'karten', row: 'Karten', device: 'phone', text: 'Karten kaufen' },
     ],
     nowhere: 'Pokal',
@@ -218,19 +218,21 @@ const until = async (read, isDone, what) => {
   return last;
 };
 
-const openDrawing = async ({ page, canvas, pick, shot }, { id, row, device, text }) => {
+const isDrawn = (frames, { id, text, others = [] }) =>
+  frames.length === 1 + others.length &&
+  frames.every(({ frame, error }) => frame.startsWith(`drawing-${id}-`) && error === null) &&
+  [text, ...others].every((one) => frames.some((frame) => frame.text === one));
+
+const openDrawing = async ({ page, canvas, pick, shot }, part) => {
+  const { id, row, device, text } = part;
   await pick(row);
-  const [shown] = await until(
+  const frames = await until(
     () => shownIn(canvas, id),
-    (frames) => frames.length === 1 && frames[0].frame === `drawing-${id}-${id}:${device}` && !!frames[0].text,
-    `the drawing of ${row}`,
+    (found) => isDrawn(found, part),
+    `the drawings of ${row}`,
   );
-  assert.equal(shown.text, text);
-  assert.equal(shown.error, null);
-  for (const edge of shown.edges)
-    assert.ok(Math.abs(edge) <= 0.03, `${row}: the page shows ${edge} px beside the drawing`);
-  // The canvas holds the drawing while the view before, with its names, still shows.
-  await waitFor(async () => (await page.locator('[data-chip]').count()) === 0, `${row}: its name stands once`);
+  for (const { edges } of frames)
+    for (const edge of edges) assert.ok(Math.abs(edge) <= 0.03, `${row}: the page shows ${edge} px beside the drawing`);
   const chosen = page.getByRole('radio', { name: device === 'phone' ? 'Mobil' : 'Desktop', exact: true });
   await waitFor(
     async () => (await chosen.getAttribute('aria-checked')) === 'true',
@@ -238,7 +240,7 @@ const openDrawing = async ({ page, canvas, pick, shot }, { id, row, device, text
   );
   await shot(`measure-${id}`);
 
-  return shown;
+  return frames.find((frame) => frame.text === text);
 };
 
 const expectReadableNote = async ({ page, canvas, shot }, name) => {
@@ -270,128 +272,94 @@ const expectReadableNote = async ({ page, canvas, shot }, name) => {
   assert.equal(await page.locator('[data-chip]').count(), 0, 'no device stands over the note');
 };
 
-const openRepaired = async ({ canvas, shot }, { id, device, text }) => {
-  await until(
-    () => shownIn(canvas, id),
-    (found) => found.length === 1 && found[0].frame === `drawing-${id}-${id}:${device}` && found[0].text === text,
-    'the drawing after the repair, without picking it again',
-  );
-  await shot(`measure-repaired-${id}`);
-};
+const recordShown = (canvas, { id, text }) =>
+  canvas()
+    .locator('body')
+    .evaluate(
+      (body, { id, text }) => {
+        const record = { widths: [], isMeasured: false };
+        window.shownRecord = record;
+        const note = () => {
+          if (window.shownRecord !== record) return;
+          record.isMeasured ||= !!body.querySelector('[data-frame-scroll*="measure-"]');
+          const shown = [...body.querySelectorAll(`[data-frame-box^="drawing-${id}-"] [studio-component-${id}]`)].find(
+            (one) =>
+              one.getClientRects().length &&
+              getComputedStyle(one).visibility === 'visible' &&
+              one.innerText.replace(/\s+/gu, ' ').trim() === text,
+          );
+          const width = shown?.offsetWidth ?? null;
+          if (record.widths.at(-1) !== width) record.widths.push(width);
+          requestAnimationFrame(note);
+        };
+        note();
+      },
+      { id, text },
+    );
 
-/** Notes in every painted frame what the canvas shows of `id`: each width once in a row, and how many times a page was measured. */
-const recordShown = (canvas, id) =>
+const recordMost = (canvas, id) =>
   canvas()
     .locator('body')
     .evaluate((body, id) => {
-      const record = { widths: [], measured: 0, isMeasured: false };
-      window.shownRecord = record;
+      window.mostShown = 0;
       const note = () => {
-        if (window.shownRecord !== record) return;
-        const boxes = [...body.querySelectorAll('[data-frame-box]')];
-        const isMeasured = !!body.querySelector('[data-frame-scroll*="measure-"]');
-        if (isMeasured && !record.isMeasured) record.measured += 1;
-        record.isMeasured = isMeasured;
-        const shown = boxes
-          .filter((box) => box.dataset.frameBox.startsWith(`drawing-${id}-`))
-          .flatMap((box) => [...box.querySelectorAll(`[studio-component-${id}]`)])
-          .find((one) => one.getClientRects().length && getComputedStyle(one).visibility === 'visible');
-        const width = shown?.offsetWidth ?? null;
-        if (record.widths.at(-1) !== width) record.widths.push(width);
+        const shown = [...body.querySelectorAll(`[data-frame-box^="drawing-${id}-"]`)].filter((frame) =>
+          frame.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        );
+        window.mostShown = Math.max(window.mostShown, shown.length);
         requestAnimationFrame(note);
       };
       note();
     }, id);
 
-/** Notes each place the shell sends, and holds the state and the answer after it, so that the canvas hears of the written drawing first. */
-const recordPlaces = async (page, inspect) => {
-  await inMain(
-    inspect,
-    `for (const { webContents } of require('electron').BrowserWindow.getAllWindows()) {
-      const send = webContents.send.bind(webContents);
-      webContents.send = (channel, event) => {
-        if (event?.type === 'start') setTimeout(() => webContents.isDestroyed() || send(channel, event), 1500);
-        else send(channel, event);
-      };
-    }`,
-  );
-  await page.evaluate(() => {
-    const { bridge } = window.ng.getComponent(document.querySelector('et-studio-shell'));
-    const placeDrawing = bridge.placeDrawing.bind(bridge);
-    window.placesSent = [];
-    bridge.placeDrawing = (chat, place) => {
-      window.placesSent.push(place);
-      const answer = placeDrawing(chat, place);
-
-      return new answer.constructor((to) =>
-        answer.subscribe({
-          next: (isDrawn) =>
-            setTimeout(() => {
-              to.next(isDrawn);
-              to.complete();
-            }, 1600),
-        }),
-      );
-    };
-  });
-
-  return () => page.evaluate(() => window.placesSent.map(({ component, width }) => ({ component, width })));
-};
-
 const recorded = (canvas) =>
   canvas()
     .locator('body')
-    .evaluate(() => ({ widths: window.shownRecord.widths, measured: window.shownRecord.measured }));
+    .evaluate(() => ({ widths: window.shownRecord.widths, isMeasured: window.shownRecord.isMeasured }));
 
 for (const { name, files, parts, nowhere } of PRODUCTS) {
-  test(
-    `${name}: a component is drawn from the first place seen on a page, in its size there`,
-    { timeout: 400_000 },
-    async (t) => {
-      const app = await openProduct(t, files);
-      const { canvas, pick, shot } = app;
-      const pageFrame = { desktop: 0, phone: 1 };
-      const onPage = {};
-      for (const { id, device } of parts) {
-        const frames = await until(
-          () => shownIn(canvas, id),
-          (found) => !!found[pageFrame[device]]?.width,
-          `${id} on the page`,
-        );
-        onPage[id] = frames[pageFrame[device]];
-      }
-
-      for (const one of parts) {
-        const drawn = await openDrawing(app, one);
-        const page = onPage[one.id];
-        t.diagnostic(`${one.id}: page ${page.width} x ${page.height}, drawing ${drawn.width} x ${drawn.height}`);
-        assert.ok(Math.abs(drawn.width - page.width) <= 1, `${one.id}: ${drawn.width} instead of ${page.width}`);
-        assert.equal(drawn.look, page.look);
-        if (!one.isStretched)
-          assert.ok(Math.abs(drawn.height - page.height) <= 1, `${one.id}: ${drawn.height} high, not ${page.height}`);
-      }
-
-      const gone = parts[0];
-      await openDrawing(app, gone);
-      await writeFile(join(app.product, gone.goesFrom), gone.withoutPlace(files[gone.goesFrom]));
-      const [moved] = await until(
-        () => shownIn(canvas, gone.id),
-        (frames) => frames.length === 1 && frames[0].text === gone.next,
-        `${gone.row} measured again after its place went`,
-      );
-      assert.equal(moved.error, null);
-
-      await pick(nowhere);
+  test(`${name}: each use of a component is drawn in the size its page gives it`, { timeout: 400_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    const { canvas, pick, shot } = app;
+    const pageFrame = { desktop: 0, phone: 1 };
+    const onPage = {};
+    for (const { id, device } of parts) {
       const frames = await until(
-        () => shownIn(canvas, nowhere.toLowerCase()),
-        (found) => found.length === 1 && found[0].missing && !found[0].error,
-        'the note that no page shows it',
+        () => shownIn(canvas, id),
+        (found) => !!found[pageFrame[device]]?.width,
+        `${id} on the page`,
       );
-      assert.ok(frames.every(({ text }) => !text));
-      await expectReadableNote(app, `measure-${nowhere.toLowerCase()}`);
-      await shot(`measure-${nowhere.toLowerCase()}`);
-    },
-  );
+      onPage[id] = frames[pageFrame[device]];
+    }
+
+    for (const one of parts) {
+      const drawn = await openDrawing(app, one);
+      const page = onPage[one.id];
+      t.diagnostic(`${one.id}: page ${page.width} x ${page.height}, drawing ${drawn.width} x ${drawn.height}`);
+      assert.ok(Math.abs(drawn.width - page.width) <= 1, `${one.id}: ${drawn.width} instead of ${page.width}`);
+      assert.equal(drawn.look, page.look);
+      if (!one.isStretched)
+        assert.ok(Math.abs(drawn.height - page.height) <= 1, `${one.id}: ${drawn.height} high, not ${page.height}`);
+    }
+
+    const gone = parts[0];
+    await openDrawing(app, gone);
+    await writeFile(join(app.product, gone.goesFrom), gone.withoutPlace(files[gone.goesFrom]));
+    const moved = await until(
+      () => shownIn(canvas, gone.id),
+      (frames) => frames.some(({ text }) => text === gone.next) && !frames.some(({ text }) => text === gone.text),
+      `${gone.row} drawn from its new place after the old one went`,
+    );
+    assert.ok(moved.every(({ error }) => error === null));
+
+    await pick(nowhere);
+    await until(
+      () => shownIn(canvas, nowhere.toLowerCase()),
+      (found) => found.length === 1 && !!found[0].text && !found[0].missing && !found[0].error,
+      'the use in a branch not taken',
+    );
+    await shot(`measure-${nowhere.toLowerCase()}`);
+  });
 
   test(
     `${name}: a page that fails shows its error once, and the drawing after its repair`,
@@ -399,116 +367,56 @@ for (const { name, files, parts, nowhere } of PRODUCTS) {
     async (t) => {
       const app = await openProduct(t, { ...files, 'pages/start/page.component.ts': FAILS });
       const { canvas, pick, shot, product } = app;
+      await recordMost(canvas, parts[0].id);
       await pick(parts[0].row);
       await until(
         () => shownIn(canvas, parts[0].id),
         (found) => found.length === 1 && !!found[0].error && !found[0].missing,
         'the one frame with the error of the page',
       );
+      const most = await waitFor(
+        () =>
+          canvas()
+            .locator('body')
+            .evaluate(() => window.mostShown),
+        'the error painted',
+      );
+      assert.equal(most, 1, `${most} frames said the same before they became one`);
       await expectReadableNote(app, `measure-fails-${parts[0].id}`);
       await shot(`measure-fails-${parts[0].id}`);
       await writeFile(join(product, 'pages/start/page.component.ts'), files['pages/start/page.component.ts']);
-      await openRepaired(app, parts[0]);
-    },
-  );
-
-  test(
-    `${name}: opening a component sends its place once, and a change of its page sends the new one`,
-    { timeout: 300_000 },
-    async (t) => {
-      const inspect = await freePort();
-      const app = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
-      const one = parts[0].isStretched ? parts[0] : parts[1];
-      const places = await recordPlaces(app.page, inspect);
-      const { width } = await openDrawing(app, one);
-      await new Promise((done) => setTimeout(done, 2500));
-      const opened = await places();
-      assert.deepEqual(
-        opened.map(({ component }) => component),
-        [one.id],
-      );
-
-      await writeFile(
-        join(app.product, 'pages/start/page.css'),
-        `${files['pages/start/page.css']} body { padding: 0 180px; }`,
-      );
       await until(
-        () => shownIn(app.canvas, one.id),
-        (frames) => frames.length === 1 && frames[0].frame.startsWith('drawing-') && frames[0].width < width - 5,
-        `${width} px before the change of the page`,
+        () => shownIn(canvas, parts[0].id),
+        (found) => isDrawn(found, parts[0]),
+        'every drawing after the repair, without picking it again',
       );
-      assert.ok((await places()).at(-1).width < opened[0].width - 5);
+      await shot(`measure-repaired-${parts[0].id}`);
     },
   );
 
   test(
-    `${name}: the drawing takes the new width its place has after a change of the page`,
+    `${name}: the drawing takes the new width its place has after a change of the page, in one step`,
     { timeout: 300_000 },
     async (t) => {
       const app = await openProduct(t, files);
-      const { canvas, pick, product } = app;
-      const [one, other] = parts[0].isStretched ? parts : [parts[1], parts[0]];
-      const narrow = (px) =>
-        writeFile(
-          join(product, 'pages/start/page.css'),
-          `${files['pages/start/page.css']} body { padding: 0 ${px}px; }`,
-        );
-      const isNarrowerThan = (width) => (frames) =>
-        frames.length === 1 && frames[0].frame.startsWith('drawing-') && frames[0].width < width - 5;
+      const { canvas, product } = app;
+      const one = parts[0].isStretched ? parts[0] : parts[1];
+      const useOf = (frames) => frames.find(({ text }) => text === one.text);
       const first = await openDrawing(app, one);
-
-      await recordShown(canvas, one.id);
-      await narrow(180);
-      const [open] = await until(
-        () => shownIn(canvas, one.id),
-        isNarrowerThan(first.width),
-        `${first.width} px before, while open`,
+      await recordShown(canvas, one);
+      await writeFile(
+        join(product, 'pages/start/page.css'),
+        `${files['pages/start/page.css']} body { padding: 0 180px; }`,
+      );
+      const narrow = useOf(
+        await until(
+          () => shownIn(canvas, one.id),
+          (frames) => isDrawn(frames, one) && useOf(frames).width < first.width - 5,
+          `${first.width} px before, while open`,
+        ),
       );
       await new Promise((done) => setTimeout(done, 1500));
-      const whileOpen = await recorded(canvas);
-      t.diagnostic(JSON.stringify(whileOpen));
-      assert.deepEqual(whileOpen, { widths: [first.width, open.width], measured: 1 });
-
-      await pick(other.row);
-      await until(
-        () => shownIn(canvas, other.id),
-        (frames) => frames.length === 1 && !!frames[0].text,
-        'another component',
-      );
-      await narrow(260);
-      await new Promise((done) => setTimeout(done, 1500));
-      await recordShown(canvas, one.id);
-      await pick(one.row);
-      const [again] = await until(
-        () => shownIn(canvas, one.id),
-        isNarrowerThan(open.width),
-        `${open.width} px before, opened again`,
-      );
-      const opened = await until(
-        () => recorded(canvas),
-        ({ widths }) => widths.some((width) => width !== null),
-        'a painted frame with the drawing',
-      );
-      t.diagnostic(JSON.stringify(opened));
-      assert.deepEqual(
-        opened.widths.filter((width) => width !== null),
-        [again.width],
-      );
-
-      await pick(other.row);
-      await until(
-        () => shownIn(canvas, other.id),
-        (frames) => frames.length === 1 && !!frames[0].text,
-        'another component again',
-      );
-      await recordShown(canvas, one.id);
-      await pick(one.row);
-      await until(
-        () => shownIn(canvas, one.id),
-        (frames) => frames.length === 1 && frames[0].width === again.width,
-        'opened with nothing changed',
-      );
-      assert.equal((await recorded(canvas)).measured, 0, 'nothing is measured when nothing changed');
+      assert.deepEqual(await recorded(canvas), { widths: [first.width, narrow.width], isMeasured: false });
     },
   );
 }

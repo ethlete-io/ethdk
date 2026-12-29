@@ -65,6 +65,7 @@ import {
 } from 'rxjs';
 import {
   CanvasFrame,
+  alonePageWidthKeyOf,
   aloneWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
@@ -1841,7 +1842,12 @@ export class CanvasFramesComponent {
     return this.pageSites().flatMap(({ site }) => {
       const width = site.aloneWidth();
 
-      return width === null ? [] : [[aloneWidthKeyOf(site.frameId()), width] as const];
+      return width === null
+        ? []
+        : [
+            [aloneWidthKeyOf(site.frameId()), width] as const,
+            [alonePageWidthKeyOf(site.frameId()), site.alonePageWidth()] as const,
+          ];
     });
   }
 

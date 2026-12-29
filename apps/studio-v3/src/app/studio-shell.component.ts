@@ -64,7 +64,7 @@ import { ComponentInputsPanelComponent } from './component-inputs-panel.componen
 import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } from './section-stack.component';
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
-import { CanvasFrame, CanvasLayout } from './canvas-layout';
+import { alonePageWidthKeyOf, CanvasFrame, CanvasLayout } from './canvas-layout';
 import { AskedPlace, canMovePlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
@@ -209,10 +209,11 @@ import {
   usedRowsOf,
   UsedRow,
 } from './component-tree';
+import { PAGE_PHONE_W } from './design-devices';
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
-import { drawnFrameOf } from './sdk-layout';
+import { drawnFrameOf, drawnFrameOfComponent, isUseDrawing, RepeatedErrors, repeatedErrorsOf } from './sdk-layout';
 import { SdkMarkComponent } from './sdk-mark.component';
 import { labelWidthMeterOf } from './label-width';
 import {
@@ -412,18 +413,14 @@ const OPEN_WORDS = 'das Geöffnete';
                 }
               } @else if (section.id === 'aufbau') {
                 <et-segmented-button-group
-                  [value]="shownDevice()"
+                  [value]="drawnOn() ?? outlineDevice()"
                   (valueChange)="showDevice($event)"
                   class="shrink-0"
                   aria-label="Gerät"
                   size="sm"
                 >
-                  <et-segmented-button [disabled]="drawingDevice() === 'phone'" value="desktop"
-                    >Desktop</et-segmented-button
-                  >
-                  <et-segmented-button [disabled]="drawingDevice() === 'desktop'" value="phone"
-                    >Mobil</et-segmented-button
-                  >
+                  <et-segmented-button [disabled]="drawnOn() === 'phone'" value="desktop">Desktop</et-segmented-button>
+                  <et-segmented-button [disabled]="drawnOn() === 'desktop'" value="phone">Mobil</et-segmented-button>
                 </et-segmented-button-group>
               } @else if (boardGroupOf(section.id); as view) {
                 <button
@@ -995,7 +992,7 @@ export class StudioShellComponent {
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
   /** The device whose drawing the page tree lists. */
-  private outlineDevice = signal<FrameOutline['device']>('desktop');
+  protected outlineDevice = signal<FrameOutline['device']>('desktop');
   private elementPick = signal<{ value: string; image?: string; drawing?: DrawingFile } | null>(null);
   /** The jumps to a component the person can take back, the last one at the end. */
   private jumps = signal<readonly Jump<ReturnType<typeof this.elementPick>>[]>([]);
@@ -1293,6 +1290,10 @@ export class StudioShellComponent {
       drawn: this.measuredPages(),
     });
   });
+  private repeatedErrors = linkedSignal<ReturnType<CanvasComponent['viewErrors']>, RepeatedErrors | null>({
+    source: () => (this.aloneComponent() ? (this.canvas()?.viewErrors() ?? {}) : {}),
+    computation: (errors, before) => repeatedErrorsOf(errors, before?.value ?? null),
+  });
   /** The frame that says why the open component has no place, once every page is measured. */
   private placelessFrame = computed(() => {
     const alone = this.aloneComponent();
@@ -1514,12 +1515,12 @@ export class StudioShellComponent {
     return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
   });
   /** The one device the open component, or the note that it has no place, is drawn on. */
-  protected drawingDevice = computed(() => {
+  private drawingDevice = computed(() => {
     const drawing = this.openDrawing();
 
     return drawing ? (drawing.device ?? 'desktop') : (this.placelessFrame()?.device ?? null);
   });
-  protected shownDevice = computed(() => this.drawingDevice() ?? this.outlineDevice());
+  private shownDevice = computed(() => this.drawingDevice() ?? this.outlineDevice());
   /** What the component standing alone holds on the shown device. */
   private elementOutline = computed(() => {
     const alone = this.aloneComponent();
@@ -1764,9 +1765,31 @@ export class StudioShellComponent {
 
     return productId ? { productId, step: this.step(), pageId: this.design()?.pageId ?? null } : null;
   });
-  private heights = computed(() =>
+  private heights = computed<Readonly<Record<string, number>>>(() =>
     heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
   );
+  private usePageWidth = computed(() => {
+    const alone = this.aloneComponent();
+    const drawing = this.openDrawing();
+    if (!alone || !drawing || (drawing.name && !isUseDrawing(alone.id, drawing.id))) return undefined;
+
+    return this.heights()[alonePageWidthKeyOf(`${drawnFrameOfComponent(alone, drawing.id)}:desktop`)];
+  });
+  protected drawnOn = linkedSignal<
+    { device: FrameOutline['device'] | null; pageWidth: number | undefined; isPreparing: boolean },
+    FrameOutline['device'] | null
+  >({
+    source: () => ({
+      device: this.drawingDevice(),
+      pageWidth: this.usePageWidth(),
+      isPreparing: this.canvas()?.isPreparing() ?? false,
+    }),
+    computation: ({ device, pageWidth, isPreparing }, previous) => {
+      if (device && isPreparing) return previous?.value ?? null;
+
+      return pageWidth === PAGE_PHONE_W ? 'phone' : device;
+    },
+  });
   private sdkRoom = computed(() => {
     const width = this.canvasSize().client?.width;
 
@@ -1788,6 +1811,7 @@ export class StudioShellComponent {
       aloneFrames: this.aloneFrames,
       measureFrame: this.measureFrame,
       placelessFrame: this.placelessFrame,
+      repeatedErrors: this.repeatedErrors,
       pageTrial: this.pageTrial,
       expanded: this.expanded,
       markedSection: this.markedIn,

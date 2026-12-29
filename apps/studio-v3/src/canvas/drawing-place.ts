@@ -85,3 +85,63 @@ export const drawingWidthOf = (target: HTMLElement) => {
 
   return isSet && target.offsetWidth > 0 ? target.offsetWidth : null;
 };
+
+const ROOM_ATTRIBUTE = 'data-drawing-room';
+const LEFT_OUT_ATTRIBUTE = 'data-drawing-left-out';
+
+const usesIn = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-drawing=""]')];
+
+const useIn = (host: HTMLElement) => usesIn(host).find((use) => !use.closest(`[${LEFT_OUT_ATTRIBUTE}]`)) ?? null;
+
+/** Takes the uses away that stand in a row whose conditions leave them out on the page, unless it leaves out all. */
+const leaveOutIn = (host: HTMLElement, renderer: AngularRenderer) => {
+  const isAnyMet = usesIn(host).some((use) => !use.closest('[data-drawing-unmet]'));
+  for (const one of host.querySelectorAll<HTMLElement>(`[data-drawing-unmet], [${LEFT_OUT_ATTRIBUTE}]`)) {
+    if (isAnyMet && one.hasAttribute('data-drawing-unmet')) renderer.setAttribute(one, LEFT_OUT_ATTRIBUTE, '');
+    else renderer.removeAttribute(one, LEFT_OUT_ATTRIBUTE);
+  }
+};
+
+const closedIn = (host: HTMLElement) => {
+  const closed: HTMLElement[] = [];
+  for (let element = useIn(host); element && element !== host; element = element.parentElement)
+    if (getComputedStyle(element).display === 'none') closed.push(element);
+
+  return closed;
+};
+
+/** The width at which the drawing Studio made from a use in `host` shows, where the page shows it on a phone only; null for the width of its device. What a class closes on both is opened; a drawing the agent drew has a name and stays as it is. */
+export const openDrawingIn = (
+  host: HTMLElement,
+  { phone, renderer, layOutAt }: { phone: number; renderer: AngularRenderer; layOutAt: (width: number | null) => void },
+) => {
+  if (!usesIn(host).length) return null;
+  leaveOutIn(host, renderer);
+  layOutAt(null);
+  if (!closedIn(host).length) return null;
+  layOutAt(phone);
+  if (!closedIn(host).length) return phone;
+  layOutAt(null);
+  for (let [element] = closedIn(host); element; [element] = closedIn(host)) {
+    renderer.setCssProperty(element, 'display', 'block');
+    if (getComputedStyle(element).display === 'none') break;
+  }
+
+  return null;
+};
+
+/** Keeps the height the page gives the elements around the drawing Studio made from a use in `host`, where something in the component has none without it. */
+export const keepRoomIn = (host: HTMLElement, renderer: AngularRenderer) => {
+  const drawing = useIn(host);
+  if (!drawing) return;
+  const around = [...host.querySelectorAll<HTMLElement>('[data-drawing-around]')].filter((one) =>
+    one.contains(drawing),
+  );
+  const keep = () => {
+    for (const one of around) renderer.setAttribute(one, ROOM_ATTRIBUTE, '');
+  };
+  keep();
+  const shown = [drawing, ...drawing.querySelectorAll<HTMLElement>('*')].filter((one) => one.offsetHeight > 0);
+  for (const one of around) renderer.removeAttribute(one, ROOM_ATTRIBUTE);
+  if (shown.some((one) => one.offsetHeight === 0)) keep();
+};

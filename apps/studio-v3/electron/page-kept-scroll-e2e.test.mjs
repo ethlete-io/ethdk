@@ -14,12 +14,14 @@ import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 
 const SCROLLED = {
   shop: {
+    tag: 'div',
     html: '<main data-section="regal" data-name="Regal"><div class="aussen"><p>Oben</p><div class="innen"><p>Lang</p></div><p>Unten</p></div><div studio-component-kiste></div></main>',
     css: '.aussen { height: 200px; overflow: auto; } .aussen > p { height: 160px; } .innen { height: 120px; overflow: auto; } .innen p { width: 3000px; height: 900px; }',
     box: '<ul class="kiste"><li>Eins</li><li>Zwei</li></ul>',
     boxCss: '.kiste { height: 90px; overflow-y: scroll; } .kiste li { height: 300px; }',
   },
   club: {
+    tag: 'section',
     html: '<article data-section="tafel" data-name="Tafel"><h2>Tafel</h2><section studio-component-kiste></section><ol class="aussen"><li class="innen"><b>Breit</b></li><li>Rest</li></ol></article>',
     css: '.aussen { display: flex; flex-direction: column; max-height: 150px; overflow: auto; } .aussen li { flex: none; height: 260px; } .innen { overflow: scroll; } .innen b { display: block; width: 2400px; height: 1200px; }',
     box: '<div class="kiste"><p>Lang</p></div>',
@@ -27,13 +29,16 @@ const SCROLLED = {
   },
 };
 
+/** The drawing of a component holds the elements beside its use too, out of sight: `sign` alone is found there as well. */
+const onPage = (sign) => `[data-design-host]:not([data-studio-alone-path]) ${sign}`;
+
 const openScrolled = async (t, name) => {
-  const { html, css, box, boxCss } = SCROLLED[name];
+  const { tag, html, css, box, boxCss } = SCROLLED[name];
   const opened = await openProduct(t, {
     ...leftFilesOf(LEFT_OPEN[name]),
     ...plain('lang', 'Lange Seite', { html, css }),
     ...plain('mitte', 'Mittlere Seite', { html: LEFT_OPEN[name]('<p class="mitte">Mitte</p>') }),
-    'components/kiste/kiste.json': JSON.stringify({ name: 'Kiste', tag: name === 'shop' ? 'div' : 'section' }),
+    'components/kiste/kiste.json': JSON.stringify({ name: 'Kiste', tag }),
     'components/kiste/kiste.html': box,
     'components/kiste/kiste.css': `:host { display: block; } ${boxCss}`,
   });
@@ -77,7 +82,7 @@ const openScrolled = async (t, name) => {
     on,
     go,
     scroll,
-    long: (sign = '.aussen') => go(pageRowIn(page, 'Lange Seite'), sign),
+    long: (sign = '.aussen') => go(pageRowIn(page, 'Lange Seite'), onPage(sign)),
     middle: () => go(pageRowIn(page, 'Mittlere Seite'), '.mitte'),
     start: () => go(pageRowIn(page, 'Startseite'), '[data-section="start"]'),
     alone: () => go(componentRowsIn(page, 'Kiste'), '[data-studio-alone] .kiste'),
@@ -113,17 +118,17 @@ for (const [name, { box }] of Object.entries(SCROLLED))
       await long();
       await writeFile(join(dir, 'components/kiste/kiste.html'), box.replace('class="kiste"', 'class="kiste neu"'));
       await go(componentRowsIn(page, 'Kiste'), '[data-studio-alone] .neu');
-      await go(pageRowIn(page, 'Lange Seite'), '.neu');
+      await long('.neu');
     },
   );
 
-for (const name of Object.keys(SCROLLED))
+for (const [name, { tag }] of Object.entries(SCROLLED))
   test(
     `${name}: a new file that no page at rest draws leaves them as they were left`,
     { timeout: 300_000 },
     async (t) => {
       const { product: dir, on, scroll, long, middle, start, alone } = await openScrolled(t, name);
-      const drawing = join(dir, 'components/kiste/drawings/kiste/kiste.component.ts');
+      const drawing = join(dir, 'components/kiste/drawings/leer/leer.component.ts');
       await long();
       const left = await scroll(0);
       assert.ok(left.length === 2 && left.flat().every(([, , top]) => top >= 30), JSON.stringify(left));
@@ -131,8 +136,12 @@ for (const name of Object.keys(SCROLLED))
       await on(() => (globalThis.mitte = document.querySelector('[data-frame-box] .mitte')));
       await start();
       assert.equal(existsSync(drawing), false);
-      await alone();
+      await writeFile(
+        join(dir, 'components/kiste/kiste.drawings.html'),
+        `<div data-drawing="Leer"><${tag} studio-component-kiste></${tag}></div>`,
+      );
       await waitFor(() => existsSync(drawing), 'the drawing file', 10_000);
+      await alone();
       assert.deepEqual(await long(), left);
       await middle();
       assert.ok(await on(() => !!globalThis.mitte.closest('[data-frame-box]')), 'the other page is not mounted again');

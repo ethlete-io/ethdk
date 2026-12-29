@@ -991,6 +991,12 @@ export class CanvasComponent {
 
     return scope === this.scrollScope() ? errors : {};
   });
+  public viewErrors = computed(() => {
+    if (!this.isPreparing()) return this.shownErrors();
+    const next = this.nextMeasure();
+
+    return (next?.key === this.viewKey() && next.measure.errors) || {};
+  });
   private awaitsWidth = computed(() => layoutAwaitsWidth(this.held.layoutAt()(1), this.measure().heights));
   private sectionTops = computed(() => this.measure().sectionTops);
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));

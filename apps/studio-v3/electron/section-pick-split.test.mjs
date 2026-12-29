@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { knownIn } from './split-known.mjs';
 
@@ -18,7 +19,8 @@ const textsUnder = async (folder) =>
     ),
   );
 const placedIn = (html) => [...html.matchAll(/ studio-component-([\w-]+)/gu)].map(([, id]) => id);
-const changedIn = (before, now) => Object.keys(now).filter((path) => now[path] !== before[path]);
+const changedIn = (before, now) =>
+  Object.keys(now).filter((path) => now[path] !== before[path] && !isGeneratedDrawing(path));
 
 for (const one of PICKS) {
   const { name, section, piece } = one;

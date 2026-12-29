@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { canvasProductOf, drawingFrameOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
@@ -318,7 +318,7 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
       },
       async (t) => {
         const { studio, product, answer } = await pickedStudioOf(t, { id, names });
-        await choose(studio, component, { frame: drawingFrameOf(component.id), rowsIn: componentRowsIn });
+        await choose(studio, component, { frame: `drawing-${component.id}-`, rowsIn: componentRowsIn });
         const heldCount = await delayOn(studio);
         await assertStays(studio, {
           shot: `${id}-component${late.replace(/\W+/gu, '-')}`,

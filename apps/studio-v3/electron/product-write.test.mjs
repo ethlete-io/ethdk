@@ -33,6 +33,7 @@ const OWN_WRITES = {
   'electron/design-component.mjs': 'writeFileSync 1',
   'electron/pasted-use.mjs': 'copyFile 1, mkdir 1, mkdirSync 1, rename 1, renameSync 1, rm 1, writeFileSync 1',
   'electron/sdk-drawings.mjs': 'mkdirSync 1, rmSync 1, writeFileSync 1',
+  'electron/section-preview.mjs': 'rmSync 1',
   'electron/set-types.mjs': 'rmSync 1',
   // Outside of a product folder.
   'electron/agent-process.mjs': 'appendFile 1',

@@ -17,6 +17,7 @@ const PRODUCTS = [
     id: 'sorte',
     row: 'Sorte',
     text: 'Huila 14 Euro geröstet',
+    input: { label: 'Name', value: 'Huila' },
     color: 'rgb(180, 90, 20)',
     files: {
       'pages/start/page.html':
@@ -47,6 +48,7 @@ const PRODUCTS = [
     id: 'spiel',
     row: 'Spiel',
     text: 'Gegen Nord, um 15 Uhr',
+    input: { label: 'Gast', value: 'Gegen Nord' },
     color: 'rgb(200, 30, 40)',
     files: {
       'pages/start/page.html': '<main studio-element-plan data-section="plan" data-name="Plan"></main>',
@@ -79,23 +81,24 @@ const shownIn = (canvas, attribute) =>
       (frames, attribute) =>
         frames.map((frame) => {
           const shown = [...frame.querySelectorAll(`[${attribute}]`)].find((one) => one.getClientRects().length);
+          const colored = shown?.querySelector('i');
 
           return {
             frame: frame.dataset.frameBox,
             text: shown?.innerText.replace(/\s+/gu, ' ').trim(),
-            color: shown && getComputedStyle(shown.querySelector('i')).color,
+            color: colored && getComputedStyle(colored).color,
             error: frame.querySelector('[data-design-error], [data-section-error]')?.textContent ?? null,
           };
         }),
       attribute,
     );
 
-for (const { name, id, row, text, color, files } of PRODUCTS) {
+for (const { name, id, row, text, color, input, files } of PRODUCTS) {
   test(
     `${name}: the one drawing has the values, conditions and content its place gives it`,
     { timeout: 300_000 },
     async (t) => {
-      const { canvas, pick, shot } = await openProduct(t, files);
+      const { page, canvas, pick, shot } = await openProduct(t, files);
       await pick(row);
       const expected = [{ frame: `drawing-${id}-${id}:desktop`, text, color, error: null }];
       let last = null;
@@ -108,6 +111,8 @@ for (const { name, id, row, text, color, files } of PRODUCTS) {
         'the drawing',
         30_000,
       ).catch(() => assert.deepEqual(last, expected));
+      const field = page.getByRole('textbox', { name: input.label, exact: true });
+      await waitFor(async () => (await field.inputValue()) === input.value, 'the input has the value of the drawing');
       await shot(`own-drawing-${id}`);
     },
   );
@@ -115,6 +120,93 @@ for (const { name, id, row, text, color, files } of PRODUCTS) {
 
 const NARROW =
   '.schmal { display: none; } @media (max-width: 600px) { .schmal { display: block; } .breit { display: none; } }';
+
+const LEFT_OUT = [
+  {
+    name: 'coffee shop',
+    entries: ['Huila', 'Nyeri'],
+    texts: ['Huila 14 Euro', 'Nyeri 17 Euro'],
+    files: {
+      'pages/start/page.html': '<section studio-element-regal data-section="regal" data-name="Regal"></section>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...part('elements', 'regal', {
+        name: 'Regal',
+        page: 'start',
+        tag: 'section',
+        html: '@for (sorte of sorten; track sorte.name) { @if (sorte.mehr; as mehr) {<p studio-component-zeile [name]="sorte.name" [wert]="mehr.preis"></p>} }',
+        css: '',
+        source:
+          "export class Regal { protected readonly sorten: { name: string; mehr?: { preis: number } }[] = [{ name: 'Leer' }, { name: 'Huila', mehr: { preis: 14 } }, { name: 'Nyeri', mehr: { preis: 17 } }]; }",
+      }),
+      ...part('components', 'zeile', {
+        name: 'Zeile',
+        tag: 'p',
+        html: '<b>{{ name() }}</b> {{ wert() }} Euro',
+        css: '',
+        source:
+          'export class Zeile { public name = input.required<string>(); public wert = input.required<number>(); }',
+      }),
+    },
+  },
+  {
+    name: 'warehouse',
+    entries: ['Rampe', 'Kran'],
+    texts: ['Rampe frei 3', 'Kran frei 8'],
+    files: {
+      'pages/start/page.html': '<main studio-element-tore data-section="tore" data-name="Tore"></main>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...part('elements', 'tore', {
+        name: 'Tore',
+        page: 'start',
+        tag: 'main',
+        html: '@for (tor of tore; track tor.ort) { @if (tor.offen) {<div studio-component-zeile [name]="tor.ort" [wert]="tor.platz"></div>} }',
+        css: '',
+        source:
+          "export class Tore { protected readonly tore = [{ ort: 'Keller', offen: false, platz: 1 }, { ort: 'Rampe', offen: true, platz: 3 }, { ort: 'Kran', offen: true, platz: 8 }]; }",
+      }),
+      ...part('components', 'zeile', {
+        name: 'Zeile',
+        tag: 'div',
+        html: '<b>{{ name() }}</b> frei {{ wert() }}',
+        css: '',
+        source:
+          'export class Zeile { public name = input.required<string>(); public wert = input.required<number>(); }',
+      }),
+    },
+  },
+];
+
+for (const { name, entries, texts, files } of LEFT_OUT)
+  test(
+    `${name}: a chosen entry is the one shown, with its values, after a row the page leaves out`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, shot } = await openProduct(t, files);
+      const entry = page.locator('[data-input-entry] et-select');
+      const options = page.locator('et-select-option').filter({ visible: true });
+      const shows = async (text) => {
+        let last = null;
+        await waitFor(async () => {
+          last = (await shownIn(canvas, 'studio-component-zeile')).map((one) => one.text);
+
+          return JSON.stringify(last) === JSON.stringify([text]);
+        }, text).catch(() => assert.deepEqual(last, [text]));
+      };
+      await pick('Zeile');
+      await shows(texts[0]);
+      for (const at of [1, 0]) {
+        await entry.click();
+        await waitFor(async () => (await options.count()) > 1, 'the entries');
+        t.diagnostic(JSON.stringify(await options.allInnerTexts()));
+        await options.filter({ hasText: entries[at] }).click();
+        await shows(texts[at]);
+        await waitFor(async () => (await entry.innerText()).trim() === entries[at], `chosen: ${entries[at]}`);
+      }
+      await shot(`own-drawing-entry-${name.replace(' ', '-')}`);
+    },
+  );
 
 const PASSED = [
   {
@@ -192,6 +284,14 @@ const PASSED = [
   },
 ];
 
+const DEVICES = { desktop: 'Desktop', phone: 'Mobil' };
+
+const chosenIn = async (page) => {
+  const names = await page.getByRole('radio', { checked: true }).allInnerTexts();
+
+  return names.map((name) => name.trim()).filter((name) => Object.values(DEVICES).includes(name));
+};
+
 /** The size of the use of `id` in the frame at `index`, and the box of each element and text in it. */
 const layoutOf = (canvas, { id, index }) =>
   canvas()
@@ -226,7 +326,7 @@ for (const { name, parts, files } of PASSED)
     `${name}: a component alone has the boxes and texts of its use, which passes it custom properties`,
     { timeout: 300_000 },
     async (t) => {
-      const { canvas, pick, shot } = await openProduct(t, files);
+      const { page, canvas, pick, shot } = await openProduct(t, files);
       const onPage = {};
       for (const { id, device } of parts)
         await waitFor(
@@ -238,11 +338,12 @@ for (const { name, parts, files } of PASSED)
       const wanted = {};
       for (const { id, row, device } of parts) {
         await pick(row);
-        const expected = { frame: `drawing-${id}-${id}:${device}`, boxes: onPage[id].boxes };
+        const expected = { frame: `drawing-${id}-${id}:desktop`, chosen: [DEVICES[device]], boxes: onPage[id].boxes };
         let last = null;
         await waitFor(
           async () => {
-            last = await layoutOf(canvas, { id, index: 0 });
+            const drawn = await layoutOf(canvas, { id, index: 0 });
+            last = drawn && { frame: drawn.frame, chosen: await chosenIn(page), boxes: drawn.boxes };
 
             return JSON.stringify(last) === JSON.stringify(expected);
           },

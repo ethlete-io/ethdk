@@ -155,6 +155,42 @@ export const sdkLayoutOf = ({
 
 export const drawnFrameOf = (pickedId: string, id: string) => `drawing-${pickedId}-${id}`;
 
+/** Whether Studio made the drawing `id` from a use of the component; the agent draws and names any other. */
+export const isUseDrawing = (componentId: string, id: string) => id.startsWith(`${componentId}-use-`);
+
+type OpenedComponent = Readonly<{ id: string; pickedId: string }>;
+
+/** The frame of the drawing `id` of a component opened as `pickedId`: it stays when the component gets its next id. */
+export const drawnFrameOfComponent = ({ id: componentId, pickedId }: OpenedComponent, id: string) =>
+  drawnFrameOf(
+    pickedId,
+    id === componentId || isUseDrawing(componentId, id) ? `${pickedId}${id.slice(componentId.length)}` : id,
+  );
+
+type FrameTexts = Readonly<Record<string, { text: string }>>;
+export type RepeatedErrors = { sayer: string; text: string; frames: readonly string[] };
+
+/** The drawings among `errors` that say what the first of them says already. `before` stays while that one says it: a drawing that left the canvas has no error of its own any more. */
+export const repeatedErrorsOf = (errors: FrameTexts, before: RepeatedErrors | null): RepeatedErrors | null => {
+  const failed = Object.keys(errors)
+    .filter((id) => id.startsWith('drawing-'))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (before && errors[before.sayer]?.text === before.text) {
+    const more = failed.filter(
+      (id) => id !== before.sayer && errors[id]?.text === before.text && !before.frames.includes(id),
+    );
+
+    return more.length ? { ...before, frames: [...before.frames, ...more] } : before;
+  }
+  for (const sayer of failed) {
+    const text = errors[sayer]?.text ?? '';
+    const frames = failed.filter((id) => id !== sayer && errors[id]?.text === text);
+    if (frames.length) return { sayer, text, frames };
+  }
+
+  return null;
+};
+
 /** The drawings of a component in their order, each under its name, in rows no wider than the view or the widest of them, the `rounds` of the component below them. */
 export const drawingsLayoutOf = ({
   component,
@@ -187,7 +223,7 @@ export const drawingsLayoutOf = ({
   expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
   const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }) => {
-    const idBase = drawnFrameOf(component.pickedId, id === component.id ? component.pickedId : id);
+    const idBase = drawnFrameOfComponent(component, id);
     const { error: _pageError, condition: _condition, ...own } = page.component;
     const { trial: _trial, ...from } = page;
     const drawn: StartPage = {
@@ -202,7 +238,7 @@ export const drawingsLayoutOf = ({
     return {
       name,
       // Without the id of the component: a pin finds its drawing by this and loses it when the component gets its next name.
-      optionId: name ? `drawing-${id}` : 'drawing',
+      optionId: name ? `drawing-${isUseDrawing(component.id, id) ? id.slice(component.id.length + 1) : id}` : 'drawing',
       layout: pageLayoutOf({
         option: { ...current, id: idBase, name: name || component.name, page: drawn },
         devicePages: { [device]: drawn },

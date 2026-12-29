@@ -11,6 +11,7 @@ import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { standingSplitOf, writeNames } from './split-names-write.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
@@ -66,7 +67,16 @@ const filesIn = async (folder) => {
 };
 
 const splitFilesIn = async (folder) =>
-  Object.fromEntries(Object.entries(await filesIn(folder)).filter(([path]) => !path.startsWith('start/')));
+  Object.fromEntries(
+    Object.entries(await filesIn(folder)).filter(([path]) => !path.startsWith('start/') && !isGeneratedDrawing(path)),
+  );
+
+const drawingsIn = async (folder) =>
+  Object.fromEntries(
+    Object.entries(await filesIn(folder)).filter(
+      ([path]) => isGeneratedDrawing(path) && !path.endsWith('.component.ts'),
+    ),
+  );
 
 const KEPT_IDS = ['components/box', 'components/tile', 'elements/one', 'elements/two'];
 /** Only the visible names of the product changed: every id and every other text is the one before. */
@@ -163,6 +173,9 @@ test('a write that stops in the middle is completed by the next one', async (t) 
   await serialized(folder, () => finishReplaceFiles(folder));
   const files = await splitFilesIn(folder);
   assert.deepEqual(ownFilesOf(files), ownFilesOf(finished.files));
+  const whole = await productOf(t);
+  await whole.named();
+  assert.deepEqual(await drawingsIn(folder), await drawingsIn(whole.folder));
 });
 
 test('a page Studio cannot read does not keep the journal, which would hold the canvas', async (t) => {

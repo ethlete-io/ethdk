@@ -18,7 +18,7 @@ import {
 } from './explorer-tree.ts';
 import { foundationCanvasOf } from './foundation-canvas.ts';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
-import { drawingsLayoutOf, sdkLayoutOf } from './sdk-layout.ts';
+import { drawingsLayoutOf, drawnFrameOfComponent, isUseDrawing, repeatedErrorsOf, sdkLayoutOf } from './sdk-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentFrames, MeasureFrame, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
@@ -34,17 +34,18 @@ export const canMovePlace = (paths: readonly string[]) => paths.some((path) => !
 export type AskedPlace = { key: string; component: string; section: string };
 
 const alonePagesOf = (
-  { elsewhere }: SectionAlternative,
+  { drawn }: SectionAlternative,
   { ownView, page }: { ownView: ComponentFrames | null; page: StartPage },
 ): CanvasOption['alonePages'] =>
   Object.fromEntries(
-    (['desktop', 'phone'] as const).flatMap((device) => {
+    (['desktop', 'phone'] as const).flatMap((device): [string, StartPage][] => {
       const frame = ownView?.[device];
       if (!frame) return [];
-      const component = elsewhere?.[frame.pageId];
-      const from = component ? { ...frame.page, component } : page;
+      if (!drawn) return [[device, { ...page, alone: frame.alone, aloneUse: { key: frame.key, inputs: [] } }]];
+      const { row, ...component } = drawn;
+      const trial = { use: row ? { sectionId: null, component: null, row } : null, values: {} };
 
-      return [[device, { ...from, alone: frame.alone, aloneUse: { key: frame.key, inputs: [] } }]];
+      return [[device, { ...frame.page, component, alone: 'data-drawing', drawingOf: frame.alone, trial }]];
     }),
   );
 
@@ -207,6 +208,7 @@ type LayoutInput = Readonly<{
   aloneFrames: () => ComponentFrames | null;
   measureFrame: () => MeasureFrame | null;
   placelessFrame: () => MeasureFrame | null;
+  repeatedErrors: () => ReturnType<typeof repeatedErrorsOf>;
   pageTrial: () => Partial<Record<'desktop' | 'phone', StartPage['trial']>>;
   expanded: () => ReadonlySet<number>;
   markedSection: () => string | null;
@@ -302,9 +304,16 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
     const from = aloneFrames.desktop ?? aloneFrames.phone;
     const drawings = pagePartsOf(from?.page).find(({ id }) => id === alone.id)?.drawings;
     if (from?.page.component && drawings && !drawings[0]?.isPlaceGone) {
+      const repeated = input.repeatedErrors()?.frames ?? [];
+      const shown = drawings.filter(
+        ({ id }) =>
+          !isUseDrawing(alone.id, id) ||
+          !repeated.some((frame) => frame.startsWith(`${drawnFrameOfComponent(alone, id)}:`)),
+      );
       const drawn = {
         component: { id: alone.id, pickedId: alone.pickedId, name: alone.name, attribute: from.alone },
-        drawings,
+        drawings: shown.length === 1 && drawings.length > 1 ? shown.map((one) => ({ ...one, name: '' })) : shown,
+        triedId: drawings[0]?.id,
         page: { ...from.page, component: from.page.component },
         tried: triedOf(trials.desktop ?? trials.phone),
         current,

@@ -102,6 +102,7 @@ const layoutInput = (state = {}) => {
     aloneFrames: null,
     measureFrame: null,
     placelessFrame: null,
+    repeatedErrors: null,
     pageTrial: {},
     expanded: new Set(),
     markedSection: null,
@@ -182,8 +183,6 @@ test('a round of a component shows only the component when it was asked for in i
       ]),
     ),
   };
-  const further = { file: '/p/a.kontakt.page.component.ts', unknownElements: [] };
-  sectionRounds[0].alternatives[0].elsewhere = { kontakt: further };
   const variantsOf = (isOwnView, { alone = page.components[0].alone, from = 'start' } = {}) => {
     const shown = { ...page, components: [{ ...page.components[0], alone }] };
     const state = { ...design, page: shown, sectionRounds };
@@ -217,10 +216,13 @@ test('a round of a component shows only the component when it was asked for in i
     variantsOf(true, { alone: { desktop: null, phone: 'k-p' } }).map((frame) => frame.id),
     [ids[1]],
   );
+  const drawn = { file: '/p/a.drawing.karte.page.component.ts', unknownElements: [] };
+  sectionRounds[0].alternatives[0].drawn = drawn;
   assert.deepEqual(
-    variantsOf(true, { from: 'kontakt' }).map((frame) => frame.file),
-    [further.file, further.file],
+    variantsOf(true, { from: 'kontakt' }).map((frame) => [frame.file, frame.alone]),
+    ids.map(() => [drawn.file, 'data-drawing']),
   );
+  delete sectionRounds[0].alternatives[0].drawn;
   assert.deepEqual(variantsOf(false), [
     { id: ids[0], file, alone: undefined, w: 1280, h: 800, section: 'liste', place: places.desktop },
     { id: ids[1], file, alone: undefined, w: 390, h: 844, section: 'liste', place: places.phone },

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { drawingFrameOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
+import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
@@ -123,12 +123,18 @@ const openStart = async (t, { dir, project, id }) => {
     await waitFor(() => row.isVisible(), `the row of ${component}`, 30_000);
     await row.click();
     await canvas
-      .locator(`[data-frame-id="${drawingFrameOf(component)}"][data-ready]`)
+      .locator(`[data-frame-id^="drawing-${component}-"][data-ready]`)
+      .first()
       .waitFor({ state: 'attached', timeout: 30_000 });
     const frames = await canvas
       .locator('[data-frame-box]')
       .evaluateAll((boxes) => boxes.map((box) => box.dataset.frameBox));
-    assert.deepEqual(frames, [drawingFrameOf(component)]);
+    assert.deepEqual(
+      frames.filter((id) => !id.startsWith(`drawing-${component}-`)),
+      [],
+    );
+
+    return frames[0];
   };
 
   return { page, canvas, pick };
@@ -163,7 +169,7 @@ const PRODUCTS = [
 .kennzahlen { margin-top: -120px; }
 .kennzahl { position: relative; }
 .kennzahl span { position: absolute; top: -30px; left: 0; height: 20px; line-height: 20px; }`,
-    shown: [{ id: 'kennzahl', outside: { above: 30 } }],
+    shown: [{ id: 'kennzahl', isRowHigh: true, outside: { above: 30 } }],
   },
   {
     id: 'tischlerei',
@@ -178,13 +184,13 @@ const PRODUCTS = [
   {
     id: 'kaffee-shop',
     marks: { aufklapper: '<details open class="mehr"', kopfnavigation: '<nav class="flex gap-4 max-md:hidden"' },
-    shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation' }],
+    shown: [{ id: 'karte', isRowHigh: true }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation' }],
   },
 ];
 
 for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   test(
-    `a component of the split ${name} page is alone as wide as on its page and as high as it is itself, in a frame that ends with it on every side`,
+    `a component of the split ${name} page is alone as wide as on its page and as high as it is itself or its row makes it, in a frame that ends with it on every side`,
     {
       timeout: 600_000,
     },
@@ -200,18 +206,19 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
           shown.map(({ id }) => idOf(id)),
         );
       }
+      if (shotDir) await page.screenshot({ path: join(shotDir, `${name.replaceAll(' ', '-')}.png`) });
       const differing = [];
-      for (const { id: called, outside = {} } of shown) {
+      for (const { id: called, isRowHigh = false, outside = {} } of shown) {
         const component = idOf(called);
-        await pick(component);
+        const frameId = await pick(component);
         {
           const device = 'desktop';
           const expected = onPage[device][component];
-          const measure = async () => (await sizesIn(canvas, drawingFrameOf(component), [component]))[component];
+          const measure = async () => (await sizesIn(canvas, frameId, [component]))[component];
           const roomOf = (side) => outside[side] ?? 0;
           const fits = (alone) =>
             Math.abs(expected.width - alone.width) <= 1 &&
-            Math.abs(expected.ownHeight - alone.height) <= 1 &&
+            Math.abs((isRowHigh ? expected.height : expected.ownHeight) - alone.height) <= 1 &&
             SIDES.every((side) => Math.abs(alone[side] - roomOf(side)) <= 2);
           const alone = await waitFor(
             async () => {
@@ -238,8 +245,7 @@ test('a component shown alone grows with an image in it that arrives late', { ti
   const { project, idOf } = await projectOf(dir, { id: 'kaffee-shop' });
   const { canvas, pick } = await openStart(t, { dir, project, id: 'kaffee-shop' });
   const card = idOf('karte');
-  const frameId = drawingFrameOf(card);
-  await pick(card);
+  const frameId = await pick(card);
   const sizeOf = async () => (await sizesIn(canvas, frameId, [card]))[card];
   assert.ok((await sizeOf()).height < 900);
   await canvas.locator(`[data-frame-id="${frameId}"]`).evaluate((frame, card) => {

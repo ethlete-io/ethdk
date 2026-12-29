@@ -38,6 +38,6 @@ export const SDK_DRAWINGS_DIR = 'sdk-drawings';
 /** True for a file (`path` in its product) Studio writes as a drawing: of an SDK part, or of a component or a section, from its `<id>.drawings.html` or from its place on a page with a stylesheet of its own. */
 export const isGeneratedDrawing = (path) =>
   path.startsWith(`${SDK_DRAWINGS_DIR}/`) ||
-  /^(?:elements|components)\/([^/]+)\/drawings\/(?:([a-z0-9-]+)\/\2\.(?:html|component\.ts)|(\1|[a-z0-9-]+-level-\d+)\/\3\.css)$/u.test(
+  /^(?:elements|components)\/([^/]+)\/drawings\/(?:([a-z0-9-]+)\/\2\.(?:html|component\.ts)|(\1|[a-z0-9-]+-(?:level|use)-\d+)\/\3\.css)$/u.test(
     path,
   );

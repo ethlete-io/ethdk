@@ -127,10 +127,31 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
     return { folder, write, read, placeNow, dir, folders, written };
   };
 
-  test(`${name}: without a measured place a component has no drawing`, async (t) => {
-    const { folder, read } = await productOf(t);
-    for (const drawings of await read()) assert.equal(drawings, undefined);
-    assert.equal((await readdir(join(folder, 'components', id))).includes('drawings'), false);
+  test(`${name}: without a measured place each different use is drawn, in the order of the pages`, async (t) => {
+    const { read } = await productOf(t);
+    const [drawings, ...others] = await read();
+    for (const other of others) assert.deepEqual(other, drawings);
+    assert.equal(drawings.length, 2);
+    assert.equal(new Set(drawings.map(({ name: told }) => told)).size, 2);
+    assert.deepEqual(
+      drawings.map(({ page, error }) => [page, error]),
+      [
+        ['eins', undefined],
+        ['zwei', undefined],
+      ],
+    );
+    const texts = await Promise.all(
+      drawings.map(({ file }) => readFile(file.replace(/\.component\.ts$/u, '.html'), 'utf8')),
+    );
+    for (const text of texts) assert.doesNotMatch(text, /@switch|@case|@if \((?!true)/u);
+  });
+
+  test(`${name}: an element around the use keeps the name the code of the page finds it by`, async (t) => {
+    const { read } = await productOf(t);
+    const [drawings] = await read({ zwei: second.replace(/<(main|section)/u, '<$1 #aussen #form="ngForm"') });
+    const html = await readFile(drawings[1].file.replace(/\.component\.ts$/u, '.html'), 'utf8');
+    assert.match(html, /<(?:main|section) [^>]*#aussen[\s>]/u);
+    assert.doesNotMatch(html, /ngForm/u);
   });
 
   test(`${name}: the drawing comes from the given place on the second page, as wide as there`, async (t) => {

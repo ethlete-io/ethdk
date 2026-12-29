@@ -6,7 +6,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, markSectionIn, partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { askMove, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
@@ -162,7 +162,7 @@ const studioOf = async (t, one) => {
     await componentRowsIn(page, labelOf(`components/${id}/${id}.json`))
       .first()
       .click();
-    const frame = canvas().locator(`[data-frame-box="${drawingFrameOf(id)}"]`);
+    const frame = canvas().locator(`[data-frame-box^="drawing-${id}-"]`).first();
     await shows(frame, 'the drawing follows');
     await page.waitForTimeout(1000);
     await page.evaluate(() => {

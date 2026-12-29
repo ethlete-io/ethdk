@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
@@ -34,7 +34,7 @@ const CASES = [
     recommended: 'nested',
     rowsIn: componentRowsIn,
     word: 'Komponente',
-    shownIn: drawingFrameOf(JOINERY.piece),
+    shownIn: `drawing-${JOINERY.piece}-`,
   },
 ];
 
@@ -105,7 +105,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       const chip = `${kind}:${id}:r1:${alternative}:desktop`;
       const variant = () => canvas().locator(`[data-frame-box="${chip}"] [data-ready]`);
       const pageBox = () => canvas().locator('[data-frame-box="page:desktop"]');
-      const lineShown = () => canvas().locator(`[data-frame-box="${shownIn}"]`).getByText(LINE).count();
+      const lineShown = () => canvas().locator(`[data-frame-box^="${shownIn}"]`).getByText(LINE).count();
       const answers = [`Weiter an „${recommended}“`, 'Nichts davon'].map((label) =>
         page.locator('et-chat-panel').getByRole('button', { name: label, exact: true }),
       );

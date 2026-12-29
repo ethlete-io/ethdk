@@ -358,28 +358,20 @@ const withUnreadableOf = (round, broken, { section, number, after, component, pa
   };
 };
 
-/** The component `round` of the shown page, each alternative with the `component` that shows it on each of `others` that uses it too. */
-const withOtherPagesOf = (round, others) => {
-  const same = others.flatMap(({ id, sectionRounds }) =>
-    sectionRounds
-      .filter((one) => one.component && one.section === round.section && one.number === round.number)
-      .map(({ alternatives }) => ({ pageId: id, alternatives })),
-  );
-  if (!same.length) return round;
-
-  return {
-    ...round,
-    alternatives: round.alternatives.map((alternative) => ({
-      ...alternative,
-      elsewhere: Object.fromEntries(
-        same.flatMap(({ pageId, alternatives }) => {
-          const component = alternatives.find(({ id }) => id === alternative.id)?.component;
-
-          return component ? [[pageId, component]] : [];
-        }),
-      ),
-    })),
-  };
+/** Call it after `drawComponentsIn`: before that no component has the drawing an alternative is placed in. */
+const drawAlternativesIn = async (folder, pages) => {
+  const { scaffoldDrawingPreview } = await import('./section-preview.mjs');
+  for (const { page, sectionRounds } of pages)
+    for (const { component, section, number, alternatives } of sectionRounds) {
+      const drawing = component && page.components?.find(({ id }) => id === section)?.drawings?.[0];
+      if (!drawing) continue;
+      const roundDir = `${componentRoundsOf(section).dir}/${section}-round-${number}`;
+      for (const alternative of alternatives) {
+        if (!alternative.component || alternative.unreadable) continue;
+        const file = scaffoldDrawingPreview({ folder, section, roundDir, id: alternative.id, drawing });
+        alternative.drawn = { ...alternative.component, file, ...(drawing.row && { row: drawing.row }) };
+      }
+    }
 };
 
 /** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html and data sets. */
@@ -777,6 +769,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
   const components = pages.flatMap(({ page }) => [...(page.components ?? []), ...(page.sectionParts ?? [])]);
   if (components.length) {
     const lines = (await import('./bausteine.mjs')).drawComponentsIn(folder, components);
+    await drawAlternativesIn(folder, pages);
     errors.push(...lines);
     quietErrors.push(...lines);
   }
@@ -915,14 +908,7 @@ export async function startStateOf(
   const frameSectionIds = new Set(splitStartPage ? await splitFrameIdsOf(splitStartPage.free.html) : []);
   const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
   const sectionRounds = [
-    ...(shownPage?.sectionRounds ?? []).map((round) =>
-      round.component
-        ? withOtherPagesOf(
-            round,
-            pages.filter((one) => one !== shownPage),
-          )
-        : round,
-    ),
+    ...(shownPage?.sectionRounds ?? []),
     ...fromFrame
       .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
       .map((round) => roundOnPageOf(round, pageId)),

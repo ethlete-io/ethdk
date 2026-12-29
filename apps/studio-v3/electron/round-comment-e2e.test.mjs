@@ -6,7 +6,7 @@ import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentRowsIn, partVariantsRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
-import { drawingFrameOf, canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
 
@@ -79,6 +79,12 @@ const studioOf = async (t, one) => {
   const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
   const boxOf = (id) => canvas.locator(`[data-frame-box="${id}"]`).boundingBox();
   const painted = (id) => waitFor(() => canvas.locator(`[data-frame-id="${id}"][data-ready]`).count(), `${id} paints`);
+  const firstPainted = async (start) => {
+    const frame = canvas.locator(`[data-frame-id^="${start}"][data-ready]`).first();
+    await frame.waitFor({ timeout: 30_000 });
+
+    return frame.getAttribute('data-frame-id');
+  };
   const fit = async () => {
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await page.waitForTimeout(1_000);
@@ -94,6 +100,7 @@ const studioOf = async (t, one) => {
     field,
     boxOf,
     painted,
+    firstPainted,
     fit,
     /** Drags the canvas until `target` stands in the middle of it, clear of the toolbars. */
     dragIntoView: async (target) => {
@@ -174,7 +181,7 @@ for (const one of CASES.slice(1)) {
     { timeout: 600_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, product, canvas, componentRow, pinOf, field, painted, fit, shot, comment } = studio;
+      const { page, product, canvas, componentRow, pinOf, field, painted, firstPainted, fit, shot, comment } = studio;
       const { dragIntoView } = studio;
       const isTold = (line) =>
         waitFor(async () => (await studio.turns()).includes(line), `the agent reads ${line}`, 20_000);
@@ -259,8 +266,7 @@ for (const one of CASES.slice(1)) {
       );
       assert.ok(isUnnamed(workingName), `${component.id} has only its working name: ${workingName}`);
       await componentRow(workingName).first().click();
-      const alone = drawingFrameOf(component.id);
-      await painted(alone);
+      const alone = await firstPainted(`drawing-${component.id}-`);
       await page.waitForTimeout(1_000);
       await comment(alone, 'Allein im Leeren', { x: 0.6, y: 0.9 });
       await shot('5-component-draft');

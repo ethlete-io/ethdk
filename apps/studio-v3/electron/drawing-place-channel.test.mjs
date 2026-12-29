@@ -33,7 +33,7 @@ for (const one of CASES) {
       studio.events.findLast(({ type }) => type === 'start')?.page?.components?.find(({ id }) => id === COMPONENT);
     const drawingsNow = () => shownComponent().drawings;
     await until(shownComponent, 'the state with the new name');
-    assert.equal(drawingsNow(), undefined);
+    assert.ok(drawingsNow().every(({ id }) => id.startsWith(`${COMPONENT}-use-`)));
     const path = pathIn(join(shownProjectOf(studio.userData, studio.project), '.ethlete/design/tomflix'));
     const place = { component: COMPONENT, page: 'start', device: 'phone', width: 311, path };
 
@@ -49,6 +49,16 @@ for (const one of CASES) {
     assert.deepEqual(await studio.call('component:place', { ...place, path: gone }), { isDrawn: false });
     assert.deepEqual(drawingsNow(), [own]);
     const after = await studio.settled();
-    for (const [file, hash] of Object.entries(before)) assert.equal(after[file], hash, file);
+    const drawings = `components/${COMPONENT}/drawings/${COMPONENT}`;
+    const isOfUse = (file) => file.startsWith(`${drawings}-use-`);
+    const isOfPlace = (file) => file.startsWith(`${drawings}/`) || file.startsWith(`${drawings}-level-`);
+    const without = (files, isLeftOut) =>
+      Object.fromEntries(Object.entries(files).filter(([file]) => !isLeftOut(file)));
+    assert.ok(Object.keys(before).some(isOfUse));
+    assert.deepEqual(
+      without(after, isOfPlace),
+      without(before, isOfUse),
+      'only the drawing of the place stands for those of the uses',
+    );
   });
 }

@@ -28,7 +28,8 @@ const partFramesOf = (shown: readonly CanvasFrame[], { productId, page }: AskedS
     const section = sectionOfPart(id);
     const attribute = section === null ? `studio-component-${id}` : `studio-element-${section}`;
     const frames = shown.filter(
-      (frame) => frame.page?.drawingOf === attribute && frame.page.component?.file.includes(`/${productId}/`),
+      (frame) =>
+        !frame.variant && frame.page?.drawingOf === attribute && frame.page.component?.file.includes(`/${productId}/`),
     );
     const { component } = page;
     if (!component) return [];

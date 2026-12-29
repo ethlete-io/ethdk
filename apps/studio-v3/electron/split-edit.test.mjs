@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, moveSection } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { placedPageOf } from './split-moves.mjs';
 
@@ -76,7 +77,7 @@ for (const { name, files, split } of PRODUCTS) {
     assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
     assert.deepEqual(JSON.parse(now['pages/start/changes.json']), { settledAt: { [section]: 1 } });
-    const changed = Object.keys(now).filter((path) => now[path] !== before[path]);
+    const changed = Object.keys(now).filter((path) => now[path] !== before[path] && !isGeneratedDrawing(path));
     assert.deepEqual(
       changed.sort(),
       [

@@ -14,6 +14,7 @@ import { serialized } from './queue.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { frameIdsOf } from './further-page.mjs';
+import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 
@@ -235,7 +236,8 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.match(now['elements/gleich/gleich.html'], /anders="Eins"/u);
     assert.equal(new Set(usesIn('mehr')).size, 1);
     assert.ok(!usesIn('mehr').includes(card), 'a card that differs in more than names is one of its own');
-    const isStanding = (path) => path.startsWith(`components/${card}/`) || path.startsWith('pages/team/content.');
+    const isStanding = (path) =>
+      (path.startsWith(`components/${card}/`) && !isGeneratedDrawing(path)) || path.startsWith('pages/team/content.');
     for (const path of Object.keys(stood).filter(isStanding)) assert.equal(now[path], stood[path], path);
   });
 
