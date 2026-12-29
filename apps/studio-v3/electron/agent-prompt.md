@@ -397,8 +397,8 @@ Rules for every page and section file:
 
 - A section stands alone in any place and needs nothing from its neighbours: what space it has lies inside its own outer
   tag, never as its margin.
-- Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
-  „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
+- Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in
+  „Aufbau“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
   another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat before
   you use them; a file's name without its ending is the `asset` id that shows it, also in place of a placeholder's id.
   One in `start/pictures/` is only to look at until the person wants it in the design: then use its id the same way, and
@@ -408,7 +408,7 @@ Rules for every page and section file:
   data set already has.
 - `fit="contain"` shows a picture whole, for transparent artwork.
 - A row that looks different comes from a field: `[attr.data-row]="one.<feld>"`, styled in the css file with
-  `[data-row="<Wert>"]`. The person edits the rows in Teile under „Daten“.
+  `[data-row="<Wert>"]`. The person edits the rows under „Daten“.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
 - Every link or button that means a page carries its id, `data-page="<page id>"`, SDK parts and entries from data included; one
