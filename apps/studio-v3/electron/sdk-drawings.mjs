@@ -428,8 +428,7 @@ const nameOf = (kind) => wordsOf(kind.replace(/Component$/u, ''));
 const titleOf = (kind, { prefix, title }) =>
   [prefix && nameOf(kind), title].filter(Boolean).join(' · ') || nameOf(kind);
 
-export const tableOf = ({ columns, rows, cellOf, isUse = false }) => {
-  const hasTitles = rows.length > 1;
+export const tableOf = ({ columns, rows, cellOf, isUse = false, hasTitles = rows.length > 1 }) => {
   const headOf = (column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`;
 
   return [
@@ -446,6 +445,8 @@ export const tableOf = ({ columns, rows, cellOf, isUse = false }) => {
     '</table>',
   ].join('\n');
 };
+
+const hasNamedRow = (rows) => rows.some(({ title }) => title);
 
 const inputsOf = (kind, { tag, themes, defaultTheme, starts }) => {
   const own = sdkClasses().find(({ name }) => name === kind);
@@ -510,6 +511,7 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
       rows,
       cellOf,
       isUse: true,
+      hasTitles: hasNamedRow(rows),
     });
   const paired = colours.length && themes.length > 1 ? mains : [];
   const inPairs = paired.length ? [mainKey, colours[0]] : [];
@@ -567,7 +569,7 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
     html: [
       '<div data-drawing>',
       ...(reading ? [reading.opening] : []),
-      tableOf({ columns, rows, cellOf }),
+      tableOf({ columns, rows, cellOf, hasTitles: hasNamedRow(rows) }),
       ...(reading ? [reading.closing] : []),
       '</div>\n',
     ].join('\n'),

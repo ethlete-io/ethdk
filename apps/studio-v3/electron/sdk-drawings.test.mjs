@@ -164,6 +164,23 @@ for (const [name, { markup, kind, values, columns, themes }] of Object.entries({
   });
 }
 
+for (const [name, { kind, markup, isInSdk, theme, title, drawing }] of Object.entries({
+  tischlerei: {
+    ...{ kind: 'FormFieldComponent', isInSdk: true, theme: 'holz', title: 'Holz', drawing: 'Color' },
+    markup: '<et-form-field>Eiche</et-form-field>',
+  },
+  lagerleitstand: {
+    ...{ kind: 'ButtonComponent', theme: 'freigabe', title: 'Freigabe', drawing: 'Filled' },
+    markup: '<button et-button type="button">Tor freigeben</button>',
+  },
+}))
+  test(`${name}: the only value of an input stands with its name, a line of no value without one`, () => {
+    const drawn = (themes) => sdkDrawingsOf([{ kind, isInSdk, markup }], themes, undefined, theme);
+    const titlesIn = ({ html }) => [...html.matchAll(/<th scope="row">([^<]*)</gu)].map(([, text]) => text);
+    assert.deepEqual(titlesIn(drawn([theme]).find((one) => one.name === drawing)), [title]);
+    for (const { html } of drawn([])) assert.doesNotMatch(html, /<th scope="row"></u);
+  });
+
 test('a use without a list shows its colours as the rows of one drawing', () => {
   const markup = '<et-rating>Note</et-rating>';
   const drawings = sdkDrawingsOf([{ kind: 'RatingComponent', isInSdk: true, markup }], ['holz', 'lack']);
