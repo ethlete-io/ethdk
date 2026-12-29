@@ -25,7 +25,8 @@ import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
 
-const DRAWING_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/[^/]+\/drawings\/[^/]+\/[^/]+$/u;
+const DRAWING_FILE =
+  /\/\.ethlete\/design\/[^/]+\/(?:sdk-drawings|(?:elements|components)\/[^/]+\/drawings)\/[^/]+\/[^/]+$/u;
 
 /** Whether a change of `paths` can move a component on its page: a drawing Studio writes stands on none. */
 export const canMovePlace = (paths: readonly string[]) => paths.some((path) => !DRAWING_FILE.test(path));
@@ -184,11 +185,16 @@ export const canvasOf = (
   };
 };
 
+export type SdkPart = NonNullable<StartPage['sdkParts']>[number];
+export type SdkDrawing = NonNullable<SdkPart['drawings']>[number];
+
 type LayoutInput = Readonly<{
   canvasState: () => ReturnType<typeof canvasOf>;
   sdkTried: () => NonNullable<Parameters<typeof sdkLayoutOf>[0]['tried']>;
   aloneSdkRow: () => ComponentTreeRow | null;
   sdkFrames: () => SdkFrame[] | null;
+  sdkDrawn: () => { part: SdkPart; page: StartPage } | null;
+  markedSdkDrawing: () => SdkDrawing | null;
   design: () => ChatDesign | null;
   heights: () => PageHeights['heights'];
   sdkRoom: () => number | null;
@@ -224,6 +230,27 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   const page = current?.page;
   const sdkRow = input.aloneSdkRow();
   const sdkFrames = input.sdkFrames();
+  const sdkDrawn = input.sdkDrawn();
+  if (current && sdkRow && sdkDrawn?.part.drawings && sdkDrawn.page.component) {
+    const { part, page: from } = sdkDrawn;
+    const id = `sdk-${part.id}`;
+    const drawn = {
+      component: { id, pickedId: id, name: sdkRow.label, attribute: id },
+      drawings: sdkDrawn.part.drawings,
+      page: { ...from, component: sdkDrawn.page.component },
+      tried: input.sdkTried(),
+      triedId: input.markedSdkDrawing()?.id,
+      current,
+      heights: input.heights(),
+      room: input.sdkRoom(),
+      labelWidthOf: input.labelWidthOf,
+      rounds: [],
+      expanded: input.expanded(),
+    };
+    const drawnAt = (zoom: number) => drawingsLayoutOf({ ...drawn, tried: { values: drawn.tried.values }, zoom });
+    const base = drawnAt(1);
+    if (base) return (zoom: number) => drawnAt(zoom) ?? base;
+  }
   if (current && sdkRow && sdkFrames?.length) {
     const pages = input.design()?.pages ?? [];
     const options = {

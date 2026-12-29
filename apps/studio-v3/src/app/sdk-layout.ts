@@ -153,12 +153,15 @@ export const sdkLayoutOf = ({
   return placedLayoutOf(first.layout, { cells, room, labelGap });
 };
 
-/** The drawings of a component beside each other in their order, each under its name, the `rounds` of the component below them; the first one takes what is `tried`. */
+export const drawnFrameOf = (pickedId: string, id: string) => `drawing-${pickedId}-${id}`;
+
+/** The drawings of a component in their order, each under its name, in rows no wider than the view or the widest of them, the `rounds` of the component below them. */
 export const drawingsLayoutOf = ({
   component,
   drawings,
   page,
   tried,
+  triedId = drawings[0]?.id,
   current,
   heights,
   zoom,
@@ -172,6 +175,7 @@ export const drawingsLayoutOf = ({
   drawings: NonNullable<NonNullable<StartPage['components']>[number]['drawings']>;
   page: StartPage & { component: NonNullable<StartPage['component']> };
   tried: { values: SdkTried['values']; entry?: number };
+  triedId?: string;
   current: CanvasOption;
   heights: Readonly<Record<string, number>>;
   zoom: number;
@@ -180,8 +184,8 @@ export const drawingsLayoutOf = ({
   rounds: readonly CanvasRound[];
   expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
-  const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }, index) => {
-    const idBase = `drawing-${component.pickedId}-${id === component.id ? component.pickedId : id}`;
+  const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }) => {
+    const idBase = drawnFrameOf(component.pickedId, id === component.id ? component.pickedId : id);
     const { error: _pageError, condition: _condition, ...own } = page.component;
     const { trial: _trial, ...from } = page;
     const drawn: StartPage = {
@@ -189,7 +193,7 @@ export const drawingsLayoutOf = ({
       component: { ...own, file, ...(error && { error }) },
       alone: 'data-drawing',
       drawingOf: component.attribute,
-      ...(index === 0 && { trial: { use: row ? { sectionId: null, component: null, row } : null, ...tried } }),
+      ...(id === triedId && { trial: { use: row ? { sectionId: null, component: null, row } : null, ...tried } }),
     };
 
     return {
@@ -222,7 +226,11 @@ export const drawingsLayoutOf = ({
     })),
   );
 
-  const placed = placedLayoutOf(first.layout, { cells, room, labelGap: CHIP_H * labelUnitOf(zoom) });
+  const placed = placedLayoutOf(first.layout, {
+    cells,
+    room: room && Math.max(room, ...cells.map(({ width }) => width)),
+    labelGap: CHIP_H * labelUnitOf(zoom),
+  });
 
   return withRoundsOf(placed, { rounds, heights, expanded, hasKnownWidths: true });
 };

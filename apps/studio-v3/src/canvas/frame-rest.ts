@@ -25,14 +25,22 @@ const restInView = (animation: Animation) => {
   animation.currentTime = CSS.percent(IN_VIEW_PERCENT - start);
 };
 
-/** Shows an animation as it stands when it is over; one without an end stands at its start, one the design paused stays. */
+/** Where an animation without an end stands: at its start, one of the SDK halfway, as its loaders show next to nothing at their start. */
+const endlessRestOf = (animation: Animation) => {
+  if (!(animation instanceof CSSAnimation) || !animation.animationName.startsWith('et-')) return 0;
+  const { delay = 0, duration } = animation.effect?.getComputedTiming() ?? {};
+
+  return delay + Number(duration) / 2;
+};
+
+/** Shows an animation as it stands when it is over; one without an end stands still, one the design paused stays. */
 export const restAnimation = (animation: Animation) => {
   if (animation.playState !== 'running') return;
   if (!isTimed(animation)) {
     restInView(animation);
   } else if (animation.playbackRate === 0 || animation.effect?.getComputedTiming().endTime === Infinity) {
     animation.pause();
-    animation.currentTime = 0;
+    animation.currentTime = endlessRestOf(animation);
   } else animation.finish();
 };
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import { isGeneratedDrawing } from './page-files.mjs';
+import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { designRootOf } from './product-state.mjs';
 import { queueOf } from './queue.mjs';
 
@@ -129,8 +129,17 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   // Ordering: a state read can generate drawings in the copy before the product has them. Deleted here and generated
   // again at once, they can stay out of the watcher for good, and no later edit of them is drawn.
   const generated = copy.files
-    .filter((path) => isGeneratedDrawing(path) && !before[path] && folders.has(dirname(dirname(dirname(path)))))
-    .flatMap((path) => [dirname(path), dirname(dirname(path))]);
+    .filter(
+      (path) =>
+        isGeneratedDrawing(path) &&
+        !before[path] &&
+        (path.startsWith(`${SDK_DRAWINGS_DIR}/`) || folders.has(dirname(dirname(dirname(path))))),
+    )
+    .flatMap((path) => [
+      dirname(path),
+      dirname(dirname(path)),
+      ...(path.startsWith(`${SDK_DRAWINGS_DIR}/`) ? [SDK_DRAWINGS_DIR] : []),
+    ]);
   const kept = new Set([...product.folders, ...generated]);
   const isGone = (path) => !kept.has(path);
   if (writes.length + removed.length) writeBegins(to);

@@ -8,7 +8,7 @@ import { isGeneratedPage } from './bausteine.mjs';
 import { FILES_DIR } from './chat-files.mjs';
 import { readComments } from './comments.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
-import { isGeneratedDrawing } from './page-files.mjs';
+import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
 import { queueOf } from './queue.mjs';
 import { SDK_PACKAGES } from './sdk-hosts.mjs';
@@ -49,6 +49,7 @@ const isGenerated = (folder, path) => {
 /** The start of the paths a generated file is written from: without one of them it goes. */
 const originOf = (path) => {
   if (PAGE_FILE.test(path)) return `${dirname(path)}/content.`;
+  if (path.startsWith(`${SDK_DRAWINGS_DIR}/`)) return '';
   if (!isGeneratedDrawing(path)) return `${dirname(path)}/${basename(path).split('.')[0]}.`;
   const component = dirname(dirname(dirname(path)));
 

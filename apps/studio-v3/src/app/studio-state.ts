@@ -7,7 +7,7 @@ import type { FixedOrder, FrameError, PieceSpace } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasWork } from './canvas-silence';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { InputDefinition, InputUse, InputValue, RowInputs } from './component-inputs';
+import type { InputDefinition, InputUse, InputValue, RowInputs, ShownInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FONTS } from './fonts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -323,6 +323,9 @@ export type StartPage = {
     chains: PartChain[];
     /** The inputs a field can hold, by the class of the component. */
     inputFields?: Record<string, InputDefinition[]>;
+    inputStarts?: Record<string, ShownInputs>;
+    /** The drawings Studio made of the component class `kind`, each with the one value it shows of every input, else the one the SDK starts with. */
+    drawings?: { id: string; name: string; file: string; kind: string; inputs: ShownInputs; error?: string }[];
   }[];
 };
 

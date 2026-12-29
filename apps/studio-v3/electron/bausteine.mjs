@@ -488,6 +488,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         ...placeOf(element),
         ...(openers.length && { openers }),
         inputs: sdkInputsOn(element, inputs, scope),
+        ...(stands.some((one) => one.kind === 'sdk') && { isInSdk: true }),
         ...rowOf(element),
       };
       for (const { id, name, kind } of parts) {

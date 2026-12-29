@@ -14,6 +14,7 @@ const PARTS = `<section data-section="probe" data-name="Probe" style="display: g
 <button et-button type="button" size="lg" variant="outline">Verwerfen</button>
 <et-badge>Neu</et-badge>
 <et-form-field><et-label>Name</et-label><et-input /></et-form-field>
+<et-form-field size="sm"><et-label>Ort</et-label><et-input /></et-form-field>
 <et-choice-field><et-switch /><et-label>Benachrichtigen</et-label></et-choice-field>
 <div etMenu><button et-button etMenuTrigger type="button" size="xs">Mehr</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Weg</button></et-menu></ng-template></div>
 </section>`;
@@ -43,44 +44,51 @@ const filesOf = async (id) => {
   };
 };
 
-/** What each frame draws alone, with a mark on its element that a fresh instance would not carry. */
+/** What each frame draws alone, a drawing of Studio all its components, with a mark on each element that a fresh instance would not carry. */
 const drawnIn = (canvas) =>
   canvas()
     .locator('[data-frame-box]')
     .evaluateAll((frames) =>
       frames.map((frame) => {
-        const element = frame.querySelector('[data-studio-alone]');
-        const isMarked = !!element?.isSameMark;
-        if (element) element.isSameMark = true;
-        const { height, fontSize, backgroundColor, borderTopColor, color } = element ? getComputedStyle(element) : {};
+        const cells = [...frame.querySelectorAll('[data-drawing] td > *')];
+        const elements = cells.length ? cells : [...frame.querySelectorAll('[data-studio-alone]')].slice(0, 1);
+        const isMarked = !!elements.length && elements.every((element) => element.isSameMark);
+        for (const element of elements) element.isSameMark = true;
 
         return {
           frame: frame.dataset.frameBox,
+          isDrawing: !!cells.length,
           isMarked,
-          look: JSON.stringify([
-            element?.className,
-            element?.ariaBusy,
-            element?.ariaChecked,
-            element?.childElementCount,
-            height,
-            fontSize,
-            backgroundColor,
-            borderTopColor,
-            color,
-          ]),
+          look: JSON.stringify(
+            elements.map((element) => {
+              const { height, fontSize, backgroundColor, borderTopColor, color } = getComputedStyle(element);
+
+              return [
+                element.className,
+                element.ariaBusy,
+                element.ariaChecked,
+                element.childElementCount,
+                height,
+                fontSize,
+                backgroundColor,
+                borderTopColor,
+                color,
+              ];
+            }),
+          ),
         };
       }),
     );
 
 const CASES = {
   tischlerei: [
-    { row: 'Button', field: 'size', choice: 'Xl', isEmpty: true },
-    { row: 'Button', field: 'color', choice: 'Danger', isEmpty: true },
+    { row: 'Button', field: 'size', choice: 'Xl' },
+    { row: 'Button', field: 'color', choice: 'Danger' },
     { row: 'Badge', field: 'variant', choice: 'Outline' },
   ],
   lagerleitstand: [
     { row: 'Button', field: 'loading' },
-    { row: 'Form field', field: 'size', choice: 'Lg' },
+    { row: 'Form field', field: 'size', choice: 'Lg', isEmpty: true },
     { row: 'Switch', field: 'checked' },
     { row: 'Badge', field: 'size', choice: 'Lg' },
   ],
@@ -89,12 +97,18 @@ const CASES = {
 for (const [name, cases] of Object.entries(CASES)) {
   test(`${name}: an SDK component opened alone has its inputs as fields; a trial changes the drawing and no file`, async (t) => {
     const { page, product, canvas, pick } = await openProduct(t, await filesOf(name));
-    const before = await readTree(product);
+    const isOwn = (path) => !path.startsWith('sdk-drawings/');
+    const before = await readTree(product, isOwn);
     const inputs = page.locator('[data-section-stack="eingaben"]');
     for (const { row, field, choice, isEmpty } of cases) {
       const label = `${row}.${field}`;
       await pick('Startseite');
       await waitFor(async () => (await inputs.count()) === 0, `${label}: no inputs on the page`);
+      await waitFor(async () => {
+        const frames = await drawnIn(canvas);
+
+        return frames.length && frames.every(({ look }) => look === '[]');
+      }, `${label}: the page in place of the last component`);
       await page.evaluate(() => {
         const seen = (window.seenInputs = []);
         window.inputsWatch?.disconnect();
@@ -111,7 +125,11 @@ for (const [name, cases] of Object.entries(CASES)) {
       const steady = async () => {
         const [first, second] = [await drawnIn(canvas), await page.waitForTimeout(700).then(() => drawnIn(canvas))];
 
-        return second.every(({ isMarked }) => isMarked) && JSON.stringify(first) === JSON.stringify(second);
+        return (
+          !!second.length &&
+          second.every(({ isMarked }) => isMarked) &&
+          JSON.stringify(first) === JSON.stringify(second)
+        );
       };
       await waitFor(steady, `${label}: the drawn uses`);
       const seen = await page.evaluate(() => {
@@ -125,7 +143,7 @@ for (const [name, cases] of Object.entries(CASES)) {
         `${label}: the fields come with the values of all uses: ${seen.join(' then ')}`,
       );
       const start = await drawnIn(canvas);
-      if (isEmpty) assert.doesNotMatch(await control.locator('et-select').innerText(), /\b(?:Sm|Lg)\b/u, label);
+      if (isEmpty) assert.doesNotMatch(await control.locator('et-select').innerText(), /\b(?:Sm|Md|Lg)\b/u, label);
       if (choice) {
         await control.locator('et-select').click();
         await page
@@ -133,8 +151,12 @@ for (const [name, cases] of Object.entries(CASES)) {
           .filter({ visible: true, hasText: new RegExp(`^\\s*${choice}\\s*$`, 'u') })
           .click();
       } else await control.getByRole('switch').click();
-      const isTried = (drawn) => drawn.every(({ look }, at) => look !== start[at]?.look);
-      await waitFor(async () => isTried(await drawnIn(canvas)), `${label}: the trial in every frame`);
+      const isTried = (drawn) =>
+        drawn.every(({ look, isDrawing }, at) => (look !== start[at]?.look) === (!isDrawing || at === 0));
+      await waitFor(
+        async () => isTried(await drawnIn(canvas)),
+        `${label}: the trial in every use, or in the first drawing`,
+      );
       await waitFor(steady, `${label}: the trial at rest`);
       const tried = await drawnIn(canvas);
       assert.deepEqual(
@@ -149,6 +171,6 @@ for (const [name, cases] of Object.entries(CASES)) {
         `${label}: the page's own values`,
       );
     }
-    assert.deepEqual(await readTree(product), before);
+    assert.deepEqual(await readTree(product, isOwn), before);
   });
 }

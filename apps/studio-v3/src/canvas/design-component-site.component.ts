@@ -403,6 +403,7 @@ export class DesignComponentSiteComponent {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   private componentTrial = componentTrial();
+  private drawingTrials = new WeakMap<Element, ReturnType<typeof componentTrial>>();
 
   /** The product's data sets, under those the variant of the page brings along. */
   private shownSets = computed(() => {
@@ -1416,6 +1417,7 @@ export class DesignComponentSiteComponent {
       // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
       const inDrawing = drawingOf ? target?.parentElement?.querySelector<HTMLElement>(`[${drawingOf}]`) : null;
       const tried = drawingOf ? (inDrawing ?? null) : target;
+      if (drawingOf?.startsWith('sdk-') && target) this.tryInDrawing(target, values);
       this.shownInputs.set(this.componentTrial.show(tried, { values, row: this.trial()?.use?.row, entry }));
       this.shownEntries.set(this.componentTrial.entries());
     }
@@ -1442,6 +1444,15 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+  }
+
+  private tryInDrawing(drawing: HTMLElement, values: Readonly<Record<string, InputValue>>) {
+    // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it
+    for (const element of drawing.querySelectorAll('td > *')) {
+      const trial = this.drawingTrials.get(element) ?? componentTrial();
+      this.drawingTrials.set(element, trial);
+      trial.show(element, { values, sdk: true });
+    }
   }
 
   private takeOwnWidth(host: HTMLElement, target: HTMLElement | null) {

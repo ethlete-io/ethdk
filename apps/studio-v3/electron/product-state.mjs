@@ -6,7 +6,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, drawnIconsOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
-import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
+import { drawnCssOf, SDK_DRAWINGS_DIR, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { takeUsedPasted } from './pasted-use.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
@@ -771,6 +771,9 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     errors.push(...lines);
     quietErrors.push(...lines);
   }
+  const sdkParts = pages.flatMap(({ page }) => page.sdkParts ?? []);
+  if (sdkParts.length || existsSync(join(folder, SDK_DRAWINGS_DIR)))
+    (await import('./sdk-drawings.mjs')).drawSdkPartsIn(folder, sdkParts, { isPartial: errors.length > 0 });
   const skippedUpTo = skipsOldRounds
     ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
     : 0;

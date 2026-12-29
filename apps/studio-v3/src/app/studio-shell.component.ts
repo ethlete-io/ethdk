@@ -211,6 +211,7 @@ import {
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
+import { drawnFrameOf } from './sdk-layout';
 import { SdkMarkComponent } from './sdk-mark.component';
 import { labelWidthMeterOf } from './label-width';
 import {
@@ -987,17 +988,6 @@ export class StudioShellComponent {
 
     return pagePartsOf(this.design()?.page).find((part) => part.id === id)?.drawings?.[0]?.id;
   });
-  /** What the tried values belong to: of a component with drawings the first one. */
-  private triedOn = computed(() => this.triedKey() && [this.triedKey(), this.firstDrawingId()].join(':'));
-  /** The values tried out on the component opened alone; another component, another first drawing or leaving it drops them. */
-  public triedValues = linkedSignal<string | null, Record<string, InputValue>>({
-    source: this.triedOn,
-    computation: () => ({}),
-  });
-  private triedEntry = linkedSignal<string | null, number | null>({
-    source: this.triedOn,
-    computation: () => null,
-  });
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
@@ -1338,8 +1328,50 @@ export class StudioShellComponent {
       askedAt: this.askedAt(),
     }),
   );
+  private sdkDrawn = computed(() => {
+    const row = this.aloneSdkRow();
+    const id = row && sdkPartIdOf(row.value);
+
+    return (
+      (this.design()?.pages ?? []).flatMap(({ page }) => {
+        const part = page?.component && page.sdkParts?.find((one) => one.id === id && one.drawings);
+
+        return page && part ? [{ part, page }] : [];
+      })[0] ?? null
+    );
+  });
+  private pickedSdkName = linkedSignal<string | null, string | null>({
+    source: this.triedKey,
+    computation: () => null,
+  });
+  private markedSdkDrawing = computed(() => {
+    const part = this.sdkDrawn()?.part;
+
+    return (
+      part?.drawings?.find(({ id }) => `${drawnFrameOf(`sdk-${part.id}`, id)}:desktop` === this.pickedSdkName()) ?? null
+    );
+  });
+  /** What the tried values belong to: of a component with drawings the first one, of an SDK component the one its name was clicked of. */
+  private triedOn = computed(
+    () =>
+      this.triedKey() &&
+      [
+        this.triedKey(),
+        this.firstDrawingId() ?? (this.markedSdkDrawing() ?? this.sdkDrawn()?.part.drawings?.[0])?.id,
+      ].join(':'),
+  );
+  /** The values tried out on the component opened alone; another component, another first drawing or leaving it drops them. */
+  public triedValues = linkedSignal<string | null, Record<string, InputValue>>({
+    source: this.triedOn,
+    computation: () => ({}),
+  });
+  private triedEntry = linkedSignal<string | null, number | null>({
+    source: this.triedOn,
+    computation: () => null,
+  });
   private sdkFrames = computed(() => {
     const row = this.aloneSdkRow();
+    if (this.sdkDrawn()) return [];
 
     return row && sdkFramesOf(row.uses ?? [], { part: sdkPartIdOf(row.value), drawn: this.drawnUses() });
   });
@@ -1351,8 +1383,14 @@ export class StudioShellComponent {
     const id = sdkPartIdOf(row.value);
     const parts = chat.pages.flatMap(({ page }) => page?.sdkParts?.find((part) => part.id === id) ?? []);
     const frames = this.sdkFrames() ?? [];
+    const drawn = this.sdkDrawn()?.part;
+    const marked = this.markedSdkDrawing();
+    const drawnKind = (marked ?? drawn?.drawings?.[0])?.kind;
     if (!areFramesAnswered(frames, this.drawnUses()) && !this.canvas()?.frameErrors().length) return null;
-    const kinds = new Set(frames.flatMap(({ places }) => places.map(({ kind }) => kind)));
+    const kinds = new Set([
+      ...(drawnKind ? [drawnKind] : []),
+      ...frames.flatMap(({ places }) => places.map(({ kind }) => kind)),
+    ]);
     const definitions = new Map(
       [...kinds].flatMap((kind) =>
         (parts.find(({ inputFields }) => inputFields?.[kind])?.inputFields?.[kind] ?? []).map(
@@ -1362,11 +1400,15 @@ export class StudioShellComponent {
     );
 
     return sdkInputsOf([...definitions.values()], {
-      shown: frames.flatMap(({ device, key }) => {
-        const inputs = this.shownInputs()[`${device}:${key}`];
+      shown: drawn
+        ? marked
+          ? [marked.inputs]
+          : [drawn.inputStarts?.[drawnKind ?? ''] ?? {}]
+        : frames.flatMap(({ device, key }) => {
+            const inputs = this.shownInputs()[`${device}:${key}`];
 
-        return inputs ? [inputs] : [];
-      }),
+            return inputs ? [inputs] : [];
+          }),
       themes: current
         ? productThemesOf(current.direction, current.palette ?? null).colorThemes.map(({ name }) => name)
         : [],
@@ -1711,6 +1753,8 @@ export class StudioShellComponent {
       canvasState: this.canvasState,
       aloneSdkRow: this.aloneSdkRow,
       sdkFrames: this.sdkFrames,
+      sdkDrawn: this.sdkDrawn,
+      markedSdkDrawing: this.markedSdkDrawing,
       sdkTried: this.sdkTried,
       design: this.design,
       heights: this.heights,
@@ -2550,6 +2594,7 @@ export class StudioShellComponent {
   }
 
   protected pickFrameName(selectId: string) {
+    if (this.aloneSdkRow()) this.pickedSdkName.set(selectId);
     if (this.aloneComponent() || this.aloneSdkRow()) return;
     const pageId = this.chat()?.pageId ?? START_PAGE_ID;
     const drawing = this.drawingOf({ id: selectId, label: '' });
