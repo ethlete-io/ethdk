@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
 import ts from 'typescript';
 import {
   classOfIdentifier,
@@ -236,13 +237,19 @@ const inputsOf = (checker, declaration) => {
 
 const CONTENT_PLACE = /<ng-content\b(?:[^>"]|"[^"]*")*>/gu;
 
-/** The places a component's own template has for content: the selector each one takes, `*` for any other content. */
-const slotsOf = (declaration) => {
+const templateOf = (declaration) => {
   const decorator = decoratorArgOf(declaration);
   const inline = decorator && propertyOf(decorator, 'template');
   const url = decorator && propertyOf(decorator, 'templateUrl');
-  const template =
-    inline?.text ?? (url ? readFileSync(join(dirname(declaration.getSourceFile().fileName), url.text), 'utf8') : '');
+
+  return (
+    inline?.text ?? (url ? readFileSync(join(dirname(declaration.getSourceFile().fileName), url.text), 'utf8') : '')
+  );
+};
+
+/** The places a component's own template has for content: the selector each one takes, `*` for any other content. */
+const slotsOf = (declaration) => {
+  const template = templateOf(declaration);
 
   return [
     ...new Set((template.match(CONTENT_PLACE) ?? []).map((place) => /\bselect="([^"]*)"/u.exec(place)?.[1] ?? '*')),
@@ -325,6 +332,49 @@ const variablesOf = async () => {
   return groups;
 };
 
+const THEME_COLOUR = /var\(--et-tone-/u;
+const CLASS_NAME = /\.([\w-]+)/gu;
+const DATA_VALUE = /\[data-([\w-]+)=["']?([^"'\]]+)["']?\]/gu;
+
+const themeColoursOf = async () => {
+  const classes = new Set();
+  const values = {};
+  for (const entry of await readdir(LIB, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.css')) continue;
+    const file = join(entry.parentPath, entry.name);
+    const own = (values[groupOf(file)] ??= new Set());
+    postcss.parse(await readFile(file, 'utf8')).walkDecls(({ value, parent }) => {
+      if (!THEME_COLOUR.test(value)) return;
+      for (let rule = parent; rule; rule = rule.parent) {
+        for (const [, name] of (rule.selector ?? '').matchAll(CLASS_NAME)) classes.add(name);
+        for (const [, name, held] of (rule.selector ?? '').matchAll(DATA_VALUE)) own.add(`${name}=${held}`);
+      }
+    });
+  }
+
+  return { classes, values };
+};
+
+const movesColour = (declaration, [key, { values }], { classes, values: held }) => {
+  const host = propertyOf(decoratorArgOf(declaration), 'host');
+  const bound = host && ts.isObjectLiteralExpression(host) ? host.properties : [];
+  const own = held[groupOf(declaration.getSourceFile().fileName)] ?? new Set();
+  const byHost = bound.some(({ name, initializer }) => {
+    const attribute = /^\[attr\.data-([\w-]+)\]$/u.exec(name?.text ?? '')?.[1];
+
+    return (
+      attribute &&
+      new RegExp(`\\b${key}\\(\\)$`, 'u').test(initializer.text) &&
+      values.some((value) => own.has(`${attribute}=${value}`))
+    );
+  });
+  const byClass = [...templateOf(declaration).matchAll(/\[class\.([\w-]+)\]="(\w+)\(\) === '([^']+)'"/gu)].some(
+    ([, name, input, value]) => input === key && values.includes(value) && classes.has(name),
+  );
+
+  return byHost || byClass;
+};
+
 /** The SDK sources as TypeScript reads them: `{ program, checker }`. */
 export const sdkProgramOf = () => {
   const program = ts.createProgram([ENTRY_FILE, CORE_ENTRY_FILE], compilerOptionsOf());
@@ -343,6 +393,7 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
     (declaration) => propertyOf(decoratorArgOf(declaration), 'selector')?.text.startsWith('['),
   );
   const variables = await variablesOf();
+  const themeColours = await themeColoursOf();
 
   const uses = new Map();
   for (const names of variables.values()) for (const name of names) uses.set(name, (uses.get(name) ?? 0) + 1);
@@ -355,6 +406,15 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
     for (const declaration of declarations.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
       const selector = propertyOf(decoratorArgOf(declaration), 'selector');
       const slots = slotsOf(declaration);
+      const inputs = Object.fromEntries(
+        Object.entries(inputsOf(checker, declaration)).map(([key, input]) => {
+          if (!input.values || !movesColour(declaration, [key, input], themeColours)) return [key, input];
+          const marked = { ...input, movesColour: true };
+          memberOf.set(marked, memberOf.get(input));
+
+          return [key, marked];
+        }),
+      );
       partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
         ...(from ? { from } : {}),
         ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
@@ -362,7 +422,7 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
         ...(hasLook(checker, declaration) ? { hasLook: true } : {}),
         ...(slots.length ? { slots } : {}),
         doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
-        inputs: inputsOf(checker, declaration),
+        inputs,
       };
     }
   };

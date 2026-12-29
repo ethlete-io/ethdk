@@ -247,7 +247,12 @@
           "slots": ["*", "[etIcon]"],
           "doc": "A small, non-interactive pill for a status word or a count - \"Active\", \"Beta\", \"3 new\".",
           "inputs": {
-            "variant": { "type": "BadgeVariant", "values": ["filled", "tonal", "outline"], "default": "tonal" },
+            "variant": {
+              "type": "BadgeVariant",
+              "values": ["filled", "tonal", "outline"],
+              "default": "tonal",
+              "movesColour": true
+            },
             "size": { "type": "BadgeSize", "values": ["sm", "md", "lg"], "default": "md" },
             "iconAlignment": { "type": "BadgeIconAlignment", "values": ["start", "end"], "default": "start" },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
@@ -885,7 +890,8 @@
             "variant": {
               "type": "ButtonVariant",
               "values": ["filled", "tonal", "outline", "transparent"],
-              "default": "filled"
+              "default": "filled",
+              "movesColour": true
             },
             "size": { "type": "ButtonSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
             "iconAlignment": { "type": "ButtonIconAlignment", "values": ["start", "end"], "default": "start" },
@@ -963,7 +969,8 @@
             "variant": {
               "type": "ButtonVariant",
               "values": ["filled", "tonal", "outline", "transparent"],
-              "default": "filled"
+              "default": "filled",
+              "movesColour": true
             },
             "size": { "type": "ButtonSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
             "expanded": { "type": "boolean", "default": false },
@@ -989,7 +996,8 @@
             "variant": {
               "type": "ButtonVariant",
               "values": ["filled", "tonal", "outline", "transparent"],
-              "default": "transparent"
+              "default": "transparent",
+              "movesColour": true
             },
             "size": { "type": "ButtonSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
             "pressedVariant": {
@@ -1330,7 +1338,12 @@
           "slots": ["*"],
           "doc": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for.",
           "inputs": {
-            "variant": { "type": "CardVariant", "values": ["filled", "elevated", "outlined"], "default": "outlined" },
+            "variant": {
+              "type": "CardVariant",
+              "values": ["filled", "elevated", "outlined"],
+              "default": "outlined",
+              "movesColour": true
+            },
             "surface": { "type": "string", "unset": true }
           }
         }
@@ -2904,7 +2917,8 @@
               "type": "ChoiceFieldVariant",
               "values": ["plain", "card"],
               "default": "plain",
-              "doc": "`'card'` turns the row into a full-width clickable panel with the label leading and the control trailing - for a short list of consequential options where each wants room for a hint."
+              "doc": "`'card'` turns the row into a full-width clickable panel with the label leading and the control trailing - for a short list of consequential options where each wants room for a hint.",
+              "movesColour": true
             },
             "controlPosition": {
               "type": "SelectionCardControlPosition",
@@ -4540,7 +4554,8 @@
               "type": "DropzoneLayout",
               "values": ["area", "row"],
               "default": "area",
-              "doc": "`'area'` is the large drop area with a single file previewed inside it."
+              "doc": "`'area'` is the large drop area with a single file previewed inside it.",
+              "movesColour": true
             },
             "labels": {
               "type": "Partial<DropzoneLabels>",
@@ -6899,7 +6914,8 @@
               "type": "SegmentedButtonGroupVariant",
               "values": ["pill", "tabs"],
               "default": "pill",
-              "doc": "How the selection is drawn."
+              "doc": "How the selection is drawn.",
+              "movesColour": true
             },
             "stretch": {
               "type": "boolean",
@@ -7079,7 +7095,8 @@
               "type": "SliderOrientation",
               "values": ["vertical", "horizontal"],
               "default": "horizontal",
-              "doc": "Axis the slider runs along."
+              "doc": "Axis the slider runs along.",
+              "movesColour": true
             },
             "marks": {
               "type": "SliderMarks",
@@ -7187,7 +7204,8 @@
               "type": "SliderOrientation",
               "values": ["vertical", "horizontal"],
               "default": "horizontal",
-              "doc": "Axis the slider runs along."
+              "doc": "Axis the slider runs along.",
+              "movesColour": true
             },
             "marks": {
               "type": "SliderMarks",
@@ -8258,7 +8276,12 @@
           "slots": ["[etIcon]", "*", "et-menu-item-shortcut"],
           "doc": "An action in an `et-menu`, on a `button` or `a` as `et-menu-item`, with an optional variant.",
           "inputs": {
-            "variant": { "type": "MenuItemVariant", "values": ["default", "destructive"], "default": "default" },
+            "variant": {
+              "type": "MenuItemVariant",
+              "values": ["default", "destructive"],
+              "default": "default",
+              "movesColour": true
+            },
             "disabled": { "type": "boolean", "default": false },
             "loading": {
               "type": "boolean",
@@ -12306,7 +12329,8 @@
               "type": "TimePickerMode",
               "values": ["single", "range"],
               "default": "single",
-              "doc": "Whether the ring holds one time (`value`) or a range (`rangeValue`)."
+              "doc": "Whether the ring holds one time (`value`) or a range (`rangeValue`).",
+              "movesColour": true
             },
             "format": {
               "type": "string",

@@ -476,18 +476,33 @@ const inputsOf = (kind, { tag, themes, defaultTheme, starts }) => {
     colour && themes.length
       ? themes.map((theme) => ({ id: valueIdOf(colour, theme), title: wordsOf(theme), values: { [colour]: theme } }))
       : [{ id: REST_ROW, title: '', values: {} }];
-  const mainList = lists.find(([key]) => !flagOf(key));
-  const mains = (mainList?.[1].values ?? []).map((value) => {
-    const values = { [mainList[0]]: value };
+  const free = lists.filter(([key]) => !flagOf(key));
+  const moving = free.filter(([, { movesColour }]) => movesColour);
+  const mainLists = moving.length ? moving : free.slice(0, 1);
+  const mains = mainLists.flatMap(([key, { values: choices }]) =>
+    choices.map((value) => {
+      const values = { [key]: value };
 
-    return {
-      title: wordsOf(value),
-      values,
-      rows: colourRows.map((row) => ({ ...row, values: { ...row.values, ...values } })),
-    };
-  });
+      return {
+        key,
+        title: wordsOf(value),
+        values,
+        rows: colourRows.map((row) => ({ ...row, values: { ...row.values, ...values } })),
+      };
+    }),
+  );
 
-  return { inputs, lists, flags, colours, flagOf, valueIdOf, colourRows, mainKey: mainList?.[0], mains };
+  return {
+    inputs,
+    lists,
+    flags,
+    colours,
+    flagOf,
+    valueIdOf,
+    colourRows,
+    mainKeys: mainLists.map(([key]) => key),
+    mains,
+  };
 };
 
 export const valuesOfKind = (kind) => {
@@ -524,7 +539,7 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
   if (!use)
     return [{ name: nameOf(kind), kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
   const starts = { ...startsOf(kind), ...use.given };
-  const { inputs, flags, colours, mainKey, mains } = inputsOf(kind, { tag: use.tag, themes, defaultTheme, starts });
+  const { inputs, flags, colours, mainKeys, mains } = inputsOf(kind, { tag: use.tag, themes, defaultTheme, starts });
   const drawnWith = (title, lines, values = {}) => ({
     name: titleOf(kind, { prefix, title }),
     kind,
@@ -562,11 +577,11 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
       hasTitles: hasNamedRow(rows),
     });
   const paired = colours.length && themes.length > 1 ? mains : [];
-  const inPairs = paired.length ? [mainKey, colours[0]] : [];
+  const inPairs = paired.length ? [...mainKeys, colours[0]] : [];
 
   return [
     drawnWith(flags.length ? 'States' : '', [...columnsOf(flags), ...openRows].map(rowOf)),
-    ...paired.map(({ title, values, rows }) => drawnWith(title, [tableOfUse(mainKey, rows)], values)),
+    ...paired.map(({ key, title, values, rows }) => drawnWith(title, [tableOfUse(key, rows)], values)),
     ...inputs.flatMap(([key, { values, open, theme }]) => {
       const choices = theme ? themes : open ? [] : (values ?? []);
       const rows = choices.map((value) => ({ title: wordsOf(value), values: { [key]: value } }));
@@ -584,7 +599,7 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
     ...sdkClasses().filter(({ part, name }) => part === own.part && name.endsWith('Directive')),
   ];
   const starts = startsOf(kind);
-  const { lists, flags, colours, flagOf, valueIdOf, colourRows, mainKey, mains } = inputsOf(kind, {
+  const { lists, flags, colours, flagOf, valueIdOf, colourRows, mainKeys, mains } = inputsOf(kind, {
     tag: element.name,
     themes,
     defaultTheme,
@@ -640,7 +655,7 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
       values: { [key]: value, ...(flagOf(key) && { [flagOf(key)]: true }) },
     }));
   const further = [
-    ...lists.filter(([key]) => key !== mainKey).map(([key, { values }]) => [key, values]),
+    ...lists.filter(([key]) => !mainKeys.includes(key)).map(([key, { values }]) => [key, values]),
     ...(themes.length ? colours.slice(1).map((key) => [key, themes]) : []),
     ...flags.filter((key) => !states.includes(key)).map((key) => [key, [false, true]]),
   ].map(([key, values]) =>

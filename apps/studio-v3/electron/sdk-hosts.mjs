@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; creationOnly?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; movesColour?: boolean; creationOnly?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;

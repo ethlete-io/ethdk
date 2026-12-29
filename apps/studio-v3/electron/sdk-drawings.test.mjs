@@ -327,3 +327,21 @@ for (const [name, { kind, opener, before, layer, opened, asked }] of Object.entr
     assert.match(html, /lässt sich hier nicht allein zeigen/u);
   });
 }
+
+for (const [name, { kind, markup, crossed, own }] of Object.entries({
+  tischlerei: {
+    ...{ kind: 'ChoiceFieldComponent', crossed: ['Plain', 'Card'], own: ['Size', 'Layout'] },
+    markup: '<et-choice-field>Geölt</et-choice-field>',
+  },
+  lagerleitstand: {
+    ...{ kind: 'SegmentedButtonGroupComponent', crossed: ['Pill', 'Tabs'], own: ['Size', 'Overflow'] },
+    markup: '<et-segmented-button-group>Tor</et-segmented-button-group>',
+  },
+}))
+  test(`${name}: the list that moves the colour stands in every colour, one that only changes the size does not`, () => {
+    const drawings = sdkDrawingsOf([{ kind, isInSdk: true, markup }], ['haus', 'warnung'], undefined, 'haus');
+    const colouredIn = (title) =>
+      drawings.find((drawing) => drawing.name === title)?.html.includes('data-use-line="color=warnung"');
+    for (const title of crossed) assert.equal(colouredIn(title), true, title);
+    for (const title of own) assert.equal(colouredIn(title), false, title);
+  });
