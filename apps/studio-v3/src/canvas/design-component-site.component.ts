@@ -53,7 +53,7 @@ import { FrameDevice, labelUnitOf, observeBorderBoxes } from '../app/canvas-layo
 import { DESIGN_DEVICES } from '../app/design-devices';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/direction-theme';
-import { sectionLabelOf } from '../app/explorer-tree';
+import { sectionLabelOf, sectionOfPart, sectionPartIdOf } from '../app/explorer-tree';
 import {
   Direction,
   Pairing,
@@ -71,6 +71,7 @@ import { rectHolds, shownRectOf } from '../app/canvas-layout';
 import { shownPageIdOf } from '../app/current-page';
 import { clipAround, openAreaOf, openAreasIn, openAreasOver } from './open-areas-dom';
 import { pageElementAt } from './opened-outline';
+import { pressedFileIn, sourceFileOf } from './pressed-file';
 import { FollowedPiece, followedElementIn } from './followed-piece';
 import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
 import { drawnValuesOf } from './drawn-values';
@@ -112,7 +113,7 @@ import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { sdkSettingsOf } from './sdk-settings';
-import { SOURCE_PLACE_ATTRIBUTE, sourcePlaceOfText, sourcePlaceTextOf } from './source-mark';
+import { sourcePlaceTextOf } from './source-mark';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
 const STANDING_WAIT = 3000;
@@ -973,9 +974,12 @@ export class DesignComponentSiteComponent {
       (one): one is HTMLElement => one instanceof HTMLElement && isDrawn(one) && rectHolds(shownRectOf(one), point),
     );
     if (!piece || openAreasOver(root, [piece]).some(({ rect }) => rectHolds(rect, point))) return null;
-    const place = sourcePlaceOfText(piece.getAttribute(SOURCE_PLACE_ATTRIBUTE) ?? '');
+    const file = sourceFileOf(piece);
+    if (file && this.isOpenFile(file)) return piece;
+    const sectionFiles = this.sectionFiles();
+    const files = [file, pressedFileIn(piece, point)];
 
-    return place && this.isOpenFile(place.file) ? piece : null;
+    return files.every((one) => !!one && sectionFiles.includes(one)) ? piece : null;
   }
 
   public markLook(): Keyframe {
@@ -1028,6 +1032,16 @@ export class DesignComponentSiteComponent {
       const folder = typeof attribute === 'string' ? bausteinFolderOf(this.file(), attribute) : null;
 
       return !!folder && folder.endsWith(`/${file.slice(0, file.lastIndexOf('/') + 1)}`);
+    });
+  }
+
+  private sectionFiles() {
+    if (this.alone()) return [];
+
+    return (this.page()?.sectionParts ?? []).flatMap(({ id }) => {
+      const section = sectionOfPart(id);
+
+      return section === null ? [] : [`${sectionPartIdOf(section)}/${section}.html`];
     });
   }
 

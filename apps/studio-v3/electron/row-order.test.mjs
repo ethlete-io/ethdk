@@ -149,12 +149,31 @@ for (const [what, lists, isWritten] of [
     assert.deepEqual(names, isWritten ? ['Preis', 'Holz', 'Maß'] : ['Holz', 'Maß', 'Preis']);
   });
 
+const PASSED_ON = `@Component({ selector: 'nav[studio-element-stationen]', templateUrl: './stationen.html' })
+export class Stationen {
+  haltIn = input.required<Halt[]>();
+  get halt() { return this.haltIn(); }
+}`;
+
+test('a list handed to a part and read through a getter: its entries move', async (t) => {
+  const { read, pull } = await productOf(t, {
+    'pages/start/page.html': '<nav studio-element-stationen [haltIn]="halt" data-section="s" data-name="S"></nav>',
+    'pages/start/page.component.ts':
+      "export class Seite { halt = [{ ort: 'Hafen' }, { ort: 'Markt' }, { ort: 'Berg' }]; }",
+    ...element('stationen', '@for (one of halt; track one.ort) {<a>{{ one.ort }}</a>}', PASSED_ON),
+  });
+  const { reason } = await pull('elements/stationen/stationen.html', '<a>', { count: 3, from: 0, to: 2 });
+  assert.equal(reason, undefined);
+  assert.match(await read('pages/start/page.component.ts'), /'Markt'.*'Berg'.*'Hafen'/u);
+});
+
 const UNCLEAR = {
   'a computed list': ["liste = computed(() => ['a', 'b', 'c'].toSorted());", 'liste()', 'sort'],
   'a sorted list': ["liste = ['a', 'b', 'c'];", 'liste.toSorted()', 'sort'],
   'a list the class changes': ["liste = signal(['a', 'b', 'c']); um() { this.liste.update((all) => all); }", 'liste()'],
   'a list with rows from elsewhere': ["liste = ['a', ...MEHR, 'c'];", 'liste'],
   'a list that shows fewer rows than it has': ["liste = ['a', 'b', 'c', 'd'];", 'liste'],
+  'a getter that reads itself': ['get liste() { return this.liste; }', 'liste'],
   'a data set': ["liste = injectStudioRows('liste');", 'liste()', 'server'],
 };
 for (const [what, [member, read, fixed]] of Object.entries(UNCLEAR))

@@ -56,13 +56,24 @@ const spansOf = (text, elements) =>
 
 const INPUT = /^input(?:\.required)?$/u;
 
-const computedListOf = (value) => {
-  const arrow = value.arguments[0];
-  if (!arrow || !ts.isArrowFunction(arrow)) return null;
-  if (!ts.isBlock(arrow.body)) return valueOf(arrow.body);
-  const [only, ...others] = arrow.body.statements;
+const returnedOf = ({ body }) => {
+  if (!body) return null;
+  if (!ts.isBlock(body)) return valueOf(body);
+  const [only, ...others] = body.statements;
 
   return only && !others.length && ts.isReturnStatement(only) ? valueOf(only.expression) : null;
+};
+
+const computedListOf = ({ arguments: [arrow] }) => (arrow && ts.isArrowFunction(arrow) ? returnedOf(arrow) : null);
+
+/** The member of the own class that `value` reads, as `this.name` or `this.name()`. */
+const ownMemberOf = (value) => {
+  const isSignal = !!value && ts.isCallExpression(value) && !value.arguments.length;
+  const property = isSignal ? value.expression : value;
+
+  return property && ts.isPropertyAccessExpression(property) && property.expression.kind === ts.SyntaxKind.ThisKeyword
+    ? { name: property.name.text, isSignal }
+    : null;
 };
 
 /** The rows an input of a part gets, if every place that draws the part hands it the same list. */
@@ -80,13 +91,26 @@ const classRowsOf = ({ html, ast, source, read, templates, seen }) => {
   const isSignal = ast instanceof Call && !ast.args.length;
   const property = isSignal ? ast.receiver : ast;
   if (!(property instanceof PropertyRead) || !(property.receiver instanceof ImplicitReceiver)) return null;
-  const { name } = property;
+  if (isOfTemplate(html, property.name)) return null;
+
+  return memberRowsOf({ name: property.name, isSignal, html, source, read, templates, seen });
+};
+
+const memberRowsOf = ({ name, isSignal, html, source, read, templates, seen }) => {
   const text = read(source);
-  if (text === null || isOfTemplate(html, name) || isChanged(html, name) || isChanged(text, name)) return null;
+  if (text === null || isChanged(html, name) || isChanged(text, name)) return null;
   const file = parsed(text);
-  const member = classOf(file)?.members.find((one) => ts.isPropertyDeclaration(one) && one.name.getText() === name);
+  const member = classOf(file)?.members.find(
+    (one) => (ts.isPropertyDeclaration(one) || ts.isGetAccessorDeclaration(one)) && one.name.getText() === name,
+  );
   let value = valueOf(member?.initializer);
-  if (isSignal) {
+  if (member && ts.isGetAccessorDeclaration(member)) {
+    const key = `${source}:${name}`;
+    if (isSignal || seen.includes(key)) return null;
+    value = returnedOf(member);
+    const own = ownMemberOf(value);
+    if (own) return memberRowsOf({ ...own, html, source, read, templates, seen: [...seen, key] });
+  } else if (isSignal) {
     if (!value || !ts.isCallExpression(value)) return null;
     const made = value.expression.getText();
     const key = `${source}:${name}`;

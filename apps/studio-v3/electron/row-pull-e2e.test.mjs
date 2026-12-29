@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.PIECE_PULL_SHOTS;
 const SOURCE = `export class Zeiten {
@@ -122,6 +122,35 @@ test('a pulled row keeps its mark among rows with the same text', { timeout: 300
   await page.waitForTimeout(1500);
   assert.deepEqual(await markedRows('b'), [2]);
 });
+
+test(
+  'the pieces of a section are pulled on the page, those of a component are not',
+  { timeout: 300_000 },
+  async (t) => {
+    const { page, piecesOf, sourceOf, shot, pull } = await openLists(t, SHOP, 'p');
+    const rows = piecesOf('[studio-element-filter] p');
+    const written = async () =>
+      [...(await sourceOf('pages/start/page.component.ts')).matchAll(/name: '(\w+)'/gu)].map(([, name]) => name).join();
+    const stands = async (order) => {
+      await waitFor(async () => (await written()) === order, 20_000);
+      await waitFor(async () => (await rows.allInnerTexts()).join() === order, 30_000);
+      await page.waitForTimeout(1500);
+    };
+    await pull('p', { to: 1, pieces: rows });
+    await stands('Nyeri,Huila');
+    await shot('section-row-after');
+    await page.keyboard.press('Control+z');
+    await stands('Huila,Nyeri');
+
+    const inside = piecesOf('[studio-component-sorte]').first().locator('> *');
+    const before = await sourceOf('components/sorte/sorte.html');
+    const seen = await pull('b', { to: 1, pieces: inside, during: () => inside.allInnerTexts() });
+    assert.deepEqual(seen, ['Huila', '14 Euro']);
+    await page.waitForTimeout(1500);
+    assert.equal(await sourceOf('components/sorte/sorte.html'), before);
+    assert.equal(await page.getByText(/^Setze „/u).count(), 0, 'the agent is not asked');
+  },
+);
 
 const LATER = 'Diese Reihenfolge kommt später vom Server.';
 const SORTED = 'Diese Reihenfolge entsteht durch eine Sortierung.';
