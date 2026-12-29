@@ -1,7 +1,25 @@
 /// <reference types="vite/client" />
-import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
+import { DOCUMENT, ErrorHandler, inject, Provider, ViewRef } from '@angular/core';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
-import { animationFrames, filter, fromEvent, map, merge, Observable, startWith, switchMap, take, tap } from 'rxjs';
+import {
+  animationFrames,
+  EMPTY,
+  expand,
+  filter,
+  finalize,
+  fromEvent,
+  last,
+  map,
+  merge,
+  Observable,
+  startWith,
+  switchMap,
+  take,
+  takeUntil,
+  tap,
+} from 'rxjs';
+import { LateUpdates } from './late-updates.ts';
+import { canvasTimer$ } from './page-rest.ts';
 import { decodedUrlsOf, folderOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
@@ -17,6 +35,9 @@ type DesignFrame = {
   mountsAnew: () => boolean;
   /** Whether the frame is only measured and never shown. */
   isMeasured: () => boolean;
+  view: () => ViewRef | null;
+  element: () => HTMLElement;
+  canWait: () => boolean;
 };
 
 type RedrawListener = (sources: readonly string[] | null) => void;
@@ -24,6 +45,7 @@ type RedrawListener = (sources: readonly string[] | null) => void;
 const COMPONENT_SOURCE = '.component.ts';
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
 const INTERACTION_MS = 3000;
+const LATE_PAUSE_MS = 30;
 
 /** The stack and message of a thrown value, as the canvas reads design files from it. */
 export const errorTextOf = (error: unknown) =>
@@ -55,6 +77,12 @@ export const drawCountOf = (folder: string) => {
   return Object.entries(studioDraws).reduce((sum, [file, count]) => (folderOf(file) === folder ? sum + count : sum), 0);
 };
 
+const timerSteps$ = (step: () => boolean) =>
+  canvasTimer$(LATE_PAUSE_MS).pipe(
+    expand(() => (step() ? canvasTimer$(LATE_PAUSE_MS) : EMPTY)),
+    last(),
+  );
+
 class DesignFrames {
   private document = inject(DOCUMENT);
   private renderer = injectRenderer();
@@ -67,6 +95,9 @@ class DesignFrames {
   private statesListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
   private redrawListeners = new Set<RedrawListener>();
+  private isInSight: ((element: HTMLElement) => boolean) | null = null;
+  private late = new LateUpdates(this.frames);
+  private isCatchingUp = false;
 
   public constructor() {
     import.meta.hot?.on(
@@ -182,6 +213,38 @@ class DesignFrames {
     );
   }
 
+  public updateInSightFirst(isInSight: (element: HTMLElement) => boolean) {
+    this.isInSight = isInSight;
+    Object.assign(globalThis, {
+      studioReplaceMetadata: (...update: Parameters<LateUpdates<DesignFrame>['replace']>) => {
+        try {
+          this.late.replace(...update);
+        } finally {
+          this.catchUpLater();
+        }
+      },
+    });
+
+    return () => {
+      Object.assign(globalThis, { studioReplaceMetadata: undefined });
+      this.isInSight = null;
+      this.catchUpInSight();
+    };
+  }
+
+  public isBehind(node: Node) {
+    return this.late.waiting().some((frame) => frame.contains(node) || node.contains(frame.element()));
+  }
+
+  /** Call it before the paint of anything that moves or shows frames, else a frame is seen as before the update. */
+  public catchUpInSight() {
+    for (const frame of this.late.waiting()) if (!this.canWait(frame)) this.catchUp(frame);
+  }
+
+  public canWait(frame: Pick<DesignFrame, 'element'>) {
+    return this.isInSight?.(frame.element()) === false;
+  }
+
   public redrawn$() {
     return new Observable<void>((subscriber) => this.watchUnsettled(() => subscriber.next())).pipe(
       startWith(undefined),
@@ -266,6 +329,33 @@ class DesignFrames {
     for (const owner of owners) owner.fail(error, inChangeDetection);
 
     return owners.length > 0;
+  }
+
+  private catchUp(frame: DesignFrame) {
+    try {
+      this.late.catchUp(frame);
+    } catch (error) {
+      if (!this.route(error, false)) reportError(error);
+    }
+  }
+
+  private catchUpLater() {
+    if (this.isCatchingUp || !this.late.waiting().length) return;
+    this.isCatchingUp = true;
+    const isDone$ = timerSteps$(() => {
+      const [frame] = this.late.waiting();
+      if (frame) this.catchUp(frame);
+
+      return this.late.waiting().length > 0;
+    });
+    // A resize of the window or a new place of a frame brings it into sight without a call.
+    animationFrames()
+      .pipe(
+        tap(() => this.catchUpInSight()),
+        takeUntil(isDone$),
+        finalize(() => (this.isCatchingUp = false)),
+      )
+      .subscribe();
   }
 
   private tellUnsettled() {

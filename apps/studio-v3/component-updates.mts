@@ -93,6 +93,9 @@ export const withUpdatesForEveryClass = (code: string) =>
       `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id && !globalThis.studioMountsAnew?.(id)) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
   );
 
+export const withUpdatesInSteps = (code: string) =>
+  code.replace(/\bi0\.ɵɵreplaceMetadata\(/gu, '(globalThis.studioReplaceMetadata ?? i0.ɵɵreplaceMetadata)(');
+
 /** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */
 const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0);
 

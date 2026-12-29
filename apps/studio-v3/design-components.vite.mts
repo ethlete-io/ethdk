@@ -11,6 +11,7 @@ import {
   withCompileTime,
   withInterpolationLists,
   withUpdatesForEveryClass,
+  withUpdatesInSteps,
 } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { reachFrameModals } from './design-modals.mts';
@@ -604,7 +605,7 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
 
     const compiled = withInterpolationLists(result.code);
 
-    const updated = withUpdatesForEveryClass(withCompileTime(compiled, compiledAt));
+    const updated = withUpdatesInSteps(withUpdatesForEveryClass(withCompileTime(compiled, compiledAt)));
 
     return { ...result, code: version === null ? updated : withClassVersion(updated, { file, version }) };
   };

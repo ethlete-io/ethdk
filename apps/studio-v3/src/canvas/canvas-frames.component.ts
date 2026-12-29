@@ -1007,6 +1007,7 @@ export class CanvasFramesComponent {
       untracked(() => this.outlineChanges$.next());
     });
     effect((onCleanup) => onCleanup(keepAtRest(this.layer().nativeElement)));
+    this.destroyRef.onDestroy(this.designFrames.updateInSightFirst((site) => this.isInSight(site)));
 
     this.outlineChanges$
       .pipe(
@@ -1251,6 +1252,7 @@ export class CanvasFramesComponent {
       this.screenView() !== previousScreen
     )
       this.appRef.tick();
+    this.designFrames.catchUpInSight();
     this.endFramesOnWholePixels();
     const scrolled = this.applyScrolls();
     if ((rescaled || scrolled) && !this.screenId()) this.sendMeasure({ includeReach: scrolled });
@@ -1268,6 +1270,16 @@ export class CanvasFramesComponent {
     this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
   }
 
+  /** A frame drawn unseen counts too: Studio waits for it and shows it without a further look. */
+  private isInSight(site: HTMLElement) {
+    // eslint-disable-next-line ethlete/no-dom-query -- the frame around a site is drawn by the template above
+    if (site.closest('[data-screen], [inert]')) return true;
+    const { left, top, right, bottom } = site.getBoundingClientRect();
+    const { clientWidth, clientHeight } = site.ownerDocument.documentElement;
+
+    return right > 0 && bottom > 0 && left < clientWidth && top < clientHeight;
+  }
+
   private setContent(content: CanvasContent) {
     const { key } = this.content();
     const isOther = key !== content.key;
@@ -1279,6 +1291,7 @@ export class CanvasFramesComponent {
     }
     this.zoom.next.set(content.next?.scale ?? this.scale);
     this.takeOver.during(() => this.appRef.tick());
+    this.designFrames.catchUpInSight();
     if (isOther) this.outlineChanges$.next();
     this.endFramesOnWholePixels();
     this.applyScrolls();
@@ -1608,6 +1621,7 @@ export class CanvasFramesComponent {
       const frameId = element.dataset['frameId'] ?? '';
       const frame = frames.get(frameId);
       const file = site.mountedFile;
+      if (this.designFrames.isBehind(element)) continue;
       if (!this.outlined || !file || !frame || frame.variant) continue;
       // The order of a held piece is not final: Studio would move the mark by it, and a cancelled drag takes it back.
       if (frameId === this.pull.heldIn() || this.isMoveUnnamed(frameId, site)) continue;

@@ -1108,6 +1108,9 @@ export class DesignComponentSiteComponent {
       hasRuntimeError: () => this.hasRuntimeError,
       mountsAnew: () => this.grows(),
       isMeasured: () => !!this.aloneUse()?.isMeasured,
+      view: () => this.ref?.hostView ?? null,
+      element: () => this.elementRef.nativeElement,
+      canWait: () => this.frames.canWait({ element: () => this.elementRef.nativeElement }),
     });
   }
 
