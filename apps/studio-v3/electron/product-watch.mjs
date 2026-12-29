@@ -217,6 +217,18 @@ export const productWatchOf = ({
 
       return folder && existsSync(folder) ? readWhole(folder, () => stateOf(folder, { pageId })) : null;
     });
+  const pageChoices = new Map();
+  /** Runs `step`, which changes the files of `productId` and then chooses the page to show; no state reaches a window before it ends. */
+  const choosingPage = async (productId, step) => {
+    const choice = Promise.withResolvers();
+    pageChoices.set(productId, choice.promise);
+    try {
+      return await step();
+    } finally {
+      pageChoices.delete(productId);
+      choice.resolve();
+    }
+  };
   const readAndEmit = async (key, productId, read, { isAgain = false } = {}) => {
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
@@ -290,6 +302,12 @@ export const productWatchOf = ({
       ...(found ? { steps } : {}),
     };
     const shown = JSON.stringify(checked);
+    const choice = pageChoices.get(productId);
+    if (choice) {
+      await choice;
+
+      return at === run.generation ? emitStart(key, productId) : undefined;
+    }
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
     // The person or a step went to another page since the read began: this state would lead back to the page left.
@@ -702,6 +720,7 @@ export const productWatchOf = ({
     watchProduct,
     shownPage,
     showPage,
+    choosingPage,
     openPage,
     shownPageIdFor,
     shownState,

@@ -49,6 +49,12 @@ export const layoutRound = async (folder, pageId, number, html, page) => {
   );
 };
 
+export const pageFilesOf = (id, html) => ({
+  [`pages/${id}/page.json`]: JSON.stringify({ free: true, split: true, name: id }),
+  [`pages/${id}/content.html`]: html,
+  [`pages/${id}/content.css`]: '',
+});
+
 export const begun = async (t, one, { isOpen = true, add = () => undefined } = {}) => {
   const prepare = async (folder) => {
     copyFileSync(fixture('typography-round-1.json'), join(folder, 'start/typography-round-1.json'));
@@ -65,13 +71,7 @@ export const begun = async (t, one, { isOpen = true, add = () => undefined } = {
     await productWritesSettled();
   };
 
-  return {
-    ...studio,
-    dir,
-    idle,
-    history: () => historyOf(dir),
-    shown: () => bytesOf(join(shownProjectOf(studio.userData, studio.project), '.ethlete/design/tomflix')),
-    settled: async () => {
+  const settled = async () => {
       let last = null;
       await until(async () => {
         await productWritesSettled();
@@ -84,6 +84,28 @@ export const begun = async (t, one, { isOpen = true, add = () => undefined } = {
       }, 'files that stay');
 
       return JSON.parse(last);
+    };
+
+  return {
+    ...studio,
+    dir,
+    idle,
+    history: () => historyOf(dir),
+    shown: () => bytesOf(join(shownProjectOf(studio.userData, studio.project), '.ethlete/design/tomflix')),
+    settled,
+    turn: async (messageId, files) => {
+      await studio.close('chat');
+      const asked = (await studio.chats()).length;
+      await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite', messageId });
+      await until(async () => (await studio.chats()).length > asked, 'the turn');
+      studio.events.length = 0;
+      for (const [path, text] of Object.entries(files)) {
+        await fs.mkdir(join(studio.folder, path, '..'), { recursive: true });
+        await fs.writeFile(join(studio.folder, path), text);
+      }
+      await studio.open('chat');
+      await idle();
+      await settled();
     },
     pickType: async (id = 'a') => {
       studio.events.length = 0;

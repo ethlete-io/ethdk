@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
-import { begun } from './fixtures/state-steps-studio.mjs';
+import { begun, pageFilesOf } from './fixtures/state-steps-studio.mjs';
 import { JOURNAL } from './start-page-replace.mjs';
 
 const held = (t, name, isHere) => {
@@ -62,4 +62,24 @@ for (const one of CASES) {
       }
       assert.ok(holdsOf() >= channels.length, 'each step was held');
     });
+
+  test(`${one.id}: undo that takes the shown page away opens the changed page at once when Studio reads during it`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    await studio.turn('seite', pageFilesOf('team', one.further));
+    await studio.turn('dazu', {
+      ...pageFilesOf('neu', one.further),
+      'pages/team/content.html': one.further.replace('<h1>', '<h1>Dazu '),
+    });
+    await studio.call('page:show', { pageId: 'neu' });
+    await studio.settled();
+    const holdsOf = holds['the history is being written'](t, studio);
+    studio.events.length = 0;
+    await studio.call('state:undo');
+    await delay(1000);
+    const pageIds = studio.events.filter(({ type }) => type === 'start').map(({ pageId }) => pageId);
+    assert.deepEqual(pageIds, ['team']);
+    assert.ok(holdsOf() >= 1, 'the step was held');
+  });
 }

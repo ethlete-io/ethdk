@@ -1014,12 +1014,14 @@ export function registerStudioIpc({
         if (changesOrder(before.states, before.current, id)) emit({ key, type: 'order-stepped' });
         const changed = await pathsBetween(dir, before.current, id);
         names.stop(folder, { isStep: true });
-        await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
-        lastKept.set(productId, { id, isFollowed: false });
-        await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
-        const { page } = stateOf(direction === 'undo' ? before.current : id);
-        const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
-        watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
+        await watch.choosingPage(productId, async () => {
+          await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
+          lastKept.set(productId, { id, isFollowed: false });
+          await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
+          const { page } = stateOf(direction === 'undo' ? before.current : id);
+          const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
+          watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
+        });
       }
       const { undo, redo } = await historyOf(dir);
 
