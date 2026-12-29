@@ -48,6 +48,19 @@ let nextId = FIRST_ID;
 const clocks = new Set<PageClock>();
 const clockOfPage = new WeakMap<Element, PageClock>();
 const prototypes = new Set<ChangeDetectorRef>();
+const checking = new WeakSet<ApplicationRef>();
+
+// Workaround: in dev mode Angular checks every view on each tick, also with nothing to draw, and each timer of a page asks for a tick.
+const checkOnce = (app: ApplicationRef) => {
+  if (checking.has(app)) return;
+  checking.add(app);
+  native.setTimeout(() => {
+    checking.delete(app);
+    if (!app.destroyed) app.tick();
+  });
+};
+
+const hasToDraw = (app: ApplicationRef) => (app as unknown as { dirtyFlags?: number }).dirtyFlags !== 0;
 
 const hashOf = (text: string, seed = 7) => {
   let hash = seed;
@@ -242,6 +255,7 @@ export class PageClock {
       at(null, () => {
         for (const prototype of prototypes) prototype.detectChanges();
       });
+      if (!hasToDraw(this.app)) return checkOnce(this.app);
       // The tick also draws the prototype: a timer it starts there must not wait on the clock of a page behind it.
       at(prototypes.size ? null : current, () => this.app.tick());
     } catch (error) {
