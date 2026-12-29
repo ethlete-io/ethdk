@@ -52,8 +52,7 @@ const agentOf = async (t, entries) => {
   });
 };
 
-const BROKEN_FRAME_SENTENCE =
-  'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
+const BROKEN_FRAME_SENTENCE = 'Wegen eines Fehlers wird hier nichts gezeichnet.';
 
 const CHECKED = [
   ['shop', SHOP, { regal: BOTH, filter: BOTH, kopf: BOTH }],
@@ -227,7 +226,7 @@ for (const [name, files, sections] of CHECKED) {
           c: { files: { ...copy.files, html: '<p>{{ fehlt }}</p>' } },
         });
         await pickOnItsDevice(app, { id, devices });
-        await roundShown(app, { id, alternatives: ['a', 'b', 'c'], devices });
+        await roundShown(app, { id, alternatives: ['a', 'b'], devices });
         const seen = await waitFor(async () => {
           const read = await seenIn(app.canvas(), id);
           const settled = devices.every((device) => {
@@ -241,19 +240,17 @@ for (const [name, files, sections] of CHECKED) {
         }, `the page with the copy of ${id} is one screen high, or as tall as a shorter page`);
         await app.shot(`${name}-${id}`);
 
-        assert.deepEqual(Object.keys(seen.frames).sort(), roundIds(id, ['a', 'b', 'c'], devices).sort());
+        assert.deepEqual(Object.keys(seen.frames).sort(), roundIds(id, ['a', 'b'], devices).sort());
         const lowestPage = Math.max(...Object.values(seen.pages).map(({ box }) => box.bottom));
         for (const [frameId, { box }] of Object.entries(seen.frames)) {
           assert.ok(box.top >= lowestPage, `${frameId} stands below the page`);
         }
         for (const device of devices) {
-          const [a, b, c] = ['a', 'b', 'c'].map((option) => seen.frames[`section:${id}:r1:${option}:${device}`]);
+          const [a, b] = ['a', 'b'].map((option) => seen.frames[`section:${id}:r1:${option}:${device}`]);
           assert.deepEqual(a.shown, seen.pages[device].shown, `the whole page shows around ${id} on ${device}`);
           assert.deepEqual(b.shown, a.shown);
           assert.match(b.text, /Andere Fassung/u);
           assert.doesNotMatch(a.text, /Andere Fassung/u);
-          assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
-          assert.match(squeezed(c.error), /c\.html: "fehlt" gibt es weder in der Klasse noch in der Vorlage/u);
         }
         const chipOf = (option) =>
           app.page.locator(`[data-chip="section:${id}:r1:${option}:${devices[0]}"]`).evaluate((chip) => {
@@ -264,7 +261,7 @@ for (const [name, files, sections] of CHECKED) {
           });
         assert.match(await chipOf('a'), /^A .*Empfehlung$/u);
         assert.match(await chipOf('b'), /^B\b(?!.*Empfehlung)/u);
-        assert.match(await chipOf('c'), /^C\b(?!.*Empfehlung)/u);
+        assert.equal(await app.page.locator(`[data-chip^="section:${id}:r1:c:"]`).count(), 0, 'the failed one is gone');
       }
     },
   );

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { agentsEnded } from './fixtures/agents-ended.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
-import { REPAIR_FAILED_TEXT, REPAIR_TEXT, REPAIRED_TEXT } from './pick-repair.mjs';
+import { REPAIR_TEXT, REPAIRED_TEXT } from './pick-repair.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -141,7 +141,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
     sent: async () => (await readFile(join(dir, 'chat.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean),
     said: () => events.filter(({ type }) => type === 'text').map(({ text }) => text),
     noted: () => events.filter(({ type }) => type === 'noted').map(({ text }) => text),
-    gaveUp: () => events.some(({ type, text }) => type === 'error' && /geht gerade nicht/u.test(text)),
+    gaveUp: () => events.some(({ type, text }) => type === 'error' && /ist nicht dabei/u.test(text)),
     isHeld: () =>
       events
         .findLast(({ type }) => type === 'start')
@@ -208,7 +208,6 @@ for (const one of CASES) {
     await studio.open('names');
     await studio.pick(1);
     await studio.repair({});
-    await until(() => linesOf(studio, REPAIR_FAILED_TEXT), 'the end of the repair');
     await until(() => studio.gaveUp(), 'the end of the turn checks');
     // The repair turn, then the turn check asks as often as for any round finding.
     assert.equal((await studio.sent()).filter(isRepair).length, 4);

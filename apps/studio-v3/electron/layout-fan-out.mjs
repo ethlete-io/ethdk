@@ -30,7 +30,7 @@ import {
 import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
-import { roundGaveUpLinesOf } from './turn-check.mjs';
+import { failedLineOf, listedOf, roundGaveUpLinesOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
 import { markFindingsOf, recommendedOf, roundFindingsOf } from './round-check.mjs';
 import { turnWritesOf } from './turn-writes.mjs';
@@ -212,15 +212,7 @@ Write the page as „Page files“ says with Write and Edit, in this order, sinc
 };
 
 const announcementOf = (names, recommended, missing) => {
-  const listed =
-    names.length > 1
-      ? `${names
-          .slice(0, -1)
-          .map((name) => `„${name}“`)
-          .join(', ')} und „${names.at(-1)}“`
-      : `„${names[0]}“`;
-
-  return `${names.length === 3 ? 'Drei' : 'Zwei'} Seiten zur Auswahl: ${listed}.${recommended ? ` Empfohlen: „${recommended}“.` : ''}${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
+  return `${names.length === 1 ? 'Eine Seite ist fertig' : `${names.length === 3 ? 'Drei' : 'Zwei'} Seiten zur Auswahl`}: ${listedOf(names)}.${recommended ? ` Empfohlen: „${recommended}“.` : ''}${missing.length ? ` ${failedLineOf(missing)}` : ''}`;
 };
 
 const hasStartPageOf = async (folder) => {
@@ -571,7 +563,7 @@ export function layoutFanOutOf({
     worker.published = true;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
     if (!active(round, worker)) return;
-    const { refusals = [], blocksPick = false } = componentOf(round, worker, state);
+    const { refusals = [], blocksPick = false, error = null } = componentOf(round, worker, state);
     // A template that does not parse cannot be split either: the split would name the same error again.
     const { reason: uncut, refused: marks } = blocksPick
       ? { reason: null, refused: [] }
@@ -581,7 +573,8 @@ export function layoutFanOutOf({
     const pageId = START_PAGE_ID;
     const unsplit = markFindingsOf({ pageId, round: round.number, variant: worker, refused: marks });
     const open = [...openLinesOf(round, worker, state), ...unsplit.map(({ text }) => text)];
-    if (lines.length) return refuse(round, worker, [...lines, ...open], 'settled');
+    if (lines.length)
+      return refuse(round, worker, [...lines, ...open], uncut || blocksPick || error ? 'dropped' : 'settled');
     // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
@@ -764,6 +757,11 @@ export function layoutFanOutOf({
     if (!live(round)) return;
     const released = await releaseLeftoversOf(round);
     if (!released || !live(round)) return;
+    if (!survivors.length) {
+      // Before `rounds.delete`: a folder that is left counts as a start page that stands, so a message sent now would draw none.
+      await rm(join(round.folder, round.dir), { recursive: true, force: true });
+      if (!live(round)) return;
+    }
     const { state, leftovers } = released;
     round.closed = true;
     round.session.isRoundClosed = true;
@@ -772,10 +770,13 @@ export function layoutFanOutOf({
     dropShots(round);
     await copyInTurn(round.folder, [round.dir]);
     await refresh(round);
-    if (survivors.length >= 2) {
+    if (survivors.length) {
       const text = announcementOf(
         survivors.map(({ name }) => name),
-        recommendedOf(state.layoutRounds?.find(({ number }) => number === round.number)?.variants ?? [])?.name ?? null,
+        survivors.length === 1
+          ? null
+          : (recommendedOf(state.layoutRounds?.find(({ number }) => number === round.number)?.variants ?? [])?.name ??
+              null),
         round.workers.filter((worker) => !survivors.some((one) => one.worker === worker)).map(({ name }) => name),
       );
       const id = randomUUID();
@@ -788,10 +789,10 @@ export function layoutFanOutOf({
       emit({
         key: round.key,
         type: 'error',
-        text: 'Studio hat die Entwürfe der Startseite nicht übernommen: weniger als zwei Varianten haben die Prüfung bestanden.',
+        text: 'Die Entwürfe der Startseite sind nicht gelungen.',
       });
     }
-    chat.releaseBusy(round.session, survivors.length >= 2 ? 'round' : 'broken');
+    chat.releaseBusy(round.session, survivors.length ? 'round' : 'broken');
   };
 
   /** The send options that open the first start page round for a message to the `requested` step on page `pageId`: the brief instruction and the fan-out, or none once the start page has a round or a pick, a round runs, or the CLI is Codex. */

@@ -454,10 +454,10 @@ const PLAIN_PLACES = [
   [/sdk-theming/u, 'Eine Datei nutzt eine Farbe, die nicht aus dem Farbsystem kommt'],
 ];
 
-/** The one chat line for a finding the agent could not fix: German, no rule code, what the user can do. */
+/** The one chat line for a finding the agent could not fix: German, no rule code, only what one sees. */
 export const shownLineOf = (finding) => {
   const place = PLAIN_PLACES.find(([pattern]) => pattern.test(finding.key))?.[1] ?? 'Eine Farbe passt nicht zum SDK';
   const where = finding.option ? ` (${finding.option})` : '';
 
-  return `${place}${where} und der Agent hat es nicht behoben. Schreib im Chat, was er ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`;
+  return `${place}${where}.`;
 };

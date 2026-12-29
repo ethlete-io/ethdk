@@ -177,9 +177,7 @@ test('shop: an alternative that keeps changing the desktop is named in the chat'
     { when: 'Variante „Weit“ soll nur Mobil', files: {}, say: 'Fertig.' },
   ]);
   await app.wish('Zeig zwei Wege');
-  await app.page
-    .getByText('In der Variante „Weit“ ändert sich auch die Desktop-Ansicht. Du kannst sie trotzdem wählen.')
-    .waitFor({ timeout: 60_000 });
+  await app.page.getByText('In „Weit“ ändert sich auch die Desktop-Ansicht.').waitFor({ timeout: 60_000 });
   await roundShown(app, { id: shop.id, alternatives: ['a', 'b'], devices: BOTH });
   await app.shot('size-shop-4-round-open');
   await app.page.getByRole('button', { name: 'Einpassen' }).click();

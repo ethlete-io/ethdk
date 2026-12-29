@@ -18,6 +18,7 @@ import {
   roundFindingsOf,
   splitFindingOf,
   withDrawnRecommendationsOf,
+  withoutFailedOf,
   withRoundsInWorkOf,
 } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
@@ -129,7 +130,7 @@ export const productWatchOf = ({
     const before = announcedVariants.get(shownKey) ?? new Set();
     announcedVariants.set(shownKey, new Set(lines.filter((line) => announce || before.has(line))));
     if (!announce) return;
-    for (const text of lines.filter((line) => !before.has(line))) emit({ key, type: 'error', text });
+    for (const text of new Set(lines.filter((line) => !before.has(line)))) emit({ key, type: 'error', text });
   };
   const reads = new Set();
   /** Counts `read` as running for `clear()`; its failure reaches the caller only while the generation it started in lasts. */
@@ -265,7 +266,7 @@ export const productWatchOf = ({
     // The copy stands still while somebody works, so nothing it shows is in work.
     if (copy && isWorkedOn(productId)) open = [];
     else if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
-    const started = startedOf(productId, withRoundsInWorkOf(state, open));
+    const started = startedOf(productId, withRoundsInWorkOf(withoutFailedOf(state, givenUpOf(productId, state)), open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
     const placed = withDrawnRecommendationsOf(looksOf()?.withPlaces?.(folder, marked) ?? marked);
     // Before the wait below: work that ends during it keeps its places until it lands.
@@ -463,17 +464,26 @@ export const productWatchOf = ({
     return refused;
   };
   /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. `readsClasses` also checks what the classes read from the data sets. */
-  const openRoundFindingsOf = (productId, state, { readsClasses = false } = {}) => {
+  const openRoundFindingsOf = (productId, state, options) => {
     const folder = productFolderOf(productId);
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
+    return allRoundFindingsOf(folder, state, options).filter(
+      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
+    );
+  };
+  const givenUpOf = (productId, state) => {
+    const folder = productFolderOf(productId);
+    const released = releasedFindings.get(folder);
+
+    return released?.size ? allRoundFindingsOf(folder, state).filter(({ key }) => released.has(key)) : [];
+  };
+  const allRoundFindingsOf = (folder, state, { readsClasses = false } = {}) => {
     const lackingIn = readsClasses ? (variant) => lackingInVariantOf(folder, variant) : undefined;
     const held = [...heldSizeFindingsOf(state), ...heldSplitFindingsOf(folder, state)];
 
-    return [...roundFindingsOf({ state, lackingIn }), ...held].filter(
-      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
-    );
+    return [...roundFindingsOf({ state, lackingIn }), ...held];
   };
   /** Lands what the work on `productId` left, as one change; resolves once every chat on it got the state. */
   const workEnded = (productId) =>

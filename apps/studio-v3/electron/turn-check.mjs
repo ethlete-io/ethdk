@@ -84,33 +84,39 @@ export function checkTrackerOf() {
   };
 }
 
-const MISSING_VARIANT_FILE =
-  /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/layouts-round-(\d+)\/(.+)\.(?:html|css) ist ungültig: (.+)$/su;
+const MISSING_VARIANT_FILE = /^pages\/[a-z0-9]+(?:-[a-z0-9]+)*\/layouts-round-\d+\/.+\.(?:html|css) ist ungültig: /su;
 
-/** The German chat line for a free-page variant Studio cannot show because its HTML or CSS file is missing, naming the reason; `null` for every other error. */
+const FAILED_VARIANT_LINE = 'Ein Entwurf ist nicht dabei, weil er nicht gelungen ist.';
+
+/** The German chat line for a free-page variant Studio cannot show because its HTML or CSS file is missing; `null` for every other error. */
 export const missingVariantLineOf = (error) => {
-  const match = MISSING_VARIANT_FILE.exec(error);
-  if (!match) return null;
-  const [, pageId, round, id] = match;
+  if (!MISSING_VARIANT_FILE.test(error)) return null;
   console.warn(`Studio v3: a variant does not show: ${error}`);
 
-  return `Die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) geht gerade nicht. Nimm eine andere.`;
+  return FAILED_VARIANT_LINE;
 };
 
-/** The German chat lines for round findings that stay open, one per variant, naming what the person sees wrong; a variant with only `unseen` findings gets none. */
+export const listedOf = (names) => {
+  const quoted = names.map((name) => `„${name}“`);
+
+  return quoted.length > 1 ? `${quoted.slice(0, -1).join(', ')} und ${quoted.at(-1)}` : quoted.join('');
+};
+
+export const failedLineOf = (names) =>
+  names.length === 1
+    ? `„${names[0]}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`
+    : `${listedOf(names)} sind nicht dabei, weil die Entwürfe nicht gelungen sind.`;
+
+/** The German chat lines for round findings that stay open, one per variant: it is left out, or what the person sees missing in it; a variant with only `unseen` findings gets none. */
 export const roundGaveUpLinesOf = (findings) =>
   [...Map.groupBy(findings, ({ variant }) => variant)].flatMap(([variant, open]) => {
     for (const { key, reason } of open) console.warn(`Studio v3: the agent did not fix ${key}: ${reason}`);
-    if (!variant) return 'Die Runde ist nicht vollständig. Schreib im Chat, dass der Agent sie neu zeichnen soll.';
+    if (!variant) return [];
 
-    if (open.some(({ blocksPick }) => blocksPick)) {
-      return `Die Variante „${variant}“ geht gerade nicht. Nimm eine andere.`;
-    }
+    if (open.some(({ blocksPick, reason }) => blocksPick || reason === NOT_DRAWN)) return failedLineOf([variant]);
     const reasons = new Set(open.filter(({ unseen }) => !unseen).map(({ reason }) => reason));
 
-    return reasons.size
-      ? `In der Variante „${variant}“ ${reasons.has(NOT_DRAWN) ? NOT_DRAWN : [...reasons].join(' und ')}. Du kannst sie trotzdem wählen.`
-      : [];
+    return reasons.size ? `In „${variant}“ ${[...reasons].join(' und ')}.` : [];
   });
 
 const fileOfError = (error) =>
@@ -357,7 +363,7 @@ export const turnAfterOf = ({
       findings,
       roundFindings: [...new Map(roundFindings.map((finding) => [finding.key, finding])).values()],
     });
-    for (const text of giveUp) emit({ key, type: 'error', text });
+    for (const text of new Set(giveUp)) emit({ key, type: 'error', text });
     if (released.length) {
       releaseRoundFindings(session.productId, released);
       await emitStart(key, session.productId);

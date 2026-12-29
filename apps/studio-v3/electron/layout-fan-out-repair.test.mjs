@@ -11,9 +11,11 @@ import {
   LOGO_PICK,
   TEST_LIMIT_MS,
   announcements,
+  busyEnds,
   lastStart,
   studioWith,
   until,
+  workersOf,
 } from './fixtures/fan-out-studio.mjs';
 import { draftOf, lookedRoundOf } from './fixtures/looked-round.mjs';
 
@@ -28,6 +30,7 @@ const FINDING = {
 };
 
 const NOT_DRAWN = { ...FINDING, kind: 'not-drawn', sectionId: null, element: 'Seite', text: 'boom' };
+const SET = { name: 'Werte', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] };
 const notDrawnWhenBroken = (html) => (html.includes('kaputt') ? [NOT_DRAWN] : []);
 
 test(
@@ -117,6 +120,101 @@ test(
     assert.equal(final, fixed);
   },
 );
+
+const briefOf = (names) => ({
+  variants: BRIEF.variants.map((variant, at) => ({
+    ...variant,
+    name: names[at],
+    direction: `${names[at]} für die Arbeit am Tag; zählt: gut lesbar.`,
+    why: `${names[at]} hilft sofort.`,
+  })),
+});
+const IDS = BRIEF.variants.map(({ id }) => id);
+
+for (const [product, brief, drafts] of [
+  ['films', BRIEF, null],
+  [
+    'a warehouse',
+    briefOf(['Schichtplan', 'Hallenkarte', 'Zahlenwand']),
+    Object.fromEntries(
+      IDS.map((id, at) => [
+        id,
+        [
+          `<section data-section="zahlen"><h1>Tor ${at + 1}</h1><table><tr><td>Pakete</td><td>1.204</td></tr></table></section>`,
+        ],
+      ]),
+    ),
+  ],
+]) {
+  const names = brief.variants.map(({ name }) => name);
+  const brokenStudio = async (t, broken) => {
+    const studio = await studioWith({
+      brief,
+      renderCheck: async (_state, _round, id) => ({ frames: [], findings: broken.has(id) ? [NOT_DRAWN] : [] }),
+    });
+    t.after(() => studio.close());
+    if (drafts) await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify(drafts));
+    const sets = Object.fromEntries(IDS.map((id) => [id, [{ [`${id}-werte`]: SET }]]));
+    await writeFile(join(studio.dir, 'data.json'), JSON.stringify(sets));
+    await studio.call('product:watch', studio.request);
+    await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
+    await Promise.all(
+      ['parent-1', 'parent-2', ...IDS.flatMap((id) => [1, 2, 3].map((at) => `${id}-${at}`))].map((gate) =>
+        studio.open(gate),
+      ),
+    );
+
+    return studio;
+  };
+  const endsOf = (studio) =>
+    studio.events
+      .filter(({ type }) => type === 'text' || type === 'error')
+      .map(({ text }) => text)
+      .filter((text) => /^(?:Eine Seite|Zwei Seiten|Drei Seiten|Die Entwürfe|Studio hat)/u.test(text));
+  const offeredBy = (studio) =>
+    lastStart(studio.events).layoutRounds.flatMap(({ variants }) => variants.map(({ name }) => name));
+
+  test(`only the page that is drawn is offered (${product})`, { timeout: TEST_LIMIT_MS }, async (t) => {
+    const studio = await brokenStudio(t, new Set(IDS.slice(0, 2)));
+    await until(() => endsOf(studio).length, 'the end of the round');
+
+    assert.deepEqual(endsOf(studio), [
+      `Eine Seite ist fertig: „${names[2]}“. „${names[0]}“ und „${names[1]}“ sind nicht dabei, weil die Entwürfe nicht gelungen sind.`,
+    ]);
+    assert.deepEqual(offeredBy(studio), [names[2]]);
+  });
+
+  test(
+    `a round without a page that is drawn ends, and the next message draws the start page again (${product})`,
+    { timeout: TEST_LIMIT_MS },
+    async (t) => {
+      const broken = new Set(IDS);
+      const studio = await brokenStudio(t, broken);
+      const drawersOf = async () => workersOf(await studio.launches()).length;
+      await until(() => endsOf(studio).length && busyEnds(studio.events), 'the end of the round');
+
+      assert.deepEqual(endsOf(studio), ['Die Entwürfe der Startseite sind nicht gelungen.']);
+      assert.equal(await drawersOf(), 3, 'no page is drawn again unasked');
+      assert.ok(!existsSync(studio.roundDir), 'the folder of the round is gone');
+      assert.deepEqual(offeredBy(studio), []);
+
+      broken.clear();
+      await studio.call('chat:send', {
+        ...studio.request,
+        text: 'Versuch es noch einmal.',
+        step: null,
+        context: null,
+        contextSection: null,
+        commentIds: [],
+      });
+      await until(() => endsOf(studio).length === 2, 'the end of the second round');
+
+      assert.match(endsOf(studio)[1], /^Drei Seiten zur Auswahl: /u);
+      assert.equal(await drawersOf(), 6);
+      assert.deepEqual(offeredBy(studio).sort(), [...names].sort());
+    },
+  );
+}
 
 test(
   'a variant whose only version is not drawn is dropped, and the run record holds both refusals',

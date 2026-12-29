@@ -337,7 +337,7 @@ test(
 
     assert.equal(turns.length, 2, 'drawn and repaired once');
     assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
-    assert.deepEqual(errors, ['In der Variante „Familiensofa“ fehlt ein Icon. Du kannst sie trotzdem wählen.']);
+    assert.deepEqual(errors, ['In „Familiensofa“ fehlt ein Icon.']);
   },
 );
 

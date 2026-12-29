@@ -215,7 +215,7 @@ const rowsOfText = (text: string): StudioData => Object.assign(Object.create(nul
         [style.--studio-label-unit]="labelUnit()"
         class="m-0 p-[1em] text-[length:calc(var(--text-base)*var(--studio-label-unit))] leading-normal text-red-400"
       >
-        Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.
+        Wegen eines Fehlers wird hier nichts gezeichnet.
       </p>
       <!-- round-render reads the text of this hidden box for the agent's repair -->
       <pre [attr.data-design-error]="frameId()" hidden>{{ error }}</pre>

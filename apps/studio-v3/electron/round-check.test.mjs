@@ -12,6 +12,7 @@ import {
   markFindingsOf,
   recommendedOf,
   roundFindingsOf,
+  withoutFailedOf,
   withDrawnRecommendationsOf,
   withRoundsInWorkOf,
 } from './round-check.mjs';
@@ -345,7 +346,7 @@ const furtherVariantOf = async (t, fault) => {
   };
 };
 
-test('the fault line offers the pick exactly for the faults a variant can be picked with', async (t) => {
+test('a variant that is not drawn or cannot be picked goes with its line, one with a small fault stays', async (t) => {
   const cases = [
     ['start variant, unknown element', startVariantOf, '<et-buton>Los</et-buton>', true],
     ['start variant, unknown icon', startVariantOf, '<studio-icon name="gibtsnicht"></studio-icon>', true],
@@ -367,10 +368,19 @@ test('the fault line offers the pick exactly for the faults a variant can be pic
     const findings = roundFindingsOf({ state: { ...state, icons: { svgKey: 'set' }, iconSvgs: { set: {} } } });
     const [line] = roundGaveUpLinesOf(findings.filter(({ variant }) => variant));
     assert.ok(line, `${what}: the fault is found`);
-    assert.equal(line.includes('Du kannst sie trotzdem wählen.'), pickable, `${what}: ${line}`);
-    assert.equal(line.includes('geht gerade nicht. Nimm eine andere.'), !pickable, `${what}: ${line}`);
-    const isDrawn = what.endsWith('unknown icon');
-    assert.equal(line.includes('wird wegen eines Fehlers nichts gezeichnet'), pickable && !isDrawn, `${what}: ${line}`);
+    const stays = what.endsWith('unknown icon');
+    assert.equal(line.includes('ist nicht dabei'), !stays, `${what}: ${line}`);
+    assert.doesNotMatch(line, /Schreib|Nimm|trotzdem/u, what);
+    const left = withoutFailedOf(state, findings);
+    const options = [
+      ...left.layoutRounds.flatMap((one) => one.variants),
+      ...left.sectionRounds.flatMap((one) => one.alternatives),
+    ];
+    assert.equal(
+      options.some(({ name }) => name === findings.find(({ variant }) => variant).variant),
+      stays,
+      `${what}: shown`,
+    );
     const refused = await pick();
     assert.equal(refused === null, pickable, `${what}: ${refused}`);
   }
@@ -472,6 +482,6 @@ test('the chat names what the person sees wrong in a variant, once each, and sta
       '<main data-section="liste"><studio-icon name="x"></studio-icon><studio-icon name="y"></studio-icon>' +
         '@for (one of termine(); track $index) {<p>{{ one.ort }}</p>}</main>',
     ),
-    ['In der Variante „A“ fehlt an einer Stelle der Inhalt und fehlt ein Icon. Du kannst sie trotzdem wählen.'],
+    ['In „A“ fehlt an einer Stelle der Inhalt und fehlt ein Icon.'],
   );
 });

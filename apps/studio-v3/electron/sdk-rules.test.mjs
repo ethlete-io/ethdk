@@ -402,14 +402,14 @@ test('the press state is not held to the text ratio, rest, hover and focus are',
   assert.ok(weak('default').includes('CONTRAST:on-fill:rest'));
 });
 
-test('a shown line is German, names no rule code and says what the user can do', () => {
+test('a shown line is German, names no rule code and gives the person no task', () => {
   const line = shownLineOf({
     rule: 'CONTRAST',
     key: 'CONTRAST:tint:light-elevated',
     text: 'accent text on its tonal fill is 3.8:1',
   });
   assert.match(line, /Akzenttext ist auf den Flächen/u);
-  assert.match(line, /Schreib im Chat/u);
+  assert.doesNotMatch(line, /Schreib im Chat|dunkler/u);
   assert.doesNotMatch(line, /CONTRAST|SDK-Regel|:1/u);
 });
 

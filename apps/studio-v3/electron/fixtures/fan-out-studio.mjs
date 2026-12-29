@@ -41,13 +41,13 @@ export const freeHtmlOf = (variant, valid) =>
 export const freeCssOf = (variant) =>
   `.${variant} { display: grid; }\nmain { background: url('assets/images/poster.png'); }\n`;
 
-const FAKE_CLAUDE = (dir) => `#!${process.execPath}
+const FAKE_CLAUDE = (dir, brief) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const dir = ${JSON.stringify(dir)};
 const freeHtmlOf = ${freeHtmlOf.toString()};
 const freeCssOf = ${freeCssOf.toString()};
-const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
+const brief = ${JSON.stringify(JSON.stringify(brief))};
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const sessionId = flag('--session-id') ?? flag('--resume');
@@ -204,6 +204,7 @@ process.stdin.on('data', (chunk) => (prompt += chunk)).on('end', () => {
 `;
 
 export const studioWith = async ({
+  brief = BRIEF,
   bad = {},
   dialog = {},
   renderCheck = null,
@@ -237,7 +238,7 @@ export const studioWith = async ({
   await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));
   if (growing) await writeFile(join(dir, 'growing.json'), JSON.stringify(growing));
   if (steps) await writeFile(join(dir, 'steps'), '');
-  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
+  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir, brief), { mode: 0o755 });
   if (codexWrites) await writeFile(join(bin, 'codex'), FAKE_CODEX(dir, codexWrites), { mode: 0o755 });
   await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: codexWrites ? 'codex' : 'claude' }));
   const previous = { ...process.env };

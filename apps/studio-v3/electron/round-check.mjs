@@ -130,10 +130,31 @@ export const recommendedOf = (options) => {
 };
 
 const withDrawnRecommendation = (options) => {
+  if (options.length === 1) return options.map((option) => ({ ...option, recommended: false }));
   if (!options.some(({ recommended }) => recommended)) return options;
   const best = recommendedOf(options);
 
   return options.map((option) => ({ ...option, recommended: option === best }));
+};
+
+const isFailure = ({ variant, direct, blocksPick, reason }) =>
+  !!variant && !direct && (blocksPick === true || reason === NOT_DRAWN);
+
+export const withoutFailedOf = (state, givenUp) => {
+  const failed = new Set(givenUp.filter(isFailure).map(({ round, variant }) => `${round}|${variant}`));
+  if (!failed.size) return state;
+  const leftIn = (rounds = [], tagOf, field) =>
+    rounds.flatMap((round) => {
+      const left = round[field].filter(({ name }) => !failed.has(`${tagOf(round)}|${name}`));
+
+      return left.length || !round[field].length ? [{ ...round, [field]: left }] : [];
+    });
+
+  return {
+    ...state,
+    layoutRounds: leftIn(state.layoutRounds, ({ number }) => layoutRoundTagOf(number), 'variants'),
+    sectionRounds: leftIn(state.sectionRounds, sectionRoundTagOf, 'alternatives'),
+  };
 };
 
 /** The start state as the window shows it: each round recommends an option that is drawn. `inWork` and the placeholders must already be set. */

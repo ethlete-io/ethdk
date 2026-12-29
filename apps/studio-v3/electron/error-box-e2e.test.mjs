@@ -11,8 +11,7 @@ import { appPort, freePort } from './fixtures/free-port.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { startHeadlessElectron } from './headless-electron.mjs';
 
-const SENTENCE =
-  'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
+const SENTENCE = 'Wegen eines Fehlers wird hier nichts gezeichnet.';
 const shots = process.env['STUDIO_V3_ERROR_BOX_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
@@ -117,7 +116,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 test(
-  'a load, a compile and a runtime error each show one plain sentence, and the agent still gets the full text',
+  'a load and a runtime error each show one plain sentence, a variant that does not compile is left out, and the agent still gets the full text',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-error-box-'));
@@ -171,6 +170,7 @@ test(
       const seen = [];
       for (const [variant, expected] of Object.entries(KINDS)) {
         const frameId = `r1:${variant}:desktop`;
+        if (variant === 'variante-bauen') continue;
         const root = await waitFor(async () => {
           const canvas = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
           const shown = await canvas?.locator(`[data-design-error="${frameId}"]`).textContent({ timeout: 500 });
@@ -185,11 +185,9 @@ test(
         await page.screenshot({ path: join(shots, `${product.id}.png`) });
       }
       const sent = await agentTextsOf(t, { folder: join(design, product.id), dir });
-      for (const [index, { variant, visible }] of seen.entries()) {
-        console.log(JSON.stringify({ product: product.id, variant, visible, agent: sent[index] }));
-        assert.equal(visible, SENTENCE);
-        assert.match(String(sent[index]), KINDS[variant](product).sent);
-      }
+      for (const { variant, visible } of seen) assert.equal(visible, SENTENCE, variant);
+      for (const [index, kind] of Object.values(KINDS).entries()) assert.match(String(sent[index]), kind(product).sent);
+      assert.equal(await page.locator('[data-chip="r1:variante-bauen:desktop"]').count(), 0);
     }
   },
 );

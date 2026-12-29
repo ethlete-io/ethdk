@@ -522,7 +522,7 @@ const FAULTS = {
 
 for (const id of ['kaffee-shop', 'lagerleitstand'])
   test(
-    `${id}: a finished page that stays wrong after its repair shows its error or goes, never the page before it`,
+    `${id}: a finished page that stays wrong after its repair goes, and only the good page is offered`,
     { timeout: 240_000 },
     async (t) => {
       const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
@@ -590,16 +590,16 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
         await page.waitForTimeout(500);
         await page.screenshot({ path: join(shotDir, `${id}-wrong.png`) });
       }
-      for (const [at, { shown }] of Object.values(FAULTS).entries()) {
-        if (shown) assert.match(states[at].error ?? '', shown, frames[at]);
-        else assert.equal(states[at].error, null, frames[at]);
+      for (const at of Object.keys(FAULTS).keys()) {
         assert.equal(states[at].sections, 0, frames[at]);
       }
       const markIn = (variant) => page.locator(`[data-chip="r1:${variant}:desktop"]`).getByText('Empfehlung').count();
-      assert.deepEqual(await Promise.all(['a', 'c'].map(markIn)), [0, 1], 'the mark stands on the page that is drawn');
+      assert.deepEqual(await Promise.all(['a', 'c'].map(markIn)), [0, 0], 'a single page needs no mark');
       const lines = await page.locator('body').innerText();
-      assert.match(lines, /Empfohlen: „Entwurf 3“/u);
-      assert.match(lines, /In der Variante „Entwurf 1“ wird wegen eines Fehlers nichts gezeichnet\./u);
+      assert.match(lines, /Eine Seite ist fertig: „Entwurf 3“\./u);
+      assert.match(lines, /„Entwurf 1“ und „Entwurf 2“ sind nicht dabei, weil die Entwürfe nicht gelungen sind\./u);
+      assert.equal(await page.locator('[data-chip="r1:a:desktop"]').count(), 0, 'the failed page is gone');
+      assert.doesNotMatch(lines, /Fehler|trotzdem|Nimm eine andere/u);
       const turns = await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8');
       assert.match(turns, FAULTS.a.shown, 'the agent gets the finding for its repair');
     },

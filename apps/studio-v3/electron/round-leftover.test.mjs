@@ -109,7 +109,7 @@ test(
         'the round opens',
       );
       const lines = studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
-      assert.deepEqual(lines, ['In der Variante „Auf dem Platz“ fehlt ein Icon. Du kannst sie trotzdem wählen.']);
+      assert.deepEqual(lines, ['In „Auf dem Platz“ fehlt ein Icon.']);
 
       const seen = studio.marksOf(1).length;
       await studio.say('Danke.');
