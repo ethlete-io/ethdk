@@ -525,7 +525,7 @@ class StudioBridge {
     this.call(chat, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
-  /** Keeps the answers to questions asked beside a drawing for the next message, without a turn of their own. */
+  /** Hands the agent the answers to questions asked beside a drawing. */
   public answerBeside(chat: Chat, { itemId, answers }: { itemId: string; answers: Answers }) {
     const { key, productId } = chat;
     const item = chat.items.find(({ id }) => id === itemId);

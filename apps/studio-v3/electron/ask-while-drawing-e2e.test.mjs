@@ -14,7 +14,8 @@ const shotDir = process.env['STUDIO_V3_ASK_SHOTS'];
 const HINT = 'Für den nächsten Schritt, freiwillig';
 const NAMES = 'Give names to the building blocks of one web page';
 const WISH = 'Zeichne die Startseite.';
-const HELD = 'Mach die Schrift größer.';
+const ANSWER_LEAD = 'Antwort auf deine Frage neben der Zeichnung:';
+const NOTED = 'Notiert.';
 const SIZE = { width: 1440, height: 900 };
 
 const [club, warehouse] = PRODUCTS;
@@ -95,7 +96,7 @@ const firstRoundOf = async (t, product) => {
         say: JSON.stringify({ variants: product.variants }),
       },
       ...product.variants.map(drawn),
-      { when: HELD, gate: join(one.dir, 'never'), say: 'Gut.' },
+      { when: ANSWER_LEAD, say: NOTED },
       { say: 'Gut.' },
     ]),
   );
@@ -288,11 +289,11 @@ for (const { product, way, first } of [
   { product: warehouse, way: 'write', first: 'pick' },
 ])
   test(
-    `${product.id}: an answer given while the frames are drawn waits for the ${first}`,
+    `${product.id}: an answer given while the frames are drawn is read at once, before the ${first}`,
     { timeout: 420_000 },
     async (t) => {
       const studio = await firstRoundOf(t, product);
-      const { page, chat, card, submit, turns, isBusy } = studio;
+      const { chat, card, submit, turns, isBusy } = studio;
       await card.waitFor({ timeout: 30_000 });
       await cardStandsFree(studio);
       assert.ok(await submit.isDisabled(), 'nothing is answered yet');
@@ -301,17 +302,18 @@ for (const { product, way, first } of [
       const told = await studio[way]();
       await submit.click({ timeout: 10_000 });
       await chat.getByText(told, { exact: true }).waitFor({ timeout: 10_000 });
-      await page.waitForTimeout(1_500);
-      assert.equal((await turns()).length, before, 'the answer starts no turn');
+      await chat.getByText(NOTED, { exact: true }).waitFor({ timeout: 20_000 });
+      assert.equal((await turns()).length, before + 1, 'the answer gets one turn');
       assert.ok(await isBusy(), 'and stops nothing');
       assert.ok((await studio.frames()).some(({ inWork }) => inWork));
+      await studio.shot('1b-answer-read');
 
       await studio.draw();
       await roundStands(studio);
       await studio.shot('2-round-answered');
       assert.equal(await chat.getByText(told, { exact: true }).count(), 1, 'the answer stands once');
       assert.equal(await card.count(), 0);
-      assert.equal(await timesTold(studio, told), 0);
+      assert.equal(await timesTold(studio, told), 1);
       await goesAlong(studio, first, told);
     },
   );
@@ -322,7 +324,7 @@ for (const { one, way, first } of [
 ])
   test(`${one.id}: a card still open when the round is there can be answered`, { timeout: 420_000 }, async (t) => {
     const studio = await furtherRoundOf(t, one);
-    const { page, chat, card, submit, turns, isBusy } = studio;
+    const { chat, card, submit, turns, isBusy } = studio;
     await card.waitFor({ timeout: 30_000 });
     assert.ok(await isBusy(), 'the round is still being drawn');
     await cardStandsFree(studio);
@@ -336,8 +338,8 @@ for (const { one, way, first } of [
     const told = await studio[way]();
     await submit.click({ timeout: 10_000 });
     await chat.getByText(told, { exact: true }).waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(1_500);
-    assert.equal((await turns()).length, before, 'the answer starts no turn');
+    await waitFor(async () => (await turns()).length === before + 1, 'the answer gets one turn');
+    await studio.idle();
     assert.equal(await card.count(), 0);
     await goesAlong(studio, first, told);
   });
@@ -360,27 +362,3 @@ for (const { product, first } of [
     assert.equal(await chat.locator('.text-et-tone-danger-text').count(), 0, 'no error in the chat');
     assert.equal(await timesTold(studio, question), 0, 'the agent hears nothing of it');
   });
-
-test(`${warehouse.id}: „Stoppen“ ends a message that took the answer along`, { timeout: 420_000 }, async (t) => {
-  const studio = await firstRoundOf(t, warehouse);
-  const { page, chat, card, submit, turns, idle, say } = studio;
-  await card.waitFor({ timeout: 30_000 });
-  const told = await studio.choose();
-  await submit.click({ timeout: 10_000 });
-  await studio.draw();
-  await roundStands(studio);
-  await say(HELD);
-  await waitFor(async () => (await timesTold(studio, told)) === 1, 'the message takes the answer along');
-  await page.getByRole('button', { name: 'Stoppen', exact: true }).click({ timeout: 10_000 });
-  await idle();
-  assert.equal(await chat.getByText(HELD, { exact: true }).count(), 0, 'the message is out of the chat');
-  assert.equal(await chat.getByText(told, { exact: true }).count(), 1, 'the answer stays');
-  const field = page.locator('textarea').last();
-  await waitFor(async () => (await field.inputValue()) === HELD, 'the text is back in the field', 30_000);
-  await studio.shot('4-stopped');
-  const before = (await turns()).length;
-  await say('Mach weiter.');
-  await waitFor(async () => (await turns()).length > before, 'the next message arrives');
-  await idle();
-  assert.equal(await timesTold(studio, told), 2, 'the next message takes the answer along');
-});

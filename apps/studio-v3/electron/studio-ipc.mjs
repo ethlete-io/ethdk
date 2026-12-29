@@ -1402,12 +1402,29 @@ export function registerStudioIpc({
       };
     },
     'chat:next-page': (_event, { key, productId, answers }) => answerNextPages(key, productId, answers),
-    'chat:answer-beside': async (_event, { key, productId, set, answers }) => {
+    'chat:answer-beside': async (_event, { key, productId, set, answers }, place) => {
+      const { at } = place;
       const folder = productFolderOf(productId);
       const path = join('start', 'answers.json');
       const stored = await readJson(join(folder, path));
       await writeProduct(folder, { next: { [path]: jsonTextOf({ ...stored, ...answers }) } });
-      await chat.answerBeside(key, productId, set, answers);
+      const answer = await chat.answerBeside(key, productId, set, answers);
+      if (!answer) return;
+
+      return async () => {
+        if (!isCurrent(at)) return;
+        const step = chat.liveSession(key)?.step ?? set.step;
+        await send(key, productId, answer.text, {
+          step,
+          lead: 'Antwort auf deine Frage neben der Zeichnung:',
+          kept: answer.kept,
+          place,
+          at,
+        }).catch((error) => {
+          chat.letLineGo(answer.kept.id);
+          throw error;
+        });
+      };
     },
     'principle:remove': async (_event, { key, productId, text }) => {
       await removePrinciple(productFolderOf(productId), text);
@@ -1693,7 +1710,7 @@ export function registerStudioIpc({
     handlers[channel] = asMessage(handlers[channel]);
   const inQueueOf = (channels, wrap) =>
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
-  const writesNoState = ['chat:answer-beside', 'comment:add', 'comment:update', 'comment:delete', 'component:place'];
+  const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
   const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows', 'pieces:order'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];
@@ -1701,6 +1718,7 @@ export function registerStudioIpc({
     ...handlers,
     ...inQueueOf([...writesNoState, ...looksItself], inQueue),
     ...inQueueOf(writesState, (handler) => inQueue(afterOutside(handler))),
+    ...inQueueOf(['chat:answer-beside'], (handler) => inOrder(inQueue(handler))),
     ...inQueueOf(writesInOrder, (handler) => inOrder(inQueue(afterOutside(handler)))),
   };
   const unrecorded = new Set([

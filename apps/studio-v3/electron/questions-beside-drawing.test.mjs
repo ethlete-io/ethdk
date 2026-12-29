@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -68,7 +68,7 @@ const act = (text) => {
     fs.copyFileSync(path.join(dir, 'colors.json'), colors);
     ask(${JSON.stringify(JSON.stringify(NEW_SET))});
   }
-  if (text.includes('Halt an')) return write('assets/images/halb.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  if (fs.existsSync(path.join(dir, 'hold'))) return write('assets/images/halb.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
   if (!text.includes('Runde bitte')) return end();
   fs.mkdirSync(path.join(folder, 'assets/images'), { recursive: true });
   fs.writeFileSync(path.join(folder, 'assets/images/neu.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -118,21 +118,19 @@ const begun = async (t, one, cli) => {
 
 for (const one of CASES)
   for (const cli of ['claude', 'codex']) {
-    test(`${one.id}, ${cli}: an answer given while the round is drawn starts no turn and goes with the next message once`, async (t) => {
+    test(`${one.id}, ${cli}: an answer given while the agent draws gets one turn of its own after the round`, async (t) => {
       const studio = await begun(t, one, cli);
       await studio.answer();
       await delay(300);
       assert.equal((await studio.turns()).length, 1);
       assert.equal(studio.isBusy(), true);
       await studio.drawn();
+      await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
       await studio.idle();
       assert.equal(studio.asked().length, 1);
-      assert.equal((await studio.turns()).length, 1);
-
+      const [card] = await studio.cards();
+      assert.ok(!card.waits, 'the agent has the answer');
       await studio.send('Weiter.');
-      await until(async () => (await studio.turns()).length === 2, 'the next turn');
-      await studio.idle();
-      await studio.send('Noch etwas.');
       await until(async () => (await studio.turns()).length === 3, 'the turn after it');
       await studio.idle();
       const turns = await studio.turns();
@@ -141,6 +139,17 @@ for (const one of CASES)
         [0, 1, 0],
       );
       assert.ok(!turns[1].includes('Zweite Frage?'), 'a skipped question is not told');
+    });
+
+    test(`${one.id}, ${cli}: an answer given after the round is read at once`, async (t) => {
+      const studio = await begun(t, one, cli);
+      await studio.drawn();
+      await studio.idle();
+      await studio.answer();
+      await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
+      await studio.idle();
+      assert.ok((await studio.turns())[1].includes(ANSWERED));
+      assert.equal((await studio.turns()).length, 2);
     });
 
     test(`${one.id}, ${cli}: an unanswered card stays once when the round is there and changes nothing`, async (t) => {
@@ -176,26 +185,24 @@ for (const one of CASES)
 for (const one of CASES)
   for (const cli of ['claude', 'codex'])
     for (const isStepped of [false, true])
-      test(`${one.id}, ${cli}: a stopped message gives the answers it took along to the next one${isStepped ? ', also after undo and redo' : ''}`, async (t) => {
+      test(`${one.id}, ${cli}: a stopped answer goes with the next message${isStepped ? ', also after undo and redo' : ''}`, async (t) => {
         const studio = await begun(t, one, cli);
         const [{ id }] = studio.asked();
+        const hold = join(studio.userData, 'hold');
+        await writeFile(hold, '');
         await studio.answer();
         await studio.drawn();
-        await studio.idle();
         const answers = async () =>
           JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}')).eins;
-        const chat = async () => JSON.parse(await readFile(join(studio.folder, 'start/chat.json'), 'utf8'));
         const half = join(studio.folder, 'assets/images/halb.svg');
 
-        await studio.send('Halt an.');
-        await until(() => existsSync(half), 'the work on the message');
-        const { ids, isStopped, text } = await studio.call('chat:stop', { messageId: 'm2' });
-        assert.deepEqual({ ids, isStopped, text }, { ids: ['m2'], isStopped: true, text: 'Halt an.' });
+        await until(() => existsSync(half), 'the work on the answer');
+        assert.equal((await studio.call('chat:stop')).isStopped, true);
+        await rm(hold);
         await studio.idle();
-        assert.ok(!existsSync(half), 'the work of the message is taken back');
+        assert.ok(!existsSync(half), 'the work on the answer is taken back');
         const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
-        assert.deepEqual([taken.includes('m2'), taken.includes(id)], [true, false]);
-        assert.ok(!(await chat()).some((item) => item.id === 'm2'), 'the message is out of the chat');
+        assert.ok(!taken.includes(id), 'the answer stays in the chat');
         const [card, ...more] = await studio.cards();
         assert.deepEqual([card.answered, card.waits, more.length], [{ eins: ['b'] }, true, 0]);
         assert.deepEqual(await answers(), ['b']);
@@ -241,7 +248,7 @@ for (const one of CASES)
       assert.equal(isTaken(), !isAnswered);
       assert.equal((await answers()).eins, undefined);
       await studio.send('Fasse die Fragen an.');
-      await until(async () => (await studio.turns()).length === 2, 'the turn in the earlier state');
+      await until(async () => (await studio.turns()).length === (isAnswered ? 3 : 2), 'the turn in the earlier state');
       await studio.idle();
       assert.equal(studio.asked().length, 1);
 
@@ -259,7 +266,7 @@ for (const one of CASES)
       }
       assert.deepEqual(
         (await studio.turns()).map((text) => text.split(ANSWERED).length - 1),
-        [0, 0, isAnswered ? 1 : 0, 0],
+        isAnswered ? [0, 1, 0, 0, 0] : [0, 0, 0, 0],
       );
       assert.equal((await studio.cards()).length, 1);
     });
@@ -270,8 +277,9 @@ for (const one of CASES)
     await studio.drawn();
     await studio.idle();
     await studio.answer();
+    await studio.idle();
     await studio.send('Brich die Datei.');
-    await until(async () => (await studio.turns()).length === 3, 'the repair turn');
+    await until(async () => (await studio.turns()).length === 4, 'the repair turn');
     await studio.idle();
     await delay(300);
     assert.equal(studio.asked().length, 1);

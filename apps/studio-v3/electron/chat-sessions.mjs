@@ -50,6 +50,7 @@ import { aheadOfShown, inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { messageWithMovedOf, withMoved } from './chat-pictures.mjs';
+import { linesOf } from '../src/app/chat-lines.ts';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
@@ -266,8 +267,19 @@ export const chatSessionsOf = ({
     writeChatLog(path, change(await readChatLog(path)));
   };
   /** Call it under `serialized(folder)`, as `answerNextPages` and `settleQuestions`. */
-  const answerBeside = (key, productId, set, answers) =>
-    recordIn(key, productId, (items) => withBesideAnswers(items, set, answers));
+  const answerBeside = async (key, productId, set, answers) => {
+    let kept = null;
+    await recordIn(key, productId, (items) => {
+      const answered = withBesideAnswers(items, set, answers);
+      const card = answered.find((item) => item.answered === answers);
+      if (card) kept = { id: card.id, isAnswerBeside: true };
+
+      return answered;
+    });
+    if (kept) keptIds.add(kept.id);
+
+    return kept && { kept, text: linesOf(set.questions, answers).join('\n') };
+  };
   /** Takes the open questions asked beside a drawing out of the chat, or back into it, as `stands` has their round. Resolves with the answered ones that changed. */
   const stepBeside = async (key, productId, stands) => {
     let changed = [];
@@ -855,7 +867,7 @@ export const chatSessionsOf = ({
             ? session.items.findIndex((item) => item.changeId === changeId)
             : -1;
         const before = ownAt < 0 ? count : ownAt;
-        if (!silent && !answers && !event) session.pendingQuestions.delete(true);
+        if (!silent && !answers && !event && !kept?.isAnswerBeside) session.pendingQuestions.delete(true);
         if (asks) queueQuestions(session, asks, true);
         session.busy = true;
         emit({ key, type: 'busy', busy: true });
@@ -902,7 +914,8 @@ export const chatSessionsOf = ({
           };
         };
         const turn = {
-          id: kept?.id ?? null,
+          id: kept?.isAnswerBeside ? null : (kept?.id ?? null),
+          isAnswerBeside: !!kept?.isAnswerBeside,
           messageIds,
           answerId: answers && answerId,
           silent,
@@ -1325,7 +1338,9 @@ export const chatSessionsOf = ({
       const messages = session.items.filter(({ id }) => givenBack.includes(id));
       const gone = new Set([...givenBack, ...work.said, ...(again.length ? session.said : [])]);
       for (const item of session.items) if (isAnswer(item) && !givenBack.includes(item.id)) gone.delete(item.id);
-      session.waiting = [...again, ...session.waiting.filter(isOwnTurn)];
+      for (const { messageIds } of session.waiting.filter((one) => one.isAnswerBeside))
+        for (const id of messageIds) keptIds.delete(id);
+      session.waiting = [...again, ...session.waiting.filter((one) => isOwnTurn(one) && !one.isAnswerBeside)];
       const rounds = roundsOf({ unanswered: [turn], waiting: [] });
       const { under } = turn;
       const overwritten = (under?.files ?? []).filter(isWrittenIn(session.writesOfTurn));
