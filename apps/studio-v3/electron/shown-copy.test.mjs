@@ -6,7 +6,15 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { copyWritten, pathsAheadOf, setShownCopyOf, shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
+import {
+  changedAheadOf,
+  copyWritten,
+  pathsAheadOf,
+  setShownCopyOf,
+  shownPathsOf,
+  shownProjectOf,
+  syncShown,
+} from './shown-copy.mjs';
 
 const foldersOf = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-shown-copy-'));
@@ -284,6 +292,38 @@ test('the paths ahead of the copy are the files written, added and lost since th
   await syncShown(from, to);
   assert.deepEqual(await pathsAheadOf(from, to), []);
 });
+
+for (const [name, part, code] of [
+  ['shop', 'elements/regal', '{ public titel = input.required<string>(); }'],
+  ['club', 'components/spiel', '{}'],
+])
+  test(`a class file of which only the head differs is no change of the part (${name})`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-changed-ahead-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
+    const path = `${part}/teil.component.ts`;
+    const write = (text) => writeFile(join(from, path), text);
+    const classOf = (body, { names = 'Component', head = '' } = {}) =>
+      `import { ${names} } from '@angular/core';\n\n@Component({\n  selector: 'x',${head}\n})\nexport class Teil ${body}`;
+    await mkdir(join(from, part), { recursive: true });
+    await write(classOf(code));
+    await syncShown(from, to);
+
+    const eager = {
+      names: 'ChangeDetectionStrategy, Component',
+      head: '\n  changeDetection: ChangeDetectionStrategy.Eager,',
+    };
+    await write(classOf(code, eager));
+    assert.deepEqual(await pathsAheadOf(from, to), [path]);
+    assert.deepEqual(await changedAheadOf(from, to), []);
+
+    await write(classOf('{ protected readonly neu = 1; }', eager));
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
+    await write('export cla');
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
+    await rm(join(from, path));
+    assert.deepEqual(await changedAheadOf(from, to), [path]);
+  });
 
 for (const [name, part] of [
   ['shop', 'elements/regal'],

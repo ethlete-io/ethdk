@@ -404,3 +404,66 @@ for (const { name, files, picked, unasked, asked, devices } of PICKS)
       await waitFor(async () => (await marks.count()) === 0, 'the mark goes', 10_000);
     },
   );
+
+const framedIn = async ({ page, canvas }, frame) => {
+  const canvasBox = await page.locator('et-canvas iframe').first().boundingBox();
+  const sections = await canvas()
+    .locator(`[data-frame-box="${frame}"] [data-section]`)
+    .evaluateAll((all) =>
+      all
+        .filter((one) => one.getClientRects().length)
+        .map((one) => ({ id: one.dataset.section, ...one.getBoundingClientRect().toJSON() })),
+    );
+  const boxes = await page
+    .locator('[data-changing-box]')
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+
+  return sections
+    .filter(({ x, y }) =>
+      boxes.some((box) => Math.abs(box.x - x - canvasBox.x) <= 2 && Math.abs(box.y - y - canvasBox.y) <= 2),
+    )
+    .map(({ id }) => id);
+};
+
+const DIRECT = [
+  { name: 'shop', files: SHOP, id: 'filter' },
+  { name: 'club', files: CLUB, id: 'spieltag' },
+];
+
+for (const { name, files, id } of DIRECT)
+  test(`${name}: a write straight into a section frames only that section`, { timeout: 240_000 }, async (t) => {
+    const path = `elements/${id}/${id}.html`;
+    const contents = {
+      valid: `${files[path]}<!-- neu -->`,
+      broken: `${files[path]}</section></div>`,
+      repaired: `${files[path]}<!-- wieder ganz -->`,
+    };
+    const kinds = Object.keys(contents);
+    const agent = await agentOf(
+      t,
+      kinds.map((kind) => ({ [path]: contents[kind] })),
+    );
+    const app = await openProduct(t, files);
+    const { page } = app;
+    await standsStill(
+      app,
+      BOTH.map((device) => `page:${device}`),
+    );
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(WISH);
+    await input.press('Enter');
+    const framed = {};
+    for (const [at, kind] of kinds.entries()) {
+      await agent[at]();
+      await page.waitForTimeout(2_500);
+      if (shotDir) await page.screenshot({ path: join(shotDir, `mark-direct-${name}-${at + 1}-${kind}.png`) });
+      framed[kind] = {};
+      for (const device of BOTH) framed[kind][device] = await framedIn(app, `page:${device}`);
+    }
+    t.diagnostic(JSON.stringify(framed));
+    const only = { desktop: [id], phone: [id] };
+    assert.deepEqual(framed, { valid: only, broken: only, repaired: only });
+    await agent[kinds.length]();
+    await waitFor(() => input.isEnabled(), 'the agent is free');
+    await waitFor(async () => (await page.locator('[data-changing]').count()) === 0, 'the mark goes', 10_000);
+  });

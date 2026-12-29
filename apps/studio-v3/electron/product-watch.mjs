@@ -10,7 +10,7 @@ import { workPlacesOf } from './round-starts.mjs';
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
-import { isReplacing, pathsAheadOf, readWhole, syncShown } from './shown-copy.mjs';
+import { changedAheadOf, isReplacing, readWhole, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { failedLineOf, missingVariantLineOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
@@ -285,7 +285,7 @@ export const productWatchOf = ({
     // What the copy does not have yet is what the work wrote since the last landing.
     const changing =
       copy && isWorkedOn(productId)
-        ? workPlacesOf((await pathsAheadOf(folder, copy.folder)).filter(isAsked), placed)
+        ? workPlacesOf((await changedAheadOf(folder, copy.folder)).filter(isAsked), placed)
         : [];
     // From the copy: the window loads them there, and an address it cannot load yet is not asked for again.
     const pastedUrls = await pastedUrlsOf(copy?.folder ?? folder);

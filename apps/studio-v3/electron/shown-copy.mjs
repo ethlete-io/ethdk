@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { ownCodeOf } from './design-component.mjs';
 import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { designRootOf } from './product-state.mjs';
 import { queueOf } from './queue.mjs';
@@ -222,6 +223,22 @@ export const pathsAheadOf = async (from, to) => {
     ...files.filter((_, index) => ahead[index]),
     ...Object.keys(copied).filter((path) => !standing.has(path) && !isDraft(copied[path])),
   ];
+};
+
+/** Those of `pathsAheadOf` that differ in more than the class head: Studio writes the heads of all parts anew when one of them changes. */
+export const changedAheadOf = async (from, to) => {
+  const paths = await pathsAheadOf(from, to);
+  const isOnlyHead = async (path) => {
+    if (!path.endsWith('.component.ts')) return false;
+    const [own, shown] = await Promise.all([from, to].map((root) => orNull(readFile(join(root, path), 'utf8'))));
+    if (own === null || shown === null) return false;
+    const code = ownCodeOf(own);
+
+    return code !== null && code === ownCodeOf(shown);
+  };
+  const onlyHeads = await Promise.all(paths.map(isOnlyHead));
+
+  return paths.filter((_, index) => !onlyHeads[index]);
 };
 
 /** The files of the product `folder` that its shown copy has not taken: `content` is null for one that is gone, `taken` the hash the copy has of it. */

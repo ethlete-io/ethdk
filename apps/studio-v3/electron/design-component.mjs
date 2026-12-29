@@ -229,6 +229,13 @@ const classTailOf = (source, className) => {
   return after.includes('{') ? after : null;
 };
 
+/** The code of the class file `source` without the imports and the decorator that Studio writes for its class; `null` without a class. */
+export const ownCodeOf = (source) => {
+  const tail = classTailOf(source, null);
+
+  return tail === null ? null : `${codeAboveOf(source, null)}\n${tail.trim()}`;
+};
+
 /** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; one that `isCheckedWithPage` has no signal for all it shows, so Angular checks it whenever its page is; `null` when `source` holds no class declaration to keep. */
 export function designSourceOf({
   className,
