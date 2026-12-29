@@ -19,7 +19,7 @@ const PLACES = { lagerleitstand: 'auftraege', tischlerei: 'leistungen' };
 const BUTTON =
   '<button class="knopf" type="button" aria-label="Suchen"><svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7" fill="currentColor"/></svg></button>';
 const HINT = '<p class="hinweis">Kleingedrucktes</p>';
-const HINT_CSS = '\n.hinweis { font-size: 12px; transform: scale(0.5); }';
+const HINT_CSS = '\n.hinweis { margin: 0; font-size: 12px; transform: scale(0.5); }';
 const knopfOf = (place) =>
   `\n.knopf { display: flex; align-items: ${place}; justify-content: center; width: 48px; height: 48px; padding: 0; border: 1px solid; border-radius: 50%; }`;
 
