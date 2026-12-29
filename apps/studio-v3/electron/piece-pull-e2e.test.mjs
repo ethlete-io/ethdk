@@ -7,6 +7,8 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.PIECE_PULL_SHOTS;
+/** Longer than a written drop needs to draw its page anew. */
+const HELD_MS = 1500;
 const BUSY = 'Verschieben geht wieder, sobald der Agent fertig ist.';
 
 const part = (dir, id, { css = '', html, ...meta }) => ({
@@ -257,22 +259,23 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
       page.evaluate(() => {
         const bridge = window.ng.getComponent(document.querySelector('et-canvas')).bridge();
         const { pieceAnswered } = bridge;
-        const drawnAnew = new Promise((resolve) => (window.letAnswerGo = resolve));
+        window.heldAnswer = null;
         bridge.pieceAnswered = (answer) => {
           bridge.pieceAnswered = pieceAnswered;
-          void drawnAnew.then(() => pieceAnswered(answer));
+          window.heldAnswer = () => pieceAnswered(answer);
         };
       });
-    const drawnWithoutAnswer = async () => {
-      await waitFor(
-        () =>
-          canvas()
-            .locator('body')
-            .evaluate((body) => JSON.parse(body.ownerDocument.defaultView.seenFrames.at(-1)?.now ?? '{}').isNew),
-        30_000,
-      );
-      await page.waitForTimeout(200);
-      await page.evaluate(() => window.letAnswerGo());
+    const lastSeen = () =>
+      canvas()
+        .locator('body')
+        .evaluate((body) => JSON.parse(body.ownerDocument.defaultView.seenFrames.at(-1)?.now ?? '{}'));
+    const staysUntilAnswer = async (texts, after) => {
+      await waitFor(() => page.evaluate(() => !!window.heldAnswer), 30_000);
+      await page.waitForTimeout(HELD_MS);
+      assert.deepEqual(await drawnOrder(texts), after, 'the piece stands at its new place before the answer');
+      assert.equal((await lastSeen()).isNew, false, 'no page is drawn anew before the answer');
+      await page.evaluate(() => window.heldAnswer());
+      await waitFor(async () => (await lastSeen()).isNew, 30_000);
     };
     const holdEscape = () =>
       page.evaluate(() => {
@@ -369,7 +372,7 @@ for (const { name, files, page: onPage, component, rows } of PRODUCTS) {
           await page.waitForTimeout(400);
         },
       });
-      if (isAnswerLate) await drawnWithoutAnswer();
+      if (isAnswerLate) await staysUntilAnswer(texts, after);
       await stands(file, words(texts), words(after));
       await rests(texts);
       const seen = await framesSeen();

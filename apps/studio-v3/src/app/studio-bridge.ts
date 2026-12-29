@@ -289,6 +289,7 @@ class StudioBridge {
       defer(() => this.untilEnd(key, api.orderPieces({ key, productId, ...request }))),
     ).pipe(
       take(1),
+      map((answer) => answer ?? { isWritten: false }),
       catchError((error: unknown) => {
         this.requests$.next(of(errorOf(key, error)));
 

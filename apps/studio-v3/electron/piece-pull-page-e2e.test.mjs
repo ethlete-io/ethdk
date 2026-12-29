@@ -7,6 +7,8 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const SHOTS = process.env.PIECE_PULL_SHOTS;
+/** Longer than a written drop needs to draw its page anew. */
+const HELD_MS = 1500;
 
 const part = (dir, id, { css = '', html, source, ...meta }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify(meta),
@@ -238,22 +240,27 @@ const opened = async (t, { name, files }) => {
       };
       requestAnimationFrame(look);
     });
-  const holdAnswer = async (piece) => {
-    const drawn = await piece.elementHandle();
+  const holdAnswer = async (frame, keys) => {
+    const drawn = await pieceOf(frame, keys[0]).elementHandle();
     await page.evaluate(() => {
       const bridge = window.ng.getComponent(document.querySelector('et-canvas')).bridge();
       const { pieceAnswered } = bridge;
-      const drawnAnew = new Promise((resolve) => (window.letAnswerGo = resolve));
+      window.heldAnswer = null;
       bridge.pieceAnswered = (answer) => {
         bridge.pieceAnswered = pieceAnswered;
-        void drawnAnew.then(() => pieceAnswered(answer));
+        window.heldAnswer = () => pieceAnswered(answer);
       };
     });
 
     return async () => {
+      await waitFor(() => page.evaluate(() => !!window.heldAnswer), 30_000);
+      await page.waitForTimeout(HELD_MS);
+      const { order } = (await looks(keys)).find((one) => one.frame === frame);
+      assert.equal(order, moved(keys, keys.length - 1).join(), 'the piece stands at its new place before the answer');
+      assert.ok(await drawn.evaluate((one) => one.isConnected), 'no page is drawn anew before the answer');
+      await shot('held');
+      await page.evaluate(() => window.heldAnswer());
       await waitFor(() => drawn.evaluate((one) => !one.isConnected), 30_000);
-      await page.waitForTimeout(800);
-      await page.evaluate(() => window.letAnswerGo());
     };
   };
   const drag = async ({ file, frame, keys, shots, word, isAnswerLate }) => {
@@ -267,7 +274,7 @@ const opened = async (t, { name, files }) => {
     await page.mouse.move(beyond.x + 12, beyond.y + 12, { steps: 12 });
     await page.waitForTimeout(500);
     if (shots) await shot(`${shots}-2-during`);
-    const letAnswerGo = isAnswerLate && (await holdAnswer(pieceOf(frame, keys[0])));
+    const letAnswerGo = isAnswerLate && (await holdAnswer(frame, keys));
     await page.mouse.up();
     if (letAnswerGo) await letAnswerGo();
     await stands(file, keys, moved(keys, keys.length - 1));

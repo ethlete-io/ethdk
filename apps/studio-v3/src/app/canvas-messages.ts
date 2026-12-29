@@ -439,6 +439,12 @@ const pieceDropOf = (input: Plain): PieceDrop | null => {
     : null;
 };
 
+export const refusedDropIdOf = (data: unknown) => {
+  const input = plainOf(plainOf(data)?.['input']);
+
+  return input?.['type'] === 'piece-drop' && !pieceDropOf(input) ? integerOf(input['id']) : null;
+};
+
 const pieceMarkOf = (input: Plain): PieceMark | null => {
   const [frameId, section] = [textOf(input['frameId']), textOf(input['section'])];
   const components = listOf(input['components'], componentPlaceOf);

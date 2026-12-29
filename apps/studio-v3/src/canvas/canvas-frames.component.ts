@@ -736,6 +736,7 @@ export class CanvasFramesComponent {
     },
     onInput: (callback) => {
       this.input = callback;
+      this.pull.reconnected();
 
       return () => {
         if (this.input === callback) this.input = null;

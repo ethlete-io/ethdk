@@ -31,6 +31,7 @@ import {
   canvasHandshakeOf,
   canvasMessageOf,
   pointInfoOf,
+  refusedDropIdOf,
   sectionRectsOf,
   workRectsOf,
   shellMessageOf,
@@ -349,6 +350,8 @@ const connectedRemote$ = (
     } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
+      const refusedDrop = message ? null : refusedDropIdOf(event.data);
+      if (refusedDrop !== null) remote.pieceAnswered({ id: refusedDrop, isWritten: false });
       if (message?.kind === 'input') {
         if (message.input.type === 'pointermove') isPointerOver = true;
         listeners.input(message.input);

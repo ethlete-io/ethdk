@@ -33,7 +33,7 @@ export const createPiecePull = ({
   refused: (id: number) => void;
   rested: () => void;
   stays: (piece: FixedPiece) => void;
-  /** Until `freed`, a page drawn anew would take the piece from the person. */
+  /** Until `freed`, a page drawn anew would take the piece from the person, or show it at its old place while the drop is written. */
   held: () => void;
   freed: () => void;
 }) => {
@@ -49,7 +49,7 @@ export const createPiecePull = ({
   let asked: { id: number; pulled: PulledPiece } | null = null;
 
   const freeUnlessTaken = () => {
-    if (!pressed && !movingIn()) freed();
+    if (!pressed && !movingIn() && !sent.size) freed();
   };
   const release = () => {
     running = null;
@@ -194,10 +194,17 @@ export const createPiecePull = ({
       }
       const answer = sent.get(id);
       sent.delete(id);
-      if (!answer || isWritten) return;
-      for (const element of answer.drawn) outdated.delete(element);
-      answer.drop.putBack();
-      refused(id);
+      if (answer && !isWritten) {
+        for (const element of answer.drawn) outdated.delete(element);
+        answer.drop.putBack();
+        refused(id);
+      }
+      freeUnlessTaken();
+    },
+    /** The answers of a lost connection never come. */
+    reconnected: () => {
+      sent.clear();
+      freeUnlessTaken();
     },
   };
 };
