@@ -744,8 +744,8 @@ test(
   },
 );
 
-for (const [name, files, { id, others, wider }] of [
-  ['shop', SHOP, { id: 'filter', others: ['kopf', 'fuss'], wider: 'regal' }],
+for (const [name, files, { id, others, neighbour }] of [
+  ['shop', SHOP, { id: 'filter', others: ['kopf', 'fuss'], neighbour: 'regal' }],
   ['club', CLUB, { id: 'spieltag', others: ['verein'] }],
 ]) {
   test(`a section left out leaves the others as they were (${name})`, { timeout: 300_000 }, async (t) => {
@@ -785,7 +785,7 @@ for (const [name, files, { id, others, wider }] of [
       'the page paints',
     );
     const before = await pixels();
-    const width = wider && (await widthOf(wider));
+    const width = neighbour && (await widthOf(neighbour));
     await app.pick(id[0].toUpperCase() + id.slice(1));
     await shoot('before');
     await dropSection(app.product, id);
@@ -810,7 +810,7 @@ for (const [name, files, { id, others, wider }] of [
       assert.equal(differentPixels(one, other), 0, key);
       t.diagnostic(`${key}: 0 px differ over ${rows} rows`);
     }
-    if (wider) assert.deepEqual([width, await widthOf(wider)], [980, 1280], `${wider} takes the whole row`);
+    if (neighbour) assert.deepEqual([width, await widthOf(neighbour)], [980, 300], 'the columns stay as drawn');
     await shoot('after');
     assert.deepEqual(app.errors, []);
     assert.equal(await app.page.getByText('funktioniert das nicht mehr').count(), 0);

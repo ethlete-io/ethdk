@@ -3,7 +3,6 @@ import { basename, dirname, join, relative } from 'node:path';
 import { Binary, CombinedRecursiveAstVisitor, ParsedEventType } from '@angular/compiler';
 import ts from 'typescript';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
-import { loneColumnCssOf } from './lone-column.mjs';
 import {
   goneOf,
   isPageId,
@@ -419,18 +418,6 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
     write(part.html, text.html, part === page ? [...own.edits, withoutTag(html, element)] : own.edits);
     write(part.source, text.source, part === page ? [...edits, ...queries.edits] : edits);
   }
-  const css = textOf(join(folder, files.css));
-  const lone = loneColumnCssOf({
-    html: shownHtml,
-    css,
-    section,
-    cssOf: (one) => {
-      const baustein = bausteine.find(({ attribute }) => one.hasAttribute(attribute));
-
-      return baustein ? textOf(join(folder, `${baustein.path}.css`)) : '';
-    },
-  });
-  if (lone !== css) next[files.css] = lone;
   const changes = changesWithout(folder, pageFiles, section);
   const isUnused = dropped && !isNeededElsewhere(folder, dropped, { next, roundDirs: changes.roundDirs });
   const own = isUnused ? relative(folder, dropped.dir) : null;

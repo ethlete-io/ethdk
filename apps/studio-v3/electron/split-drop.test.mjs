@@ -193,46 +193,32 @@ test('the folder of a section stays while another page places it', async (t) => 
   assert.ok(existsSync(join(app.product, 'elements/regal/regal.html')));
 });
 
-const GRID = {
-  'pages/start/page.html': `<main class="spalten breit">${place('filter', 'Filter')}
-${place('regal', 'Regal')}</main>
-<div class="spalten">${place('kopf', 'Kopf')}${place('fuss', 'Fuss')}</div>`,
-  'pages/start/page.css': `.spalten { display: grid; gap: 8px; grid-template-columns: 300px 1fr; }
-.breit { grid-template-areas: "filter regal"; padding: 4px; }
-@media (max-width: 900px) { .breit { grid-template-columns: 200px 1fr; } }`,
-  ...element('filter', '<p>Filter</p>'),
-  ...element('regal', '<p>Regal</p>'),
-  ...element('kopf', '<p>Kopf</p>'),
-  ...element('fuss', '<p>Fuss</p>'),
-  'elements/regal/regal.css': ':host { grid-area: regal; color: red; }',
-};
-
-test('the one section left in a row takes it: its columns go in every media rule, a shared rule keeps them elsewhere', async (t) => {
-  const app = await open(t, GRID);
-  await drop(app, 'filter');
-  assert.equal(
-    await app.read('pages/start/page.css'),
-    `.spalten { display: grid; gap: 8px; }
-.spalten:where(:not(:has(> [data-section="regal"]))) { grid-template-columns: 300px 1fr; }
-.breit { padding: 4px; }
-.spalten > [data-section="regal"] { grid-area: auto; }`,
-  );
-});
-
-test('two sections left in a row, or a repeated one, keep the columns', async (t) => {
-  const css = GRID['pages/start/page.css'];
-  const three = await open(t, {
-    ...GRID,
-    'pages/start/page.html': GRID['pages/start/page.html'].replace('</main>', `${place('rand', 'Rand')}</main>`),
-    ...element('rand', '<p>Rand</p>'),
+for (const [name, { left, gone, tag, css }] of Object.entries({
+  shop: {
+    gone: 'filter',
+    left: 'regal',
+    tag: 'main',
+    css: `.reihe { display: grid; gap: 8px; grid-template-columns: 300px 1fr; }
+@media (max-width: 900px) { .reihe { grid-template-columns: 200px 1fr; } }
+.reihe > [data-section="regal"] { grid-column: 2; }`,
+  },
+  'internal tool': {
+    gone: 'protokoll',
+    left: 'auftraege',
+    tag: 'div',
+    css: `.reihe { display: grid; grid-template: "auftraege protokoll" auto / 2fr 1fr; }
+[data-section="auftraege"] { grid-area: auftraege; }
+[data-section="protokoll"] { grid-area: protokoll; }`,
+  },
+})) {
+  test(`the section left beside a dropped one keeps the css as it was drawn: ${name}`, async (t) => {
+    const app = await open(t, {
+      'pages/start/page.html': `<${tag} class="reihe">${place(gone, gone)}${place(left, left)}</${tag}>`,
+      'pages/start/page.css': css,
+      ...element(gone, '<p>Weg</p>'),
+      ...element(left, '<p>Bleibt</p>'),
+    });
+    await drop(app, gone);
+    assert.equal(await app.read('pages/start/page.css'), css);
   });
-  await drop(three, 'filter');
-  assert.equal(await three.read('pages/start/page.css'), css);
-
-  const repeated = await open(t, {
-    ...GRID,
-    'pages/start/page.html': `<main class="spalten">${place('filter', 'Filter')}@for (n of [1, 2]; track n) {<p>{{ n }}</p>}</main>${place('kopf', 'Kopf')}`,
-  });
-  await drop(repeated, 'filter');
-  assert.equal(await repeated.read('pages/start/page.css'), css);
-});
+}

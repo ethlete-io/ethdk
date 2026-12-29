@@ -38,7 +38,6 @@ const PAGES = [
       'pages/team/content.css': '.spalte { display: grid; grid-template-columns: 2fr 1fr; }',
       'pages/team/content.component.ts': 'export class Inhalt {\n  protected readonly zahl = 3;\n}\n',
     },
-    css: /^(?!.*grid-template-columns)/su,
   },
   {
     name: 'club',
@@ -73,7 +72,7 @@ const openWith = async (t, files) => {
 
 const orderIn = (html) => [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
 
-for (const { name, files, first, last, broken, css } of PAGES) {
+for (const { name, files, first, last, broken } of PAGES) {
   test(`${name}: a move on a further page changes the order in its content.html`, async (t) => {
     const { folder } = await openWith(t, files);
     const placed = () => placedPageOf(folder, { pageId: 'team', section: last, after: null });
@@ -96,7 +95,7 @@ for (const { name, files, first, last, broken, css } of PAGES) {
       Object.keys(dropped.next).filter((path) => !/^pages\/team\/(?:content\.|changes\.json$)/u.test(path)),
       [],
     );
-    if (css) assert.match(dropped.next['pages/team/content.css'], css);
+    assert.equal(dropped.next['pages/team/content.css'], undefined);
     assert.throws(
       () => droppedSectionOf(folder, { pageId: 'team', section: last, sections: [{ id: last }] }),
       /Der letzte Abschnitt bleibt/u,
