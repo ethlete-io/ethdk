@@ -34,6 +34,7 @@ import { warnIfOverlayScrollBlockerMissing } from './overlay-scroll-blocker-regi
 import { OverlayConfig } from './overlay-config';
 import { OverlayContainerComponent } from './overlay-container.component';
 import { OverlayInputs, OverlayTypedConfig } from './overlay-inputs';
+import { createOverlayNavigationHold } from './overlay-navigation-hold';
 import { OVERLAY_HAS_BACKDROP, resolveOverlayHasBackdrop } from './overlay-has-backdrop';
 import { OVERLAY_REF, OverlayRef } from './overlay-ref';
 import { createOverlayRef, getOverlayRefInternals } from './overlay-ref-internal';
@@ -150,16 +151,50 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const router = inject(ROUTES, { optional: true }) ? inject(Router) : null;
 
+    const navigationHold = router ? createOverlayNavigationHold(router) : null;
+
+    const closesOnNavigation = ({ config }: OverlayRef<object, unknown>) =>
+      config.closeOnNavigation ?? !config.disableClose;
+
+    const closeForNavigation = (overlayRefs: OverlayRef<object, unknown>[]) => {
+      for (const overlayRef of overlayRefs) getOverlayRefInternals(overlayRef)?.closeVia('navigation');
+    };
+
     router?.events
       .pipe(
         filter((event) => event instanceof NavigationStart),
         filter((event) => stripQueryAndFragment(event.url) !== stripQueryAndFragment(router.url)),
-        tap(() => {
-          for (const overlayRef of untracked(openOverlays)) {
-            if (!(overlayRef.config.closeOnNavigation ?? !overlayRef.config.disableClose)) continue;
+        tap((event) => {
+          const closing = () => untracked(openOverlays).filter(closesOnNavigation);
+          const asking = untracked(openOverlays).filter((overlayRef) => {
+            const internals = getOverlayRefInternals(overlayRef);
 
-            getOverlayRefInternals(overlayRef)?.closeVia('navigation');
+            return (
+              (closesOnNavigation(overlayRef) || internals?.isClosedByUrl()) &&
+              untracked(() => internals?.openNavigationChecks().length)
+            );
+          });
+
+          if (!navigationHold || (!asking.length && !navigationHold.isAsking())) {
+            closeForNavigation(closing());
+
+            return;
           }
+
+          navigationHold.hold(event.id, () => {
+            const checks = asking
+              .reverse()
+              .flatMap((overlayRef) => getOverlayRefInternals(overlayRef)?.openNavigationChecks() ?? []);
+
+            // Started together, all checks share the one confirm of the unsaved-changes coordinator.
+            return Promise.all(checks.map((check) => check.ask())).then((answers) => {
+              const mayLeave = answers.every(Boolean);
+
+              if (mayLeave) closeForNavigation([...new Set([...closing(), ...asking])]);
+
+              return mayLeave;
+            });
+          });
         }),
         takeUntilDestroyed(inject(DestroyRef)),
       )

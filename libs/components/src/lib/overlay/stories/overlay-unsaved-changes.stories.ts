@@ -1,6 +1,6 @@
 import { Component, computed, DestroyRef, inject, signal, ViewEncapsulation } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { provideRouter } from '@angular/router';
+import { provideRouter, RouterLink, RouterOutlet, withHashLocation } from '@angular/router';
 import { applyFaviconOverlay } from '@ethlete/core';
 import { applicationConfig, Meta, moduleMetadata, StoryObj } from '@storybook/angular';
 import { concatWith, fromEvent, interval, map, take, tap, timer } from 'rxjs';
@@ -123,6 +123,12 @@ class EditItemOverlayComponent {
   }
 }
 
+@Component({ selector: 'et-sb-unsaved-page-one', template: 'Page one', encapsulation: ViewEncapsulation.None })
+class UnsavedPageOneComponent {}
+
+@Component({ selector: 'et-sb-unsaved-page-two', template: 'Page two', encapsulation: ViewEncapsulation.None })
+class UnsavedPageTwoComponent {}
+
 @Component({
   selector: 'et-sb-overlay-unsaved-changes',
   template: `
@@ -131,6 +137,11 @@ class EditItemOverlayComponent {
         An overlay hosting a form guards itself against accidental dismissal while it has unsaved changes.
       </p>
       <et-sb-overlay-panel-styles />
+      <nav class="flex gap-4 text-small text-white/70">
+        <a routerLink="/one">Go to page one</a>
+        <a routerLink="/two">Go to page two</a>
+      </nav>
+      <router-outlet />
       <button (click)="open()" et-button>Edit item</button>
       @if (lastResult() !== undefined) {
         <p class="text-small text-white/50">Last close result: {{ lastResult() }}</p>
@@ -150,7 +161,7 @@ class EditItemOverlayComponent {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, OverlayStoryPanelStylesComponent],
+  imports: [BUTTON_IMPORTS, OverlayStoryPanelStylesComponent, RouterLink, RouterOutlet],
 })
 class OverlayUnsavedChangesStorybookComponent {
   private overlays = injectOverlayManager();
@@ -199,8 +210,18 @@ export default {
   component: OverlayUnsavedChangesStorybookComponent,
   decorators: [
     moduleMetadata({ imports: [OverlayUnsavedChangesStorybookComponent] }),
-    // The title marker goes through the core title store, which needs a router.
-    applicationConfig({ providers: [provideOverlay(), provideRouter([])] }),
+    applicationConfig({
+      providers: [
+        provideOverlay(),
+        provideRouter(
+          [
+            { path: 'one', component: UnsavedPageOneComponent },
+            { path: 'two', component: UnsavedPageTwoComponent },
+          ],
+          withHashLocation(),
+        ),
+      ],
+    }),
   ],
 } as Meta<OverlayUnsavedChangesStorybookComponent>;
 

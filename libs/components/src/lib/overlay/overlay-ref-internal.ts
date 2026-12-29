@@ -19,6 +19,12 @@ export type OverlayRefSizing = {
   reapplySizing: () => void;
 };
 
+export type OverlayNavigationCheck = {
+  needsAnswer: () => boolean;
+  /** Resolves `true` when the overlay may close for the navigation. */
+  ask: () => Promise<boolean>;
+};
+
 export type OverlayRefInternals<TComponent extends object = object, TResult = unknown> = {
   attachRuntime: (runtimeRef: OverlayRuntimeRef<TComponent, TResult>, injector: Injector) => void;
   attachComponentInstanceOverride: (getter: () => TComponent | null) => void;
@@ -27,6 +33,12 @@ export type OverlayRefInternals<TComponent extends object = object, TResult = un
   shouldSkipLeaveAnimation: () => boolean;
   /** True from the moment a close was accepted until the overlay is destroyed. */
   isClosing: () => boolean;
+  registerNavigationCheck: (check: OverlayNavigationCheck) => () => void;
+  /** The checks that have to be asked before a navigation may close the overlay. */
+  openNavigationChecks: () => OverlayNavigationCheck[];
+  /** For an overlay with `closeOnNavigation: false` that a navigation can still close through its URL. */
+  setClosedByUrl: (closedByUrl: () => boolean) => void;
+  isClosedByUrl: () => boolean;
   attachLayout: (layout: Signal<OverlayLayout | null>) => void;
   attachSizing: (sizing: OverlayRefSizing) => void;
   registerHeaderTemplate: (template: TemplateRef<unknown>) => () => void;
@@ -63,6 +75,8 @@ export const createOverlayRef = <TComponent extends object, TResult = unknown>(c
   const afterClosedEvent$ = new Subject<OverlayRuntimeCloseEvent<TResult | undefined>>();
   const backdropClick$ = new Subject<MouseEvent>();
   const closeGuards = new Set<OverlayCloseGuard<TResult>>();
+  const navigationChecks = new Set<OverlayNavigationCheck>();
+  let closedByUrl = () => false;
 
   const withDismissResult = (event: OverlayRuntimeCloseEvent<TResult | undefined>) =>
     event.result === undefined && dismissResult !== undefined ? { ...event, result: dismissResult } : event;
@@ -204,6 +218,16 @@ export const createOverlayRef = <TComponent extends object, TResult = unknown>(c
 
       return state === 'closing' || state === 'closed';
     },
+    registerNavigationCheck: (check) => {
+      navigationChecks.add(check);
+
+      return () => navigationChecks.delete(check);
+    },
+    openNavigationChecks: () => (busy() ? [] : [...navigationChecks].filter((check) => check.needsAnswer())),
+    setClosedByUrl: (source) => {
+      closedByUrl = source;
+    },
+    isClosedByUrl: () => closedByUrl(),
     attachLayout: (source) => layoutSource.set(source),
     attachSizing: (source) => {
       sizing = source;

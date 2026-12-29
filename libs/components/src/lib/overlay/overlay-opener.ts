@@ -405,6 +405,7 @@ const createQueryParamOverlayOpener = <TComponent extends object, TResult>(
       inputs,
     });
 
+    getOverlayRefInternals(ref)?.setClosedByUrl(pendingNavigationDropsParam);
     attachLifecycle({ overlayRef: ref, lifecycle: composedLifecycle, destroyRef });
 
     overlayRef = ref;

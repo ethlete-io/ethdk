@@ -5,13 +5,15 @@ import {
   UnsavedChangesTrackerRef,
 } from '@ethlete/core';
 import { OVERLAY_REF } from '../overlay-ref';
+import { getOverlayRefInternals } from '../overlay-ref-internal';
 import { OVERLAY_ROUTER_TOKEN } from '../routing/overlay-router';
 
 /**
  * Which close sources the guard should intercept. All default to `true`.
  * Maps to the runtime's close sources: `outsidePointer` → `outside-pointer`, `escape` → `escape`,
  * `closeCall` → `api` (programmatic `overlayRef.close()`), `drag` → drag-to-dismiss, `replace` → `replace`
- * (a `single` opener opening another overlay in this one's place).
+ * (a `single` opener opening another overlay in this one's place), `navigation` → a router navigation that
+ * would close the overlay: it waits for the confirm, and a "stay" cancels it.
  */
 export type OverlayUnsavedChangesDismissSources = {
   outsidePointer?: boolean;
@@ -19,6 +21,7 @@ export type OverlayUnsavedChangesDismissSources = {
   closeCall?: boolean;
   drag?: boolean;
   replace?: boolean;
+  navigation?: boolean;
 };
 
 export type CreateOverlayUnsavedChangesGuardConfig<T> = CreateUnsavedChangesTrackerConfig<T> & {
@@ -42,7 +45,7 @@ export type OverlayUnsavedChangesGuardRef<T> = UnsavedChangesTrackerRef<T> & {
 
 /**
  * The overlay flavor of the unsaved-changes family. Injects the current `OVERLAY_REF` and vetoes a
- * dismissal (outside pointer, escape, drag, or a programmatic `close()`) while the watched form has
+ * dismissal (outside pointer, escape, drag, a router navigation, or a programmatic `close()`) while the watched form has
  * unsaved changes: it runs the `confirm` and only then re-issues the close. Call from an overlay
  * content component's injection context.
  *
@@ -131,6 +134,14 @@ export const createOverlayUnsavedChangesGuard = <T>(
     return false;
   });
 
+  const unregisterNavigationCheck =
+    (dismiss.navigation ?? true)
+      ? getOverlayRefInternals(overlayRef)?.registerNavigationCheck({
+          needsAnswer: () => !tracker.isAbandoned() && tracker.hasChanges(),
+          ask: () => tracker.runCheck(),
+        })
+      : null;
+
   // `runCheck` passes on its own when there is nothing to discard, but answering `true` synchronously
   // keeps an unguarded navigation committing in the same task - a promise costs the outlet its
   // transition origin.
@@ -141,6 +152,7 @@ export const createOverlayUnsavedChangesGuard = <T>(
 
   const destroy = () => {
     unregister();
+    unregisterNavigationCheck?.();
     unregisterRouteGuard?.();
   };
 
