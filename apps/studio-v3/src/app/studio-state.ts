@@ -343,8 +343,11 @@ export type LeavingRows = {
   names: Partial<Record<'rows' | 'columns' | 'lines', string>>;
   /** What the rows and columns that stay in a table of an own component stand for too. */
   notes?: string[];
+  pairs?: PairRow[];
   isGone?: boolean;
 };
+
+export type PairRow = Omit<TriedPair, 'slot'> & { title: string; also?: string };
 
 /** `values` drawn in the row or column `slot` of an SDK drawing, found again by `id`. `lists` fill the inputs that hold an empty list. */
 export type TriedPair = {

@@ -188,6 +188,17 @@ export const seenPairsOf = (looks, pairs) =>
     return isSeen ? [id] : [];
   });
 
+export const mergedPairsOf = (pairs, looks) => {
+  const kept = [];
+  for (const { id, pair } of pairs) {
+    const same = kept.find((one) => looksLike(looks.get(one.id), looks.get(id)));
+    if (same) (same.pair.also ??= []).push(pair.ids);
+    else kept.push({ id, pair });
+  }
+
+  return kept.map(({ pair }) => pair);
+};
+
 const agreedOf = (looks, others) =>
   new Map([...looks].filter(([id, look]) => others.has(id) && looksLike(look, others.get(id))));
 
@@ -284,13 +295,56 @@ export const twinsOf = (part, shots) => {
   );
 };
 
-/** What leaves each drawing of `part` as `{ ids, names, isGone }`: `names` are added to the title of its row, column or line at rest, `isGone` when nothing of its own is left in it. */
-export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
+const isInTable = ([one, other], { drawings, rows }) =>
+  drawings.some(({ id, inputs = {}, titles }) => {
+    const stays = (along, value) => titles[along].has(value) && !rows[id]?.includes(value);
+    const isSet = (value) => Object.entries(inputs).some(([key, own]) => `${key}=${own.value}` === value);
+    const isAt = (value, next) =>
+      (stays('lines', value) && stays('columns', next)) ||
+      (isSet(value) && ['rows', 'columns', 'lines'].some((along) => stays(along, next)));
+
+    return isAt(one, other) || isAt(other, one);
+  });
+
+const pairRowsIn = (home, { drawings, pairs }) => {
+  const nameOf = (value) => {
+    const titleIn = ({ titles }) =>
+      Object.values(titles)
+        .find((along) => along.has(value))
+        ?.get(value);
+    const holder = [home, ...drawings].find((one) => titleIn(one) !== undefined);
+    const title = holder && titleIn(holder);
+
+    return holder === home ? title : [holder?.name.split(' · ').at(-1), title].filter(Boolean).join(': ');
+  };
+  const titleOf = (ids) => ids.map(nameOf).join(' · ');
+
+  return pairs.map(({ ids, also = [], values, lists }) => ({
+    ...{ id: ids.join(' '), title: titleOf(ids), values },
+    ...(also.length && { also: also.map(titleOf).join('\n') }),
+    ...(lists && { lists }),
+  }));
+};
+
+/** What leaves each drawing of `part` as `{ ids, names, isGone, pairs }`: `names` are added to the title of its row, column or line at rest, `isGone` when nothing of its own is left in it, `pairs` are the rows it gets for values that are seen only together. */
+export const leavingOf = (folder, part, { rows, homes, twins = {}, pairs = {} }) => {
   const drawings = part.drawings.map((drawing) => ({ ...drawing, titles: titlesOf(folder, drawing) }));
   const names = new Map(drawings.map(({ id }) => [id, { rows: [], columns: [], lines: [] }]));
   const gone = new Set();
-  for (const { id, name, titles } of drawings) {
+  const pairRows = new Map();
+  const byKind = Map.groupBy(drawings, ({ kind }) => kind);
+  const pairsLeft = new Map(
+    [...byKind].map(([kind, own]) => [
+      kind,
+      own
+        .flatMap(({ id }) => pairs[id] ?? [])
+        .filter(({ ids, also = [] }) => ![ids, ...also].some((one) => isInTable(one, { drawings: own, rows }))),
+    ]),
+  );
+  for (const { id, name, kind, titles } of drawings) {
     const ids = new Set(rows[id]);
+    const inPairs = new Set(pairsLeft.get(kind).flatMap((pair) => [pair.ids, ...(pair.also ?? [])].flat()));
+    const namesOf = (own) => titledOf(own.filter(([key]) => !inPairs.has(key)));
     const twin = !ids.has(REST_ROW) && twins[id];
     if (twin) {
       names.get(twin).columns.push(name.split(' · ').at(-1));
@@ -303,7 +357,7 @@ export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
     if (!left.length) continue;
     const equalOf = (own) => [...own].filter(([key]) => ids.has(key));
     const nameAt = (along, own) => {
-      const titled = titledOf(own);
+      const titled = namesOf(own);
       if (titled.length) names.get(home.id)[along].push(`${name.split(' · ').at(-1)}: ${titled.join(', ')}`);
     };
     const hasOwnRest = titles.lines.has(REST_ROW) && !ids.has(REST_ROW);
@@ -312,11 +366,16 @@ export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
       const equal = equalOf(own);
       nameAt('rows', equal);
       if (equal.length === own.length) gone.add(id);
-      else names.get(id).columns.push(...titledOf(equalOf(titles.columns)));
+      else names.get(id).columns.push(...namesOf(equalOf(titles.columns)));
     } else if (home && !home.titles.rows.size && all.every(([key]) => key === REST_ROW || ids.has(key))) {
       nameAt('columns', all);
       gone.add(id);
-    } else for (const [along, own] of Object.entries(titles)) names.get(id)[along].push(...titledOf(equalOf(own)));
+    } else for (const [along, own] of Object.entries(titles)) names.get(id)[along].push(...namesOf(equalOf(own)));
+  }
+  for (const [kind, own] of byKind) {
+    const home = own.find(({ id }) => !gone.has(id));
+    if (home && pairsLeft.get(kind).length)
+      pairRows.set(home.id, pairRowsIn(home, { drawings: own, pairs: pairsLeft.get(kind) }));
   }
 
   return Object.fromEntries(
@@ -324,9 +383,19 @@ export const leavingOf = (folder, part, { rows, homes, twins = {} }) => {
       const added = Object.entries(names.get(id)).flatMap(([along, own]) =>
         own.length ? [[along, own.join(' · ')]] : [],
       );
-      if (!rows[id] && !added.length && !gone.has(id)) return [];
+      if (!rows[id] && !added.length && !gone.has(id) && !pairRows.has(id)) return [];
 
-      return [[id, { ids: rows[id] ?? [], names: Object.fromEntries(added), ...(gone.has(id) && { isGone: true }) }]];
+      return [
+        [
+          id,
+          {
+            ids: rows[id] ?? [],
+            names: Object.fromEntries(added),
+            ...(pairRows.has(id) && { pairs: pairRows.get(id) }),
+            ...(gone.has(id) && { isGone: true }),
+          },
+        ],
+      ];
     }),
   );
 };
@@ -553,7 +622,7 @@ export const sdkAlikeOf = ({
   const drawPairs = async (folder, one, { isCurrent }) => {
     const { part } = one;
     const answer = answers.get(heldKey(folder, part));
-    if (part.isOwn || !answer?.rows || answer.pairs) return;
+    if (part.isOwn || !answer?.rows || answer.pairs) return false;
     const isLeft = () => !isCurrent() || pictureKeyOf(folder, part) !== answer.key;
     const beforeBatch = async () => {
       do await new Promise((resolve) => setTimeout(resolve, batchPauseMs));
@@ -591,19 +660,18 @@ export const sdkAlikeOf = ({
       const seenFirst = new Set(seenPairsOf(new Map([...looks, ...tried.first]), pairs));
       const again = await tried.again(pairs.filter(({ id }) => seenFirst.has(id)));
       const seen = new Set(seenPairsOf(new Map([...looks, ...agreedOf(tried.first, again)]), pairs));
-      found[drawing.id] = pairs.flatMap(({ id, alone: ids }) =>
-        seen.has(id)
-          ? [
-              {
-                ids,
-                values: Object.assign({}, ...ids.map((own) => valuesOf.get(own))),
-                ...(Object.keys(lists).length && { lists }),
-              },
-            ]
-          : [],
-      );
+      const drawnPairs = pairs.flatMap(({ id, alone: ids }) => {
+        const pair = {
+          ids,
+          values: Object.assign({}, ...ids.map((own) => valuesOf.get(own))),
+          ...(Object.keys(lists).length && { lists }),
+        };
+
+        return seen.has(id) ? [{ id, pair }] : [];
+      });
+      found[drawing.id] = mergedPairsOf(drawnPairs, tried.first);
     }
-    if (isLeft()) return;
+    if (isLeft()) return false;
     answer.pairs = found;
     delete answer.drawn;
     onPairs({
@@ -611,6 +679,8 @@ export const sdkAlikeOf = ({
       pairs: found,
       ms: Math.round(performance.now() - startedAt),
     });
+
+    return Object.values(found).some((own) => own.length);
   };
 
   /** Tells by component what leaves the drawings of `parts`; one without an answer for what the files hold now is not in it. */
@@ -660,9 +730,12 @@ export const sdkAlikeOf = ({
       const undrawn = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of undrawn) {
         if (!isCurrent()) return;
-        await drawPairs(folder, one, { isCurrent }).catch((error) => {
+        const hasPairs = await drawPairs(folder, one, { isCurrent }).catch((error) => {
           if (error.isGivenUp) undrawn.push(one);
+
+          return false;
         });
+        if (hasPairs && isCurrent()) tellLeaving(folder, all);
       }
     });
 
@@ -675,7 +748,7 @@ export const sdkAlikeOf = ({
 
     return held && held.key === pictureKeyOf(folder, part) ? held.rows : null;
   };
-  /** By drawing the pairs of values that are seen only together, as `{ ids, values, lists }`; null while not all are drawn for what the files hold now. */
+  /** By drawing the pairs of values that are seen only together, as `{ ids, also, values, lists }`; null while not all are drawn for what the files hold now. */
   const pairsOf = (folder, part) => {
     const held = answers.get(heldKey(folder, part));
 

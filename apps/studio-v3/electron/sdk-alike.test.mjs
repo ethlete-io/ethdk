@@ -11,6 +11,7 @@ import {
   homesOf,
   leavingOf,
   leavingOwnOf,
+  mergedPairsOf,
   pairsToTry,
   sdkAlikeOf,
   seenPairsOf,
@@ -562,6 +563,92 @@ for (const [name, { inputs, looks, seen }] of Object.entries({
     assert.deepEqual(seenPairsOf(pictures, pairs), seen);
   });
 
+test('pairs that look alike are one, the first names the others', () => {
+  const looks = new Map(
+    Object.entries({ ab: 10, ac: 90, bc: 11 }).map(([id, value]) => [
+      id,
+      { size: '1x1', bytes: Buffer.alloc(4, value) },
+    ]),
+  );
+  const pairOf = (id) => ({ id, pair: { ids: [...id], values: {} } });
+  assert.deepEqual(mergedPairsOf(['ab', 'ac', 'bc'].map(pairOf), looks), [
+    { ids: ['a', 'b'], values: {}, also: [['b', 'c']] },
+    { ids: ['a', 'c'], values: {} },
+  ]);
+});
+
+const lineOf = (id, title) => `<table><tr data-use-line="${id}"><th scope="row">${title}</th></tr></table>`;
+
+const PAIR_ROWS = {
+  tischlerei: {
+    drawings: [
+      [
+        'zustand',
+        'States',
+        htmlOf.rows({ rest: 'Default', 'nass=true': 'Nass', 'rau=true': 'Rau', 'alt=true': 'Alt' }),
+      ],
+      ['holz', 'Tisch · Holz', htmlOf.rows({ 'holz=eiche': 'Eiche', 'holz=ulme': 'Ulme' })],
+    ],
+    homes: { holz: 'zustand' },
+    rows: { zustand: ['nass=true', 'rau=true', 'alt=true'], holz: ['holz=eiche'] },
+    pairs: {
+      zustand: [
+        {
+          ids: ['nass=true', 'rau=true'],
+          also: [['nass=true', 'holz=eiche']],
+          values: { nass: true, rau: true },
+          lists: { fehler: ['x'] },
+        },
+      ],
+    },
+    leaving: {
+      zustand: {
+        ids: ['nass=true', 'rau=true', 'alt=true'],
+        names: { rows: 'Alt' },
+        pairs: [
+          {
+            id: 'nass=true rau=true',
+            title: 'Nass · Rau',
+            also: 'Nass · Holz: Eiche',
+            values: { nass: true, rau: true },
+            lists: { fehler: ['x'] },
+          },
+        ],
+      },
+      holz: { ids: ['holz=eiche'], names: {} },
+    },
+  },
+  lagerleitstand: {
+    drawings: [
+      ['tor', 'Tor', htmlOf.columns({ 'eng=true': 'Eng' })],
+      ['lage', 'Lage', htmlOf.columns({ rest: 'Default', 'eng=true': 'Eng', 'laut=true': 'Laut' })],
+      ['ton', 'Ton', htmlOf.columns({ rest: 'Default', 'eng=true': 'Eng' }) + lineOf('ton=tief', 'Tief')],
+    ],
+    homes: { tor: 'lage' },
+    rows: { tor: ['eng=true'], lage: ['eng=true', 'laut=true'] },
+    pairs: {
+      tor: [
+        { ids: ['eng=true', 'laut=true'], values: { eng: true, laut: true } },
+        { ids: ['eng=true', 'ton=tief'], values: { eng: true, ton: 'tief' } },
+      ],
+    },
+    leaving: {
+      tor: { ids: ['eng=true'], names: {}, isGone: true },
+      lage: {
+        ids: ['eng=true', 'laut=true'],
+        names: {},
+        pairs: [{ id: 'eng=true laut=true', title: 'Eng · Laut', values: { eng: true, laut: true } }],
+      },
+    },
+  },
+};
+
+for (const [name, { drawings, leaving, ...answer }] of Object.entries(PAIR_ROWS))
+  test(`${name}: a pair is a row of the first drawing that stays, its values leave the names at rest`, (t) => {
+    const { folder, part } = drawnProductOf(t, drawings);
+    assert.deepEqual(leavingOf(folder, part, answer), leaving);
+  });
+
 test('two values of one input are never tried together', () => {
   const values = [
     { key: 'art', id: 'art=a' },
@@ -641,7 +728,13 @@ for (const [name, { kind, hidden, opener, own, lists }] of Object.entries(PAIRED
         ),
       };
     };
-    const alike = sdkAlikeOf({ renderSdkPart, pauseMs: 0, onAnswer: () => told.push('rows') });
+    const leaving = [];
+    const alike = sdkAlikeOf({
+      renderSdkPart,
+      pauseMs: 0,
+      onAnswer: () => told.push('rows'),
+      onLeaving: (_folder, parts) => leaving.push(parts[name]?.[id]?.pairs?.map((pair) => pair.id)),
+    });
     await alike.warm(folder, { pages: [{ page: { component: {}, sdkParts: [part] } }] });
     assert.ok(isStopped);
     assert.ok(
@@ -659,6 +752,7 @@ for (const [name, { kind, hidden, opener, own, lists }] of Object.entries(PAIRED
       ],
     });
     assert.ok(!asked.some(({ id: tried }) => tried.includes(own)), 'a value with a look of its own is not paired');
+    assert.deepEqual(leaving.at(-1), [`${opener}=true ${hidden}=true`], 'the row is told once the pairs are drawn');
     writeFileSync(join(dir, `${id}.css`), 'div { color: red }');
     assert.equal(alike.pairsOf(folder, part), null, 'a changed drawing has no pairs yet');
   });

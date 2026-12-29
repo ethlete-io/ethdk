@@ -56,6 +56,7 @@ import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/dir
 import { sectionLabelOf, sectionOfPart, sectionPartIdOf } from '../app/explorer-tree';
 import {
   Direction,
+  PairRow,
   Pairing,
   PaletteColors,
   ProductDataSet,
@@ -116,7 +117,7 @@ import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { leaveOut } from './sdk-use-left';
 import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
-import { pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
+import { PAIR_ROWS, pairRowsIn, pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 
@@ -1465,6 +1466,7 @@ export class DesignComponentSiteComponent {
       return;
     }
     const host = this.host().nativeElement;
+    this.givePairRows(this.ref);
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
@@ -1512,6 +1514,15 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
   }
 
+  private givePairRows({ instance, changeDetectorRef }: ComponentRef<unknown>) {
+    const rows = this.page()?.leaving?.pairs;
+    const own = instance as { [PAIR_ROWS]?: readonly PairRow[] };
+    if (own[PAIR_ROWS] === rows) return;
+    own[PAIR_ROWS] = rows;
+    changeDetectorRef.markForCheck();
+    changeDetectorRef.detectChanges();
+  }
+
   private watchOpened(target: HTMLElement | null) {
     this.stopRoomWatch?.();
     this.stopRoomWatch = null;
@@ -1554,12 +1565,15 @@ export class DesignComponentSiteComponent {
 
   private tryInDrawing(drawing: HTMLElement, values: Readonly<Record<string, InputValue>>) {
     const pairs = pairsIn(drawing, this.trial()?.pairs ?? []);
+    const rows = pairRowsIn(drawing, this.page()?.leaving?.pairs ?? []);
     // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it
     for (const element of drawing.querySelectorAll('td > *, [data-use]')) {
       const trial = this.drawingTrials.get(element) ?? componentTrial();
       this.drawingTrials.set(element, trial);
       const pair = pairs.get(element);
-      const shown = trial.show(element, { values: { ...values, ...pair?.values }, lists: pair?.lists, sdk: true });
+      const row = rows.get(element);
+      const { values: own, lists } = row ?? { values: { ...values, ...pair?.values }, lists: pair?.lists };
+      const shown = trial.show(element, { values: own, lists, sdk: true });
       const isTried = !!pair && !!shown && Object.keys(pair.values).every((key) => Object.hasOwn(shown, key));
       this.renderer.setAttribute(element, USE_TRIED_ATTRIBUTE, isTried ? pair.id : null);
     }

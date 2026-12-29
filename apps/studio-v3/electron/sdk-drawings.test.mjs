@@ -6,6 +6,13 @@ import { test } from 'node:test';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { drawSdkPartsIn, sdkDrawingsOf } from './sdk-drawings.mjs';
 
+const withoutPairRows = (html) => {
+  const [before, after, ...others] = html.split(/@for \(studioRow of [^]*?<\/div>\}(?=\n)/u);
+  assert.ok(after !== undefined && !others.length, 'one loop for the pairs');
+
+  return before + after;
+};
+
 const partOf = (markup) => ({ id: 'button', name: 'Button', places: [{ kind: 'ButtonComponent', markup }] });
 
 for (const [name, markup] of Object.entries({
@@ -251,7 +258,8 @@ for (const [name, { files, path, loop, text }] of Object.entries(LISTS)) {
     const alone = placeIn(t, {
       'pages/start/page.html': files['pages/start/page.html'].replace(/^@for[^{]*\{(.*)\}$/u, '$1'),
     });
-    const [{ html }] = sdkDrawingsOf([alone.place], [], alone.folder);
+    const [drawing] = sdkDrawingsOf([alone.place], [], alone.folder);
+    const html = withoutPairRows(drawing.html);
     assert.ok(!html.includes('{{') && !html.includes('@for'));
     assert.match(html, />Button</u);
   });
@@ -297,8 +305,9 @@ for (const [name, { kind, opener, before, layer, opened, asked }] of Object.entr
 
   test(`${name}: a layer is drawn closed and open, by the element of the page that opens it`, (t) => {
     const { folder, place } = pageOf(t, whole);
-    const [{ html }, ...others] = sdkDrawingsOf([place], [], folder);
+    const [drawing, ...others] = sdkDrawingsOf([place], [], folder);
     assert.deepEqual(others, []);
+    const html = withoutPairRows(drawing.html);
     const [closed, open, ...further] = tagsOf(html, opener.includes('etMenu') ? 'etMenu' : 'etOverlay')
       .filter((one) => one.startsWith(tag) || one.includes(` ${tag}`))
       .filter((one) => !/Trigger|Surface/u.test(one))

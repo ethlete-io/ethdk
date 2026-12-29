@@ -95,13 +95,16 @@ const LEAVING = {
 };
 
 const shownIn = () => {
-  const drawings = [...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"] [data-drawing]')];
+  const drawings = [
+    ...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"] [data-drawing]'),
+  ].filter((drawing) => drawing.checkVisibility({ opacityProperty: true }));
   const seen = drawings
     .flatMap((drawing) => [...drawing.querySelectorAll('[data-use-row], th[data-use-column], [data-use-line]')])
     .filter((one) => one.checkVisibility());
 
   return {
     ids: seen.map(({ dataset }) => dataset.useRow ?? dataset.useColumn ?? dataset.useLine),
+    titles: seen.flatMap((one) => one.querySelector(':scope > [data-use-title]')?.textContent ?? []),
     names: drawings.flatMap((drawing) =>
       [drawing, ...drawing.querySelectorAll('[data-use-also]')].flatMap(({ dataset }) => dataset.useAlso ?? []),
     ),
@@ -121,18 +124,15 @@ const shownIn = () => {
   };
 };
 
-for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVING))
-  test(`${product}: what looks like the component at rest is left out the next time it is opened`, async (t) => {
-    const { output, pick, shot, page, canvas, product: folder } = await openProduct(t, pageOf(html));
-    const answers = () =>
-      [...output().matchAll(/sdk-alike (\{.*\})/gu)]
-        .map(([, json]) => JSON.parse(json))
-        .filter((answer) => answer.part.endsWith(part));
-    const shown = () =>
-      canvas()
-        .evaluate(shownIn)
-        .catch(() => ({ ids: [] }));
-    const open = async (step) => {
+const viewOf = ({ canvas, pick, page, shot }, { product, name }) => {
+  const shown = () =>
+    canvas()
+      .evaluate(shownIn)
+      .catch(() => ({ ids: [] }));
+
+  return {
+    shown,
+    open: async (step) => {
       await pick(name);
       await waitFor(async () => (await shown()).ids.includes('rest'), `the drawings, ${step}`, 60_000);
       let last;
@@ -150,11 +150,22 @@ for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVI
       await shot(`${product}-${step}`);
 
       return JSON.parse(last);
-    };
-    const close = async () => {
+    },
+    close: async () => {
       await pick('Startseite');
       await waitFor(async () => !(await shown()).ids.length, 'the page');
-    };
+    },
+  };
+};
+
+for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVING))
+  test(`${product}: what looks like the component at rest is left out the next time it is opened`, async (t) => {
+    const { output, pick, shot, page, canvas, product: folder } = await openProduct(t, pageOf(html));
+    const answers = () =>
+      [...output().matchAll(/sdk-alike (\{.*\})/gu)]
+        .map(([, json]) => JSON.parse(json))
+        .filter((answer) => answer.part.endsWith(part));
+    const { shown, open, close } = viewOf({ canvas, pick, page, shot }, { product, name });
     assert.equal(answers().length, 0);
     const all = await open('all');
     assert.ok(all.ids.includes(row), 'without an answer every row is there');
@@ -185,29 +196,67 @@ for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVI
 
 const TOGETHER = {
   tischlerei: {
-    part: 'select',
+    ...{ name: 'Select', part: 'select' },
     html: '<et-form-field style="width: 180px"><et-select aria-label="Holz" placeholder="Holz"><et-select-option value="Eiche">Eiche</et-select-option></et-select></et-form-field>',
   },
   lagerleitstand: {
-    part: 'rating',
+    ...{ name: 'Rating', part: 'rating' },
     html: '<et-rating style="width: 320px"><et-label>Zustand der Rampe</et-label></et-rating>',
   },
 };
 
-for (const [name, { part, html }] of Object.entries(TOGETHER))
-  test(`${name}: Studio finds two values without a look of their own that are seen together`, async (t) => {
-    const { output } = await openProduct(t, pageOf(html));
+const looksIn = (pair) =>
+  ['rest', pair].map((id) => {
+    const row = [
+      ...document.querySelectorAll(`et-design-component-site[data-frame-id^="drawing-"] [data-use-row="${id}"]`),
+    ].find((one) => one.checkVisibility({ opacityProperty: true }));
+    const drawn = [...row.querySelectorAll(':scope > :not([data-use-title]), :scope > :not([data-use-title]) *')];
+
+    return JSON.stringify(
+      drawn.map((one) => {
+        const { color, borderColor, backgroundColor, opacity } = getComputedStyle(one);
+
+        return [one.localName, color, borderColor, backgroundColor, opacity, one.getBoundingClientRect().height];
+      }),
+    );
+  });
+
+for (const [product, { name, part, html }] of Object.entries(TOGETHER))
+  test(`${product}: two values without a look of their own that are seen together stand as one row at the next opening`, async (t) => {
+    const { output, pick, shot, page, canvas } = await openProduct(t, pageOf(html));
+    const { shown, open, close } = viewOf({ canvas, pick, page, shot }, { product, name });
     const logged = (kind) =>
       [...output().matchAll(new RegExp(`${kind} (\\{.*\\})`, 'gu'))]
         .map(([, json]) => JSON.parse(json))
         .find((answer) => answer.part.endsWith(part));
+    const pair = 'touched=true invalid=true';
+    await waitFor(() => logged('sdk-alike'), 'the rows', 90_000);
+    const before = await open('before');
+    assert.ok(!before.ids.includes(pair));
     await waitFor(() => logged('sdk-pairs'), 'the pairs', 240_000);
     const alike = Object.values(logged('sdk-alike').rows).flat();
     const pairs = Object.values(logged('sdk-pairs').pairs).flat();
     for (const id of ['touched=true', 'invalid=true']) assert.ok(alike.includes(id), `${id} alone looks like the rest`);
-    assert.deepEqual(pairs.find(({ ids }) => ids.join(' ') === 'touched=true invalid=true')?.values, {
+    assert.deepEqual(pairs.find(({ ids }) => ids.join(' ') === pair)?.values, {
       touched: true,
       invalid: true,
     });
     assert.ok(!pairs.some(({ ids }) => ids.join(' ') === 'touched=true required=true'), 'a pair without a look');
+
+    await page.waitForTimeout(1000);
+    assert.deepEqual(await shown(), before, 'the pairs change nothing in the open view');
+    await close();
+    const after = await open('pairs');
+    assert.ok(after.ids.includes(pair), 'the pair has its row');
+    assert.ok(after.titles.includes('Touched · Invalid'), after.titles.join(', '));
+    assert.equal(new Set(after.titles).size, after.titles.length, 'no row twice');
+    const [atRest = ''] = after.names;
+    assert.ok(!/Invalid|Touched/u.test(atRest), `not named at the rest: ${atRest}`);
+    assert.equal(after.cut, 0);
+    const looks = () => canvas().evaluate(looksIn, pair);
+    const [first, own] = await looks();
+    assert.notEqual(first, own);
+    await page.locator('[data-input-field="disabled"]').getByRole('switch').click();
+    await waitFor(async () => (await looks())[0] !== first, 'the tried value in the first drawing');
+    assert.equal((await looks())[1], own, 'the row of the pair keeps its own values');
   });

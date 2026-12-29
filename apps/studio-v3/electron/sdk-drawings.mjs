@@ -447,6 +447,16 @@ export const tableOf = ({ columns, rows, cellOf, isUse = false, hasTitles = rows
   ].join('\n');
 };
 
+/** The canvas fills `studioRows` by that name (`PAIR_ROWS`): under another name no row shows. */
+const pairRowsOf = (use) =>
+  [
+    '@for (studioRow of $any(this).studioRows; track studioRow.id) {',
+    '<div [attr.data-use-row]="studioRow.id"><div data-use-title [attr.data-use-also]="studioRow.also">{{ studioRow.title }}</div>',
+    use,
+    '</div>',
+    '}',
+  ].join('');
+
 const hasNamedRow = (rows) => rows.some(({ title }) => title);
 
 const inputsOf = (kind, { tag, themes, defaultTheme, starts }) => {
@@ -522,7 +532,14 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
     given: use.given,
     source: use.source,
     cssFor: use.cssFor,
-    html: ['<div data-drawing>', use.opening, ...lines, use.closing, '</div>\n'].join('\n'),
+    html: [
+      '<div data-drawing>',
+      use.opening,
+      ...lines,
+      pairRowsOf(use.markupWith(values)),
+      use.closing,
+      '</div>\n',
+    ].join('\n'),
   });
   const whenOf = (when) => (when ? ` data-use-when="${when}"` : '');
   const rowOf = (row, _, rows) =>
@@ -582,8 +599,9 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
         key === 'type' || key === 'href' || (!(key in own.inputs) && own.selector.includes(`[${key}]`)),
     )
     .map(({ name: key, value }) => (value ? `${key}="${escaped(value)}"` : key));
-  const cellOf = (values, when) => {
+  const cellOf = (values, when, mark) => {
     const attributes = [
+      ...(mark ? [mark] : []),
       ...hostAttributes,
       ...(label ? [] : [`aria-label="${name}"`]),
       ...Object.entries(values).map(attributeOf),
@@ -601,6 +619,7 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
       '<div data-drawing>',
       ...(reading ? [reading.opening] : []),
       tableOf({ columns, rows, cellOf, hasTitles: hasNamedRow(rows) }),
+      pairRowsOf(cellOf((rows.find(({ id }) => id === REST_ROW) ?? rows[0]).values, undefined, 'data-use')),
       ...(reading ? [reading.closing] : []),
       '</div>\n',
     ].join('\n'),
@@ -665,11 +684,12 @@ td { white-space: nowrap; }
 [data-use-table] tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
 [data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
+table ~ [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: ${TITLE_SIZE}; opacity: 0.7; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }
 [data-use-left] { display: none; }
 [data-drawing]:is([data-use-also], :has([data-use-also])) { box-sizing: content-box; min-width: ${NAMES_WIDTH}px; }
-[data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; overflow-wrap: anywhere; }
+[data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; white-space: pre-line; overflow-wrap: anywhere; }
 [data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: ${TITLE_SIZE}; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 `;
 

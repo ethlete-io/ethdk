@@ -2,7 +2,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { TriedPair } from '../app/studio-state';
+import type { PairRow, TriedPair } from '../app/studio-state';
 import { FIT_PADDING } from '../app/canvas-layout.ts';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark.ts';
 import { TITLE_SIZE_MIN, TITLE_SIZE_PROPERTY } from './table-title-size.ts';
@@ -40,6 +40,22 @@ export const pairsIn = (drawing: HTMLElement, pairs: readonly TriedPair[]) => {
         (one) => one.getAttribute('data-use-row') === pair.slot || one.getAttribute('data-use-column') === pair.slot,
       );
       const use = slot?.querySelector('[data-use]') ?? (slot?.matches('td') ? slot.firstElementChild : null);
+
+      return use ? [[use, pair] as const] : [];
+    }),
+  );
+};
+
+export const PAIR_ROWS = 'studioRows';
+
+export const pairRowsIn = (drawing: HTMLElement, pairs: readonly PairRow[]) => {
+  const rows = new Map(
+    [...drawing.querySelectorAll<HTMLElement>('[data-use-row]')].map((row) => [row.dataset['useRow'], row]),
+  );
+
+  return new Map(
+    pairs.flatMap((pair) => {
+      const use = rows.get(pair.id)?.querySelector('[data-use]');
 
       return use ? [[use, pair] as const] : [];
     }),
