@@ -15,6 +15,7 @@ import { finishReplaceFiles } from './start-page-replace.mjs';
 import { failedLineOf, missingVariantLineOf } from './turn-check.mjs';
 import { splitCheckOf } from './adopt.mjs';
 import {
+  isFailure,
   markFindingsOf,
   roundFindingsOf,
   splitFindingOf,
@@ -272,10 +273,8 @@ export const productWatchOf = ({
     const fanOut = fanOutOf();
     let open = openRoundFindingsOf(productId, state);
     if (open.length && !isWorkedOn(productId)) {
-      releaseRoundFindings(
-        productId,
-        open.filter(({ direct }) => !direct).map((finding) => finding.key),
-      );
+      for (const finding of open.filter(({ direct }) => !direct))
+        releaseRoundFindings(productId, [finding.key], { isUntold: isFailure(finding) });
       open = open.filter(({ direct }) => direct);
     }
     // The copy stands still while somebody works, so nothing it shows is in work.
@@ -457,7 +456,7 @@ export const productWatchOf = ({
 
       return { findings, own, before: own() };
     });
-    const released = new Set(releasedFindings.get(folder));
+    const released = new Map(releasedFindings.get(folder));
 
     return () => {
       for (const { findings, own, before } of found) {
@@ -504,14 +503,15 @@ export const productWatchOf = ({
 
     return refused;
   };
-  /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. `readsClasses` also checks what the classes read from the data sets. */
+  /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. `readsClasses` also checks what the classes read from the data sets, `withUntold` adds the released ones the agent never heard of. */
   const openRoundFindingsOf = (productId, state, options) => {
     const folder = productFolderOf(productId);
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
     return allRoundFindingsOf(folder, state, options).filter(
-      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
+      ({ key, round }) =>
+        (!released?.has(key) || (options?.withUntold && released.get(key))) && !fanOut?.owns(folder, round),
     );
   };
   const givenUpOf = (productId, state) => {
@@ -553,10 +553,10 @@ export const productWatchOf = ({
         emit({ key, type: 'steps', steps: { undo, redo } });
       }
     });
-  const releaseRoundFindings = (productId, keys) => {
+  const releaseRoundFindings = (productId, keys, { isUntold = false } = {}) => {
     const folder = productFolderOf(productId);
-    if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
-    for (const key of keys) releasedFindings.get(folder).add(key);
+    if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Map());
+    for (const key of keys) releasedFindings.get(folder).set(key, isUntold);
   };
 
   const emitHistory = async (key, target) => {

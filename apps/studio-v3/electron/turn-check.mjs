@@ -341,10 +341,11 @@ export const turnAfterOf = ({
     // Studio's own error names the page; the one of a broken reader names the file that reads the field.
     const isNamedBetter = (error) => broken.some(({ line }) => error.endsWith(`: ${line}`));
     const brokenReaders = broken.map(({ file, line }) => `${file}: ${line}`);
+    const toCheck = { readsClasses: areSetsChanged, withUntold: true };
     const roundFindings = [
-      ...openRoundFindingsOf(session.productId, state, { readsClasses: areSetsChanged }),
+      ...openRoundFindingsOf(session.productId, state, toCheck),
       ...hidden.flatMap((one) => {
-        const open = openRoundFindingsOf(session.productId, one, { readsClasses: areSetsChanged });
+        const open = openRoundFindingsOf(session.productId, one, toCheck);
         const isOwn = newPages.includes(one.pageId);
         const ofSets = areSetsChanged ? findingsOfSets(open, isSetChanged) : [];
 

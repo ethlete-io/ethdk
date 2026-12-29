@@ -143,7 +143,7 @@ const withOneRecommended = (options, recommendsLeftOut) => {
   return options.map((option) => ({ ...option, recommended: option === best }));
 };
 
-const isFailure = ({ variant, direct, blocksPick, reason }) =>
+export const isFailure = ({ variant, direct, blocksPick, reason }) =>
   !!variant && !direct && (blocksPick === true || reason === NOT_DRAWN);
 
 const openRoundTagOf = ({ kind, targetId, number }) =>
