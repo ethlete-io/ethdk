@@ -251,12 +251,12 @@ const splitRecordOf = <T>(record: Record<string, T>, isNext: boolean) =>
   );
 
 /** The measure of the shown frames and of those drawn unseen, both by their own frame ids. */
-const splitMeasureOf = (measure: CanvasMeasure) => {
+const splitMeasureOf = (measure: CanvasMeasure, hasNext: boolean) => {
   const partOf = (isNext: boolean): CanvasMeasure => ({
     heights: measure.heights && splitRecordOf(measure.heights, isNext),
     sectionTops: splitRecordOf(measure.sectionTops, isNext),
     ...(isNext && measure.sectionBottoms && { sectionBottoms: splitRecordOf(measure.sectionBottoms, true) }),
-    reach: measure.reach && splitRecordOf(measure.reach, isNext),
+    reach: measure.reach && (isNext || !hasNext) ? splitRecordOf(measure.reach, isNext) : null,
     pinned: splitRecordOf(measure.pinned, isNext),
     sections: splitRecordOf(measure.sections, isNext),
     ...(measure.errors && { errors: splitRecordOf(measure.errors, isNext) }),
@@ -1053,17 +1053,9 @@ export class CanvasFramesComponent {
 
     effect(() => {
       this.finishedFrames();
-      untracked(() => this.sendMeasure({ includeHeights: true }));
-    });
-
-    effect(() => {
       for (const { site } of this.pageSites()) site.isRedrawing();
-      untracked(() => this.sendMeasure({ includeHeights: true }));
-    });
-
-    // The width of a component shown alone changes no box the observer below watches.
-    effect(() => {
-      if (!this.aloneWidths().length) return;
+      // The width of a component shown alone changes no box the observer below watches.
+      this.aloneWidths();
       untracked(() => this.sendMeasure({ includeHeights: true }));
     });
 
@@ -1777,7 +1769,7 @@ export class CanvasFramesComponent {
   private measureOf(options: { includeHeights?: boolean; includeReach?: boolean } = {}): CanvasMeasure {
     const content = this.content();
     const includeHeights = options.includeHeights || !!content.next;
-    const { shown, next } = splitMeasureOf(this.wholeMeasureOf({ ...options, includeHeights }));
+    const { shown, next } = splitMeasureOf(this.wholeMeasureOf({ ...options, includeHeights }), !!content.next);
 
     return {
       ...shown,
@@ -1869,8 +1861,11 @@ export class CanvasFramesComponent {
   }
 
   private sectionReach() {
+    const hasNext = !!this.content().next;
+
     return Object.fromEntries(
       this.pageSites().flatMap(({ site, element }) => {
+        if (hasNext && !(site.isNext() && site.isFinished())) return [];
         const scroller = this.frameScrolls().find((ref) => ref.nativeElement.contains(element))?.nativeElement;
         const reach = scroller ? sectionReachIn(scroller, site.sectionDom.sectionEntriesOf()) : null;
 
