@@ -490,6 +490,9 @@ export class DesignComponentSiteComponent {
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
+  private shownFor: readonly unknown[] = [];
+  // eslint-disable-next-line ethlete/no-native-observers -- `showAlone` takes the changes it has seen out of it
+  private aloneChanges = new MutationObserver((changes) => this.showAloneAfter(changes));
   /** What the frame found of the use it shows alone; null until it knows. */
   public aloneDrawn = signal<SdkDrawn | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private notDrawn$ = new Subject<string | null>();
@@ -767,7 +770,7 @@ export class DesignComponentSiteComponent {
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
     const rebuilds = new MutationObserver((changes) => {
       this.holdCondition();
-      this.showAlone();
+      this.showAloneAfter(this.aloneChanges.takeRecords());
       if (changes.some(({ target }) => this.host().nativeElement.contains(target))) {
         this.remeasureMark();
         if (this.isDrawn) this.rebuilt$.next();
@@ -777,14 +780,21 @@ export class DesignComponentSiteComponent {
     });
     rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
     this.destroyRef.onDestroy(() => rebuilds.disconnect());
+    // Ordering: observes after `rebuilds`, which holds the condition before the drawing is shown.
+    this.aloneChanges.observe(this.elementRef.nativeElement, { subtree: true, childList: true, characterData: true });
+    this.destroyRef.onDestroy(() => this.aloneChanges.disconnect());
     effect(() => {
       mutations();
-      this.alone();
-      this.aloneUse();
-      this.trial();
       untracked(() => {
         this.showCurrentPage();
-        this.showAlone();
+        if (!this.shownAlone) this.showAlone();
+      });
+    });
+    const leaving = computed(() => this.page()?.leaving);
+    effect(() => {
+      const wanted = [this.alone(), this.aloneUse(), this.trial(), leaving()];
+      untracked(() => {
+        if (wanted.some((one, at) => one !== this.shownFor[at])) this.showAlone();
       });
     });
     const linkStates = signalElementMutations(this.elementRef.nativeElement, {
@@ -1441,6 +1451,11 @@ export class DesignComponentSiteComponent {
     );
   }
 
+  private showAloneAfter(changes: readonly MutationRecord[]) {
+    const host = this.host().nativeElement;
+    if (changes.some(({ target }) => host.contains(target))) this.showAlone();
+  }
+
   private showAlone() {
     const alone = this.alone();
     if (!alone || !this.ref || !this.type) return;
@@ -1467,6 +1482,9 @@ export class DesignComponentSiteComponent {
     }
     const host = this.host().nativeElement;
     this.givePairRows(this.ref);
+    // Order: what the lines below change in the page themselves needs another pass.
+    this.aloneChanges.takeRecords();
+    this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving];
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });

@@ -94,9 +94,10 @@ export const markStates = (
 
     return [{ words, element, isInDrawing }];
   });
+  const idleIn = () => [...host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_IDLE_ATTRIBUTE}]`)];
+  const idleBefore = idleIn();
   // Order: a hidden row has nothing visible to operate, so all are shown before one is searched.
-  for (const one of host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_IDLE_ATTRIBUTE}]`))
-    renderer.removeAttribute(one, USE_IDLE_ATTRIBUTE);
+  for (const one of idleBefore) renderer.removeAttribute(one, USE_IDLE_ATTRIBUTE);
   const used = [...host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_WHEN_ATTRIBUTE}]`)].flatMap((row) => {
     const words = row.getAttribute(USE_WHEN_ATTRIBUTE) ?? '';
     const element = operatedIn(row);
@@ -112,7 +113,8 @@ export const markStates = (
     return [{ words, element, isInDrawing: true, isInUse: true }];
   });
   markIdleColumns(host, renderer);
-  sizeTitles(host, renderer);
+  const idle = idleIn();
+  if (idle.length !== idleBefore.length || idle.some((one, at) => one !== idleBefore[at])) sizeTitles(host, renderer);
   const all = [...drawn, ...used];
   for (const one of host.querySelectorAll(`[${WANTED_ATTRIBUTE}]`)) if (!wanted.has(one)) wanted.set(one, new Set());
   for (const [one, states] of wanted)
