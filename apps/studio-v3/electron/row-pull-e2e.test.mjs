@@ -94,7 +94,12 @@ test('a row of static data is pulled and keeps its mark', { timeout: 300_000 }, 
     await page.waitForTimeout(1500);
   };
   const [before, after] = ['Montag,Mittwoch,Freitag', 'Mittwoch,Freitag,Montag'];
-  await pull('p');
+  const said = page.locator('[data-order-places]');
+  assert.equal(
+    await pull('p', { during: async () => (await said.innerText({ timeout: 5000 })).trim() }),
+    'Die neue Reihenfolge gilt auch auf „Kontakt“.',
+  );
+  assert.equal(await said.count(), 0, 'the sentence left with the release');
   await stands(after);
   assert.deepEqual(await markedRows('p'), [2], 'the mark stands on the dragged row');
   await shot('p-after');
@@ -136,7 +141,8 @@ test(
       await waitFor(async () => (await rows.allInnerTexts()).join() === order, 30_000);
       await page.waitForTimeout(1500);
     };
-    await pull('p', { to: 1, pieces: rows });
+    const said = () => page.locator('[data-order-places]').innerText({ timeout: 5000 });
+    assert.match(await pull('p', { to: 1, pieces: rows, during: said }), /gilt auch in „Regal“\.$/u);
     await stands('Nyeri,Huila');
     await shot('section-row-after');
     await page.keyboard.press('Control+z');

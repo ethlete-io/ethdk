@@ -78,7 +78,8 @@ const ownMemberOf = (value) => {
 };
 
 /** The rows an input of a part gets, if every place that draws the part hands it the same list, with every input on the way to it in `inputs`. */
-const handedRowsOf = ({ file, name, read, templates, seen }) => {
+const handedRowsOf = ({ file, name, read, templates, seen, given }) => {
+  if (given) return given.has(name) ? rowsOf({ ...given.get(name), read, templates, seen }) : null;
   const lists = handedListsOf({ file, name, templates, read }).map(
     (one) => one && rowsOf({ ...one, read, templates, seen }),
   );
@@ -90,16 +91,16 @@ const handedRowsOf = ({ file, name, read, templates, seen }) => {
     : null;
 };
 
-const classRowsOf = ({ html, ast, source, read, templates, seen }) => {
+const classRowsOf = ({ html, ast, source, read, templates, seen, given }) => {
   const isSignal = ast instanceof Call && !ast.args.length;
   const property = isSignal ? ast.receiver : ast;
   if (!(property instanceof PropertyRead) || !(property.receiver instanceof ImplicitReceiver)) return null;
   if (isOfTemplate(html, property.name)) return null;
 
-  return memberRowsOf({ name: property.name, isSignal, html, source, read, templates, seen });
+  return memberRowsOf({ name: property.name, isSignal, html, source, read, templates, seen, given });
 };
 
-const memberRowsOf = ({ name, isSignal, html, source, read, templates, seen }) => {
+const memberRowsOf = ({ name, isSignal, html, source, read, templates, seen, given }) => {
   const text = read(source);
   if (text === null || isChanged(html, name) || isChanged(text, name)) return null;
   const file = parsed(text, source);
@@ -112,13 +113,13 @@ const memberRowsOf = ({ name, isSignal, html, source, read, templates, seen }) =
     if (isSignal || seen.includes(key)) return null;
     value = returnedOf(member);
     const own = ownMemberOf(value);
-    if (own) return memberRowsOf({ ...own, html, source, read, templates, seen: [...seen, key] });
+    if (own) return memberRowsOf({ ...own, html, source, read, templates, seen: [...seen, key], given });
   } else if (isSignal) {
     if (!value || !ts.isCallExpression(value)) return null;
     const made = value.expression.getText();
     const key = `${source}:${name}`;
     if (INPUT.test(made))
-      return seen.includes(key) ? null : handedRowsOf({ file, name, read, templates, seen: [...seen, key] });
+      return seen.includes(key) ? null : handedRowsOf({ file, name, read, templates, seen: [...seen, key], given });
     if (made !== 'signal' && made !== 'computed') return null;
     value = made === 'signal' ? valueOf(value.arguments[0]) : computedListOf(value);
   }
@@ -161,12 +162,13 @@ const withoutAny = (ast) =>
     ? ast.args[0]
     : ast;
 
-const rowsOf = ({ html, template, source, ast: written, read, templates, seen = [] }) => {
+/** The list the loop over `ast` draws, where it is written; `given` holds what one place hands to the inputs of a part, without it every place counts. */
+export const rowsOf = ({ html, template, source, ast: written, read, templates, seen = [], given }) => {
   const ast = withoutAny(written);
 
   return ast instanceof LiteralArray
     ? templateRowsOf({ html, ast, template })
-    : classRowsOf({ html, ast, source, read, templates, seen });
+    : classRowsOf({ html, ast, source, read, templates, seen, given });
 };
 
 const SORTS = new Set(['sort', 'toSorted']);
@@ -355,8 +357,8 @@ const editedFilesOf = (edits) => {
   return files;
 };
 
-/** The files with the row `from` of the list of `loop` at the index `to`, or null. The list the page hands and those of the drawings on its way get one order where they hold the same entries; `drawing` is the id of the one it was pulled in. */
-export const reorderedRowsOf = ({ loop, count, from, to, drawing = null, ...where }) => {
+/** The list the page hands to `loop`, the ones of the drawings on its way, and the `pulled` one of them; null where that is not clear. */
+const pulledListsOf = ({ loop, count, drawing = null, ...where }) => {
   const page = rowsOf({ ast: loop.expression.ast, ...where });
   if (!page) return null;
   const { inputs = [] } = page;
@@ -372,6 +374,21 @@ export const reorderedRowsOf = ({ loop, count, from, to, drawing = null, ...wher
   const [pulled] = shown;
   if (pulled?.spans.length !== count) return null;
   if (shown.some((one) => one !== pulled && !isSameOrder(one.keys, pulled.keys))) return null;
+  return { lists, pulled };
+};
+
+/** The list whose order a pull in `loop` changes for the pages, or null where it changes none. */
+export const pulledPageListOf = (request) => {
+  const { lists: [page] = [], pulled } = pulledListsOf(request) ?? {};
+
+  return page && orderFor(page.keys, { pulled: pulled.keys, order: [] }) ? page : null;
+};
+
+/** The files with the row `from` of the list of `loop` at the index `to`, or null. The list the page hands and those of the drawings on its way get one order where they hold the same entries; `drawing` is the id of the one it was pulled in. */
+export const reorderedRowsOf = ({ from, to, ...request }) => {
+  const found = pulledListsOf(request);
+  if (!found) return null;
+  const { lists, pulled } = found;
   const order = pulled.keys.map((_, at) => at);
   order.splice(to, 0, ...order.splice(from, 1));
   const edits = lists.flatMap((one) => {

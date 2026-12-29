@@ -1,11 +1,11 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { FixedOrder, PieceDrop } from './canvas-messages';
+import type { FixedOrder, OrderPlaces, PieceDrop } from './canvas-messages';
 
 export type PieceMove = Omit<PieceDrop, 'type' | 'id' | 'frameId'> & {
   pageId: string | null;
   /** The drawing the piece was pulled in, of a part that stands open alone. */
   drawing: string | null;
-  answered: (answer: { isWritten: boolean; place?: string; fixed?: FixedOrder }) => void;
+  answered: (answer: { isWritten: boolean; place?: string; fixed?: FixedOrder; places?: OrderPlaces }) => void;
 };
 
 export const orderWishOf = ({
@@ -35,4 +35,13 @@ export const orderWishOf = ({
     text: `Setze ${called} an Platz ${to + 1} von ${pieces.length}.`,
     lead: `${reason}\nDie neue Reihenfolge, mit Datei und Stelle vor der Änderung:\n${order.map(lineOf).join('\n')}${spaceLine}`,
   };
+};
+
+const listed = new Intl.ListFormat('de');
+
+export const orderPlacesText = ({ sections, pages }: OrderPlaces) => {
+  const quoted = (names: string[]) => listed.format(names.map((name) => `„${name}“`));
+  const parts = [sections.length && `in ${quoted(sections)}`, pages.length && `auf ${quoted(pages)}`];
+
+  return `Die neue Reihenfolge gilt auch ${parts.filter(Boolean).join(' und ')}.`;
 };

@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { isGeneratedPage } from './bausteine.mjs';
 import { contentOffsetOf } from './further-page.mjs';
 import { generatedPageOf } from './further-files.mjs';
-import { fixedOrderOf, reorderedRowsOf } from './row-order.mjs';
+import { orderPlacesOf } from './order-places.mjs';
+import { fixedOrderOf, pulledPageListOf, reorderedRowsOf } from './row-order.mjs';
 import { ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { respacedOf } from './piece-space.mjs';
 import { isOrderedFile, sourceTextMarkOf } from './source-text-mark.mjs';
@@ -237,7 +238,7 @@ const hangsOnOneOf = (own, { moves, held }) => {
 };
 
 /** `rows` holds per piece `<loop>:<index>` as the page shows it, or an empty text. */
-const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from, to, drawing }) => {
+const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from, to, drawing, asked }) => {
   const ways = waysIn(parsed(html));
   const loopsOf = (piece) =>
     (ways.get(piece) ?? unclear(CHANGED)).map(({ node }) => node).filter((node) => node instanceof TmplAstForLoopBlock);
@@ -252,13 +253,19 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
   };
   const fixed = fixedOrderOf({ ...where, ast: loops.at(-1).expression.ast });
   if (fixed) throw new Fixed(fixed);
-  if (loops.length > 1 || from === to) unclear(ROWS);
+  if (loops.length > 1 || (from === to && !asked)) unclear(ROWS);
   const own = pieces.flatMap((piece, at) => (loopsOf(piece).includes(loops[0]) ? [at] : []));
   const [first] = own;
   const [loop] = (rows[from] ?? '').split(':');
   if (!loop || !own.includes(to) || own.some((at, index) => at !== first + index || rows[at] !== `${loop}:${index}`))
     unclear(ROWS);
   if (space && hangsOnOneOf(own, space)) unclear(ROW_SPACE);
+
+  if (asked) {
+    const list = pulledPageListOf({ ...where, loop: loops[0], drawing, count: own.length });
+
+    return list && orderPlacesOf(folder, { ...asked, ...where, list });
+  }
 
   return (
     reorderedRowsOf({
@@ -316,7 +323,7 @@ const contentPiecesOf = (folder, { pageId, drawn, pieces }) => {
   );
 };
 
-const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, drawing = null }) => {
+const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, drawing = null, asked = null }) => {
   const places = pieces.map((piece) => PLACE.exec(piece) ?? unclear(APART));
   const [, file] = places[0] ?? unclear(APART);
   if (places.some(([, other]) => other !== file)) unclear(APART);
@@ -337,6 +344,7 @@ const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, draw
       from,
       to,
       drawing,
+      asked,
     });
     if (data) return { next: data, placeOf: () => pieces[from] };
     const { html, start } = movedOf(drawn, { pieces: starts, space, from, to });
@@ -355,6 +363,7 @@ const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, draw
     space,
     from,
     to,
+    asked,
   });
   if (data) return { next: data, placeOf: () => pieces[from] };
 
@@ -375,16 +384,18 @@ const orderedFilesOf = (folder, { pieces, rows = [], space, text, from, to, draw
   };
 };
 
-/** What sets the order of the piece `from` in `fixed` (`server` or `sort`), or nothing: it only reads the product `folder`. */
-export const fixedPieceOrderOf = (folder, request) => {
+/** What sets the order of the piece `from` in `fixed` (`server` or `sort`), or in `places` the names of where else its new order holds, or nothing: it only reads the product `folder`. `section` and `pageId` say where it is pulled. */
+export const fixedPieceOrderOf = (folder, { pageId = null, section = null, ...request }) => {
   try {
-    orderedFilesOf(folder, { ...request, to: request.from });
+    const { next } = orderedFilesOf(folder, { ...request, to: request.from, asked: { pageId, section } });
+
+    return next.sections.length || next.pages.length ? { places: next } : {};
   } catch (error) {
     if (error instanceof Fixed) return { fixed: error.message };
     if (!(error instanceof Unclear)) throw error;
-  }
 
-  return {};
+    return {};
+  }
 };
 
 /** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear, or in `fixed` what sets the order (`server` or `sort`): then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, `text` the mark of the text they were drawn from, and `drawing` the id of the drawing of the part they were pulled in, if it was one. Call it under `serialized(folder)`. */

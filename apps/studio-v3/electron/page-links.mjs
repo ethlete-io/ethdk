@@ -44,7 +44,8 @@ const wishesOn = (folder, id, brief) => {
   return [...new Set(named)].filter((text) => met.includes(text) && !open.includes(text));
 };
 
-const nameOf = (folder, id) =>
+/** The name a person reads for the page `id`. */
+export const nameOf = (folder, id) =>
   (id === START_PAGE_ID ? 'Startseite' : jsonAt(join(folder, pageFilesOf(id).page))?.name) ?? id;
 
 /** The pages of the product in `folder` a link can lead to, each with its id, its name and the wishes it meets; null when there is none. */

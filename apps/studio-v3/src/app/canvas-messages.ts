@@ -99,6 +99,8 @@ export type PieceDrop = {
   from: number;
   to: number;
   space: PieceSpace | null;
+  /** The section the piece stands in, if it stands in one. */
+  section: string | null;
 };
 
 /** Where the marked piece stands after its move, by what names a mark; `path` in a component standing alone. */
@@ -109,6 +111,9 @@ export type PieceMark = {
   inspected?: string[];
   path?: number[];
 };
+
+/** The names of where else a pulled order holds: sections of the same page, and other pages. */
+export type OrderPlaces = { sections: string[]; pages: string[] };
 
 /** What sets an order the person cannot change by hand. */
 export type FixedOrder = 'server' | 'sort';
@@ -429,7 +434,7 @@ const pieceDropOf = (input: Plain): PieceDrop | null => {
   const isPlace = (index: number) => index >= 0 && index < pieces.length;
 
   return names.length === pieces.length && rows.length === pieces.length && isPlace(from) && isPlace(to)
-    ? { type: 'piece-drop', id, frameId, pieces, names, rows, text, from, to, space }
+    ? { type: 'piece-drop', id, frameId, pieces, names, rows, text, from, to, space, section: textOf(input['section']) }
     : null;
 };
 

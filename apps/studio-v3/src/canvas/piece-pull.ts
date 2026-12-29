@@ -77,6 +77,8 @@ export const createPiecePull = ({
     const pieces = siblings.map((one) => one.getAttribute(SOURCE_PLACE_ATTRIBUTE) ?? '');
     const names = siblings.map(nameOf);
     const rows = siblings.map(rowOf);
+    // eslint-disable-next-line ethlete/no-dom-query -- the pieces are the agent's own markup; no Angular query sees them
+    const section = piece.closest<HTMLElement>('[data-section]')?.dataset['section'] ?? null;
 
     running = startSectionDrag({
       piece,
@@ -108,6 +110,7 @@ export const createPiecePull = ({
           from,
           to,
           space,
+          section,
         } satisfies PieceDrop);
       },
     });
@@ -119,7 +122,19 @@ export const createPiecePull = ({
     if (rowOf(piece)) {
       const from = siblings.indexOf(piece);
       asked = { id: ++lastId, pulled: { frameId, piece } };
-      send({ type: 'piece-drop', id: asked.id, frameId, pieces, names, rows, text, from, to: from, space: null });
+      send({
+        type: 'piece-drop',
+        id: asked.id,
+        frameId,
+        pieces,
+        names,
+        rows,
+        text,
+        from,
+        to: from,
+        space: null,
+        section,
+      });
     }
 
     return true;

@@ -22,7 +22,7 @@ import {
   take,
   tap,
 } from 'rxjs';
-import { FixedOrder, FrameError } from './canvas-messages';
+import { FixedOrder, FrameError, OrderPlaces } from './canvas-messages';
 import { Action, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
 import { unwrapIpcErrors } from './ipc-error';
 import {
@@ -252,13 +252,13 @@ class StudioBridge {
   public orderPieces(
     { key, productId }: Chat,
     request: Omit<Parameters<StudioApi['orderPieces']>[0], 'key' | 'productId'>,
-  ): Observable<{ isWritten: boolean; place?: string; reason?: string; fixed?: FixedOrder }> {
+  ): Observable<{ isWritten: boolean; place?: string; reason?: string; fixed?: FixedOrder; places?: OrderPlaces }> {
     const api = this.api;
     if (!api || !productId) return of({ isWritten: false });
     if (request.from === request.to) {
-      const { pieces, rows, space, text, from } = request;
+      const { to: _, ...asked } = request;
 
-      return defer(() => api.fixedPieceOrder({ productId, pieces, rows, space, text, from })).pipe(
+      return defer(() => api.fixedPieceOrder({ productId, ...asked })).pipe(
         map((answer) => ({ isWritten: false, ...answer })),
         catchError(() => of({ isWritten: false })),
       );

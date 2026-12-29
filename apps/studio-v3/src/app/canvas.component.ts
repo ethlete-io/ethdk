@@ -82,7 +82,7 @@ import {
 import { checkedComponentOf, checkedFramesOf } from './checked-drawings';
 import { FrameOutline } from './page-outline';
 import { AloneInputs, finishedKeyOf, NEXT_FRAME, PieceDrop, PRESS_SLOP } from './canvas-messages';
-import { PieceMove } from './piece-move';
+import { PieceMove, orderPlacesText } from './piece-move';
 import { framePickOf, renderedSectionsByFileOf } from './explorer-tree';
 import {
   isInspecting,
@@ -757,6 +757,16 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           </button>
         </div>
       </div>
+      @if (orderPlaces(); as places) {
+        <p
+          class="m-0 max-w-xl rounded-lg border border-et-surface-border bg-et-surface-background px-3 py-2 text-sm wrap-anywhere"
+          etAutoSurface
+          role="status"
+          data-order-places
+        >
+          {{ places }}
+        </p>
+      }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -1341,6 +1351,7 @@ export class CanvasComponent {
   private stepViews: readonly StepView[] | null = null;
   private handMove = NO_HAND_MOVE;
   private isPieceHeld = false;
+  protected orderPlaces = signal<string | null>(null);
   /** The release can reach the canvas before the Escape that Studio hears first: the drop that then comes is refused. */
   private isPieceDragCancelled = false;
 
@@ -1663,6 +1674,7 @@ export class CanvasComponent {
         .pipe(
           tap((bridge) => {
             this.isPieceHeld = false;
+            this.orderPlaces.set(null);
             this.bridge.set(bridge);
           }),
           takeUntilDestroyed(),
@@ -2720,10 +2732,13 @@ export class CanvasComponent {
     });
   }
 
-  private dropPiece({ id, frameId, pieces, names, rows, text, from, to, space }: PieceDrop) {
+  private dropPiece({ id, frameId, pieces, names, rows, text, from, to, space, section }: PieceDrop) {
     const bridge = this.bridge();
     const frame = this.layout().frames.find((one) => one.id === frameId);
-    const answered: PieceMove['answered'] = (answer) => bridge?.pieceAnswered({ id, ...answer });
+    const answered: PieceMove['answered'] = ({ places, ...answer }) => {
+      if (places && this.isPieceHeld) this.orderPlaces.set(orderPlacesText(places));
+      bridge?.pieceAnswered({ id, ...answer });
+    };
     if (!frame || this.isPieceDragCancelled) {
       answered({ isWritten: false });
 
@@ -2731,7 +2746,7 @@ export class CanvasComponent {
     }
     const pageId = frame.page?.alone ? null : shownPageIdOf(frame.page?.component);
     const drawing = (frame.page?.drawingOf && /^drawing-(.+)$/u.exec(frame.optionId)?.[1]) || null;
-    this.pieceMove.emit({ pageId, drawing, pieces, names, rows, text, from, to, space, answered });
+    this.pieceMove.emit({ pageId, drawing, pieces, names, rows, text, from, to, space, section, answered });
   }
 
   private markPiece(mark: PieceMark) {
@@ -2799,6 +2814,7 @@ export class CanvasComponent {
 
     if (input.type === 'piece-drag') {
       this.isPieceHeld = input.isHeld;
+      this.orderPlaces.set(null);
       if (input.isHeld) this.isPieceDragCancelled = false;
 
       return;

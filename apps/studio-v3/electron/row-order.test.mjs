@@ -358,3 +358,65 @@ for (const { name, rows, fixed } of [
     assert.deepEqual(answer, fixed ? { fixed } : {});
     assert.deepEqual(await filesOf(), before);
   });
+
+const CONTACT = {
+  'pages/kontakt/page.json': '{ "free": true, "split": true, "name": "Kontakt" }',
+  'pages/kontakt/content.html': '<section data-section="weg" data-name="Weg"><h1>Weg</h1></section>',
+};
+const SORTS_IN =
+  'export class Seite { sorten = [{ name: "A" }, { name: "B" }]; andere = [{ name: "A" }, { name: "B" }]; }';
+const takes = (id) =>
+  element(
+    id,
+    '@for (one of sorten(); track one.name) {<p>{{ one.name }}</p>}',
+    `@Component({ selector: '[studio-element-${id}]' }) export class Teil { sorten = input.required<S[]>(); }`,
+  );
+const placed = (id, name, list) =>
+  `<section studio-element-${id} data-section="${id}" data-name="${name}" [sorten]="${list}"></section>`;
+
+for (const [what, files, asked, places] of [
+  [
+    'a shop: another section with the same list, not one with its own or a sorted one',
+    {
+      'pages/start/page.html': [
+        placed('filter', 'Filter', 'sorten'),
+        placed('regal', 'Regal', 'sorten'),
+        placed('korb', 'Korb', 'andere'),
+        placed('neu', 'Neu', 'sorten.toSorted()'),
+      ].join(''),
+      'pages/start/page.component.ts': SORTS_IN,
+      ...Object.assign({}, ...['filter', 'regal', 'korb', 'neu'].map(takes)),
+    },
+    ['elements/korb/korb.html', 'korb'],
+    undefined,
+  ],
+  [
+    'a club: a list in the frame of every page',
+    {
+      ...CONTACT,
+      'pages/start/page.html':
+        '<header data-section="zeiten" data-shared data-name="Zeiten">@for (one of tage; track one) {<p>{{ one }}</p>}</header>',
+      'pages/start/page.component.ts': "export class Seite { tage = ['Mo', 'Mi']; }",
+    },
+    ['pages/start/page.html', 'zeiten'],
+    { sections: [], pages: ['Kontakt'] },
+  ],
+  [
+    'two sections of one page',
+    {
+      ...CONTACT,
+      'pages/start/page.html': placed('filter', 'Filter', 'sorten') + placed('regal', 'Regal', 'sorten'),
+      'pages/start/page.component.ts': SORTS_IN,
+      ...takes('filter'),
+      ...takes('regal'),
+    },
+    ['elements/filter/filter.html', 'filter'],
+    { sections: ['Regal'], pages: [] },
+  ],
+])
+  test(`where else a pulled order holds, ${what}`, async (t) => {
+    const { pull } = await productOf(t, files);
+    const [file, section] = asked;
+    const order = (folder, request) => fixedPieceOrderOf(folder, { ...request, pageId: 'start', section });
+    assert.deepEqual((await pull(file, '<p>', { count: 2, from: 0, to: 0, order })).places, places);
+  });
