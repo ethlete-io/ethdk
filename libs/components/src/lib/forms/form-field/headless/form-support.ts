@@ -1,4 +1,14 @@
-import { computed, DestroyRef, effect, ElementRef, inject, Signal, signal, untracked } from '@angular/core';
+import {
+  afterRenderEffect,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Signal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ValidationError } from '@angular/forms/signals';
 import {
   AnimatableDirective,
@@ -171,17 +181,20 @@ const formSupportFactory = () => {
 
   // support content already there when the control lays out - first, or again after a hidden
   // ancestor (an inactive tab panel) shows it - must sit in place in that frame without animating;
-  // the measured height lands a frame late, so the region keeps its natural height until this arms
-  effect((onCleanup) => {
-    if (!hostShown()) {
-      supportCanAnimate.set(false);
+  // the measured height lands a frame late, so the region keeps its natural height until this arms.
+  // A size read in a plain `effect` forces one layout per field.
+  afterRenderEffect({
+    earlyRead: (onCleanup) => {
+      if (!hostShown()) {
+        supportCanAnimate.set(false);
 
-      return;
-    }
+        return;
+      }
 
-    if (supportCanAnimate() || activeContentWidth() === 0) return;
+      if (supportCanAnimate() || activeContentWidth() === 0) return;
 
-    onCleanup(nextFrame(() => supportCanAnimate.set(true)));
+      onCleanup(nextFrame(() => supportCanAnimate.set(true)));
+    },
   });
 
   for (const [state, animatable] of [

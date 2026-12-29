@@ -444,6 +444,7 @@ describe('ScrollableComponent gap', () => {
       vi.unstubAllGlobals();
     });
     scrollable.scrollContainerRef.set(new ElementRef(document.createElement('div')));
+    TestBed.tick();
 
     expect(scrollable.gapValue()).toBeNull();
   });

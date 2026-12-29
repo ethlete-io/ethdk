@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   booleanAttribute,
   Component,
   computed,
@@ -7,6 +8,7 @@ import {
   ElementRef,
   inject,
   input,
+  signal,
   untracked,
   viewChild,
   ViewEncapsulation,
@@ -206,8 +208,10 @@ export class FormFieldComponent {
       this.labelMode() === FORM_FIELD_LABEL_MODES.INLINE,
   );
 
+  private prefixWidth = signal<number | null>(null);
+
   protected prefixOffset = computed(() => {
-    const width = this.prefixDimensions()?.offset?.width;
+    const width = this.prefixWidth();
 
     if (!width) {
       return null;
@@ -217,6 +221,11 @@ export class FormFieldComponent {
   });
 
   constructor() {
+    afterRenderEffect({
+      earlyRead: () => this.prefixDimensions().offset?.width ?? null,
+      write: (width) => this.prefixWidth.set(width()),
+    });
+
     wireFormSupport(this.support, {
       errorContent: this.errorContent,
       warningContent: this.warningContent,

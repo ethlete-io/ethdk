@@ -6,6 +6,7 @@ import {
   Signal,
   TemplateRef,
   afterNextRender,
+  afterRenderEffect,
   booleanAttribute,
   computed,
   effect,
@@ -154,8 +155,11 @@ export class ScrollableDirective {
   public isAtStart = computed(() => this.scrollEdges().start);
   public isAtEnd = computed(() => this.scrollEdges().end);
 
+  private isOverflowMeasured = signal(false);
+
   public canScroll = computed(
     () =>
+      this.isOverflowMeasured() &&
       this.scrollableChildren().length > 0 &&
       (this.direction() === 'horizontal'
         ? this.containerScrollState().canScrollHorizontally
@@ -238,41 +242,15 @@ export class ScrollableDirective {
     'et-scrollable--is-at-end': this.isAtEnd,
   });
 
+  private measuredScrollbarSize = signal(0);
+  private measuredGap = signal<string | null>(null);
+
   /** @internal */
-  public scrollbarSize = computed(() => {
-    const { offset, client } = this.scrollableDimensions();
-    const scrollable = this.scrollContainerRef()?.nativeElement;
-    if (!scrollable || !offset || !client) return 0;
+  public scrollbarSize = this.measuredScrollbarSize.asReadonly();
 
-    const computedStyle = scrollable.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
-    if (!computedStyle) return 0;
+  public gapValue = this.measuredGap.asReadonly();
 
-    const border = (side: 'Top' | 'Right' | 'Bottom' | 'Left') => parseFloat(computedStyle[`border${side}Width`]) || 0;
-    const size =
-      this.direction() === 'vertical'
-        ? offset.width - client.width - border('Left') - border('Right')
-        : offset.height - client.height - border('Top') - border('Bottom');
-
-    return Math.max(0, Math.round(size));
-  });
-
-  public gapValue = computed(() => {
-    this.scrollableDimensions();
-
-    const scrollable = this.scrollContainerRef()?.nativeElement;
-    if (!scrollable) return null;
-
-    const computedStyle = scrollable.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
-    if (!computedStyle) return null;
-
-    const gap = computedStyle.gap;
-
-    if (gap === 'normal') return '0px';
-
-    return gap;
-  });
-
-  private trackCount = computed(() => this.measureTrackCount());
+  private trackCount = signal(1);
 
   /** @internal */
   public hostStyleBindings = signalHostStyles({
@@ -287,6 +265,7 @@ export class ScrollableDirective {
 
   constructor() {
     mountEasingTokens();
+    this.measureTrackAfterRender();
     this.keepActiveChildPinnedOnLayoutChange();
     this.trackScrollsAwayFromPinnedOffset();
     if (ngDevMode) {
@@ -681,6 +660,58 @@ export class ScrollableDirective {
     });
   }
 
+  // A size read while views are drawn, outside `earlyRead`, forces one layout per scrollable.
+  private measureTrackAfterRender() {
+    afterRenderEffect({
+      earlyRead: () => ({
+        isOverflowMeasured: !!this.containerScrollState().elementDimensions.client,
+        gap: this.measureGap(),
+        trackCount: this.measureTrackCount(),
+        scrollbarSize: this.measureScrollbarSize(),
+      }),
+      write: (measured) => {
+        const { isOverflowMeasured, gap, trackCount, scrollbarSize } = measured();
+        if (isOverflowMeasured) this.isOverflowMeasured.set(true);
+        this.measuredGap.set(gap);
+        this.trackCount.set(trackCount);
+        this.measuredScrollbarSize.set(scrollbarSize);
+      },
+    });
+  }
+
+  private measureGap() {
+    this.scrollableDimensions();
+
+    const scrollable = this.scrollContainerRef()?.nativeElement;
+    if (!scrollable) return null;
+
+    const computedStyle = scrollable.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
+    if (!computedStyle) return null;
+
+    const gap = computedStyle.gap;
+
+    if (gap === 'normal') return '0px';
+
+    return gap;
+  }
+
+  private measureScrollbarSize() {
+    const { offset, client } = this.scrollableDimensions();
+    const scrollable = this.scrollContainerRef()?.nativeElement;
+    if (!scrollable || !offset || !client) return 0;
+
+    const computedStyle = scrollable.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
+    if (!computedStyle) return 0;
+
+    const border = (side: 'Top' | 'Right' | 'Bottom' | 'Left') => parseFloat(computedStyle[`border${side}Width`]) || 0;
+    const size =
+      this.direction() === 'vertical'
+        ? offset.width - client.width - border('Left') - border('Right')
+        : offset.height - client.height - border('Top') - border('Bottom');
+
+    return Math.max(0, Math.round(size));
+  }
+
   private measureTrackCount() {
     this.containerScrolls();
     this.containerScrollState();
@@ -698,13 +729,12 @@ export class ScrollableDirective {
   }
 
   private measureScrollEdges() {
-    this.containerScrolls();
-
+    const hasScrolled = !!this.containerScrolls();
     const observer = this.scrollObserverRef();
     const start = observer?.isAtStart() ?? false;
     const end = observer?.isAtEnd() ?? false;
     const scrollElement = this.scrollContainerRef()?.nativeElement;
-    if (!scrollElement) return { start, end };
+    if (!scrollElement || (!hasScrolled && !start && !end)) return { start, end };
 
     const isHorizontal = this.direction() === 'horizontal';
     const isRtl =
