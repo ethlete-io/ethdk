@@ -23,6 +23,8 @@ export const createPiecePull = ({
   refused,
   rested,
   stays,
+  held,
+  freed,
 }: {
   pieceAt: (point: Point) => PulledPiece | null;
   markOf: (frameId: string) => Keyframe;
@@ -31,6 +33,9 @@ export const createPiecePull = ({
   refused: (id: number) => void;
   rested: () => void;
   stays: (piece: FixedPiece) => void;
+  /** Until `freed`, a page drawn anew would take the piece from the person. */
+  held: () => void;
+  freed: () => void;
 }) => {
   const heldIn = signal<string | null>(null);
   const movingIn = signal<string | null>(null);
@@ -87,6 +92,7 @@ export const createPiecePull = ({
       cancelled: release,
       ended: () => {
         movingIn.set(null);
+        freed();
         rested();
       },
       dropped: (drop) => {
@@ -115,6 +121,7 @@ export const createPiecePull = ({
       },
     });
     if (!running) return false;
+    held();
     mark = heldStyle(piece, { frame: markOf(frameId) });
     heldIn.set(frameId);
     movingIn.set(frameId);

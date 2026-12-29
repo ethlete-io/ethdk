@@ -40,6 +40,7 @@ type DesignFrame = {
   canWait: () => boolean;
 };
 
+type UpdateArguments = Parameters<LateUpdates<DesignFrame>['replace']>;
 type RedrawListener = (sources: readonly string[] | null) => void;
 
 const COMPONENT_SOURCE = '.component.ts';
@@ -98,6 +99,9 @@ class DesignFrames {
   private isInSight: ((element: HTMLElement) => boolean) | null = null;
   private late = new LateUpdates(this.frames);
   private isCatchingUp = false;
+  private isHeld = false;
+  private heldUpdates = new Map<unknown, UpdateArguments>();
+  private freeListeners = new Set<() => void>();
 
   public constructor() {
     import.meta.hot?.on(
@@ -216,12 +220,9 @@ class DesignFrames {
   public updateInSightFirst(isInSight: (element: HTMLElement) => boolean) {
     this.isInSight = isInSight;
     Object.assign(globalThis, {
-      studioReplaceMetadata: (...update: Parameters<LateUpdates<DesignFrame>['replace']>) => {
-        try {
-          this.late.replace(...update);
-        } finally {
-          this.catchUpLater();
-        }
+      studioReplaceMetadata: (...update: UpdateArguments) => {
+        if (this.isHeld) this.heldUpdates.set(update[0], update);
+        else this.replace(update);
       },
     });
 
@@ -230,6 +231,31 @@ class DesignFrames {
       this.isInSight = null;
       this.catchUpInSight();
     };
+  }
+
+  /** Invariant: every way out of the hold calls `free`, or no design change is drawn any more. */
+  public hold() {
+    this.isHeld = true;
+  }
+
+  public free() {
+    if (!this.isHeld) return;
+    this.isHeld = false;
+    const updates = [...this.heldUpdates.values()];
+    this.heldUpdates.clear();
+    // Ordering: before the listeners, or a page they mount anew is created from the old classes.
+    for (const update of updates) this.guarded(() => this.replace(update));
+    for (const listener of [...this.freeListeners]) listener();
+  }
+
+  public free$() {
+    return new Observable<void>((subscriber) => {
+      if (!this.isHeld) return subscriber.next();
+      const listener = () => subscriber.next();
+      this.freeListeners.add(listener);
+
+      return () => this.freeListeners.delete(listener);
+    }).pipe(take(1));
   }
 
   public isBehind(node: Node) {
@@ -332,10 +358,22 @@ class DesignFrames {
   }
 
   private catchUp(frame: DesignFrame) {
+    this.guarded(() => this.late.catchUp(frame));
+  }
+
+  private guarded(run: () => void) {
     try {
-      this.late.catchUp(frame);
+      run();
     } catch (error) {
       if (!this.route(error, false)) reportError(error);
+    }
+  }
+
+  private replace(update: UpdateArguments) {
+    try {
+      this.late.replace(...update);
+    } finally {
+      this.catchUpLater();
     }
   }
 

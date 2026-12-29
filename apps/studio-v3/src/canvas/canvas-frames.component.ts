@@ -669,6 +669,8 @@ export class CanvasFramesComponent {
       this.outlineChanges$.next();
     },
     stays: (piece) => this.fixedPulls$.next(piece),
+    held: () => this.designFrames.hold(),
+    freed: () => this.designFrames.free(),
   });
   protected hitSurfaceCursor = computed(() => {
     const cursor = this.pull.heldIn() ? 'grabbing' : this.inputMode().cursor;

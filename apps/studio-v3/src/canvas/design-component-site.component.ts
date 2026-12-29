@@ -779,26 +779,32 @@ export class DesignComponentSiteComponent {
     });
     this.mounts$
       .pipe(
-        tap(() => {
-          this.mountedAt = Date.now();
-          this.isDrawn = false;
-          this.isRedrawing.set(true);
-          if (this.error() !== null) this.ready.set(false);
-          this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
-        }),
         switchMap(({ file, source, refusal, waits = false }) =>
-          (this.ref ? of(undefined) : this.frames.redrawn$()).pipe(
+          this.free$().pipe(
+            tap(() => {
+              this.mountedAt = Date.now();
+              this.isDrawn = false;
+              this.isRedrawing.set(true);
+              if (this.error() !== null) this.ready.set(false);
+              this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
+            }),
+            switchMap(() => (this.ref ? of(undefined) : this.frames.redrawn$())),
             switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
             switchMap((type) => (waits || this.isNext() ? this.standing$(file).pipe(map(() => type)) : of(type))),
+            switchMap((type) => this.free$().pipe(map(() => type))),
             switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
-            catchError((error: unknown) => {
-              if (!this.grows() || !this.hasRun) this.unmount();
-              this.fail(error, false);
-              this.shownFile.set(file);
+            catchError((error: unknown) =>
+              this.free$().pipe(
+                map(() => {
+                  if (!this.grows() || !this.hasRun) this.unmount();
+                  this.fail(error, false);
+                  this.shownFile.set(file);
 
-              return of(null);
-            }),
+                  return null;
+                }),
+              ),
+            ),
             switchMap(() => painted$()),
             switchMap(() => this.press$()),
             switchMap(() => this.showStates$()),
@@ -1137,6 +1143,10 @@ export class DesignComponentSiteComponent {
 
   private standing$(file: string) {
     return merge(this.frames.standing$(file), canvasTimer$(STANDING_WAIT)).pipe(take(1));
+  }
+
+  private free$() {
+    return this.ref ? this.frames.free$() : of(undefined);
   }
 
   private remount({ waits = false } = {}) {
