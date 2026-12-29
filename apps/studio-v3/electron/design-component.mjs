@@ -336,6 +336,9 @@ const missingSetsIn = (members, source) => {
     .map((member) => ({ member, id: member.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`) }));
 };
 
+/** Never in template order: a move that changes this source mounts every frame again, and an undo writes it anew from the template alone. */
+const inFixedOrder = (bausteine) => bausteine.toSorted((a, b) => (a.className < b.className ? -1 : 1));
+
 const missingSetErrorOf = ({ member, id, place }) =>
   `Eine Schleife liest "${member}()": dafür fehlt der Datensatz "${id}" (${place}), und die Klasse hat kein "${member}"`;
 
@@ -396,7 +399,7 @@ export function scaffoldDesignComponent(
       const next = designSourceOf({
         ...designClassOf(names),
         ...(selector ? { selector, isBaustein: true } : {}),
-        bausteine: (read.used ?? []).map((baustein) => ({
+        bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({
           className: baustein.className,
           from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
         })),

@@ -342,3 +342,37 @@ test('the Studio icon and logo are imported from studio:design, beside a hand im
   assert.doesNotMatch(again, /StudioIconComponent|StudioLogoComponent/u);
   assert.match(again, /^import \{ injectStudioData \} from 'studio:design';$/mu);
 });
+
+for (const { product, parts } of [
+  { product: 'laden', parts: ['angebote', 'korb', 'kasse'] },
+  { product: 'dienstplan', parts: ['schichten', 'team', 'urlaub'] },
+]) {
+  test(`${product}: the source holds the parts in one order, wherever the template places them`, (t) => {
+    const placed = (ids) => ids.map((id) => `<section studio-element-${id}></section>`).join('\n');
+    const dir = variantDir(t, placed(parts.slice(0, 2)));
+    const bausteine = parts.map((id) => ({
+      id,
+      attribute: `studio-element-${id}`,
+      className: `DesignElement${id}`,
+      dir: join(dir, 'elements', id),
+    }));
+    const draw = (ids) => {
+      writeFileSync(join(dir, 'page.html'), placed(ids));
+      const { written } = scaffoldDesignComponent(dir, [product, 'start'], { files: PAGE_FILES, bausteine });
+
+      return { written, source: readFileSync(join(dir, PAGE_FILES.source), 'utf8') };
+    };
+    const [one, two, three] = parts;
+    const first = draw([one, two]);
+    assert.deepEqual(draw([two, one]), { written: false, source: first.source });
+
+    const added = draw([three, two, one]);
+    assert.equal(added.written, true);
+    assert.equal(draw([one, three, two]).written, false);
+    const names = [...parts].sort().map((id) => `DesignElement${id}`);
+    assert.ok(added.source.includes(`imports: [${names.join(', ')}]`));
+
+    assert.equal(draw([two, one]).written, true);
+    assert.equal(draw([one, two]).source, first.source);
+  });
+}
