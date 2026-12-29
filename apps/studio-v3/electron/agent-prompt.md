@@ -325,7 +325,7 @@ A page is these files, each named by its id:
 - A component's look stands on its plain tag where you write it out, else in its `.component.ts`, which each of its rounds
   copies: `host: { class: "…" }`. A tag placing it has only placing classes. Studio writes the imports and the rest of
   the decorator.
-- `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
+- `<id>.css`: only what utilities cannot say (section distances, keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
 What `why` says of material, light and motion shows in what you draw. A page stands in place when it opens:
 movement answers an action or a change, and an entrance the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
@@ -396,8 +396,8 @@ only when the product's owner would publish it for a visitor; where there is not
 
 Rules for every page and section file:
 
-- A section stands alone in any place and needs nothing from its neighbours: what space it has lies inside its own outer
-  tag, never as its margin.
+- A section fits any place, with only the space its ground or content needs. The space between sections,
+  its rhythm your design, is once in the page's css, on `[data-section] + [data-section]`.
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in
   „Aufbau“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
   another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat before
@@ -499,8 +499,8 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   no proposal repeats what the page already shows. Each is its own whole section at the place you find right for it;
   never ask for the place. Its `.json` adds
   `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
-  `"after": null` puts it first in the page's own content. A new section leaves the others where they stand and, when the page
-  needs it, sets its own place in its `:host` css. The person can take several; versions of one section share one id. On a
+  `"after": null` puts it first in the page's own content. A new section leaves the others where they stand.
+  The person can take several; versions of one section share one id. On a
   further page a frame <id> means the near end of the page's content. The reply says what they offer, never that they stand in or under the marked section.
 - A section left out leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
 - A wish for something else in a section's place is a replace round, built from the wish, the brief and the page; when the

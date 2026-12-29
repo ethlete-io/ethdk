@@ -12,6 +12,7 @@ import { openedRowsOf } from './frame-opened';
 import { unreadableSizeOf } from './drawn-text-size';
 import { drawsBeyond, isSvgDefinition } from './svg-drawn';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
+import { carriedSpacesOf } from './section-space';
 
 type RenderedFindingKind =
   | 'overflow'
@@ -24,6 +25,7 @@ type RenderedFindingKind =
   | 'only-mismatch'
   | 'only-undeclared'
   | 'press-missing'
+  | 'section-space'
   | 'not-drawn';
 
 type RenderedFinding = {
@@ -558,6 +560,30 @@ const pressMissingOf = (box: HTMLElement, device: FrameDevice): RenderedFinding[
     : [];
 };
 
+/** The space the sections carry for their neighbours, as one finding; the phone's only where the desktop has none. */
+const sectionSpaceOf = (frames: readonly { box: HTMLElement; device: FrameDevice }[]): RenderedFinding[] => {
+  const carried = frames.flatMap(({ box, device }) => {
+    const placed = siteOf(box);
+    const spaces = placed ? carriedSpacesOf(placed.site) : [];
+
+    return spaces.length ? [{ device, spaces }] : [];
+  });
+  const first = carried.find(({ device }) => device === 'desktop') ?? carried[0];
+  if (!first) return [];
+
+  return [
+    {
+      device: first.device,
+      kind: 'section-space',
+      sectionId: null,
+      element: 'Abstand der Abschnitte',
+      selector: '',
+      text: first.spaces.map(({ id, top, bottom }) => `${id}: ${top} px oben, ${bottom} px unten`).join('; '),
+      numbers: {},
+    },
+  ];
+};
+
 const IMAGE_WAIT_MS = 3000;
 
 const imageLoaded = (win: Window, { image, ms }: { image: HTMLImageElement; ms: number }) => {
@@ -777,6 +803,13 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
 
                   return box ? pressMissingOf(box, device ?? 'desktop') : [];
                 }),
+                ...sectionSpaceOf(
+                  frames.flatMap(({ id, device }) => {
+                    const box = isScreenFrame(id) ? null : boxOf(id);
+
+                    return box ? [{ box, device: device ?? 'desktop' }] : [];
+                  }),
+                ),
               ],
           ...(only ? { only } : {}),
         };

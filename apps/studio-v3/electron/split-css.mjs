@@ -5,6 +5,7 @@ const ROOT = /^(?::root|html|body)$/iu;
 const ROOTS = String.raw`(?::root|html|body)(?![\w-])`;
 export const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
 const NAMED_SECTION = /^\[data-section\s*=\s*(?:"[\w-]+"|'[\w-]+'|[\w-]+)\]$/u;
+const ANY_SECTION = /^\[data-section\](?::not\(\[data-(?:shared|only(?:=["']?\w+["']?)?)\]\))*$/u;
 const KEYFRAMES = /keyframes$/iu;
 const GROUPS = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style']);
 
@@ -85,6 +86,20 @@ const isNamedPairOf = (parts) => {
   );
 };
 
+/** Whether the compounds `parts` pick sections by their neighbours without telling one from another, so the rule holds in every order. */
+const isSectionRhythmOf = (parts) => {
+  const pair = parts.slice(-2);
+
+  return (
+    pair.length === 2 &&
+    pair[1].combinator === '+' &&
+    pair.every(({ text }) => ANY_SECTION.test(text)) &&
+    parts.slice(0, -2).every(({ text }) => /^:host$/u.test(text) || ROOT.test(text))
+  );
+};
+
+export const isSectionRhythm = (selector) => isSectionRhythmOf(compoundsOf(selector));
+
 export const isNamedSectionPair = (selector) => isNamedPairOf(compoundsOf(selector));
 
 const isStudioTag = (element) => element.localName.startsWith('studio-');
@@ -160,7 +175,7 @@ const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch, hostMark }
     uses.add(hosts ? 'host' : 'other');
   };
   const looks = new Map();
-  if (ROOT_SUBJECT.test(given.at(-1).text) || isNamedPairOf(given))
+  if (ROOT_SUBJECT.test(given.at(-1).text) || isNamedPairOf(given) || isSectionRhythmOf(given))
     return [{ owner: null, text: selector, part: 'all' }];
   const parts = rootlessOf(given);
   for (const element of elements) {

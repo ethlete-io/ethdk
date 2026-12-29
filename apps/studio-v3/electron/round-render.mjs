@@ -41,6 +41,8 @@ const KIND_TEXT = {
     `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,
   'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
   'press-missing': () => 'in der `.drawings.html` nennt `data-press` eine `id`, die beim Drücken nicht zu sehen war',
+  'section-space': () =>
+    'diese Abschnitte bringen leeren Platz für ihre Nachbarn mit. Er gehört der Seite: nimm ihn heraus und setze ihn einmal in ihrer CSS-Datei auf `[data-section] + [data-section]`, und malt jeder denselben Grund, gehört auch der dorthin, auf `:host`; Platz für einen Schatten hebt ein gleich großer negativer Rand auf',
   'section-error': () => 'die gerenderten Abschnitte sind ungültig',
   'only-mismatch': ({ device, numbers }) =>
     numbers.shown

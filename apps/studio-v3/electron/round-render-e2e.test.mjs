@@ -421,7 +421,9 @@ test(
           (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
           sized,
         );
-        return findings.some(({ kind }) => kind === 'tiny') ? renderedFindingLinesOf(findings) : null;
+        return findings.some(({ kind }) => kind === 'tiny')
+          ? renderedFindingLinesOf(findings.filter(({ kind }) => kind !== 'section-space'))
+          : null;
       },
       'the texts drawn too small are found',
       30_000,
@@ -447,9 +449,9 @@ test(
           (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
           clean,
         );
-        return renderedFindingLinesOf(result.findings).length ? null : result;
+        return result.findings.some(({ kind }) => kind !== 'section-space') ? null : result;
       },
-      'a clean variant has no rendered finding',
+      'a clean variant has no finding but its section spaces',
       30_000,
     );
     assert.equal(cleanResult.frames.length, 2);

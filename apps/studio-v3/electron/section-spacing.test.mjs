@@ -94,6 +94,31 @@ for (const product of SPACING_PAGES) {
     await assert.rejects(move, /kann nicht an .* vorbei/u);
   });
 
+  test(`${product.name}: the one distance of the page holds with each section at every place`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-section-spacing-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const { ids, html } = original;
+    const kopf = '<header data-section="kopf" data-shared data-name="Kopf"><b>Kopf</b></header>';
+    const pair = '[data-section]:not([data-shared]) + [data-section]:not([data-shared])';
+    const css = `${SECTION_CSS.replace(':host', '[data-section]')}\n${pair} { margin-top: var(--space-6); }`;
+    const { files } = splitOf({ html: `${kopf}\n${html}`, css, source: 'export class Seite {}' });
+    await writeFiles(folder, { 'pages/start/page.json': '{ "free": true, "split": true }', ...files });
+    for (const [name, text] of Object.entries(files))
+      if (name !== 'pages/start/page.css' && name.endsWith('.css')) assert.doesNotMatch(text, /--space-6/u);
+    for (const id of ids)
+      for (const after of ['kopf', ...ids.filter((one) => one !== id)]) {
+        await moveSection(folder, id, { after }, 'start');
+        const document = new JSDOM(await read(join(folder, 'pages/start/page.html'))).window.document;
+        const order = [...document.querySelectorAll('[data-section]')].map(({ dataset }) => dataset.section);
+        assert.equal(order.indexOf(id), order.indexOf(after) + 1);
+        const [rule] = postcss
+          .parse(await read(join(folder, 'pages/start/page.css')))
+          .nodes.filter((node) => node.toString().includes('--space-6'));
+        const spaced = [...document.querySelectorAll(rule.selector)].map(({ dataset }) => dataset.section);
+        assert.deepEqual(spaced, order.slice(2));
+      }
+  });
+
   for (const pageId of ['start', 'weiter']) {
     test(`${product.name}/${pageId}: both previews and file operations use the page's paired spacing`, async (t) => {
       const folder = await mkdtemp(join(tmpdir(), 'studio-section-spacing-'));

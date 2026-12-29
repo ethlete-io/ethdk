@@ -106,10 +106,64 @@ test(
   },
 );
 
+const SPACED = [
+  {
+    id: 'filme',
+    html: `<header data-section="kopf" data-shared style="padding: 24px">Marke</header>
+<section data-section="neu" style="padding: 0 40px 40px; background: rgb(255 255 255)"><h2>Neu</h2><div class="reihe" style="padding-bottom: 56px"><i>Film</i></div></section>
+<section data-section="gemerkt" style="padding: 40px"><h2>Vorgemerkt</h2><p>Film</p></section>
+<section data-section="licht" style="position: relative; padding: 72px 40px"><div style="position: absolute; inset: 0; background: rgb(0 0 80)"></div><h2>Lust</h2><p>Film</p></section>`,
+    expected: 'neu: 0 px oben, 96 px unten; gemerkt: 40 px oben, 40 px unten',
+  },
+  {
+    id: 'gleicher-grund',
+    html: `<section data-section="neu" style="background: rgb(20 20 30); padding-bottom: 40px"><h2>Neu</h2></section>
+<section data-section="gemerkt" style="background: rgb(20 20 30); padding: 40px 0"><h2>Vorgemerkt</h2></section>`,
+    expected: 'neu: 0 px oben, 40 px unten; gemerkt: 40 px oben, 40 px unten',
+  },
+  {
+    id: 'werkstatt',
+    html: `<section data-section="arbeiten"><div style="padding: 32px 0"><h2>Arbeiten</h2><p>Tisch</p></div></section>
+<section data-section="anfrage" style="padding: 48px; background: rgb(230 220 200)"><h2>Anfrage</h2><p>Text</p></section>`,
+    expected: 'arbeiten: 32 px oben, 32 px unten',
+  },
+  {
+    id: 'lager',
+    html: `<div style="display: flex"><section data-section="regale" style="padding: 24px; flex: 1"><p>A1</p></section><section data-section="detail" style="padding: 24px; flex: 1"><p>B2</p></section></div>
+<section data-section="stand" style="padding-top: 20px"><p>Stand</p></section>`,
+    expected: 'stand: 20 px oben, 0 px unten',
+  },
+  {
+    id: 'an-der-seite',
+    html: `<section data-section="neu"><h2>Neu</h2><div style="padding-bottom: 56px; margin-bottom: -56px"><i>Film</i></div></section>
+<section data-section="gemerkt"><h2>Vorgemerkt</h2><p>Film</p></section>`,
+    css: '[data-section] + [data-section] { margin-top: 72px; }',
+    expected: null,
+  },
+].map(({ css = '', ...variant }) => ({
+  ...variant,
+  css: `body { background: rgb(255 255 255); } h2, p { margin: 0; } ${css}`,
+}));
+
+test('the look names the space sections carry for their neighbours', { timeout: 240_000 }, async (t) => {
+  const results = await runOf(
+    t,
+    SPACED.map(({ id, html, css }) => ({ id, html, css })),
+  );
+  for (const { id, expected } of SPACED) {
+    const spaces = results[id].findings.filter(({ kind }) => kind === 'section-space');
+    assert.deepEqual(
+      spaces.map(({ text }) => text),
+      expected ? [expected] : [],
+      id,
+    );
+  }
+});
+
 const exactly = (color, expected) => color.every((channel, index) => Math.abs(channel - expected[index]) <= 2);
 
 test(
-  'a page whose phone structure differs from desktop renders both devices with no finding and its bar on the first screen',
+  'a page whose phone structure differs from desktop renders both devices with no finding but its section spaces and its bar on the first screen',
   { timeout: 240_000 },
   async (t) => {
     const [html, css] = await Promise.all(
@@ -117,7 +171,7 @@ test(
     );
     const { 'pro-geraet': page } = await runOf(t, [{ id: 'pro-geraet', html, css }]);
 
-    assert.deepEqual(kindsOf(page), [], JSON.stringify(page.findings));
+    assert.deepEqual(kindsOf(page), ['section-space'], JSON.stringify(page.findings));
     assert.deepEqual(
       page.shots.map(({ device, screen, open }) => [device, screen, open]),
       [
