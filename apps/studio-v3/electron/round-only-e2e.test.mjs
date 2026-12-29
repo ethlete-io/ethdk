@@ -15,7 +15,13 @@ const page = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.me
 const keepShots = process.env['STUDIO_V3_ROUND_ONLY_SHOTS'];
 
 const html = await readFile(join(page, 'page.html'), 'utf8');
-const css = await readFile(join(page, 'page.css'), 'utf8');
+const SPACE_AT_PAGE = `
+.buehne, .reihe, .fuss { padding-block: 0; }
+.reihe h2, .fuss p { margin: 0; }
+[data-section] + [data-section] { margin-top: 64px; }
+[data-section].fuss { margin-bottom: 96px; }
+`;
+const css = `${await readFile(join(page, 'page.css'), 'utf8')}${SPACE_AT_PAGE}`;
 
 const VARIANTS = [
   { id: 'erklaert', html, css },
