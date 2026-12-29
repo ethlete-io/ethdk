@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const FAKE_AGENT = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -123,7 +124,8 @@ for (const one of CASES) {
         }
         assert.ok(await isThere(), 'the view can be scrolled there');
       };
-      const adopted = async () => JSON.parse(await readFile(join(product, 'start/adopted.json'), 'utf8'));
+      const adopted = async () =>
+        JSON.parse(await readFile(join(product, 'start/adopted.json'), 'utf8').catch(() => '{}'));
       const status = page.locator('et-chat-panel span.whitespace-pre-line');
       const button = page.getByRole('button', { name: 'Übernehmen', exact: true });
 
@@ -163,6 +165,19 @@ for (const one of CASES) {
       await page.waitForTimeout(1500);
       await shot('3-picked');
       assert.ok(await isInView(pageRow), 'the view shows the picked page');
+
+      const { undo, redo } = stepButtonsOf(page);
+      const isStep = async (what, step, round, name) => {
+        await waitFor(() => step.isEnabled(), `${what} is open while the agent works`);
+        await step.click();
+        await waitFor(async () => (await adopted()).startseite === round, `${what} changes the pick`, 30_000);
+        await page.waitForTimeout(1500);
+        await shot(name);
+        assert.equal(await status.count(), 1, `the agent works on after ${what}`);
+        assert.equal(await row(next).count(), 1, `the round in work stays after ${what}`);
+      };
+      await isStep('the undo', undo, stands ? 1 : undefined, '3b-undone');
+      await isStep('the redo', redo, picked, '3c-redone');
       const stood = await pageRow.boundingBox();
 
       await open('b');

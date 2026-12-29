@@ -27,7 +27,7 @@ import {
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
 import { injectCanHover } from '@ethlete/core';
-import { isOpenQuestion, linesOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
+import { isOpenQuestion, linesOf, offReasonOf, UNSURE_ID, UNSURE_LABEL } from './chat-lines';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
 import { RoundElsewhere } from './open-variants';
@@ -100,8 +100,9 @@ const checkedOptionsOf = (
         @if (canHover()) {
           <button
             [class]="isBefore ? 'inset-e-full me-1.5' : 'inset-s-full ms-1.5'"
-            [disabled]="chat().busy || chat().stepping"
-            [etTooltip]="WAY_BACK"
+            [class.pointer-events-auto]="offReason(state)"
+            [disabled]="chat().stepping || !!offReason(state)"
+            [etTooltip]="offReason(state) ?? WAY_BACK"
             [attr.aria-label]="WAY_BACK"
             (click)="goToState.emit(state)"
             class="absolute inset-y-0 my-auto opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100"
@@ -115,7 +116,7 @@ const checkedOptionsOf = (
           </button>
         } @else {
           <button
-            [disabled]="chat().busy || chat().stepping"
+            [disabled]="chat().stepping || !!offReason(state)"
             (click)="goToState.emit(state)"
             et-button
             type="button"
@@ -672,6 +673,10 @@ export class ChatPanelComponent {
         this.bridge.givenBackTaken(chat);
       });
     });
+  }
+
+  protected offReason(state: string) {
+    return offReasonOf(this.chat(), state);
   }
 
   protected optionsOf(question: Question, step: GuideStep) {

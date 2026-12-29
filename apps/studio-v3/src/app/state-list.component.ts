@@ -23,7 +23,7 @@ import {
   TOOLTIP_IMPORTS,
 } from '@ethlete/components';
 import { nextFrame } from '@ethlete/core';
-import { StateLine, stateLinesOf } from './chat-lines';
+import { offReasonOf, StateLine, stateLinesOf } from './chat-lines';
 import { Chat } from './studio-state';
 
 @Component({
@@ -46,12 +46,13 @@ import { Chat } from './studio-state';
       </button>
       <ng-template etMenuSurface>
         <et-menu [attr.aria-label]="NAME" (pointerenter)="touch()" (keydown)="touch()">
-          <et-menu-radio-group #group [value]="marked()" [disabled]="chat().busy">
+          <et-menu-radio-group #group [value]="marked()">
             @for (line of lines(); track line.id) {
               <et-menu-radio-item
                 #row
                 [value]="line.id"
-                [etTooltip]="cut() === line.id ? line.text : null"
+                [disabled]="!!offReason(line.id)"
+                [etTooltip]="offReason(line.id) ?? (cut() === line.id ? line.text : null)"
                 [attr.data-undone]="line.undone || null"
                 (activate)="go(line.id)"
                 (pointerenter)="measure(line.id)"
@@ -139,6 +140,10 @@ export class StateListComponent {
     }
     this.goal.set(state);
     this.goToState.emit(state);
+  }
+
+  protected offReason(id: string) {
+    return offReasonOf(this.chat(), id);
   }
 
   protected measure(id: string) {

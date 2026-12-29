@@ -620,7 +620,7 @@ export function registerStudioIpc({
   /** Whether an agent or a check works on `productId`; a look runs inside a check. A check that asks leaves itself out as `own`. */
   const isWorkedOn = (productId, own = null) => sessionsOn(productId).some((session) => isWorking(session, own));
   const refuseDuringTurn = async (productId, what) => {
-    if (await isWorkedOnOnceBound(productId)) throw refusalOf(`${what} geht wieder, sobald der Agent fertig ist.`);
+    if (await isWorkedOnOnceBound(productId)) throw refusalOf(offTextOf(what));
   };
   const isWorkedOnOnceBound = async (productId, own = null) => {
     await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
@@ -1067,13 +1067,19 @@ export function registerStudioIpc({
       return isOpened(path) || (!!roundOfPath(path) && turns.some((writes) => writes.mayHaveChanged(file)));
     };
   };
-  /** The steps that are free while an agent works on `productId`, and the ids of the states no step can lead to until it ends (`off`, only when there is one). */
+  const WAY_BACK = 'Zurück zu diesem Stand';
+  const offTextOf = (what) => `${what} geht wieder, sobald der Agent fertig ist.`;
+  /** The steps that are free while an agent works on `productId`, and the ids of the states no step can lead to until it ends with the reason (`off` and `offText`, only when there is one). */
   const stepsBesideOf = async (productId) => {
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
     const off = await offStatesOf(dir, productFolderOf(productId), { isOwn: isOfRunningWork(productId) });
     const { undo, redo } = await historyOf(dir);
 
-    return { undo: !!undo && !off.includes(undo), redo: !!redo && !off.includes(redo), ...(off.length && { off }) };
+    return {
+      undo: !!undo && !off.includes(undo),
+      redo: !!redo && !off.includes(redo),
+      ...(off.length && { off, offText: offTextOf(WAY_BACK) }),
+    };
   };
   const stepOfState =
     (direction, what) =>
@@ -1092,7 +1098,7 @@ export function registerStudioIpc({
       const isOwn = isBeside ? isOfRunningWork(productId) : null;
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
-        const busyText = `${what} geht wieder, sobald der Agent fertig ist.`;
+        const busyText = offTextOf(what);
         const begins = () => {
           // The marks by place go before the files change: a page drawn in the new order would show them on a sibling.
           if (changesOrder(before.states, before.current, id)) emit({ key, type: 'order-stepped' });
@@ -1327,7 +1333,7 @@ export function registerStudioIpc({
     },
     'state:undo': stepOfState('undo', 'Rückgängig'),
     'state:redo': stepOfState('redo', 'Wiederholen'),
-    'state:go': stepOfState('state', 'Zurück zu diesem Stand'),
+    'state:go': stepOfState('state', WAY_BACK),
     'project:get': () => {
       // A window that loads anew has forgotten the messages it held places for, so nothing would ever let these go.
       leaveHeldPlaces();

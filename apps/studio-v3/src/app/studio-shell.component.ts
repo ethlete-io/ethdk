@@ -532,7 +532,7 @@ const OPEN_WORDS = 'das Geöffnete';
               <button
                 [etTooltip]="one.tooltip"
                 [attr.aria-label]="one.name"
-                [disabled]="current.busy || current.stepping || !current.steps[one.direction]"
+                [disabled]="current.stepping || !current.steps[one.direction]"
                 (click)="bridge.step(current, one.direction)"
                 et-icon-button
                 type="button"

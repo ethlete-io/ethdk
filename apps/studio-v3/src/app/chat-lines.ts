@@ -34,6 +34,10 @@ const wordsOf = (item: ChatItem) => {
   );
 };
 
+/** Why no step leads to the state `id` while the agent works; null when one does. */
+export const offReasonOf = ({ steps }: Pick<Chat, 'steps'>, id: string) =>
+  steps.off?.includes(id) ? (steps.offText ?? null) : null;
+
 /** One line per state of the product, the newest first, in the words of its line in the chat; a message goes before a change made during it. */
 export const stateLinesOf = ({ items, states }: Pick<Chat, 'items' | 'states'>): StateLine[] => {
   const messages = new Map<string, string>();

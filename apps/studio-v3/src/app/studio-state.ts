@@ -776,7 +776,9 @@ export type KeptState = {
   undone: boolean;
 };
 
-export type Steps = { undo: boolean; redo: boolean };
+export type StepDirection = 'undo' | 'redo';
+
+export type Steps = Record<StepDirection, boolean> & { off?: string[]; offText?: string };
 
 /** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px, `height` too where something in the component has none without it. */
 export type DrawingPlace = {

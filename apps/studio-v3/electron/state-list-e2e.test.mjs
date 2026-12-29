@@ -10,6 +10,7 @@ import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
 import { openPrototype } from './fixtures/prototype.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { workOf } from './fixtures/step-buttons.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 const LONG = 'Bitte lange';
@@ -71,6 +72,7 @@ for (const { id, files, section, row } of [
     );
     const inspect = await freePort();
     const { page, product, errors, pick } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
+    const { isWorking, isFree } = workOf(page);
     const input = page.getByLabel('Nachricht an den Agent');
     const header = page.locator('[data-canvas-header]');
     const [undo, open] = ['Rückgängig', 'Verlauf'].map((name) => header.getByRole('button', { name, exact: true }));
@@ -95,7 +97,8 @@ for (const { id, files, section, row } of [
     const drawn = async (word) => {
       await send(`Bitte ${word}`);
       await waitFor(async () => (await readFile(join(product, path), 'utf8')).includes(`<p>${word}</p>`), word);
-      await waitFor(() => undo.isEnabled(), `${word} has ended`);
+      await waitFor(isFree, `${word} has ended`);
+      await waitFor(() => undo.isEnabled(), `${word} can be undone`);
     };
     await page.setViewportSize({ width: 1600, height: 900 });
     await drawn('Erstens');
@@ -168,13 +171,14 @@ for (const { id, files, section, row } of [
     await waitFor(async () => !(await context.innerText()).includes(row), 'the next Escape takes the pick back');
 
     await send(LONG);
-    await waitFor(() => undo.isDisabled(), 'the agent works');
+    await waitFor(isWorking, 'the agent works');
     await open.click();
-    assert.equal(await lines.nth(2).getAttribute('aria-disabled'), 'true', 'no way while the agent works');
+    assert.equal(await lines.nth(2).getAttribute('aria-disabled'), null, 'the way stays open while the agent works');
     await shot('agent-works');
     await page.keyboard.press('Escape');
     await endWork();
-    await waitFor(() => undo.isEnabled(), 'the work has ended');
+    await waitFor(isFree, 'the work has ended');
+    await waitFor(() => undo.isEnabled(), 'the work can be undone');
     await openAt(page, LONG);
     assert.deepEqual(await texts(), [LONG, 'Bitte Drittens', 'Bitte Zweitens', 'Bitte Erstens', 'Anfang']);
     await page.keyboard.press('Escape');
@@ -243,6 +247,7 @@ for (const { id, files, section } of [
     );
     const inspect = await freePort();
     const { page, product, errors } = await openProduct(t, files, { args: [`--inspect=${inspect}`] });
+    const { isWorking, isFree } = workOf(page);
     const input = page.getByLabel('Nachricht an den Agent');
     const header = page.locator('[data-canvas-header]');
     const [undo, open] = ['Rückgängig', 'Verlauf'].map((name) => header.getByRole('button', { name, exact: true }));
@@ -270,11 +275,12 @@ for (const { id, files, section } of [
     for (const word of ['Erstens', 'Zweitens']) {
       await send(`Bitte ${word}`);
       await waitFor(() => isFileAt(word), word);
-      await waitFor(() => undo.isEnabled(), `${word} has ended`);
+      await waitFor(isFree, `${word} has ended`);
+      await waitFor(() => undo.isEnabled(), `${word} can be undone`);
     }
 
     await send(LONG);
-    await waitFor(() => undo.isDisabled(), 'the agent works');
+    await waitFor(isWorking, 'the agent works');
     await openAt(page, 'Bitte Zweitens');
     const before = ['Bitte Zweitens', 'Bitte Erstens', 'Anfang'];
     assert.deepEqual(await texts(), before);
@@ -282,7 +288,8 @@ for (const { id, files, section } of [
     await shot('open-while-agent-works');
     await endWork();
     await waitFor(async () => (await marked()) !== 'Bitte Zweitens', 'the ended work is the present state');
-    await waitFor(() => undo.isEnabled(), 'the work has ended');
+    await waitFor(isFree, 'the work has ended');
+    await waitFor(() => undo.isEnabled(), 'the work can be undone');
     await shot('open-after-work');
     await page.mouse.down();
     await page.mouse.up();
@@ -298,13 +305,14 @@ for (const { id, files, section } of [
     await close();
 
     await send('Bitte weiter');
-    await waitFor(() => undo.isDisabled(), 'the agent works again');
+    await waitFor(isWorking, 'the agent works again');
     await openAt(page, 'Bitte Erstens');
     await lines.nth(1).focus();
     assert.equal(await focused(), 'Bitte Zweitens');
     await writeFile(gate, '');
     await waitFor(async () => (await marked()) !== 'Bitte Erstens', 'the second work is the present state');
-    await waitFor(() => undo.isEnabled(), 'the second work has ended');
+    await waitFor(isFree, 'the second work has ended');
+    await waitFor(() => undo.isEnabled(), 'the second work can be undone');
     assert.deepEqual(await texts(), [LONG, ...before]);
     assert.equal(await focused(), 'Bitte Zweitens');
     await page.keyboard.press('Space');

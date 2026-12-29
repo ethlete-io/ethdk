@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { workOf } from './fixtures/step-buttons.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 const WAY = 'Zurück zu diesem Stand';
@@ -97,6 +98,7 @@ for (const one of PICKS)
       );
       const { page, product, canvas, errors } = await openProduct(t, files);
       const panel = page.locator('et-chat-panel');
+      const { isWorking, isFree } = workOf(page);
       const input = page.getByLabel('Nachricht an den Agent');
       const lineOf = (word) => panel.locator('[class~="group/line"]').filter({ hasText: `Bitte ${word}` });
       const wayOf = (word) => lineOf(word).getByRole('button', { name: WAY });
@@ -171,7 +173,8 @@ for (const one of PICKS)
       await send('Bitte Drittens');
       await isAt('Drittens');
       assert.equal(await isUndone('Zweitens'), true);
-      await waitFor(() => wayOf('Zweitens').isEnabled(), 'the work has ended');
+      await waitFor(isFree, 'the work has ended');
+      await waitFor(() => wayOf('Zweitens').isEnabled(), 'the way is open');
       await lineOf('Zweitens').hover();
       await isShown(wayOf('Zweitens'), 'an undone message keeps its way');
       await shot('1600-undone');
@@ -184,8 +187,10 @@ for (const one of PICKS)
       assert.equal(await isUndone('Zweitens'), false);
 
       await send(LONG);
-      await waitFor(() => wayOf('Erstens').isDisabled(), 'no way back while the agent works');
+      await waitFor(isWorking, 'the agent works');
+      assert.ok(await wayOf('Erstens').isEnabled(), 'the way back stays open while the agent works');
       await endWork();
+      await waitFor(isFree, 'the work has ended');
       await waitFor(() => wayOf('Erstens').isEnabled(), 'the way is open after the work');
       assert.deepEqual(errors, []);
     },
@@ -239,6 +244,7 @@ for (const { id, files, section } of [
     ]);
     const { page, product } = await openProduct(t, files);
     const panel = page.locator('et-chat-panel');
+    const { isFree } = workOf(page);
     const input = page.getByLabel('Nachricht an den Agent');
     const undo = page.locator('[data-canvas-header]').getByRole('button', { name: 'Rückgängig', exact: true });
     const isDrawn = (word) =>
@@ -248,7 +254,8 @@ for (const { id, files, section } of [
       await input.fill(text);
       await input.press('Enter');
       await isDrawn(word);
-      await waitFor(() => undo.isEnabled(), `${word} has ended`);
+      await waitFor(isFree, `${word} has ended`);
+      await waitFor(() => undo.isEnabled(), `${word} can be undone`);
     };
     const shot = async (name) => {
       if (!SHOTS) return;
@@ -261,7 +268,8 @@ for (const { id, files, section } of [
     await panel.getByRole('radio', { name: 'Ruhig und klar' }).first().click();
     await panel.getByRole('button', { name: 'Antworten', exact: true }).click();
     await isDrawn('Antwort');
-    await waitFor(() => undo.isEnabled(), 'the answer has ended');
+    await waitFor(isFree, 'the answer has ended');
+    await waitFor(() => undo.isEnabled(), 'the answer can be undone');
     const lineOf = (text) => panel.locator('[class~="group/line"]').filter({ hasText: text });
     await send('Schluss', 'Ende');
 

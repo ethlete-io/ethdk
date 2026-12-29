@@ -230,37 +230,28 @@ for (const [what, ask] of [
 ]) {
   const workOf = ({ chat }) => ({ busy: chat().busy, status: chat().status });
 
-  if (what === 'way back')
-    test('a way back beside a working agent is not asked for', async (t) => {
-      const studio = await studioOf(t);
-      studio.emit({ type: 'busy', busy: true });
-      ask(studio);
-      await settle();
-      assert.equal(studio.reads.length, 0);
-    });
-  else
-    test(`a ${what} beside a working agent keeps it shown as working, also when it is refused`, async (t) => {
-      const studio = await studioOf(t);
-      const working = { busy: true, status: 'Agent zeichnet' };
-      studio.emit({ type: 'busy', busy: true });
-      studio.emit({ type: 'status', text: working.status });
+  test(`a ${what} beside a working agent keeps it shown as working, also when it is refused`, async (t) => {
+    const studio = await studioOf(t);
+    const working = { busy: true, status: 'Agent zeichnet' };
+    studio.emit({ type: 'busy', busy: true });
+    studio.emit({ type: 'status', text: working.status });
 
-      ask(studio);
-      assert.deepEqual(workOf(studio), working);
-      studio.emit({ type: 'busy', busy: true });
-      assert.deepEqual(workOf(studio), working);
-      const refusal = "Error invoking remote method 'option:adopt': PickNotTakenError: Warte.";
-      studio.reads.at(-1).reject(new Error(refusal));
-      await settle();
-      assert.deepEqual(workOf(studio), working);
-      assert.equal(studio.chat().items.at(-1).text, 'Warte.');
+    ask(studio);
+    assert.deepEqual(workOf(studio), working);
+    studio.emit({ type: 'busy', busy: true });
+    assert.deepEqual(workOf(studio), working);
+    const refusal = "Error invoking remote method 'option:adopt': PickNotTakenError: Warte.";
+    studio.reads.at(-1).reject(new Error(refusal));
+    await settle();
+    assert.deepEqual(workOf(studio), working);
+    assert.equal(studio.chat().items.at(-1).text, 'Warte.');
 
-      ask(studio);
-      studio.emit({ type: 'busy', busy: false });
-      studio.reads.at(-1).reject(new Error('Warte.'));
-      await settle();
-      assert.deepEqual(workOf(studio), { busy: false, status: null });
-    });
+    ask(studio);
+    studio.emit({ type: 'busy', busy: false });
+    studio.reads.at(-1).reject(new Error('Warte.'));
+    await settle();
+    assert.deepEqual(workOf(studio), { busy: false, status: null });
+  });
 
   test(`a ${what} that fails without a working agent leaves the chat free`, async (t) => {
     const studio = await studioOf(t);
@@ -336,7 +327,7 @@ test('a second click on the button while a step runs does not step again', async
   assert.deepEqual(stepsOf(studio), ['undoState']);
 });
 
-test('a key pressed while the agent works, or before it began, does not step', async (t) => {
+test('a key pressed while the agent works steps at once, or at the end of the write before it', async (t) => {
   const studio = await studioOf(t);
   const { bridge, chat, reads, emit } = studio;
   emit({ type: 'steps', steps: { undo: true, redo: false } });
@@ -344,10 +335,14 @@ test('a key pressed while the agent works, or before it began, does not step', a
   bridge.stepByKey(chat(), 'undo');
   emit({ type: 'busy', busy: true });
   bridge.stepByKey(chat(), 'undo');
+  assert.deepEqual(stepsOf(studio), []);
   reads.at(-1).resolve({});
   await settle();
-  assert.deepEqual(stepsOf(studio), []);
-  emit({ type: 'busy', busy: false });
+  assert.deepEqual(stepsOf(studio), ['undoState']);
+  emit({ type: 'steps', steps: { undo: false, redo: true } });
+  reads.at(-1).resolve({});
   await settle();
-  assert.deepEqual(stepsOf(studio), []);
+  assert.equal(chat().busy, true);
+  bridge.stepByKey(chat(), 'redo');
+  assert.deepEqual(stepsOf(studio), ['undoState', 'redoState']);
 });

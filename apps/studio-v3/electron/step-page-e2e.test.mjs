@@ -9,7 +9,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
-import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { stepButtonsOf, workOf } from './fixtures/step-buttons.mjs';
 import { spacingCssOf } from './spacing.mjs';
 
 const CONTENT = 'pages/zweite/content.html';
@@ -90,6 +90,7 @@ for (const { name, files, own } of PRODUCTS)
       ...spacingWith(6),
     });
     const { undo, redo } = stepButtonsOf(page);
+    const { isFree } = workOf(page);
     const way = page
       .locator('et-chat-panel [class~="group/line"]')
       .filter({ hasText: 'Bitte Erstens' })
@@ -109,7 +110,8 @@ for (const { name, files, own } of PRODUCTS)
       await input.fill(`Bitte ${word}`);
       await input.press('Enter');
       await waitFor(async () => (await readFile(join(product, CONTENT), 'utf8')) === drawn(word), `files of ${word}`);
-      await waitFor(() => undo.isEnabled(), `the end of ${word}`);
+      await waitFor(isFree, `the end of ${word}`);
+      await waitFor(() => undo.isEnabled(), `${word} can be undone`);
     };
     const isStep = (what, button, { from, to, word }) =>
       t.test(what, async () => {

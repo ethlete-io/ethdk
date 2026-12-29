@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
-import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { stepButtonsOf, workOf } from './fixtures/step-buttons.mjs';
 
 const WISH = 'Bitte ein anderes Wort.';
 const STOPPED = 'Und noch eins.';
@@ -154,6 +154,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       await shot(`${name}-turn`);
       await agent.finish();
       await shows(texts[1], 'the change of the turn');
+      await waitFor(workOf(page).isFree, 'the turn has ended');
       await waitFor(() => undo.isEnabled(), 'the turn can be undone');
       await undoOnce();
       await shows(texts[0], 'undone');

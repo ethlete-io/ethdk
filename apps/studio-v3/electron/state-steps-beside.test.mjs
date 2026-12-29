@@ -254,7 +254,12 @@ for (const one of CASES) {
     await studio.call('page:show', { pageId: 'start' });
     const steps = () => studio.events.findLast((event) => event.steps)?.steps;
     await until(() => steps()?.off?.length, 'the states no step leads to');
-    assert.deepEqual(steps(), { undo: true, redo: false, off: [first] });
+    assert.deepEqual(steps(), {
+      undo: true,
+      redo: false,
+      off: [first],
+      offText: 'Zurück zu diesem Stand geht wieder, sobald der Agent fertig ist.',
+    });
     await assert.rejects(studio.call('state:go', { state: first }), /geht wieder, sobald der Agent fertig ist\./u);
     assert.deepEqual(await studio.settled(), files);
     assert.deepEqual(await studio.history(), history);

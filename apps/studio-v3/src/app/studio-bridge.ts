@@ -42,6 +42,7 @@ import {
   ProjectInfo,
   StudioApi,
   StudioComment,
+  StepDirection,
   Steps,
   SdkLeaving,
   StudioEvent,
@@ -101,7 +102,7 @@ class StudioBridge {
   );
 
   /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */
-  private running = new Map<string, { count: number; next: keyof Steps | null }>();
+  private running = new Map<string, { count: number; next: StepDirection | null }>();
 
   private asks$ = new Subject<StatesAsked>();
   /** What a check asks the canvas about its drawings; `asked` is null once the check waits no more. */
@@ -195,11 +196,14 @@ class StudioBridge {
 
     this.local$.next({ key: chat.key, type: 'adopting' });
     this.call({ key: chat.key, busy: chat.busy, refused }, (api) =>
-      api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
+      this.untilEnd(
+        chat.key,
+        api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
+      ),
     );
   }
 
-  public step({ key }: Chat, direction: keyof Steps) {
+  public step({ key }: Chat, direction: StepDirection) {
     // The chat of a template is as old as its last render: a second click before the next one would step again.
     const chat = this.chats()[key];
     const productId = chat?.productId;
@@ -211,10 +215,10 @@ class StudioBridge {
   }
 
   /** `step` for a key: pressed while a step or a write of the person runs, it waits for the end; of several the last one counts. */
-  public stepByKey(chat: Chat, direction: keyof Steps) {
+  public stepByKey(chat: Chat, direction: StepDirection) {
     const running = this.running.get(chat.key);
     if (!running) this.step(chat, direction);
-    else if (!this.chats()[chat.key]?.busy) running.next = direction;
+    else running.next = direction;
   }
 
   public goToState({ key }: Chat, state: string) {
@@ -574,7 +578,7 @@ class StudioBridge {
 
   private takeStep(chat: Chat, step: (api: StudioApi) => Promise<Steps>) {
     const { key } = chat;
-    if (chat.busy || chat.stepping) return;
+    if (chat.stepping) return;
 
     this.local$.next({ key, type: 'stepping', stepping: true });
     this.call(chat, (api) =>

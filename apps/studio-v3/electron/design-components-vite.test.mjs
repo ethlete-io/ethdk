@@ -379,6 +379,29 @@ test('a deleted design component whose template lost its last importer never rel
   assert.deepEqual(invalidated, [template]);
 });
 
+test('a file of a replaced page that is deleted and written again never reloads the window', () => {
+  const design = designComponents();
+  const file = '/p/.ethlete/design/x/pages/start/previous/elements/a/a.component.ts';
+  const css = { url: '/src/canvas/design-tailwind.css', type: 'js', isSelfAccepting: true, importers: new Set() };
+  const orphan = { url: `/@fs${file}`, type: 'asset', file, importers: new Set() };
+  const listed = { ...orphan, importers: new Set([css]) };
+  const invalidated = [];
+  const context = {
+    environment: {
+      name: 'client',
+      config: { root: '/studio' },
+      moduleGraph: { getModulesByFile: () => [], invalidateModule: (module) => invalidated.push(module) },
+      hot: { send: () => undefined },
+    },
+  };
+  const updated = (module) =>
+    design.hotUpdate.handler.call(context, { file, modules: [module], timestamp: 1, type: 'create' });
+
+  assert.deepEqual(updated(orphan), []);
+  assert.deepEqual(invalidated, [orphan]);
+  assert.deepEqual(updated(listed), [listed], 'the css that lists the file still hears of it');
+});
+
 test('a design component template replaced by delete and create reaches the Angular hot update', async () => {
   const calls = [];
   const angular = { name: 'angular', handleHotUpdate: (context) => calls.push(context.file) };

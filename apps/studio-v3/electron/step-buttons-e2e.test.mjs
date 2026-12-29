@@ -12,6 +12,7 @@ import { askMove, BACK, movesOf, THERE } from './fixtures/section-moves.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 import { storedFilesIn } from './fixtures/stored-files.mjs';
+import { workOf } from './fixtures/step-buttons.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 const FOREIGN = 'assets/images/fremd.svg';
@@ -185,7 +186,7 @@ for (const one of PICKS) {
   });
 
   test(
-    `${one.name}: a pick and a font change go back and forward with their old bytes, the buttons are off during work and during a step`,
+    `${one.name}: a pick and a font change go back and forward with their old bytes, the buttons stay on during work and are off during a step`,
     { timeout: 240_000 },
     async (t) => {
       const { section } = one;
@@ -284,9 +285,10 @@ for (const one of PICKS) {
       await input.fill(LONG);
       await input.press('Enter');
       await page.locator('et-chat-panel span.whitespace-pre-line').waitFor();
-      await areOn(false, false);
+      await areOn(true, true);
       await shot('agent-works');
       await endWork();
+      await waitFor(workOf(page).isFree, 'the work has ended');
       await areOn(true, true);
       await isAt(picked, 'the work changed nothing');
 

@@ -934,6 +934,11 @@ export function designComponents(): Plugin {
           type === 'create'
             ? modules.filter((module) => module.file !== file && isDesignModule(module.file ?? ''))
             : [];
+        // Vite reloads the window for a module that nothing imports: a template whose component was deleted, or a file only
+        // the css listed that is deleted and written again, as undo and redo do in a `previous` folder.
+        const orphaned = file.includes(DESIGN_DIR)
+          ? modules.filter((module) => !module.isSelfAccepting && module.importers?.size === 0)
+          : [];
         remountFailed(this.environment, { file, at: Date.now(), isNew: type === 'create' });
         if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
@@ -963,9 +968,6 @@ export function designComponents(): Plugin {
               });
             }
           }
-          // Vite takes a deleted component off its template's importers before this hook, and reloads the window for a
-          // module that nothing imports.
-          const orphaned = modules.filter((module) => !module.isSelfAccepting && module.importers?.size === 0);
           for (const module of orphaned) {
             this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
           }
@@ -976,7 +978,13 @@ export function designComponents(): Plugin {
 
           return reachable.filter(({ type }) => type === 'js');
         }
-        if (!isDesignModule(file)) return modules.filter((module) => !unresolved.includes(module));
+        if (!isDesignModule(file)) {
+          for (const module of orphaned) {
+            this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+          }
+
+          return modules.filter((module) => !unresolved.includes(module) && !orphaned.includes(module));
+        }
         // Ordering: a frame told now would find no component. The write of the head sends an event of its own.
         if (type !== 'delete' && file.endsWith('.component.ts') && isHeadOpen(sourceTextOf(file) ?? '')) return [];
         if (type !== 'delete' && !toldSources.has(file) && isDrawn(file)) return [];
