@@ -209,12 +209,12 @@ export function splitOf(page, options = {}) {
 /**
  * The `split` of `splitOf` with the `answer` of an agent, `{ names, same }`: first the components it calls one thing become one,
  * then the names count. What is wrong in it is left out alone (`skipped`, `unjoined`), without a good answer `files` are those of `split`.
- * A Baustein whose key is in `kept` keeps its id, its name and its inputs, and joins nothing.
+ * A Baustein whose key is in `kept` keeps its id and its name and joins nothing, one in `closed` keeps its inputs too; `beside` as in `renamedSplitOf`.
  * `renamed` maps each key of `split` that changed: a Baustein to its id now, `components/<id>.<input>` to the input now, `components/<id>.<input>.<word>` to the word of a state now, or
  * to null when no single input of a joined component stands for it.
  */
-export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
-  const isKept = ([key]) => kept.has(key.split('.')[0]);
+export function finishedSplitOf(split, answer, { kept = new Set(), closed = new Set(), beside = {} } = {}) {
+  const isKept = ([key]) => kept.has(key) || closed.has(key.split('.')[0]);
   const { split: base, joined, unjoined } = joinedSplitOf(split, answer?.same, kept);
   const headOf = headsOf(joined);
   const inputs = joined.length ? inputsAfter(split.plain.files, base.files, headOf) : null;
@@ -235,15 +235,15 @@ export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
   );
   skipped.push(...entries.filter(isMarked).map(([key]) => ({ key, reason: MARKED })));
   skipped.push(...entries.filter((entry) => !isMarked(entry) && isKept(entry)).map(([key]) => ({ key, reason: KEPT })));
-  let named = { files: base.files, renamed: {}, skipped: [] };
+  let named = { files: base.files, beside: {}, renamed: {}, skipped: [] };
   try {
     const taken = takenOf(split.options);
     const standIns = Object.fromEntries(Object.entries(standInsOf(base.files)).filter((entry) => !isKept(entry)));
-    named = renamedSplitOf(base.files, { names: { ...standIns, ...names } }, { taken });
+    named = renamedSplitOf(base.files, { names: { ...standIns, ...names } }, { taken, beside });
     const refused = named.skipped.filter(({ key }) => key in names && key in standIns);
     if (refused.length) {
       const kept = Object.fromEntries(refused.map(({ key }) => [key, standIns[key]]));
-      const again = renamedSplitOf(base.files, { names: { ...standIns, ...names, ...kept } }, { taken });
+      const again = renamedSplitOf(base.files, { names: { ...standIns, ...names, ...kept } }, { taken, beside });
       named = { ...again, skipped: [...again.skipped.filter(({ key }) => !(key in kept)), ...refused] };
     }
   } catch (error) {
@@ -292,6 +292,7 @@ export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
 
   return {
     files,
+    beside: named.beside,
     ...listsOf(files),
     renamed: Object.fromEntries(changes),
     joined,

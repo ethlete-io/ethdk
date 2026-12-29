@@ -17,6 +17,7 @@ import { statesOfComponent, wordEditsIn } from './state-words.mjs';
 import { HTML_TAGS } from './tag-name.mjs';
 
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
+const VARIANT_FILE = /^(elements|components)\/([^/]+)\/\2-round-\d+\/[^/]+(?<!\.drawings)\.html$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
 const LABEL_LENGTH = 40;
 const HOST_READ = /(?<![\w$.'])([\w$]+)\(\) === '/gu;
@@ -26,12 +27,14 @@ const NO_WORD = /['"`\\<>{}&]/u;
 
 const schema = new DomElementSchemaRegistry();
 // Angular writes a static input on its host too, and an output beside a DOM event of its name would answer both.
-const HOST_NAMES = new Set([
-  ...[...HTML_TAGS]
-    .flatMap((tag) => [...schema.allKnownAttributesOfElement(tag), ...schema.allKnownEventsOfElement(tag)])
-    .map((name) => name.toLowerCase()),
-  ...['capture', 'char', 'fetchpriority', 'is', 'list', 'role'],
-]);
+const hostNamesOf = (tags) =>
+  new Set([
+    ...tags
+      .flatMap((tag) => [...schema.allKnownAttributesOfElement(tag), ...schema.allKnownEventsOfElement(tag)])
+      .map((name) => name.toLowerCase()),
+    ...['capture', 'char', 'fetchpriority', 'is', 'list', 'role'],
+  ]);
+const HOST_NAMES = hostNamesOf([...HTML_TAGS]);
 // Only `body` has it, and no Baustein stands on that.
 HOST_NAMES.delete('text');
 
@@ -130,6 +133,15 @@ const readTemplate = (html, path) => {
   return { places, expressions, declared };
 };
 
+/** Whether Studio can read the template `html`. */
+export const isReadable = (html) => {
+  try {
+    return Boolean(readTemplate(html, 'template.html'));
+  } catch {
+    return false;
+  }
+};
+
 /** The edits that rename what a template reads from its class, null where a read cannot be found in the text. */
 const readEditsOf = (html, { expressions }, names) => {
   const edits = [];
@@ -167,10 +179,31 @@ export const givenOn = ({ attributes, inputs, outputs }) => [...attributes, ...i
 /** The name of something from `givenOn` as it is written. */
 export const spanTextOf = ({ keySpan }) => keySpan?.toString() ?? '';
 
-/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs`, those of them that are `states` (see `statesOfComponent`) and the `places` (`{ path, element, isInLoop }`) its tag stands at. */
-export const bausteineOf = (files) => {
+const membersOf = (path, source) => (source && classOf(sourceOf(path, source))?.members) ?? [];
+const memberNamesOf = (members) => members.flatMap((member) => (member.name ? [member.name.getText()] : []));
+
+/** The states of a component whose words can change in each of its open rounds too, with what those write; `taken` are the words only a round has. */
+const statesInRounds = (states, variants, files) =>
+  states.flatMap((state) => {
+    const inRounds = variants.map(({ base, members, template }) => {
+      const isUsed =
+        memberNamesOf(members).includes(state.input) ||
+        template.expressions.some(({ reads }) => reads.some(({ name }) => name === state.input));
+      if (!isUsed) return { words: [], spots: [] };
+
+      return statesOfComponent({ files, base, members, places: [] }).find(({ input }) => input === state.input);
+    });
+    if (!inRounds.every(Boolean)) return [];
+    const taken = inRounds.flatMap(({ words }) => words).filter((word) => !state.words.includes(word));
+
+    return [{ ...state, spots: [...state.spots, ...inRounds.flatMap(({ spots }) => spots)], taken }];
+  });
+
+/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs`, those of them that are `states` (see `statesOfComponent`) and the `places` (`{ path, element, isInLoop }`) its tag stands at. With `beside`, files of the product outside the split, their places count too, and `variants` are the templates of its open rounds. */
+export const bausteineOf = (files, beside = {}) => {
+  const all = { ...beside, ...files };
   const templates = new Map(
-    Object.entries(files)
+    Object.entries(all)
       .filter(([path]) => path.endsWith('.html'))
       .map(([path, html]) => [path, readTemplate(html, path)]),
   );
@@ -183,8 +216,17 @@ export const bausteineOf = (files) => {
     const kind = dir.slice(0, -1);
     const base = `${dir}/${id}/${id}`;
     const source = files[`${base}.component.ts`];
-    const members = (source && classOf(sourceOf(`${id}.ts`, source))?.members) ?? [];
-    const memberNames = members.flatMap((member) => (member.name ? [member.name.getText()] : []));
+    const members = membersOf(`${id}.ts`, source);
+    const variants = Object.keys(beside).flatMap((one) => {
+      const [, ownDir, ownId] = VARIANT_FILE.exec(one) ?? [];
+      if (ownDir !== dir || ownId !== id) return [];
+      const variantBase = one.slice(0, -'.html'.length);
+      const code = `${variantBase}.component.ts`;
+
+      return [
+        { base: variantBase, html: beside[one], template: templates.get(one), members: membersOf(code, beside[code]) },
+      ];
+    });
     const own = places.filter((place) => place.kind === kind && place.id === id);
     const givenAt = (element, input) => givenOn(element).find((one) => spanTextOf(one) === input);
 
@@ -198,9 +240,13 @@ export const bausteineOf = (files) => {
         tag,
         html: files[`${base}.html`],
         template: templates.get(`${base}.html`),
-        inputs: kind === 'component' ? memberNames : [],
-        states: kind === 'component' ? statesOfComponent({ files, base, members, places: own, givenAt }) : [],
+        inputs: kind === 'component' ? memberNamesOf(members) : [],
+        states:
+          kind === 'component'
+            ? statesInRounds(statesOfComponent({ files: all, base, members, places: own, givenAt }), variants, all)
+            : [],
         places: own,
+        variants,
       },
     ];
   });
@@ -259,29 +305,35 @@ const settledOf = (entries, things, used, skip) => {
 };
 
 const inputEntriesOf = (baustein, entries, skip) => {
-  const { inputs, html, template, places } = baustein;
+  const { inputs, places } = baustein;
+  const templates = [baustein, ...baustein.variants];
   if (!entries.length) return new Map();
   const own = new Set(inputs);
-  if (!readEditsOf(html, template, new Map())) {
+  if (!templates.every(({ html, template }) => readEditsOf(html, template, new Map()))) {
     for (const { key } of entries) skip(key, 'its template cannot be edited');
 
     return new Map();
   }
   const others = [
-    ...template.declared,
-    ...template.expressions.flatMap(({ reads }) => reads.map(({ name }) => name)),
+    ...templates.flatMap(({ template }) => [
+      ...template.declared,
+      ...template.expressions.flatMap(({ reads }) => reads.map(({ name }) => name)),
+    ]),
+    ...baustein.variants.flatMap(({ members }) => memberNamesOf(members)),
     ...places.flatMap(({ element }) => [
       ...givenOn(element).map(spanTextOf),
       ...element.references.map((one) => one.name),
     ]),
   ].filter((name) => !own.has(name));
+  const isSdkHost = places.some(({ element }) => element.attributes.some(({ name }) => /^et(?:-|[A-Z])/u.test(name)));
+  const hostNames = isSdkHost ? HOST_NAMES : hostNamesOf([baustein.tag]);
   const valid = entries.flatMap(({ key, input, name }) => {
     const next = inputNameOf(name);
-    const reason = template.declared.has(input)
+    const reason = templates.some(({ template }) => template.declared.has(input))
       ? 'the template declares its name too'
       : !INPUT.test(next) || next.length > LABEL_LENGTH
         ? 'no valid name'
-        : isKeyword(next) || HOST_NAMES.has(next.toLowerCase())
+        : isKeyword(next) || hostNames.has(next.toLowerCase())
           ? 'a name of the language or of HTML'
           : null;
     if (reason) skip(key, reason);
@@ -301,7 +353,7 @@ const inputEntriesOf = (baustein, entries, skip) => {
 /** The new words of a component's states, by input. */
 const wordEntriesOf = ({ states }, entries, skip) =>
   new Map(
-    states.map(({ input, words }) => {
+    states.map(({ input, words, taken }) => {
       const valid = entries.flatMap(({ key, input: own, word, name }) => {
         if (own !== input) return [];
         const next = cleanedOf(name);
@@ -313,7 +365,7 @@ const wordEntriesOf = ({ states }, entries, skip) =>
       const settled = settledOf(
         valid,
         words.map((word) => ({ thing: word, own: [word.toLowerCase()] })),
-        [],
+        taken.map((word) => word.toLowerCase()),
         skip,
       );
 
@@ -366,15 +418,16 @@ const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf, wor
  * `elements/<id>`, `components/<id>`, `components/<id>.<input>` or, for a word of a state, `components/<id>.<input>.<word>`. The name is the label, its ascii form the id. An entry that
  * names nothing known, gives no valid name or takes one in use is left out alone, `skipped` holds it as `{ key, reason }`;
  * `renamed` maps each key that got another id, input name or word to its new one. `taken` are ids the product uses besides these files.
+ * `beside` are files of the product outside the split, by path: the returned `beside` holds those that change with a name, and a name one of them cannot take is left out.
  */
-export function renamedSplitOf(files, answer, { taken = [] } = {}) {
+export function renamedSplitOf(files, answer, { taken = [], beside = {} } = {}) {
   const skipped = [];
   const skip = (key, reason) => skipped.push({ key, reason });
   const given = answer?.names;
   const names = given && typeof given === 'object' && !Array.isArray(given) ? Object.entries(given) : [];
-  if (!names.length) return { files, renamed: {}, skipped };
+  if (!names.length) return { files, beside: {}, renamed: {}, skipped };
 
-  const bausteine = bausteineOf(files);
+  const bausteine = bausteineOf(files, beside);
   const isNameInCss = Object.entries(files).some(
     ([path, text]) => path.endsWith('.css') && text.includes('[data-name'),
   );
@@ -460,7 +513,10 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
 
     return edits;
   };
-  const ownerOf = (path) => bausteine.find(({ base }) => path.startsWith(`${base}.`));
+  const ownerOf = (path) =>
+    bausteine.find(({ base, variants }) =>
+      path in files ? path.startsWith(`${base}.`) : variants.some((one) => path.startsWith(`${one.base}.`)),
+    );
   const textOf = (path, text) => {
     const owner = ownerOf(path);
     const inputs = inputsOf.get(owner) ?? new Map();
@@ -473,7 +529,7 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
     if (path.endsWith('.ts'))
       return renamedSourceOf(path, text, { idOf, classNames, inputs, nextPathOf, wordEdits: wordEditsOf(path) });
     if (!path.endsWith('.html')) return text;
-    const template = owner?.template ?? readTemplate(text, path);
+    const template = (path in files && owner?.template) || readTemplate(text, path);
 
     return editedOf(text, [
       ...template.places.flatMap(placeEditsOf),
@@ -484,6 +540,11 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
 
   return {
     files: Object.fromEntries(Object.entries(files).map(([path, text]) => [nextPathOf(path), textOf(path, text)])),
+    beside: Object.fromEntries(
+      Object.entries(beside)
+        .map(([path, text]) => [path, textOf(path, text)])
+        .filter(([path, text]) => text !== beside[path]),
+    ),
     renamed: Object.fromEntries([
       ...settled.filter(({ thing, next }) => thing.id !== next).map(({ key, next }) => [key, next]),
       ...[...inputsOf].flatMap(([one, all]) =>
