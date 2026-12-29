@@ -217,3 +217,75 @@ for (const [name, { html, css }] of Object.entries(WIDTHS)) {
     await shot(`widths-${name.split(',')[0].replace(' ', '-')}`);
   });
 }
+
+const PLACE_WIDTHS = {
+  shop: {
+    files: productOf({
+      markup: '<article studio-component-zeile titel="Huila" [neu]="false"></article>',
+      inputs: 'titel = input.required<string>(); neu = input(false);',
+      html: '<div class="innen"><b>{{ titel() }}</b><p>Aus Hochlagen, langsam geröstet</p>@if (neu()) {<i>Neu</i>}</div>',
+      drawings: `<div data-drawing="Nebeneinander" style="width: 720px"><article studio-component-zeile titel="Huila"></article></div>
+<div data-drawing="Untereinander" style="width: 260px"><article studio-component-zeile titel="Huila"></article></div>`,
+    }),
+    css: ':host { display: block; container-type: inline-size; } .innen { display: flex; gap: 24px; padding: 24px; background: rgb(226, 206, 170); color: rgb(38, 30, 24); } @container (max-width: 400px) { .innen { flex-direction: column; } }',
+    drawn: [
+      ['Nebeneinander', 720, 'row'],
+      ['Untereinander', 260, 'column'],
+    ],
+  },
+  'control room': {
+    files: productOf({
+      markup: '<button type="button" studio-component-zeile [nr]="71"></button>',
+      inputs: 'nr = input.required<number>();',
+      html: '<span class="innen"><strong>Auftrag {{ nr() }}</strong><small>Halle Nord, Tor 4</small></span>',
+      drawings: `<div data-drawing="Eine Zeile" style="width: 900px"><button type="button" studio-component-zeile [nr]="71"></button></div>
+<div data-drawing="Zwei Zeilen" style="width: 340px"><button type="button" studio-component-zeile [nr]="71"></button></div>`,
+    }),
+    css: ':host { display: block; width: 100%; padding: 16px; background: rgb(20, 40, 90); color: white; } .innen { display: flex; flex-direction: column; gap: 8px; } @media (min-width: 600px) { .innen { flex-direction: row; } }',
+    drawn: [
+      ['Eine Zeile', 900, 'row'],
+      ['Zwei Zeilen', 340, 'column'],
+    ],
+  },
+};
+
+for (const [name, { files, css, drawn }] of Object.entries(PLACE_WIDTHS)) {
+  test(`${name}: a drawing at a second width stands beside the usual one, each at its own width`, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(t, { ...files, 'components/zeile/zeile.css': css });
+    await pick('Zeile');
+    const read = () =>
+      canvas()
+        .locator('et-design-component-site[data-frame-id^="drawing-"] [data-studio-alone]:not([data-drawing=""])')
+        .evaluateAll((all) =>
+          all.map((one) => [
+            one.dataset.drawing,
+            one.querySelector('[studio-component-zeile]').offsetWidth,
+            getComputedStyle(one.querySelector('.innen')).flexDirection,
+          ]),
+        );
+    let last;
+    await waitFor(async () => JSON.stringify((last = await read())) === JSON.stringify(drawn), 'both widths').catch(
+      () => assert.deepEqual(last, drawn),
+    );
+    for (const [title] of drawn) await page.getByText(title, { exact: true }).first().waitFor();
+    await page.waitForTimeout(400);
+    const [one, other] = await canvas()
+      .locator('et-design-component-site[data-frame-id^="drawing-"] [data-studio-alone]:not([data-drawing=""])')
+      .evaluateAll((all) =>
+        all.map((drawing) => {
+          const { left, right, top, bottom } = drawing.getBoundingClientRect();
+
+          return {
+            left,
+            right,
+            top,
+            bottom,
+            isInView: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight,
+          };
+        }),
+      );
+    assert.ok(one.isInView && other.isInView, JSON.stringify([one, other]));
+    assert.ok(one.right <= other.left || one.bottom <= other.top, 'the drawings stand apart');
+    await shot(`part-widths-${name.replace(' ', '-')}`);
+  });
+}

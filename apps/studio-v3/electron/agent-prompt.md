@@ -293,7 +293,7 @@ as it stands; what a variant meets stands in its `meets`. State in the class of 
 Reply which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". Before you write,
 reply in one sentence what was picked and what you now prepare; write no round. In this turn, and after every later pick that brings a part with data from a
-server, derive from the part what can happen to its data and write it as one direct change per part (see „Changes to the page“): an input whose default is the loaded case, and one drawing per case, the loaded one first, in the part's own `.drawings.html`.
+server, derive from the part what can happen to its data and write it as one direct change per part: an input whose default is the loaded case, and one drawing per case, the loaded one first, in the part's own `.drawings.html`.
 
 A wish about the whole start page never leads to a section round. When you decide for a new round (see „Chat in a
 step“), it is the next `pages/start/layouts-round-<n>/`. From here on the wish sets the number of
@@ -453,13 +453,14 @@ as below; a part with other inputs stands only in its own. The person sees the f
 unless the change shows only in another. Studio adds all to the page after the pick.
 
 Studio shows a page and a component also in the conditions you write down for it, each under the name designers use ("Hover"). Write them
-when the person asks to see one or a pick brings data, and keep them in step with what you change. A condition changes everything on the page that
+when asked, for data a pick brings, for a width as below, and keep them in step with your changes. A condition changes all on the page that
 rests on the same data.
 
-- A component: `components/<id>/<id>.drawings.html` (a section: in its own folder), one top tag with `data-drawing="<name>"` per drawing. It is markup
-  around the tag that places the component, with other values in its inputs.
-  A drawing is as wide as its own element: a width in px there also sets what its media queries and vw see.
-  What a pointer or a key causes stands on the top tag in the browser's own words: `data-when="<selector>:hover"`, also
+- A component: `components/<id>/<id>.drawings.html` (a section: in its own folder), one top tag with `data-drawing="<name>"` per drawing. Markup
+  around the tag that places the component, other values in its inputs.
+  Where another width of a place changes its look, not only its size, draw that too, named by what one sees:
+  a width in px on the top tag; media queries and vw see it.
+  What a pointer or a key causes stands there in the browser's words: `data-when="<selector>:hover"`, also
   `:active`, `:focus`, `:focus-visible` or several in a row; without a selector it is the component's own tag. The
   `<page>` tag of a page's drawing takes the same, with the element's `id` as the selector: a pick can change its classes.
 - A page: `pages/start/page.drawings.html`, on a further page `content.drawings.html` in its folder. One tag

@@ -85,3 +85,10 @@ test('a state of the browser is asked for under the name designers use', () => {
   assert.match(statesPromptOf([], []), /name designers use for it there \(in German "Hover", not "Überfahren"\)/u);
   assert.match(instructionsOf(false), /under the name designers use \("Hover"\)/u);
 });
+
+test('both prompts ask for a drawing where another width of a place changes the look of a component', () => {
+  const asked = /another width of a place changes its look, not only its size, draw that too/u;
+  assert.match(instructionsOf(false), asked);
+  assert.match(statesPromptOf([], []), asked);
+  assert.match(statesPromptOf([], []), /"content"[^\n]*the width of a place/u);
+});
