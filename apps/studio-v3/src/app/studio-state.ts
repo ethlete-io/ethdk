@@ -431,6 +431,9 @@ type DataUse = { pageId: string; pageName: string; sectionId: string; section: s
 
 export type DataRow = Record<string, string>;
 
+/** One edit of data set `id`: `fields` go into the row the person saw as `shown[at]`, or into a new row when `at` is null; `fields` null removes the row. */
+export type DataRowEdit = { id: string; shown: DataRow[]; at: number | null; fields: DataRow | null };
+
 export type ProductDataSet = {
   id: string;
   name: string;
@@ -854,7 +857,7 @@ export type StudioApi = {
   readPictures: (paths: string[]) => Promise<PickedPictures>;
   /** Holds pictures that have no path of their own; `bytes` is null for one that cannot be read. */
   holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
-  setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
+  setDataRow: (request: { key: string; productId: string } & DataRowEdit) => Promise<void>;
   /** Has the own drawing of a component made from `place`; `isDrawn` is false when nothing stands there any more. */
   placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */

@@ -14,12 +14,10 @@ import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { injectMediaQueryIsMatched } from '@ethlete/core';
 import { aspectRatioOf, isVideoFile } from './studio-image';
-import { DataRow, ProductDataSet, ProductImage } from './studio-state';
+import { DataRowEdit, ProductDataSet, ProductImage } from './studio-state';
 import { BoardView, principleIdOf, START_PAGE_ID, usedDataSetsOf, useLabelOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
-
-export type DataRowsEdit = { id: string; rows: DataRow[] };
 
 @Component({
   selector: 'et-part-board',
@@ -225,7 +223,7 @@ export class PartBoardComponent {
   public principles = input<readonly string[]>([]);
   public principleRemove = output<string>();
   public swap = output<ImageSwap>();
-  public rows = output<DataRowsEdit>();
+  public rowEdit = output<DataRowEdit>();
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
   protected readonly IS_VIDEO = isVideoFile;
   protected usedDataSets = computed(() => usedDataSetsOf(this.dataSets()));
@@ -281,20 +279,14 @@ export class PartBoardComponent {
     const { draft } = this;
     if (!draft || draft.rowIndex !== cell.rowIndex || draft.key !== cell.key) return;
     this.draft = null;
-    this.rows.emit({
-      id: set.id,
-      rows: set.rows.map((row, index) => (index === cell.rowIndex ? { ...row, [cell.key]: draft.value } : row)),
-    });
+    this.rowEdit.emit({ id: set.id, shown: set.rows, at: cell.rowIndex, fields: { [cell.key]: draft.value } });
   }
 
   protected addRow(set: ProductDataSet) {
-    this.rows.emit({
-      id: set.id,
-      rows: [...set.rows, Object.fromEntries(Object.keys(set.fields).map((key) => [key, '']))],
-    });
+    this.rowEdit.emit({ id: set.id, shown: set.rows, at: null, fields: {} });
   }
 
   protected removeRow(set: ProductDataSet, rowIndex: number) {
-    this.rows.emit({ id: set.id, rows: set.rows.filter((_, index) => index !== rowIndex) });
+    this.rowEdit.emit({ id: set.id, shown: set.rows, at: rowIndex, fields: null });
   }
 }

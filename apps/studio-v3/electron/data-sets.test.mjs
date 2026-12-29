@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
-import { dataSetOf, writeDataRows } from './data-sets.mjs';
+import { dataSetOf, readDataSets, writeDataRow } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -99,7 +99,8 @@ test('editing the rows of a data set updates every section that repeats over it'
     section('kurz', 'Kurzliste', homeLoop('spieleHeute')),
   ]);
   const rows = MATCHES.rows.map((row, index) => (index === 1 ? { ...row, home: 'Werder Mitte' } : row));
-  await writeDataRows(folder, { id: 'spiele-heute', rows });
+  const edit = (fields) => writeDataRow(folder, { id: 'spiele-heute', shown: MATCHES.rows, at: 1, fields });
+  await edit({ home: 'Werder Mitte' });
   const stored = JSON.parse(readFileSync(join(folder, 'data', 'spiele-heute.json'), 'utf8'));
   assert.equal(stored.name, 'Spiele heute');
   assert.deepEqual(stored.fields, MATCHES.fields);
@@ -110,8 +111,80 @@ test('editing the rows of a data set updates every section that repeats over it'
     state.dataSets[0].uses.map((use) => use.sectionId),
     ['heute', 'kurz'],
   );
-  await assert.rejects(writeDataRows(folder, { id: 'spiele-heute', rows: [{ score: '1' }] }), /unbekannte Feld/);
+  await assert.rejects(edit({ score: '1' }), /unbekannte Feld/);
 });
+
+let count = 0;
+const PLAIN = {
+  werkstatt: {
+    fields: { arbeit: 'Arbeit', dauer: 'Dauer' },
+    rows: [
+      { arbeit: 'Hobeln', dauer: '2 Tage' },
+      { arbeit: 'Leimen', dauer: '1 Tag' },
+      { arbeit: 'Ölen', dauer: '3 Tage' },
+    ],
+    added: { arbeit: 'Sägen', dauer: '1 Tag' },
+  },
+  vereinsheim: {
+    fields: { name: 'Name' },
+    rows: [{ name: 'Nord' }, { name: 'Süd' }, { name: 'West' }],
+    added: { name: 'Ost' },
+  },
+};
+
+for (const [name, { fields, rows, added }] of Object.entries(PLAIN)) {
+  const [one, two, three] = rows;
+  const key = Object.keys(fields)[0];
+  const last = Object.keys(fields).at(-1);
+  const edited = async (now, edits, shown = rows) => {
+    const folder = product(`${name}-${count++}`, {
+      sections: [],
+      data: { liste: { name: 'Liste', fields, rows: now } },
+    });
+    for (const [at, change] of edits) await writeDataRow(folder, { id: 'liste', shown, at, fields: change });
+
+    return (await readDataSets(folder)).liste.rows;
+  };
+
+  test(`${name}: an edit of a plain list keeps what the agent wrote since the person saw it`, async () => {
+    const change = [[1, { [key]: 'Neu' }]];
+    const isNew = { ...two, [key]: 'Neu' };
+
+    assert.deepEqual(await edited([added, ...rows], change), [added, one, isNew, three]);
+    assert.deepEqual(await edited([two, three], change), [isNew, three]);
+    assert.deepEqual(await edited([three, two, one], change), [three, isNew, one]);
+    assert.deepEqual(await edited([one, two, added], change), [one, isNew, added]);
+    assert.deepEqual(await edited([added, ...rows], [[1, null]]), [added, one, three]);
+    assert.deepEqual(
+      (await edited([added, ...rows], [[null, {}]])).at(-1),
+      Object.fromEntries(Object.keys(fields).map((field) => [field, ''])),
+    );
+    await assert.rejects(edited([one, three], change), /„Liste“ ist nicht gespeichert/u);
+    await assert.rejects(edited([one, three, added], [[1, null]]), /„Liste“ ist nicht gespeichert/u);
+  });
+
+  test(`${name}: two edits of one row in quick succession both stand, also among equal rows`, async () => {
+    const twice = [
+      [0, { [key]: 'Neu' }],
+      [0, { [last]: 'Danach' }],
+    ];
+    const result = { ...one, [key]: 'Neu', [last]: 'Danach' };
+
+    assert.deepEqual(await edited(rows, twice), [result, two, three]);
+    assert.deepEqual(await edited([one, one], twice, [one, one]), [result, one]);
+    assert.deepEqual(
+      await edited(
+        [one, one, two],
+        [
+          [0, null],
+          [1, null],
+        ],
+        [one, one, two],
+      ),
+      [two],
+    );
+  });
+}
 
 test('the agent prompt makes server lists data sets, never fixed copy', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');

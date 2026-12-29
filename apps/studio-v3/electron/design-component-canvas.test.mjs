@@ -304,16 +304,16 @@ test(
     ]);
     const mounted = await Promise.all(dataFrames.map((id) => root.locator(`${host(id)} > *`).elementHandle()));
     const nextRows = ['Neuer Titel', 'Zweiter Titel'];
-    await page.evaluate((titles) => {
+    const change = { shown: initialRows.map((titel) => ({ titel })), titel: nextRows[0] };
+    await page.evaluate(({ shown, titel }) => {
       const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
 
-      return window.studioV3.setDataRows({
-        key: shell.chat().key,
-        productId: 'produkt-a',
-        id: 'titel',
-        rows: titles.map((titel) => ({ titel })),
-      });
-    }, nextRows);
+      const edit = { key: shell.chat().key, productId: 'produkt-a', id: 'titel', shown };
+
+      return window.studioV3
+        .setDataRow({ ...edit, at: 0, fields: { titel } })
+        .then(() => window.studioV3.setDataRow({ ...edit, at: 2, fields: null }));
+    }, change);
     await waitFor(
       async () => (await rowsOf()).every((rows) => rows.length === 2),
       'a data edit reaches both frames',
@@ -861,16 +861,17 @@ test(
     const repeat = (set) =>
       `<div class="titel-liste">@for (one of ${set}(); track one.titel) {<p class="titel-zeile" [attr.data-row]="one.titel">{{ one.titel }}</p>}</div></section>`;
     const threeTitles = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
-    await page.evaluate((titles) => {
-      const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    await page.evaluate(
+      ({ shown, titles }) => {
+        const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+        const edit = { key: shell.chat().key, productId: 'produkt-a', id: 'titel', shown };
 
-      return window.studioV3.setDataRows({
-        key: shell.chat().key,
-        productId: 'produkt-a',
-        id: 'titel',
-        rows: titles.map((titel) => ({ titel })),
-      });
-    }, threeTitles);
+        return window.studioV3
+          .setDataRow({ ...edit, at: 0, fields: { titel: titles[0] } })
+          .then(() => window.studioV3.setDataRow({ ...edit, at: null, fields: { titel: titles[2] } }));
+      },
+      { shown: nextRows.map((titel) => ({ titel })), titles: threeTitles },
+    );
     await root.evaluate(() => {
       window.everShown = new Set();
       new MutationObserver(() => {

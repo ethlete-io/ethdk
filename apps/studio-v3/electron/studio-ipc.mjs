@@ -17,7 +17,7 @@ import {
   storePictures,
 } from './chat-pictures.mjs';
 import { addComment, deleteDraft, draftsAgain, sendDrafts, updateDraft } from './comments.mjs';
-import { writeDataRows } from './data-sets.mjs';
+import { writeDataRow } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
 import { fixedPieceOrderOf, writePieceOrder } from './piece-order.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
@@ -1521,8 +1521,8 @@ export function registerStudioIpc({
       };
     },
     'pieces:fixed': (_event, { productId, ...request }) => fixedPieceOrderOf(productFolderOf(productId), request),
-    'data:rows': async (_event, { key, productId, id, rows }) => {
-      await writeDataRows(productFolderOf(productId), { id, rows });
+    'data:row': async (_event, { key, productId, ...edit }) => {
+      await writeDataRow(productFolderOf(productId), edit);
       await keepShown(productId, { page: shownPageIdFor(key, productId) });
 
       return () => emitStart(key, productId);
@@ -1742,7 +1742,7 @@ export function registerStudioIpc({
     Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
   const writesNoState = ['comment:add', 'comment:update', 'comment:delete', 'component:place'];
   const looksItself = ['state:undo', 'state:redo', 'state:go'];
-  const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:rows', 'pieces:order'];
+  const writesState = ['chat:next-page', 'principle:remove', 'image:swap', 'data:row', 'pieces:order'];
   const writesInOrder = ['option:adopt', 'chat:send', 'chat:answer'];
   const queued = {
     ...handlers,
@@ -1769,7 +1769,7 @@ export function registerStudioIpc({
     'state:go',
     'option:adopt',
     'image:swap',
-    'data:rows',
+    'data:row',
     'pieces:order',
     'chat:stop',
     'chat:send',

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
-import { dataSetOf, writeDataRows } from './data-sets.mjs';
+import { dataSetOf, writeDataRow } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { swapImage } from './images.mjs';
 import { freePageTreeOf } from './page.mjs';
@@ -112,14 +112,12 @@ test('a row image over a field the data set does not list under images is report
 
 test('editing the rows keeps the image fields and checks their ids', async () => {
   const folder = splitProduct('edit');
-  await writeDataRows(folder, { id: 'neu', rows: [{ titel: 'Funkstille', poster: 'poster-funkstille' }] });
+  const add = (fields) => writeDataRow(folder, { id: 'neu', shown: [], at: null, fields });
+  await add({ titel: 'Funkstille', poster: 'poster-funkstille' });
 
   const stored = JSON.parse(readFileSync(join(folder, 'data', 'neu.json'), 'utf8'));
   assert.deepEqual(stored.images, ['poster']);
-  await assert.rejects(
-    writeDataRows(folder, { id: 'neu', rows: [{ titel: 'X', poster: 'Kein Bild' }] }),
-    /braucht eine Bild-id/,
-  );
+  await assert.rejects(add({ titel: 'X', poster: 'Kein Bild' }), /braucht eine Bild-id/);
 });
 
 test('the agent prompt asks for a row image by field for titles, posters and covers', () => {

@@ -101,7 +101,7 @@ for (const one of CASES) {
       studio.call('image:swap', { id: 'platz', name: 'foto.png', bytes: Buffer.concat([bytes, Buffer.from(more)]) });
     const writers = {
       'image:swap': () => swap(),
-      'data:rows': () => studio.call('data:rows', { id: 'liste', rows: [{ titel: 'Zwei' }] }),
+      'data:row': () => studio.call('data:row', { id: 'liste', shown: [], at: null, fields: { titel: 'Zwei' } }),
       'principle:remove': () => studio.call('principle:remove', { text: PRINCIPLE }),
     };
     for (const [channel, write] of Object.entries(writers)) {

@@ -31,7 +31,7 @@ import {
   Answers,
   Chat,
   CommentDraft,
-  DataRow,
+  DataRowEdit,
   DrawingPlace,
   GuideStep,
   laterStepOf,
@@ -255,11 +255,11 @@ class StudioBridge {
     );
   }
 
-  /** Replaces the rows of data set `id`; every section that repeats over it shows them. */
-  public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
+  /** Writes one edit of a data set; every section that repeats over it shows it. */
+  public setDataRow(chat: Chat, edit: DataRowEdit) {
     const productId = chat.productId;
     if (productId)
-      this.call(chat, (api) => this.untilEnd(chat.key, api.setDataRows({ key: chat.key, productId, ...request })));
+      this.call(chat, (api) => this.untilEnd(chat.key, api.setDataRow({ key: chat.key, productId, ...edit })));
   }
 
   /** Writes a new order of pieces into the source, or only asks what sets it when the piece keeps its place; a write that is refused for now says why in the chat and gives no reason. */

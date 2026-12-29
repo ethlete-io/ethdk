@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
-import { readDataSets, writeDataRows } from './data-sets.mjs';
+import { readDataSets, writeDataRow } from './data-sets.mjs';
 import { startStateOf } from './product-state.mjs';
 import { writeSetTypes } from './set-types.mjs';
 
@@ -124,32 +124,55 @@ for (const { product, kind, lists, own, entries } of PRODUCTS) {
       [two, one],
     );
 
-    const renamed = dataRows[first].map((row) => ({ ...row, id: `${row.id}-neu` }));
-    await assert.rejects(writeDataRows(folder, { id: first, rows: renamed }), /steht fest/u);
-    await writeDataRows(folder, { id: first, rows: dataRows[first].map((row) => ({ ...row, name: 'Neu' })) });
+    const edit = (fields) => writeDataRow(folder, { id: first, shown: dataRows[first], at: 1, fields });
+    await assert.rejects(edit({ id: `${one}-neu` }), /steht fest/u);
+    await edit({ name: 'Neu' });
     assert.deepEqual((await json(kindFile)).entries[one], { name: 'Neu', bild: `bild-${one}` });
   });
 
   test(`${product}: an edited cell of an entry shows in every list, one of the list stays there`, async (t) => {
     const { folder, json } = await productIn(t, STANDING);
     const rowsIn = async (id) => (await readDataSets(folder))[id].rows;
-    const edit = async (id, change) => writeDataRows(folder, { id, rows: change(await rowsIn(id)) });
+    const edit = async (id, at, fields) => writeDataRow(folder, { id, shown: await rowsIn(id), at, fields });
 
-    await edit(first, ([row, ...rest]) => [{ ...row, name: 'Neu' }, ...rest]);
+    await edit(first, 0, { name: 'Neu' });
     assert.equal((await rowsIn(second))[1].name, 'Neu');
-    await edit(first, ([row, ...rest]) => [{ ...row, [own]: '9' }, ...rest]);
+    await edit(first, 0, { [own]: '9' });
     assert.deepEqual((await json(`data/${first}.json`)).rows, [
       { id: two, [own]: '9' },
       { id: one, [own]: '2' },
     ]);
 
-    await edit(first, ([, ...rest]) => rest);
+    await edit(first, 0, null);
     assert.deepEqual((await json(`data/${first}.json`)).rows, [{ id: one, [own]: '2' }]);
     assert.equal((await rowsIn(second)).length, 3);
 
-    await edit(second, (rows) => [...rows, { id: '', name: '', bild: '' }]);
+    await edit(second, null, {});
     assert.equal((await rowsIn(second))[3].id, `${kind}-1`);
     assert.equal((await rowsIn(first)).length, 1);
+  });
+
+  test(`${product}: an edit of a list keeps what was written to its entries since the person saw it`, async (t) => {
+    const { folder, write, json } = await productIn(t, STANDING);
+    const seen = await readDataSets(folder);
+    const edit = (id, at, fields) => writeDataRow(folder, { id, shown: seen[id].rows, at, fields });
+
+    await edit(first, 0, { name: 'Neu' });
+    await edit(second, 1, { bild: 'anderes' });
+    await edit(first, 0, { [own]: '9' });
+    assert.deepEqual((await json(kindFile)).entries[two], { name: 'Neu', bild: 'anderes' });
+
+    const list = await json(`data/${first}.json`);
+    await write(`data/${first}.json`, { ...list, rows: [{ id: three, [own]: '7' }, ...list.rows] });
+    await edit(first, 0, { name: 'Neuer' });
+    await edit(first, 1, null);
+    assert.deepEqual((await json(`data/${first}.json`)).rows, [
+      { id: three, [own]: '7' },
+      { id: two, [own]: '9' },
+    ]);
+    assert.equal((await json(kindFile)).entries[two].name, 'Neuer');
+    assert.equal((await json(kindFile)).entries[three].name, `Name ${three}`);
+    await assert.rejects(edit(first, 1, { name: 'Weg' }), /„Erste“ ist nicht gespeichert/u);
   });
 
   test(`${product}: a list that names a missing entry says so`, async (t) => {

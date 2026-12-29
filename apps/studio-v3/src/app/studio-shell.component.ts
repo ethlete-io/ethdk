@@ -67,7 +67,7 @@ import { explorerSourcesOf } from './explorer-sources';
 import { alonePageWidthKeyOf, CanvasFrame, CanvasLayout } from './canvas-layout';
 import { AskedPlace, canMovePlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
-import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
+import { ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { prototypeSourceOf, ScreenSize, windowFramesOf } from './prototype-screen';
 import { injectPrototypeWindow } from './prototype-window';
@@ -196,6 +196,7 @@ import {
   Product,
   ViewZoom,
   Answers,
+  DataRowEdit,
   DrawingPlace,
   StartPage,
 } from './studio-state';
@@ -616,7 +617,7 @@ const OPEN_WORDS = 'das Geöffnete';
               [dataSets]="chat()?.dataSets ?? []"
               [principles]="chat()?.principles ?? []"
               (swap)="swapImage($event)"
-              (rows)="setDataRows($event)"
+              (rowEdit)="setDataRow($event)"
               (principleRemove)="removePrinciple($event)"
               class="absolute inset-0 z-10"
             />
@@ -2813,9 +2814,9 @@ export class StudioShellComponent {
     if (chat) this.bridge.removePrinciple(chat, text);
   }
 
-  protected setDataRows(request: DataRowsEdit) {
+  protected setDataRow(edit: DataRowEdit) {
     const chat = this.chat();
-    if (chat) this.bridge.setDataRows(chat, request);
+    if (chat) this.bridge.setDataRow(chat, edit);
   }
 
   protected openPrototypeWindow() {

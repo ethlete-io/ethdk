@@ -68,7 +68,7 @@ const studioOf = async (t) => {
     orderPieces: () => held('orderPieces'),
     undoState: () => held('undoState'),
     redoState: () => held('redoState'),
-    setDataRows: () => held('setDataRows'),
+    setDataRow: () => held('setDataRow'),
     removePrinciple: () => held('removePrinciple'),
     swapImage: () => held('swapImage'),
     moveSection: () => held('moveSection'),
@@ -274,7 +274,7 @@ const stepsOf = ({ reads }) => reads.map(({ what }) => what).filter((what) => /^
 
 for (const [what, write] of [
   ['an order', ({ bridge, chat }) => bridge.orderPieces(chat(), { from: 0, to: 1 }).subscribe()],
-  ['a data set', ({ bridge, chat }) => bridge.setDataRows(chat(), { id: 'd', rows: [] })],
+  ['a data set', ({ bridge, chat }) => bridge.setDataRow(chat(), { id: 'd', shown: [], at: null, fields: {} })],
   ['the brief', ({ bridge, chat }) => bridge.removePrinciple(chat(), 'Ruhig')],
   ['an image', ({ bridge, chat }) => bridge.swapImage(chat(), { id: 'b', file: FILE })],
 ])
@@ -339,7 +339,7 @@ test('a key pressed while the agent works, or before it began, does not step', a
   const studio = await studioOf(t);
   const { bridge, chat, reads, emit } = studio;
   emit({ type: 'steps', steps: { undo: true, redo: false } });
-  bridge.setDataRows(chat(), { id: 'd', rows: [] });
+  bridge.setDataRow(chat(), { id: 'd', shown: [], at: null, fields: {} });
   bridge.stepByKey(chat(), 'undo');
   emit({ type: 'busy', busy: true });
   bridge.stepByKey(chat(), 'undo');

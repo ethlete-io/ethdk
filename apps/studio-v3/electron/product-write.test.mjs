@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { addComment, updateDraft } from './comments.mjs';
-import { writeDataRows } from './data-sets.mjs';
+import { writeDataRow } from './data-sets.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { setShownCopyOf, syncShown } from './shown-copy.mjs';
 
@@ -146,7 +146,7 @@ for (const { id, set, field, page } of PRODUCTS) {
       y: 1,
     });
     await updateDraft(folder, { id: comment, text: 'zwei' });
-    await writeDataRows(folder, { id: set, rows: [{ [field]: 'neu' }] });
+    await writeDataRow(folder, { id: set, shown: [{ [field]: 'alt' }], at: 0, fields: { [field]: 'neu' } });
 
     assert.equal(JSON.parse(await read(`comments/${comment}.json`)).text, 'zwei');
     assert.equal(JSON.parse(await read(`data/${set}.json`)).rows[0][field], 'neu');

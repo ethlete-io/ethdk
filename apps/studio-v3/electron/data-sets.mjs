@@ -292,21 +292,21 @@ export function dataSetsOf(pages, sets, errors = []) {
 /** The rows of each data set by id, as the page renderer reads them. */
 export const dataRowsOf = (sets) => Object.fromEntries(Object.values(sets).map((set) => [set.id, set.rows]));
 
-/** The rows `from` turns into `to`, as pairs `[old, new]` of indices: the equal ones at both ends, and those between them by position; an added row has no old one. */
-const rowPairsOf = (from, to) => {
-  const isSame = (one, other) => JSON.stringify(from[one]) === JSON.stringify(to[other]);
-  const shorter = Math.min(from.length, to.length);
-  let start = 0;
-  while (start < shorter && isSame(start, start)) start++;
-  let end = 0;
-  while (end < shorter - start && isSame(from.length - 1 - end, to.length - 1 - end)) end++;
+/** The index in `rows`, the rows as they are now, of the row the person saw as `shown[at]`; -1 when it is not there any more. */
+const standingIndexOf = (rows, shown, at, { entries }) => {
+  const seen = shown[at];
+  const isSeen = (row) => Object.entries(seen).every(([key, text]) => row[key] === text);
+  const isNamed = (row) => Boolean(seen.id) && row.id === seen.id;
+  if (rows[at] && isSeen(rows[at])) return at;
 
-  return to.map((_, index) => {
-    if (index < start) return [index, index];
-    if (index >= to.length - end) return [index + from.length - to.length, index];
+  for (const isSame of [isSeen, isNamed]) {
+    const [before, now] = [shown, rows].map((all) => [...all.keys()].filter((index) => isSame(all[index])));
+    if (now.length && now.length === before.length) return now[before.indexOf(at)];
+  }
+  const isOther = (row) => shown.some((one) => Object.entries(one).every(([key, text]) => row[key] === text));
+  if (!entries && rows.length === shown.length && !isOther(rows[at])) return at;
 
-    return [index < from.length - end ? index : null, index];
-  });
+  return rows.findLastIndex(isSeen);
 };
 
 const recordOfList = ({ name, source, entries, fields, images, rows }) => ({
@@ -336,48 +336,47 @@ const freeEntryIdOf = (list, entries) => {
   return `${list.entries}-${count}`;
 };
 
-/** The list and its entries after its filled rows `from` were edited to `to`: a field of the entry changes at the entry, a field of the list in its row. */
-const editedListOf = (list, kind, { from, to }) => {
-  const entries = { ...kind.entries };
-  const rows = rowPairsOf(from, to).map(([old, index]) => {
-    const row = to[index];
-    const id = old === null ? freeEntryIdOf(list, entries) : list.rows[old].id;
-    const changed = Object.keys(kind.fields).filter(
-      (key) => key !== 'id' && (old === null || row[key] !== from[old][key]),
-    );
-    if (old !== null && row.id !== from[old].id) {
-      throw new Error(`Die id "${id}" steht fest: über sie finden die Listen den Eintrag`);
-    }
-    if (old === null || changed.length) {
-      entries[id] = { ...entries[id], ...Object.fromEntries(changed.map((key) => [key, row[key]])) };
-    }
+const pickedOf = (row, fields) => Object.fromEntries(Object.keys(fields).map((key) => [key, row[key]]));
 
-    return { id, ...Object.fromEntries(Object.keys(list.fields).map((key) => [key, row[key]])) };
-  });
+/** The list and its entries with `row` at `index`, or without that row when `row` is undefined: a field of the entry changes at the entry, a field of the list in its row. */
+const editedListOf = (list, kind, { index, row }) => {
+  if (!row) return { list: { ...list, rows: list.rows.toSpliced(index, 1) }, kind };
+  const id = list.rows[index]?.id ?? freeEntryIdOf(list, kind.entries);
+  if (list.rows[index] && row.id !== id) {
+    throw new Error(`Die id "${id}" steht fest: über sie finden die Listen den Eintrag`);
+  }
 
-  return { list: { ...list, rows }, kind: { ...kind, entries } };
+  return {
+    list: { ...list, rows: list.rows.toSpliced(index, 1, { id, ...pickedOf(row, list.fields) }) },
+    kind: { ...kind, entries: { ...kind.entries, [id]: { ...kind.entries[id], ...pickedOf(row, kind.fields) } } },
+  };
 };
 
-/** Replaces the rows of data set `id` with `rows` (checked against its fields); name, source and fields stay. A changed field of an entry shows in every list of that entry. */
-export async function writeDataRows(folder, { id, rows }) {
+/** Writes one edit of data set `id` into its rows as they are now: `fields` go into the row the person saw as `shown[at]`, or into a new last row when `at` is null; `fields` null removes the row. A changed field of an entry shows in every list of that entry. */
+export async function writeDataRow(folder, { id, shown, at, fields }) {
   if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
   const file = join(DATA_DIR, `${id}.json`);
   const list = dataListOf(await readFile(join(folder, file), 'utf8'), id);
   const kinds = list.entries ? await readKinds(folder) : {};
   const set = filledListOf(list, kinds);
-  const to = rowsOf(rows, set.fields, 'rows', set.images);
-  if (!list.entries) {
-    await writeProduct(folder, { next: { [file]: jsonTextOf(recordOfList({ ...list, rows: to })) } });
-
-    return to;
+  const index = at === null ? set.rows.length : standingIndexOf(set.rows, shown, at, list);
+  if (index < 0) {
+    throw new Error(
+      `Deine Änderung in „${list.name}“ ist nicht gespeichert: Die Zeile wurde inzwischen geändert oder entfernt.`,
+    );
   }
-  const edited = editedListOf(list, kinds[list.entries], { from: set.rows, to });
+  const changed = fields ? [{ ...set.rows[index], ...fields }] : [];
+  const rows = rowsOf(set.rows.toSpliced(index, 1, ...changed), set.fields, 'rows', set.images);
+  if (!list.entries) {
+    await writeProduct(folder, { next: { [file]: jsonTextOf(recordOfList({ ...list, rows })) } });
+
+    return;
+  }
+  const edited = editedListOf(list, kinds[list.entries], { index, row: fields ? rows[index] : undefined });
   await writeProduct(folder, {
     next: {
       [file]: jsonTextOf(recordOfList(edited.list)),
       [join(ENTRIES_DIR, `${list.entries}.json`)]: jsonTextOf(recordOfKind(edited.kind)),
     },
   });
-
-  return to;
 }

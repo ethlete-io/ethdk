@@ -144,7 +144,14 @@ test('an action of the old project UI during a pending switch never applies to t
     const opening = studio.call('project:open');
     await wait(50);
     await assert.rejects(
-      studio.call('data:rows', { key: 'frischling', productId: 'frischling', id: 'liste', rows: [{ titel: 'Zwei' }] }),
+      studio.call('data:row', {
+        key: 'frischling',
+        productId: 'frischling',
+        id: 'liste',
+        shown: [],
+        at: null,
+        fields: { titel: 'Zwei' },
+      }),
       /gewechselt/,
     );
     release();
