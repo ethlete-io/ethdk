@@ -488,12 +488,12 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
     await waitFor(() => canvas().locator('.team-da').count(), 'another page in Studio', 20_000);
     await changeAll('andere');
     await componentRowsIn(page, 'Marke').first().click();
-    await waitFor(
-      async () => !(await canvas().locator('[data-frame-box] .weiter').count()),
-      'a component in Studio',
-      20_000,
-    );
+    const drawing = canvas().locator('[data-frame-box^="drawing-marke-"]');
+    await waitFor(() => drawing.locator('[data-ready]').count(), 'a component in Studio', 20_000);
+    assert.equal(await canvas().locator('[data-frame-box^="page:"]').count(), 0, 'no page beside the component');
     await changeAll('teil');
+    await waitFor(async () => (await drawing.innerText()).includes('wort-teil2'), 'the change in Studio', 20_000);
+    await app.shot(`${name}-component-changed`);
     assert.equal(await screen.locator('.team-da').count(), 0, 'the window stays at its page');
     assert.deepEqual(errors, []);
   });
