@@ -54,6 +54,9 @@ const elementNamedBy = ({ place, states }: ReturnType<typeof partsOf>, { drawing
   );
 };
 
+/** The place a drawing of the page names when all it shows is in one state at the same time. */
+const EVERYWHERE = '*';
+
 /** Marks what the drawing under `host` wants to be shown in states of the browser, each with all around it; null when it names none. The drawing names one on its top element, and each element in it can name its own. Without a `component` the drawing is the page itself and `when` names it. */
 export const markStates = (
   host: HTMLElement,
@@ -72,6 +75,8 @@ export const markStates = (
     const element = isInDrawing && words.startsWith(':') ? drawing : elementNamedBy(parts, { drawing, host, isPage });
     const onElement = statesOnElement(parts.states);
     const around = onElement.filter((state) => REACHES_AROUND.includes(state));
+    if (isPage && parts.place === EVERYWHERE)
+      for (const one of host.querySelectorAll('*')) wanted.set(one, new Set(onElement));
     for (let one = element; one && one !== host; one = one.parentElement) {
       const states = wanted.get(one) ?? new Set();
       for (const state of one === element ? onElement : around) states.add(state);

@@ -7,6 +7,11 @@ const MAX_HEIGHT = 2400;
 const NOISE = 1;
 const PAGE_NOW = 'jetzt';
 const PAGE_AGAIN = 'jetzt-nochmal';
+const PAGE_HOVERED = 'jetzt-hover';
+const EVERYTHING_HOVERED = { members: {}, parts: [], when: '*:hover' };
+
+/** The name of the state in which the pointer is on all of a page at the same time. */
+export const HOVER = 'Hover';
 
 const isSameRow = (before, after, beforeRow, afterRow, [left, right] = [0, after.width]) => {
   const [one, other] = [
@@ -221,6 +226,67 @@ export const openedShotsOf = async ({
   }
 
   return { shots, findings };
+};
+
+/** The ranges of rows in `rows` where two pictures of the same size differ; those that share their neighbours are one. */
+const changedRangesOf = (before, after, { top, bottom }) => {
+  const ranges = [];
+  for (let row = Math.max(0, Math.floor(top)); row < Math.min(after.height, bottom); row++) {
+    if (isSameRow(before, after, row, row)) continue;
+    const last = ranges.at(-1);
+    if (last && row - last.bottom <= 2 * NEIGHBOUR) last.bottom = row + 1;
+    else ranges.push({ top: row, bottom: row + 1 });
+  }
+
+  return ranges;
+};
+
+/**
+ * `shots`, the places of the page with `component` that look different under the pointer, all at the same time, named by the state `HOVER`.
+ * With `pageNow` (see `changeShotsOf`) only those that differ from the page as it is under the pointer.
+ */
+export const hoverShotsOf = async ({
+  state,
+  id,
+  drawId,
+  component: shown,
+  drawn = null,
+  pageNow = null,
+  dir,
+  renderBitmaps,
+  savePng,
+}) => {
+  const [device] = DEVICES;
+  const drawnAs = (name, component, more = { drawn }) =>
+    shotOf({ state, id: `${drawId}-${name}`, component, device, renderBitmaps, ...more });
+  const under = await drawnAs('hover', { ...shown, condition: EVERYTHING_HOVERED });
+  let rows = { top: 0, bottom: under.height };
+  if (pageNow) {
+    const key = `${PAGE_HOVERED}:${device}`;
+    if (!pageNow.has(key)) {
+      const now = shotOf({
+        state,
+        id: PAGE_HOVERED,
+        component: { ...state.page.component, condition: EVERYTHING_HOVERED },
+        device,
+        renderBitmaps,
+      });
+      pageNow.set(key, now);
+      now.catch(() => pageNow.delete(key));
+    }
+    rows = changedRowsOf(await pageNow.get(key), under);
+    if (!rows) return { shots: [] };
+  }
+  const rest = await drawnAs('ohne-hover', { ...shown, condition: undefined });
+  const moved = changedRowsOf(rest, under);
+  if (!moved) return { shots: [] };
+  const isSameSize = rest.width === under.width && rest.height === under.height;
+  const places = (isSameSize ? changedRangesOf(rest, under, rows) : [moved]).map((range) =>
+    placeOf(under.height, range, true),
+  );
+  const saved = await savedShotsOf({ after: under, shown: places, id: `${id}-hover`, device, dir, savePng });
+
+  return { shots: saved.map((shot) => ({ ...shot, state: HOVER })) };
 };
 
 /** Draws the page as it is on each device into `pageNow`, ahead of `changeShotsOf`. */

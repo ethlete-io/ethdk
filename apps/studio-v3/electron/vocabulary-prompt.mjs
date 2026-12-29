@@ -25,14 +25,37 @@ const requiredVar = (vars, name) => {
   return `\`var(${name})\``;
 };
 
+const TONE_STATES = ['rest', 'hover', 'focus', 'active', 'disabled'];
+/** What each variable of the theme is for; those of `TONE_STATES` stand under the name before the state. */
+const USES = [
+  [['--et-surface-background'], 'the ground of an area'],
+  [['--et-surface-next-background'], 'the ground one level above it'],
+  [['--et-surface-text', '--et-surface-text-muted', '--et-surface-text-subtle'], 'text, secondary, tertiary'],
+  [['--et-surface-border'], 'lines'],
+  [['--et-surface-tint'], 'only mixed in weakly over a ground, as `bg-(--et-surface-tint)/10`, never at full strength'],
+  [['--et-tone-fill'], 'a filled area'],
+  [['--et-tone-on-fill'], 'text on it'],
+  [['--et-tone-text'], 'coloured text on a surface'],
+  [['--et-radius-xs', '--et-radius-sm', '--et-radius-md', '--et-radius-lg'], 'corners'],
+  [['--et-font-family'], 'body font'],
+  [['--material-surface', '--material-blur', '--material-edge'], 'over a picture'],
+];
+
 const themeTokensPrompt = () => {
   const vars = themeVarsOf();
   const spaces = vars.filter((name) => name.startsWith('--space-'));
   const sizes = vars.filter((name) => name.startsWith('--font-size-'));
+  const isTone = (name) => name.startsWith('--et-tone-');
+  const used = USES.flatMap(([own]) =>
+    own.flatMap((name) => (isTone(name) ? TONE_STATES.map((state) => `${name}-${state}`) : name)),
+  );
   const rest = vars.filter((name) => !spaces.includes(name) && !sizes.includes(name) && name !== '--spacing');
+  const unknown = [...rest.filter((name) => !used.includes(name)), ...used.filter((name) => !rest.includes(name))];
+  if (unknown.length) throw new Error(`the prompt and the theme differ in ${unknown.join(', ')}; fix the list of uses`);
+  const uses = USES.map(([own, use]) => `${names(own.map((name) => (isTone(name) ? `${name}-*` : name)))} (${use})`);
 
   return [
-    `Tokens Studio sets on every frame: spacing ${names([spaces[0]])} to ${names([spaces.at(-1)])} (every step in between), text sizes ${names(sizes)}, and ${names(rest)}; 1rem = 10px. Any other \`--et-*\` name must exist in the SDK.`,
+    `Tokens Studio sets on every frame: spacing ${names([spaces[0]])} to ${names([spaces.at(-1)])} (every step in between), text sizes ${names([sizes[0]])} to ${names([sizes.at(-1)])} (the steps of \`text-*\`), and ${uses.join(', ')}, \`*\` being ${names(TONE_STATES)}; 1rem = 10px. Any other \`--et-*\` name must exist in the SDK.`,
     `The product's primary colour is ${requiredVar(vars, '--et-tone-fill-rest')}, text on it ${requiredVar(vars, '--et-tone-on-fill-rest')}; ${requiredVar(vars, '--et-surface-text')} is ink, never the brand colour.`,
     'The accent colour: `etProvideColor="accent"` on an element makes these tone variables the accent there and below it; an SDK control takes `color="accent"` instead.',
   ].join('\n  ');

@@ -334,7 +334,7 @@ breakpoints work; the phone is `max-md:`.
 one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
 No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-surface-background)`,
-`text-(--et-tone-fill-rest)`.
+`text-(--et-tone-text-rest)`.
   <!-- block:theme-tokens -->
 
 <!-- sdk -->`etProvideSurface="<level>"` puts an area on a surface level the first message names.
@@ -453,7 +453,7 @@ What opens in a variant or alternative, `<id>.drawings.html` beside its files ho
 as below; a part with other inputs stands only in its own. The person sees the first: `<page data-drawing="Ruhe"></page>`,
 unless the change shows only in another. Studio adds all to the page after the pick.
 
-Studio shows a page and a component also in the conditions you write down for it, each under its German name. Write them
+Studio shows a page and a component also in the conditions you write down for it, each under the name designers use ("Hover"). Write them
 when the person asks to see one or a pick brings data, and keep them in step with what you change. A condition changes everything on the page that
 rests on the same data.
 

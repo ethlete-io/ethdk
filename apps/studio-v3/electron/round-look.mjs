@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { changeShotsOf, drawPageNow, openedShotsOf, variantShotsOf } from './change-shots.mjs';
+import { changeShotsOf, drawPageNow, HOVER, hoverShotsOf, openedShotsOf, variantShotsOf } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
 import {
   componentRoundsOf,
@@ -38,6 +38,8 @@ const SHOT_JUDGEMENT =
 const SECOND_LOOK_JUDGEMENT =
   'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
 
+const HOVER_JUDGEMENT = `Auf „${HOVER}“ liegt der Zeiger auf allem zugleich: Ist dort alles so gut zu lesen wie in Ruhe?`;
+
 const REQUEST_JUDGEMENT =
   'Das ist der Stand nach deiner Änderung. Lies alle Bilder, auch die der Person, und vergleiche: sieht es so aus, wie sie es oben verlangt, und ist der Rest unverändert? Behebe, was abweicht oder kaputt ist, sonst behalte es.';
 const REQUEST_HEAD = 'Das hat die Person verlangt:';
@@ -69,7 +71,9 @@ export const repairPromptOf = (
   ].join('\n');
   const judgement = isRequested ? REQUEST_JUDGEMENT : again || isPlace ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT;
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  const hover = shots.some(({ state }) => state === HOVER) ? ` ${HOVER_JUDGEMENT}` : '';
+
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${judgement}${hover}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 /** The drawings the variant `id` in `roundDir` brings along; its frame shows the first one. */
@@ -79,18 +83,19 @@ export const roundDrawingsOf = async (folder, roundDir, id) => {
   return pageDrawingsIn(folder, roundDrawingsFileOf(roundDir, id)).drawings;
 };
 
-/** `rendered` with a picture of each of the `drawings` of the page with `component`; `input` is that of `openedShotsOf`. */
+/** `rendered` with a picture of each of the `drawings` of the page with `component` and of what the pointer changes on it; `input` is that of `openedShotsOf` and `hoverShotsOf`. */
 export const withOpenedOf = async (input, rendered) => {
-  const { id, drawings, dir, renderBitmaps, savePng } = input;
-  if (!drawings.length || !dir || !renderBitmaps || !savePng) return rendered;
+  const { id, dir, renderBitmaps, savePng } = input;
+  if (!dir || !renderBitmaps || !savePng) return rendered;
   if (rendered.findings.some(({ kind }) => kind === 'not-drawn')) return rendered;
   try {
     const opened = await openedShotsOf(input);
+    const hovered = await hoverShotsOf(input);
 
     return {
       ...rendered,
       findings: [...rendered.findings, ...opened.findings],
-      shots: [...(rendered.shots ?? []), ...opened.shots],
+      shots: [...(rendered.shots ?? []), ...opened.shots, ...hovered.shots],
     };
   } catch (error) {
     console.error(`Studio v3: the opened states of ${id} are not drawn: ${error.message}`);
@@ -672,7 +677,7 @@ export function chatLooksOf({
       if (!isLive(look)) return [];
       const drawings = (await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id)).slice(1);
       const { shots, findings, unchanged, places } = await withOpenedOf(
-        { state, id: drawId, drawId, component, drawings, dir: shotDir, renderBitmaps, savePng },
+        { state, id: drawId, drawId, component, drawings, pageNow, dir: shotDir, renderBitmaps, savePng },
         changed,
       );
       if (!isLive(look)) return [];

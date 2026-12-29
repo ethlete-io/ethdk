@@ -33,7 +33,7 @@ A component has one kind, both or none. Answer each kind for each component: wit
 A state stands at the component whose look changes, not again at one that only holds it. Draw only what looks different, and a combination only where it looks different from what the single states show. When a component gets drawings and has none yet, the first one shows it as it usually stands.
 
 ${formatOf()}
-Every value is a literal. Give each drawing a short name in the language of the product's texts.
+Every value is a literal. Give each drawing a short name in the language of the product's texts; a state of the browser has the name designers use for it there (in German "Hover", not "Überfahren").
 
 Answer with this JSON only, nothing before or after it, with every key below but a kind a component is not asked for:
 { "states": { "<key>": { "content": "<all drawings of this kind as markup, or none>", "use": "<all drawings of this kind as markup, or none>" } } }`;

@@ -8,6 +8,7 @@ import { MAX_ROWS } from './data-sets.mjs';
 import { ICON_NAMES } from './icons.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
 import { REPLY_MAX_LENGTH } from './replies.mjs';
+import { statesPromptOf } from './states-prompt.mjs';
 import { themeVarsOf } from './vocabulary-prompt.mjs';
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -63,10 +64,23 @@ test('the filled prompt holds every value of the closed lists the checks read', 
   const values = [
     ...Object.entries(ALLOWED_ATTRIBUTES).flatMap(([tag, attributes]) => [`\`${tag}\` (`, ...attributes]),
     ...ICON_NAMES.map((name) => `\`${name}\``),
-    ...themeVarsOf().map((name) => `\`${name}\``),
+    ...themeVarsOf().map((name) => `\`${name.replace(/^(--et-tone-.+)-[a-z]+$/u, '$1-*')}\``),
     `over ${REPLY_MAX_LENGTH}`,
     `at most ${MAX_ROWS}`,
-  ].filter((value) => !/^`--space-\d+`$/u.test(value) || /-(1|7)`$/u.test(value));
+  ].filter((value) => !/^`--(?:space|font-size)-\w+`$/u.test(value) || /-(?:1|7|xs|4xl)`$/u.test(value));
 
   for (const value of values) assert.ok(prompt.includes(value), value);
+});
+
+test('the prompt gives the tint in a form that is right as written, and the class paints it weakly', async () => {
+  const [, tint] = instructionsOf(false).match(/`--et-surface-tint` \([^)]*`(bg-\(--et-surface-tint\)[^`]*)`/u) ?? [];
+  assert.equal(tint, 'bg-(--et-surface-tint)/10');
+  const { compile } = await import('tailwindcss');
+  const css = (await compile('@tailwind utilities;')).build([tint]);
+  assert.match(css, /color-mix\(in oklab, var\(--et-surface-tint\) 10%, transparent\)/u);
+});
+
+test('a state of the browser is asked for under the name designers use', () => {
+  assert.match(statesPromptOf([], []), /name designers use for it there \(in German "Hover", not "Überfahren"\)/u);
+  assert.match(instructionsOf(false), /under the name designers use \("Hover"\)/u);
 });
