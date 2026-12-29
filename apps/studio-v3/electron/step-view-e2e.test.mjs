@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
-import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 
@@ -85,7 +85,6 @@ for (const one of PICKS) {
   test(`${one.name}: undo and redo leave zoom and place of the canvas alone`, { timeout: 240_000 }, async (t) => {
     const { section } = one;
     const files = await filesOf(t, one);
-    const label = JSON.parse(files[`elements/${section}/${section}.json`]).name;
     const app = await openProduct(t, files);
     const { page } = app;
     let at = 0;
@@ -104,7 +103,7 @@ for (const one of PICKS) {
       for (let time = 0; time < times; time++) await page.getByRole('button', { name, exact: true }).click();
     };
 
-    await sectionRowsIn(page, label).first().click();
+    await partVariantsRowIn(page).click();
     await chipSettled(app, chip);
     await settled('opened');
     await page.getByRole('button', { name: 'Einpassen' }).click();
@@ -160,7 +159,7 @@ for (const one of PICKS) {
       const { page: again } = await launchCanvasApp(t, { dir: app.dir, project: app.project });
       await chooseProduct(again, /Produkt A/u);
       const next = studioOn(again, shot);
-      await sectionRowsIn(again, label).first().click();
+      await partVariantsRowIn(again).click();
       await waitFor(async () => (await next.read()).isOpen, 'the round shows again');
       const opened = await next.settled('restarted');
       const after = await next.step(next.redo, 'restart-redo');

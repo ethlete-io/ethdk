@@ -318,6 +318,9 @@ for (const { name, section, piece } of PICKS) {
     const picked = { ...elsewhere.scope, section };
     const jump = { source: page, value: { ...previous.value, place: picked, selection: null } };
     assert.deepEqual(markForRounds(elsewhere, jump).place, picked);
+    assert.equal(markForRounds(elsewhere, jump).shownSection, null);
+    const opened = { source: page, value: { ...jump.value, shownSection: picked } };
+    assert.deepEqual(markForRounds(elsewhere, opened).shownSection, picked);
   });
 
   test(`${name}: a component round holds the earlier mark through a second round and a rename`, () => {

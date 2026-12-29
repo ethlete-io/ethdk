@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { pageRowIn, partVariantsRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import {
   BOTH,
   chipSettled,
@@ -74,6 +74,7 @@ for (const { name, files, id, label, other } of PRODUCTS) {
     const { page, canvas, framesOf, shot } = app;
     const button = (text) => page.getByRole('button', { name: text, exact: true });
     const row = sectionRowsIn(page, label).first();
+    const variants = partVariantsRowIn(page);
     const isMarked = (wanted) =>
       waitFor(async () => (await markedIn(page)) === wanted, `"${wanted}" is what „Aufbau“ marks`, 10_000);
     const context = () => page.locator('et-chat-panel').getByText('Im Kontext:').innerText();
@@ -134,7 +135,7 @@ for (const { name, files, id, label, other } of PRODUCTS) {
     await page.waitForTimeout(1500);
     assert.deepEqual(await rounds(), [], 'the page comes back without the variants');
 
-    await row.click();
+    await variants.click();
     await shown();
     await button('Einpassen').click();
     await staysWhile('a click on the empty canvas', clickVoid);
@@ -226,8 +227,27 @@ for (const { name, files, id, label, other, otherId } of PRODUCTS) {
       !(await framesOf()).some((frame) => frame.id.startsWith('section:')),
       'the variants of the page are back',
     );
-    await row(label).click();
+    const unfoldedRows = () =>
+      page.locator('et-tree[aria-label="Aufbau"] .et-tree-node[aria-expanded="true"]').allInnerTexts();
+    for (const [what, mark] of [
+      ['a click on it', () => clickSection(id)],
+      ['a click on its row', () => row(label).click()],
+    ]) {
+      await row(other).click();
+      await page.waitForTimeout(1500);
+      const open = (await framesOf()).map((frame) => frame.id).sort();
+      const unfolded = await unfoldedRows();
+      await mark();
+      await waitFor(async () => (await markedIn(page)) === label, `${what} marks the section`, 10_000);
+      await page.waitForTimeout(1500);
+      const now = (await framesOf()).map((frame) => frame.id).sort();
+      assert.deepEqual(now, open, `${what} opens and closes nothing`);
+      assert.deepEqual(await unfoldedRows(), unfolded, `${what} folds no row`);
+    }
+    await shot(`${name}-page-9-marked`);
+    await partVariantsRowIn(page).click();
     await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+    await shot(`${name}-page-10-opened`);
     assert.deepEqual(errors, []);
   });
 }

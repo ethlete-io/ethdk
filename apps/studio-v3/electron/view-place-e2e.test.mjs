@@ -213,7 +213,7 @@ for (const { files, ...one } of CASES) {
           await writeRound(app.product, `${open}-round-1`, { a: { files: { ...copied, css } } });
           await page.waitForTimeout(REST_MS);
         },
-        act: () => pickNode(`seite:start/${open}`),
+        act: () => page.locator('[data-round-elsewhere]').click(),
         shows: { box: `[data-frame-box^="section:${open}:r1:a:"] [data-section="${open}"]`, isScrolled: true },
       },
     ];

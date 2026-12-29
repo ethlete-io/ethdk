@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { drawingFrameOf, waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
-import { componentRowsIn, pageRowIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, pageRowIn, partVariantsRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 
 const furtherPage = (name, section, set) => ({
   'pages/team/page.json': JSON.stringify({ free: true, split: true, name }),
@@ -146,7 +146,9 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       };
       const plainSection = `[data-frame-box="page:desktop"] [data-section="${plain}"]`;
       await outline.locator('.et-tree-node[aria-expanded]').first().waitFor({ timeout: 60_000 });
-      await returnsOnSecondClick(sectionRowsIn(page, rowOf(plain)), plainSection);
+      const plainRow = sectionRowsIn(page, rowOf(plain));
+      await plainRow.locator('xpath=..').locator('.et-tree-node-chevron').first().click();
+      await returnsOnSecondClick(plainRow, plainSection);
       const inside = outline.locator('.et-tree-node[aria-level="2"]:not(:has([role="img"])) .et-tree-node-label');
       assert.ok(await inside.count(), 'f: the second click folds nothing away');
       await returnsOnSecondClick(inside.first(), plainSection);
@@ -161,7 +163,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
         a: { ...copyOf(files, round), recommended: true },
         b: copyOf(files, round),
       });
-      await app.pick(rowOf(round));
+      await partVariantsRowIn(page).click();
       await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
 
       const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
@@ -243,10 +245,10 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       };
 
       await pageRowIn(page, 'Startseite').click();
-      await app.pick(rowOf(round));
+      await partVariantsRowIn(page).click();
       await atTop(roundFrame, 'c: the explorer click shows the round');
       await putAway();
-      await app.pick(rowOf(round));
+      await partVariantsRowIn(page).click();
       await atTop(roundFrame, 'c: the explorer click brings the round back into view');
       await app.shot(`reveal-${name}-c`);
 
@@ -258,7 +260,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
         canvas.tx.set(0);
         canvas.ty.set(0);
       });
-      await app.pick(rowOf(round));
+      await partVariantsRowIn(page).click();
       await atTop(roundFrame, 'e: the explorer click shows the head of a round wider than the view');
       const scale = await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).scale());
       assert.equal(scale, 1, 'e: the zoom is kept');
@@ -276,7 +278,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       await placeClose(plain);
       await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps a close view');
 
-      await app.pick(rowOf(round));
+      await partVariantsRowIn(page).click();
       await atTop(roundFrame, 'the round is open again');
       await page.keyboard.press('Escape');
       await placeClose(round);
@@ -290,11 +292,7 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       );
 
       await putAway();
-      const row = await pageTreesIn(page)
-        .locator('.et-tree-node-label')
-        .filter({ has: page.locator(`[title="${rowOf(round)}"]`) })
-        .first()
-        .elementHandle();
+      const row = await partVariantsRowIn(page).elementHandle();
       const panned = await row.evaluate(async (label) => {
         const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
         label.click();
@@ -321,8 +319,13 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
         await writeFile(join(further, `${id}.json`), JSON.stringify({ name: id.toUpperCase(), why: 'Weil.' }));
       }
       await page.waitForTimeout(1500);
-      await jump();
       const furtherRound = '[data-frame-box="section:ziel:r1:a:desktop"]';
+      await jump();
+      await showsEntries(desktopSection, 'd: the jump shows the entries on the page');
+      assert.equal(await app.canvas().locator(furtherRound).count(), 0, 'd: the jump opens no round');
+      await partVariantsRowIn(page).click();
+      await app.canvas().locator(furtherRound).waitFor({ timeout: 30_000 });
+      await jump();
       await showsEntries(furtherRound, 'd: the entries in the round are in view after the jump from the data set');
       await app.shot(`reveal-${name}-d`);
 

@@ -40,3 +40,10 @@ export const openRowsIn = async (page, title) => {
   }
   if (title && !(await isThere())) throw new Error(`„Aufbau“ has no row "${title}"`);
 };
+
+/** The first row of „Aufbau“ that opens variants of a part, not those of the page as a whole. */
+export const partVariantsRowIn = (page) =>
+  page
+    .locator(`et-tree[aria-label="Aufbau"] .et-tree-node[aria-level="2"] > ${LABEL}`)
+    .filter({ hasText: /^\s*\d+ Varianten?\s*$/u })
+    .first();

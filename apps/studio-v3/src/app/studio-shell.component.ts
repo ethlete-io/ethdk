@@ -453,6 +453,7 @@ const OPEN_WORDS = 'das Geöffnete';
                   [dataSource]="group.source"
                   [value]="group.value"
                   [expandedValues]="group.id === 'aufbau' ? openOutlineRows() : group.expanded"
+                  [rowActivatesOnly]="group.id === 'aufbau' || group.id === 'komponenten'"
                   [attr.aria-label]="group.name"
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
                   (nodeActivate)="group.value === $event.value && pickMarkedRow({ tree, node: $event })"
@@ -2286,7 +2287,7 @@ export class StudioShellComponent {
 
   /** For a click on the row that is marked already: the tree reports no new value for it. */
   protected pickMarkedRow({ tree, node }: { tree: TreeDirective<string, string | null>; node: TreeNode<string> }) {
-    tree.expand(node);
+    if (!tree.rowActivatesOnly()) tree.expand(node);
     const canvas = this.canvas();
     const section = this.openableSectionOf(node.value);
     if (!canvas || !section) return this.revealMarkedRow(node.value);
@@ -2898,6 +2899,7 @@ export class StudioShellComponent {
     const unfolds = roundKeyOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind });
     if (round.kind === 'section') {
       this.pickNode(sectionNodeValueOf(pageId, round.targetId));
+      this.mark({ type: 'roundsOpened', section: this.sectionPick() });
       this.requestReveal({ section: round.targetId, onlyIfHidden: true, readable: true, unfolds }, pageId);
 
       return;
@@ -2905,7 +2907,7 @@ export class StudioShellComponent {
     if (round.kind === 'component') this.openComponent(pageId, round.targetId);
     else {
       this.pickNode(pageNodeValueOf(pageId));
-      this.mark({ type: 'pageRoundsOpened' });
+      this.mark({ type: 'roundsOpened', section: null });
     }
     this.requestReveal(
       { row: roundRowIdOf({ ...round, kind: round.kind === 'page' ? undefined : round.kind }), unfolds },

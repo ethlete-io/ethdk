@@ -44,7 +44,7 @@ const rows = [
   [{ type: 'boardShown', board: null }, { board: null }],
   [
     { type: 'placeOpened', place: component, node },
-    { place: component, shownSection: null, selection: null, board: null, nodePick: node },
+    { place: component, selection: null, board: null, nodePick: node },
   ],
   [{ type: 'pageOpened' }, { place: null, selection: null, board: null }],
   [
@@ -77,7 +77,7 @@ const rows = [
     { type: 'pageOpened', node: { ...node, step: 'farben' } },
     { place: null, shownSection: null, selection: null, board: null, nodePick: { ...node, step: 'farben' } },
   ],
-  [{ type: 'pageRoundsOpened' }, { shownSection: null }],
+  [{ type: 'roundsOpened', section: null }, { shownSection: null }],
   [
     { type: 'variantChosen', selection: null, changeMode: true },
     { place: null, selection: null },
@@ -129,14 +129,20 @@ test('a variant of the rounds still shown marks their section again', () => {
   });
 });
 
-test('a marked section shows its own rounds, one without rounds leaves the shown ones', () => {
+test('marking a section that has rounds of its own leaves the shown ones, opening its rounds shows them', () => {
   const kopf = { ...page, section: 'kopf' };
-  const mark = (place, state = full) => reduced(state, { type: 'sectionPicked', place });
   const seen = [...full.seen, { kind: 'section', targetId: 'kopf', number: 1 }];
-
-  assert.equal(mark(kopf).shownSection, section);
-  assert.equal(mark(kopf, { ...full, seen }).shownSection, kopf);
-  assert.equal(mark(kopf, { ...full, seen: [{ ...seen[1], kind: 'component' }] }).shownSection, section);
+  const events = [
+    { type: 'sectionPicked', place: kopf },
+    { type: 'placeOpened', place: kopf, node },
+    { type: 'placeMarked', place: kopf },
+  ];
+  for (const shownSection of [section, null])
+    for (const event of events) {
+      const marked = reduced({ ...full, shownSection, seen }, event);
+      assert.deepEqual([marked.place, marked.shownSection], [kopf, shownSection], event.type);
+      assert.equal(reduced(marked, { type: 'roundsOpened', section: kopf }).shownSection, kopf);
+    }
 });
 
 test('a variant chosen while another section is marked marks its own section', () => {
