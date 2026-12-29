@@ -204,9 +204,12 @@ const OPENED = {
   tooltip: '.et-tooltip__surface',
   dialog: '.frage',
 };
-const SHAPE = { font: 'DM Sans', radius: 22 };
+const PRODUCTS = {
+  light: { palette: LIGHT, font: 'DM Sans', family: '"DM Sans", sans-serif', radius: 22 },
+  dark: { palette: DARK, font: 'Lora', family: 'Lora, serif', radius: 6 },
+};
 
-for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
+for (const [name, { palette, family, ...shape }] of Object.entries(PRODUCTS)) {
   test(
     `every SDK overlay takes the font, radius, surface and tone of its ${name} page`,
     { timeout: 300_000 },
@@ -215,8 +218,10 @@ for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
       const { project, roundDir } = await canvasProductOf(dir);
       const html = join(roundDir, 'variante-a.html');
       await writeFile(html, `${OVERLAYS}\n${await readFile(html, 'utf8')}`);
+      const css = join(roundDir, 'variante-a.css');
+      await writeFile(css, (await readFile(css, 'utf8')).replace('font: 20px sans-serif', 'font-size: 20px'));
       await writePalette(project, palette);
-      await writeShape(project, SHAPE);
+      await writeShape(project, shape);
       const { page } = await launchCanvasApp(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
       if (shotDir) await page.setViewportSize({ width: 3800, height: 2400 });
@@ -270,19 +275,19 @@ for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
         await waitFor(async () => (await content.count()) === 0, `${kind} closes`, 10_000);
       }
       const overlay = {
-        'font-family': '"DM Sans", sans-serif',
+        'font-family': family,
         color: rgbOf(palette.text),
-        '--et-radius-xl': '22px',
+        '--et-radius-xl': `${shape.radius}px`,
         '--et-tone-fill': rgbOf(palette.primary).replaceAll(',', ''),
         'color-scheme': name,
       };
       const boxed = { ...overlay, surface: rgbOf(palette.surface) };
-      const inherited = await styleOf(box.locator('[data-design-host] > *').first(), ['font-family', 'color']);
+      const { color } = await styleOf(box.locator('[data-design-host] > *').first(), ['color']);
       assert.deepEqual(seen, {
         menu: boxed,
-        select: { ...boxed, 'font-family': inherited['font-family'] },
+        select: boxed,
         tooltip: boxed,
-        dialog: { ...overlay, ...inherited },
+        dialog: { ...overlay, color },
       });
     },
   );

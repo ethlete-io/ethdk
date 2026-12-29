@@ -330,7 +330,7 @@ What `why` says of material, light and motion shows in what you draw. A page sta
 movement answers an action or a change, and an entrance the design wants on purpose stays free. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations: a size of type or space is
-one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set `font-sans` on every top-level part,
+one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
 No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-surface-background)`,
 `text-(--et-tone-fill-rest)`.
