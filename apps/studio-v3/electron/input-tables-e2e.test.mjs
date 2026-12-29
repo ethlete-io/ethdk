@@ -128,9 +128,9 @@ const IN_SECTION = {
   },
 };
 
-const tableLookIn = (canvas) =>
+const tableLookIn = (canvas, frame = '[data-frame-box*="-use-inputs-"]') =>
   canvas()
-    .locator('[data-frame-box*="-use-inputs-"]')
+    .locator(frame)
     .first()
     .evaluate((box) => {
       const table = [...box.querySelectorAll('[data-use-table]')].findLast((one) => one.checkVisibility());
@@ -162,45 +162,108 @@ const tableLookIn = (canvas) =>
       };
     });
 
+const IN_FRAME = {
+  gaps: { beside: 24, below: 24 },
+  room: { left: 24, above: 24, right: 24, below: 24 },
+};
+
+const isInFrame = (look) =>
+  Object.entries(IN_FRAME).every(([key, sides]) =>
+    Object.entries(sides).every(([side, wanted]) => Math.abs(look[key][side] - wanted) <= 1),
+  );
+
+const seesTable = async (canvas, { frame, isWanted = () => true }) => {
+  let last = null;
+  await waitFor(
+    async () => (last = await tableLookIn(canvas, frame)) && isInFrame(last) && isWanted(last),
+    'the table in its frame',
+    40_000,
+  ).catch(() => assert.fail(JSON.stringify(last)));
+};
+
 for (const [name, { part, files, rows }] of Object.entries(IN_SECTION))
   test(
-    `${name}: the values of a component inside a section stand in a table with its look and room around it`,
+    `${name}: the values of a component inside a section stand in a table with its look and the same room on every side`,
     { timeout: 300_000 },
     async (t) => {
       const { canvas, pick, shot } = await openProduct(t, files);
       await pick(part);
       await waitFor(async () => (await shownIn(canvas))[0]?.rows.length, 'the table', 60_000);
-      const expected = {
-        rows,
-        titleOpacity: '0.7',
-        gaps: { beside: 32, below: 24 },
-        room: { isEvenAtTheSides: true, isEvenAbove: true, isEvenBelow: true },
-      };
-      const seen = async () => {
-        const look = await tableLookIn(canvas);
-        if (!look) return null;
-        const { left, above, right, below } = look.room;
-        const isEven = (one, other) => Math.abs(one - other) <= 1;
-
-        return {
-          ...look,
-          room: {
-            isEvenAtTheSides: left >= 24 && isEven(left, right),
-            isEvenAbove: isEven(above, 24),
-            isEvenBelow: isEven(below, 24),
-          },
-        };
-      };
-      let last = null;
-      await waitFor(
-        async () => isDeepStrictEqual((last = await seen()), expected),
-        'the look of a table',
-        20_000,
-      ).catch(() => null);
       await shot(`input-tables-section-${name}`);
-      assert.deepEqual(last, expected);
+      await seesTable(canvas, {
+        isWanted: (look) => isDeepStrictEqual(look.rows, rows) && look.titleOpacity === '0.7',
+      });
+      await shot(`input-tables-section-${name}`);
     },
   );
+
+test('an SDK component: its table has the same room on every side', { timeout: 300_000 }, async (t) => {
+  const { canvas, pick, shot } = await openProduct(t, {
+    'pages/start/page.html':
+      '<section data-section="suche" data-name="Suche" style="padding: 24px"><et-form-field style="width: 180px"><et-input aria-label="Ort" /></et-form-field></section>',
+    'pages/start/page.css': '',
+    'pages/start/page.component.ts': 'export class Seite {}',
+  });
+  await pick('Form field');
+  const frame = '[data-frame-box^="drawing-sdk-"]:has([data-use-table])';
+  await waitFor(() => canvas().locator(frame).count(), 'the table', 60_000);
+  await seesTable(canvas, { frame });
+  await shot('input-tables-sdk');
+});
+
+const OWN_ROWS = {
+  shop: {
+    part: 'Preis',
+    count: 1,
+    files: {
+      ...PAGE,
+      'pages/start/page.html':
+        '<main data-section="preise" data-name="Preise"><table><tbody><tr studio-component-preis></tr></tbody></table></main>',
+      ...partOf('components', 'preis', {
+        name: 'Preis',
+        tag: 'tr',
+        html: '<td>Huila</td><td [class.leise]="art() === \'leise\'">14</td>',
+        css: '.leise { opacity: 0.5; }',
+        source: "export class Preis { public art = input<'voll' | 'leise'>('voll'); }",
+      }),
+    },
+  },
+  verein: {
+    part: 'Tabelle',
+    count: 2,
+    files: {
+      ...PAGE,
+      'pages/start/page.html':
+        '<main data-section="liga" data-name="Liga"><table studio-component-tabelle><tr><td>Nord</td><td>3</td></tr><tr><td>West</td><td>1</td></tr></table></main>',
+      ...partOf('components', 'tabelle', {
+        name: 'Tabelle',
+        tag: 'table',
+        html: '<caption>{{ phase() }}</caption><ng-content />',
+        css: ':host { background: gold; }',
+        source: "export class Tabelle { public phase = input<'live' | 'ende'>('ende'); }",
+      }),
+    },
+  },
+};
+
+for (const [name, { part, count, files }] of Object.entries(OWN_ROWS))
+  test(`${name}: a component keeps the table rows of its own markup in the cells`, { timeout: 300_000 }, async (t) => {
+    const { canvas, pick, shot } = await openProduct(t, files);
+    await pick(part);
+    await waitFor(async () => (await shownIn(canvas))[0]?.rows.length, 'the table', 60_000);
+    await shot(`input-tables-rows-${name}`);
+    const shown = await canvas()
+      .locator('[data-frame-box*="-use-inputs-"]')
+      .first()
+      .locator('[data-use-cell]')
+      .evaluateAll((cells) =>
+        cells
+          .filter((cell) => cell.closest('td').checkVisibility())
+          .map((cell) => [...cell.querySelectorAll('tr')].filter((row) => row.offsetHeight > 0).length),
+      );
+    assert.ok(shown.length > 1);
+    assert.deepEqual([...new Set(shown)], [count]);
+  });
 
 const EQUAL = {
   shop: {
