@@ -5,7 +5,6 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const VIEWS = 9;
-const PAN = 600;
 const drawingsOf = (html) =>
   Array.from(
     { length: VIEWS - 1 },
@@ -109,14 +108,13 @@ for (const { name, files, sections, label } of CASES)
         .click();
       await page.waitForTimeout(2000);
       const atStart = await boxes();
-      const pan = async (down) => {
-        const { x, y, width, height } = await page.locator('iframe[src*="canvas.html"]').first().boundingBox();
-        const [left, top] = [x + width * 0.9, y + height / 2];
-        await page.mouse.move(left, top - down / 2);
-        await page.mouse.down({ button: 'middle' });
-        await page.mouse.move(left, top + down / 2);
-        await page.mouse.up({ button: 'middle' });
-      };
+      const lastAt = atStart.find(([id]) => id === `page-drawing-ansicht-${VIEWS - 1}:desktop`)[2];
+      const pan = (down) =>
+        page.evaluate((by) => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+          view.viewMoved = true;
+          view.ty.set(view.ty() + by);
+        }, down);
       const drop = async ({ wanted, beyond, scrolls }) => {
         const boxOf = (key) =>
           canvas().locator(`[data-frame-box="page:desktop"] [data-section="${key}"]`).first().boundingBox();
@@ -128,12 +126,12 @@ for (const { name, files, sections, label } of CASES)
         await page.waitForTimeout(700);
         await page.mouse.up();
         await waitFor(() => canvas().evaluate(() => !!window.seenPaints.inSightAtFirst), 'the first frame is new');
-        if (scrolls) await pan(-PAN);
+        if (scrolls) await pan(-lastAt);
         await waitFor(
           () => canvas().evaluate((count) => Object.keys(window.seenPaints.changedAt).length === count, VIEWS * 2),
           'every frame is new',
         );
-        if (scrolls) await pan(PAN);
+        if (scrolls) await pan(lastAt);
         await page.waitForTimeout(3000);
         await shot(`late-frames-${name}-${scrolls ? 'scrolled' : 'still'}`);
 
