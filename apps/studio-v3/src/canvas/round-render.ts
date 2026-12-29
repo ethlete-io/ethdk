@@ -41,7 +41,15 @@ type RenderedFinding = {
   numbers: Record<string, number>;
 };
 
-type RenderedSection = { id: string; x: number; y: number; width: number; height: number };
+type RenderedSection = {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  line?: string;
+  column?: string;
+};
 
 /** The rows with the content the presses opened, and the height of the device's screen. */
 type RenderedOpened = { top: number; bottom: number; screen: number };
@@ -743,6 +751,10 @@ const framesAtRest = (win: Window) => {
 };
 
 const DRAWN_ROWS = '[data-design-host]:not([inert]) [data-use-row]';
+const DRAWN_LINES = '[data-design-host]:not([inert]) [data-use-line]';
+
+/** Half the gap between two cells of a grid, so that no neighbour is in the picture of one. */
+const CELL_EDGE = { side: 8, height: 6 };
 
 const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   if (!isAtRest(box)) return [];
@@ -750,7 +762,22 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   const left = frame.left + box.clientLeft;
   const top = frame.top + box.clientTop;
 
-  return [...box.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}:not([${USE_IDLE_ATTRIBUTE}])`)].flatMap((row) => {
+  const isWhole = (rect: Omit<RenderedSection, 'id'>) =>
+    rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
+  const cells = [...box.querySelectorAll<HTMLElement>(`${DRAWN_LINES} > td[data-use-column] > *`)].flatMap((use) => {
+    const own = use.getBoundingClientRect();
+    const line = use.closest<HTMLElement>('[data-use-line]')?.dataset['useLine'] ?? '';
+    const column = use.parentElement?.dataset['useColumn'] ?? '';
+    const rect = {
+      x: own.left - left - CELL_EDGE.side,
+      y: own.top - top - CELL_EDGE.height,
+      width: own.width + 2 * CELL_EDGE.side,
+      height: own.height + 2 * CELL_EDGE.height,
+    };
+
+    return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect }] : [];
+  });
+  const rows = [...box.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}:not([${USE_IDLE_ATTRIBUTE}])`)].flatMap((row) => {
     const own = row.getBoundingClientRect();
     const title = row.querySelector(':scope > [data-use-title]');
     const from = title?.checkVisibility()
@@ -762,20 +789,30 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
       width: own.width + 2 * ROW_EDGE.side,
       height: own.bottom - from + ROW_EDGE.top + ROW_EDGE.bottom,
     };
-    const isWhole =
-      rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
 
-    return isWhole ? [{ id: row.dataset['useRow'] ?? '', ...rect }] : [];
+    return isWhole(rect) ? [{ id: row.dataset['useRow'] ?? '', ...rect }] : [];
   });
+
+  return [...cells, ...rows];
 };
 
-/** Puts every row on a whole pixel: the same picture half a pixel lower is drawn with other edges. */
+/** Puts every row and cell on a whole pixel: the same picture half a pixel lower is drawn with other edges. */
 const rowsOnPixels = (win: Window) => {
   for (const row of win.document.querySelectorAll<HTMLElement>(DRAWN_ROWS)) {
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     if (title) title.style.height = `${Math.ceil(title.getBoundingClientRect().height)}px`;
     const { height } = row.getBoundingClientRect();
     row.style.marginBottom = `${Math.ceil(height) - height}px`;
+  }
+  const cells = [...win.document.querySelectorAll<HTMLElement>('table:has([data-use-line]) :is(td, th)')];
+  const sizes = cells.map((cell) => cell.getBoundingClientRect());
+  for (const [at, cell] of cells.entries()) {
+    const { width = 0, height = 0 } = sizes[at] ?? {};
+    Object.assign(cell.style, {
+      boxSizing: 'border-box',
+      width: `${Math.ceil(width)}px`,
+      height: `${Math.ceil(height)}px`,
+    });
   }
   win.dispatchEvent(new Event('scroll'));
 };

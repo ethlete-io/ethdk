@@ -22,7 +22,7 @@ import { sdkClasses, sdkClassesOn, sdkPartIdsOn, sdkPartsOn } from './sdk-hosts.
 const OPERABLE = ['a', 'button', 'input', 'select', 'summary', 'textarea'];
 const BROWSER_STATES = { Hover: ':hover', Focus: ':focus-visible', Active: ':hover:active' };
 const REST = 'Default';
-/** The id of the row every other row of a component is compared with. */
+/** The id of the row or column all others beside it are compared with. */
 export const REST_ROW = 'rest';
 const registry = new DomElementSchemaRegistry();
 
@@ -381,7 +381,7 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
   ];
 };
 
-const drawingsOfKind = (kind, { sample, themes, prefix }) => {
+const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
   const { element, text, isBound, markupWith } = sample;
   const own = sdkClasses().find(({ name }) => name === kind);
   const inputs = Object.entries(own.inputs).filter(([, { creationOnly }]) => !creationOnly);
@@ -417,18 +417,25 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
 
     return `<${element.name} ${attributes}>${markupWith(label)}</${element.name}>`;
   };
+  const restOf = (key) =>
+    starts[key]?.value ?? (own.inputs[key].theme && own.inputs[key].unset ? defaultTheme : undefined);
+  const valueIdOf = (key, value) => (value === restOf(key) ? REST_ROW : rowIdOf({ [key]: value }));
+  const idOf = ({ id, values = {}, when }) => escaped(id ?? rowIdOf(values, when));
   const tableOf = (columns, rows) =>
     [
       '<table>',
       ...(columns.length > 1
         ? [
-            `<tr>${rows.length > 1 ? '<td></td>' : ''}${columns.map(({ title }) => `<th scope="col">${title}</th>`).join('')}</tr>`,
+            `<tr>${rows.length > 1 ? '<td></td>' : ''}${columns.map((column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`).join('')}</tr>`,
           ]
         : []),
       ...rows.map(
-        ({ title, values }) =>
-          `<tr>${rows.length > 1 ? `<th scope="row">${escaped(title)}</th>` : ''}${columns
-            .map((column) => `<td>${cellOf({ ...values, ...column.values }, column.when)}</td>`)
+        ({ title, values, id }) =>
+          `<tr data-use-line="${escaped(id)}">${rows.length > 1 ? `<th scope="row">${escaped(title)}</th>` : ''}${columns
+            .map(
+              (column) =>
+                `<td data-use-column="${idOf(column)}">${cellOf({ ...values, ...column.values }, column.when)}</td>`,
+            )
             .join('')}</tr>`,
       ),
       '</table>',
@@ -449,8 +456,8 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
   ];
   const [colour, ...furtherColours] = colours;
   const colourRows = (key, values = {}) =>
-    themes.map((theme) => ({ title: wordsOf(theme), values: { ...values, [key]: theme } }));
-  const rows = colour && themes.length ? colourRows(colour) : [{ title: '', values: {} }];
+    themes.map((theme) => ({ id: valueIdOf(key, theme), title: wordsOf(theme), values: { ...values, [key]: theme } }));
+  const rows = colour && themes.length ? colourRows(colour) : [{ id: REST_ROW, title: '', values: {} }];
   const mainList = lists.find(([key]) => !flagOf(key));
   const main = mainList
     ? mainList[1].values.map((value) => {
@@ -465,6 +472,7 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
     : [drawingOf('', { columns, rows })];
   const asColumns = (key, values) =>
     values.map((value) => ({
+      id: valueIdOf(key, value),
       title: typeof value === 'boolean' ? (value ? 'An' : 'Aus') : wordsOf(value),
       values: { [key]: value, ...(flagOf(key) && { [flagOf(key)]: true }) },
     }));
@@ -473,19 +481,19 @@ const drawingsOfKind = (kind, { sample, themes, prefix }) => {
     ...(themes.length ? furtherColours.map((key) => [key, themes]) : []),
     ...flags.filter((key) => !states.includes(key)).map((key) => [key, [false, true]]),
   ].map(([key, values]) =>
-    drawingOf(wordsOf(key), { columns: asColumns(key, values), rows: [{ title: '', values: {} }] }),
+    drawingOf(wordsOf(key), { columns: asColumns(key, values), rows: [{ id: REST_ROW, title: '', values: {} }] }),
   );
 
   return [...main, ...further];
 };
 
-export const sdkDrawingsOf = (places, themes, folder) => {
+export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
   const kinds = [...new Set(places.map(({ kind }) => kind))].sort();
   const samples = kinds.map((kind) => sampleOf(kind, places));
   const prefix = kinds.length > 1;
 
   return kinds.flatMap((kind, index) => {
-    if (samples[index]) return drawingsOfKind(kind, { sample: samples[index], themes, prefix });
+    if (samples[index]) return drawingsOfKind(kind, { sample: samples[index], themes, defaultTheme, prefix });
     const use = places
       .filter((place) => place.kind === kind && place.markup && place.path)
       .sort((a, b) => !!a.isInSdk - !!b.isInSdk)
@@ -508,10 +516,10 @@ td { white-space: nowrap; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title] { display: none; }
 `;
 
-const themeNamesIn = (folder) => {
+const colorThemesIn = (folder) => {
   const file = join(folder, THEMES_FILE);
 
-  return existsSync(file) ? themesIn(readFileSync(file, 'utf8')).colorThemes.map(({ name }) => name) : [];
+  return existsSync(file) ? themesIn(readFileSync(file, 'utf8')).colorThemes : [];
 };
 
 const writeChanged = (file, text) => {
@@ -527,13 +535,16 @@ const removeOthers = (dir, kept) => {
 export const drawSdkPartsIn = (folder, parts, { isPartial = false } = {}) => {
   const all = join(folder, SDK_DRAWINGS_DIR);
   const keptParts = new Set();
-  const themes = themeNamesIn(folder);
+  const colorThemes = colorThemesIn(folder);
+  const themes = colorThemes.map(({ name }) => name);
+  const defaultTheme = colorThemes.find(({ isDefault }) => isDefault)?.name;
   const bausteine = bausteineIn(folder, basename(folder));
   for (const [partId, same] of Map.groupBy(parts, ({ id }) => id)) {
     const drawn = sdkDrawingsOf(
       same.flatMap(({ places }) => places),
       themes,
       folder,
+      defaultTheme,
     );
     const ids = drawingIdsOf(drawn.map(({ name }) => name));
     const partDir = partId.replaceAll('/', '-');

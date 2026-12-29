@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { roundRenderOf } from './round-render.mjs';
-import { sdkAlikeOf } from './sdk-alike.mjs';
+import { alikeRowsOf, sdkAlikeOf } from './sdk-alike.mjs';
 
 const WIDTH = 4;
 const ROWS = ['rest', 'touched=true', 'busy=true'];
@@ -156,3 +156,50 @@ test('a render somebody waits for ends a comparison that runs, and none starts b
   await compared;
   assert.deepEqual(events.slice(4), ['round']);
 });
+
+const gridOf = (lines) => {
+  const cells = Object.entries(lines).flatMap(([line, columns]) =>
+    Object.entries(columns).flatMap(([column, value]) => (value === null ? [] : [{ line, column, value }])),
+  );
+
+  return [
+    {
+      id: 'drawing-knopf',
+      width: WIDTH,
+      hiddenRows: 0,
+      bitmap: Buffer.concat(cells.map(({ value }) => Buffer.alloc(WIDTH * 4, value))),
+      sections: cells.map(({ line, column }, y) => ({
+        ...{ id: `${line} ${column}`, line, column },
+        ...{ x: 0, y, width: WIDTH, height: 1 },
+      })),
+    },
+  ];
+};
+const GRID = { drawings: [{ id: 'knopf', name: 'Filled', kind: 'Knopf' }] };
+
+for (const [name, { lines, alike }] of Object.entries({
+  'a column that shows its value in one line only is different': {
+    lines: {
+      rest: { rest: 10, ':hover': 10, 'laut=true': 11 },
+      'farbe=rot': { rest: 90, ':hover': 95, 'laut=true': 90 },
+    },
+    alike: { knopf: ['laut=true'] },
+  },
+  'a line is compared with the line at rest in the same column': {
+    lines: {
+      rest: { rest: 10, ':hover': 50 },
+      'farbe=blau': { rest: 10, ':hover': 50 },
+      'farbe=rot': { rest: 10, ':hover': 60 },
+    },
+    alike: { knopf: ['farbe=blau'] },
+  },
+  'without a rest beside it nothing is alike': {
+    lines: { 'farbe=blau': { 'form=rund': 10, 'form=eckig': 10 }, 'farbe=rot': { 'form=rund': 10, 'form=eckig': 10 } },
+    alike: {},
+  },
+  'a rest that is missing for one cell gives no answer for its column': {
+    lines: { rest: { rest: 10, 'laut=true': 10 }, 'farbe=rot': { rest: null, 'laut=true': 10 } },
+    alike: {},
+  },
+}))
+  test(`in a grid ${name}`, () => assert.deepEqual(alikeRowsOf(GRID, gridOf(lines)), alike));

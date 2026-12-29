@@ -40,3 +40,37 @@ for (const [name, { html, hasLabel, equal }] of Object.entries(PRODUCTS))
     assert.equal(rowsOf('form-field').includes('labelMode=floating-outside'), !hasLabel);
     for (const row of equal) assert.ok(rows.includes(row), `${row} looks like the row at rest`);
   });
+
+const GRIDS = {
+  tischlerei: {
+    equal: ['stretchContents=true'],
+    different: ['iconAlignment=end', 'size=xs', 'disabled=true', 'loading=true', ':focus-visible', ':hover'],
+    html: '<button et-button type="button" size="lg"><i ngProjectAs="[etIcon]" style="display: block; width: 14px; height: 14px; background: currentColor"></i>Anfragen</button>',
+  },
+  lagerleitstand: {
+    equal: ['stretchContents=true', 'iconAlignment=end'],
+    different: ['size=xl', 'disabled=true', 'loading=true', ':focus-visible', ':hover'],
+    html: '<a et-button href="#" variant="outline">Tor 4 freigeben</a>',
+  },
+};
+
+for (const [name, { html, equal, different }] of Object.entries(GRIDS))
+  test(`${name}: Studio knows which rows and columns of a grid look like the one at rest`, async (t) => {
+    const { output, pick, shot, page } = await openProduct(t, pageOf(html));
+    const answerOf = () =>
+      [...output().matchAll(/sdk-alike (\{.*\})/gu)]
+        .map(([, json]) => JSON.parse(json))
+        .find(({ part }) => part.endsWith('button'));
+    await waitFor(answerOf, 'the answer', 90_000);
+    const { rows } = answerOf();
+    if (process.env['STUDIO_SHOT_DIR']) {
+      console.log(name, JSON.stringify(answerOf()));
+      await pick('Button');
+      await page.waitForTimeout(4000);
+      await shot(`${name}-grid`);
+    }
+    assert.ok(rows, 'the grid has an answer');
+    const alike = Object.values(rows).flat();
+    for (const id of equal) assert.ok(alike.includes(id), `${id} looks like the rest`);
+    for (const id of different) assert.ok(!alike.includes(id), `${id} is seen`);
+  });

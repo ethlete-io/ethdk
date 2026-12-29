@@ -80,3 +80,22 @@ test('a use shows the states of the browser between its rest and its own states'
   );
   assert.ok(rows.length > 4 && rows.slice(4).every(([, when]) => !when));
 });
+
+for (const [name, { markup, line }] of Object.entries({
+  tischlerei: { markup: '<button et-button type="button" size="lg">Anfragen</button>', line: 'color=holz' },
+  lagerleitstand: { markup: '<a et-button href="/tor" variant="outline">Tor 4</a>', line: 'color=warnung' },
+}))
+  test(`${name}: every line and column of a grid has an id, the one an input starts with is the rest`, () => {
+    const themes = ['haus', line.slice('color='.length)];
+    const [first, ...others] = sdkDrawingsOf([{ kind: 'ButtonComponent', markup }], themes, undefined, 'haus');
+    const idsOf = (html, tag) =>
+      [...html.matchAll(new RegExp(`<${tag} data-use-\\w+="([^"]*)"`, 'gu'))].map(([, id]) => id);
+    const columns = idsOf(first.html, 'td');
+    assert.deepEqual(idsOf(first.html, 'tr'), ['rest', line]);
+    assert.deepEqual(columns.slice(0, 5), ['rest', ':hover', ':focus-visible', ':hover:active', 'disabled=true']);
+    assert.deepEqual(columns.slice(columns.length / 2), columns.slice(0, columns.length / 2));
+    const size = others.find((drawing) => drawing.name === 'Size');
+    assert.deepEqual(idsOf(size.html, 'td'), ['size=xs', 'size=sm', 'rest', 'size=lg', 'size=xl']);
+    const unknown = others.find((drawing) => drawing.name === 'Pressed variant');
+    assert.ok(!idsOf(unknown.html, 'td').includes('rest'), 'a start only the component knows is no rest');
+  });

@@ -22,7 +22,9 @@ const fileIn = (folder, file) => {
 };
 
 const rowCountOf = (folder, { file }) =>
-  readFileSync(fileIn(folder, file).replace(/\.component\.ts$/u, '.html'), 'utf8').split(' data-use-row=').length - 1;
+  readFileSync(fileIn(folder, file).replace(/\.component\.ts$/u, '.html'), 'utf8').split(
+    /<div data-use-row=|<td data-use-column=/u,
+  ).length - 1;
 
 const shotOf = (shots, { id, name }) => shots.find((shot) => shot.id === (name ? `drawing-${id}` : 'drawing'));
 
@@ -63,10 +65,39 @@ const looksLike = (one, other) =>
   (one.bytes.equals(other.bytes) ||
     one.bytes.every((value, index) => Math.abs(value - other.bytes[index]) <= ROUNDING));
 
-/** The rows of each drawing in `shots` that look like the row at rest of the same component. */
+const alikeInGrid = (shot) => {
+  const cells = (shot?.sections ?? []).filter(({ column }) => column !== undefined);
+  const alikeAlong = (along, across) => {
+    const { [REST_ROW]: rests = [], ...others } = Object.groupBy(cells, (cell) => cell[along]);
+
+    return Object.entries(others).flatMap(([id, own]) => {
+      const isAlike =
+        own.length === rests.length &&
+        own.every((cell) => {
+          const rest = rests.find((one) => one[across] === cell[across]);
+
+          return !!rest && looksLike(pixelsOf(shot, cell), pixelsOf(shot, rest));
+        });
+
+      return isAlike ? [id] : [];
+    });
+  };
+
+  return [...alikeAlong('column', 'line'), ...alikeAlong('line', 'column')];
+};
+
+const alikeInGridsOf = (part, shots) =>
+  part.drawings.flatMap((drawing) => {
+    const ids = alikeInGrid(shotOf(shots, drawing));
+
+    return ids.length ? [[drawing.id, ids]] : [];
+  });
+
+/** The rows and columns of each drawing in `shots` that look like the one at rest. */
 export const alikeRowsOf = (part, shots) =>
-  Object.fromEntries(
-    [...Map.groupBy(part.drawings, ({ kind }) => kind).values()].flatMap((drawings) => {
+  Object.fromEntries([
+    ...alikeInGridsOf(part, shots),
+    ...[...Map.groupBy(part.drawings, ({ kind }) => kind).values()].flatMap((drawings) => {
       const found = drawings.map((drawing) => ({ id: drawing.id, shot: shotOf(shots, drawing) }));
       const holder = found.find(({ shot }) => shot?.sections.some(({ id }) => id === REST_ROW))?.shot;
       if (!holder) return [];
@@ -83,7 +114,7 @@ export const alikeRowsOf = (part, shots) =>
         return rows.length ? [[id, rows.map((row) => row.id)]] : [];
       });
     }),
-  );
+  ]);
 
 const hasAllRows = (folder, part, shots) =>
   part.drawings.every((drawing) => {
@@ -108,7 +139,7 @@ const areSameShots = (shots, others) =>
     );
   });
 
-/** Compares the rows of every SDK drawing of a product with its row at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
+/** Compares the rows and columns of every SDK drawing of a product with the one at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
 export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () => undefined, pauseMs = 1500 }) => {
   const answers = new Map();
   const runs = new Map();
@@ -175,7 +206,7 @@ export const sdkAlikeOf = ({ renderSdkPart, isBusy = () => false, onAnswer = () 
     return last;
   };
 
-  /** The ids of the rows by drawing that look like the row at rest; null without an answer for what the files hold now. */
+  /** The ids of the rows and columns by drawing that look like the one at rest; null without an answer for what the files hold now. */
   const alikeOf = (folder, part) => {
     const held = answers.get(heldKey(folder, part));
 
