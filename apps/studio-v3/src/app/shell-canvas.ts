@@ -168,21 +168,7 @@ export const canvasOf = (
   const schrift = typography && typography.heading.font === adopted?.fonts.heading ? typography : null;
 
   return {
-    rounds: chat.rounds.map((round) => ({
-      number: round.number,
-      note: round.note,
-      replies: round.replies,
-      title: 'Richtung',
-      plural: 'Richtungen',
-      options: round.directions.map((direction) => ({
-        ...direction,
-        direction,
-        palette: null,
-        typography: null,
-        spacing: null,
-        icons: null,
-      })),
-    })),
+    rounds: [],
     current: adopted
       ? {
           ...adopted,

@@ -83,8 +83,6 @@ export type Direction = {
   foundations?: { schrift: Pairing };
 };
 
-type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };
-
 export type AdoptedDirection = Direction & { round: number };
 
 export type FlatPaletteColors = {
@@ -446,7 +444,6 @@ type Renames = Record<string, string>;
 
 export type StartState = {
   step: GuideStep | null;
-  rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
@@ -610,7 +607,6 @@ export type Chat = {
   picked: PickedPictures;
   /** The reads of given files that still run; a message sent meanwhile waits for them. */
   arriving: string[];
-  rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
