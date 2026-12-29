@@ -62,7 +62,7 @@ const preferViewportSize = {
     },
     messages: {
       preferViewportSize:
-        "Avoid reading '{{prop}}' directly from window. Use 'injectViewportSize()' from '@ethlete/core' — it returns a reactive signal that stays up to date as the viewport resizes.",
+        "Avoid reading '{{prop}}' directly from window. Use 'injectViewportSize()' from '@ethlete/core' — it returns a reactive signal that stays up to date as the viewport resizes. It covers the visual viewport only; use 'injectViewportDimensions()' for the layout viewport.",
     },
     schema: [],
   },

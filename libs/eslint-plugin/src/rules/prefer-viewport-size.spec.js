@@ -82,3 +82,7 @@ tester.run('prefer-viewport-size', rule, {
     },
   ],
 });
+
+test('the message names the layout viewport utility', () => {
+  expect(rule.meta?.messages?.preferViewportSize).toContain('injectViewportDimensions()');
+});

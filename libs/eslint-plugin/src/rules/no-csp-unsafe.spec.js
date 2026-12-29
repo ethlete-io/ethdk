@@ -26,6 +26,9 @@ tsTester.run('no-csp-unsafe', rule, {
       code: `const create = (nonce) => { const s = document.createElement('style'); s.setAttribute('nonce', nonce); return s; };`,
     },
     {
+      code: `const create = (nonce) => { const s: HTMLScriptElement = document.createElement('script'); s.nonce = nonce; };`,
+    },
+    {
       code: `const create = (nonce) => { const s = document.createElement('script'); if (nonce) s.nonce = nonce; return s; };`,
     },
     {
@@ -196,4 +199,8 @@ templateTester.run('no-csp-unsafe', rule, {
       errors: [{ messageId: 'styleAttribute' }],
     },
   ],
+});
+
+test.each(['styleAttribute', 'templateStyleAttribute'])('%s names the limit on a server-rendered page', (messageId) => {
+  expect(rule.meta?.messages?.[messageId]).toContain('On a server-rendered page');
 });

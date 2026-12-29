@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { RuleTester } = require('eslint');
+const { Linter, RuleTester } = require('eslint');
 const rule = require('./no-native-observers');
 
 const tester = new RuleTester({
@@ -59,4 +59,17 @@ tester.run('no-native-observers', rule, {
       errors: [{ messageId: 'avoidObserver' }],
     },
   ],
+});
+
+test.each([
+  ['new ResizeObserver(cb);', true],
+  ['new MutationObserver(cb);', false],
+])('`%s` names the limits of the dimensions signal: %s', (code, hasLimit) => {
+  const [problem] = new Linter().verify(code, {
+    plugins: { ethlete: { rules: { 'no-native-observers': rule } } },
+    languageOptions: { globals: { ResizeObserver: 'readonly', MutationObserver: 'readonly' } },
+    rules: { 'ethlete/no-native-observers': 'error' },
+  });
+
+  expect(problem?.message.includes('one element')).toBe(hasLimit);
 });

@@ -65,3 +65,7 @@ tester.run('prefer-scroll-state', rule, {
     },
   ],
 });
+
+test('the message names the missing scroll position', () => {
+  expect(rule.meta?.messages?.noScrollListener).toContain('None of them gives the scroll position');
+});

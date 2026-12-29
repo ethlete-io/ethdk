@@ -17,7 +17,9 @@
  * Whether the input actually has that transform is invisible to a template
  * rule (no type information), so the rewrite is offered as a suggestion, not
  * an auto-fix: without the transform a static attribute would pass the string
- * 'true' / 'false' instead of a boolean.
+ * 'true' / 'false' instead of a boolean. An input that keeps its binding (one that
+ * takes any value, or a `model()`, which cannot have a transform) goes in the
+ * `ignoreInputs` option.
  *
  * Companion to `@angular-eslint/template/prefer-static-string-properties`,
  * which covers the string-literal case (where the rewrite is always safe).
@@ -60,10 +62,18 @@ const preferStaticBooleanProperties = {
       recommended: true,
     },
     hasSuggestions: true,
-    schema: [],
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          ignoreInputs: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+        },
+        additionalProperties: false,
+      },
+    ],
     messages: {
       preferStaticBooleanProperty:
-        'Binding a static boolean is unnecessary if the `{{ name }}` input uses a `booleanAttribute` transform — use a static attribute instead. Keep the binding if the input takes a plain boolean without a transform.',
+        'Binding a static boolean is unnecessary if the `{{ name }}` input uses a `booleanAttribute` transform — use a static attribute instead. Keep the binding if the input has no such transform (a `model()` never has one), and list its name in the `ignoreInputs` option.',
       useBareAttribute: 'Replace with the bare attribute `{{ name }}`',
       useStaticAttribute: 'Replace with the static attribute `{{ name }}="false"`',
     },
@@ -74,6 +84,8 @@ const preferStaticBooleanProperties = {
     // Only meaningful when parsed with @angular-eslint/template-parser
     if (!parserServices?.convertNodeSourceSpanToLoc) return {};
 
+    const ignoredInputs = new Set(context.options[0]?.ignoreInputs ?? []);
+
     return {
       /** @param {any} node */
       ['BoundAttribute.inputs'](node) {
@@ -83,7 +95,7 @@ const preferStaticBooleanProperties = {
         // structural directives (*foo has no keySpan details)
         const isBindingProperty = keySpan?.details && !keySpan.details.includes('@') && !keySpan.details.includes('.');
         if (!isBindingProperty) return;
-        if (name.startsWith('ng') || NATIVE_BOOLEAN_PROPERTIES.has(name)) {
+        if (name.startsWith('ng') || NATIVE_BOOLEAN_PROPERTIES.has(name) || ignoredInputs.has(name)) {
           return;
         }
 

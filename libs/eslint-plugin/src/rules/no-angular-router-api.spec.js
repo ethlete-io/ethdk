@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { RuleTester } = require('eslint');
+const { Linter, RuleTester } = require('eslint');
 const rule = require('./no-angular-router-api');
 
 const tester = new RuleTester({
@@ -102,9 +102,30 @@ router.url;`,
             prop: 'currentNavigation',
             replacement:
               "injectRouterState() from '@ethlete/core' (its 'id' and 'trigger'), or injectRouterNavigationState() for the navigation's state",
+            limit: " No replacement for 'is a navigation pending'.",
           },
         },
       ],
     },
   ],
+});
+
+/** @param {string} code */
+const messageOf = (code) =>
+  new Linter().verify(code, {
+    plugins: { ethlete: { rules: { 'no-angular-router-api': rule } } },
+    rules: { 'ethlete/no-angular-router-api': 'warn' },
+  })[0]?.message;
+
+test.each([
+  ['inject(ActivatedRoute);', "the component's own route"],
+  ['const router = inject(Router); router.url;', 'synchronous'],
+  ['const router = inject(Router); router.events.subscribe(fn);', 'synchronous'],
+  ['const router = inject(Router); router.currentNavigation();', 'is a navigation pending'],
+])('the message for `%s` names what has no replacement', (code, limit) => {
+  expect(messageOf(code)).toContain(limit);
+});
+
+test('a state read with a full replacement names no limit', () => {
+  expect(messageOf('const router = inject(Router); router.routerState;')).not.toContain('No replacement');
 });

@@ -120,3 +120,7 @@ ${el}ngEffect(() => { const w = el.offsetWidth; });`,
     },
   ],
 });
+
+test('the message names the limits of the signal', () => {
+  expect(rule.meta?.messages?.preferElementDimensions).toContain('one element');
+});

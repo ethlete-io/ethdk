@@ -155,11 +155,11 @@ const noCspUnsafe = {
     schema: [],
     messages: {
       styleAttribute:
-        "A `style` attribute is blocked by a CSP without 'unsafe-inline'. Set styles through CSSOM (`el.style.x = …`, `style.setProperty()`, a `[style.x]` binding) or use a class.",
+        "A `style` attribute is blocked by a CSP without 'unsafe-inline'. Set styles through CSSOM (`el.style.x = …`, `style.setProperty()`, a `[style.x]` binding) or use a class. On a server-rendered page these are written as a `style` attribute too, so only a class works there.",
       htmlStyleAttribute:
         "This HTML string sets a `style` attribute, which a CSP without 'unsafe-inline' blocks once it is parsed into the DOM. Use a class or a data attribute styled by a stylesheet.",
       templateStyleAttribute:
-        "A static `style` attribute is blocked by a CSP without 'unsafe-inline'. Use `[style.x]` bindings or a class.",
+        "A static `style` attribute is blocked by a CSP without 'unsafe-inline'. Use `[style.x]` bindings or a class. On a server-rendered page a binding is written as a `style` attribute too, so only a class works there.",
       missingNonce:
         "A `<{{tag}}>` element created without a nonce is blocked by a CSP without 'unsafe-inline'. Set `nonce` from `inject(CSP_NONCE)` on it in the same function.",
       dynamicCode: "`{{name}}` evaluates a string as code, which a CSP without 'unsafe-eval' blocks.",
@@ -302,7 +302,11 @@ const noCspUnsafe = {
           const target = boundTarget(node);
           const scope = enclosingScopeNode(node);
 
-          if (!target || !scope || !setsNonce(scope, sourceCode.getText(target))) {
+          if (
+            !target ||
+            !scope ||
+            !setsNonce(scope, target.type === 'Identifier' ? target.name : sourceCode.getText(target))
+          ) {
             context.report({ node, messageId: 'missingNonce', data: { tag } });
           }
 

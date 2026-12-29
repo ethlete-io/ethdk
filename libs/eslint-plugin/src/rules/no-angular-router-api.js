@@ -54,6 +54,15 @@ const ROUTER_STATE_PROPS = new Map([
   ],
 ]);
 
+const NO_SYNCHRONOUS_URL_STREAM = ' No replacement for a synchronous url stream at NavigationEnd.';
+
+/** @type {Map<string, string>} */
+const ROUTER_STATE_LIMITS = new Map([
+  ['url', NO_SYNCHRONOUS_URL_STREAM],
+  ['events', NO_SYNCHRONOUS_URL_STREAM],
+  ['currentNavigation', " No replacement for 'is a navigation pending'."],
+]);
+
 /** @type {import('eslint').Rule.RuleModule} */
 const noAngularRouterApi = {
   meta: {
@@ -65,9 +74,9 @@ const noAngularRouterApi = {
     },
     messages: {
       noActivatedRoute:
-        "Do not inject 'ActivatedRoute'. Use reactive signal utilities from '@ethlete/core' instead: 'injectQueryParam(key)', 'injectPathParam(key)', 'injectQueryParams()', 'injectPathParams()', 'injectFragment()', 'injectRouteData()', 'injectRouteDataItem(key)', or 'injectRouteTitle()'. All return reactive signals and are SSR-safe.",
+        "Do not inject 'ActivatedRoute'. Use reactive signal utilities from '@ethlete/core' instead: 'injectQueryParam(key)', 'injectPathParam(key)', 'injectQueryParams()', 'injectPathParams()', 'injectFragment()', 'injectRouteData()', 'injectRouteDataItem(key)', or 'injectRouteTitle()'. All return reactive signals and are SSR-safe. No replacement for the component's own route.",
       noRouterStateProp:
-        "Do not read 'router.{{prop}}' directly. Use {{replacement}} instead — it returns a reactive signal and is SSR-safe. Use inject(Router) only for navigation (.navigate(), .navigateByUrl()).",
+        "Do not read 'router.{{prop}}' directly. Use {{replacement}} instead — it returns a reactive signal and is SSR-safe. Use inject(Router) only for navigation (.navigate(), .navigateByUrl()).{{limit}}",
     },
     schema: [],
   },
@@ -184,7 +193,7 @@ const noAngularRouterApi = {
         context.report({
           node,
           messageId: 'noRouterStateProp',
-          data: { prop, replacement: ROUTER_STATE_PROPS.get(prop) },
+          data: { prop, replacement: ROUTER_STATE_PROPS.get(prop), limit: ROUTER_STATE_LIMITS.get(prop) ?? '' },
         });
       },
 

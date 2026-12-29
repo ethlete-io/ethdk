@@ -35,7 +35,7 @@ const { isGlobalReference } = require('./internals/import-resolution');
 
 /**
  * Maps Observer constructor names to their @ethlete/core signal equivalents.
- * @type {Record<string, { alternatives: string[], from: string } | null>}
+ * @type {Record<string, { alternatives: string[], from: string, limit?: string } | null>}
  */
 const OBSERVER_ALTERNATIVES = {
   IntersectionObserver: {
@@ -49,6 +49,7 @@ const OBSERVER_ALTERNATIVES = {
   ResizeObserver: {
     alternatives: ['signalElementDimensions', 'signalHostElementDimensions'],
     from: '@ethlete/core',
+    limit: ' It covers one element, not a changing list, and may update a frame later.',
   },
   PerformanceObserver: null,
 };
@@ -65,7 +66,7 @@ const noNativeObservers = {
     },
     messages: {
       useSignalUtil:
-        "Use '{{alternatives}}' from '{{from}}' instead of 'new {{observer}}()'. The signal utility auto-cleans up when the component is destroyed.",
+        "Use '{{alternatives}}' from '{{from}}' instead of 'new {{observer}}()'. The signal utility auto-cleans up when the component is destroyed.{{limit}}",
       avoidObserver:
         "Avoid 'new {{observer}}()'. Prefer a reactive signal utility from '@ethlete/core' where possible, or ensure you call disconnect() in inject(DestroyRef).onDestroy().",
     },
@@ -145,6 +146,7 @@ const noNativeObservers = {
             observer: name,
             alternatives: info.alternatives.join(' or '),
             from: info.from,
+            limit: info.limit ?? '',
           },
         });
       } else {

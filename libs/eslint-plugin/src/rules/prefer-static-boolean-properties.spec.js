@@ -13,6 +13,11 @@ const tester = new RuleTester({
 
 tester.run('prefer-static-boolean-properties', rule, {
   valid: [
+    {
+      code: `<my-option [value]="true" /><my-option [value]="false" /><my-panel [isOpen]="true" />`,
+      filename: 'test.html',
+      options: [{ ignoreInputs: ['value', 'isOpen'] }],
+    },
     // Dynamic expression — a real binding
     {
       code: `<my-cmp [isReadonly]="isReadonly()" />`,
@@ -66,6 +71,18 @@ tester.run('prefer-static-boolean-properties', rule, {
     },
   ],
   invalid: [
+    {
+      code: `<my-cmp [value]="true" [isReadonly]="true" />`,
+      filename: 'test.html',
+      options: [{ ignoreInputs: ['value'] }],
+      errors: [
+        {
+          messageId: 'preferStaticBooleanProperty',
+          data: { name: 'isReadonly' },
+          suggestions: [{ messageId: 'useBareAttribute', output: `<my-cmp [value]="true" isReadonly />` }],
+        },
+      ],
+    },
     {
       code: `<my-cmp [isReadonly]="true" />`,
       filename: 'test.html',
