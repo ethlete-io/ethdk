@@ -76,7 +76,15 @@ import { pressedFileIn, sourceFileOf } from './pressed-file';
 import { FollowedPiece, followedElementIn } from './followed-piece';
 import { foundationsOf, ValueRow, valueRowsOf } from '../app/element-values';
 import { drawnValuesOf } from './drawn-values';
-import { areStatesForced, isShownAsNamed, markStates, NamedState, stillCopyOf, WHEN_ATTRIBUTE } from './browser-states';
+import {
+  areStatesForced,
+  dropStates,
+  isShownAsNamed,
+  markStates,
+  NamedState,
+  stillCopyOf,
+  WHEN_ATTRIBUTE,
+} from './browser-states';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownEntries, ShownInputs } from '../app/component-inputs';
 import {
@@ -402,6 +410,9 @@ export class DesignComponentSiteComponent {
   private isAwaitingStates = false;
   /** `error` says that the state was not shown, which a late answer of the window can still change. */
   private isStateNote = false;
+  private woken$ = new Subject<void>();
+  /** From the rest of a drawing in a state of the browser until it shows that state again. */
+  private areStatesLost = signal(false);
   private rebuilt$ = new Subject<void>();
   /** The values the page gives the component shown alone, without those tried out on it. */
   public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
@@ -552,7 +563,7 @@ export class DesignComponentSiteComponent {
   });
   /** Whether this frame came to an end: its page is drawn, the component it looks for is measured or absent, or it failed. */
   public isFinished = computed(() => {
-    if (!this.ready() || this.isPlacing()) return false;
+    if (!this.ready() || this.isPlacing() || this.areStatesLost()) return false;
     if (this.error() !== null || !this.alone()) return true;
     const use = this.aloneUse();
     const drawn = this.aloneDrawn();
@@ -875,6 +886,13 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.woken$
+      .pipe(
+        switchMap(() => this.showStates$()),
+        tap(() => this.areStatesLost.set(false)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     this.notDrawn$
       .pipe(
         distinctUntilChanged(),
@@ -969,8 +987,6 @@ export class DesignComponentSiteComponent {
       this.error() === null &&
       this.pressMissing() === null &&
       !this.isUnseen &&
-      // A kept page is moved in the DOM, and the browser forgets a forced state with that.
-      !this.namedState &&
       !this.kept &&
       !!this.ref &&
       !!this.clock &&
@@ -1159,6 +1175,12 @@ export class DesignComponentSiteComponent {
     this.clock?.hold();
     // Not `appRef.detachView`: it takes the elements out of the DOM, and their scroll places are lost.
     this.ref?.injector.get(ChangeDetectorRef).detach();
+    if (!this.namedState) return;
+    // The browser forgets a forced state as the page moves in the DOM, but not the mark that says it was forced.
+    this.otherHost().replaceChildren();
+    dropStates(this.host().nativeElement, this.renderer);
+    this.areStatesLost.set(true);
+    this.frames.tellStates();
   }
 
   private wake() {
@@ -1168,6 +1190,7 @@ export class DesignComponentSiteComponent {
     view?.reattach();
     view?.markForCheck();
     this.clock?.release();
+    if (this.areStatesLost()) this.woken$.next();
   }
 
   private standing$(file: string) {

@@ -8,6 +8,8 @@ import { openProduct } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { currentStateOf } from './states.mjs';
 
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
+
 const real = process.env['STUDIO_GRID_PRODUCT'];
 const BODY = (html) => ({
   'pages/start/page.html': `<section data-section="probe" data-name="Probe">${html}</section>`,
@@ -112,6 +114,61 @@ for (const [name, files] of Object.entries(PRODUCTS))
       await zoomUntil((box) => !!box && box.width > 480, -60);
       await page.waitForTimeout(1500);
       await shot(`${name}-icon`);
+    }
+  });
+
+for (const [name, files] of Object.entries(PRODUCTS))
+  test(`${name}: a button opened again comes back as it was left, with the states of the browser in its table`, async (t) => {
+    const { canvas, pick, page, output } = await openProduct(t, files);
+    const cellsOf = () =>
+      canvas().evaluate(() =>
+        [...document.querySelectorAll('[data-frame-box^="drawing-"] [data-design-host] td > *')]
+          .filter((one) => !one.closest('[style*="opacity: 0"]'))
+          .map((one) => ({
+            isLeft: !!one.isLeft,
+            states: [':hover', ':focus-visible', ':active'].filter((state) => one.matches(state)).join(' '),
+          })),
+      );
+    const statesOf = (cells) => cells.map(({ states }) => states);
+    const leave = async () => {
+      await pick('Startseite');
+      await waitFor(
+        () => canvas().evaluate(() => !!document.querySelector('[data-frame-box="page:desktop"]')),
+        'the page',
+      );
+      await page.waitForTimeout(1000);
+    };
+    let before = [];
+    await pick('Button');
+    await waitFor(
+      () => /sdk-alike \{"part":"button"/u.test(output()),
+      'the rows that look alike, which the next opening leaves out',
+    );
+    await leave();
+    await pick('Button');
+    await waitFor(async () => {
+      const last = JSON.stringify(before);
+      before = await cellsOf();
+      await page.waitForTimeout(1000);
+
+      return statesOf(before).some(Boolean) && JSON.stringify(before) === last;
+    }, 'the drawings');
+    await canvas().evaluate(() => {
+      for (const one of document.querySelectorAll('td > *')) one.isLeft = true;
+    });
+    for (const turn of ['first', 'second']) {
+      await leave();
+      await pick('Button');
+      const back = await waitFor(async () => {
+        const cells = await cellsOf();
+
+        return cells.length && cells;
+      }, 'the drawings again');
+      assert.ok(
+        back.every(({ isLeft }) => isLeft),
+        `the ${turn} return builds nothing again`,
+      );
+      assert.deepEqual(statesOf(back), statesOf(before), `the states of the ${turn} return`);
     }
   });
 

@@ -130,6 +130,14 @@ export const areStatesForced = (host: HTMLElement) =>
     (one) => one.getAttribute(FORCED_ATTRIBUTE) === one.getAttribute(WANTED_ATTRIBUTE),
   );
 
+/** Takes back what `markStates` asked for under `host`. */
+export const dropStates = (host: HTMLElement, renderer: AngularRenderer) => {
+  for (const one of host.querySelectorAll<HTMLElement>(`[${WANTED_ATTRIBUTE}]`)) {
+    renderer.removeAttribute(one, WANTED_ATTRIBUTE);
+    renderer.removeAttribute(one, FORCED_ATTRIBUTE);
+  }
+};
+
 /** What `host` shows, as elements that nothing runs in; `markStates` marks count for them too. */
 export const stillCopyOf = (host: HTMLElement, renderer: AngularRenderer) => {
   const copy = host.cloneNode(true) as HTMLElement;
