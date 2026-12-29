@@ -9,7 +9,7 @@ import { foundationCanvasOf } from '../src/app/foundation-canvas.ts';
 import { adoptedPaletteOf, paletteRoundOf } from './colors.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { storeBase } from './sdk-base.mjs';
-import { sdkCheckOf } from './sdk-rules.mjs';
+import { sdkCheckOf, weakPairsOf } from './sdk-rules.mjs';
 
 const adopted = JSON.parse(await readFile(new URL('./fixtures/direction-glass.json', import.meta.url), 'utf8'));
 const round = paletteRoundOf(await readFile(new URL('./fixtures/colors-round-glass.json', import.meta.url), 'utf8'), 1);
@@ -43,7 +43,7 @@ for (const count of [3, 5]) {
     const productThemes = { colorThemes, surfaceThemes: [...surfaceThemes].reverse() };
     const { colors } = adoptedPaletteOf(picked, themesTextOf(productThemes));
     const preview = farbenThemesOf(colors.themes);
-    const findings = await findingsOf(t, productThemes);
+    const keys = weakPairsOf(productThemes).map(({ key }) => key);
 
     assert.deepEqual(
       preview.surfaces.map(({ name }) => name),
@@ -60,8 +60,9 @@ for (const count of [3, 5]) {
       },
       tint: `rgb(${last.tint})`,
     });
-    assert.ok(findings.some(({ key }) => key === `CONTRAST:color:${last.name}`));
-    assert.ok(findings.some(({ key }) => key === `CONTRAST:tone-text:${last.name}`));
+    assert.ok(keys.includes(`color:${last.name}`), keys.join());
+    assert.ok(keys.includes(`tone-text:${last.name}`), keys.join());
+    assert.deepEqual(await findingsOf(t, productThemes), [], 'the agent is sent nothing about it');
   });
 }
 
@@ -106,22 +107,22 @@ test('the generated levels carry the names of the SDK scheme, and the person rea
   );
 });
 
-test('the main colour is measured on the surfaces of the default type only', async (t) => {
+test('the main colour is measured on the surfaces of the default type only', () => {
   const surfaceThemes = [...themes.surfaceThemes, levelOf('light', 0, PAPER)];
 
-  assert.deepEqual(await findingsOf(t, { ...themes, surfaceThemes }), []);
+  assert.deepEqual(weakPairsOf({ ...themes, surfaceThemes }), []);
 });
 
-test('the level Studio derives itself is no finding, the same level changed by hand is one', async (t) => {
-  assert.deepEqual(await findingsOf(t, themes), []);
+test('the level Studio derives itself is no weak pair, the same level changed by hand is one', () => {
+  assert.deepEqual(weakPairsOf(themes), []);
   const [ground, card, raised] = themes.surfaceThemes;
   const weak = { ...raised, colorMuted: raised.background };
   const byHand = { ...weak, background: card.background };
 
-  assert.deepEqual(await findingsOf(t, { ...themes, surfaceThemes: [ground, card, weak] }), []);
+  assert.deepEqual(weakPairsOf({ ...themes, surfaceThemes: [ground, card, weak] }), []);
   assert.deepEqual(
-    (await findingsOf(t, { ...themes, surfaceThemes: [ground, card, byHand] })).map(({ key }) => key),
-    ['CONTRAST:colorMuted:dark-elevated-2'],
+    weakPairsOf({ ...themes, surfaceThemes: [ground, card, byHand] }).map(({ key }) => key),
+    ['colorMuted:dark-elevated-2'],
   );
 });
 

@@ -116,7 +116,12 @@ export type Palette = { id: string; name: string; why: string; recommended: bool
 /** An option of a round that the agent still draws. */
 type Drawn = { inWork?: boolean };
 
-type PaletteRound = { number: number; note: string; replies: string[]; palettes: (Palette & Drawn)[] };
+type PaletteRound = {
+  number: number;
+  note: string;
+  replies: string[];
+  palettes: (Palette & Drawn & { weak?: string })[];
+};
 
 type AdoptedPalette = Omit<Palette, 'colors'> & { round: number; colors: PaletteColors };
 

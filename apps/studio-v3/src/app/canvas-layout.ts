@@ -25,6 +25,8 @@ export type CanvasOption = {
   id: string;
   name: string;
   recommended: boolean;
+  /** The texts that read badly in the colours of the option, each with its grounds. */
+  weak?: string;
   direction: Direction;
   palette: PaletteColors | null;
   typography: Pairing | null;
@@ -80,6 +82,7 @@ export type CanvasFrame = {
   selectLabel: string;
   label: string;
   recommended: boolean;
+  weak?: string;
   optionId: string;
   direction: Direction;
   palette: PaletteColors | null;
@@ -226,6 +229,7 @@ const frameOf = (
     selectLabel: option.name,
     label: option.name,
     recommended: variant && option.recommended,
+    ...(variant && option.weak ? { weak: option.weak } : {}),
     optionId: option.id,
     direction: option.direction,
     palette: option.palette,

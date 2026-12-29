@@ -21,6 +21,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import {
+  BADGE_IMPORTS,
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
   ICON_IMPORTS,
@@ -257,6 +258,8 @@ export type OpenedPrototype = { source: CanvasFrame; screen: ScreenSize; visits:
 const NO_LATE: ReadonlySet<string> = new Set();
 const DEFAULT_SCREEN: ScreenSize = { w: 1280, h: 800 };
 const FRAME_BORDERS = 2;
+/** The height under a frame for the mark of weak colours that has no room beside the name. */
+const WEAK_MARK_ROOM = 24;
 
 const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
   ...frame,
@@ -425,48 +428,63 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         }
         @for (chip of chipsOnScreen(); track chip.frame.id) {
           <div
-            #canvasLabel
             [style.left.px]="chip.left"
             [style.top.px]="chip.top"
             [style.width.px]="chip.width"
+            [style.height.px]="chip.height"
             [style.transform]="labelTransform()"
-            [attr.data-chip]="chip.frame.id"
-            [class.flex-wrap]="!chip.isChanging"
-            class="absolute flex h-7 origin-top-left items-center gap-x-1.5 overflow-hidden"
+            [class.flex]="chip.frame.weak"
+            class="absolute origin-top-left flex-wrap content-between gap-x-1.5"
           >
-            @if (chip.frame.label) {
-              <span
-                [title]="chip.frame.label"
-                [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
-                [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
-                [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
-                [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
-                [class.cursor-pointer]="!chip.frame.inWork"
-                [class.shrink-0]="!chip.isChanging"
-                [attr.aria-disabled]="chip.frame.inWork || null"
-                [attr.tabindex]="chip.frame.inWork ? -1 : 0"
-                (click)="clickLabel(chip.frame, $event)"
-                (keydown.enter)="chooseByKey(chip.frame)"
-                class="pointer-events-auto max-w-full min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
-                role="button"
-              >
-                {{ chip.frame.label }}
-              </span>
-            }
-            @if (chip.frame.inWork) {
-              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work>{{
-                inWorkLabelOf(chip.frame)
-              }}</span>
-            }
-            @if (chip.isChanging) {
-              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-changing
-                >in Arbeit</span
-              >
-            }
-            @if (chip.frame.recommended) {
-              <span
-                class="shrink-0 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
-                >Empfehlung</span
+            <div
+              #canvasLabel
+              [attr.data-chip]="chip.frame.id"
+              [class.flex-wrap]="!chip.isChanging"
+              class="flex h-7 max-w-full items-center gap-x-1.5 overflow-hidden"
+            >
+              @if (chip.frame.label) {
+                <span
+                  [title]="chip.frame.label"
+                  [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
+                  [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
+                  [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
+                  [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
+                  [class.cursor-pointer]="!chip.frame.inWork"
+                  [class.shrink-0]="!chip.isChanging"
+                  [attr.aria-disabled]="chip.frame.inWork || null"
+                  [attr.tabindex]="chip.frame.inWork ? -1 : 0"
+                  (click)="clickLabel(chip.frame, $event)"
+                  (keydown.enter)="chooseByKey(chip.frame)"
+                  class="pointer-events-auto max-w-full min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
+                  role="button"
+                >
+                  {{ chip.frame.label }}
+                </span>
+              }
+              @if (chip.frame.inWork) {
+                <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work>{{
+                  inWorkLabelOf(chip.frame)
+                }}</span>
+              }
+              @if (chip.isChanging) {
+                <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-changing
+                  >in Arbeit</span
+                >
+              }
+              @if (chip.frame.recommended) {
+                <span
+                  class="shrink-0 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
+                  >Empfehlung</span
+                >
+              }
+            </div>
+            @if (chip.frame.weak; as weak) {
+              <et-badge
+                [title]="weak"
+                [attr.data-weak]="chip.frame.id"
+                class="pointer-events-auto shrink-0 self-center"
+                color="warning"
+                >Schwer lesbar</et-badge
               >
             }
           </div>
@@ -772,6 +790,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
   encapsulation: ViewEncapsulation.None,
   imports: [
     CanvasScrollbarComponent,
+    BADGE_IMPORTS,
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
     ICON_IMPORTS,
@@ -1286,6 +1305,7 @@ export class CanvasComponent {
         left: this.tx() + frame.x * this.scale(),
         top: this.ty() + frame.y * this.scale() - CHIP_H * this.labelScale(),
         width: ((frame.labelW ?? frame.w) * this.scale()) / this.labelScale(),
+        height: CHIP_H + ((frame.h + FRAME_BORDERS) * this.scale()) / this.labelScale() + WEAK_MARK_ROOM,
       })),
   );
 

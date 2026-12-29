@@ -12,7 +12,7 @@ import { stepFactsOf } from './agent-session.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
 import { startStateOf } from './product-state.mjs';
 import { storeBase } from './sdk-base.mjs';
-import { sdkCheckOf } from './sdk-rules.mjs';
+import { sdkCheckOf, weakPairsOf } from './sdk-rules.mjs';
 import { renamedLevelsOf } from './surface-names.mjs';
 
 const SOURCE = fileURLToPath(new URL('./fixtures/split-pages/tischlerei', import.meta.url));
@@ -62,7 +62,7 @@ test('with the SDK base a pick writes the themes as one file and no flat names',
   assert.deepEqual(JSON.parse(await textOf('colors.json')).colors, { material: first.colors.material });
 });
 
-test('a value or name changed in the file is what Studio draws, checks and tells the agent', async (t) => {
+test('a value or name changed in the file is what Studio draws, measures and tells the agent', async (t) => {
   const { root, folder, pick, edit } = await productOf(t, 'sdk');
   await pick(first.id);
   const before = (await startStateOf(folder)).colors.colors;
@@ -77,11 +77,12 @@ test('a value or name changed in the file is what Studio draws, checks and tells
   assert.match(stepFactsOf(folder, 'schrift').join('\n'), /`eigene` \(dark, elevation 1\)/u);
 
   await edit(`color: '${before.themes.surfaceThemes[0].color}'`, "color: '1 2 3'");
-  const findings = await sdkCheckOf({ root, productId: 'produkt', folder });
+  const { themes } = (await startStateOf(folder)).colors.colors;
   assert.ok(
-    findings.some(({ text }) => /surface text \(color\) is 1\.0:1/u.test(text)),
-    JSON.stringify(findings),
+    weakPairsOf(themes).some(({ key }) => key === `color:${themes.surfaceThemes[0].name}`),
+    JSON.stringify(weakPairsOf(themes)),
   );
+  assert.deepEqual(await sdkCheckOf({ root, productId: 'produkt', folder }), [], 'the agent is sent nothing about it');
 });
 
 test('with the SDK base the colours of colors.json are never read: without the file nothing is picked', async (t) => {

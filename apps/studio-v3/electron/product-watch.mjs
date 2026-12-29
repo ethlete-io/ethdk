@@ -26,7 +26,7 @@ import {
   withRoundsInWorkOf,
 } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
-import { shownColourRoundsOf } from './sdk-rules.mjs';
+import { markedColourRoundsOf } from './sdk-rules.mjs';
 import { lackingInVariantOf } from './set-readers.mjs';
 import { writeSetTypes } from './set-types.mjs';
 
@@ -255,10 +255,7 @@ export const productWatchOf = ({
     const { drawn, steps: found } = await (copy ? readWhole(copy.folder, readShown) : readShown());
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
-    if (state.base === 'sdk') {
-      const adoptedOf = (step, picked) => Math.max(state.adoptedUpTo[step] ?? 0, picked?.round ?? 0);
-      state.colorRounds = shownColourRoundsOf('farben', state.colorRounds, adoptedOf('farben', state.colors));
-    }
+    if (state.base === 'sdk') state.colorRounds = markedColourRoundsOf(state.colorRounds);
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);
     if (latest !== read) return latest?.shown.catch(() => undefined);

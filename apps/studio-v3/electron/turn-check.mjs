@@ -3,7 +3,7 @@ import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
 import { storeBaseReporting } from './sdk-base.mjs';
-import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
+import { SDK_GAVE_UP_LINE, sdkCheckOf } from './sdk-rules.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
@@ -176,9 +176,7 @@ export function turnCheckOf({
       .filter(({ refusal }) => !brokenReaders.includes(refusal) && !questionErrors.includes(refusal))
       .filter(({ refusal }) => !quietRefusals.includes(refusal) || missingVariantLineOf(refusal))
       .filter(({ roundFinding }) => !roundFinding)
-      .map(({ refusal, finding }) =>
-        refusal ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal)) : shownLineOf(finding),
-      )
+      .map(({ refusal }) => (refusal ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal)) : SDK_GAVE_UP_LINE))
       .concat(brokenGiveUp.length ? BROKEN_READERS_LINE : [])
       .concat(roundGaveUpLinesOf(giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : [])))),
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
