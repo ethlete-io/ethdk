@@ -336,6 +336,7 @@ export const productWatchOf = ({
       watcher.shown.has(key) &&
       !watcher.due.size &&
       !outdatedWindows.has(key) &&
+      !pageChoices.has(productId) &&
       !isWorkedOn(productId);
     const correct = () =>
       void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
@@ -453,6 +454,20 @@ export const productWatchOf = ({
       if (!isKnown) emit({ key, type: 'error', text: failedLineOf([variant.name]) });
     }
     void refresh(key, productId);
+  };
+  const drawFindingsAt = new Map();
+  const ownDrawFindingsOf = (folder) => [...drawFindings].filter(([key]) => key.startsWith(`${folder}|`));
+  /** Notes which drafts of `productId` are not drawn in its kept state `id`. */
+  const keepDrawFindings = (productId, id) => {
+    const folder = productFolderOf(productId);
+    if (!drawFindingsAt.has(folder)) drawFindingsAt.set(folder, new Map());
+    drawFindingsAt.get(folder).set(id, ownDrawFindingsOf(folder));
+  };
+  /** Holds the drafts that are not drawn in the kept state `id`, whose files are back, in place of those held now. */
+  const stepDrawFindings = (productId, id) => {
+    const folder = productFolderOf(productId);
+    for (const [key] of ownDrawFindingsOf(folder)) drawFindings.delete(key);
+    for (const [key, finding] of drawFindingsAt.get(folder)?.get(id) ?? []) drawFindings.set(key, finding);
   };
   /** Notes what the checks found on `productId` so far; the result goes back to it once the files are back too. */
   const notedFindings = (productId) => {
@@ -697,6 +712,7 @@ export const productWatchOf = ({
     sizeFindings.clear();
     splitFindings.clear();
     drawFindings.clear();
+    drawFindingsAt.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
@@ -715,6 +731,8 @@ export const productWatchOf = ({
     openRoundFindingsOf,
     checkSplits,
     variantLooked,
+    keepDrawFindings,
+    stepDrawFindings,
     notedFindings,
     releaseRoundFindings,
     workEnded,

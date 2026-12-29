@@ -82,4 +82,33 @@ for (const one of CASES) {
     assert.deepEqual(pageIds, ['team']);
     assert.ok(holdsOf() >= 1, 'the step was held');
   });
+
+  test(`${one.id}: a page opened while undo chooses its page never shows what it was before`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    await studio.turn('seite', pageFilesOf('team', one.further));
+    await studio.turn('anders', { 'pages/team/content.html': one.further.replace('<h1>', '<h1>Anders ') });
+    for (const pageId of ['start', 'team', 'start']) {
+      await studio.call('page:show', { pageId });
+      await studio.settled();
+    }
+    const holdsOf = held(
+      t,
+      'rename',
+      async (from, to) =>
+        String(to) === join(studio.dir, 'history.json') && !!JSON.parse(await fs.readFile(from, 'utf8')).aim,
+    );
+    studio.events.length = 0;
+    const step = studio.call('state:undo');
+    await until(() => holdsOf() === 1, 'the step');
+    await studio.call('page:show', { pageId: 'team' });
+    await step;
+    await delay(1000);
+    const starts = studio.events.filter(({ type }) => type === 'start');
+    assert.deepEqual(
+      starts.map(({ pageId, steps }) => ({ pageId, redo: steps.redo })),
+      [{ pageId: 'team', redo: true }],
+    );
+  });
 }

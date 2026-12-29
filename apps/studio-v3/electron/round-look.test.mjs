@@ -1173,8 +1173,10 @@ for (const one of CASES)
 const FAILED_B = '„Weg b“ ist nicht dabei, weil der Entwurf nicht gelungen ist.';
 const RUN_ERROR = 'h1 fehlt';
 const AGAIN = 'Versuch es noch einmal.';
+const BREAK = 'Mach den zweiten Weg anders.';
+const GOOD_CSS = 'p { margin: 1px; }';
 
-const runRoundOf = async (t, one, kind, { text }) => {
+const runRoundOf = async (t, one, kind, { text, first = FAULTY }) => {
   const isPage = kind === 'start page';
   const isDrawn = (css) => css.includes('margin: 1px');
   const findingsOf = (id, css) => (/(?:^|-)b$/u.test(id) && !isDrawn(css) ? [{ ...undrawnOf('h1'), text }] : []);
@@ -1206,9 +1208,10 @@ const runRoundOf = async (t, one, kind, { text }) => {
   await writeFile(
     join(studio.dir, 'script.json'),
     JSON.stringify([
-      { when: AGAIN, say: 'Neu.', files: drawing('b', 'p { margin: 1px; }') },
+      { when: AGAIN, say: 'Neu.', files: drawing('b', GOOD_CSS) },
+      { when: BREAK, say: 'Anders.', files: drawing('b', FAULTY) },
       { when: LOOK, say: 'Passt.' },
-      { when: WISH, say: 'Gezeichnet.', files: { ...drawing('a', FAULTY), ...drawing('b', FAULTY) } },
+      { when: WISH, say: 'Gezeichnet.', files: { ...drawing('a', FAULTY), ...drawing('b', first) } },
     ]),
   );
   const start = () => studio.events.findLast(({ type }) => type === 'start');
@@ -1256,6 +1259,28 @@ for (const one of CASES)
       assert.deepEqual(studio.errorLines(), []);
     });
   }
+
+for (const one of CASES)
+  for (const kind of ['start page', 'section', 'component'])
+    test(`${one.id}: undo brings a draft of a ${kind} round back that an edit broke, redo takes it away again`, async (t) => {
+      const studio = await runRoundOf(t, one, kind, { text: RUN_ERROR, first: GOOD_CSS });
+      const step = async (channel, count) => {
+        await studio.call(channel, studio.request);
+        await delay(1_000);
+        assert.equal(studio.shown().length, count, channel);
+      };
+      const canUndo = () => studio.events.findLast(({ steps }) => steps)?.steps.undo;
+      await studio.say(WISH);
+      await until(() => studio.shown().length === 2 && studio.isIdle() && canUndo(), 'both drafts');
+      await studio.say(BREAK);
+      await until(() => studio.shown().length === 1 && studio.isIdle() && canUndo(), 'the broken draft left');
+      await delay(1_000);
+
+      await step('state:undo', 2);
+      await step('state:redo', 1);
+      await step('state:undo', 2);
+      assert.deepEqual(studio.errorLines(), [FAILED_B]);
+    });
 
 const openedBrokenOf = async (t, one, kind, { isRepaired = false } = {}) => {
   let place;

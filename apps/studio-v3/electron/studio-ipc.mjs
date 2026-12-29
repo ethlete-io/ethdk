@@ -440,6 +440,7 @@ export function registerStudioIpc({
       if (!isCurrent(generation)) return;
       if (before) await askWhatIsOperable(workOf, productId, before, await currentStateOf(dir));
       lastKept.set(productId, { id, isFollowed });
+      watch.keepDrawFindings(productId, id);
       void tellStands(productId);
     };
     try {
@@ -1010,7 +1011,8 @@ export function registerStudioIpc({
       await refuseDuringTurn(productId, what);
       await finishStep(dir, folder);
       await keepLanding(productId);
-      await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
+      const left = await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
+      watch.keepDrawFindings(productId, left.id);
       const before = await historyOf(dir);
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       if (id) {
@@ -1022,6 +1024,7 @@ export function registerStudioIpc({
         await watch.choosingPage(productId, async () => {
           await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
           lastKept.set(productId, { id, isFollowed: false });
+          watch.stepDrawFindings(productId, id);
           await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
           const { page } = stateOf(direction === 'undo' ? before.current : id);
           const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
