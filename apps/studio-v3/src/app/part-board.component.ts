@@ -8,7 +8,8 @@ import {
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS, SCROLLABLE_IMPORTS } from '@ethlete/components';
+import { dataFieldWidthOf } from './data-field-width';
 import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { injectMediaQueryIsMatched } from '@ethlete/core';
@@ -117,54 +118,62 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                   <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
                 }
               </div>
-              <table class="w-full border-collapse text-sm">
-                <thead>
-                  <tr>
-                    @for (field of fieldsOf(set); track field.key) {
-                      <th class="px-1 py-1 text-left font-normal text-et-surface-text-muted">{{ field.label }}</th>
-                    }
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of set.rows; track $index; let rowIndex = $index) {
-                    <tr [attr.data-data-row]="rowIndex">
-                      @for (field of fieldsOf(set); track field.key) {
-                        <td class="px-1 py-0.5">
-                          @if (field.isFixed) {
-                            <span
-                              [attr.data-data-cell]="rowIndex + ':' + field.key"
-                              class="text-et-surface-text-muted"
-                              >{{ row[field.key] }}</span
-                            >
-                          } @else {
-                            <et-form-field size="sm">
-                              <et-input
-                                [value]="row[field.key] ?? ''"
-                                [aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
-                                [attr.data-data-cell]="rowIndex + ':' + field.key"
-                                (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
-                                (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
-                              />
-                            </et-form-field>
-                          }
-                        </td>
-                      }
-                      <td class="w-0 px-1 py-0.5">
-                        <button
-                          (click)="removeRow(set, rowIndex)"
-                          et-button
-                          type="button"
-                          size="xs"
-                          variant="transparent"
+              @let fields = fieldsOf(set);
+              <et-scrollable renderMasks="false" renderScrollbars scrollableClass="scroll-pl-56 scroll-pr-32">
+                <table class="w-full border-collapse text-sm">
+                  <thead>
+                    <tr>
+                      @for (field of fields; track field.key) {
+                        <th
+                          [class]="field.isRowName ? STUCK_START : ''"
+                          class="px-1 py-1 text-left font-normal text-et-surface-text-muted"
                         >
-                          Entfernen
-                        </button>
-                      </td>
+                          {{ field.label }}
+                        </th>
+                      }
+                      <th [class]="STUCK_END"></th>
                     </tr>
-                  }
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    @for (row of set.rows; track $index; let rowIndex = $index) {
+                      <tr [attr.data-data-row]="rowIndex">
+                        @for (field of fields; track field.key) {
+                          <td [class]="field.isRowName ? STUCK_START : ''" class="px-1 py-0.5">
+                            @if (field.isFixed) {
+                              <span
+                                [attr.data-data-cell]="rowIndex + ':' + field.key"
+                                class="whitespace-nowrap text-et-surface-text-muted"
+                                >{{ row[field.key] }}</span
+                              >
+                            } @else {
+                              <et-form-field [class]="field.width" size="sm">
+                                <et-input
+                                  [value]="row[field.key] ?? ''"
+                                  [aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                                  [attr.data-data-cell]="rowIndex + ':' + field.key"
+                                  (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
+                                  (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
+                                />
+                              </et-form-field>
+                            }
+                          </td>
+                        }
+                        <td [class]="STUCK_END" class="w-0 px-1 py-0.5">
+                          <button
+                            (click)="removeRow(set, rowIndex)"
+                            et-button
+                            type="button"
+                            size="xs"
+                            variant="transparent"
+                          >
+                            Entfernen
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </et-scrollable>
               <button (click)="addRow(set)" class="self-start" et-button type="button" size="sm" variant="outline">
                 Zeile hinzufügen
               </button>
@@ -200,7 +209,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS, SCROLLABLE_IMPORTS],
   host: {
     class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
   },
@@ -224,6 +233,8 @@ export class PartBoardComponent {
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_COLOUR = PLACEHOLDER_COLOUR;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
+  protected readonly STUCK_START = 'sticky left-0 z-1 bg-et-surface-background';
+  protected readonly STUCK_END = 'sticky right-0 z-1 bg-et-surface-background';
   protected readonly USE_LABEL_OF = useLabelOf;
   public readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
@@ -251,10 +262,14 @@ export class PartBoardComponent {
   }
 
   protected fieldsOf(set: ProductDataSet) {
+    const rowName = Object.keys(set.fields).find((key) => key !== 'id');
+
     return Object.entries(set.fields).map(([key, label]) => ({
       key,
       label,
       isFixed: key === 'id' && Boolean(set.entries),
+      isRowName: key === rowName,
+      width: dataFieldWidthOf(set.rows.map((row) => row[key])),
     }));
   }
 
