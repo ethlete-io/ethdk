@@ -38,7 +38,7 @@ import {
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AloneInputs, CheckedStates, PieceMark, WorkRect } from './canvas-messages';
+import type { AloneInputs, CheckedStates, FixedOrder, PieceMark, WorkRect } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   CanvasContent,
@@ -78,7 +78,7 @@ export type CanvasBridge = {
   /** The pointer is over Studio now: the canvas document gets no leave event of its own. */
   pointerLeft(): void;
   cancelPieceDrag(): void;
-  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string }): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string; fixed?: FixedOrder }): void;
   onInput(callback: (input: CanvasInput) => void): () => void;
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   /** Calls `callback` with what a page frame shows, each time that changed, and with the new place of the marked piece once a move put it there. */
@@ -111,7 +111,7 @@ export type CanvasRemote = {
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
   cancelPieceDrag(): void;
-  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string }): void;
+  pieceAnswered(answer: { id: number; isWritten: boolean; place?: string; fixed?: FixedOrder }): void;
   pointInfoAt$(
     frameId: string,
     point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
@@ -182,8 +182,15 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     cancelPieceDrag: () => send({ kind: 'piece-cancel', revision }),
-    pieceAnswered: ({ id, isWritten, place }) =>
-      send({ kind: 'piece-answer', revision, id, isWritten, ...(place !== undefined && { place }) }),
+    pieceAnswered: ({ id, isWritten, place, fixed }) =>
+      send({
+        kind: 'piece-answer',
+        revision,
+        id,
+        isWritten,
+        ...(place !== undefined && { place }),
+        ...(fixed && { fixed }),
+      }),
     pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
       ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
     markedRects$: () => ask$({ kind: 'marked-rects' }, { decode: sectionRectsOf }),

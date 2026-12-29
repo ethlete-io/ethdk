@@ -3,7 +3,7 @@ import type { SourcePlace } from '../canvas/source-mark';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { FrameError, PieceSpace } from './canvas-messages';
+import type { FixedOrder, FrameError, PieceSpace } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasWork } from './canvas-silence';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -811,7 +811,11 @@ export type StudioApi = {
     name: string;
     bytes: Uint8Array;
   }) => Promise<void>;
-  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves, `text` is their `data-studio-text`, and `place` is the `data-studio-at` of the piece after it. Where the place in the source is not clear nothing is written, and `reason` says why for the agent. */
+  /** What sets the order of the piece `from`, if no hand can change it; it writes nothing. */
+  fixedPieceOrder: (
+    request: Omit<Parameters<StudioApi['orderPieces']>[0], 'key' | 'to' | 'pageId'>,
+  ) => Promise<{ fixed?: FixedOrder }>;
+  /** Writes the piece `from` of `pieces` at the index `to` into its source file, as one step of the history. `pieces` are the `data-studio-at` of all pieces the parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves, `text` is their `data-studio-text`, and `place` is the `data-studio-at` of the piece after it. Where the place in the source is not clear nothing is written, and `reason` says why for the agent, or `fixed` what sets the order. With `to` as `from` it only asks for `fixed`. */
   orderPieces: (request: {
     key: string;
     productId: string;
@@ -822,7 +826,7 @@ export type StudioApi = {
     from: number;
     to: number;
     pageId?: string | null;
-  }) => Promise<{ isWritten: true; place: string } | { isWritten: false; reason: string }>;
+  }) => Promise<{ isWritten: true; place: string } | { isWritten: false; reason?: string; fixed?: FixedOrder }>;
   /** The path of a dropped file or folder; empty when it is not on this disk. */
   picturePath: (file: File) => string;
   /** The paths picked in the dialog; empty when it is cancelled. */

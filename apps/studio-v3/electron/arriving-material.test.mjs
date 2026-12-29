@@ -273,7 +273,7 @@ for (const [what, ask] of [
 const stepsOf = ({ reads }) => reads.map(({ what }) => what).filter((what) => /^(?:undo|redo)State$/u.test(what));
 
 for (const [what, write] of [
-  ['an order', ({ bridge, chat }) => bridge.orderPieces(chat(), {}).subscribe()],
+  ['an order', ({ bridge, chat }) => bridge.orderPieces(chat(), { from: 0, to: 1 }).subscribe()],
   ['a data set', ({ bridge, chat }) => bridge.setDataRows(chat(), { id: 'd', rows: [] })],
   ['the brief', ({ bridge, chat }) => bridge.removePrinciple(chat(), 'Ruhig')],
   ['an image', ({ bridge, chat }) => bridge.swapImage(chat(), { id: 'b', file: FILE })],

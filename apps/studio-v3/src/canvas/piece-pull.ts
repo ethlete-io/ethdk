@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { CanvasInput, PieceDrop, PieceSpace, PRESS_SLOP, RowSpace } from '../app/canvas-messages';
+import { CanvasInput, FixedOrder, PieceDrop, PieceSpace, PRESS_SLOP, RowSpace } from '../app/canvas-messages';
 import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
 import { heldStyle } from './lifted-piece';
 import { isOtherSpaceIn } from './row-space';
@@ -8,6 +8,7 @@ import { piecesIn, Point } from './sibling-places';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark';
 
 export type PulledPiece = { frameId: string; piece: HTMLElement };
+export type FixedPiece = PulledPiece & { fixed: FixedOrder };
 
 const MAX_NAME = 60;
 
@@ -21,6 +22,7 @@ export const createPiecePull = ({
   moved,
   refused,
   rested,
+  stays,
 }: {
   pieceAt: (point: Point) => PulledPiece | null;
   markOf: (frameId: string) => Keyframe;
@@ -28,6 +30,7 @@ export const createPiecePull = ({
   moved: (move: PulledPiece & { id: number; text: string; row: string }) => void;
   refused: (id: number) => void;
   rested: () => void;
+  stays: (piece: FixedPiece) => void;
 }) => {
   const heldIn = signal<string | null>(null);
   const movingIn = signal<string | null>(null);
@@ -38,6 +41,7 @@ export const createPiecePull = ({
   let running: { cancel: () => void } | null = null;
   let mark: ReturnType<typeof heldStyle> | null = null;
   let lastId = 0;
+  let asked: { id: number; pulled: PulledPiece } | null = null;
 
   const release = () => {
     running = null;
@@ -112,6 +116,11 @@ export const createPiecePull = ({
     heldIn.set(frameId);
     movingIn.set(frameId);
     send({ type: 'piece-drag', isHeld: true });
+    if (rowOf(piece)) {
+      const from = siblings.indexOf(piece);
+      asked = { id: ++lastId, pulled: { frameId, piece } };
+      send({ type: 'piece-drop', id: asked.id, frameId, pieces, names, rows, text, from, to: from, space: null });
+    }
 
     return true;
   };
@@ -139,7 +148,7 @@ export const createPiecePull = ({
       pressed = null;
 
       if (pulled.piece.hasAttribute('data-set')) {
-        send({ type: 'piece-fixed' });
+        stays({ frameId: pulled.frameId, piece: pulled.piece, fixed: 'server' });
 
         return true;
       }
@@ -147,7 +156,16 @@ export const createPiecePull = ({
       return start(pulled);
     },
     cancel: () => running?.cancel(),
-    answered: ({ id, isWritten }: { id: number; isWritten: boolean }) => {
+    answered: ({ id, isWritten, fixed }: { id: number; isWritten: boolean; fixed?: FixedOrder }) => {
+      if (asked?.id === id) {
+        const { pulled } = asked;
+        asked = null;
+        if (!fixed) return;
+        running?.cancel();
+        stays({ ...pulled, fixed });
+
+        return;
+      }
       const answer = sent.get(id);
       sent.delete(id);
       if (!answer || isWritten) return;

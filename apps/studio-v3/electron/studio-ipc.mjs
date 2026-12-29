@@ -19,7 +19,7 @@ import {
 import { addComment, deleteDraft, draftsAgain, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
-import { writePieceOrder } from './piece-order.mjs';
+import { fixedPieceOrderOf, writePieceOrder } from './piece-order.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
@@ -1468,7 +1468,7 @@ export function registerStudioIpc({
       const page = actedPageIdOf(key, productId, pageId);
       const at = run.generation;
       await refuseDuringTurn(productId, 'Verschieben');
-      const { place, reason } = await writePieceOrder(productFolderOf(productId), {
+      const { place, reason, fixed } = await writePieceOrder(productFolderOf(productId), {
         pieces,
         rows,
         space,
@@ -1476,6 +1476,7 @@ export function registerStudioIpc({
         from,
         to,
       });
+      if (fixed) return { isWritten: false, fixed };
       if (reason) return { isWritten: false, reason };
       if (isCurrent(at)) watch.windowOutdated(key);
       await keepShown(productId, { page, isOrder: true });
@@ -1488,6 +1489,7 @@ export function registerStudioIpc({
         return { isWritten: true, place };
       };
     },
+    'pieces:fixed': (_event, { productId, ...request }) => fixedPieceOrderOf(productFolderOf(productId), request),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
       await keepShown(productId, { page: shownPageIdFor(key, productId) });
@@ -1728,6 +1730,7 @@ export function registerStudioIpc({
     'chat:let-place-go',
     'board:force-states',
     'board:release-states',
+    'pieces:fixed',
   ]);
   const changesProduct = new Set([
     'state:undo',

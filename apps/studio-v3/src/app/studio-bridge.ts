@@ -22,7 +22,7 @@ import {
   take,
   tap,
 } from 'rxjs';
-import { FrameError } from './canvas-messages';
+import { FixedOrder, FrameError } from './canvas-messages';
 import { Action, INITIAL, nextId, reduce, stoppableIdOf } from './chat-reduce';
 import { unwrapIpcErrors } from './ipc-error';
 import {
@@ -248,13 +248,21 @@ class StudioBridge {
       this.call(chat, (api) => this.untilEnd(chat.key, api.setDataRows({ key: chat.key, productId, ...request })));
   }
 
-  /** Writes a new order of pieces into the source; a write that is refused for now says why in the chat and gives no reason. */
+  /** Writes a new order of pieces into the source, or only asks what sets it when the piece keeps its place; a write that is refused for now says why in the chat and gives no reason. */
   public orderPieces(
     { key, productId }: Chat,
     request: Omit<Parameters<StudioApi['orderPieces']>[0], 'key' | 'productId'>,
-  ): Observable<{ isWritten: boolean; place?: string; reason?: string }> {
+  ): Observable<{ isWritten: boolean; place?: string; reason?: string; fixed?: FixedOrder }> {
     const api = this.api;
     if (!api || !productId) return of({ isWritten: false });
+    if (request.from === request.to) {
+      const { pieces, rows, space, text, from } = request;
+
+      return defer(() => api.fixedPieceOrder({ productId, pieces, rows, space, text, from })).pipe(
+        map((answer) => ({ isWritten: false, ...answer })),
+        catchError(() => of({ isWritten: false })),
+      );
+    }
 
     const written$ = this.events$.pipe(
       filter((event) => event.type === 'order-written'),

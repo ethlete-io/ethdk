@@ -25,7 +25,7 @@ const FILES = {
   }),
 };
 
-const openLists = async (t, files) => {
+const openLists = async (t, files, tag = 'b') => {
   let product = '';
   const { page, canvas } = await openProduct(t, files, {
     prepare: (design) => {
@@ -33,7 +33,8 @@ const openLists = async (t, files) => {
     },
   });
   await page.setViewportSize({ width: 1500, height: 950 });
-  const rowsOf = (tag) => canvas().locator(`[data-frame-box="page:desktop"] ${tag}[data-outline-loop]`);
+  const piecesOf = (selector, device = 'desktop') => canvas().locator(`[data-frame-box="page:${device}"] ${selector}`);
+  const rowsOf = (tag, device) => piecesOf(`${tag}[data-outline-loop]`, device);
   const orderOf = async (tag) => (await rowsOf(tag).allInnerTexts()).join();
   const sourceOf = (file) => readFile(join(product, file), 'utf8');
   const shot = async (what) => {
@@ -41,9 +42,9 @@ const openLists = async (t, files) => {
     await mkdir(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, `${what}.png`) });
   };
-  const pull = async (tag, { from = 0, to = 2, during } = {}) => {
-    const start = await rowsOf(tag).nth(from).boundingBox();
-    const end = await rowsOf(tag).nth(to).boundingBox();
+  const pull = async (tag, { from = 0, to = 2, during, pieces = rowsOf(tag) } = {}) => {
+    const start = await pieces.nth(from).boundingBox();
+    const end = await pieces.nth(to).boundingBox();
     const beyond = to > from ? 4 : -4;
     const at = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
     await page.keyboard.down('Control');
@@ -77,10 +78,10 @@ const openLists = async (t, files) => {
 
     return read();
   };
-  await rowsOf('b').first().waitFor({ timeout: 60_000 });
+  await rowsOf(tag).first().waitFor({ timeout: 60_000 });
   await page.waitForTimeout(2000);
 
-  return { page, canvas, rowsOf, orderOf, sourceOf, shot, pull, markedRows };
+  return { page, canvas, piecesOf, rowsOf, orderOf, sourceOf, shot, pull, markedRows };
 };
 
 test('a row of static data is pulled and keeps its mark', { timeout: 300_000 }, async (t) => {
@@ -122,12 +123,103 @@ test('a pulled row keeps its mark among rows with the same text', { timeout: 300
   assert.deepEqual(await markedRows('b'), [2]);
 });
 
+const LATER = 'Diese Reihenfolge kommt später vom Server.';
+const SORTED = 'Diese Reihenfolge entsteht durch eine Sortierung.';
+
+/** The sentence and the values of the piece stand whole in the canvas window, apart from each other and from the piece. */
+const saysAt = async (canvas, piece, sentence) => {
+  const note = canvas().locator('[data-piece-fixed]');
+  await note.waitFor({ timeout: 5000 });
+  assert.equal((await note.innerText()).trim(), sentence);
+  const values = canvas().locator('[data-element-values]');
+  assert.match(await values.innerText(), /Schrift/u);
+  const [said, shown, pulled] = await Promise.all([note, values, piece].map((one) => one.boundingBox()));
+  const window = await (await canvas().frameElement()).boundingBox();
+  const isApart = (one, other) =>
+    one.x + one.width <= other.x ||
+    other.x + other.width <= one.x ||
+    one.y + one.height <= other.y ||
+    other.y + other.height <= one.y;
+  const boxes = JSON.stringify({ said, shown, pulled, window });
+  assert.ok(isApart(said, shown) && isApart(said, pulled) && isApart(shown, pulled), boxes);
+  for (const { x, y, width, height } of [said, shown]) {
+    assert.ok(x >= window.x && x + width <= window.x + window.width, boxes);
+    assert.ok(y >= window.y && y + height <= window.y + window.height, boxes);
+  }
+  const gapOf = ({ y, height }) => Math.max(y - pulled.y - pulled.height, pulled.y - y - height);
+  assert.ok(
+    Math.min(gapOf(said), gapOf(shown)) < 40 && Math.abs(gapOf(said) - gapOf(shown)) < 100,
+    `the sentence stands at the piece: ${boxes}`,
+  );
+};
+
+test('a sorted row says why it stays, an SDK part outside a loop is pulled', { timeout: 300_000 }, async (t) => {
+  const { page, canvas, piecesOf, rowsOf, orderOf, sourceOf, shot, pull } = await openLists(t, {
+    'pages/start/page.html': `<section data-section="s" data-name="Teil"><div>@for (one of namen(); track one) {<b>{{ one }}</b>}</div>
+<div class="flex gap-4"><button et-button type="button">Eins</button><button et-button type="button">Zwei</button><button et-button type="button">Drei</button></div></section>`,
+    'pages/start/page.css': 'b { display: block; padding: 20px; font-size: 32px; }',
+    'pages/start/page.component.ts':
+      "import { computed } from '@angular/core';\nexport class Seite { protected readonly namen = computed(() => ['Bass', 'Alt', 'Tenor'].toSorted()); }",
+  });
+  const buttons = piecesOf('[et-button]');
+  const placesOf = async (pieces) => Promise.all((await pieces.all()).map((one) => one.boundingBox()));
+  const stood = [await placesOf(rowsOf('b')), await placesOf(buttons)];
+  await pull('b');
+  await saysAt(canvas, rowsOf('b').first(), SORTED);
+  await shot('sorted-said');
+  assert.equal(await orderOf('b'), 'Alt,Bass,Tenor');
+  assert.deepEqual([await placesOf(rowsOf('b')), await placesOf(buttons)], stood, 'every piece stands where it stood');
+  assert.equal(await page.getByText(/^Setze „/u).count(), 0, 'the agent is not asked');
+
+  const written = async () =>
+    [...(await sourceOf('pages/start/page.html')).matchAll(/>(Eins|Zwei|Drei)</gu)].map(([, name]) => name).join();
+  const drawn = async () => (await buttons.allInnerTexts()).map((text) => text.trim()).join();
+  await pull('button', { pieces: buttons });
+  await waitFor(async () => (await written()) === 'Zwei,Drei,Eins', 20_000);
+  await waitFor(async () => (await drawn()) === 'Zwei,Drei,Eins', 30_000);
+  assert.equal(await canvas().locator('[data-piece-fixed]').count(), 0, 'the sentence left with its piece');
+  await page.waitForTimeout(1500);
+  await shot('button-after');
+  await page.keyboard.press('Control+z');
+  await waitFor(async () => (await written()) === 'Eins,Zwei,Drei', 20_000);
+  await waitFor(async () => (await drawn()) === 'Eins,Zwei,Drei', 30_000);
+});
+
+test('at the edge of the window the sentence and the values stay whole', { timeout: 300_000 }, async (t) => {
+  const { page, canvas, rowsOf, shot, pull } = await openLists(
+    t,
+    {
+      'pages/start/page.html':
+        '<section data-section="termine" data-name="Termine"><h2>Werkstatt</h2><ol>@for (one of termine(); track one.tag) {<li>{{ one.tag }}</li>}</ol></section>',
+      'pages/start/page.css':
+        'section { min-height: 780px; display: flex; flex-direction: column; justify-content: space-between; } ol { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; list-style: none; } li { padding: 16px; font-size: 28px; }',
+      'pages/start/page.component.ts':
+        "import { computed } from '@angular/core';\nexport class Seite { protected readonly termine = computed(() => [{ tag: 'Mi' }, { tag: 'Di' }, { tag: 'Fr' }].sort((a, b) => a.tag.localeCompare(b.tag))); }",
+    },
+    'li',
+  );
+  const pieces = rowsOf('li', 'phone');
+  const boxOf = () => pieces.last().boundingBox();
+  const seen = await boxOf();
+  await page.mouse.move(seen.x + seen.width / 2, seen.y + seen.height / 2 - 200);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(1000);
+  const [near, window] = [await boxOf(), await (await canvas().frameElement()).boundingBox()];
+  const rest = [window.x + window.width - near.x - near.width, window.y + window.height - near.y - near.height];
+  assert.ok(rest[0] > 0 && rest[0] < 150 && rest[1] > 0 && rest[1] < 220, `the piece stands at the edge: ${rest}`);
+  await pull('li', { from: 2, to: 0, pieces });
+  await saysAt(canvas, pieces.last(), SORTED);
+  await shot('edge-said');
+});
+
 test('a row of a data set is not lifted and says why', { timeout: 300_000 }, async (t) => {
-  const { page, orderOf, sourceOf, pull } = await openLists(t, FILES);
+  const { page, canvas, rowsOf, orderOf, sourceOf, pull } = await openLists(t, FILES);
   const before = await sourceOf('data/waren.json');
   const during = await pull('b', { during: () => orderOf('b') });
   assert.equal(during, 'Tee,Brot,Salz', 'the row stays while the pointer moves');
-  await page.getByText('Diese Einträge sind Beispieldaten').waitFor({ timeout: 3000 });
+  await saysAt(canvas, rowsOf('b').first(), LATER);
   assert.equal(await orderOf('b'), 'Tee,Brot,Salz');
   assert.equal(await sourceOf('data/waren.json'), before);
   assert.equal(await page.getByText(/^Setze „/u).count(), 0, 'the agent is not asked');

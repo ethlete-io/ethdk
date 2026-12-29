@@ -110,6 +110,9 @@ export type PieceMark = {
   path?: number[];
 };
 
+/** What sets an order the person cannot change by hand. */
+export type FixedOrder = 'server' | 'sort';
+
 export type CanvasInput =
   | CanvasPointerInput
   | { type: 'escape' }
@@ -121,7 +124,6 @@ export type CanvasInput =
   | { type: 'visit-top'; id: number; top: number }
   | { type: 'piece-drag'; isHeld: boolean }
   | { type: 'pan-by'; x: number; y: number }
-  | { type: 'piece-fixed' }
   | PieceDrop;
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it, or the key of an SDK use. */
@@ -247,7 +249,7 @@ export type ShellMessage = { revision: number } & (
   | { kind: 'control'; isHeld: boolean }
   | { kind: 'pointer-left' }
   | { kind: 'piece-cancel' }
-  | { kind: 'piece-answer'; id: number; isWritten: boolean; place?: string }
+  | { kind: 'piece-answer'; id: number; isWritten: boolean; place?: string; fixed?: FixedOrder }
   | { kind: 'beat' }
 );
 
@@ -441,6 +443,8 @@ const pieceMarkOf = (input: Plain): PieceMark | null => {
   return { frameId, section, components, ...(inspected && { inspected }), ...(path && { path }) };
 };
 
+const fixedOrderOf = (value: unknown): FixedOrder | null => (value === 'server' || value === 'sort' ? value : null);
+
 const inputOf = (value: unknown): CanvasInput | null => {
   const input = plainOf(value);
   if (!input) return null;
@@ -486,7 +490,6 @@ const inputOf = (value: unknown): CanvasInput | null => {
 
     return x === null || y === null ? null : { type: 'pan-by', x, y };
   }
-  if (input['type'] === 'piece-fixed') return { type: 'piece-fixed' };
   if (input['type'] === 'piece-drop') return pieceDropOf(input);
 
   return pointerInputOf(input);
@@ -1099,13 +1102,14 @@ export const shellMessageOf = (data: unknown): ShellMessage | null => {
   if (message['kind'] === 'pointer-left') return { kind: 'pointer-left', revision };
   if (message['kind'] === 'piece-cancel') return { kind: 'piece-cancel', revision };
   if (message['kind'] === 'piece-answer') {
+    const fixed = fixedOrderOf(message['fixed']);
     const [id, isWritten] = [integerOf(message['id']), booleanOf(message['isWritten'])];
 
     const place = textOf(message['place']);
 
     return id === null || isWritten === null
       ? null
-      : { kind: 'piece-answer', revision, id, isWritten, ...(place !== null && { place }) };
+      : { kind: 'piece-answer', revision, id, isWritten, ...(place !== null && { place }), ...(fixed && { fixed }) };
   }
   if (message['kind'] === 'control') {
     const isHeld = message['isHeld'];

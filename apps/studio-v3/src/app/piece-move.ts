@@ -1,9 +1,9 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { PieceDrop } from './canvas-messages';
+import type { FixedOrder, PieceDrop } from './canvas-messages';
 
 export type PieceMove = Omit<PieceDrop, 'type' | 'id' | 'frameId'> & {
   pageId: string | null;
-  answered: (answer: { isWritten: boolean; place?: string }) => void;
+  answered: (answer: { isWritten: boolean; place?: string; fixed?: FixedOrder }) => void;
 };
 
 export const orderWishOf = ({

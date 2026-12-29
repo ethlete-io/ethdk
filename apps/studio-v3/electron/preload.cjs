@@ -43,6 +43,7 @@ if (isShellEntry)
     readPictures: (paths) => ipcRenderer.invoke('pictures:read', paths),
     holdPictures: (files) => ipcRenderer.invoke('pictures:hold', files),
     orderPieces: (request) => ipcRenderer.invoke('pieces:order', request),
+    fixedPieceOrder: (request) => ipcRenderer.invoke('pieces:fixed', request),
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     placeDrawing: (request) => ipcRenderer.invoke('component:place', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),

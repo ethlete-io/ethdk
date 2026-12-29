@@ -343,8 +343,6 @@ export type MenuAsk = { x: number; y: number } & (
 
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
-const FIXED_SHOWN_MS = 5000;
-
 @Component({
   selector: 'et-canvas',
   template: `
@@ -643,16 +641,6 @@ const FIXED_SHOWN_MS = 5000;
           </button>
         </div>
       </div>
-    }
-    @if (saysFixed()) {
-      <p
-        class="pointer-events-none absolute inset-x-4 bottom-20 mx-auto w-fit max-w-80 rounded-lg border border-et-surface-border bg-et-surface-background p-3 text-sm"
-        etAutoSurface
-        role="status"
-        data-piece-fixed
-      >
-        Diese Einträge sind Beispieldaten, ihre Reihenfolge kommt später vom Server.
-      </p>
     }
     @if (shownPointer(); as pointer) {
       <div
@@ -1043,11 +1031,6 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   private clickDropped$ = new Subject<void>();
-  private fixedPulls$ = new Subject<void>();
-  protected saysFixed = toSignal(
-    this.fixedPulls$.pipe(switchMap(() => merge(of(true), of(false).pipe(delay(FIXED_SHOWN_MS))))),
-    { initialValue: false },
-  );
   /** The last click made while the view was prepared anew: its frame answers it once that view stands. */
   private waitingClick = signal<WaitingClick | null>(null);
   public layout = computed(() => this.held.layoutAt()(this.scale()));
@@ -2824,11 +2807,6 @@ export class CanvasComponent {
       this.viewMoved = true;
       this.tx.update((value) => value + input.x);
       this.ty.update((value) => value + input.y);
-
-      return;
-    }
-    if (input.type === 'piece-fixed') {
-      this.fixedPulls$.next();
 
       return;
     }

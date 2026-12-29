@@ -40,7 +40,7 @@ import {
 } from '../app/canvas-messages';
 import { SOURCE_TEXT_ATTRIBUTE } from '../app/source-text';
 import { FollowedPiece, wayInPage } from './followed-piece';
-import { createPiecePull } from './piece-pull';
+import { createPiecePull, FixedPiece } from './piece-pull';
 import { isMenuKey } from '../app/component-jump';
 import { shownPageIdOf } from '../app/current-page';
 import { stepOfKeys } from '../app/step-keys';
@@ -51,6 +51,7 @@ import {
   animationFrameScheduler,
   audit,
   auditTime,
+  delay,
   filter,
   fromEvent,
   map,
@@ -58,6 +59,7 @@ import {
   mergeMap,
   of,
   Subject,
+  switchMap,
   tap,
   take,
 } from 'rxjs';
@@ -125,6 +127,7 @@ import { createQuietRun } from './quiet-run';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
+const FIXED_SHOWN_MS = 5000;
 const OUTLINE_MUTATIONS: MutationObserverInit = {
   subtree: true,
   childList: true,
@@ -489,7 +492,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
         aria-hidden="true"
       ></div>
     }
-    <et-element-values [values]="pull.movingIn() ? null : marked()" />
+    <et-element-values [values]="pull.movingIn() ? null : marked()" [fixed]="fixedPiece()?.fixed ?? null" />
     <et-inspect-mark [mark]="inspected()" />
     <div
       [style.cursor]="hitSurfaceCursor()"
@@ -634,6 +637,9 @@ export class CanvasFramesComponent {
   });
   /** The piece moved last; any other mark ends the following for good. */
   public followed = linkedSignal<string, FollowedPiece | null>({ source: this.markKey, computation: () => null });
+  private fixedPulls$ = new Subject<FixedPiece>();
+  /** The pulled piece whose order cannot change by hand, until another piece is marked. */
+  protected fixedPiece = linkedSignal<string, FixedPiece | null>({ source: this.markKey, computation: () => null });
   protected pull = createPiecePull({
     pieceAt: (point) => this.draggableAt(point),
     markOf: (frameId) => this.pageSiteOf(frameId)?.markLook() ?? {},
@@ -660,6 +666,7 @@ export class CanvasFramesComponent {
       this.appRef.tick();
       this.outlineChanges$.next();
     },
+    stays: (piece) => this.fixedPulls$.next(piece),
   });
   protected hitSurfaceCursor = computed(() => {
     const cursor = this.pull.heldIn() ? 'grabbing' : this.inputMode().cursor;
@@ -972,6 +979,16 @@ export class CanvasFramesComponent {
         if (frame?.visit && scroller) this.visits.show(frame.visit, scroller.nativeElement);
       },
     });
+    this.fixedPulls$
+      .pipe(
+        switchMap((piece) => merge(of(piece), of(null).pipe(delay(FIXED_SHOWN_MS)))),
+        tap((piece) => {
+          this.fixedPiece.set(piece);
+          this.inspects$.next();
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     effect(() => {
       for (const { site } of this.pageSites()) site.markedValues();
       this.inspects$.next();
@@ -1168,8 +1185,10 @@ export class CanvasFramesComponent {
     if (this.screenId()) return null;
     const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
     const shown = this.pageSites().flatMap(({ site, element }) => {
-      const values = site.isNext() ? null : site.markedValues();
-      if (!values?.rows.length || !isDrawn(values.element)) return [];
+      const fixed = this.fixedPiece();
+      const stays = fixed?.frameId === site.frameId() ? { element: fixed.piece, rows: [] } : null;
+      const values = site.isNext() ? null : (site.markedValues() ?? stays);
+      if (!values || !(values.rows.length || stays) || !isDrawn(values.element)) return [];
       const rect = shownRectOf(values.element);
       const left = Math.max(0, rect.left);
       const top = Math.max(0, rect.top);

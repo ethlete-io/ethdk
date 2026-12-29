@@ -67,23 +67,9 @@ const computedListOf = (value) => {
 
 /** The rows an input of a part gets, if every place that draws the part hands it the same list. */
 const handedRowsOf = ({ file, name, read, templates, seen }) => {
-  const selector = /selector:\s*['"`][^'"`]*\[([\w-]+)\]/u.exec(file.text)?.[1];
-  if (!selector) return null;
-  const lists = [];
-  for (const { template, source } of templates) {
-    const html = read(template);
-    if (!html?.includes(selector)) continue;
-    const visitor = new (class extends TmplAstRecursiveVisitor {
-      visitElement(element) {
-        if (element.attributes.some((one) => one.name === selector)) {
-          const ast = element.inputs.find((one) => one.name === name)?.value.ast;
-          lists.push(ast ? rowsOf({ html, template, source, ast, read, templates, seen }) : null);
-        }
-        super.visitElement(element);
-      }
-    })();
-    tmplAstVisitAll(visitor, parseTemplate(html, template, { preserveWhitespaces: true }).nodes);
-  }
+  const lists = handedListsOf({ file, name, templates, read }).map(
+    (one) => one && rowsOf({ ...one, read, templates, seen }),
+  );
   const [first] = lists;
   const isSame = (one) => one && one.path === first.path && one.spans[0]?.from === first.spans[0]?.from;
 
@@ -143,6 +129,111 @@ const rowsOf = ({ html, template, source, ast, read, templates, seen = [] }) =>
   ast instanceof LiteralArray
     ? templateRowsOf({ html, ast, template })
     : classRowsOf({ html, ast, source, read, templates, seen });
+
+const SORTS = new Set(['sort', 'toSorted']);
+
+const calledOn = (node) =>
+  node instanceof Call && node.receiver instanceof PropertyRead && !(node.receiver.receiver instanceof ImplicitReceiver)
+    ? { on: node.receiver.receiver, isSort: SORTS.has(node.receiver.name) }
+    : null;
+
+const ownNameOf = (node) => {
+  const property = node instanceof Call ? node.receiver : node;
+
+  return property instanceof PropertyRead && property.receiver instanceof ImplicitReceiver ? property.name : null;
+};
+
+const handedListsOf = ({ file, name, templates, read }) => {
+  const selector = /selector:\s*['"`][^'"`]*\[([\w-]+)\]/u.exec(file.text)?.[1];
+  if (!selector) return [];
+  const lists = [];
+  for (const { template, source } of templates) {
+    const html = read(template);
+    if (!html?.includes(selector)) continue;
+    const visitor = new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        if (element.attributes.some((one) => one.name === selector)) {
+          const ast = element.inputs.find((one) => one.name === name)?.value.ast;
+          lists.push(ast ? { html, template, source, ast } : null);
+        }
+        super.visitElement(element);
+      }
+    })();
+    tmplAstVisitAll(visitor, parseTemplate(html, template, { preserveWhitespaces: true }).nodes);
+  }
+
+  return lists;
+};
+
+const memberOrderOf = ({ name, source, read, templates, seen }) => {
+  const key = `${source}:${name}`;
+  const text = read(source);
+  if (text === null || seen.includes(key)) return null;
+  const file = parsed(text);
+  const member = classOf(file)?.members.find((one) => one.name?.getText() === name);
+  const next = { read, templates, seen: [...seen, key] };
+  const orderOf = (node) => {
+    const value = valueOf(node);
+    if (!value) return null;
+    if (ts.isConditionalExpression(value)) return orderOf(value.whenTrue) ?? orderOf(value.whenFalse);
+    if (ts.isBinaryExpression(value)) return orderOf(value.left) ?? orderOf(value.right);
+    if (ts.isArrayLiteralExpression(value))
+      return value.elements.map((one) => (ts.isSpreadElement(one) ? orderOf(one.expression) : null)).find(Boolean);
+    if (ts.isPropertyAccessExpression(value))
+      return value.expression.kind === ts.SyntaxKind.ThisKeyword
+        ? memberOrderOf({ name: value.name.text, source, ...next })
+        : orderOf(value.expression);
+    if (ts.isIdentifier(value)) return orderOf(localOf(value));
+    if (!ts.isCallExpression(value)) return null;
+    const called = value.expression;
+    if (ts.isPropertyAccessExpression(called)) return SORTS.has(called.name.text) ? 'sort' : orderOf(called);
+    if (called.getText() === 'injectStudioRows') return 'server';
+
+    return called.getText() === 'computed' ? bodyOrderOf(value.arguments[0]) : null;
+  };
+  const localOf = (name) => {
+    for (let at = name.parent; at; at = at.parent) {
+      if (!ts.isBlock(at)) continue;
+      const found = at.statements
+        .filter(ts.isVariableStatement)
+        .flatMap((one) => [...one.declarationList.declarations])
+        .find((one) => one.name.getText() === name.text);
+      if (found) return found.initializer;
+    }
+
+    return null;
+  };
+  const bodyOrderOf = (made) => {
+    if (!made?.body) return null;
+    if (!ts.isBlock(made.body)) return orderOf(made.body);
+
+    return made.body.statements
+      .filter(ts.isReturnStatement)
+      .map((one) => orderOf(one.expression))
+      .find(Boolean);
+  };
+  if (!member) return null;
+  if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) return bodyOrderOf(member);
+  const value = valueOf(member.initializer);
+  if (value && ts.isCallExpression(value) && INPUT.test(value.expression.getText())) {
+    const orders = handedListsOf({ file, name, templates, read }).map(
+      (one) => one && fixedOrderOf({ ...one, ...next }),
+    );
+
+    return orders.every(Boolean) ? orders[0] : null;
+  }
+
+  return orderOf(value);
+};
+
+/** What sets the order of the rows of `ast` while the page runs: a `server`, a `sort`, or nothing (null). */
+export const fixedOrderOf = ({ ast, source, read, templates, seen = [] }) => {
+  const called = calledOn(ast);
+  if (called) return called.isSort ? 'sort' : fixedOrderOf({ ast: called.on, source, read, templates, seen });
+  const name = ownNameOf(ast);
+
+  return (name && memberOrderOf({ name, source, read, templates, seen })) ?? null;
+};
 
 export const reorderedRowsOf = ({ expression: { ast }, count, from, to, ...where }) => {
   const rows = rowsOf({ ast, ...where });

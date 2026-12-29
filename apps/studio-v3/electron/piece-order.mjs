@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { isGeneratedPage } from './bausteine.mjs';
 import { contentOffsetOf } from './further-page.mjs';
 import { generatedPageOf } from './further-files.mjs';
-import { reorderedRowsOf } from './row-order.mjs';
+import { fixedOrderOf, reorderedRowsOf } from './row-order.mjs';
 import { ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { respacedOf } from './piece-space.mjs';
 import { isOrderedFile, sourceTextMarkOf } from './source-text-mark.mjs';
@@ -25,6 +25,9 @@ const COMMENT = /<!--[\s\S]*?-->/gu;
 
 /** Why Studio does not write an order itself, in words for the agent. */
 class Unclear extends Error {}
+
+/** The order is made while the page runs: neither Studio nor the agent moves one row of it. */
+class Fixed extends Error {}
 
 const unclear = (reason) => {
   throw new Unclear(reason);
@@ -240,6 +243,15 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
     (ways.get(piece) ?? unclear(CHANGED)).map(({ node }) => node).filter((node) => node instanceof TmplAstForLoopBlock);
   const loops = loopsOf(pieces[from]);
   if (!loops.length) return null;
+  const where = {
+    template,
+    source,
+    html,
+    read: (path) => textIn(folder, path),
+    templates: templatesIn(folder),
+  };
+  const fixed = fixedOrderOf({ ...where, ast: loops.at(-1).expression.ast });
+  if (fixed) throw new Fixed(fixed);
   if (loops.length > 1 || from === to) unclear(ROWS);
   const own = pieces.flatMap((piece, at) => (loopsOf(piece).includes(loops[0]) ? [at] : []));
   const [first] = own;
@@ -250,12 +262,8 @@ const rowOrderOf = (folder, { template, source, html, pieces, rows, space, from,
 
   return (
     reorderedRowsOf({
-      html,
-      template,
-      source,
+      ...where,
       expression: loops[0].expression,
-      read: (path) => textIn(folder, path),
-      templates: templatesIn(folder),
       count: own.length,
       from: from - first,
       to: to - first,
@@ -357,7 +365,19 @@ const orderedFileOf = (folder, { pieces, rows = [], space, text, from, to }) => 
   };
 };
 
-/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear: then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
+/** What sets the order of the piece `from` in `fixed` (`server` or `sort`), or nothing: it only reads the product `folder`. */
+export const fixedPieceOrderOf = (folder, request) => {
+  try {
+    orderedFileOf(folder, { ...request, to: request.from });
+  } catch (error) {
+    if (error instanceof Fixed) return { fixed: error.message };
+    if (!(error instanceof Unclear)) throw error;
+  }
+
+  return {};
+};
+
+/** Writes the piece `from` of `pieces` at the index `to` into its file in the product `folder` and gives its new `place`, or the `reason` why its place in the source is not clear, or in `fixed` what sets the order (`server` or `sort`): then nothing is written. `pieces` are the marks (`<file>:<offset>`) of the pieces one parent draws, in the order before the move, `rows` per piece its loop and index there, `space` how the free space of their row moves with it, and `text` the mark of the text they were drawn from. Call it under `serialized(folder)`. */
 export const writePieceOrder = async (folder, request) => {
   const { finishReplaceFiles, replaceFiles } = await import('./start-page-replace.mjs');
   await finishReplaceFiles(folder);
@@ -367,6 +387,7 @@ export const writePieceOrder = async (folder, request) => {
 
     return { place: placeOf() };
   } catch (error) {
+    if (error instanceof Fixed) return { fixed: error.message };
     if (error instanceof Unclear) return { reason: error.message };
     throw error;
   }

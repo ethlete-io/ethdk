@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
-import { writePieceOrder } from './piece-order.mjs';
+import { fixedPieceOrderOf, writePieceOrder } from './piece-order.mjs';
+import { JOURNAL } from './start-page-replace.mjs';
 import { sourceTextMarkOf } from './source-text-mark.mjs';
 
 const PAGE = {
@@ -25,12 +26,16 @@ const productOf = async (t, files) => {
   const folder = join(root, '.ethlete', 'design', 'produkt');
   await writeSplitPage(folder, { ...PAGE, ...files });
   const read = (path) => readFile(join(folder, path), 'utf8');
-  const pull = async (file, tag, { count, from, to, before = [], shown = [...Array(count).keys()], space = null }) => {
+  const pull = async (
+    file,
+    tag,
+    { count, from, to, before = [], shown = [...Array(count).keys()], space = null, order = writePieceOrder },
+  ) => {
     const html = await read(file);
     const mark = `${file}:${html.indexOf(tag, html.indexOf('@for'))}`;
     const loop = html.indexOf('@for');
 
-    return writePieceOrder(folder, {
+    return order(folder, {
       pieces: [...before.map((one) => `${file}:${html.indexOf(one)}`), ...shown.map(() => mark)],
       rows: [...before.map(() => ''), ...shown.map((index) => `${loop}:${index}`)],
       text: sourceTextMarkOf(html),
@@ -136,31 +141,32 @@ for (const [what, lists, isWritten] of [
       'pages/start/page.component.ts': FIELDS,
       ...element('filter', FILTER, TAKES),
     });
-    const { reason } = await pull('elements/filter/filter.html', '<label>', { count: 3, from: 2, to: 0 });
+    const { place } = await pull('elements/filter/filter.html', '<label>', { count: 3, from: 2, to: 0 });
     const names = [...(await read('pages/start/page.component.ts')).matchAll(/name: '([^']+)'/gu)].map(
       ([, one]) => one,
     );
-    assert.equal(!reason, isWritten);
+    assert.equal(Boolean(place), isWritten);
     assert.deepEqual(names, isWritten ? ['Preis', 'Holz', 'Maß'] : ['Holz', 'Maß', 'Preis']);
   });
 
 const UNCLEAR = {
-  'a computed list': ["liste = computed(() => ['a', 'b', 'c'].toSorted());", 'liste()'],
-  'a sorted list': ["liste = ['a', 'b', 'c'];", 'liste.toSorted()'],
+  'a computed list': ["liste = computed(() => ['a', 'b', 'c'].toSorted());", 'liste()', 'sort'],
+  'a sorted list': ["liste = ['a', 'b', 'c'];", 'liste.toSorted()', 'sort'],
   'a list the class changes': ["liste = signal(['a', 'b', 'c']); um() { this.liste.update((all) => all); }", 'liste()'],
   'a list with rows from elsewhere': ["liste = ['a', ...MEHR, 'c'];", 'liste'],
   'a list that shows fewer rows than it has': ["liste = ['a', 'b', 'c', 'd'];", 'liste'],
-  'a data set': ["liste = injectStudioRows('liste');", 'liste()'],
+  'a data set': ["liste = injectStudioRows('liste');", 'liste()', 'server'],
 };
-for (const [what, [member, read]] of Object.entries(UNCLEAR))
-  test(`${what} stays as it is and goes to the agent`, async (t) => {
+for (const [what, [member, read, fixed]] of Object.entries(UNCLEAR))
+  test(`${what} stays as it is${fixed ? '' : ' and goes to the agent'}`, async (t) => {
     const source = `export class Teil { ${member} }`;
     const product = await productOf(t, {
       'pages/start/page.html': '<section studio-element-teil data-section="teil" data-name="Teil"></section>',
       ...element('teil', `@for (one of ${read}; track $index) {<p>{{ one }}</p>}`, source),
     });
-    const { reason } = await product.pull('elements/teil/teil.html', '<p>', { count: 3, from: 0, to: 1 });
-    assert.match(reason, /Zeilen einer Schleife/u);
+    const answer = await product.pull('elements/teil/teil.html', '<p>', { count: 3, from: 0, to: 1 });
+    assert.equal(answer.fixed, fixed);
+    if (!fixed) assert.match(answer.reason, /Zeilen einer Schleife/u);
     assert.equal(await product.read('elements/teil/teil.component.ts'), source);
   });
 
@@ -210,3 +216,65 @@ test('the canvas marks the rows of a data set, and only them', async (t) => {
   assert.match(markup, /<p[^>]* data-set="waren"/u);
   assert.doesNotMatch(/<b[^>]*>/u.exec(markup)[0], /data-set/u);
 });
+
+for (const { name, list, source, fixed } of [
+  {
+    name: 'a list the page filters from a data set',
+    list: 'offene()',
+    source: `protected readonly alle = injectStudioRows('auftraege');
+  protected offene = computed(() => { const alle = this.alle(); return alle.filter((one) => one.offen); });`,
+    fixed: 'server',
+  },
+  {
+    name: 'a list the class sorts',
+    list: 'offene()',
+    source: "protected offene = computed(() => ['Bass', 'Alt'].toSorted());",
+    fixed: 'sort',
+  },
+  { name: 'a list the template sorts', list: 'alle.sort()', source: "alle = ['Bass', 'Alt'];", fixed: 'sort' },
+  { name: 'a written list that is cut', list: 'alle.slice(0, 2)', source: "alle = ['Bass', 'Alt'];" },
+])
+  test(`${name}: ${fixed ? `the order is fixed by a ${fixed}` : 'the agent is asked'}, also through an input`, async (t) => {
+    const loop = (rows) => `<ul>@for (one of ${rows}; track one) {<li>{{ one }}</li>}</ul>`;
+    const { pull } = await productOf(t, {
+      'pages/start/page.html': `${loop(list)}<section studio-element-liste data-section="liste" data-name="Liste" [zeilen]="${list}"></section>`,
+      'pages/start/page.component.ts': `export class Seite {\n  ${source}\n}\n`,
+      ...element(
+        'liste',
+        loop('zeilen()'),
+        "@Component({ selector: '[studio-element-liste]' })\nexport class Liste { public zeilen = input.required<string[]>(); }",
+      ),
+    });
+    for (const file of ['pages/start/page.html', 'elements/liste/liste.html']) {
+      const answer = await pull(file, '<li>', { count: 2, from: 0, to: 1 });
+      assert.equal(answer.fixed, fixed, file);
+      assert.equal(Boolean(answer.reason), !fixed, file);
+    }
+  });
+
+for (const { name, rows, fixed } of [
+  { name: 'a workshop: sorted rows', rows: "['Eiche', 'Ahorn'].toSorted()", fixed: 'sort' },
+  { name: 'a club: rows from a data set', rows: "injectStudioRows('spiele')", fixed: 'server' },
+  { name: 'an internal tool: written rows', rows: "['Lager', 'Versand']" },
+])
+  test(`${name}: a lift only reads, also while a replacement waits`, async (t) => {
+    const { folder, pull } = await productOf(t, {
+      'pages/start/page.html': '<ul>@for (one of liste; track one) {<li>{{ one }}</li>}</ul>',
+      'pages/start/page.component.ts': `export class Seite { liste = ${rows}; }`,
+    });
+    await mkdir(join(folder, 'start'), { recursive: true });
+    await writeFile(
+      join(folder, JOURNAL),
+      JSON.stringify({ next: { 'pages/start/page.css': { text: 'li { color: red; }' } }, remove: [], writer: 0 }),
+    );
+    const filesOf = async () => {
+      const files = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((one) => one.isFile());
+      const paths = files.map((one) => join(one.parentPath, one.name)).sort();
+
+      return Promise.all(paths.map(async (path) => [path, await readFile(path, 'utf8')]));
+    };
+    const before = await filesOf();
+    const answer = await pull('pages/start/page.html', '<li>', { count: 2, from: 0, to: 0, order: fixedPieceOrderOf });
+    assert.deepEqual(answer, fixed ? { fixed } : {});
+    assert.deepEqual(await filesOf(), before);
+  });
