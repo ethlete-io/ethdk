@@ -1,6 +1,6 @@
 import { BindingType, parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { isUnnamed, UNNAMED } from './split-components.mjs';
-import { bausteineOf, editedOf, givenOn, spanTextOf } from './split-rename.mjs';
+import { bausteineOf, editedOf, givenOn, LOOK_WORD, spanTextOf, wordPlacesOf } from './split-rename.mjs';
 
 const PROMPT_LENGTH = 8000;
 const VALUE_LENGTH = 60;
@@ -55,10 +55,23 @@ const markupOf = (html) => {
   return flat(editedOf(html, edits)).replace(/(<[\w-]+|") (?=\/?>)/gu, '$1');
 };
 
-const valueLinesOf = ({ inputs, states, places }) =>
-  inputs.flatMap((input) => {
+const wordTextOf = ({ word, labels, texts }) => {
+  if (!LOOK_WORD.test(word)) return `"${word}"`;
+  const beside = texts.slice(0, 2).map((text) => `"${text}"`);
+  const at = [
+    ...(labels.length ? [`in ${labels.join(', ')}`] : []),
+    ...(beside.length ? [`with ${beside.join(', ')}`] : []),
+  ];
+
+  return `"${word}"${at.length ? ` (${cutTo(at.join(' '), VALUE_LENGTH)})` : ''}`;
+};
+
+const valueLinesOf = (baustein, all) => {
+  const { inputs, states, places } = baustein;
+
+  return inputs.flatMap((input) => {
     const state = states.find((one) => one.input === input);
-    if (state) return [`- ${input}: one of ${state.words.map((word) => `"${word}"`).join(', ')}`];
+    if (state) return [`- ${input}: one of ${wordPlacesOf(baustein, state, all).map(wordTextOf).join(', ')}`];
     const given = places.flatMap(({ element }) => givenOn(element)).find((one) => spanTextOf(one) === input);
     if (!given) return [];
     const isAction = given.handler !== undefined;
@@ -70,6 +83,7 @@ const valueLinesOf = ({ inputs, states, places }) =>
 
     return [`- ${input}${isAction ? ' (action)' : ''}: ${cutTo(flat(text ?? ''), VALUE_LENGTH)}`];
   });
+};
 
 const useOf = (places) =>
   `${places.length === 1 ? 'once' : `${places.length} times`}${places.some(({ isInLoop }) => isInLoop) ? ', repeated in a loop' : ''}`;
@@ -108,7 +122,7 @@ export function namesPromptOf({ files, marked = new Set(), asked = null, takenNa
     const head = [
       `## ${baustein.key}`,
       `Name now: ${baustein.name}${marked.has(baustein.key) ? ' (stands)' : ''}. Tag: ${baustein.tag}. Used ${useOf(baustein.places)}.`,
-      ...valueLinesOf(baustein),
+      ...valueLinesOf(baustein, all),
     ];
     const text = `\n\n${head.join('\n')}\n`;
     if (left < text.length + MARKUP_LENGTH) break;

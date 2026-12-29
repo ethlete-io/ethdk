@@ -191,7 +191,7 @@ test('flags that choose between whole class texts are one input of a few words, 
   assert.deepEqual(skipped, []);
   assert.match(
     files[`components/${first.plain.components[0].id}/${first.plain.components[0].id}.component.ts`],
-    / rang = input<'Gold' \| 'aussehen-2'>\(\);/u,
+    / rang = input<'Gold' \| 'C'>\(\);/u,
   );
 
   const known = knownOf(first.files);

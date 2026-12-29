@@ -1,7 +1,7 @@
 import { isUnnamed, splitComponentFilesOf } from './split-components.mjs';
 import { filledOf, knownFilesOf, markedNamesIn } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
-import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
+import { bausteineOf, givenOn, lookWordsOf, renamedSplitOf, spanTextOf } from './split-rename.mjs';
 import { signalStateOf } from './split-state.mjs';
 
 const listsOf = (files) => {
@@ -132,20 +132,30 @@ const LETTERED = /^(.*[^A-Z])([A-Z]+)$/u;
 /** True for an input of `inputs` that Studio numbered, or gave a letter in place of the number, as `standInsOf` does. */
 export const isStandIn = (input, inputs) => isNumbered(input) || inputs.includes(LETTERED.exec(input)?.[1]);
 
-/** What Studio calls the things in `files` that have no name of their own until an agent gives one: no class, no number on an input. */
-const standInsOf = (files) =>
-  Object.fromEntries(
-    bausteineOf(files)
-      .filter(({ kind }) => kind === 'component')
-      .flatMap(({ key, name, inputs }) => [
-        ...(isUnnamed(name) ? [[key, name]] : []),
-        ...inputs.flatMap((input) => {
-          const [, word, number] = NUMBERED.exec(input) ?? [];
+/** What Studio calls the things in `files` that have no name of their own until an agent gives one: no class, no number on an input or a look. */
+const standInsOf = (files) => {
+  const all = bausteineOf(files);
 
-          return word ? [[`${key}.${input}`, `${word}${letterOf(Number(number))}`]] : [];
-        }),
-      ]),
+  return Object.fromEntries(
+    all
+      .filter(({ kind }) => kind === 'component')
+      .flatMap((one) => {
+        const { key, name, inputs, states } = one;
+
+        return [
+          ...(isUnnamed(name) ? [[key, name]] : []),
+          ...inputs.flatMap((input) => {
+            const [, word, number] = NUMBERED.exec(input) ?? [];
+
+            return word ? [[`${key}.${input}`, `${word}${letterOf(Number(number))}`]] : [];
+          }),
+          ...states.flatMap((state) =>
+            lookWordsOf(one, state, all).map(([word, next]) => [`${key}.${state.input}.${word}`, next]),
+          ),
+        ];
+      }),
   );
+};
 
 const joinedSplitOf = ({ source, options, plain, marked }, asked, kept) => {
   if (!source || !Array.isArray(asked) || !asked.length) return { split: plain, joined: [], unjoined: [] };

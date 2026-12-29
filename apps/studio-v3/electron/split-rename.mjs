@@ -19,7 +19,9 @@ import { HTML_TAGS } from './tag-name.mjs';
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
 const LABEL_LENGTH = 40;
+const HOST_READ = /(?<![\w$.'])([\w$]+)\(\) === '/gu;
 const INPUT = /^[a-z][A-Za-z0-9]*$/u;
+const NO_NAME = /^(?:studio-|data-|aria-|on|class$|style$|role$|href$|id$|type$|name$|src$|tabindex$)/u;
 const NO_WORD = /['"`\\<>{}&]/u;
 
 const schema = new DomElementSchemaRegistry();
@@ -204,6 +206,43 @@ export const bausteineOf = (files) => {
   });
 };
 
+/** A word Studio gave a look by number. */
+export const LOOK_WORD = /^aussehen-\d+$/u;
+
+/** Where a component of `bausteine` has each word of its state `input`: the labels of the Bausteine it stands in there, and the texts it gets there. */
+export const wordPlacesOf = ({ places }, { input, words }, bausteine) =>
+  words.map((word) => {
+    const at = places.filter(({ element }) =>
+      givenOn(element).some(
+        (one) => spanTextOf(one) === input && (one.value === word || Boolean(one.value?.source?.includes(`'${word}'`))),
+      ),
+    );
+    const labels = at.flatMap(({ path }) => bausteine.find(({ base }) => path === `${base}.html`)?.name ?? []);
+    const texts = at.flatMap(({ element }) =>
+      element.attributes.filter((one) => one.value.trim() && spanTextOf(one) !== input && !NO_NAME.test(one.name)),
+    );
+
+    return { word, labels: [...new Set(labels)], texts: [...new Set(texts.map(({ value }) => cleanedOf(value)))] };
+  });
+
+/** A name for each word that Studio numbered: the one place that has it, else a text only it comes with, else a letter. */
+export const lookWordsOf = (baustein, state, bausteine) => {
+  const all = wordPlacesOf(baustein, state, bausteine);
+  const used = new Set(state.words.map((word) => word.toLowerCase()));
+  const isFree = (name) => name.length <= LABEL_LENGTH && !NO_WORD.test(name) && !used.has(name.toLowerCase());
+  const onlyIn = (kind, own) =>
+    own[kind].filter((name) => isFree(name) && all.every((other) => other === own || !other[kind].includes(name)));
+
+  return all.flatMap((own, index) => {
+    if (!LOOK_WORD.test(own.word)) return [];
+    const label = own.labels.length === 1 ? onlyIn('labels', own)[0] : undefined;
+    const name = label ?? onlyIn('texts', own)[0] ?? `Aussehen ${String.fromCodePoint(65 + (index % 26))}`;
+    used.add(name.toLowerCase());
+
+    return [[own.word, name]];
+  });
+};
+
 /** The `entries` (`{ own, next }`: the names a thing has now, and the one it gets) that can stand together beside the names in `used`; a name one entry gives up is free for another. */
 const settledOf = (entries, things, used, skip) => {
   let left = entries;
@@ -293,8 +332,13 @@ const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf, wor
       const folder = posix.dirname(path);
       const beside = posix.join(folder, old);
       let next = old.replace(MARK, (_, kind, id) => `studio-${kind}-${idOf(kind, id)}`);
+      // Each read alone, since the words beside it have edits of their own.
       if (ts.isNoSubstitutionTemplateLiteral(node))
-        for (const [input, name] of inputs) next = next.replaceAll(`${input}() === '`, () => `${name}() === '`);
+        for (const { index, 1: input } of node.getText(file).matchAll(HOST_READ))
+          if (inputs.has(input)) {
+            const from = node.getStart(file) + index;
+            edits.push({ from, to: from + input.length, text: inputs.get(input) });
+          }
       if (old.startsWith('.') && nextPathOf(beside) !== beside) {
         next = posix.relative(posix.dirname(nextPathOf(path)), nextPathOf(beside));
         if (!next.startsWith('.')) next = `./${next}`;
