@@ -18,6 +18,7 @@ import {
   input,
   linkedSignal,
   NgZone,
+  RendererFactory2,
   signal,
   viewChildren,
   Type,
@@ -131,6 +132,7 @@ type OwnSetsSource = { file: string; text: string; reader: string | null };
 type OnDestroy = DestroyRef['onDestroy'];
 
 type ComponentDef = {
+  id: string;
   selectors: readonly (readonly unknown[])[];
   directiveDefs: readonly ComponentDef[] | (() => readonly ComponentDef[]) | null;
   consts?: readonly unknown[] | (() => unknown) | null;
@@ -138,22 +140,24 @@ type ComponentDef = {
 
 const defOf = (type: Type<unknown>) => (type as unknown as { ɵcmp: ComponentDef }).ɵcmp;
 
-const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
-  const folders = new Set<string>();
+const bausteinDefsIn = (file: string, type: Type<unknown>) => {
+  const folders = new Map<string, ComponentDef>();
   const visit = ({ directiveDefs }: ComponentDef) => {
     for (const def of (typeof directiveDefs === 'function' ? directiveDefs() : directiveDefs) ?? []) {
       for (const attribute of def.selectors.flat()) {
         const folder = typeof attribute === 'string' ? bausteinFolderOf(file, attribute) : null;
         if (!folder || folders.has(folder)) continue;
-        folders.add(folder);
+        folders.set(folder, def);
         visit(def);
       }
     }
   };
   visit(defOf(type));
 
-  return [...folders];
+  return folders;
 };
+
+const bausteinFoldersIn = (file: string, type: Type<unknown>) => [...bausteinDefsIn(file, type).keys()];
 
 const ALONE_WAIT = 3000;
 const NOT_DRAWN_LIMIT = 500;
@@ -331,7 +335,7 @@ export class DesignComponentSiteComponent {
   public file = input.required<string>();
   public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
-  /** Whether the agent still writes the page: an error then leaves the frame empty. */
+  /** Whether the agent still writes the page: an error then stays unseen, and the last page that ran stands. */
   public grows = input(false);
   public frameId = input.required<string>();
   /** Whether the frame is drawn unseen for the next view. */
@@ -385,6 +389,8 @@ export class DesignComponentSiteComponent {
   /** The picture that stays to be seen while the next one takes its state of the browser. */
   private kept: { ref: ComponentRef<unknown> | null; endClock: (() => void) | null } | null = null;
   private isUnseen = false;
+  /** Whether the page in `ref` was painted without an error. */
+  private hasRun = false;
   private namedState: NamedState | null = null;
   private isAwaitingStates = false;
   /** `error` says that the state was not shown, which a late answer of the window can still change. */
@@ -446,7 +452,8 @@ export class DesignComponentSiteComponent {
   public mountedFile: string | null = null;
   /** The file this frame shows, drawn or as its error; it trails `file` while the next one loads. */
   public shownFile = signal<string | null>(null);
-  private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
+  /** With `waits` the page that stands stays until the class has the files as they are now. */
+  private mounts$ = new Subject<{ file: string; source: string; refusal: string | null; waits?: boolean }>();
   protected error = signal<string | null>(null);
   private hasRuntimeError = false;
   private mountedAt = 0;
@@ -766,14 +773,14 @@ export class DesignComponentSiteComponent {
           if (this.error() !== null) this.ready.set(false);
           this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
         }),
-        switchMap(({ file, source, refusal }) =>
+        switchMap(({ file, source, refusal, waits = false }) =>
           (this.ref ? of(undefined) : this.frames.redrawn$()).pipe(
             switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
-            switchMap((type) => (this.isNext() ? this.standing$(file).pipe(map(() => type)) : of(type))),
+            switchMap((type) => (waits || this.isNext() ? this.standing$(file).pipe(map(() => type)) : of(type))),
             switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
             catchError((error: unknown) => {
-              this.unmount();
+              if (!this.grows() || !this.hasRun) this.unmount();
               this.fail(error, false);
               this.shownFile.set(file);
 
@@ -785,6 +792,10 @@ export class DesignComponentSiteComponent {
           ),
         ),
         tap(() => {
+          if (this.error() === null) {
+            this.hasRun = !!this.ref;
+            this.reveal();
+          }
           this.isDrawn = true;
           this.isRedrawing.set(false);
           this.ready.set(true);
@@ -855,6 +866,14 @@ export class DesignComponentSiteComponent {
       )
       .subscribe();
     this.takeErrors();
+    effect(() => {
+      if (this.grows()) return;
+      untracked(() => {
+        if (this.error() === null || (!this.hasRun && !this.kept)) return;
+        this.error.set(null);
+        this.remount({ waits: true });
+      });
+    });
     effect(() => {
       const isKept = this.isKept();
       untracked(() => (isKept ? this.rest() : this.wake()));
@@ -1064,6 +1083,7 @@ export class DesignComponentSiteComponent {
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
       remount: () => this.remount(),
       hasRuntimeError: () => this.hasRuntimeError,
+      mountsAnew: () => this.grows(),
       isMeasured: () => !!this.aloneUse()?.isMeasured,
     });
   }
@@ -1089,9 +1109,9 @@ export class DesignComponentSiteComponent {
     return merge(this.frames.standing$(file), canvasTimer$(STANDING_WAIT)).pipe(take(1));
   }
 
-  private remount() {
+  private remount({ waits = false } = {}) {
     const file = this.file();
-    this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
+    this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError(), waits });
   }
 
   private press$() {
@@ -1258,7 +1278,8 @@ export class DesignComponentSiteComponent {
   private keepShown() {
     if (!this.ref || this.kept) return;
     this.kept = { ref: this.ref, endClock: this.endClock };
-    this.appRef.detachView(this.ref.hostView);
+    // Not `appRef.detachView`: it takes the elements out of the DOM.
+    this.ref.injector.get(ChangeDetectorRef).detach();
     this.ref = null;
     this.endClock = null;
     this.layer.update((layer) => (layer === 0 ? 1 : 0));
@@ -1272,6 +1293,7 @@ export class DesignComponentSiteComponent {
       position: isUnseen && this.kept ? 'absolute' : null,
       top: isUnseen && this.kept ? '0' : null,
       left: isUnseen && this.kept ? '0' : null,
+      right: isUnseen && this.kept ? '0' : null,
     });
   }
 
@@ -1300,9 +1322,13 @@ export class DesignComponentSiteComponent {
   private fail(error: unknown, inChangeDetection: boolean) {
     this.isStateNote = false;
     this.missingState.update((words) => words ?? null);
-    this.reveal();
-    this.otherHost().replaceChildren();
-    if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
+    if (this.grows() && (this.kept || this.hasRun)) {
+      if (inChangeDetection) this.ref?.injector.get(ChangeDetectorRef).detach();
+    } else {
+      this.reveal();
+      this.otherHost().replaceChildren();
+      if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
+    }
     const compiled = error instanceof DesignCompileError ? error.file : null;
     this.hasRuntimeError = !compiled && this.templateError() === null;
     if (this.hasRuntimeError) {
@@ -1471,6 +1497,7 @@ export class DesignComponentSiteComponent {
   }
 
   private unmount() {
+    this.hasRun = false;
     this.pressed = null;
     this.pressMissing.set(null);
     this.notDrawn$.next(null);
@@ -1536,8 +1563,16 @@ export class DesignComponentSiteComponent {
     prototype.ngOnDestroy = guarded;
   }
 
+  /** Workaround: Angular keeps the css of a component by its id, which a new class keeps, and drops it only in an update in place. */
+  private forgetCss(type: Type<unknown>, file: string) {
+    const factory = this.environment.get(RendererFactory2) as { componentReplaced?: (id: string) => void };
+    for (const { id } of [defOf(type), ...bausteinDefsIn(file, type).values()]) factory.componentReplaced?.(id);
+  }
+
   private create(type: Type<unknown>, file: string) {
-    const isStaged = !!this.page()?.drawingOf && namesState(type);
+    const staysSeen = this.grows() && (this.hasRun || !!this.kept);
+    const isStaged = staysSeen || (!!this.page()?.drawingOf && namesState(type));
+    if (staysSeen) this.forgetCss(type, file);
     if (isStaged) this.keepShown();
     else this.reveal();
     this.unmount();

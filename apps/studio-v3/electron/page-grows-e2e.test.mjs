@@ -407,3 +407,110 @@ for (const [id, refused] of Object.entries(REFUSED))
       assert.deepEqual([done.blank, done.errors], [0, []], `${done.counts}`);
     },
   );
+
+for (const id of ['kaffee-shop', 'lagerleitstand'])
+  test(
+    `${id}: the last page that ran stands over a throw, a refusal and the repair`,
+    { timeout: 240_000 },
+    async (t) => {
+      const read = (ending) => readFile(join(splitPages, id, ROUND, `seite.${ending}`), 'utf8');
+      const [html, css, drawn] = await Promise.all(['html', 'css', 'component.ts'].map(read));
+      const withMember = (member) => drawn.replace(/export class \w+ \{/u, `$&\n  ${member}`);
+      const gates = await mkdtemp(join(tmpdir(), 'studio-page-stays-gates-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const gateOf = (name) => join(gates, name);
+      const [style, source, template] = ['css', 'component.ts', 'html'].map((ending) => `${ROUND}/a.${ending}`);
+      const cut = html.indexOf('</section>') + '</section>'.length;
+      const thrown = `${html}<p>{{ late.id }}</p>`;
+      const script = [
+        {
+          when: ['Studio runs one session per variant', 'id `a`'],
+          steps: [
+            {
+              starts: [style, source],
+              files: { [style]: css, [source]: withMember('late?: { id: string };') },
+            },
+            { gate: gateOf('good'), stream: { file: template, text: html.slice(0, cut), isFirst: true } },
+            { gate: gateOf('throws'), stream: { file: template, text: thrown.slice(cut), isLast: true } },
+            { gate: gateOf('written'), starts: [template], files: { [template]: thrown } },
+          ],
+          gate: gateOf('refused'),
+          files: { [template]: html, [source]: withMember('place = document.title;') },
+          say: 'Fertig.',
+        },
+        {
+          when: ['document'],
+          gate: gateOf('repaired'),
+          files: { [template]: `${html}<p data-finished>.</p>`, [source]: drawn },
+          say: 'Fertig.',
+        },
+      ];
+      const { page } = await studioOf(t, { id, base: '@ethlete/components', script });
+      await page.evaluate(
+        (key) => window.studioV3.send({ key, productId: key, step: 'startseite', text: 'Zeichne die Startseite.' }),
+        id,
+      );
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await writeFile(gateOf('good'), '');
+      const canvas = await waitFor(async () => {
+        const frame = page.frames().find((one) => one.url().includes('canvas.html'));
+
+        return frame && (await frame.locator(`[data-frame-box="${FRAME}"] section`).count()) ? frame : null;
+      }, 'the first state');
+      await page.waitForTimeout(GAP);
+      await canvas.evaluate((frame) => {
+        const seen = (window.stays = { phase: 'good', blank: [], notes: 0, states: [] });
+        const record = () => {
+          const box = document.querySelector(`[data-frame-box="${frame}"]`);
+          const site = box?.querySelector('et-design-component-site');
+          const isSeen = (section) => section.checkVisibility({ opacityProperty: true }) && section.offsetHeight > 0;
+          const error = site?.querySelector(':scope > [data-design-error]');
+          const hasPage = [...(site?.querySelectorAll('section') ?? [])].some(isSeen);
+          const state = [
+            seen.phase,
+            hasPage ? 'page' : 'BLANK',
+            site ? 'site' : `no site: ${box?.querySelector('[data-drawing]')?.textContent.trim()}`,
+            error?.textContent ?? '',
+          ].join(' | ');
+          if (!hasPage && !seen.blank.includes(state)) seen.blank.push(state);
+          if (error?.previousElementSibling.checkVisibility()) seen.notes += 1;
+          if (seen.states.at(-1) !== state) seen.states.push(state);
+          requestAnimationFrame(record);
+        };
+        record();
+      }, FRAME);
+      const stays = () => canvas.evaluate(() => window.stays);
+      const step = async (gate) => {
+        await canvas.evaluate((phase) => (window.stays.phase = phase), gate);
+        await writeFile(gateOf(gate), '');
+      };
+      const shot = async (label) => {
+        if (!shotDir) return;
+        await mkdir(shotDir, { recursive: true });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: join(shotDir, `${id}-${label}.png`) });
+      };
+      for (const gate of ['throws', 'written', 'refused']) {
+        await step(gate);
+        await page.waitForTimeout(2 * GAP);
+        await shot(gate);
+      }
+      const chip = page.locator(`[data-chip="${FRAME}"]`);
+      const mark = await chip.locator('[data-in-work]').allInnerTexts();
+      await step('repaired');
+      await waitFor(
+        () => canvas.locator(`[data-design-host="${FRAME}"] [data-finished]`).count(),
+        'the repaired page',
+        60_000,
+      );
+      await waitFor(async () => !(await chip.locator('[data-in-work]').count()), 'the mark goes', 90_000);
+      const { blank, notes, states } = await stays();
+      t.diagnostic(JSON.stringify(states, null, 1));
+      assert.deepEqual([blank, notes, mark], [[], 0, ['in Arbeit']]);
+      assert.ok(
+        states.some((state) => state.startsWith('throws') && /undefined/u.test(state)),
+        'the throw came',
+      );
+    },
+  );

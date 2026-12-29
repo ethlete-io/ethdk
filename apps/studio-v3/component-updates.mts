@@ -90,7 +90,7 @@ export const withUpdatesForEveryClass = (code: string) =>
   code.replace(
     UPDATE_LISTENER,
     (_listener, load: string) =>
-      `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
+      `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id && !globalThis.studioMountsAnew?.(id)) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
   );
 
 /** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */

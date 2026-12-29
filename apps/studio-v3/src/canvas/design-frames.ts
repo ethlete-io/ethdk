@@ -13,6 +13,8 @@ type DesignFrame = {
   fail: (error: unknown, inChangeDetection: boolean) => void;
   remount: (at: number) => void;
   hasRuntimeError: () => boolean;
+  /** Whether a change of a file it draws mounts it anew: Angular's update in place takes the old view away before the new one runs. */
+  mountsAnew: () => boolean;
   /** Whether the frame is only measured and never shown. */
   isMeasured: () => boolean;
 };
@@ -91,7 +93,17 @@ class DesignFrames {
         for (const listener of this.redrawListeners) listener(sources);
       },
     );
-    import.meta.hot?.on('angular:component-update', () => {
+    const mountsAnew = (id: string) => {
+      const source = decodeURIComponent(id);
+      const file = source.slice(0, source.lastIndexOf('@'));
+
+      return [...this.frames].some(
+        (frame) => frame.mountsAnew() && (frame.file() === file || frame.folders().slice(1).includes(folderOf(file))),
+      );
+    };
+    Object.assign(globalThis, { studioMountsAnew: mountsAnew });
+    import.meta.hot?.on('angular:component-update', ({ id }: { id: string }) => {
+      if (mountsAnew(id)) import.meta.hot?.send('angular:invalidate', { id });
       for (const listener of this.redrawListeners) listener(null);
     });
     import.meta.hot?.on('studio:design-awaited', ({ file }: { file: string }) => {
