@@ -67,6 +67,8 @@ import {
   CanvasFrame,
   alonePageWidthKeyOf,
   aloneWidthKeyOf,
+  tableUseHeightKeyOf,
+  tableUseWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
   openedScrollKeyOf,
@@ -1836,12 +1838,19 @@ export class CanvasFramesComponent {
   private aloneWidths() {
     return this.pageSites().flatMap(({ site }) => {
       const width = site.aloneWidth();
+      const use = site.tableUseSize();
 
       return width === null
         ? []
         : [
             [aloneWidthKeyOf(site.frameId()), width] as const,
             [alonePageWidthKeyOf(site.frameId()), site.alonePageWidth()] as const,
+            ...(use
+              ? [
+                  [tableUseWidthKeyOf(site.frameId()), use.width] as const,
+                  [tableUseHeightKeyOf(site.frameId()), use.height] as const,
+                ]
+              : []),
           ];
     });
   }

@@ -244,12 +244,13 @@ const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bo
 const usesIn = (drawing: HTMLElement, attribute: string) =>
   drawing.hasAttribute(attribute) ? [drawing] : [...drawing.querySelectorAll<HTMLElement>(`[${attribute}]`)];
 
-/** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin; what stands around it there counts only when it places nothing to be seen. */
+/** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin; what stands around it there counts only when it places nothing to be seen. The px count from `origin`, by default the host. */
 export const drawingBoxOf = (
   host: HTMLElement,
-  { drawing, attribute }: { drawing: HTMLElement; attribute: string },
+  { drawing, attribute, origin = host }: { drawing: HTMLElement; attribute: string; origin?: HTMLElement },
 ): AloneBox | null => {
   const page = host.getBoundingClientRect();
+  const start = origin.getBoundingClientRect();
   const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
   if (!scale) return null;
   const margin = DRAWING_MARGIN * scale;
@@ -266,15 +267,27 @@ export const drawingBoxOf = (
   });
   if (!boxes.length) return aloneBoxOf(host, { target: drawing, isDrawnOnly: false, isDrawing: true });
   const edges = boxes.reduce(unionOf);
-  const left = Math.floor((edges.left - page.left) / scale + 0.01);
-  const top = Math.floor((edges.top - page.top) / scale + 0.01);
+  const left = Math.floor((edges.left - start.left) / scale + 0.01);
+  const top = Math.floor((edges.top - start.top) / scale + 0.01);
 
   return {
     left,
     top,
-    width: Math.ceil((edges.right - page.left) / scale - 0.01) - left,
-    height: Math.ceil((edges.bottom - page.top) / scale - 0.01) - top,
+    width: Math.ceil((edges.right - start.left) / scale - 0.01) - left,
+    height: Math.ceil((edges.bottom - start.top) / scale - 0.01) - top,
   };
+};
+
+/** The size of one component in the table of inputs Studio made of `drawing`, with the margin a drawing has: the one at rest, else the first. Null when it is no such table. */
+export const tableUseSizeOf = (
+  host: HTMLElement,
+  { drawing, attribute }: { drawing: HTMLElement; attribute: string },
+) => {
+  const uses = [...drawing.querySelectorAll<HTMLElement>(`[data-use-cell] [${attribute}]`)];
+  const use = uses.find((one) => one.closest('[data-use-line="rest"]')) ?? uses[0];
+  const box = use && drawingBoxOf(host, { drawing: use, attribute, origin: use });
+
+  return box ? { width: box.width, height: box.height } : null;
 };
 
 /** The backgrounds of `drawing` and of the page under `host` that fill the width of the screen, or of the place it was measured at, continued to all sides of `box`, the lowest first. */

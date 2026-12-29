@@ -98,6 +98,7 @@ import {
   groundsBeyondPageOf,
   isSameBox,
   showBausteinAlone,
+  tableUseSizeOf,
 } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
@@ -501,6 +502,10 @@ export class DesignComponentSiteComponent {
   private framedDrawing = signal<{ drawing: HTMLElement; attribute: string } | null>(null);
   private valueTable = signal<HTMLElement | null>(null);
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
+  /** The size of one component in the table of inputs this frame shows; null when it shows none. */
+  public tableUseSize = signal<{ width: number; height: number } | null>(null, {
+    equal: (a, b) => a?.width === b?.width && a?.height === b?.height,
+  });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
@@ -1591,6 +1596,11 @@ export class DesignComponentSiteComponent {
     if (target && use) this.showUse(target, { alone, use, values });
     const measure = () => {
       if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
+      this.tableUseSize.set(
+        target && drawingOf?.startsWith('studio-')
+          ? tableUseSizeOf(host, { drawing: target, attribute: drawingOf })
+          : null,
+      );
       this.measuredAlone.set(
         framed
           ? drawingBoxOf(host, framed)

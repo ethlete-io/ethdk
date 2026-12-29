@@ -379,6 +379,10 @@ export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
 
 export const alonePageWidthKeyOf = (frameId: string) => `${frameId}:page-width`;
 
+/** The keys in the measured heights of the size of one component in the table of inputs that the frame `frameId` shows. */
+export const tableUseWidthKeyOf = (frameId: string) => `${frameId}:use-width`;
+export const tableUseHeightKeyOf = (frameId: string) => `${frameId}:use-height`;
+
 const isStateOfPage = ({ page, variant }: CanvasFrame) =>
   !variant && !page?.alone && !page?.drawingOf && !!page?.component?.condition;
 
@@ -419,7 +423,7 @@ type PairInput = {
   /** The frame id of a device, where it is not made of `idBase`. */
   deviceIds?: Partial<Record<FrameDevice, string>>;
   component?: FrameComponent;
-  /** The width of `component` on a device, for a frame whose own is not measured yet. */
+  /** The size of `component` on a device, for a frame whose own is not measured yet. */
   knownSizes?: Partial<Record<FrameDevice, { w?: number; h: number }>>;
   /** Whether the page stands here in its condition, below the page itself. */
   isState?: boolean;
@@ -574,7 +578,7 @@ const shownOptionsOf = (round: CanvasRound, rounds: readonly CanvasRound[]) =>
     ? round.options.map((option) => ({ ...option, recommended: false }))
     : round.options;
 
-/** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownSizes` a frame not drawn yet takes the size its device has in `layout`. */
+/** `layout` with `rounds` below what it holds, newest first, older ones collapsed unless `expanded`; with `hasKnownSizes` a frame not drawn yet takes the size its device has in `layout`, that of one component where a table of inputs stands. */
 export const withRoundsOf = (
   layout: CanvasLayout,
   {
@@ -599,13 +603,18 @@ export const withRoundsOf = (
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
-  const [standing] = frames;
+  const standing = frames.map(({ id, device, w, h }) => ({
+    device,
+    w: heights[tableUseWidthKeyOf(id)] ?? w,
+    h: heights[tableUseHeightKeyOf(id)] ?? h,
+  }));
+  const [first] = standing;
   const knownSizes =
-    hasKnownSizes && standing
+    hasKnownSizes && first
       ? {
-          desktop: { h: standing.h },
-          phone: { h: standing.h },
-          ...Object.fromEntries([...frames].reverse().map(({ device, w, h }) => [device, { w, h }])),
+          desktop: { h: first.h },
+          phone: { h: first.h },
+          ...Object.fromEntries([...standing].reverse().map(({ device, w, h }) => [device, { w, h }])),
         }
       : {};
   const newest = rounds.at(-1);
