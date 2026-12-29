@@ -82,7 +82,7 @@ for (const { one, kind, id, alternative, recommended, rowsIn, word, shownIn } of
       const source = await mkdtemp(join(tmpdir(), 'studio-direct-keeps-'));
       t.after(() => rm(source, { recursive: true, force: true }));
       await (component
-        ? writeComponentPick(source, one)
+        ? writeComponentPick(source, one, { named: true })
         : writeSectionPick(source, one, { replaces: true, named: true }));
       const files = await textsIn(source, /^(?:elements|components|data|pages)\/(?!.*layouts-round)|^parts\.json$/u);
       const own = `${component ? 'components' : 'elements'}/${id}/${id}`;
