@@ -240,7 +240,6 @@ export const productWatchOf = ({
     if (state.base === 'sdk') {
       const adoptedOf = (step, picked) => Math.max(state.adoptedUpTo[step] ?? 0, picked?.round ?? 0);
       state.colorRounds = shownColourRoundsOf('farben', state.colorRounds, adoptedOf('farben', state.colors));
-      state.rounds = shownColourRoundsOf('richtung', state.rounds, adoptedOf('richtung', state.adopted));
     }
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);

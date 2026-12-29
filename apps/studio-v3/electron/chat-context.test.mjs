@@ -4,11 +4,12 @@ import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { writeFiles } from './fixtures/section-pick.mjs';
+import { firstPageFiles } from './fixtures/first-page-look.mjs';
 import { fileURLToPath } from 'node:url';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.url));
-const roundFixture = fileURLToPath(new URL('./fixtures/round-1.json', import.meta.url));
 
 let dir;
 let project;
@@ -49,7 +50,7 @@ const productWithRound = async (id) => {
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: id }));
   await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
-  await copyFile(roundFixture, join(folder, 'start', 'round-1.json'));
+  await writeFiles(folder, firstPageFiles());
 
   return folder;
 };
@@ -85,21 +86,28 @@ const kindsOf = async (folder) =>
 
 test('an adopt is logged as a Studio event, a typed message as the person’s', async () => {
   const folder = await productWithRound('salbei');
+  for (const file of [
+    'logo-round-1.json',
+    ...['a', 'b', 'c'].flatMap((id) => [`logo-round-1-${id}.svg`, `logo-round-1-${id}-small.svg`]),
+  ]) {
+    const source = file.endsWith('.json') ? file : file.replace(/-1-[abc]/u, '-1-a');
+    await copyFile(new URL(`./fixtures/${source}`, import.meta.url), join(folder, 'start', file));
+  }
   const studio = openStudio();
   try {
     await studio.call('option:adopt', {
       key: 'salbei',
       productId: 'salbei',
-      step: 'richtung',
+      step: 'logo',
       round: 1,
       id: 'a',
-      text: 'Richtung „Ruhiger Salbei“ übernommen.',
+      text: 'Logo „Ruhiger Salbei“ übernommen.',
     });
     await until(() => studio.events.some((event) => event.type === 'busy' && !event.busy));
     await studio.call('chat:send', { key: 'salbei', productId: 'salbei', text: 'Wärmer', step: 'farben' });
 
     const kinds = await kindsOf(folder);
-    assert.deepEqual(kinds[0], ['event', 'Richtung „Ruhiger Salbei“ übernommen.']);
+    assert.deepEqual(kinds[0], ['event', 'Logo „Ruhiger Salbei“ übernommen.']);
     assert.deepEqual(kinds.at(-1), ['user', 'Wärmer']);
   } finally {
     await studio.stop();
@@ -142,7 +150,7 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
       productId: 'kontext',
       text: 'weiter',
       step: 'logo',
-      context: 'Richtung „Ruhiger Salbei“ aus Runde 1',
+      context: 'Logo „Ruhiger Salbei“ aus Runde 1',
       openRound: 'Runde 1 mit „Ruhiger Salbei“, „Zweite“',
     });
     let log = '';
@@ -150,7 +158,7 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
 
     assert.match(
       log,
-      /Offen in Studio: Runde 1 mit „Ruhiger Salbei“, „Zweite“\.\\n\\nGezeigt in Studio: Richtung „Ruhiger Salbei“ aus Runde 1\.\\n\\nweiter/,
+      /Offen in Studio: Runde 1 mit „Ruhiger Salbei“, „Zweite“\.\\n\\nGezeigt in Studio: Logo „Ruhiger Salbei“ aus Runde 1\.\\n\\nweiter/,
     );
     assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'weiter']);
   } finally {

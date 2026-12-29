@@ -29,20 +29,18 @@ const copyLogoRound = (start) => {
   }
 };
 
-const productAfterRichtung = async (name) => {
+const productBeforeLogo = (name) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'start'), { recursive: true });
   writeFileSync(join(folder, 'product.json'), JSON.stringify({ name }));
-  writeFileSync(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
-  copyFileSync(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
-  await adoptOption(folder, { step: 'richtung', round: 1, id: 'a' });
+  writeFileSync(join(folder, 'start', 'questions.json'), '{ "step": "logo", "questions": [] }');
 
   return folder;
 };
 
-test('the guided start asks for the logo right after the questions; a product with a direction alone gets the logo, then the Startseite', async () => {
+test('the guided start asks for the logo right after the questions and then the Startseite', async () => {
   assert.deepEqual(GUIDE_STEPS, ['start', 'fragen', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite']);
-  const folder = await productAfterRichtung('reihenfolge');
+  const folder = productBeforeLogo('reihenfolge');
   assert.equal(await stepOf(folder), 'logo');
   assert.equal(sessionStepFor('logo', 'farben'), 'logo');
 
@@ -60,7 +58,7 @@ test('the guided start asks for the logo right after the questions; a product wi
 });
 
 test('a pick writes the drawings of the logo and removes those the new one does not have', async () => {
-  const folder = await productAfterRichtung('zeichnungen');
+  const folder = productBeforeLogo('zeichnungen');
   const start = join(folder, 'start');
   copyLogoRound(start);
   copyFileSync(fixture('logo-round-1-a.svg'), join(start, 'logo-round-1-a-inverse.svg'));
@@ -95,7 +93,7 @@ test('a pick writes the drawings of the logo and removes those the new one does 
 });
 
 test('a missing small drawing is reported for an open round, and an adopted logo without one loads', async () => {
-  const folder = await productAfterRichtung('ohne-small');
+  const folder = productBeforeLogo('ohne-small');
   const start = join(folder, 'start');
   copyLogoRound(start);
   rmSync(join(start, 'logo-round-1-b-small.svg'));
@@ -129,9 +127,8 @@ test('a fake agent run goes Logo → Startseite and reads the adopted logo for t
   await mkdir(bin);
   await mkdir(start, { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
-  await writeFile(join(start, 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(start, 'questions.json'), '{ "step": "logo", "questions": [] }');
   await writeFile(join(start, 'brief.json'), '{ "idea": "Zahnpasta" }');
-  copyFileSync(fixture('round-1.json'), join(start, 'round-1.json'));
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node
@@ -175,13 +172,7 @@ setInterval(() => undefined, 1000);
   const request = { key: 'frischling', productId: 'frischling' };
 
   try {
-    await call('option:adopt', {
-      ...request,
-      step: 'richtung',
-      round: 1,
-      id: 'a',
-      text: 'Richtung „Klar“ übernommen.',
-    });
+    await call('chat:send', { ...request, step: 'logo', text: 'Bitte ein Logo.' });
     await until(async () => (await turns()).length === 1);
     assert.equal(await stepOf(folder), 'logo');
     await until(async () => (await startStateOf(folder)).logoRounds.length === 1);

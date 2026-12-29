@@ -4,7 +4,6 @@ import { BindingType, parseTemplate } from '@angular/compiler';
 import ts from 'typescript';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { paletteRoundOf } from './colors.mjs';
-import { directionRoundOf } from './directions.mjs';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { THEMES_FILE, themesIn } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -369,15 +368,6 @@ const COLOUR_ROUNDS = {
     label: 'Palette',
     colorsOf: (palette) => palette.colors,
   },
-  richtung: {
-    file: /^round-(\d+)\.json$/u,
-    fileOf: (number) => `start/round-${number}.json`,
-    adoptedFile: join('start', 'direction.json'),
-    parse: directionRoundOf,
-    optionsKey: 'directions',
-    label: 'Richtung',
-    colorsOf: (direction) => direction.foundations.farben.colors,
-  },
 };
 
 /** The findings of each option of `round` with the themes its pick would write. */
@@ -421,7 +411,7 @@ const pendingRoundsOf = async (folder, step) => {
   return rounds.filter(Boolean);
 };
 
-/** The rounds of `step` (`farben` or `richtung`) the user may see: an option whose colours break an SDK rule is left out, a round without option left is dropped. `adopted` is the round number already picked. */
+/** The rounds of `step` the user may see: an option whose colours break an SDK rule is left out, a round without option left is dropped. `adopted` is the round number already picked. */
 export const shownColourRoundsOf = (step, rounds, adopted = 0) =>
   rounds.flatMap((round) => {
     if (round.number <= adopted) return [round];

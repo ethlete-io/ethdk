@@ -44,14 +44,12 @@
   },
   {
     "turn": 5,
-    "channel": "option:adopt",
+    "channel": "chat:send",
     "payload": {
       "key": "r1",
       "productId": "fifa-gg",
-      "step": "richtung",
-      "round": 1,
-      "id": "a",
-      "text": "Flutlicht übernommen."
+      "step": "logo",
+      "text": "Bitte ein Logo."
     }
   },
   {

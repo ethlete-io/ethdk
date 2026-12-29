@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
 import { canvasOf } from '../src/app/shell-canvas.ts';
 import { adoptOption } from './adopt.mjs';
-import { directionRoundOf } from './directions.mjs';
+import { firstPageFiles } from './fixtures/first-page-look.mjs';
+import { lookOf } from './page-look.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { ICON_NAMES } from './icons.mjs';
@@ -67,22 +68,6 @@ const PRODUCTS = {
   },
 };
 
-const directionOf = (id, { colors, typography, spacing, icons }) => ({
-  id,
-  name: `Richtung ${id}`,
-  why: 'Passt zur Aufgabe.',
-  sample: { brand: 'Marke' },
-  foundations: { colors, typography, spacing, icons },
-});
-
-const roundOf = (product) => ({
-  replies: ['Ruhiger'],
-  directions: [
-    directionOf('a', product),
-    directionOf('b', { ...product, colors: { ...product.colors, primary: '#123456' } }),
-  ],
-});
-
 const folderOf = async (t, name) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-direction-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -91,10 +76,6 @@ const folderOf = async (t, name) => {
   await writeFiles(root, { 'config.json': JSON.stringify({ products: { [name]: base ? { base } : {} } }) });
   await writeFiles(folder, {
     'product.json': JSON.stringify({ name }),
-    'start/round-1.json': JSON.stringify(roundOf(PRODUCTS[name])),
-    ...Object.fromEntries(
-      ['a', 'b'].flatMap((id) => ICON_NAMES.map((icon) => [`start/icons-round-direction-1/${id}/${icon}.svg`, ICON])),
-    ),
   });
 
   return folder;
@@ -107,15 +88,29 @@ const filesIn = async (folder) =>
     .filter((path) => !/^start\/(?:chat\.json|adopted\.json)/u.test(path))
     .sort();
 
-const pick = (folder, step, id = 'a') =>
-  adoptOption(folder, { step, round: 1, id, change: { id: `pick-${step}`, text: 'Übernommen.', pageId: 'start' } });
+const pick = (folder, step, round = 1, id = 'a') =>
+  adoptOption(folder, { step, round, id, change: { id: `pick-${step}`, text: 'Übernommen.', pageId: 'start' } });
+
+const draw = (
+  folder,
+  { colors, typography, spacing, icons: iconSet },
+  { round = 1, id = 'a', icons = ICON_NAMES } = {},
+) =>
+  writeFiles(folder, {
+    ...firstPageFiles({ foundations: { colors, typography, spacing, icons: iconSet }, round, id }),
+    ...(iconSet.set === 'drawn'
+      ? Object.fromEntries(icons.map((icon) => [`pages/start/layouts-round-${round}/icons/${id}/${icon}.svg`, ICON]))
+      : {}),
+  });
 
 for (const [name, product] of Object.entries(PRODUCTS)) {
-  test(`${name}: one pick of a direction sets its four foundations, one undo takes all of it back`, async (t) => {
+  test(`${name}: one pick of a page look sets its four foundations, one undo takes all of it back`, async (t) => {
     const folder = await folderOf(t, name);
+    await draw(folder, product);
+    assert.deepEqual((await startStateOf(folder)).errors, []);
     const before = await filesIn(folder);
     const back = await keptIn(t, folder);
-    await pick(folder, 'richtung');
+    await pick(folder, 'startseite');
     const state = await startStateOf(folder);
     const jsonIn = async (path) => JSON.parse(await readFile(join(folder, path), 'utf8'));
 
@@ -142,7 +137,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     assert.equal((await startStateOf(folder)).adopted, null);
   });
 
-  test(`${name}: after the logo comes the start page, with or without a direction; the undo of the logo leads back to it`, async (t) => {
+  test(`${name}: after the logo comes the start page, with or without a picked page; the undo of the logo leads back to it`, async (t) => {
     const folder = await folderOf(t, name);
     await writeFiles(folder, {
       ...LOGO_FILES,
@@ -154,16 +149,17 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     const beforeLogo = await keptIn(t, folder);
     await pick(folder, 'logo');
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
-    const beforeDirection = await keptIn(t, folder);
-    await pick(folder, 'richtung');
+    const beforePage = await keptIn(t, folder);
+    await draw(folder, product);
+    await pick(folder, 'startseite');
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
-    await beforeDirection();
+    await beforePage();
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await beforeLogo();
     assert.deepEqual(await steps(), ['logo', 'logo']);
   });
 
-  test(`${name}: after the undo of a direction the window stays on the start page, also when it is opened anew`, async (t) => {
+  test(`${name}: after the undo of a first page the window stays on the start page, also when it is opened anew`, async (t) => {
     const folder = await folderOf(t, name);
     const key = name;
     const opened = async () => ({ key, type: 'open', productId: name, step: await stepOf(folder) });
@@ -173,54 +169,54 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     await pick(folder, 'logo');
     const actions = [await opened(), await shown()];
     assert.equal(stepAfter(...actions), 'startseite');
-    const beforeDirection = await keptIn(t, folder);
-    await pick(folder, 'richtung');
+    const beforePage = await keptIn(t, folder);
+    await draw(folder, product);
+    await pick(folder, 'startseite');
     await writeFiles(folder, { 'start/questions.json': JSON.stringify({ step: 'startseite', questions: [] }) });
     actions.push(await shown());
     assert.equal(stepAfter(...actions), 'startseite');
-    await beforeDirection();
+    await beforePage();
     assert.equal(stepAfter(...actions, await shown()), 'startseite');
     assert.equal(stepAfter(await opened(), await shown()), 'startseite');
     assert.equal(stepAfter({ ...(await opened()), step: 'startseite' }, await shown()), 'startseite');
   });
 
-  test(`${name}: a value a direction lacks is an error of its round`, () => {
+  test(`${name}: a value a page look lacks is an error of its variant`, () => {
     for (const part of ['colors', 'typography', 'spacing', 'icons']) {
-      const round = roundOf(product);
-      delete round.directions[1].foundations[part];
+      const foundations = { ...product };
+      delete foundations[part];
       assert.throws(
-        () => directionRoundOf(JSON.stringify(round), 1),
-        new RegExp(`Richtung 2\\.foundations\\.${part}`, 'u'),
+        () => lookOf(foundations, { id: 'b', name: 'Entwurf b', why: 'Passt.' }),
+        new RegExp(`Variante „Entwurf b“, foundations\\.${part}`, 'u'),
       );
     }
   });
 }
 
-test('with the SDK base another direction picked later sets the themes of its own colours', async (t) => {
+test('with the SDK base another page look picked later sets the themes of its own colours', async (t) => {
   const folder = await folderOf(t, 'leitstand');
   const themes = async () => themesIn(await readFile(join(folder, 'foundations/colors/themes.ts'), 'utf8'));
-  await pick(folder, 'richtung');
+  const product = PRODUCTS.leitstand;
+  await draw(folder, product);
+  await pick(folder, 'startseite');
   const first = await themes();
-  await pick(folder, 'richtung', 'b');
+  await draw(folder, { ...product, colors: { ...product.colors, primary: '#123456' } }, { round: 2, id: 'b' });
+  await pick(folder, 'startseite', 2, 'b');
   assert.notDeepEqual(await themes(), first);
   assert.equal((await startStateOf(folder)).colors.colors.primary, '#123456');
 });
 
-test('the icons drawn for a direction carry names of their own, and only what is there is measured', async (t) => {
+test('the icons drawn for a page look carry names of their own, and only what is there is measured', async (t) => {
   const folder = await folderOf(t, 'tischlerei');
-  const dir = 'start/icons-round-direction-1';
-  for (const id of ['a', 'b']) await rm(join(folder, dir, id), { recursive: true });
-  await writeFiles(folder, {
-    [`${dir}/a/hobel.svg`]: ICON,
-    [`${dir}/a/saege.svg`]: ICON,
-    [`${dir}/b/hobel.svg`]: ICON,
-  });
+  const dir = 'pages/start/layouts-round-1/icons';
+  await draw(folder, PRODUCTS.tischlerei, { icons: ['hobel', 'saege'] });
+  await draw(folder, PRODUCTS.tischlerei, { id: 'b', icons: ['hobel'] });
   assert.deepEqual((await startStateOf(folder)).errors, []);
   await writeFiles(folder, { [`${dir}/b/saege.svg`]: ICON.replace('0 0 24 24', '0 0 48 48') });
-  assert.match((await startStateOf(folder)).errors.join(), /-1\/b\/ mischt verschiedene viewBox$/u);
+  assert.match((await startStateOf(folder)).errors.join(), /layouts-round-1\/icons\/b\/ mischt verschiedene viewBox$/u);
   await rm(join(folder, dir, 'b'), { recursive: true });
-  assert.match((await startStateOf(folder)).errors.join(), /-1\/b\/ hat keine gültigen Icons$/u);
-  await pick(folder, 'richtung');
+  assert.match((await startStateOf(folder)).errors.join(), /layouts-round-1\/icons\/b\/ hat keine gültigen Icons$/u);
+  await pick(folder, 'startseite');
   assert.deepEqual((await startStateOf(folder)).icons.icons, ['hobel', 'saege']);
 });
 
@@ -232,10 +228,8 @@ test('only the logo opens a round by itself', () => {
 const shownIn = (chat, step) => canvasOf(chat, { step, roundSection: null, roundComponent: null, askedAt: null });
 
 for (const name of Object.keys(PRODUCTS)) {
-  test(`${name}: the logos come first in their own colours, and the direction leaves the picked one as it is`, async (t) => {
+  test(`${name}: the logos come first in their own colours, and a page look leaves the picked one as it is`, async (t) => {
     const folder = await folderOf(t, name);
-    const directions = await readFile(join(folder, 'start', 'round-1.json'), 'utf8');
-    await rm(join(folder, 'start', 'round-1.json'));
     await writeFiles(folder, LOGO_FILES);
     const state = await startStateOf(folder);
     assert.deepEqual([await stepOf(folder), state.step, state.errors], ['logo', 'logo', []]);
@@ -251,30 +245,23 @@ for (const name of Object.keys(PRODUCTS)) {
     const logoBytes = () => readFile(join(folder, 'assets', 'logo.svg'));
     const picked = await logoBytes();
     assert.equal(await stepOf(folder), 'startseite');
-    await writeFiles(folder, { 'start/round-1.json': directions });
-    const beforeDirection = await keptIn(t, folder);
-    await pick(folder, 'richtung');
+    const beforePage = await keptIn(t, folder);
+    await draw(folder, PRODUCTS[name]);
+    await pick(folder, 'startseite');
     assert.equal(await stepOf(folder), 'startseite');
     assert.ok(picked.equals(await logoBytes()));
 
-    await beforeDirection();
+    await beforePage();
     assert.equal(await stepOf(folder), 'startseite');
     assert.ok(picked.equals(await logoBytes()));
     await beforeLogo();
     assert.equal(await stepOf(folder), 'logo');
   });
 
-  test(`${name}: a direction without a logo leads to the logo, an old folder with a page to the start page`, async (t) => {
+  test(`${name}: a product with a page and without a logo opens on the start page`, async (t) => {
     const folder = await folderOf(t, name);
-    await pick(folder, 'richtung');
-    assert.equal(await stepOf(folder), 'logo');
-    await writeFiles(folder, LOGO_FILES);
-    await pick(folder, 'logo');
-    await writeFiles(folder, {
-      'pages/start/page.html': '<main data-section="inhalt"><h1>Start</h1></main>\n',
-      'pages/start/page.css': '',
-      'pages/start/page.json': JSON.stringify({ name: 'Startseite', round: 1, id: 'a', why: 'Ruhig.', free: true }),
-    });
+    await draw(folder, PRODUCTS[name]);
+    await pick(folder, 'startseite');
     const state = await startStateOf(folder);
     assert.deepEqual([await stepOf(folder), state.step, state.errors], ['startseite', 'startseite', []]);
   });

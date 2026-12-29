@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds, stateLineOf } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.mjs';
+import { FIRST_LOOKS, firstPageFiles } from './fixtures/first-page-look.mjs';
+import { writeFiles } from './fixtures/section-pick.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 import { productWritesSettled } from './queue.mjs';
@@ -238,7 +240,7 @@ setInterval(() => undefined, 1000);
   }
 });
 
-test('re-adopting the direction never exposes a half-written direction.json to the check after a turn', async () => {
+test('picking another page look never exposes a half-written direction.json to the check after a turn', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-session-'));
   const bin = join(dir, 'bin');
   const project = join(dir, 'project');
@@ -248,10 +250,10 @@ test('re-adopting the direction never exposes a half-written direction.json to t
   await mkdir(bin);
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
-  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
   await writeFile(join(folder, 'start', 'brief.json'), '{ "idea": "Zahnpasta" }');
   await adoptLogoIn(folder);
-  await copyFile(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
+  await writeFiles(folder, firstPageFiles());
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node
@@ -260,6 +262,13 @@ const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 process.stdin.on('data', (chunk) => {
   const text = JSON.parse(chunk.toString().trim()).message.content;
+  if (text.includes('Give names to the building blocks')) {
+    for (const entry of [
+      { type: 'assistant', message: { id: 'names', content: [{ type: 'text', text: '{"names":{}}' }] } },
+      { type: 'result', is_error: false, result: '{"names":{}}' },
+    ]) process.stdout.write(JSON.stringify(entry) + '\\n');
+    return;
+  }
   appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ pid: process.pid, sessionId: flag('--session-id'), resume: flag('--resume'), text }) + '\\n');
   while (text.includes('Weiter mit Startseite') && !existsSync(${JSON.stringify(replyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
   process.stdout.write(readFileSync(${JSON.stringify(fixture('agent-reply.jsonl'))}, 'utf8'));
@@ -274,23 +283,27 @@ setInterval(() => undefined, 1000);
   const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
   const idleCount = (studio) => studio.events.filter((event) => event.type === 'busy' && event.busy === false).length;
   const request = { key: 'frischling', productId: 'frischling' };
-  const adopt = { ...request, step: 'richtung', round: 1, id: 'a' };
+  const adopt = { ...request, step: 'startseite', id: 'a' };
   const studio = openStudio(dir);
   const reads = watchReads();
   let restoreWriter = () => undefined;
+  const { promise: written, resolve: release } = Promise.withResolvers();
 
   try {
     await studio.call('chat:send', { ...request, text: 'Daran weiterarbeiten: wärmer' });
     await until(async () => (await turns()).length === 1);
     await until(() => idleCount(studio) === 1);
-    await studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ übernommen.' });
+    await studio.call('option:adopt', { ...adopt, round: 1, text: 'Startseite übernommen.' });
     await until(async () => (await turns()).length === 2);
     await until(() => idleCount(studio) === 2);
 
-    let release = () => undefined;
-    let truncated = () => undefined;
-    const written = new Promise((resolve) => (release = resolve));
-    const reachedTruncation = new Promise((resolve) => (truncated = resolve));
+    const foundations = FIRST_LOOKS[1];
+    await writeFiles(folder, firstPageFiles({ round: 2, foundations }));
+    await studio.call('product:watch', request);
+    await until(() =>
+      studio.events.some((event) => event.type === 'start' && event.layoutRounds.some(({ number }) => number === 2)),
+    );
+    const { promise: reachedTruncation, resolve: truncated } = Promise.withResolvers();
     restoreWriter = useTextWriter(async (path, text) => {
       const handle = await open(path, 'w');
       try {
@@ -305,8 +318,11 @@ setInterval(() => undefined, 1000);
     });
     await studio.call('chat:send', { ...request, step: 'startseite', text: 'Weiter mit Startseite' });
     await until(async () => (await turns()).length === 3);
-    const adopting = studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ erneut übernommen.' });
-    await reachedTruncation;
+    const adopting = studio.call('option:adopt', { ...adopt, round: 2, text: 'Neue Startseite übernommen.' });
+    await Promise.race([
+      reachedTruncation,
+      adopting.then(() => assert.fail('the pick finished before staging direction.json')),
+    ]);
     const readsBefore = reads.finished.length;
     await writeFile(replyGate, '');
     await until(() => {
@@ -322,9 +338,11 @@ setInterval(() => undefined, 1000);
     const all = await turns();
     assert.equal(all.length, 4);
     assert.equal(all[3].pid, all[2].pid, 'the session that plans the start page stays');
-    assert.match(all[3].text, /^Richtung „Klar“ erneut übernommen\./);
-    JSON.parse(await readFile(join(folder, 'start', 'direction.json'), 'utf8'));
+    assert.match(all[3].text, /^Neue Startseite übernommen\./);
+    const direction = JSON.parse(await readFile(join(folder, 'start', 'direction.json'), 'utf8'));
+    assert.equal(direction.colors.primary, foundations.colors.primary);
   } finally {
+    release();
     reads.stop();
     restoreWriter();
     await studio.stop();
@@ -338,7 +356,7 @@ setInterval(() => undefined, 1000);
 test('a half-done write of agent-sessions.json leaves the stored ids readable', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-session-ids-'));
   try {
-    const key = resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' }, env: {} });
+    const key = resumeKeyOf({ step: 'logo', settings: { cli: 'claude' }, env: {} });
     await storeSessionIds(dir, { [key]: 'alt' });
     const restoreWriter = useTextWriter(async (path, text) => {
       await writeFile(path, text.slice(0, 5));

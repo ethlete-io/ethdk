@@ -472,7 +472,7 @@ const colorRoundsFolder = async (rounds, { adopted = null, upTo = null } = {}) =
       join(folder, 'start', `colors-round-${number}.json`),
       JSON.stringify({
         replies: ['x'],
-        palettes: [...palettes, ['filler', GOOD2]].map(([id, colors]) => palette(id, colors)),
+        palettes: palettes.map(([id, colors]) => palette(id, colors)),
       }),
     );
   }
@@ -507,52 +507,40 @@ test('a colour round the user settled by adopting from an earlier round is not c
 /** Passes on its own, and the subtle text Studio mixes from its text and background is under 3:1. */
 const WEAK_ONCE_PICKED = { ...GOOD, text: '#4d4d4d', textMuted: '#4b5563' };
 
-const FOUNDATIONS = {
-  typography: { heading: { font: 'Inter', weight: 600 }, body: { font: 'Inter' } },
-  spacing: { base: 4, steps: [1, 2, 3, 4, 6, 10, 16], radius: { sm: 4, md: 8, lg: 12 } },
-  icons: { set: 'lucide' },
-};
-
-const directionsFolder = async (t, palettes) => {
-  const { root, folder } = await colorRoundsFolder({});
+const checkPalettes = async (t, palettes) => {
+  const { root, folder } = await colorRoundsFolder({ 1: Object.entries(palettes) });
   t.after(() => rm(root, { recursive: true }));
-  const directions = Object.entries(palettes).map(([id, colors]) => ({
-    ...{ id, name: `Weg ${id}`, why: 'x', sample: { brand: 'Marke' } },
-    foundations: { ...FOUNDATIONS, colors },
-  }));
-  const file = join(folder, 'start', 'round-1.json');
-  await writeFile(file, JSON.stringify({ replies: ['x'], directions }));
 
-  return { folder, file, check: () => sdkCheckOf({ root, productId: 'shop', folder }) };
+  return { folder, check: () => sdkCheckOf({ root, productId: 'shop', folder }) };
 };
 
-test('a direction is checked before the pick with the themes its pick writes, and the pick adds no finding', async (t) => {
-  const { folder, check } = await directionsFolder(t, { schwach: WEAK_ONCE_PICKED, gut: GOOD });
+test('a palette is checked before the pick with the themes its pick writes, and the pick adds no finding', async (t) => {
+  const { folder, check } = await checkPalettes(t, { schwach: WEAK_ONCE_PICKED, gut: GOOD });
   const before = await check();
   assert.ok(before.length > 0, 'the round has a finding before the pick');
-  assert.ok(before.every(({ optionId, key }) => optionId === 'schwach' && key.startsWith('richtung:1:schwach:')));
-  assert.match(before[0].text, /Richtung "Weg schwach" in start\/round-1\.json: .*move those two apart/u);
-  assert.match(shownLineOf(before[0]), /\(Richtung „Weg schwach“\)/u);
-  const { rounds } = await startStateOf(folder);
-  const shown = shownColourRoundsOf('richtung', rounds);
+  assert.ok(before.every(({ optionId, key }) => optionId === 'schwach' && key.startsWith('farben:1:schwach:')));
+  assert.match(before[0].text, /Palette "schwach" in start\/colors-round-1\.json: .*move those two apart/u);
+  assert.match(shownLineOf(before[0]), /\(Palette „schwach“\)/u);
+  const { colorRounds } = await startStateOf(folder);
+  const shown = shownColourRoundsOf('farben', colorRounds);
   assert.deepEqual(
-    shown[0].directions.map(({ id }) => id),
+    shown[0].palettes.map(({ id }) => id),
     ['gut'],
   );
-  assert.equal(shownColourRoundsOf('richtung', rounds, 1)[0].directions.length, 2, 'a picked round shows whole');
+  assert.equal(shownColourRoundsOf('farben', colorRounds, 1)[0].palettes.length, 2, 'a picked round shows whole');
 
-  await adoptOption(folder, { step: 'richtung', round: 1, id: 'schwach' });
+  await adoptOption(folder, { step: 'farben', round: 1, id: 'schwach' });
   const after = await check();
   assert.deepEqual(
-    after.map(({ key }) => `richtung:1:schwach:${key}`),
+    after.map(({ key }) => `farben:1:schwach:${key}`),
     before.map(({ key }) => key),
   );
 });
 
-test('a direction that passes before the pick has no finding once picked', async (t) => {
-  const { folder, check } = await directionsFolder(t, { gut: GOOD, zwei: GOOD2 });
+test('a palette that passes before the pick has no finding once picked', async (t) => {
+  const { folder, check } = await checkPalettes(t, { gut: GOOD, zwei: GOOD2 });
   assert.deepEqual(await check(), []);
-  await adoptOption(folder, { step: 'richtung', round: 1, id: 'gut' });
+  await adoptOption(folder, { step: 'farben', round: 1, id: 'gut' });
   assert.deepEqual(await check(), []);
 });
 
@@ -584,17 +572,17 @@ const FLAT_DARK = {
 };
 
 for (const [name, flat] of Object.entries({ 'black on white': FLAT_LIGHT, dark: FLAT_DARK })) {
-  test(`a flat ${name} direction shows, and only an unreadable one beside it goes back to the agent`, async (t) => {
-    const { folder, check } = await directionsFolder(t, { flach: flat, erhaben: GOOD });
-    const { rounds } = await startStateOf(folder);
-    assert.deepEqual(shownColourRoundsOf('richtung', rounds), rounds);
+  test(`a flat ${name} palette shows, and only an unreadable one beside it goes back to the agent`, async (t) => {
+    const { folder, check } = await checkPalettes(t, { flach: flat, erhaben: GOOD });
+    const { colorRounds } = await startStateOf(folder);
+    assert.deepEqual(shownColourRoundsOf('farben', colorRounds), colorRounds);
     assert.deepEqual(await check(), []);
 
     const unreadable = { ...flat, text: flat.background };
-    const other = await directionsFolder(t, { flach: flat, unlesbar: unreadable });
-    const [round] = shownColourRoundsOf('richtung', (await startStateOf(other.folder)).rounds);
+    const other = await checkPalettes(t, { flach: flat, unlesbar: unreadable });
+    const [round] = shownColourRoundsOf('farben', (await startStateOf(other.folder)).colorRounds);
     assert.deepEqual(
-      round.directions.map(({ id }) => id),
+      round.palettes.map(({ id }) => id),
       ['flach'],
     );
     const findings = await other.check();

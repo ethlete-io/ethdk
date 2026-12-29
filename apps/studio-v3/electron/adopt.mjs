@@ -3,7 +3,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
-import { drawnIconsKeyOf } from './directions.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { DIRECTION_ROUND } from './page-look.mjs';
@@ -833,18 +832,6 @@ const FILES_OF_FOUNDATION = {
   icons: iconSetFilesOf,
 };
 
-const directionFilesOf = async (folder, state, { round, id }) => {
-  const picked = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
-  if (!picked) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
-  const { foundations, ...direction } = picked;
-
-  return foundationFilesOf(folder, state, {
-    direction: { round, ...direction },
-    foundations,
-    svgKey: drawnIconsKeyOf(round, id),
-  });
-};
-
 /** The files `{ next, remove }` that make the `look` a page brings the direction and the foundations of the product. */
 const lookFilesOf = async (folder, state, { direction, foundations }) => {
   const brand =
@@ -905,7 +892,6 @@ const ownLogoFilesOf = (folder, { round, own: { bytes, colors } }) => {
 /** The files `{ next, remove }` that make option `id` of a foundation step the adopted one; `own` is the logo the person uploaded instead of an option. */
 async function adoptedFilesOf(folder, state, { step, round, id, own }) {
   if (step === 'logo' && own) return ownLogoFilesOf(folder, { round, own });
-  if (step === 'richtung') return directionFilesOf(folder, state, { round, id });
   const optionIn = (rounds, key, label) => {
     const option = rounds.find(({ number }) => number === round)?.[key].find((candidate) => candidate.id === id);
     if (!option) throw new Error(`${label} ${id} aus Runde ${round} nicht gefunden`);

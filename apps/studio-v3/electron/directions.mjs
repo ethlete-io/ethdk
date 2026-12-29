@@ -1,11 +1,6 @@
 import { fontNamed, FONTS } from './fonts.mjs';
-import { DRAWN_SET } from './icons.mjs';
-import { foundationsOf, smallFormOf } from './page-look.mjs';
-import { repliesOf } from './replies.mjs';
 
-const ROUND_FILE = /^round-(\d+)\.json$/;
 const HEX = /^#[0-9a-f]{6}$/i;
-const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -61,53 +56,6 @@ const directionOf = (direction, index) => {
     sample: { brand: textOf(direction.sample?.brand, `${where}.sample.brand`) },
   };
 };
-
-/** The direction with its `foundations` by step. */
-const directionInRoundOf = (direction, index) => {
-  const where = `Richtung ${index + 1}`;
-  const foundations = foundationsOf(direction?.foundations, headOf(direction, where), `${where}.foundations`);
-  if (foundations.icons.set === DRAWN_SET && !FOLDER_NAME.test(direction.id.trim())) {
-    throw new Error(`${where}.foundations.icons braucht eine Richtung mit einer "id" aus a-z, 0-9 und -`);
-  }
-
-  return { ...directionOf({ ...direction, ...smallFormOf(foundations) }, index), foundations };
-};
-
-/** The drawn icon sets of the directions of `round`, as the icon round `iconSvgsOf` reads: they lie in `start/icons-round-direction-<n>/<id>/`. */
-export const drawnIconsOf = (round) => {
-  const number = `direction-${round.number}`;
-  const drawn = round.directions.filter(({ foundations }) => foundations.icons.set === DRAWN_SET);
-
-  return {
-    number,
-    sets: drawn.map(({ id }) => ({ id, set: DRAWN_SET, svgKey: drawnIconsKeyOf(round.number, id) })),
-  };
-};
-
-/** The `iconSvgs` key of the drawn icons of direction `id` of round `number`. */
-export const drawnIconsKeyOf = (number, id) => `${DRAWN_SET}:direction-${number}:${id}`;
-
-/** The round number of a `start/round-<n>.json` file name, or null for any other file. */
-export function roundNumberOf(fileName) {
-  const match = ROUND_FILE.exec(fileName);
-
-  return match ? Number(match[1]) : null;
-}
-
-/** Parses one `start/round-<n>.json`, a round of two to four visual directions. */
-export function directionRoundOf(text, number) {
-  const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.directions) || data.directions.length < 2 || data.directions.length > 4) {
-    throw new Error('"directions" braucht zwei bis vier Richtungen');
-  }
-
-  const directions = data.directions.map(directionInRoundOf);
-  if (new Set(directions.map((direction) => direction.id)).size !== directions.length) {
-    throw new Error('Jede Richtung braucht eine eigene "id"');
-  }
-
-  return { number, note: isText(data.note) ? data.note.trim() : '', directions, replies: repliesOf(data.replies) };
-}
 
 /** Parses `start/direction.json`, the adopted direction with its round and id. */
 export function adoptedDirectionOf(text) {

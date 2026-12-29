@@ -1,15 +1,16 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { writeFiles } from './fixtures/section-pick.mjs';
+import { firstPageFiles } from './fixtures/first-page-look.mjs';
 import { fileURLToPath } from 'node:url';
 import { readComments } from './comments.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const reply = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.url));
-const round = fileURLToPath(new URL('./fixtures/round-1.json', import.meta.url));
 const key = 'produkt-a';
 
 const until = async (check) => {
@@ -51,7 +52,7 @@ const setUp = async (t) => {
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
   await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "farben", "questions": [] }');
-  await copyFile(round, join(folder, 'start', 'round-1.json'));
+  await writeFiles(folder, firstPageFiles());
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node

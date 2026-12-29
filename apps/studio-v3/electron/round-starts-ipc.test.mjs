@@ -295,65 +295,6 @@ test(
   },
 );
 
-test(
-  'the direction step opened by the pick of a logo shows its round once the turn is over',
-  { timeout: 60_000 },
-  async () => {
-    const studio = await studioWith({
-      plan: ({ round }) => ({
-        1: [
-          { gate: 'c1' },
-          { stream: 'start/round-1.json' },
-          { gate: 'c2' },
-          { write: 'start/round-1.json', text: round },
-          { gate: 'c3' },
-          { reply: 'Drei Richtungen.' },
-        ],
-      }),
-      prepare: async (folder) => {
-        const fixture = (name) => readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-        await rm(join(folder, 'foundations'), { recursive: true, force: true });
-        await rm(join(folder, 'start'), { recursive: true, force: true });
-        await mkdir(join(folder, 'start'));
-        await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "logo", "questions": [] }');
-        await writeFile(join(folder, 'start', 'logo-round-1.json'), await fixture('logo-round-1.json'));
-        for (const id of ['a', 'b', 'c'])
-          for (const size of ['', '-small'])
-            await writeFile(
-              join(folder, 'start', `logo-round-1-${id}${size}.svg`),
-              await fixture(`logo-round-1-a${size}.svg`),
-            );
-
-        return { round: await fixture('round-1.json') };
-      },
-    });
-    try {
-      await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', {
-        ...studio.request,
-        step: 'logo',
-        round: 1,
-        id: 'a',
-        text: 'Logo „a“.',
-      });
-      await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
-      for (const gate of ['c1', 'c2']) {
-        await studio.open(gate);
-        await delay(700);
-        assert.ok(!lastStart(studio.events)?.rounds?.length, 'no direction before the end of the turn');
-      }
-      const ends = busyEnds(studio.events);
-      await studio.open('c3');
-      await until(() => busyEnds(studio.events) > ends, 'turn end');
-      await delay(300);
-      assert.equal(lastStart(studio.events).rounds.length, 1);
-      assert.ok(lastStart(studio.events).rounds[0].directions.every(({ drawing }) => !drawing));
-    } finally {
-      await studio.close();
-    }
-  },
-);
-
 for (const [name, last] of [
   ['its turn ends', { reply: 'Neue Highlights.' }],
   ['the agent process exits with an error', { exit: true }],

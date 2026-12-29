@@ -3,6 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { FIRST_LOOKS } from './fixtures/first-page-look.mjs';
+import { lookOf } from './page-look.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   frameAt,
@@ -13,31 +15,30 @@ import {
   roundsLayoutOf,
 } from '../src/app/canvas-layout.ts';
 import { readComments } from './comments.mjs';
-import { directionRoundOf } from './directions.mjs';
 import { adoptedLogoOf, logoRoundOf } from './logo.mjs';
 
-const roundOf = (file, number) => {
-  const round = directionRoundOf(readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8'), number);
+const roundOf = (number) => ({
+  number,
+  note: '',
+  title: 'Startseite',
+  plural: 'Varianten',
+  replies: [],
+  options: FIRST_LOOKS.map((foundations, index) => {
+    const id = index === 0 ? 'a' : 'b';
+    const { direction, foundations: look } = lookOf(foundations, { id, name: `Entwurf ${id}`, why: 'Passt.' });
 
-  return {
-    number,
-    note: round.note,
-    title: 'Richtung',
-    plural: 'Richtungen',
-    replies: round.replies,
-    options: round.directions.map((direction) => ({
+    return {
       ...direction,
       direction,
-      palette: null,
-      typography: null,
-      spacing: null,
+      palette: look.farben.colors,
+      typography: look.schrift,
+      spacing: look.abstaende,
       icons: null,
-    })),
-  };
-};
-
-const round1 = roundOf('round-1.json', 1);
-const round2 = roundOf('round-2.json', 2);
+    };
+  }),
+});
+const round1 = roundOf(1);
+const round2 = roundOf(2);
 const before = roundsLayoutOf({ rounds: [round1], current: null, expanded: new Set() });
 const after = roundsLayoutOf({ rounds: [round1, round2], current: null, expanded: new Set() });
 const afterOpen = roundsLayoutOf({ rounds: [round1, round2], current: null, expanded: new Set([1]) });
@@ -45,7 +46,7 @@ const afterOpen = roundsLayoutOf({ rounds: [round1, round2], current: null, expa
 const hit = frameAt(before, { x: 300, y: before.frames[0].y + 180 });
 const pin = {
   id: 'c1',
-  step: 'richtung',
+  step: 'startseite',
   round: hit.frame.round,
   option: hit.frame.optionId,
   x: hit.x,
@@ -84,14 +85,14 @@ test('the pin moves with its frame when the older round is opened again', () => 
 });
 
 test('a pin of another step is not shown', () => {
-  assert.deepEqual(openPinsOf([{ ...pin, step: 'farben' }], { step: 'richtung', roundNumbers: [1] }), []);
+  assert.deepEqual(openPinsOf([{ ...pin, step: 'farben' }], { step: 'startseite', roundNumbers: [1] }), []);
 });
 
 test('a sent comment loses its pin once a later round of its step exists, a draft keeps it', () => {
-  assert.deepEqual(openPinsOf([pin], { step: 'richtung', roundNumbers: [1] }), [pin]);
-  assert.deepEqual(openPinsOf([pin], { step: 'richtung', roundNumbers: [1, 2] }), []);
+  assert.deepEqual(openPinsOf([pin], { step: 'startseite', roundNumbers: [1] }), [pin]);
+  assert.deepEqual(openPinsOf([pin], { step: 'startseite', roundNumbers: [1, 2] }), []);
   const draft = { ...pin, sentAt: null, afterRound: null };
-  assert.deepEqual(openPinsOf([draft], { step: 'richtung', roundNumbers: [1, 2] }), [draft]);
+  assert.deepEqual(openPinsOf([draft], { step: 'startseite', roundNumbers: [1, 2] }), [draft]);
 });
 
 const fixture = (file) => fileURLToPath(new URL(`./fixtures/${file}`, import.meta.url));

@@ -5,12 +5,12 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pickFirstPage } from './fixtures/first-page-look.mjs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { directionRoundOf } from './directions.mjs';
 import { ICON_NAMES } from './icons.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
@@ -43,10 +43,7 @@ const openStudio = async (t) => {
     await writeFile(join(folder, file), JSON.stringify({ round: 1, ...data[key][0], ...more }));
   };
   const foundations = join(project, '.ethlete', 'design', 'product-a', 'foundations');
-  const round = await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
-  const direction = { ...directionRoundOf(round, 1).directions[0] };
-  delete direction.foundations;
-  await writeFile(join(start, 'direction.json'), JSON.stringify({ round: 1, ...direction }));
+  await pickFirstPage(join(start, '..'));
   await adopt('colors-round-1', 'palettes', join(foundations, 'colors'), 'colors.json');
   await adopt('typography-round-1', 'pairings', join(foundations, 'typography'), 'typography.json');
   await adopt('spacing-round-1', 'scales', join(foundations, 'spacing'), 'spacing.json');

@@ -4,7 +4,7 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
-import { adoptedDirectionOf, directionRoundOf, drawnIconsOf, roundNumberOf } from './directions.mjs';
+import { adoptedDirectionOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { drawnCssOf, SDK_DRAWINGS_DIR, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
@@ -123,9 +123,7 @@ export async function stepOf(folder) {
   const start = await readdir(join(folder, 'start')).catch(() => null);
   const after = stepAfter({
     isDrawn: isStartPageDrawn(folder),
-    hasStarted: !!start?.some(
-      (file) => file === 'direction.json' || roundNumberOf(file) !== null || logoRoundNumberOf(file) !== null,
-    ),
+    hasStarted: !!start?.some((file) => file === 'direction.json' || logoRoundNumberOf(file) !== null),
     logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
   });
 
@@ -137,7 +135,6 @@ export async function stepOf(folder) {
 }
 
 export const ROUNDS_KEY_OF_STEP = {
-  richtung: 'rounds',
   farben: 'colorRounds',
   schrift: 'typographyRounds',
   abstaende: 'spacingRounds',
@@ -830,7 +827,6 @@ export async function startStateOf(
   await takeUsedPasted(folder);
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
-  const rounds = [];
   const colorRounds = [];
   const typographyRounds = [];
   const spacingRounds = [];
@@ -842,16 +838,12 @@ export async function startStateOf(
   const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
   for (const file of files) {
-    const number = roundNumberOf(file);
     const colorNumber = colorRoundNumberOf(file);
     const typographyNumber = typographyRoundNumberOf(file);
     const spacingNumber = spacingRoundNumberOf(file);
     const iconsNumber = iconsRoundNumberOf(file);
     const logoNumber = logoRoundNumberOf(file);
-    if (number !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
-      if (round) rounds.push(round);
-    } else if (colorNumber !== null) {
+    if (colorNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
       if (round) colorRounds.push(round);
     } else if (typographyNumber !== null) {
@@ -963,12 +955,7 @@ export async function startStateOf(
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
-  const iconSvgs = await iconSvgsOf(
-    folder,
-    [...iconRounds, ...rounds.map(drawnIconsOf), ...startRounds.map(lookIconsOf)],
-    icons,
-    errors,
-  );
+  const iconSvgs = await iconSvgsOf(folder, [...iconRounds, ...startRounds.map(lookIconsOf)], icons, errors);
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key, required = true) => {
@@ -1031,10 +1018,7 @@ export async function startStateOf(
     !isDrawn && (await isAskingBesideOwnLogo(folder, await readJson(join(start, 'questions.json')).catch(() => null)));
 
   return {
-    step: isAsking
-      ? null
-      : stepAfter({ isDrawn, hasStarted: !!adopted || rounds.length > 0 || logoRounds.length > 0, logo }),
-    rounds: rounds.sort(byNumber),
+    step: isAsking ? null : stepAfter({ isDrawn, hasStarted: !!adopted || logoRounds.length > 0, logo }),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),
     spacingRounds: spacingRounds.sort(byNumber),

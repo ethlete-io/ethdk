@@ -1,8 +1,9 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pickFirstPage } from './fixtures/first-page-look.mjs';
 import { adoptOption } from './adopt.mjs';
 import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
@@ -95,25 +96,15 @@ const studioOf = async (t, one, hasLooks) => {
     ...Object.fromEntries(
       ['a', 'b', 'c'].flatMap((logo) => ['', '-small'].map((size) => [`start/logo-round-1-${logo}${size}.svg`, LOGO])),
     ),
-    'start/round-1.json': JSON.stringify({
-      replies: ['Ruhiger'],
-      directions: [
-        { ...head, sample: { brand: id }, foundations: own },
-        {
-          ...head,
-          id: 'b',
-          name: 'Andere',
-          recommended: false,
-          sample: { brand: id },
-          foundations: looks.a.icons.name ? looks.b : looks.a,
-        },
-      ],
-    }),
   });
   assert.deepEqual((await startStateOf(folder)).errors, []);
-  for (const step of ['logo', 'richtung']) {
-    const { refusal } = await adoptOption(folder, { step, round: 1, id: 'a' });
-    assert.equal(refusal, undefined);
+  const { refusal } = await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
+  assert.equal(refusal, undefined);
+  if (!hasLooks) {
+    const picked = await pickFirstPage(folder, { foundations: own });
+    assert.equal(picked.refusal, undefined);
+    await rm(join(folder, 'pages'), { recursive: true });
+    await writeFile(join(folder, 'start', 'adopted.json'), JSON.stringify({ logo: 1 }));
   }
   await writeFiles(
     folder,

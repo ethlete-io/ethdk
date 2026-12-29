@@ -51,7 +51,7 @@ const statesOf = (groups) =>
   Object.fromEntries(groups.flatMap((group) => group.nodes.map((node) => [node.step, node.state])));
 
 test('before the first page is picked the explorer has the logo and the start page only', async () => {
-  const folder = await productWith('mitte', [['round-1.json', 'richtung']]);
+  const folder = await productWith('mitte', []);
   copyFileSync(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
 
   const groups = await treeOf(folder);
@@ -88,15 +88,8 @@ test('a reopen restores a done or running node and falls back to the running one
   assert.equal(selectedNodeOf(groups, null), 'logo');
 });
 
-test('after Icons the Startseite node under Seiten runs', async () => {
-  const folder = await productWith('fertig', [
-    ['round-1.json', 'richtung'],
-    ['logo-round-1.json', 'logo'],
-    ['colors-round-1.json', 'farben'],
-    ['typography-round-1.json', 'schrift'],
-    ['spacing-round-1.json', 'abstaende'],
-    ['icons-round-1.json', 'icons'],
-  ]);
+test('after the logo is picked the Startseite node under Seiten runs', async () => {
+  const folder = await productWith('fertig', [['logo-round-1.json', 'logo']]);
 
   const groups = await treeOf(folder);
 

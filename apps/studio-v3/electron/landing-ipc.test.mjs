@@ -76,9 +76,6 @@ const studioWith = async (t, id, { files = null, isBeforePages = false } = {}) =
   if (isBeforePages) {
     await rm(join(folder, 'pages'), { recursive: true });
     await rm(join(folder, 'start', 'direction.json'));
-    const round = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures', 'round-1.json'), 'utf8'));
-    round.directions[0].foundations.colors.background = '#e9ebe6';
-    await writeFile(join(folder, 'start', 'round-1.json'), JSON.stringify(round));
   }
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'claude'), fakeClaude(dir), { mode: 0o755 });
@@ -277,7 +274,7 @@ for (const [product, ready, open, section] of [
       foundations: LOOKS[index],
     }));
     await studio.mark('says', JSON.stringify({ variants }));
-    await studio.call('option:adopt', { step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+    await studio.call('chat:send', { step: 'startseite', text: 'Bitte die Startseite.' });
     await studio.mark('reply');
     await until(() => last()[ready] === 'drawing' && last()[open] === 'drawing', 'the frames of the round');
     await until(async () => (await studio.sent()).length === 3, 'both variants begin');

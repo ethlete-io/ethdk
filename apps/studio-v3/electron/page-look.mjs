@@ -5,7 +5,7 @@ import { adoptedIconsOf } from './icons.mjs';
 import { adoptedScaleOf } from './spacing.mjs';
 import { adoptedPairingOf } from './typography.mjs';
 
-/** The `round` of a foundation file whose values came with a direction or a page, not from a round of its own. */
+/** The `round` of a foundation file whose values came with a page, not from a round of its own. */
 export const DIRECTION_ROUND = 0;
 
 const partOf = (where, read, data) => {
@@ -19,7 +19,7 @@ const partOf = (where, read, data) => {
   }
 };
 
-export const foundationsOf = (foundations, head, where) => {
+const foundationsOf = (foundations, head, where) => {
   if (!foundations) throw new Error(`${where} fehlt`);
   const { colors, typography, spacing, icons } = foundations;
 
@@ -43,7 +43,7 @@ export const foundationsOf = (foundations, head, where) => {
   return read;
 };
 
-export const smallFormOf = ({ farben, schrift, abstaende }) => {
+const smallFormOf = ({ farben, schrift, abstaende }) => {
   const { primary, background, text } = farben.colors;
 
   return {

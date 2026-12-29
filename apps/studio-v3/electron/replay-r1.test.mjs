@@ -15,7 +15,6 @@ const fixture = process.env.STUDIO_R1_FIXTURE
   : fileURLToPath(new URL('./fixtures/replays/r1/', import.meta.url));
 const fakeClaude = fileURLToPath(new URL('./replay/fake-claude.mjs', import.meta.url));
 const roundKeys = {
-  round: ['rounds', 'directions'],
   'logo-round': ['logoRounds', 'logos'],
   'colors-round': ['colorRounds', 'palettes'],
   'typography-round': ['typographyRounds', 'pairings'],

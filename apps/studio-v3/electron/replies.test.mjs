@@ -1,23 +1,26 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { directionRoundOf } from './directions.mjs';
+import { logoRoundOf } from './logo.mjs';
 import { REJECT_REPLY, repliesOf } from './replies.mjs';
 
-const fixture = readFileSync(new URL('./fixtures/round-replies.json', import.meta.url), 'utf8');
+const fixture = {
+  ...JSON.parse(readFileSync(new URL('./fixtures/logo-round-1.json', import.meta.url), 'utf8')),
+  replies: ['Mehr Farbe bitte', 'Wirkt mir zu kühl', 'Natürlicher, weniger Technik', 'Etwas hochwertiger bitte'],
+};
 
 test('a real round keeps the replies the agent wrote for it', () => {
-  const round = directionRoundOf(fixture, 1);
+  const round = logoRoundOf(JSON.stringify(fixture), 1);
 
-  assert.deepEqual(round.replies, JSON.parse(fixture).replies.slice(0, 3));
+  assert.deepEqual(round.replies, fixture.replies.slice(0, 3));
   assert.ok(round.replies.length >= 1 && round.replies.length <= 3);
 });
 
 test('a round without replies is refused, so the agent corrects the file', () => {
-  const data = JSON.parse(fixture);
+  const data = { ...fixture };
   delete data.replies;
 
-  assert.throws(() => directionRoundOf(JSON.stringify(data), 1), /"replies" braucht ein bis drei/);
+  assert.throws(() => logoRoundOf(JSON.stringify(data), 1), /"replies" braucht ein bis drei/);
 });
 
 test('replies are one to three short, distinct texts; extra ones are dropped', () => {

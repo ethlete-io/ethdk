@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pickFirstPage } from './fixtures/first-page-look.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { canvasOf } from '../src/app/shell-canvas.ts';
 import { lookErrorForAgentOf } from './page-look.mjs';
@@ -40,15 +41,15 @@ const NIGHT = lookOf('38d6c4 ffb020 0b0f14 141b23 2a3644 eef3f7 9fb0c0 3ddc84 ff
 
 const PRODUCTS = { tischlerei: {}, leitstand: { base: '@ethlete/components' } };
 
-const variantFiles = (id, { foundations, icons = [] }) => ({
-  [`${ROUND_DIR}/${id}.json`]: JSON.stringify({
+const variantFiles = (id, { foundations, icons = [], dir = ROUND_DIR }) => ({
+  [`${dir}/${id}.json`]: JSON.stringify({
     name: `Entwurf ${id}`,
     why: 'Passt zur Aufgabe.',
     recommended: id === 'a',
     foundations,
   }),
-  [`${ROUND_DIR}/${id}.html`]: `<main data-section="inhalt"><h1>Titel ${id}</h1>${icons.map((name) => `<studio-icon name="${name}"></studio-icon>`).join('')}</main>`,
-  [`${ROUND_DIR}/${id}.css`]: '',
+  [`${dir}/${id}.html`]: `<main data-section="inhalt"><h1>Titel ${id}</h1>${icons.map((name) => `<studio-icon name="${name}"></studio-icon>`).join('')}</main>`,
+  [`${dir}/${id}.css`]: '',
 });
 
 const folderOf = async (t, name, files) => {
@@ -138,23 +139,18 @@ for (const name of Object.keys(PRODUCTS)) {
     const bare = await startStateOf(folder);
     assert.deepEqual([bare.errors, idsOf(bare)], [[], ['a', 'b']]);
 
-    const old = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
-    const { directions } = old;
-    const { adoptOption } = await import('./adopt.mjs');
-    await writeFiles(folder, { 'start/round-1.json': JSON.stringify(old) });
-    const id = directions.find(({ foundations }) => foundations.icons.set !== 'drawn').id;
-    await adoptOption(folder, { step: 'richtung', round: 1, id, change: { id: 'p', text: 'x', pageId: 'start' } });
+    await pickFirstPage(folder, { foundations: NIGHT });
+    const dir = 'pages/start/layouts-round-2';
     await writeFiles(folder, {
-      ...variantFiles('b', { foundations: NIGHT }),
-      'pages/start/page.json': JSON.stringify({ name: 'Start', round: 1, id: 'a', free: true }),
-      'pages/start/page.html': '<main data-section="inhalt"><h1>Titel</h1></main>',
-      'pages/start/page.css': '',
+      ...variantFiles('a', { dir }),
+      ...variantFiles('b', { dir, foundations: NIGHT }),
     });
     const state = await startStateOf(folder);
-    assert.deepEqual([state.errors, state.step, idsOf(state)], [[], 'startseite', ['a', 'b']]);
+    const later = state.layoutRounds.find(({ number }) => number === 2);
+    assert.deepEqual([state.errors, state.step, later?.variants.map(({ id }) => id)], [[], 'startseite', ['a', 'b']]);
     assert.ok(state.page);
     assert.deepEqual(
-      state.layoutRounds[0].variants.map(({ look }) => look !== null),
+      later.variants.map(({ look }) => look !== null),
       [false, true],
     );
   });
