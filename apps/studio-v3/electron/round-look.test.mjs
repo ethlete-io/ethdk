@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -19,6 +19,7 @@ import { chatLooksOf } from './round-look.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+const TYPOGRAPHY_ROUND = fileURLToPath(new URL('./fixtures/typography-round-1.json', import.meta.url));
 const [lager, tischlerei] = CASES;
 const LOOK = 'So sieht deine Variante gerendert aus';
 const SECOND_LOOK = 'Das ist die Seite nach deiner Änderung';
@@ -254,6 +255,33 @@ test(`${lager.id}: a message during the render ends the look`, async (t) => {
   await studio.pick('a');
   assert.ok(studio.picked());
 });
+
+for (const one of [lager, tischlerei]) {
+  test(`${one.id}: a typeface round with the number of the page round being looked at is picked`, async (t) => {
+    const gate = gateOf(t);
+    const studio = await studioWith(t, one, {
+      render: async () => {
+        await gate.wait;
+
+        return [];
+      },
+      prepare: async (product) => {
+        await mkdir(join(product, 'start'), { recursive: true });
+        await cp(TYPOGRAPHY_ROUND, join(product, 'start/typography-round-2.json'));
+      },
+    });
+    await studio.say(WISH);
+    await until(() => studio.rendered.length, 'the look runs');
+    await assert.rejects(studio.pick('a'), /Die Runde ist noch in Arbeit/u);
+    await studio.call('option:adopt', { ...studio.request, step: 'schrift', round: 2, id: 'a', text: 'Schrift.' });
+    const typography = await readFile(join(studio.product, 'foundations/typography/typography.json'), 'utf8');
+    assert.deepEqual([JSON.parse(typography).round, JSON.parse(typography).id], [2, 'a']);
+    gate.open();
+    await studio.opened();
+    await studio.pick('a');
+    assert.ok(studio.picked());
+  });
+}
 
 test(`${tischlerei.id}: a message during the repair turn is answered and no further look follows`, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));

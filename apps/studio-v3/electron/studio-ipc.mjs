@@ -1347,7 +1347,7 @@ export function registerStudioIpc({
       const { at } = place;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
-      if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
+      if (step === 'startseite' && [fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
         throw pickNotTaken('Die Runde ist noch in Arbeit.');
       const shownFolder = await watch.broughtShown(productId);
       const inWork = section
