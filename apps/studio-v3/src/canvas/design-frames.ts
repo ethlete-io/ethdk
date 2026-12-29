@@ -41,6 +41,9 @@ type DesignFrame = {
 };
 
 type UpdateArguments = Parameters<LateUpdates<DesignFrame>['replace']>;
+type Unsettled = { redraws: boolean; follows?: boolean };
+type Turn = { element: HTMLElement; take: () => void };
+
 type RedrawListener = (sources: readonly string[] | null) => void;
 
 const COMPONENT_SOURCE = '.component.ts';
@@ -90,7 +93,9 @@ class DesignFrames {
   private frames = new Set<DesignFrame>();
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
-  private unsettledFrames = new Map<string, { redraws: boolean }>();
+  private unsettledFrames = new Map<string, Unsettled>();
+  private turns = new Map<string, Turn>();
+  private isTakingTurns = false;
   private pressedFrame: string | null = null;
   private unsettledListeners = new Set<() => void>();
   private statesListeners = new Set<() => void>();
@@ -187,7 +192,7 @@ class DesignFrames {
   }
 
   /** Marks the canvas frame `frameId` as running design code until `settle`, and tells every listener at once. */
-  public unsettle(frameId: string, state: { redraws: boolean }) {
+  public unsettle(frameId: string, state: Unsettled) {
     const isNew = !this.unsettledFrames.has(frameId);
     this.unsettledFrames.set(frameId, state);
     if (isNew) this.tellUnsettled();
@@ -258,6 +263,20 @@ class DesignFrames {
     }).pipe(take(1));
   }
 
+  /** Emits when the frame `frameId`, which follows others, may mount: after those it follows, one by one, one in sight before the rest. */
+  public turn$(frameId: string, element: HTMLElement) {
+    return new Observable<void>((subscriber) => {
+      const turn = { element, take: () => subscriber.next() };
+      this.turns.set(frameId, turn);
+      this.tellUnsettled();
+      this.takeTurns();
+
+      return () => {
+        if (this.turns.get(frameId) === turn) this.turns.delete(frameId);
+      };
+    }).pipe(take(1));
+  }
+
   public isBehind(node: Node) {
     return this.late.waiting().some((frame) => frame.contains(node) || node.contains(frame.element()));
   }
@@ -281,7 +300,9 @@ class DesignFrames {
 
   /** While a frame runs what its press starts, only that one: the others wait for it. */
   public unsettled() {
-    return this.pressedFrame === null ? [...this.unsettledFrames.keys()] : [this.pressedFrame];
+    if (this.pressedFrame !== null) return [this.pressedFrame];
+
+    return [...this.unsettledFrames.keys()].filter((key) => !this.turns.has(key));
   }
 
   /** Runs `press`, the design code a press in the frame `frameId` starts, and tells every listener before it. What it throws is an error of that frame alone. */
@@ -394,6 +415,33 @@ class DesignFrames {
         finalize(() => (this.isCatchingUp = false)),
       )
       .subscribe();
+  }
+
+  private takeTurns() {
+    if (this.isTakingTurns) return;
+    this.isTakingTurns = true;
+    timerSteps$(() => {
+      if ([...this.unsettledFrames.values()].some(({ follows }) => !follows)) return this.turns.size > 0;
+      const waiting = [...this.turns];
+      const next = waiting.find(([, { element }]) => this.isOnScreen(element)) ?? waiting[0];
+      if (next) {
+        const [frameId, turn] = next;
+        this.turns.delete(frameId);
+        this.tellUnsettled();
+        turn.take();
+      }
+
+      return this.turns.size > 0;
+    })
+      .pipe(finalize(() => (this.isTakingTurns = false)))
+      .subscribe();
+  }
+
+  private isOnScreen(element: HTMLElement) {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    const { clientWidth, clientHeight } = this.document.documentElement;
+
+    return right > 0 && bottom > 0 && left < clientWidth && top < clientHeight;
   }
 
   private tellUnsettled() {

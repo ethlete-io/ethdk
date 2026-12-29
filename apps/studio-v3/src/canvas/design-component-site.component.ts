@@ -786,8 +786,9 @@ export class DesignComponentSiteComponent {
               this.isDrawn = false;
               this.isRedrawing.set(true);
               if (this.error() !== null) this.ready.set(false);
-              this.frames.unsettle(this.frameKey(), { redraws: !!this.ref });
+              this.frames.unsettle(this.frameKey(), { redraws: !!this.ref, follows: this.followsPage() });
             }),
+            switchMap(() => this.turn$()),
             switchMap(() => (this.ref ? of(undefined) : this.frames.redrawn$())),
             switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
@@ -1143,6 +1144,22 @@ export class DesignComponentSiteComponent {
 
   private standing$(file: string) {
     return merge(this.frames.standing$(file), canvasTimer$(STANDING_WAIT)).pipe(take(1));
+  }
+
+  private followsPage() {
+    return !!this.condition() && !this.isChecked() && !this.alone() && !this.isOnOwnScreen();
+  }
+
+  private isOnOwnScreen() {
+    // eslint-disable-next-line ethlete/no-dom-query -- the frame around a site is drawn by the canvas
+    return !!this.elementRef.nativeElement.closest('[data-screen]');
+  }
+
+  private turn$() {
+    const element = this.elementRef.nativeElement;
+    if (this.ref || this.error() !== null || !this.followsPage()) return of(undefined);
+
+    return this.frames.turn$(this.frameKey(), element.parentElement ?? element);
   }
 
   private free$() {
