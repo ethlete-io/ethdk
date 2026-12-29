@@ -170,6 +170,21 @@ export const withDrawnRecommendationsOf = (state) => ({
   })),
 });
 
+const unreadableIn = (state) =>
+  (state.sectionRounds ?? [])
+    .filter(({ direct }) => !direct)
+    .flatMap((round) => {
+      const dir = sectionRoundPathOf(state.pageId ?? START_PAGE_ID, round);
+
+      return round.alternatives.flatMap((variant) => {
+        const own = (state.errors ?? []).filter((error) => error.startsWith(`${dir}/${variant.id}.`));
+
+        return variant.unreadable && own.length ? [{ round, variant, errors: [...new Set(own)] }] : [];
+      });
+    });
+
+export const errorsOfAlternativesOf = (state) => unreadableIn(state).flatMap(({ errors }) => errors);
+
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. `lackingIn` adds what else a variant `{ file, html, sets }` reads that its data sets lack. */
 export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
@@ -289,6 +304,18 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
       variant: null,
       text: `${dir}/ ${text}`,
     })),
+    ...unreadableIn(state).flatMap(({ round, variant, errors }) =>
+      errors.map((error) => ({
+        blocksPick: true,
+        only: new Set([variant.id]),
+        rule: 'not-read',
+        reason: NOT_DRAWN,
+        key: `round:${variant.id}:${error}`,
+        round: sectionRoundTagOf(round),
+        variant: variant.name,
+        text: error,
+      })),
+    ),
     ...refused.flatMap(({ tag, file, variant, direct, lines, isUndrawn, blocksPick }) =>
       lines.map((line) => ({
         ...(direct ? { direct } : {}),

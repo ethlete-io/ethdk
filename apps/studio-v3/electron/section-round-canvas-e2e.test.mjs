@@ -52,8 +52,6 @@ const agentOf = async (t, entries) => {
   });
 };
 
-const BROKEN_FRAME_SENTENCE = 'Wegen eines Fehlers wird hier nichts gezeichnet.';
-
 const CHECKED = [
   ['shop', SHOP, { regal: BOTH, filter: BOTH, kopf: BOTH }],
   ['club', CLUB, { spieltag: BOTH, leiste: ['phone'] }],
@@ -311,7 +309,7 @@ const EDITED = [
 
 for (const [name, files, id] of EDITED) {
   test(
-    `a new-section round shows every alternative, one that cannot be read with its error (${name})`,
+    `a new-section round shows every alternative but one that cannot be read, with no agent at work (${name})`,
     { timeout: 300_000 },
     async (t) => {
       const app = await openProduct(t, files);
@@ -324,16 +322,14 @@ for (const [name, files, id] of EDITED) {
       });
       await app.pick(id[0].toUpperCase() + id.slice(1));
       const frames = await waitFor(async () => {
-        const drawn = (await app.framesOf()).filter((frame) => /:r1:[abc]:(?:desktop|phone)$/u.test(frame.id));
+        const drawn = (await app.framesOf()).filter((frame) => /:r1:[a-z]:(?:desktop|phone)$/u.test(frame.id));
 
-        return drawn.length === 6 && drawn.every((frame) => frame.ready && frame.box.height > 0) ? drawn : null;
-      }, 'three alternatives paint on desktop and phone');
+        return drawn.length === 4 && drawn.every((frame) => frame.ready && frame.box.height > 0) ? drawn : null;
+      }, 'the two readable alternatives paint on desktop and phone');
       await app.shot(`new-round-${name}-${id}`);
 
       for (const device of BOTH) {
-        const [a, b, c] = ['a', 'b', 'c'].map((option) =>
-          frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)),
-        );
+        const [a, b] = ['a', 'b'].map((option) => frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)));
         const [narrow, wide] = await Promise.all(
           [a, b].map((frame) =>
             readInFrame(app.canvas(), `[data-frame-box="${frame.id}"] [data-section="dazu"]`, (section) => ({
@@ -345,18 +341,10 @@ for (const [name, files, id] of EDITED) {
         assert.equal(squeezed(narrow.text), 'Dazu schmal');
         assert.equal(squeezed(wide.text), 'Dazu breit Mit Text');
         assert.ok(wide.height > narrow.height * 1.5, `b has its own css on ${device}`);
-        assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
-        assert.equal(
-          squeezed(await readInFrame(app.canvas(), `[data-design-error="${c.id}"]`, (error) => error.textContent)),
-          `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`,
-        );
       }
-      const chipOf = (option) =>
-        app.page.locator(
-          `[data-chip="${frames.find(({ id: frame }) => frame.includes(`:r1:${option}:`)).id}"] [role="button"]`,
-        );
-      assert.equal(await chipOf('b').getAttribute('aria-disabled'), null);
-      assert.equal(await chipOf('c').getAttribute('aria-disabled'), 'true');
+      const chip = app.page.locator(`[data-chip="${frames.find(({ id: frame }) => frame.includes(':r1:b:')).id}"]`);
+      assert.equal(await chip.locator('[role="button"]').getAttribute('aria-disabled'), null);
+      assert.equal(await app.page.locator('[data-chip*=":r1:c:"]').count(), 0, 'c has no chip');
     },
   );
 }

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
 import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 import { readComments } from './comments.mjs';
@@ -920,3 +921,110 @@ for (const one of CASES)
       [],
     );
   });
+
+const UNREADABLE = [
+  ['json', '{ "name": "Weg b", ', 'b'],
+  ['html', '', 'Weg b'],
+];
+
+const HEAD_WISH = 'Mach den Kopf neu.';
+const DRAWN = { html: '<p>Neu</p>', css: 'p { margin: 0; }' };
+
+const sectionRoundOf = async (t, one, { files, script = [] }) => {
+  const { id: section } = one.header;
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    prepare: async (product) => {
+      await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
+      askAbout(product, [section]);
+    },
+    script: [{ when: HEAD_WISH, say: 'Gezeichnet.', files: files(`pages/start/${section}-round-1`) }, ...script],
+  });
+
+  return {
+    ...studio,
+    shown: () =>
+      studio.events
+        .findLast(({ type }) => type === 'start')
+        ?.sectionRounds.find((round) => round.section === section && round.number === 1)?.alternatives ?? null,
+    asks: async (error) => (await studio.turns()).filter((turn) => turn.includes(error)).length,
+    isIdle: () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false,
+    errorLines: () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+  };
+};
+
+for (const one of CASES) {
+  for (const [ext, broken, name] of UNREADABLE)
+    test(`${one.id}: an alternative whose ${ext} file cannot be read leaves the round once the agent gave up`, async (t) => {
+      const studio = await sectionRoundOf(t, one, {
+        files: (dir) => ({
+          ...alternativeOf(dir, 'a', DRAWN),
+          ...alternativeOf(dir, 'b', DRAWN),
+          [`${dir}/b.${ext}`]: broken,
+        }),
+      });
+      const asks = () => studio.asks(`b.${ext} ist ungültig`);
+      await studio.say(HEAD_WISH);
+      await until(async () => (await asks()) === 3 && studio.shown() && studio.isIdle(), 'the round after the repairs');
+
+      assert.deepEqual(
+        studio.shown().map(({ id, recommended, inWork }) => [id, recommended, inWork]),
+        [['a', false, false]],
+      );
+      assert.deepEqual(studio.errorLines(), [`„${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`]);
+
+      await studio.say(MEANWHILE);
+      await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
+      await until(studio.isIdle, 'the end of the next turn');
+      assert.equal(await asks(), 3, 'what the agent gave up does not go back to it');
+    });
+
+  test(`${one.id}: an alternative the agent broke stays in its round while the agent repairs it`, async (t) => {
+    const breaking = 'Mach den zweiten Weg kräftiger.';
+    const error = 'b.html ist ungültig';
+    const dir = `pages/start/${one.header.id}-round-1`;
+    const folder = await mkdtemp(join(tmpdir(), 'studio-v3-gate-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const gate = join(folder, 'open');
+    const studio = await sectionRoundOf(t, one, {
+      files: () => ({ ...alternativeOf(dir, 'a', DRAWN), ...alternativeOf(dir, 'b', DRAWN) }),
+      script: [
+        { when: error, say: 'Gut.', gate },
+        { when: breaking, say: 'Kräftiger.', files: { [`${dir}/b.html`]: '' } },
+      ],
+    });
+    const ids = () => studio.shown()?.map(({ id }) => id);
+    await studio.say(HEAD_WISH);
+    await until(() => ids()?.length === 2 && studio.isIdle(), 'the round of two');
+    await studio.say(breaking);
+    await until(async () => (await studio.asks(error)) === 1, 'the first repair');
+    await studio.call('product:watch', studio.request);
+    await delay(300);
+
+    assert.deepEqual(ids(), ['a', 'b']);
+    assert.deepEqual(studio.errorLines(), []);
+    await writeFile(gate, '');
+    await until(() => ids()?.length === 1 && studio.isIdle(), 'the round after the repairs');
+    assert.deepEqual(ids(), ['a']);
+  });
+
+  test(`${one.id}: a round whose place Studio cannot carry out leaves once the agent gave up`, async (t) => {
+    const place = { name: 'Weg a', why: 'Weil.', direct: true, after: 'nirgends' };
+    const error = 'a.json ist ungültig';
+    const studio = await sectionRoundOf(t, one, {
+      files: (dir) => ({
+        ...alternativeOf(dir, 'b', { ...DRAWN, more: { replace: true } }),
+        [`${dir}/a.json`]: JSON.stringify(place),
+      }),
+    });
+    await studio.say(HEAD_WISH);
+    await until(async () => (await studio.asks(error)) === 3 && studio.isIdle(), 'the end of the repairs');
+    await until(() => studio.errorLines().length === 2, 'the lines of the round');
+
+    assert.equal(studio.shown(), null);
+    assert.deepEqual(
+      studio.errorLines(),
+      ['Weg a', 'Weg b'].map((name) => `„${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`),
+    );
+  });
+}

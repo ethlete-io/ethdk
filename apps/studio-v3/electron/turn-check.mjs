@@ -10,7 +10,7 @@ import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { lookErrorForAgentOf } from './page-look.mjs';
 import { DATA_DIR, ENTRIES_DIR } from './data-sets.mjs';
 import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
-import { NOT_DRAWN } from './round-check.mjs';
+import { errorsOfAlternativesOf, NOT_DRAWN } from './round-check.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -351,12 +351,18 @@ export const turnAfterOf = ({
         return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding));
       }),
     ];
+    // Also the released ones: as a refusal, an alternative the agent gave up would go back to it.
+    const toldAsFindings = new Set(
+      [state, ...hidden.filter(({ pageId }) => newPages.includes(pageId))].flatMap(errorsOfAlternativesOf),
+    );
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
       questionErrors,
       refusals: [
-        ...state.errors.filter((error) => agentOwnsFileOf(error) && !isNamedBetter(error)),
+        ...state.errors.filter(
+          (error) => agentOwnsFileOf(error) && !isNamedBetter(error) && !toldAsFindings.has(error),
+        ),
         ...brokenReaders,
         ...unnamed,
       ],

@@ -254,27 +254,31 @@ for (const one of CASES) {
 
   test(`${one.id}: a variant Studio cannot split changes nothing on the canvas until the agent repaired it, then it is free`, async (t) => {
     const studio = await studioWith(t, one);
+    const answered = studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+    await until(async () => (await studio.sent()).length, 'the agent is at work');
     const repaired = await breakVariant(studio);
     await studio.open('chat');
-    await studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+    await answered;
     await until(async () => (await studio.sent()).some(isRepair), 'the agent hears of the variant');
-    const shownBefore = studio.events.filter(({ type }) => type === 'start').length;
     await delay(500);
     const [asked] = (await studio.sent()).filter(isRepair);
     assert.match(asked, /pages\/start\/layouts-round-1\/seite\.html/u);
     assert.doesNotMatch(asked, /zweite\.html/u);
     assert.doesNotMatch(asked, /Die Person hat die Variante/u);
-    await studio.repair(repaired);
+    const unlikeShown = `${repaired.html}\n`;
+    await studio.repair({ ...repaired, html: unlikeShown });
     await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the repair is over');
     const starts = studio.events.filter(({ type }) => type === 'start');
-    const [marked, ...lands] = starts.slice(shownBefore);
+    const markedAt = starts.findIndex(({ changing }) => changing);
+    assert.notEqual(markedAt, -1, 'the repair marks the variant');
+    const [marked, ...lands] = starts.slice(markedAt);
     assert.deepEqual(
       marked.changing.map(({ drawn }) => drawn),
       [{ kind: null, round: 1, option: 'seite' }],
     );
     assert.deepEqual(
       { ...marked, changing: undefined },
-      { ...starts[shownBefore - 1], changing: undefined },
+      { ...starts[markedAt - 1], changing: undefined },
       'the repair shows only as a mark',
     );
     assert.equal(lands.length, 1, 'the repaired variant lands once');
