@@ -24,13 +24,17 @@ const projectOf = async (dir, id, button) => {
     await cp(join(source, shared), join(product, shared), { recursive: true });
   const named = button.replace(/name="[^"]*"/u, `name="${FIXTURES[id]}"`);
   const larger = named.replace('<button ', '<button data-larger style="--et-icon-button-size: 8rem" ');
+  const onPurpose = [
+    named.replace('<button ', '<button style="--studio-icon-size: 30px" '),
+    named.replace('<studio-icon ', '<studio-icon class="size-[12px]" '),
+  ].join('');
   const trigger = named.replace('<button ', '<button etMenuTrigger ');
   const start = join(product, 'pages/start');
   await mkdir(start, { recursive: true });
   await writeFile(join(start, 'page.json'), '{ "free": true }');
   await writeFile(
     join(start, 'page.html'),
-    `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2><div class="zeile">${named}${larger}<div etMenu>${trigger}<ng-template etMenuSurface><et-menu><a et-menu-item href="#">First</a></et-menu></ng-template></div></div></section>`,
+    `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2><div class="zeile">${named}${larger}<div etMenu>${trigger}<ng-template etMenuSurface><et-menu><a et-menu-item href="#">First</a></et-menu></ng-template></div>${onPurpose}</div></section>`,
   );
   await writeFile(join(start, 'page.css'), 'section{padding:32px;height:320px}.zeile{display:flex;gap:32px}');
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [id]: { base: '@ethlete/components' } } }));
@@ -46,7 +50,8 @@ const offsetsOf = (buttons) =>
 
       return {
         size: Math.round(button.offsetWidth),
-        icon: Math.round(inner.width),
+        icon: button.querySelector('studio-icon').offsetWidth,
+        ofButton: Math.round(parseFloat(getComputedStyle(button).getPropertyValue('--et-icon-button-icon-size'))),
         x: inner.x + inner.width / 2 - (outer.x + outer.width / 2),
         y: inner.y + inner.height / 2 - (outer.y + outer.height / 2),
       };
@@ -66,7 +71,7 @@ for (const id of Object.keys(FIXTURES))
     t.after(() => rm(dir, { recursive: true, force: true }));
     const errors = [];
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() === 'error' || message.text().includes('[et-icon-button]')) errors.push(message.text());
     });
     page.on('pageerror', (error) => errors.push(String(error)));
     await page.setViewportSize({ width: 1600, height: 1000 });
@@ -75,7 +80,7 @@ for (const id of Object.keys(FIXTURES))
     for (const device of ['desktop', 'phone']) {
       const frame = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready]`);
       await waitFor(
-        async () => (await frame().locator('.zeile button[et-icon-button]').count()) === 3,
+        async () => (await frame().locator('.zeile button[et-icon-button]').count()) === 5,
         `${id} ${device}`,
         60_000,
       );
@@ -88,6 +93,13 @@ for (const id of Object.keys(FIXTURES))
       );
       t.diagnostic(`${device} ${JSON.stringify(offsets)}`);
       assert.notEqual(offsets[0].size, offsets[1].size, 'the public size variable takes');
+      const [plain, larger, trigger, ...onPurpose] = offsets;
+      for (const { icon, ofButton } of [plain, larger, trigger]) assert.equal(icon, ofButton, `${device} icon size`);
+      assert.deepEqual(
+        onPurpose.map(({ icon }) => icon),
+        [30, 12],
+        `${device} a size set on purpose`,
+      );
       for (const { icon, x, y } of offsets) {
         assert.ok(icon > 0, `${device} no icon`);
         assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 1, `${device} icon off centre by ${x}/${y}`);

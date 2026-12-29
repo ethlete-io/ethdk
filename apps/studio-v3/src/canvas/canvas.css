@@ -474,6 +474,11 @@ div:where([data-free-body]) {
     background-color: currentColor;
   }
 
+  .et-icon-button-icon studio-icon {
+    width: var(--studio-icon-size, var(--et-icon-button-icon-size));
+    height: var(--studio-icon-size, var(--et-icon-button-icon-size));
+  }
+
   /* `fit-content` instead of `auto` keeps a flex or grid parent from stretching the logo. */
   studio-logo {
     display: inline-flex;

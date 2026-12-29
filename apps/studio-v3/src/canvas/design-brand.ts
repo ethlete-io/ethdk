@@ -38,7 +38,7 @@ const injectStudioBrand = () => inject(STUDIO_BRAND, { optional: true });
   selector: 'studio-icon',
   template: '',
   encapsulation: ViewEncapsulation.None,
-  host: { '[style]': 'mask()' },
+  host: { class: 'et-icon', '[style]': 'mask()' },
 })
 export class StudioIconComponent {
   private brand = injectStudioBrand();
