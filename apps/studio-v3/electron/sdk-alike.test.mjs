@@ -290,3 +290,23 @@ test('what leaves is told with the answer and taken back by an edit', async (t) 
   assert.deepEqual(told.at(-1), {});
   await again;
 });
+
+test('a value beside its states leaves only when it looks like the component at rest in every one', () => {
+  const values = {
+    'fuge=eng': { rest: 10, ':hover': 20, ':active': 10 },
+    'fuge=weit': { rest: 10, ':hover': 30, ':active': 10 },
+  };
+  const states = Object.entries({ rest: 10, ':hover': 20, ':active': 10 });
+  const part = { drawings: ['zustand', 'fuge'].map((id) => ({ id, name: id, kind: 'Teil' })) };
+  const zustand = {
+    ...{ id: 'drawing-zustand', width: WIDTH },
+    bitmap: Buffer.concat(states.map(([, value]) => Buffer.alloc(WIDTH * 4, value))),
+    sections: states.map(([id], y) => ({ id, x: 0, y, width: WIDTH, height: 1 })),
+  };
+  const shots = [zustand, { ...gridOf(values)[0], id: 'drawing-fuge' }];
+  assert.deepEqual(alikeRowsOf(part, shots), { zustand: [':active'], fuge: ['fuge=eng', ':active'] });
+  assert.deepEqual(
+    homesOf(part, shots, () => true),
+    { fuge: 'zustand' },
+  );
+});

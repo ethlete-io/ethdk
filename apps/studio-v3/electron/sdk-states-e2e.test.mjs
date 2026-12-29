@@ -109,3 +109,117 @@ for (const [name, { files, part }] of Object.entries(PRODUCTS))
       [],
     );
   });
+
+const LOOK = ['backgroundColor', 'color', 'borderTopColor', 'boxShadow', 'outline'];
+const styleOf = (element, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(element)[name]]));
+
+const tablesIn = ({ frame, names }) =>
+  [...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"]')].flatMap((site) => {
+    const table = site.querySelector('[data-design-host]:not([inert]) [data-use-table]');
+    if (!table) return [];
+    const heads = [...table.querySelectorAll('th[data-use-column]')].filter((one) => one.checkVisibility());
+    const lines = [...table.querySelectorAll('[data-use-line]')].filter((one) => one.checkVisibility());
+
+    return [
+      {
+        id: site.dataset.frameId,
+        heads: heads.map(({ textContent }) => textContent),
+        lines: lines.map((line) =>
+          Object.fromEntries(
+            [...line.querySelectorAll('td')]
+              .filter((cell) => cell.checkVisibility())
+              .map((cell) => {
+                const shown = getComputedStyle(cell.querySelector(frame) ?? cell);
+
+                return [cell.dataset.useColumn, JSON.stringify(names.map((name) => shown[name]))];
+              }),
+          ),
+        ),
+      },
+    ];
+  });
+
+for (const [name, { files }] of Object.entries(PRODUCTS))
+  test(`${name}: every value of an input stands beside its own hover, focus and active look`, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(t, files);
+    let tables = [];
+    const read = () =>
+      canvas()
+        .evaluate(tablesIn, { frame: '.et-form-field-control-frame', names: LOOK })
+        .catch(() => []);
+    await pick('Form field');
+    await waitFor(
+      async () => {
+        tables = await read();
+
+        return tables.length && tables.every(({ heads }) => heads.length >= 4);
+      },
+      'the tables',
+      30_000,
+    );
+    await page.waitForTimeout(1500);
+    tables = await read();
+    await shot(`${name}-values`);
+    for (const { id, heads } of tables)
+      assert.deepEqual(heads.slice(0, 4), ['Default', 'Hover', 'Focus', 'Active'], id);
+    const hovers = tables.flatMap(({ lines }) => lines.map((line) => line[':hover']));
+    assert.ok(new Set(hovers).size > 1, 'a value shows its own hover look');
+    assert.ok(tables.some(({ lines }) => lines.some((line) => line[':hover'] !== line.rest)));
+
+    await pick('Skeleton');
+    await waitFor(
+      async () => canvas().evaluate(() => !!document.querySelector('[data-frame-id*="skeleton"] [data-drawing]')),
+      'the skeleton',
+    );
+    await page.waitForTimeout(1500);
+    await shot(`${name}-values-without-control`);
+    assert.deepEqual(
+      (await read()).flatMap(({ heads }) => heads),
+      [],
+    );
+  });
+
+test('lagerleitstand: a Button in its grid looks as it does under a real pointer and key on its page', async (t) => {
+  const { page, canvas, pick } = await openProduct(
+    t,
+    pageOf('<button et-button type="button" variant="tonal">Tor 4</button>'),
+  );
+  const prototype = page.getByRole('button', { name: 'Prototyp', exact: true });
+  const screen = canvas().locator('[data-screen]');
+  const button = screen.getByRole('button', { name: 'Tor 4' });
+  const settled = async () => {
+    await page.waitForTimeout(800);
+
+    return button.evaluate(styleOf, LOOK);
+  };
+  await prototype.click();
+  await waitFor(() => button.isVisible(), 'the page', 20_000);
+  const real = {};
+  await screen.locator('.davor').hover();
+  real.rest = await settled();
+  await button.hover();
+  real[':hover'] = await settled();
+  await page.mouse.down();
+  real[':hover:active'] = await settled();
+  await page.mouse.up();
+  await screen.locator('.davor').hover();
+  await screen.locator('.davor').focus();
+  await page.keyboard.press('Tab');
+  real[':focus-visible'] = await settled();
+  await prototype.click();
+  await waitFor(async () => !(await screen.isVisible()), 'the canvas');
+
+  await pick('Button');
+  const cell = (column) =>
+    canvas().locator(
+      `et-design-component-site[data-frame-id*="tonal"] [data-design-host]:not([inert]) td[data-use-column="${column}"] > button`,
+    );
+  await waitFor(() => cell(':hover').first().isVisible(), 'the grid', 30_000);
+  await page.waitForTimeout(1500);
+  const drawn = {};
+  for (const column of Object.keys(real)) drawn[column] = await cell(column).first().evaluate(styleOf, LOOK);
+  assert.notDeepEqual(real[':hover'], real.rest);
+  assert.notDeepEqual(real[':hover:active'], real[':hover']);
+  assert.notDeepEqual(real[':focus-visible'], real.rest);
+  assert.deepEqual(drawn, real);
+});

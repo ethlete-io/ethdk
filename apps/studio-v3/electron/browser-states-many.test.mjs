@@ -66,3 +66,17 @@ for (const [name, { inner, operated, forced }] of Object.entries({
     markStates(host, { component: 'sdk-x', renderer });
     assert.ok(!idle.hasAttribute('data-use-idle'));
   });
+
+test('a column of a table of uses is hidden only when none of its uses has anything to operate', () => {
+  const lineOf = (content) =>
+    `<tr data-use-line="${content}"><td data-use-column=":hover"><div data-use-cell data-use-when=":hover"><x-use data-use>${content}</x-use></div></td></tr>`;
+  const tableOf = (...contents) =>
+    `<table data-use-table><tbody><tr><th data-use-column=":hover">Hover</th></tr>${contents.map(lineOf).join('')}</tbody></table>`;
+  const host = hostOf(`<div data-studio-alone>${tableOf('<b></b>', '<input>')}${tableOf('<b></b>', '<i></i>')}</div>`);
+  host.ownerDocument.defaultView.Element.prototype.checkVisibility = () => true;
+  markStates(host, { component: 'sdk-x', renderer });
+  assert.deepEqual(
+    [...host.querySelectorAll('th')].map((one) => one.hasAttribute('data-use-idle')),
+    [false, true],
+  );
+});

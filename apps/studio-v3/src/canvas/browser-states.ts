@@ -1,7 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- a drawing names an element of the agent's own markup; no Angular query sees it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
-import { operatedIn, USE_IDLE_ATTRIBUTE, USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
+import { markIdleColumns, operatedIn, USE_IDLE_ATTRIBUTE, USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
 
 export const WHEN_ATTRIBUTE = 'data-when';
 const WANTED_ATTRIBUTE = 'data-studio-force';
@@ -94,9 +94,10 @@ export const markStates = (
 
     return [{ words, element, isInDrawing }];
   });
+  // Order: a hidden row has nothing visible to operate, so all are shown before one is searched.
+  for (const one of host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_IDLE_ATTRIBUTE}]`))
+    renderer.removeAttribute(one, USE_IDLE_ATTRIBUTE);
   const used = [...host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_WHEN_ATTRIBUTE}]`)].flatMap((row) => {
-    // Order: a hidden row has nothing visible to operate, so it is shown before it is searched.
-    renderer.removeAttribute(row, USE_IDLE_ATTRIBUTE);
     const words = row.getAttribute(USE_WHEN_ATTRIBUTE) ?? '';
     const element = operatedIn(row);
     if (!element) {
@@ -110,6 +111,7 @@ export const markStates = (
 
     return [{ words, element, isInDrawing: true, isInUse: true }];
   });
+  markIdleColumns(host, renderer);
   const all = [...drawn, ...used];
   for (const one of host.querySelectorAll(`[${WANTED_ATTRIBUTE}]`)) if (!wanted.has(one)) wanted.set(one, new Set());
   for (const [one, states] of wanted)

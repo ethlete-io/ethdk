@@ -34,7 +34,10 @@ const usesIn = (row: HTMLElement) => {
 
 /** Gives each use of an SDK drawing the width the elements around it leave it at `width`, then takes their room away. */
 export const placeUses = (drawing: HTMLElement, { width, renderer }: { width: number; renderer: AngularRenderer }) => {
-  const rows = [...drawing.querySelectorAll<HTMLElement>('[data-use-row]')].map((row) => ({ row, ...usesIn(row) }));
+  const rows = [...drawing.querySelectorAll<HTMLElement>('[data-use-row], [data-use-cell]')].map((row) => ({
+    row,
+    ...usesIn(row),
+  }));
   const setAll = (element: HTMLElement, styles: Record<string, string | null>) => {
     for (const [name, value] of Object.entries(styles)) renderer.setCssProperty(element, name, value);
   };
@@ -91,7 +94,7 @@ const roomAbove = (title: HTMLElement, { boxes, scale }: { boxes: readonly Box[]
   return { room, next: Math.ceil(Math.max(TITLE_GAP, covered + room + TITLE_GAP) - 0.01) };
 };
 
-/** Pads each row of an SDK drawing by what opens beyond it, and has the opened panes follow when that moves a row. */
+/** Pads each row and cell of an SDK drawing by what opens beyond it, and has the opened panes follow when that moves a row. */
 export const makeRoomFor = (
   drawing: HTMLElement,
   { opened, renderer }: { opened: readonly Opened[]; renderer: AngularRenderer },
@@ -102,7 +105,7 @@ export const makeRoomFor = (
     renderer.setCssProperties(element, room);
     isMoved = true;
   };
-  for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row]')) {
+  for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row], [data-use-cell]')) {
     const inRow = opened.filter(({ origin }) => row.contains(origin));
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     if (title) {

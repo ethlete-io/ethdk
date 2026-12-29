@@ -26,6 +26,11 @@ export const REST = 'Default';
 /** The id of the row or column all others beside it are compared with. */
 export const REST_ROW = 'rest';
 const registry = new DomElementSchemaRegistry();
+const CONTROLS = ['button', 'input', 'select', 'textarea'];
+
+/** Whether each control of the browser can be in the state `key` and a plain element cannot. */
+const isControlState = (key) =>
+  CONTROLS.every((tag) => registry.hasProperty(tag, key, [])) && !registry.hasProperty('div', key, []);
 
 const wordsOf = (key) => {
   const words = key.replace(/([\p{Ll}\d])(\p{Lu})/gu, (_, before, after) => `${before} ${after.toLowerCase()}`);
@@ -348,36 +353,58 @@ const drawingsOfUse = (kind, { use, themes, prefix }) => {
   const flags = open.filter(([, { type, default: start }]) => type === 'boolean' && start !== true);
   const name = wordsOf(kind.replace(/Component$/u, ''));
   if (!use) return [{ name, kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
-  const drawingOf = (title, rows) => ({
+  const drawnWith = (title, lines) => ({
     name: [prefix && name, title].filter(Boolean).join(' · ') || name,
     kind,
     inputs: { ...startsOf(kind), ...use.given },
     given: use.given,
     source: use.source,
     cssFor: use.cssFor,
-    html: [
-      '<div data-drawing>',
-      use.opening,
-      ...rows.map(
-        ({ title: rowTitle, values, when }) =>
-          `<div data-use-row="${escaped(rowIdOf(values, when))}"${when ? ` data-use-when="${when}"` : ''}>${rows.length > 1 ? `<div data-use-title>${escaped(rowTitle)}</div>` : ''}${use.markupWith(values)}</div>`,
-      ),
-      use.closing,
-      '</div>\n',
-    ].join('\n'),
+    html: ['<div data-drawing>', use.opening, ...lines, use.closing, '</div>\n'].join('\n'),
   });
-  const valuesOf = (key, values) => values.map((value) => ({ title: wordsOf(value), values: { [key]: value } }));
+  const whenOf = (when) => (when ? ` data-use-when="${when}"` : '');
+  const browserStates = Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} }));
+  const rowOf = ({ title, values, when }, _, rows) =>
+    `<div data-use-row="${escaped(rowIdOf(values, when))}"${whenOf(when)}>${rows.length > 1 ? `<div data-use-title>${escaped(title)}</div>` : ''}${use.markupWith(values)}</div>`;
+  const tableOf = (key, choices) => {
+    const columns = [
+      { title: REST, values: {} },
+      ...browserStates,
+      ...flags
+        .filter(([flag]) => flag !== key && isControlState(flag))
+        .map(([flag]) => ({ title: wordsOf(flag), values: { [flag]: true } })),
+    ].map((column) => ({ ...column, id: escaped(rowIdOf(column.values, column.when)) }));
+    const hasTitles = choices.length > 1;
+
+    return [
+      '<table data-use-table>',
+      `<tr>${hasTitles ? '<td></td>' : ''}${columns.map(({ id, title }) => `<th scope="col" data-use-column="${id}">${title}</th>`).join('')}</tr>`,
+      ...choices.map(
+        (value) =>
+          `<tr data-use-line="${escaped(rowIdOf({ [key]: value }))}">${hasTitles ? `<th scope="row">${escaped(wordsOf(value))}</th>` : ''}${columns
+            .map(
+              ({ id, values, when }) =>
+                `<td data-use-column="${id}"><div data-use-cell${whenOf(when)}>${use.markupWith({ [key]: value, ...values })}</div></td>`,
+            )
+            .join('')}</tr>`,
+      ),
+      '</table>',
+    ];
+  };
 
   return [
-    drawingOf(flags.length ? 'States' : '', [
-      { title: REST, values: {} },
-      ...Object.entries(BROWSER_STATES).map(([title, when]) => ({ title, when, values: {} })),
-      ...flags.map(([key]) => ({ title: wordsOf(key), values: { [key]: true } })),
-    ]),
+    drawnWith(
+      flags.length ? 'States' : '',
+      [
+        { title: REST, values: {} },
+        ...browserStates,
+        ...flags.map(([key]) => ({ title: wordsOf(key), values: { [key]: true } })),
+      ].map(rowOf),
+    ),
     ...open.flatMap(([key, { values, open: isOpen, theme }]) => {
       const choices = theme ? themes : isOpen ? [] : (values ?? []);
 
-      return choices.length ? [drawingOf(wordsOf(key), valuesOf(key, choices))] : [];
+      return choices.length ? [drawnWith(wordsOf(key), tableOf(key, choices))] : [];
     }),
   ];
 };
@@ -514,7 +541,10 @@ const STYLE = `${AROUND_CSS}:host, [data-drawing] { display: block; width: max-c
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
 th { font-size: 12px; font-weight: 400; text-align: start; white-space: nowrap; opacity: 0.7; }
 td { white-space: nowrap; }
-[data-use-row] { box-sizing: content-box; width: max-content; }
+[data-use-table] { border-spacing: 32px 24px; margin: -24px; }
+[data-use-table] td { vertical-align: top; white-space: inherit; }
+[data-use-table] tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
+[data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: 12px; opacity: 0.7; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }

@@ -29,7 +29,7 @@ const rowCountOf = (folder, drawing) =>
 const TITLES = {
   rows: /<div data-use-row="([^"]*)"[^>]*>(?:<div data-use-title>([^<]*)<)?/gu,
   columns: /<th scope="col" data-use-column="([^"]*)">([^<]*)</gu,
-  lines: /<tr data-use-line="([^"]*)"><th scope="row">([^<]*)</gu,
+  lines: /<tr data-use-line="([^"]*)">(?:<th scope="row">([^<]*)<)?/gu,
 };
 const plainOf = (text) => text.replace(/&#(\d+);/gu, (_, code) => String.fromCodePoint(Number(code)));
 
@@ -125,17 +125,23 @@ export const alikeRowsOf = (part, shots) =>
       const found = drawings.map((drawing) => ({ id: drawing.id, shot: shotOf(shots, drawing) }));
       const holder = found.find(({ shot }) => shot?.sections.some(({ id }) => id === REST_ROW))?.shot;
       if (!holder) return [];
-      const rest = pixelsOf(
-        holder,
-        holder.sections.find(({ id }) => id === REST_ROW),
-      );
+      const byId = new Map(holder.sections.map((row) => [row.id, pixelsOf(holder, row)]));
+      const looksLikeRow = (shot, row, id) => byId.has(id) && looksLike(pixelsOf(shot, row), byId.get(id));
 
       return found.flatMap(({ id, shot }) => {
-        const rows = (shot?.sections ?? []).filter(
-          (row) => row.id !== REST_ROW && looksLike(pixelsOf(shot, row), rest),
+        const sections = shot?.sections ?? [];
+        const rows = sections.filter(
+          (row) => row.column === undefined && row.id !== REST_ROW && looksLikeRow(shot, row, REST_ROW),
         );
+        const cells = sections.filter(({ column }) => column !== undefined);
+        const byLine = [...Map.groupBy(cells, ({ line }) => line)];
+        const width = Math.max(...byLine.map(([, own]) => own.length));
+        const lines = byLine.filter(
+          ([, own]) => own.length === width && own.every((cell) => looksLikeRow(shot, cell, cell.column)),
+        );
+        const ids = [...rows.map((row) => row.id), ...lines.map(([line]) => line), ...alikeInGrid(shot)];
 
-        return rows.length ? [[id, rows.map((row) => row.id)]] : [];
+        return ids.length ? [[id, ids]] : [];
       });
     }),
   ]);
@@ -149,10 +155,9 @@ export const homesOf = (part, shots, isHome) => {
   for (const { drawing, shot } of found) {
     const others = found.filter((one) => one.drawing.kind === drawing.kind && one.drawing !== drawing);
     const cell = restCellOf(shot);
-    const home = shot?.sections.some(({ column }) => column !== undefined)
+    const home = cell
       ? others.find(
           (one) =>
-            cell &&
             !isHome(drawing) &&
             isHome(one.drawing) &&
             restCellOf(one.shot) &&
@@ -176,11 +181,17 @@ export const leavingOf = (folder, part, { rows, homes }) => {
     const all = Object.values(titles).flatMap((along) => [...along]);
     const left = all.filter(([key]) => ids.has(key));
     if (!left.length) continue;
-    const isAll = all.every(([key]) => key === REST_ROW || ids.has(key));
-    if (home && (isAll || titles.rows.size)) {
-      const own = (isAll ? all : left).map(([, title]) => title);
-      names.get(home.id)[titles.rows.size ? 'rows' : 'columns'].push(`${name.split(' · ').at(-1)}: ${own.join(', ')}`);
-      if (isAll) gone.add(id);
+    const nameAt = (along, own) =>
+      names.get(home.id)[along].push(`${name.split(' · ').at(-1)}: ${own.map(([, title]) => title).join(', ')}`);
+    if (home?.titles.rows.size) {
+      const own = [...titles.rows, ...titles.lines];
+      const equal = own.filter(([key]) => ids.has(key));
+      if (equal.length) nameAt('rows', equal);
+      if (equal.length === own.length) gone.add(id);
+      else names.get(id).columns.push(...[...titles.columns].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));
+    } else if (home && all.every(([key]) => key === REST_ROW || ids.has(key))) {
+      nameAt('columns', all);
+      gone.add(id);
     } else
       for (const [along, own] of Object.entries(titles))
         names.get(id)[along].push(...[...own].flatMap(([key, title]) => (ids.has(key) ? [title] : [])));

@@ -99,3 +99,24 @@ for (const [name, { markup, line }] of Object.entries({
     const unknown = others.find((drawing) => drawing.name === 'Pressed variant');
     assert.ok(!idsOf(unknown.html, 'td').includes('rest'), 'a start only the component knows is no rest');
   });
+
+for (const [name, { markup, kind, drawing, columns }] of Object.entries({
+  tischlerei: {
+    ...{ kind: 'SelectComponent', drawing: 'Filter mode' },
+    markup: '<et-select placeholder="Holz">Eiche</et-select>',
+    columns: ['Default', 'Hover', 'Focus', 'Active', 'Disabled'],
+  },
+  lagerleitstand: {
+    ...{ kind: 'FormFieldComponent', drawing: 'Fill' },
+    markup: '<et-form-field>Tor</et-form-field>',
+    columns: ['Default', 'Hover', 'Focus', 'Active'],
+  },
+}))
+  test(`${name}: each value of an input of a use stands beside its states`, () => {
+    const found = sdkDrawingsOf([{ kind, isInSdk: true, markup }], []).find((one) => one.name === drawing);
+    const heads = [...found.html.matchAll(/<th scope="col"[^>]*>([^<]*)</gu)].map(([, title]) => title);
+    assert.deepEqual(heads, columns);
+    const lines = found.html.split('<tr data-use-line=').slice(1);
+    assert.ok(lines.length > 1);
+    for (const line of lines) assert.equal(line.split('<div data-use-cell').length - 1, columns.length);
+  });

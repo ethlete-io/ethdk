@@ -1,7 +1,13 @@
 /* eslint-disable ethlete/no-dom-query, ethlete/no-direct-dom-manipulation -- the round render measures the agent's free markup inside a frame; no Angular query or renderer reaches that DOM */
 import { restAnimation } from './frame-rest';
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
-import { CanvasFrame, FrameDevice, pageVariantsLayoutOf, shownHeightKeyOf } from '../app/canvas-layout';
+import {
+  aloneWidthKeyOf,
+  CanvasFrame,
+  FrameDevice,
+  pageVariantsLayoutOf,
+  shownHeightKeyOf,
+} from '../app/canvas-layout';
 import { PAGE_PHONE_H } from '../app/design-devices';
 import { adoptedSiteOf, layoutCanvasOf } from '../app/logo-canvas';
 import { drawingsLayoutOf } from '../app/sdk-layout';
@@ -714,6 +720,16 @@ const heightsOf = (box: HTMLElement) =>
     ];
   });
 
+/** The width of a frame whose drawing is wider than it, by its key in the measured sizes. */
+const widerOf = (box: HTMLElement) => {
+  const drawing = box.querySelector('[data-design-host]:not([inert]) [data-drawing]');
+  const width = drawing
+    ? Math.ceil(drawing.getBoundingClientRect().right - box.getBoundingClientRect().left - box.clientLeft)
+    : 0;
+
+  return width > box.clientWidth ? [[aloneWidthKeyOf(box.dataset['frameBox'] ?? ''), width] as const] : [];
+};
+
 const openedOf = (box: HTMLElement): RenderedOpened | null => {
   const rows = openedRowsOf(box);
   if (!rows) return null;
@@ -752,9 +768,10 @@ const framesAtRest = (win: Window) => {
 
 const DRAWN_ROWS = '[data-design-host]:not([inert]) [data-use-row]';
 const DRAWN_LINES = '[data-design-host]:not([inert]) [data-use-line]';
+const DRAWN_CELLS = `${DRAWN_LINES} [data-use-cell]`;
 
 /** Half the gap between two cells of a grid, so that no neighbour is in the picture of one. */
-const CELL_EDGE = { side: 8, height: 6 };
+const CELL_EDGE = { top: 6, side: 8, bottom: 6 };
 
 const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   if (!isAtRest(box)) return [];
@@ -764,15 +781,18 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
 
   const isWhole = (rect: Omit<RenderedSection, 'id'>) =>
     rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
-  const cells = [...box.querySelectorAll<HTMLElement>(`${DRAWN_LINES} > td[data-use-column] > *`)].flatMap((use) => {
+  const cells = [
+    ...box.querySelectorAll<HTMLElement>(`${DRAWN_LINES} > td[data-use-column] > :not([${USE_IDLE_ATTRIBUTE}])`),
+  ].flatMap((use) => {
     const own = use.getBoundingClientRect();
+    const edge = use.matches('[data-use-cell]') ? ROW_EDGE : CELL_EDGE;
     const line = use.closest<HTMLElement>('[data-use-line]')?.dataset['useLine'] ?? '';
     const column = use.parentElement?.dataset['useColumn'] ?? '';
     const rect = {
-      x: own.left - left - CELL_EDGE.side,
-      y: own.top - top - CELL_EDGE.height,
-      width: own.width + 2 * CELL_EDGE.side,
-      height: own.height + 2 * CELL_EDGE.height,
+      x: own.left - left - edge.side,
+      y: own.top - top - edge.top,
+      width: own.width + 2 * edge.side,
+      height: own.height + edge.top + edge.bottom,
     };
 
     return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect }] : [];
@@ -801,8 +821,15 @@ const rowsOnPixels = (win: Window) => {
   for (const row of win.document.querySelectorAll<HTMLElement>(DRAWN_ROWS)) {
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     if (title) title.style.height = `${Math.ceil(title.getBoundingClientRect().height)}px`;
-    const { height } = row.getBoundingClientRect();
-    row.style.marginBottom = `${Math.ceil(height) - height}px`;
+  }
+  // Padding, not margin: a margin collapses into the one of the next row, which then starts between two pixels.
+  for (const use of win.document.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}, ${DRAWN_CELLS}`)) {
+    const { height } = use.getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(use).paddingBottom);
+    use.style.paddingBottom = `${padding + Math.ceil(height) - height}px`;
+    // A layer of its own: Chromium draws curves and text with other edges where its raster tiles cut a shared one.
+    for (const drawn of use.querySelectorAll<HTMLElement>(':scope > :not([data-use-title])'))
+      drawn.style.willChange = 'opacity';
   }
   const cells = [...win.document.querySelectorAll<HTMLElement>('table:has([data-use-line]) :is(td, th)')];
   const sizes = cells.map((cell) => cell.getBoundingClientRect());
@@ -974,7 +1001,12 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         rowsOnPixels(win);
 
         return show(
-          Object.fromEntries([...win.document.querySelectorAll<HTMLElement>('[data-frame-box]')].flatMap(heightsOf)),
+          Object.fromEntries(
+            [...win.document.querySelectorAll<HTMLElement>('[data-frame-box]')].flatMap((box) => [
+              ...heightsOf(box),
+              ...widerOf(box),
+            ]),
+          ),
         );
       })
       .then((frames) => ({
@@ -998,7 +1030,8 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
                   }
                 : null,
             sections: element ? rowsAtRestOf(element) : [],
-            hiddenRows: element?.querySelectorAll(`${DRAWN_ROWS}[${USE_IDLE_ATTRIBUTE}]`).length ?? 0,
+            hiddenRows:
+              element?.querySelectorAll(`:is(${DRAWN_ROWS}, ${DRAWN_CELLS})[${USE_IDLE_ATTRIBUTE}]`).length ?? 0,
           };
         }),
       }));
