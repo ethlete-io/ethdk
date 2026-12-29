@@ -71,12 +71,15 @@ const send = (canvas, change) =>
     const ms = performance.now() - started;
     const inks = [...document.querySelectorAll('.inhalt, .inhalt i')].map((element) => getComputedStyle(element).color);
     const kept = (window.keptSheets ??= []);
-    const sheets = document.adoptedStyleSheets
+    const sheets = [...document.styleSheets]
       .filter((sheet) => sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-key='))
       .map((sheet) => {
-        if (!kept.includes(sheet)) kept.push(sheet);
+        if (!kept.includes(sheet.ownerNode)) kept.push(sheet.ownerNode);
 
-        return { sheet: kept.indexOf(sheet), text: [...sheet.cssRules].map((rule) => rule.cssText).join('\n') };
+        return {
+          sheet: kept.indexOf(sheet.ownerNode),
+          text: [...sheet.cssRules].map((rule) => rule.cssText).join('\n'),
+        };
       });
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 

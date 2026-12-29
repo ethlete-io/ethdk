@@ -6,6 +6,7 @@ import { AppComponent } from './app/app.component';
 import { SURFACE_THEMES } from './surface-themes';
 import { THEMES } from './themes';
 import './styles.css';
+import './styles/sdk-properties.css';
 
 bootstrapApplication(AppComponent, {
   providers: [

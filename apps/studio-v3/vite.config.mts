@@ -13,6 +13,7 @@ import {
   withoutDesignReloads,
 } from './design-components.vite.mts';
 import { sdkDirectImports } from './sdk-direct-imports.mts';
+import { sdkProperties } from './sdk-properties.mts';
 import { designPackageAlias, designSourceFence, designTemplateTransform } from './design-source-fence.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -32,7 +33,11 @@ const port = Number(process.env['STUDIO_V3_PORT'] ?? 4520);
 
 export default defineConfig({
   root,
-  css: { postcss: { plugins: [designStyles(), tailwindcss(), designTailwindOutput()] } },
+  css: {
+    postcss: {
+      plugins: [designStyles(), sdkProperties(`${workspaceRoot}libs/`), tailwindcss(), designTailwindOutput()],
+    },
+  },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
   plugins: [
     designSourceFence(),

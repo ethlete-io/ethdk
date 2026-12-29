@@ -8,6 +8,7 @@ import {
   ComponentRef,
   createComponent,
   DestroyRef,
+  CSP_NONCE,
   DOCUMENT,
   effect,
   ElementRef,
@@ -772,12 +773,14 @@ export class DesignComponentSiteComponent {
       });
     });
     const document = inject(DOCUMENT);
-    const sheet = new CSSStyleSheet();
-    document.adoptedStyleSheets.push(sheet);
-    this.destroyRef.onDestroy(() => {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);
-    });
-    effect(() => sheet.replaceSync(this.frameCss()));
+    const style: HTMLStyleElement = this.renderer.createElement('style');
+    const nonce = inject(CSP_NONCE, { optional: true });
+    if (nonce) style.nonce = nonce;
+    // Workaround: an adopted sheet would come after the SDK's `<style>` with its `@layer`, and Chromium lays the whole
+    // document out again for a sheet with an `@layer` that is not the last one.
+    document.head.append(style);
+    this.destroyRef.onDestroy(() => style.remove());
+    effect(() => (style.textContent = this.frameCss()));
     const mutations = signalElementMutations(this.elementRef.nativeElement, {
       subtree: true,
       childList: true,

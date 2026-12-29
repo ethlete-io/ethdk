@@ -12,7 +12,10 @@ import { ProductThemes } from '../app/studio-state';
 
 /** The CSS of one frame: the product's SDK themes, with the frame's content standing for the document root. */
 export const frameCssOf = (frameKey: string, themes: ProductThemes | null) =>
-  themes ? `[data-frame-key="${CSS.escape(frameKey)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}` : '';
+  themes
+    ? // Ordering: component styles come later in the head, so the key counts twice to win over them.
+      `[data-frame-key="${CSS.escape(frameKey)}"][data-frame-key] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}`
+    : '';
 
 const liveThemesOf = <T extends object>(themes: () => T[] | undefined): T[] =>
   (themes() ?? []).map((theme, index) =>
