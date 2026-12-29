@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 test('a trial reaches the input signals of a component in a production build and gives the values of the page back', async (t) => {
   const source = `
     import '@angular/compiler';
-    import { Component, createComponent, Directive, Input, input, isDevMode, provideZonelessChangeDetection } from '@angular/core';
+    import { Component, createComponent, Directive, Input, input, isDevMode, provideZonelessChangeDetection, signal } from '@angular/core';
     import { createApplication } from '@angular/platform-browser';
     import { componentTrial } from './component-trial';
     class Inner {
@@ -42,9 +42,9 @@ test('a trial reaches the input signals of a component in a production build and
     })(Part);
     class Outer {
       word = 'Seite';
-      list = [1, 2];
+      list = signal([1, 2]);
     }
-    Component({ selector: 'outer-page', template: '<p inner [text]="word" [rows]="list" [must]="word"></p><i></i><b part color="laut"></b>', imports: [Inner, Part] })(Outer);
+    Component({ selector: 'outer-page', template: '<p inner [text]="word" [rows]="list()" [must]="word"></p><i></i><b part color="laut"></b>', imports: [Inner, Part] })(Outer);
     export const run = async (host) => {
       const app = await createApplication({ providers: [provideZonelessChangeDetection()] });
       const ref = createComponent(Outer, { environmentInjector: app.injector, hostElement: host });
@@ -75,6 +75,14 @@ test('a trial reaches the input signals of a component in a production build and
         return { shown, text: part.title + part.textContent, isTried: trial.isTriedOn(part) };
       };
       results.sdk = [showPart({}), showPart({ color: 'neu', size: 5 }), showPart({})];
+      const withLists = (lists) => {
+        trial.show(place, { lists });
+        app.tick();
+        return place.textContent;
+      };
+      const kept = withLists({ rows: [0] });
+      ref.instance.list.set([]);
+      results.lists = [kept, withLists({}), withLists({ rows: [0] }), withLists({ rows: [0] }), withLists({})];
       app.destroy();
       return results;
     };`;
@@ -107,5 +115,6 @@ test('a trial reaches the input signals of a component in a production build and
       { shown: sdk, text: 'neu5', isTried: true },
       { shown: sdk, text: 'laut1', isTried: false },
     ],
+    lists: ['Seite|1|2', 'Seite|1|0', 'Seite|1|1', 'Seite|1|1', 'Seite|1|0'],
   });
 });

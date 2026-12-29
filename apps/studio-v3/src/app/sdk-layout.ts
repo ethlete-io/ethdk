@@ -5,7 +5,7 @@ import { CHIP_H, labelUnitOf, pageLayoutOf, withRoundsOf } from './canvas-layout
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { LeavingDrawings, StartPage } from './studio-state';
+import type { LeavingDrawings, StartPage, TriedPair } from './studio-state';
 
 const MIN_GAP = 40;
 const MAX_GAP = 120;
@@ -204,6 +204,7 @@ export const drawingsLayoutOf = ({
   room,
   labelWidthOf,
   leaving = {},
+  pairs = {},
   rounds,
   expanded,
 }: {
@@ -219,6 +220,7 @@ export const drawingsLayoutOf = ({
   room: number | null;
   labelWidthOf: (label: string) => number;
   leaving?: LeavingDrawings;
+  pairs?: Readonly<Record<string, readonly TriedPair[]>>;
   rounds: readonly CanvasRound[];
   expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
@@ -233,6 +235,7 @@ export const drawingsLayoutOf = ({
       drawingOf: component.attribute,
       ...(leaving[id] && { leaving: leaving[id] }),
       ...(id === triedId && { trial: { use: row ? { sectionId: null, component: null, row } : null, ...tried } }),
+      ...(pairs[id] && { trial: { use: null, values: {}, pairs: pairs[id] } }),
     };
 
     return {

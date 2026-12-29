@@ -12,9 +12,9 @@ import { PAGE_PHONE_H } from '../app/design-devices';
 import { adoptedSiteOf, layoutCanvasOf } from '../app/logo-canvas';
 import { drawingsLayoutOf } from '../app/sdk-layout';
 import { areStatesForced } from './browser-states';
-import { USE_IDLE_ATTRIBUTE } from './sdk-use-rows';
+import { USE_IDLE_ATTRIBUTE, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { tooSmall } from '../app/content-size';
-import { AdoptedDirection, Chat, StartPage } from '../app/studio-state';
+import { AdoptedDirection, Chat, StartPage, TriedPair } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
 import { hasBackdrop } from './frame-beyond-screen';
 import { openedRowsOf } from './frame-opened';
@@ -55,6 +55,7 @@ type RenderedSection = {
   height: number;
   line?: string;
   column?: string;
+  tried?: string;
 };
 
 /** The rows with the content the presses opened, and the height of the device's screen. */
@@ -102,7 +103,10 @@ type RoundRenderInput = {
 type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
   page: StartPage & { component: NonNullable<StartPage['component']> };
   /** `attribute` places an own component, whose tables are drawn the same way. */
-  sdkPart: NonNullable<StartPage['sdkParts']>[number] & { attribute?: string };
+  sdkPart: NonNullable<StartPage['sdkParts']>[number] & {
+    attribute?: string;
+    pairs?: Readonly<Record<string, readonly TriedPair[]>>;
+  };
 };
 
 type RoundRender = {
@@ -774,6 +778,14 @@ const DRAWN_CELLS = `${DRAWN_LINES} [data-use-cell]`;
 /** Half the gap between two cells of a grid, so that no neighbour is in the picture of one. */
 const CELL_EDGE = { top: 6, side: 8, bottom: 6 };
 
+const triedIn = (row: HTMLElement) => {
+  const tried = [row, ...row.querySelectorAll<HTMLElement>(`[${USE_TRIED_ATTRIBUTE}]`)].find((one) =>
+    one.hasAttribute(USE_TRIED_ATTRIBUTE),
+  );
+
+  return tried && { tried: tried.getAttribute(USE_TRIED_ATTRIBUTE) ?? '' };
+};
+
 const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   if (!isAtRest(box)) return [];
   const frame = box.getBoundingClientRect();
@@ -796,7 +808,7 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
       height: own.height + edge.top + edge.bottom,
     };
 
-    return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect }] : [];
+    return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect, ...triedIn(use) }] : [];
   });
   const rows = [...box.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}:not([${USE_IDLE_ATTRIBUTE}])`)].flatMap((row) => {
     const own = row.getBoundingClientRect();
@@ -811,7 +823,7 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
       height: own.bottom - from + ROW_EDGE.top + ROW_EDGE.bottom,
     };
 
-    return isWhole(rect) ? [{ id: row.dataset['useRow'] ?? '', ...rect }] : [];
+    return isWhole(rect) ? [{ id: row.dataset['useRow'] ?? '', ...rect, ...triedIn(row) }] : [];
   });
 
   return [...cells, ...rows];
@@ -981,6 +993,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           drawings: sdkPart.drawings ?? [],
           page,
           tried: { values: {} },
+          pairs: sdkPart.pairs,
           current,
           heights,
           zoom: 1,

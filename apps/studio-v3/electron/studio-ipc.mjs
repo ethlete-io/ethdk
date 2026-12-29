@@ -129,6 +129,9 @@ const openWishesIn = (folder) => {
 const sdkAlikeLogged = (answer) =>
   process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-alike ${JSON.stringify(answer)}`);
 
+const sdkPairsLogged = (answer) =>
+  process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-pairs ${JSON.stringify(answer)}`);
+
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
   ipcMain,
@@ -197,6 +200,7 @@ export function registerStudioIpc({
       renderSdkPart,
       isBusy: isRenderBusy,
       onAnswer: sdkAlikeLogged,
+      onPairs: sdkPairsLogged,
       onLeaving: (folder, parts) => emit({ type: 'sdk-leaving', productId: basename(folder), parts }),
     });
   const watch = productWatchOf({

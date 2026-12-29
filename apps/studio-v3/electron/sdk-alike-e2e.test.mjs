@@ -182,3 +182,32 @@ for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVI
     await close();
     assert.ok((await open('changed')).ids.includes(row), 'the row that differs now is back');
   });
+
+const TOGETHER = {
+  tischlerei: {
+    part: 'select',
+    html: '<et-form-field style="width: 180px"><et-select aria-label="Holz" placeholder="Holz"><et-select-option value="Eiche">Eiche</et-select-option></et-select></et-form-field>',
+  },
+  lagerleitstand: {
+    part: 'rating',
+    html: '<et-rating style="width: 320px"><et-label>Zustand der Rampe</et-label></et-rating>',
+  },
+};
+
+for (const [name, { part, html }] of Object.entries(TOGETHER))
+  test(`${name}: Studio finds two values without a look of their own that are seen together`, async (t) => {
+    const { output } = await openProduct(t, pageOf(html));
+    const logged = (kind) =>
+      [...output().matchAll(new RegExp(`${kind} (\\{.*\\})`, 'gu'))]
+        .map(([, json]) => JSON.parse(json))
+        .find((answer) => answer.part.endsWith(part));
+    await waitFor(() => logged('sdk-pairs'), 'the pairs', 240_000);
+    const alike = Object.values(logged('sdk-alike').rows).flat();
+    const pairs = Object.values(logged('sdk-pairs').pairs).flat();
+    for (const id of ['touched=true', 'invalid=true']) assert.ok(alike.includes(id), `${id} alone looks like the rest`);
+    assert.deepEqual(pairs.find(({ ids }) => ids.join(' ') === 'touched=true invalid=true')?.values, {
+      touched: true,
+      invalid: true,
+    });
+    assert.ok(!pairs.some(({ ids }) => ids.join(' ') === 'touched=true required=true'), 'a pair without a look');
+  });

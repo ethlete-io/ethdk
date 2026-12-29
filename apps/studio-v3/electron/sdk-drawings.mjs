@@ -480,6 +480,36 @@ const inputsOf = (kind, { tag, themes, defaultTheme, starts }) => {
   return { inputs, lists, flags, colours, flagOf, valueIdOf, colourRows, mainKey: mainList?.[0], mains };
 };
 
+export const valuesOfKind = (kind) => {
+  const own = sdkClasses().find(({ name }) => name === kind);
+  const inputs = Object.entries(own?.inputs ?? {}).filter(([, { creationOnly, theme }]) => !creationOnly && !theme);
+  const flags = inputs.filter(([, { type }]) => type === 'boolean').map(([key]) => key);
+  const flagOf = (key) => flags.find((flag) => key.startsWith(flag) && /^\p{Lu}/u.test(key.slice(flag.length)));
+
+  return inputs.flatMap(([key, { type, values, open }]) => {
+    const choices = type === 'boolean' ? [true] : open ? [] : (values ?? []);
+
+    return choices.map((value) => ({
+      key,
+      id: rowIdOf({ [key]: value }),
+      values: { [key]: value, ...(type !== 'boolean' && flagOf(key) && { [flagOf(key)]: true }) },
+    }));
+  });
+};
+
+const STAND_IN_ENTRIES = {
+  'ValidationError.WithOptionalFieldTree': (text) => ({ kind: 'stand-in', message: text }),
+};
+
+export const standInListsOf = (kind) =>
+  Object.fromEntries(
+    Object.entries(sdkClasses().find(({ name }) => name === kind)?.inputs ?? {}).flatMap(([key, { type }]) => {
+      const entryOf = STAND_IN_ENTRIES[/^(?:readonly )?(.+)\[\]$/u.exec(type)?.[1]];
+
+      return entryOf ? [[key, [entryOf(nameOf(kind))]]] : [];
+    }),
+  );
+
 const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
   if (!use)
     return [{ name: nameOf(kind), kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];

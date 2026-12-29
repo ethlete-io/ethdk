@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { placeStandOf } from './drawing-places.mjs';
 import { COMPONENTS_DIR, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
-import { REST, REST_ROW } from './sdk-drawings.mjs';
+import { REST, REST_ROW, standInListsOf, valuesOfKind } from './sdk-drawings.mjs';
 
 const filesUnder = (folder) =>
   existsSync(folder)
@@ -170,6 +170,69 @@ export const alikeRowsOf = (part, shots) =>
       });
     }),
   ]);
+
+export const pairsToTry = (values) =>
+  values.flatMap((one, at) =>
+    values
+      .slice(at + 1)
+      .filter((other) => other.key !== one.key)
+      .map((other) => ({ id: `${one.id} ${other.id}`, alone: [one.id, other.id] })),
+  );
+
+export const seenPairsOf = (looks, pairs) =>
+  pairs.flatMap(({ id, alone }) => {
+    const isSeen =
+      looks.has(id) &&
+      [REST_ROW, ...alone].every((other) => looks.has(other) && !looksLike(looks.get(id), looks.get(other)));
+
+    return isSeen ? [id] : [];
+  });
+
+const agreedOf = (looks, others) =>
+  new Map([...looks].filter(([id, look]) => others.has(id) && looksLike(look, others.get(id))));
+
+const SLOT = /<(?:div data-use-row|td data-use-column)="([^"]*)"/gu;
+
+export const trialsOf = (folder, part, rows) =>
+  [...Map.groupBy(part.drawings, ({ kind }) => kind)].flatMap(([kind, drawings]) => {
+    const [drawing] = drawings;
+    const starts = part.inputStarts?.[kind] ?? {};
+    const shown = new Set(
+      drawings.flatMap((one) => [
+        ...[...markupOf(folder, one).matchAll(SLOT)].map(([, id]) => plainOf(id)),
+        ...Object.values(titlesOf(folder, one)).flatMap((along) => [...along.keys()]),
+        ...Object.entries(one.inputs).flatMap(([key, { value }]) => (value === undefined ? [] : [`${key}=${value}`])),
+      ]),
+    );
+    const restOf = (key) => starts[key]?.value ?? drawing.inputs[key]?.value;
+    const values = valuesOfKind(kind).filter((one) => shown.has(one.id) && one.values[one.key] !== restOf(one.key));
+    const rest = Object.fromEntries(
+      values
+        .flatMap((one) => Object.entries(one.values))
+        .flatMap(([key, value]) => {
+          const start = restOf(key) ?? (typeof value === 'boolean' ? false : undefined);
+
+          return start === undefined ? [] : [[key, start]];
+        }),
+    );
+    const own = new Set([REST_ROW, ...values.map(({ id }) => id)]);
+    const slots = [...markupOf(folder, drawing).matchAll(SLOT)].map(([, id]) => plainOf(id));
+
+    const alike = new Set(drawings.flatMap(({ id }) => rows[id] ?? []));
+    const tried = values.filter(({ id }) => alike.has(id));
+
+    return new Set(tried.map(({ key }) => key)).size > 1
+      ? [
+          {
+            drawing,
+            slots: [...new Set(slots)].filter((id) => own.has(id)),
+            rest,
+            lists: standInListsOf(kind),
+            values: tried,
+          },
+        ]
+      : [];
+  });
 
 const restCellOf = (shot) => shot?.sections.find(({ line, column }) => line === REST_ROW && column === REST_ROW);
 
@@ -407,11 +470,14 @@ export const sdkAlikeOf = ({
   isBusy = () => false,
   onAnswer = () => undefined,
   onLeaving = () => undefined,
+  onPairs = () => undefined,
   pauseMs = 1500,
+  batchPauseMs = Math.min(pauseMs, 200),
 }) => {
   const answers = new Map();
   const runs = new Map();
   let last = Promise.resolve();
+  let frames = 0;
   const heldKey = (folder, part) => `${folder}|${part.id}`;
 
   /** The equal rows and the homes of the drawings, null when two pictures do not agree on all rows. */
@@ -459,6 +525,94 @@ export const sdkAlikeOf = ({
     return false;
   };
 
+  const looksOf = async (items, { trial, one, drawn, beforeBatch }) => {
+    const { drawing, slots, lists } = trial;
+    let left = items.filter(({ id }) => !drawn.has(id));
+    while (left.length && slots.length) {
+      await beforeBatch();
+      // A new frame each time: a frame keeps the sizes its rows were given for the picture before.
+      const id = `${drawing.id}-pairs-${frames++}`;
+      const pairs = left
+        .slice(0, slots.length)
+        .map((item, at) => ({ slot: slots[at], id: item.id, values: item.values, lists }));
+      const { shots } = await renderSdkPart(one.state, one.page, {
+        ...one.part,
+        drawings: [{ ...drawing, id }],
+        pairs: { [id]: pairs },
+      });
+      for (const shot of shots)
+        for (const row of shot.sections) if (row.tried) drawn.set(row.tried, pixelsOf(shot, row));
+      const missing = left.filter(({ id }) => !drawn.has(id));
+      if (missing.length === left.length) break;
+      left = missing;
+    }
+
+    return new Map(items.flatMap(({ id }) => (drawn.has(id) ? [[id, drawn.get(id)]] : [])));
+  };
+
+  const drawPairs = async (folder, one, { isCurrent }) => {
+    const { part } = one;
+    const answer = answers.get(heldKey(folder, part));
+    if (part.isOwn || !answer?.rows || answer.pairs) return;
+    const isLeft = () => !isCurrent() || pictureKeyOf(folder, part) !== answer.key;
+    const beforeBatch = async () => {
+      do await new Promise((resolve) => setTimeout(resolve, batchPauseMs));
+      while (isCurrent() && isBusy());
+      if (isLeft()) throw new Error('the component is another one by now');
+    };
+    const drawn = (answer.drawn ??= new Map());
+    const drawnFor = (name) => drawn.get(name) ?? drawn.set(name, new Map()).get(name);
+    const startedAt = performance.now();
+    const found = {};
+    for (const trial of trialsOf(folder, part, answer.rows)) {
+      const { drawing, rest, lists, values } = trial;
+      const twice = async (items, name) => {
+        const draw = (own, turn) =>
+          looksOf(own, { trial, one, drawn: drawnFor(`${drawing.id} ${name} ${turn}`), beforeBatch });
+        const first = await draw(items, 'first');
+
+        return { first, again: (own) => draw(own.toReversed(), 'again') };
+      };
+      const alone = [
+        { id: REST_ROW, values: rest },
+        ...values.map((value) => ({ ...value, values: { ...rest, ...value.values } })),
+      ];
+      const singles = await twice(alone, 'alone');
+      const looks = agreedOf(singles.first, await singles.again(alone));
+      if (!looks.has(REST_ROW)) continue;
+      const valuesOf = new Map(values.map((value) => [value.id, value.values]));
+      const pairs = pairsToTry(
+        values.filter(({ id }) => looks.has(id) && looksLike(looks.get(id), looks.get(REST_ROW))),
+      ).map((pair) => ({
+        ...pair,
+        values: Object.assign({}, rest, ...pair.alone.map((id) => valuesOf.get(id))),
+      }));
+      const tried = await twice(pairs, 'pairs');
+      const seenFirst = new Set(seenPairsOf(new Map([...looks, ...tried.first]), pairs));
+      const again = await tried.again(pairs.filter(({ id }) => seenFirst.has(id)));
+      const seen = new Set(seenPairsOf(new Map([...looks, ...agreedOf(tried.first, again)]), pairs));
+      found[drawing.id] = pairs.flatMap(({ id, alone: ids }) =>
+        seen.has(id)
+          ? [
+              {
+                ids,
+                values: Object.assign({}, ...ids.map((own) => valuesOf.get(own))),
+                ...(Object.keys(lists).length && { lists }),
+              },
+            ]
+          : [],
+      );
+    }
+    if (isLeft()) return;
+    answer.pairs = found;
+    delete answer.drawn;
+    onPairs({
+      part: part.id,
+      pairs: found,
+      ms: Math.round(performance.now() - startedAt),
+    });
+  };
+
   /** Tells by component what leaves the drawings of `parts`; one without an answer for what the files hold now is not in it. */
   const tellLeaving = (folder, parts) => {
     const held = parts.filter((part) => answers.get(heldKey(folder, part))?.rows);
@@ -503,6 +657,13 @@ export const sdkAlikeOf = ({
           if (error.isGivenUp) due.push(one);
         }
       }
+      const undrawn = [...parts.values()].map((one) => ({ ...one, state: shown }));
+      for (const one of undrawn) {
+        if (!isCurrent()) return;
+        await drawPairs(folder, one, { isCurrent }).catch((error) => {
+          if (error.isGivenUp) undrawn.push(one);
+        });
+      }
     });
 
     return last;
@@ -514,7 +675,13 @@ export const sdkAlikeOf = ({
 
     return held && held.key === pictureKeyOf(folder, part) ? held.rows : null;
   };
+  /** By drawing the pairs of values that are seen only together, as `{ ids, values, lists }`; null while not all are drawn for what the files hold now. */
+  const pairsOf = (folder, part) => {
+    const held = answers.get(heldKey(folder, part));
+
+    return held?.pairs && held.key === pictureKeyOf(folder, part) ? held.pairs : null;
+  };
   const stop = () => runs.clear();
 
-  return { warm, alikeOf, stop };
+  return { warm, alikeOf, pairsOf, stop };
 };

@@ -114,6 +114,7 @@ import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { leaveOut } from './sdk-use-left';
 import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
+import { pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 
@@ -1531,11 +1532,15 @@ export class DesignComponentSiteComponent {
   }
 
   private tryInDrawing(drawing: HTMLElement, values: Readonly<Record<string, InputValue>>) {
+    const pairs = pairsIn(drawing, this.trial()?.pairs ?? []);
     // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it
     for (const element of drawing.querySelectorAll('td > *, [data-use]')) {
       const trial = this.drawingTrials.get(element) ?? componentTrial();
       this.drawingTrials.set(element, trial);
-      trial.show(element, { values, sdk: true });
+      const pair = pairs.get(element);
+      const shown = trial.show(element, { values: { ...values, ...pair?.values }, lists: pair?.lists, sdk: true });
+      const isTried = !!pair && !!shown && Object.keys(pair.values).every((key) => Object.hasOwn(shown, key));
+      this.renderer.setAttribute(element, USE_TRIED_ATTRIBUTE, isTried ? pair.id : null);
     }
   }
 

@@ -79,6 +79,8 @@ const sdkInputNodesOf = ({ node, view }: Placed) =>
 /** Angular keeps a symbol in a required input until the page around the component was drawn once. */
 const isUnset = (value: unknown) => typeof value === 'symbol';
 
+const isEmptyList = (value: unknown) => Array.isArray(value) && !value.length;
+
 const isInputValue = (value: unknown): value is InputValue =>
   value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
 
@@ -170,10 +172,17 @@ export const componentTrial = () => {
       element: Element | null,
       {
         values = {},
+        lists = {},
         sdk = false,
         row,
         entry,
-      }: { values?: Readonly<Record<string, InputValue>>; sdk?: boolean; row?: RowInputs; entry?: number } = {},
+      }: {
+        values?: Readonly<Record<string, InputValue>>;
+        lists?: Readonly<Record<string, readonly unknown[]>>;
+        sdk?: boolean;
+        row?: RowInputs;
+        entry?: number;
+      } = {},
     ): ShownInputs | null => {
       const placed = element && componentAt(element);
       if (shown && shown.component !== placed?.component) write(shown, { values: {} });
@@ -184,15 +193,21 @@ export const componentTrial = () => {
       // A tried value stands in the drawn text: the names of the rows come from the page's own values only.
       if (!isTried) entries = row ? entriesOf(rows, { keys: row.keys, nodesOf }) : null;
       const chosen = rows.find(({ at }) => at === entry)?.placed;
-      const filled = new Map(
-        chosen
+      const emptyLists = (placed ? nodesOf(placed) : []).flatMap(([key, node]) =>
+        Object.hasOwn(lists, key) && isEmptyList(writtenIn.get(node)?.original ?? node.value)
+          ? [[key, lists[key]] as const]
+          : [],
+      );
+      const filled = new Map<string, unknown>([
+        ...emptyLists,
+        ...(chosen
           ? nodesOf(chosen).flatMap(([key, node]) =>
               row?.keys.includes(key) && !isUnset(node.value)
                 ? [[key, writtenIn.get(node)?.original ?? node.value] as const]
                 : [],
             )
-          : [],
-      );
+          : []),
+      ]);
       shown = placed && {
         component: placed.component,
         nodes: nodesOf(placed),

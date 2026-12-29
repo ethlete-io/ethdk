@@ -3,9 +3,19 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { standInListsOf } from './sdk-drawings.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { roundRenderOf } from './round-render.mjs';
-import { alikeRowsOf, homesOf, leavingOf, leavingOwnOf, sdkAlikeOf, twinsOf } from './sdk-alike.mjs';
+import {
+  alikeRowsOf,
+  homesOf,
+  leavingOf,
+  leavingOwnOf,
+  pairsToTry,
+  sdkAlikeOf,
+  seenPairsOf,
+  twinsOf,
+} from './sdk-alike.mjs';
 
 const WIDTH = 4;
 const ROWS = ['rest', 'touched=true', 'busy=true'];
@@ -523,3 +533,132 @@ test('club: a table leaves for the equal one at rest, a flag for the row at rest
     'spiel-use-inputs-3': { ids: ['live=true'], names: {} },
   });
 });
+
+for (const [name, { inputs, looks, seen }] of Object.entries({
+  tischlerei: {
+    inputs: { fehlerhaft: 'fehlerhaft=true', beruehrt: 'beruehrt=true', breit: 'breit=true' },
+    looks: {
+      ...{ rest: 10, 'fehlerhaft=true': 10, 'beruehrt=true': 10, 'breit=true': 10 },
+      ...{ 'fehlerhaft=true beruehrt=true': 90, 'fehlerhaft=true breit=true': 10, 'beruehrt=true breit=true': 11 },
+    },
+    seen: ['fehlerhaft=true beruehrt=true'],
+  },
+  lagerleitstand: {
+    inputs: { lage: 'lage=links', gesperrt: 'gesperrt=true', stumm: 'stumm=true' },
+    looks: {
+      ...{ rest: 10, 'lage=links': 10, 'gesperrt=true': 10, 'stumm=true': 10 },
+      ...{ 'lage=links gesperrt=true': 80, 'lage=links stumm=true': 10 },
+    },
+    seen: ['lage=links gesperrt=true'],
+  },
+}))
+  test(`${name}: an input without a look of its own is seen with another one only where both together look new`, () => {
+    const values = Object.entries(inputs).map(([key, id]) => ({ key, id }));
+    const pairs = pairsToTry(values);
+    assert.equal(pairs.length, 3);
+    const pictures = new Map(
+      Object.entries(looks).map(([id, value]) => [id, { size: '1x1', bytes: Buffer.alloc(4, value) }]),
+    );
+    assert.deepEqual(seenPairsOf(pictures, pairs), seen);
+  });
+
+test('two values of one input are never tried together', () => {
+  const values = [
+    { key: 'art', id: 'art=a' },
+    { key: 'art', id: 'art=b' },
+    { key: 'ton', id: 'ton=rot' },
+  ];
+  assert.deepEqual(
+    pairsToTry(values).map(({ id }) => id),
+    ['art=a ton=rot', 'art=b ton=rot'],
+  );
+});
+
+test('an empty list gets a stand-in entry by its type, one of an unknown type none', () => {
+  assert.deepEqual(standInListsOf('SelectComponent'), { errors: [{ kind: 'stand-in', message: 'Select' }] });
+  assert.deepEqual(standInListsOf('RatingComponent'), { errors: [{ kind: 'stand-in', message: 'Rating' }] });
+  assert.deepEqual(standInListsOf('TableComponent'), {});
+});
+
+const PAIRED = {
+  tischlerei: {
+    kind: 'SelectComponent',
+    hidden: 'invalid',
+    opener: 'touched',
+    own: 'required',
+    lists: { errors: [{ kind: 'stand-in', message: 'Select' }] },
+  },
+  lagerleitstand: { kind: 'ButtonComponent', hidden: 'loading', opener: 'stretchContents', own: 'disabled' },
+};
+
+for (const [name, { kind, hidden, opener, own, lists }] of Object.entries(PAIRED))
+  test(`${name}: behind all comparisons a value without a look is stored with the one it is seen with, a stopped run goes on`, async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'studio-pairs-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const id = `${name}-use-states`;
+    const dir = join(folder, SDK_DRAWINGS_DIR, name, id);
+    mkdirSync(dir, { recursive: true });
+    const ids = ['rest', ':hover', `${hidden}=true`, `${opener}=true`, `${own}=true`];
+    writeFileSync(join(dir, `${id}.html`), ids.map((one) => `<div data-use-row="${one}"></div>`).join(''));
+    const drawing = { id, name: 'States', kind, inputs: {}, file: join(dir, `${id}.component.ts`) };
+    const part = { id: name, name, drawings: [drawing], inputStarts: { [kind]: {} } };
+    const told = [];
+    const batches = [];
+    const asked = [];
+    let isStopped = false;
+    const shotOf = (rows) => ({
+      id: 'drawing-x',
+      width: 1,
+      hiddenRows: 0,
+      bitmap: Buffer.concat(rows.map(({ look }) => Buffer.alloc(4, look))),
+      sections: rows.map((row, y) => ({ ...row, x: 0, y, width: 1, height: 1 })),
+    });
+    const renderSdkPart = async (_state, _page, { drawings, pairs }) => {
+      if (!pairs)
+        return {
+          shots: [
+            {
+              ...shotOf(ids.map((one) => ({ id: one, look: [':hover', `${own}=true`].includes(one) ? 50 : 10 }))),
+              id: `drawing-${id}`,
+            },
+          ],
+        };
+      batches.push(told.length);
+      asked.push(...Object.values(pairs).flat());
+      if (batches.length === 3 && !isStopped) {
+        isStopped = true;
+        throw Object.assign(new Error('given up'), { isGivenUp: true });
+      }
+
+      return {
+        shots: drawings.map((one) =>
+          shotOf(
+            pairs[one.id].map(({ slot, id: tried, values }) => ({
+              ...{ id: slot, tried },
+              look: values[hidden] && values[opener] ? 90 : 10,
+            })),
+          ),
+        ),
+      };
+    };
+    const alike = sdkAlikeOf({ renderSdkPart, pauseMs: 0, onAnswer: () => told.push('rows') });
+    await alike.warm(folder, { pages: [{ page: { component: {}, sdkParts: [part] } }] });
+    assert.ok(isStopped);
+    assert.ok(
+      batches.every((answers) => answers === 1),
+      'no pair is drawn before the comparison',
+    );
+    assert.equal(batches.length, 5, 'only the batch that was given up is drawn again');
+    assert.deepEqual(alike.pairsOf(folder, part), {
+      [id]: [
+        {
+          ids: [`${opener}=true`, `${hidden}=true`],
+          values: { [hidden]: true, [opener]: true },
+          ...(lists && { lists }),
+        },
+      ],
+    });
+    assert.ok(!asked.some(({ id: tried }) => tried.includes(own)), 'a value with a look of its own is not paired');
+    writeFileSync(join(dir, `${id}.css`), 'div { color: red }');
+    assert.equal(alike.pairsOf(folder, part), null, 'a changed drawing has no pairs yet');
+  });

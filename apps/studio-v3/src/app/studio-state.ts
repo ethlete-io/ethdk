@@ -285,6 +285,7 @@ export type StartPage = {
     values: Record<string, InputValue>;
     /** The row of the place's loop that fills the inputs bound to it, as far as `values` does not. */
     entry?: number;
+    pairs?: readonly TriedPair[];
   };
   /** The sections of a split page that open alone as a component does, each under the id `sectionPartIdOf` gives it. */
   sectionParts?: NonNullable<StartPage['components']>;
@@ -343,6 +344,14 @@ export type LeavingRows = {
   /** What the rows and columns that stay in a table of an own component stand for too. */
   notes?: string[];
   isGone?: boolean;
+};
+
+/** `values` drawn in the row or column `slot` of an SDK drawing, found again by `id`. `lists` fill the inputs that hold an empty list. */
+export type TriedPair = {
+  slot: string;
+  id: string;
+  values: Record<string, InputValue>;
+  lists?: Readonly<Record<string, readonly unknown[]>>;
 };
 
 export type LeavingDrawings = Record<string, LeavingRows>;

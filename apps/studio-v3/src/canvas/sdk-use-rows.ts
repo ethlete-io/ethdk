@@ -1,12 +1,15 @@
 /* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { TriedPair } from '../app/studio-state';
 import { FIT_PADDING } from '../app/canvas-layout.ts';
 import { SOURCE_PLACE_ATTRIBUTE } from './source-mark.ts';
 import { TITLE_SIZE_MIN, TITLE_SIZE_PROPERTY } from './table-title-size.ts';
 
 export const USE_WHEN_ATTRIBUTE = 'data-use-when';
 export const USE_IDLE_ATTRIBUTE = 'data-use-idle';
+export const USE_TRIED_ATTRIBUTE = 'data-use-tried';
 
 const TITLE_SIZE_ON_SCREEN = 14;
 const ROOM_MIN = 320;
@@ -25,6 +28,22 @@ export const markIdleColumns = (host: HTMLElement, renderer: AngularRenderer) =>
       for (const cell of column) renderer.setAttribute(cell, USE_IDLE_ATTRIBUTE, '');
     }
   }
+};
+
+export const pairsIn = (drawing: HTMLElement, pairs: readonly TriedPair[]) => {
+  const line = drawing.querySelector('[data-use-line]');
+  const slots = [...drawing.querySelectorAll<HTMLElement>('[data-use-row]'), ...(line?.children ?? [])];
+
+  return new Map(
+    pairs.flatMap((pair) => {
+      const slot = slots.find(
+        (one) => one.getAttribute('data-use-row') === pair.slot || one.getAttribute('data-use-column') === pair.slot,
+      );
+      const use = slot?.querySelector('[data-use]') ?? (slot?.matches('td') ? slot.firstElementChild : null);
+
+      return use ? [[use, pair] as const] : [];
+    }),
+  );
 };
 
 export const operatedIn = (row: Element) => {
