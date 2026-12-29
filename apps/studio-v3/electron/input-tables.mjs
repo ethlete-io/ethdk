@@ -52,6 +52,23 @@ const without = (markup, attributes) =>
       markup,
     );
 
+/** `drawing` with the look of its table, also in the last of its levels: that one holds the table, and the styles of a level reach no other. */
+const withTableLook = (drawing) => {
+  const { css = '', levels = [] } = drawing;
+  const last = levels.at(-1);
+
+  return {
+    ...drawing,
+    css: `${css}${KEPT_IN_PLACE}${tableCss()}`,
+    ...(last && {
+      levels: [
+        ...levels.slice(0, -1),
+        { ...last, css: `${last.css ?? ''}${KEPT_IN_PLACE}${tableCss({ isInPlace: true })}` },
+      ],
+    }),
+  };
+};
+
 /** What `base` draws apart from the values of `inputs` it is known to have, as one text without its `id`. */
 const shapeOf = (base, { inputs, at, id }) => {
   const known = [...base.element.attributes, ...base.element.inputs].filter(({ name }) =>
@@ -305,10 +322,9 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     );
 
     return {
-      ...drawing,
+      ...withTableLook(drawing),
       id: key,
       name: titleOf(group),
-      css: `${drawing.css ?? ''}${KEPT_IN_PLACE}${tableCss()}`,
       isTable: true,
       isRest: group.rows.some(
         ({ id: row, values }) => row === REST_ROW && lookOf({ ...rests, ...values }) === lookOf(rests),

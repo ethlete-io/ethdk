@@ -673,7 +673,10 @@ const NAMES_WIDTH = 240;
 
 const TITLE_SIZE = `var(${TITLE_SIZE_PROPERTY}, ${TITLE_SIZE_MIN}px)`;
 
-export const tableCss = () => `:host, [data-drawing] { display: block; width: max-content; }
+/** `isInPlace` is for the part of a page the table stands in: its host keeps the width the page gives it. */
+export const tableCss = ({
+  isInPlace = false,
+} = {}) => `${isInPlace ? '' : ':host, '}[data-drawing] { display: block; width: max-content; }
 [data-drawing] { padding: 24px; }
 table { border-collapse: separate; border-spacing: 16px 12px; margin: -12px -16px; }
 th { max-width: 12em; font-size: ${TITLE_SIZE}; font-weight: 400; text-align: start; overflow-wrap: anywhere; text-wrap: balance; opacity: 0.7; }
@@ -681,7 +684,7 @@ th[scope="col"] { max-width: 10em; vertical-align: bottom; }
 td { white-space: nowrap; }
 [data-use-table] { border-spacing: 32px 24px; margin: -24px; }
 [data-use-table] td { vertical-align: top; white-space: inherit; }
-[data-use-table] tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
+[data-use-table] > tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
 [data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 table ~ [data-use-row] { margin-top: 24px; }
