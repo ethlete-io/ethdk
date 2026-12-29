@@ -2,6 +2,7 @@
   "sharedVariables": [
     "--et-anchored-panel-shadow",
     "--et-button-shadow",
+    "--et-focus-ring-offset",
     "--et-font-family",
     "--et-form-support-duration",
     "--et-form-support-error-font-size",
@@ -1153,7 +1154,6 @@
         "--et-fab-icon-size",
         "--et-fab-label-font-size",
         "--et-fab-size",
-        "--et-focus-ring-offset",
         "--et-icon-button-border-radius",
         "--et-icon-button-icon-size",
         "--et-icon-button-size",
@@ -2560,7 +2560,7 @@
           "inputs": {}
         }
       },
-      "variables": ["--et-focus-ring-color", "--et-focus-ring-offset", "--et-focus-ring-width"]
+      "variables": ["--et-focus-ring-color", "--et-focus-ring-width"]
     },
     "forms": {
       "classes": {},
@@ -10203,7 +10203,7 @@
           }
         }
       },
-      "variables": ["--et-focus-ring-offset"]
+      "variables": []
     },
     "standings": {
       "classes": {

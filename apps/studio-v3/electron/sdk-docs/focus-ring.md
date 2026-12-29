@@ -12,4 +12,4 @@ The stylesheet behind `.et-focus-ring`; mount it yourself to ring elements witho
 
 ## Variables
 
-`--et-focus-ring-color`, `--et-focus-ring-offset`, `--et-focus-ring-width`
+`--et-focus-ring-color`, `--et-focus-ring-width`

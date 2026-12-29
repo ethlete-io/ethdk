@@ -28,7 +28,3 @@ Called in the class, imported from `@ethlete/components`.
 - `SortableSortChangeEvent`:
   - `previousIndex`: `number`. Where the item was, counted among the `[etSortableItem]` elements of the list.
   - `currentIndex`: `number`. Where the item was dropped.
-
-## Variables
-
-`--et-focus-ring-offset`
