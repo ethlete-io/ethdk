@@ -124,6 +124,17 @@ for (const one of CASES) {
         }
         assert.ok(await isThere(), 'the view can be scrolled there');
       };
+      const isWholeInView = async (locator) => {
+        const [box, area] = await Promise.all([locator.boundingBox(), page.locator('et-canvas').boundingBox()]);
+
+        return !!box && box.y >= area.y && box.y + box.height <= area.y + area.height;
+      };
+      // Studio takes back every scroll of the canvas: a click that Playwright scrolls to first can land beside the name.
+      const clickName = async (chip) => {
+        const name = chip.locator('[role="button"]');
+        await scrollTo(() => isWholeInView(name), 300);
+        await name.click();
+      };
       const adopted = async () =>
         JSON.parse(await readFile(join(product, 'start/adopted.json'), 'utf8').catch(() => '{}'));
       const status = page.locator('et-chat-panel span.whitespace-pre-line');
@@ -158,7 +169,7 @@ for (const one of CASES) {
       await shot('2-older-open');
       const chip = page.locator(`[data-chip^="r${picked}:seite:"]`).first();
       assert.equal(await chip.getByText('Empfehlung').count(), 0, 'the older round is not recommended');
-      await chip.locator('[role="button"]').click();
+      await clickName(chip);
       await button.click({ timeout: 20_000 });
       await waitFor(async () => (await adopted()).startseite === picked, 'the older round is adopted', 30_000);
       assert.equal(await status.count(), 1, 'the agent still works');
@@ -190,9 +201,8 @@ for (const one of CASES) {
       await shot('4-landed');
       assert.equal((await adopted()).startseite, picked);
       assert.deepEqual(await pageRow.boundingBox(), stood, 'the landing leaves the view on the picked page');
-      await scrollTo(() => isInView(chips(next).first()), 300);
       assert.ok(await chips(next).first().getByText('Empfehlung').count(), 'the newest round is recommended');
-      await chips(next).first().locator('[role="button"]').click();
+      await clickName(chips(next).first());
       await button.click({ timeout: 20_000 });
       await waitFor(async () => (await adopted()).startseite === next, 'the newest round is adopted', 30_000);
     },
