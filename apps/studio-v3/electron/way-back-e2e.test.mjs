@@ -11,10 +11,12 @@ import { alternativeOf, CASES, studioOf } from './fixtures/further-studio.mjs';
 import { inMain } from './fixtures/in-main.mjs';
 
 const launcher = fileURLToPath(new URL('./fixtures/notice-studio.mjs', import.meta.url));
+const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const PARTS = {
   lagerleitstand: { section: 'kennzahlen', starts: '<span>{{ text() }}</span>' },
   tischlerei: { section: 'fragen', starts: '<summary' },
 };
+const PAGE_WISH = 'Zeichne die ganze Seite noch einmal neu.';
 const ROUND_WISH = { section: 'Zeig mir zwei Entwürfe dafür.', component: 'Und zwei Entwürfe für das kleine Teil.' };
 
 /** Two variants of the part that stands in `folder` of the product, as files of its first round. */
@@ -93,6 +95,60 @@ const settledSight = async (page) => {
 };
 
 const isRound = (id) => /:r1:[ab]:/u.test(id);
+const isNewSection = (id) => id.startsWith('new:');
+
+/** Studio on `one` with a second product beside it, and the ways between the two. */
+const wayBackOf = async (t, one) => {
+  const inspect = await freePort();
+  const studio = await studioOf(t, one, {
+    launcher,
+    args: [`--inspect=${inspect}`],
+    prepare: async (product) => {
+      const other = join(dirname(product), 'produkt-b');
+      await cp(product, other, { recursive: true });
+      await writeFile(join(other, 'product.json'), JSON.stringify({ name: 'Produkt B' }));
+    },
+  });
+  const { page, product } = studio;
+  const main = (body) => inMain(inspect, `(() => { ${body} })()`);
+  const noticeCount = () => main('return globalThis.notices.length');
+  const choose = async (name) => {
+    const select = page.locator('et-select').first();
+    await select.click();
+    await page.locator('et-select-option').filter({ hasText: name }).first().click();
+    await waitFor(async () => (await select.innerText()).includes(name), `${name} is chosen`);
+  };
+  const goAway = async () => {
+    await choose('Produkt B');
+    await waitFor(() => studio.box('r1:zweite:desktop').locator('[data-ready]').count(), 'Produkt B', 60_000);
+    await page.waitForTimeout(1_000);
+  };
+  const comeBack = async (by) => {
+    if (by === 'notice') {
+      await main("globalThis.notices.at(-1).emit('click'); return 1");
+      await waitFor(
+        async () => (await page.locator('et-select').first().innerText()).includes('Produkt A'),
+        'the notice leads to Produkt A',
+      );
+    } else await choose('Produkt A');
+    await waitFor(
+      async () => (await studio.boxes()).every((id) => !id.startsWith('r1:')),
+      'the frames of Produkt B are gone',
+      60_000,
+    );
+
+    return settledSight(page);
+  };
+  const pickFirst = async () => {
+    await studio.script([{ files: {}, say: 'Gut.' }]);
+    await waitFor(async () => (await inSight(page)).length, 'the first round', 90_000);
+    await studio.take('r1:seite');
+    await waitFor(async () => (await inSight(page)).includes('page:desktop'), 'the picked page', 90_000);
+    await waitFor(() => noticeCount(), 'the turn after the pick has ended', 90_000);
+  };
+
+  return { studio, page, product, noticeCount, goAway, comeBack, pickFirst };
+};
 
 for (const one of CASES)
   for (const way of ['notice', 'choice'])
@@ -101,48 +157,9 @@ for (const one of CASES)
       { timeout: 400_000 },
       async (t) => {
         const { section, starts } = PARTS[one.id];
-        const inspect = await freePort();
-        const studio = await studioOf(t, one, {
-          launcher,
-          args: [`--inspect=${inspect}`],
-          prepare: async (product) => {
-            const other = join(dirname(product), 'produkt-b');
-            await cp(product, other, { recursive: true });
-            await writeFile(join(other, 'product.json'), JSON.stringify({ name: 'Produkt B' }));
-          },
-        });
-        const { page, product } = studio;
+        const { studio, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
         const gates = await mkdtemp(join(tmpdir(), 'studio-v3-way-back-'));
         t.after(() => rm(gates, { recursive: true, force: true }));
-        const main = (body) => inMain(inspect, `(() => { ${body} })()`);
-        const noticeCount = () => main('return globalThis.notices.length');
-        const choose = async (name) => {
-          const select = page.locator('et-select').first();
-          await select.click();
-          await page.locator('et-select-option').filter({ hasText: name }).first().click();
-          await waitFor(async () => (await select.innerText()).includes(name), `${name} is chosen`);
-        };
-        const goAway = async () => {
-          await choose('Produkt B');
-          await waitFor(() => studio.box('r1:zweite:desktop').locator('[data-ready]').count(), 'Produkt B', 60_000);
-          await page.waitForTimeout(1_000);
-        };
-        const comeBack = async (by) => {
-          if (by === 'notice') {
-            await main("globalThis.notices.at(-1).emit('click'); return 1");
-            await waitFor(
-              async () => (await page.locator('et-select').first().innerText()).includes('Produkt A'),
-              'the notice leads to Produkt A',
-            );
-          } else await choose('Produkt A');
-          await waitFor(
-            async () => (await studio.boxes()).every((id) => !id.startsWith('r1:')),
-            'the frames of Produkt B are gone',
-            60_000,
-          );
-
-          return settledSight(page);
-        };
         const shows = { round: [], page: [] };
         const expectRound = async (what, ids) => {
           await studio.file(`${way}-${what}`);
@@ -153,11 +170,7 @@ for (const one of CASES)
           shows.page.push([what, ids.includes('page:desktop') && !ids.some(isRound), ids]);
         };
 
-        await studio.script([{ files: {}, say: 'Gut.' }]);
-        await waitFor(async () => (await inSight(page)).length, 'the first round', 90_000);
-        await studio.take('r1:seite');
-        await waitFor(async () => (await inSight(page)).includes('page:desktop'), 'the picked page', 90_000);
-        await waitFor(() => noticeCount(), 'the turn after the pick has ended', 90_000);
+        await pickFirst();
 
         await goAway();
         await expectPage('return without a round', await comeBack('choice'));
@@ -201,3 +214,49 @@ for (const one of CASES)
         assert.deepEqual(wrong, []);
       },
     );
+
+for (const one of CASES)
+  test(
+    `${one.id}: who comes back sees the page round that came meanwhile, not the round of a new section that was open`,
+    { timeout: 400_000 },
+    async (t) => {
+      const { section } = PARTS[one.id];
+      const { studio, page, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
+      await pickFirst();
+      const more = { section: { id: 'dazu', name: 'Dazu', after: section } };
+      const added = (key, text) =>
+        alternativeOf('pages/start/new-sections-round-1', key, { html: `<h2>${text}</h2>`, css: '', more });
+      await writeAll(product, { ...added('a', 'Der erste Weg'), ...added('b', 'Der zweite Weg') });
+      await waitFor(async () => (await inSight(page)).some(isNewSection), 'the round of the new section', 60_000);
+
+      const from = join(PAGES, one.id, 'pages/start/layouts-round-1');
+      const files = Object.fromEntries(
+        await Promise.all(
+          (await readdir(from)).map(async (name) => [
+            `pages/start/layouts-round-2/${name}`,
+            await readFile(join(from, name), 'utf8'),
+          ]),
+        ),
+      );
+      const gates = await mkdtemp(join(tmpdir(), 'studio-v3-way-back-'));
+      t.after(() => rm(gates, { recursive: true, force: true }));
+      const steps = [{ gate: join(gates, 'page'), starts: Object.keys(files), files }];
+      await studio.script([
+        { when: PAGE_WISH, steps, say: 'Die Seite ist neu gezeichnet.' },
+        { files: {}, say: 'Gut.' },
+      ]);
+      await studio.say(PAGE_WISH);
+      const before = await noticeCount();
+      await goAway();
+      await writeFile(join(gates, 'page'), '');
+      await waitFor(async () => (await noticeCount()) > before, 'the notice of the page round', 90_000);
+      const back = await comeBack('choice');
+      await studio.file('page-round-beside-new-section');
+      t.diagnostic(JSON.stringify({ back, all: await studio.boxes() }));
+      assert.ok(back.some((id) => id.startsWith('r2:')));
+
+      await goAway();
+      const again = await comeBack('choice');
+      assert.ok(!again.some((id) => id.startsWith('r2:')), `the round is shown once: ${again}`);
+    },
+  );

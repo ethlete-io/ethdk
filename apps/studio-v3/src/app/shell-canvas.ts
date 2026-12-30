@@ -1,6 +1,13 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
-import { pageLayoutOf, pageVariantsLayoutOf, roundsLayoutOf, shownRoundsOf, withNameRoom } from './canvas-layout.ts';
+import {
+  pageLayoutOf,
+  pageVariantsLayoutOf,
+  roundRowIdOf,
+  roundsLayoutOf,
+  shownRoundsOf,
+  withNameRoom,
+} from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { PageHeights } from './canvas-reveal';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -8,6 +15,8 @@ import type { ChatDesign } from './chat-design';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentTreeRow } from './component-tree';
 import { sdkPartIdOf } from './component-tree.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasMark } from './explorer-tree';
 import {
   componentRoundsOf,
   NEW_SECTIONS,
@@ -30,6 +39,18 @@ const DRAWING_FILE =
 
 /** Whether a change of `paths` can move a component on its page: a drawing Studio writes stands on none. */
 export const canMovePlace = (paths: readonly string[]) => paths.some((path) => !DRAWING_FILE.test(path));
+
+export const returnedRoundRowOf = (rounds: readonly CanvasRound[], target: CanvasMark['returnedTo']) => {
+  const round =
+    target &&
+    rounds.find(
+      ({ kind, number, targetId }) =>
+        number === target.number &&
+        (target.kind === 'page' ? kind === undefined : kind === target.kind && targetId === target.targetId),
+    );
+
+  return round ? roundRowIdOf(round) : null;
+};
 
 export type AskedPlace = { key: string; component: string; section: string };
 

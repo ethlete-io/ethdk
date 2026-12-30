@@ -65,7 +65,7 @@ import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } 
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
 import { alonePageWidthKeyOf, CanvasFrame, CanvasLayout } from './canvas-layout';
-import { AskedPlace, canMovePlace, canvasOf, drawingsLeftOf, layoutAtOf } from './shell-canvas';
+import { AskedPlace, canMovePlace, canvasOf, drawingsLeftOf, layoutAtOf, returnedRoundRowOf } from './shell-canvas';
 import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
@@ -2166,11 +2166,13 @@ export class StudioShellComponent {
     });
 
     effect(() => {
-      if (!this.canvasMark().returnedTo) return;
+      const target = this.canvasMark().returnedTo;
+      if (!target) return;
       untracked(() => {
-        const row = this.newRound()?.row;
+        const row = returnedRoundRowOf(this.shownRounds(), target);
         this.canvasMark.update((mark) => ({ ...mark, returnedTo: null }));
-        if (row) this.requestReveal({ row });
+        const unfolds = roundKeyOf({ ...target, kind: target.kind === 'page' ? undefined : target.kind });
+        if (row) this.requestReveal({ row, unfolds });
       });
     });
 

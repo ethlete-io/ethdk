@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { productThemesOf } from '../src/app/direction-theme.ts';
+import { DATA_DIR } from './data-sets.mjs';
 import { colorsCssOf } from './colors.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
@@ -393,9 +394,14 @@ export const isPlaceRewritten = async (
     for (const { dir } of owners)
       for (const roundDir of await readdir(join(root, dir)).catch(() => [])) {
         if (!roundDir.startsWith(prefix)) continue;
-        const names = await readdir(join(root, dir, roundDir)).catch(() => []);
-        for (const name of names)
-          if (isSettled(name, Number(roundDir.slice(prefix.length)))) paths.add(`${dir}/${roundDir}/${name}`);
+        const path = `${dir}/${roundDir}`;
+        const number = Number(roundDir.slice(prefix.length));
+        const [names, data] = await Promise.all(
+          [path, `${path}/${DATA_DIR}`].map((at) => readdir(join(root, at)).catch(() => [])),
+        );
+        for (const name of names) if (isSettled(name, number)) paths.add(`${path}/${name}`);
+        for (const name of data)
+          if (name.endsWith('.json') && isSettled(name, number)) paths.add(`${path}/${DATA_DIR}/${name}`);
       }
 
   return isAheadOfCopy(folder, shownFolder, [...paths]);

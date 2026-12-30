@@ -8,6 +8,7 @@ import { isGeneratedPage } from './bausteine.mjs';
 import { FILES_DIR } from './chat-files.mjs';
 import { readComments } from './comments.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
+import { drawingIdsOf, drawingsOfText } from './drawings-file.mjs';
 import { hostLookOf } from './host-class.mjs';
 import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
@@ -46,7 +47,21 @@ const PAGE_FILE = /^(pages\/[^/]+\/page)\.(?:html|css|component\.ts)$/u;
 const isGenerated = (folder, path) => {
   const page = PAGE_FILE.exec(path)?.[1];
 
-  return FRAMED_ROUND.test(path) || isGeneratedDrawing(path) || (!!page && isGeneratedPage(folder, `${page}.html`));
+  if (!isGeneratedDrawing(path)) return FRAMED_ROUND.test(path) || (!!page && isGeneratedPage(folder, `${page}.html`));
+  const style = /^((?:elements|components)\/([^/]+))\/drawings\/\2\/\2\.css$/u.exec(path);
+  if (!style) return true;
+  const [, part, id] = style;
+  const source = join(folder, part, `${id}.drawings.html`);
+  let text;
+  try {
+    text = readFileSync(source, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return true;
+    throw error;
+  }
+  const { drawn, errors } = drawingsOfText(text, source);
+
+  return !errors.length && !drawingIdsOf(drawn.map(({ name }) => name)).includes(id);
 };
 /** The start of the paths a generated file is written from: without one of them it goes. */
 const originOf = (path) => {

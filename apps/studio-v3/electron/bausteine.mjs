@@ -426,7 +426,8 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
     for (const one of readdirSync(join(dir, name)))
       if (!keptFiles.includes(one) && isWritten(name, one)) rmSync(join(dir, name, one));
   };
-  for (const name of old) takeAway(name);
+  // A file that does not parse names no drawing: without its stylesheet here, the repaired one would have lost its look.
+  for (const name of old) takeAway(name, errors.length && name === baustein.id ? [`${name}.css`] : []);
   for (const folder of old.length ? [...old.map((name) => join(dir, name)), dir] : [])
     if (!readdirSync(folder).length) rmdirSync(folder);
 
