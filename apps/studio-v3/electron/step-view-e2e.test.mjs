@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { checkedInCase } from './fixtures/case-dir.mjs';
 import { partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf, workOf } from './fixtures/step-buttons.mjs';
 import { toldAgent } from './fixtures/told-agent.mjs';
+import { THEMES_FILE, themesIn, themesTextOf } from './product-themes.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 
@@ -267,6 +269,82 @@ for (const one of PICKS) {
       assert.equal(after.view[0], opened.view[0]);
       assert.ok(pageIn(after));
     });
+  });
+}
+
+for (const one of PICKS) {
+  test(`${one.name}: only the undo that reopens a round leads to it`, { timeout: 240_000 }, async (t) => {
+    const design = join(checkedInCase, '.ethlete', 'design');
+    const [id] = Object.keys(JSON.parse(await readFile(join(design, 'config.json'), 'utf8')).products);
+    const original = await readFile(join(design, id, THEMES_FILE), 'utf8');
+    const themes = themesIn(original);
+    const color = themes.colorThemes.find((theme) => theme.isDefault).primary.color;
+    color.default = color.default
+      .split(' ')
+      .map((channel) => (Number(channel) + 1) % 256)
+      .join(' ');
+    const changed = themesTextOf(themes);
+    const wish = 'Bitte nur die Hauptfarbe ändern.';
+    const agent = await toldAgent([{ when: wish, files: { [THEMES_FILE]: changed }, say: 'Fertig.' }]);
+    t.after(agent.clear);
+    const app = await openProduct(t, await filesOf(t, one));
+    const { page, product } = app;
+    const shot = async (of, name) => {
+      if (!SHOTS || name !== 'colour undone') return;
+      await mkdir(SHOTS, { recursive: true });
+      await of.screenshot({ path: join(SHOTS, `undo-once-${one.name}.png`) });
+    };
+    const { undo, redo, settled, step } = studioOn(page, shot);
+    const { undoOnce } = stepButtonsOf(page);
+    const { isFree } = workOf(page);
+    const colorIs = async (text) => (await readFile(join(product, THEMES_FILE), 'utf8')) === text;
+
+    await partVariantsRowIn(page).click();
+    await chipSettled(app, `section:${one.section}:r1:fresh:desktop`);
+    await settled('opened');
+    assert.ok(await colorIs(original));
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(wish);
+    await input.press('Enter');
+    await waitFor(() => colorIs(changed), 'only the foundation colour changed');
+    await waitFor(isFree, 'the colour change finished');
+    await settled('colour changed');
+    const drop = page.locator('[data-row="round-1"]').getByRole('button', { name: 'Verwerfen', exact: true });
+    await step(drop, 'discarded');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    for (let time = 0; time < 6; time++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+
+    const leave = async () => {
+      await page.evaluate(() => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+        const standing = canvas.layout().frames.find(({ id }) => id === 'page:desktop');
+        canvas.viewMovedByHand();
+        canvas.viewMoved = true;
+        canvas.ty.set(24 - standing.y * canvas.scale());
+      });
+      const left = await settled('scrolled away');
+      assert.ok(pageIn(left));
+      assert.equal(roundIn(left), false, 'the round is out of sight');
+
+      return left;
+    };
+
+    const before = await leave();
+    const opened = await step(undo, 'undo reopens round');
+    assert.ok(roundIn(opened), 'undo 1 leads to the reopened round');
+    assert.equal(opened.view[0], before.view[0]);
+    const left = await leave();
+    await undoOnce();
+    await waitFor(() => colorIs(original), 'undo 2 restores only the colour');
+    const undone = await settled('colour undone');
+    assert.ok(undone.isOpen, 'undo 2 leaves the round open');
+    assert.deepEqual(undone.view, left.view, 'undo 2 leaves the view where the person put it');
+    await waitFor(() => redo.isEnabled(), 'the colour change can be redone');
+    await redo.click();
+    await waitFor(() => colorIs(changed), 'redo changes only the colour');
+    const redone = await settled('colour redone');
+    assert.ok(redone.isOpen, 'redo leaves the round open');
+    assert.deepEqual(redone.view, left.view, 'redo leaves the view where the person put it');
   });
 }
 

@@ -348,7 +348,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             layoutRounds: action.layoutRounds ?? [],
             adoptedUpTo: action.adoptedUpTo ?? {},
           }) === openRoundsKeyOf(chat)
-            ? chat.isRoundStep
+            ? chat.isRoundStep && (action.stepsTaken ?? 0) === chat.stepsTaken
             : chat.stateRead && (action.stepsTaken ?? 0) !== chat.stepsTaken,
         stepsTaken: action.stepsTaken ?? 0,
         changing: action.changing ?? [],
