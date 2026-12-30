@@ -77,6 +77,13 @@ export default {
     snap: {
       control: { type: 'boolean' },
     },
+    activeChild: {
+      control: { type: 'boolean' },
+    },
+    snapOrigin: {
+      control: { type: 'select' },
+      options: ['auto', 'center', 'start', 'end'],
+    },
     scrollMargin: {
       control: { type: 'number' },
     },
@@ -103,6 +110,8 @@ export default {
     cursorDragScroll: true,
     scrollMode: 'container',
     snap: false,
+    snapOrigin: 'auto',
+    activeChild: true,
     scrollMargin: 0,
     renderNavigation: false,
     buttonPosition: 'inside',

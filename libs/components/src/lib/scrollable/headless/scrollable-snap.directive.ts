@@ -2,6 +2,7 @@ import { DestroyRef, Directive, booleanAttribute, computed, effect, inject, inpu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScrollSnapTarget, getScrollSnapTarget } from '@ethlete/core';
 import { fromEvent, merge, take, tap, timer } from 'rxjs';
+import { renderedScale } from './internals/rendered-scale';
 import { ScrollableDirective } from './scrollable.directive';
 import { ScrollableScrollOrigin } from './scrollable.types';
 
@@ -137,11 +138,30 @@ export class ScrollableSnapDirective {
 
     return getScrollSnapTarget(
       candidates,
-      scrollElement,
+      this.snapport(scrollElement),
       this.scrollable.direction(),
       this.snapOrigin(),
       this.scrollable.scrollMargin(),
       towards,
     );
+  }
+
+  private snapport(scrollElement: HTMLElement) {
+    const { start, end } = this.scrollable.readSnapInsets();
+
+    if (!start && !end) return scrollElement;
+
+    const rect = scrollElement.getBoundingClientRect();
+    const isHorizontal = this.scrollable.direction() === 'horizontal';
+    const scale = isHorizontal
+      ? renderedScale(rect.width, scrollElement.offsetWidth)
+      : renderedScale(rect.height, scrollElement.offsetHeight);
+    const inset = start * scale;
+    const taken = (start + end) * scale;
+    const box = isHorizontal
+      ? new DOMRect(rect.left + inset, rect.top, rect.width - taken, rect.height)
+      : new DOMRect(rect.left, rect.top + inset, rect.width, rect.height - taken);
+
+    return { getBoundingClientRect: () => box } as HTMLElement;
   }
 }

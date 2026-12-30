@@ -43,6 +43,7 @@ import { SCROLLABLE_ITEMS } from './scrollable-storybook.data';
           [etScrollableDarken]="darkenNonIntersectingItems()"
           [etScrollableDrag]="cursorDragScroll()"
           [etScrollableSnap]="snap()"
+          [snapOrigin]="snapOrigin()"
           [itemSize]="itemSize()"
           [direction]="direction()"
           [color]="color()"
@@ -58,7 +59,7 @@ import { SCROLLABLE_ITEMS } from './scrollable-storybook.data';
           @for (item of ITEMS; track item.index) {
             @if (item.index < 2 || makeScrollable()) {
               <button
-                [etScrollableActiveChild]="item.active"
+                [etScrollableActiveChild]="activeChild() && item.active"
                 [style.background-color]="item.color"
                 (click)="doClick(item.index)"
                 class="et-sb-scrollable-item"
@@ -157,6 +158,8 @@ export class ScrollableStorybookComponent {
   public stickyButtons = input(false);
   public cursorDragScroll = input(true);
   public snap = input(false);
+  public activeChild = input(true);
+  public snapOrigin = input<ScrollableScrollOrigin>('auto');
   public renderNavigation = input(false);
   public buttonPosition = input<ScrollableButtonPosition>('inside');
   public buttonSize = input<ButtonSize>('xs');

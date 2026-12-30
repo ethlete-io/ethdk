@@ -7,6 +7,15 @@
     position: relative;
   }
 
+  /* Zero specificity: an own scroll-padding of the consumer or of the carousel wins. */
+  :where(.et-scrollable[snap]:not([direction='vertical']) > .et-scrollable-wrapper > .et-scrollable-container) {
+    scroll-padding-inline: var(--_et-scrollable-padding-start, 0px) var(--_et-scrollable-padding-end, 0px);
+  }
+
+  :where(.et-scrollable[snap][direction='vertical'] > .et-scrollable-wrapper > .et-scrollable-container) {
+    scroll-padding-block: var(--_et-scrollable-padding-start, 0px) var(--_et-scrollable-padding-end, 0px);
+  }
+
   /* The layer keeps an item's own SDK size stronger whichever stylesheet loads first. Unlayered, the later one wins. */
   @layer scrollable-items {
     :where(.et-scrollable[item-size='auto'] > .et-scrollable-wrapper > .et-scrollable-container > *) {

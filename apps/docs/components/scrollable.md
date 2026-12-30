@@ -176,6 +176,10 @@ layout where the point is one current item with its neighbours showing either si
 [carousel](/components/carousel)'s `slideAlign` sets). Children marked `[etScrollableIgnoreChild]` get no
 snap position.
 
+Padding on the track's scroll axis is taken as its `scroll-padding`: children rest inside the padding, so a
+padded track starts at its very start and ends at its very end. Set your own `scroll-padding` on
+`.et-scrollable-container` to rest them elsewhere; it wins, and the arrows and a cursor drag follow it.
+
 This used to be JavaScript throughout - wait 150ms for the scrolling to go quiet, find the nearest child,
 animate there - and on a touch screen that made every swipe stop twice: the gesture ended, the track sat
 still, and then a second ~200ms animation ran to correct it, sometimes by three pixels.
