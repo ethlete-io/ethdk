@@ -294,3 +294,29 @@ test('a comment is handled with its message or the answer to its question, and o
   assert.deepEqual(handled([message, { ...answer, next: true }], state(['a'], false)), []);
   assert.deepEqual(handled([message, { kind: 'user', id: 'n', text: 'x' }, answer], state(['a', 'n'], false)), []);
 });
+
+const ROUNDS = {
+  tischlerei: { sectionRounds: [{ section: 'fragen', number: 1 }] },
+  lagerleitstand: { layoutRounds: [{ number: 1 }, { number: 2 }], adoptedUpTo: { startseite: 1 } },
+};
+
+for (const [name, rounds] of Object.entries(ROUNDS)) {
+  const state = (more) => ({ ...start('startseite'), ...more });
+  const stepping = (on) => ({ type: 'stepping', stepping: on });
+  const isStepAfter = (...actions) => chatAfter(state(), ...actions).isRoundStep;
+
+  test(`${name}: a round a step brought counts as one of the step, whenever its state arrives`, () => {
+    const brought = state({ ...rounds, stepsTaken: 1 });
+    assert.equal(isStepAfter(stepping(true), brought, stepping(false)), true, 'before the end of the step');
+    assert.equal(isStepAfter(stepping(true), stepping(false), brought), true, 'after the end of the step');
+    assert.equal(isStepAfter(brought), true, 'in a second chat on the product');
+    assert.equal(isStepAfter(brought, state({ stepsTaken: 2 })), true, 'taken away by the next step');
+  });
+
+  test(`${name}: a round the agent lands never counts as one of a step`, () => {
+    assert.equal(isStepAfter(state(rounds)), false);
+    assert.equal(isStepAfter(stepping(true), state(rounds)), false, 'while a step has not led anywhere yet');
+    assert.equal(isStepAfter(state({ stepsTaken: 1 }), state({ ...rounds, stepsTaken: 1 })), false, 'after a step');
+    assert.equal(chatAfter(state({ ...rounds, stepsTaken: 3 })).isRoundStep, false, 'in the first state of a chat');
+  });
+}

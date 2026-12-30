@@ -349,7 +349,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             adoptedUpTo: action.adoptedUpTo ?? {},
           }) === openRoundsKeyOf(chat)
             ? chat.isRoundStep
-            : chat.stepping,
+            : chat.stateRead && (action.stepsTaken ?? 0) !== chat.stepsTaken,
+        stepsTaken: action.stepsTaken ?? 0,
         changing: action.changing ?? [],
         base: action.base ?? null,
         images: action.images ?? [],
@@ -505,6 +506,7 @@ export const reduce = (state: State, action: Action): State => {
       stands: {},
       states: [],
       stepping: false,
+      stepsTaken: 0,
       isRoundStep: false,
     };
 

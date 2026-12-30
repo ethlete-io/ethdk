@@ -524,6 +524,8 @@ export type StartState = {
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   steps?: Steps;
+  /** How many steps in the history of the product led to this state since Studio runs. */
+  stepsTaken?: number;
 };
 
 export type CommentDraft = {
@@ -692,7 +694,8 @@ export type Chat = {
   stands: Record<string, Stand>;
   states: KeptState[];
   stepping: boolean;
-  /** Whether undo or redo brought the last change of `sectionRounds`, not the agent. */
+  stepsTaken: number;
+  /** Whether a step in the history brought the last change of the open rounds, not the agent. */
   isRoundStep: boolean;
 };
 

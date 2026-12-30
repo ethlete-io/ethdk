@@ -222,12 +222,16 @@ export const productWatchOf = ({
       return folder && existsSync(folder) ? readWhole(folder, () => stateOf(folder, { pageId })) : null;
     });
   const pageChoices = new Map();
+  const stepsTaken = new Map();
   /** Runs `step`, which changes the files of `productId` and then chooses the page to show; no state reaches a window before it ends. */
   const choosingPage = async (productId, step) => {
     const choice = Promise.withResolvers();
     pageChoices.set(productId, choice.promise);
     try {
-      return await step();
+      const result = await step();
+      stepsTaken.set(productId, (stepsTaken.get(productId) ?? 0) + 1);
+
+      return result;
     } finally {
       pageChoices.delete(productId);
       choice.resolve();
@@ -237,6 +241,7 @@ export const productWatchOf = ({
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
     const known = knownStatesOf(productId);
+    const taken = stepsTaken.get(productId);
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
     const folder = productFolderOf(productId);
@@ -302,6 +307,7 @@ export const productWatchOf = ({
       ...(renames.has(folder) ? { renames: renames.get(folder) } : {}),
       pastedUrls: shownUrls,
       ...(found ? { steps } : {}),
+      ...(taken ? { stepsTaken: taken } : {}),
     };
     const shown = JSON.stringify(checked);
     const choice = pageChoices.get(productId);
@@ -312,8 +318,9 @@ export const productWatchOf = ({
     }
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
-    // The person or a step went to another page since the read began: this state would lead back to the page left.
-    if (shownPages.get(shownKey)?.id !== shownBefore?.id) return emitStart(key, productId);
+    // The person went to another page or a step ended since the read began: this state would lead back to the page left, or show what the step brought as work of the agent.
+    if (shownPages.get(shownKey)?.id !== shownBefore?.id || stepsTaken.get(productId) !== taken)
+      return emitStart(key, productId);
     shownPages.set(shownKey, {
       id: state.pageId,
       name: state.page?.name ?? null,
