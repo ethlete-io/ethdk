@@ -305,7 +305,7 @@ for (const [name, html] of Object.entries(DRAWN))
         assert.equal(existsSync(join(studio.roundDir, 'pille.html')), false);
 
         const left = join(studio.dir, 'left', 'tomflix');
-        await cp(copy, left, { recursive: true });
+        await cp(copy, left, { recursive: true, filter: (path) => !path.endsWith('.shown.tmp') });
         await cp(`${copy}.copied.json`, `${left}.copied.json`);
         assert.ok(existsSync(join(left, 'pages/start/layouts-round-1/pille.html')));
         await syncShown(studio.folder, left);
