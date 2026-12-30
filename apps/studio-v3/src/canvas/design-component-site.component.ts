@@ -29,6 +29,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
+  Observable,
   distinctUntilChanged,
   animationFrames,
   animationFrameScheduler,
@@ -45,6 +46,7 @@ import {
   Subject,
   switchMap,
   take,
+  takeUntil,
   takeWhile,
   tap,
   throwError,
@@ -184,13 +186,13 @@ const NOT_DRAWN_LIMIT = 500;
 /** How long the window may take to force the states; after it the note stands in place of the drawing. */
 const STATES_WAIT = 3000;
 
-/** Whether a template of `type` itself names a state of the browser. */
-const namesState = (type: Type<unknown>) => {
-  const { consts } = defOf(type);
-  const all = (typeof consts === 'function' ? consts() : consts) as readonly unknown[] | null | undefined;
+/** Whether a template of `type` in `file`, or of a Baustein in it, names a state of the browser. */
+const namesState = (file: string, type: Type<unknown>) =>
+  [defOf(type), ...bausteinDefsIn(file, type).values()].some(({ consts }) => {
+    const all = (typeof consts === 'function' ? consts() : consts) as readonly unknown[] | null | undefined;
 
-  return JSON.stringify(all ?? []).includes(`"${WHEN_ATTRIBUTE}"`);
-};
+    return JSON.stringify(all ?? []).includes(`"${WHEN_ATTRIBUTE}"`);
+  });
 
 /** Whether the page of `type` was compiled from the templates `alone` counts its places in. */
 const isInStep = (alone: Exclude<AloneTarget, string>, type: Type<unknown>) => {
@@ -420,6 +422,7 @@ export class DesignComponentSiteComponent {
   /** From the rest of a drawing in a state of the browser until it shows that state again. */
   private areStatesLost = signal(false);
   private rebuilt$ = new Subject<void>();
+  private replaced$ = new Subject<void>();
   /** The values the page gives the component shown alone, without those tried out on it. */
   public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   public shownEntries = signal<ShownEntries | null>(null, {
@@ -899,7 +902,8 @@ export class DesignComponentSiteComponent {
     keepNamesReadable$(this.tableNames$, this.renderer).pipe(takeUntilDestroyed()).subscribe();
     this.rebuilt$
       .pipe(
-        switchMap(() => this.showStates$()),
+        // The clock of a replaced page stands still: its wait would end in the note that the state is not shown.
+        switchMap(() => this.showStates$().pipe(takeUntil(this.replaced$))),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -1365,7 +1369,7 @@ export class DesignComponentSiteComponent {
   }
 
   /** Emits once the drawing shows the state of the browser it names; one that names none is shown at once. */
-  private showStates$() {
+  private showStates$(): Observable<unknown> {
     const source = this.stateSource();
     if (!source || !this.ref || this.error() !== null) return of(null);
     const { component } = source;
@@ -1868,8 +1872,9 @@ export class DesignComponentSiteComponent {
 
   private create(type: Type<unknown>, file: string) {
     this.isMountComing = false;
+    this.replaced$.next();
     const staysSeen = this.grows() && (this.hasRun || !!this.kept);
-    const isStaged = staysSeen || (!!this.page()?.drawingOf && namesState(type));
+    const isStaged = staysSeen || (!!this.page()?.drawingOf && (!!this.namedState || namesState(file, type)));
     if (staysSeen) this.forgetCss(type, file);
     if (isStaged) this.keepShown();
     else this.reveal();

@@ -19,6 +19,10 @@ const PRODUCTS = {
   lagerleitstand: { html: '<p>Tor 4</p><button et-button type="button">Freigeben</button>', css: '' },
 };
 
+/** How late the window forces a state here, and after which time without one the canvas shows the note. */
+const LATE = 400;
+const NOTE_AFTER = 3000;
+
 const drawing = (name, when) =>
   `<div data-drawing="${name}"${when ? ` data-when="${when}"` : ''} style="width: 300px; padding: 24px"><div studio-component-zeile></div></div>`;
 
@@ -77,6 +81,33 @@ const looks = () =>
     }),
   );
 
+/** Runs in the canvas: keeps for each frame whether the drawing the person sees is in its state, and the note on it. */
+const recordLooks = () => {
+  window.seenLooks = [];
+  const look = () => {
+    const site = document.querySelector('et-design-component-site[data-frame-id^="drawing-zeile-maus"]');
+    const button = [...site.querySelectorAll('[data-studio-alone] button')].find(
+      (one) => !one.closest('[style*="opacity: 0"]'),
+    );
+    const note = site.querySelector('[data-design-error]')?.textContent.trim() ?? '';
+    window.seenLooks.push(
+      button ? `${button.matches(':hover')} ${site.offsetWidth > 100}${note && ` ${note}`}` : 'none',
+    );
+    requestAnimationFrame(look);
+  };
+  look();
+};
+
+/** Runs in the canvas. */
+const isRedrawn = () =>
+  [...document.querySelectorAll('[data-frame-id^="drawing-zeile-maus"] [data-studio-alone]')].some(
+    (one) => getComputedStyle(one).paddingTop === '40px' && !one.closest('[style*="opacity: 0"]'),
+  );
+
+/** Runs in the canvas. */
+const countLooks = () =>
+  Object.entries(Object.groupBy(window.seenLooks, (one) => one)).map(([look, all]) => `${look}: ${all.length}`);
+
 for (const [name, product] of Object.entries(PRODUCTS))
   test(`${name}: a drawing shows the browser state it names, also through a redraw`, async (t) => {
     const inspect = await freePort();
@@ -105,33 +136,12 @@ for (const [name, product] of Object.entries(PRODUCTS))
     await shot(`${name}-states`);
     await debuggerIs(inspect, true);
 
-    await canvas().evaluate(() => {
-      window.seenLooks = [];
-      const look = () => {
-        const site = document.querySelector('et-design-component-site[data-frame-id^="drawing-zeile-maus"]');
-        const button = [...site.querySelectorAll('[data-studio-alone] button')].find(
-          (one) => !one.closest('[style*="opacity: 0"]'),
-        );
-        window.seenLooks.push(button ? `${button.matches(':hover')} ${site.offsetWidth > 100}` : 'none');
-        requestAnimationFrame(look);
-      };
-      look();
-    });
+    await canvas().evaluate(recordLooks);
     const file = join(dir, DRAWINGS);
     await writeFile(file, filesOf(product)[DRAWINGS].replaceAll('24px', '40px'));
-    await waitFor(
-      () =>
-        canvas().evaluate(() =>
-          [...document.querySelectorAll('[data-frame-id^="drawing-zeile-maus"] [data-studio-alone]')].some(
-            (one) => getComputedStyle(one).paddingTop === '40px' && !one.closest('[style*="opacity: 0"]'),
-          ),
-        ),
-      'the redrawn drawing',
-    );
+    await waitFor(() => canvas().evaluate(isRedrawn), 'the redrawn drawing');
     await page.waitForTimeout(500);
-    const counts = await canvas().evaluate(() =>
-      Object.entries(Object.groupBy(window.seenLooks, (one) => one)).map(([look, all]) => `${look}: ${all.length}`),
-    );
+    const counts = await canvas().evaluate(countLooks);
     t.diagnostic(`redraw: ${counts.join(', ')}`);
     assert.deepEqual(
       counts.map((one) => one.split(':')[0]),
@@ -156,6 +166,51 @@ for (const [name, product] of Object.entries(PRODUCTS))
     await debuggerIs(inspect, true);
     await pick('Startseite');
     await debuggerIs(inspect, false);
+  });
+
+for (const [name, product] of Object.entries(PRODUCTS))
+  test(`${name}: a redraw waits unseen for a window that forces its state late`, async (t) => {
+    const inspect = await freePort();
+    const {
+      page,
+      canvas,
+      pick,
+      product: dir,
+    } = await openProduct(t, filesOf(product), {
+      args: [`--inspect=${inspect}`],
+    });
+    await pick('Zeile');
+    const states = () =>
+      canvas()
+        .evaluate(looks)
+        .then(
+          ({ maus }) => maus?.states,
+          () => null,
+        );
+    await waitFor(async () => (await states()) === 'hover', 'the state of the drawing');
+    await page.waitForTimeout(500);
+    await inMain(
+      inspect,
+      `(() => {
+        const handlers = require('electron').ipcMain._invokeHandlers;
+        const force = handlers.get('canvas:browser-states');
+        handlers.set('canvas:browser-states', async (...args) => {
+          await new Promise((next) => setTimeout(next, ${LATE}));
+
+          return force(...args);
+        });
+      })()`,
+    );
+    await canvas().evaluate(recordLooks);
+    await writeFile(join(dir, DRAWINGS), filesOf(product)[DRAWINGS].replaceAll('24px', '40px'));
+    await waitFor(() => canvas().evaluate(isRedrawn), 'the redrawn drawing');
+    await page.waitForTimeout(NOTE_AFTER + 1000);
+    const counts = await canvas().evaluate(countLooks);
+    t.diagnostic(`late redraw: ${counts.join(', ')}`);
+    assert.deepEqual(
+      counts.map((one) => one.split(':')[0]),
+      ['true true'],
+    );
   });
 
 for (const [name, product] of Object.entries(PRODUCTS))
