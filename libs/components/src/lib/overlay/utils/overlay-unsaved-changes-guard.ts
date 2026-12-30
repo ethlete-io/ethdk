@@ -7,6 +7,7 @@ import {
 import { OVERLAY_REF } from '../overlay-ref';
 import { getOverlayRefInternals } from '../overlay-ref-internal';
 import { OVERLAY_ROUTER_TOKEN } from '../routing/overlay-router';
+import { createOverlayNavigationHold } from './overlay-navigation-hold';
 
 /**
  * Which close sources the guard should intercept. All default to `true`.
@@ -136,10 +137,13 @@ export const createOverlayUnsavedChangesGuard = <T>(
 
   const unregisterNavigationCheck =
     (dismiss.navigation ?? true)
-      ? getOverlayRefInternals(overlayRef)?.registerNavigationCheck({
-          needsAnswer: () => !tracker.isAbandoned() && tracker.hasChanges(),
-          ask: () => tracker.runCheck(),
-        })
+      ? getOverlayRefInternals(overlayRef)?.registerNavigationCheck(
+          {
+            needsAnswer: () => !tracker.isAbandoned() && tracker.hasChanges(),
+            ask: () => tracker.runCheck(),
+          },
+          createOverlayNavigationHold,
+        )
       : null;
 
   // `runCheck` passes on its own when there is nothing to discard, but answering `true` synchronously

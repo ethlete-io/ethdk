@@ -1,9 +1,10 @@
 import { Location } from '@angular/common';
-import { provideLocationMocks } from '@angular/common/testing';
+import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { Component, model, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { injectUnsavedChangesCoordinator } from '@ethlete/core';
+import { Subject } from 'rxjs';
 import {
   createOverlayOpener,
   createOverlayUnsavedChangesGuard,
@@ -22,7 +23,8 @@ const state: {
   answer: (discard: boolean) => void;
   sources: OverlayUnsavedChangesDismissSources | undefined;
   forms: EditComponent[];
-} = { confirms: [], answer: () => undefined, sources: undefined, forms: [] };
+  pageData: Subject<string>;
+} = { confirms: [], answer: () => undefined, sources: undefined, forms: [], pageData: new Subject() };
 
 @Component({ selector: 'et-scenario-nav-shell', imports: [RouterOutlet], template: '<router-outlet />' })
 class ShellComponent {}
@@ -70,6 +72,7 @@ const routes = [
   { path: 'b', component: PageComponent },
   { path: 'c', component: PageComponent },
   { path: 'opener', component: OpenerPageComponent },
+  { path: 'slow', component: PageComponent, resolve: { data: () => state.pageData } },
 ];
 
 const panes = () => document.querySelectorAll('.et-overlay-runtime-pane').length;
@@ -77,7 +80,7 @@ const panes = () => document.querySelectorAll('.et-overlay-runtime-pane').length
 describe('overlay unsaved-changes guard on router navigation', () => {
   const scenario = useScenario({ providers: [provideRouter(routes), provideLocationMocks(), provideOverlay()] });
 
-  beforeEach(() => Object.assign(state, { confirms: [], sources: undefined, forms: [] }));
+  beforeEach(() => Object.assign(state, { confirms: [], sources: undefined, forms: [], pageData: new Subject() }));
 
   const boot = async (s: Scenario) => {
     TestBed.createComponent(ShellComponent);
@@ -276,5 +279,209 @@ describe('overlay unsaved-changes guard on router navigation', () => {
     await s.settle();
     await answer(s, true);
     expect([state.confirms.length, panes(), router.url]).toEqual([2, 0, '/a']);
+  });
+
+  describe('with a hold that is created late', () => {
+    const historyIndex = () => (TestBed.inject(Location) as SpyLocation)['_historyIndex'];
+
+    const position = () => [TestBed.inject(Router).url, TestBed.inject(Location).path(), historyIndex()];
+
+    const finishSlowPage = async (s: Scenario) => {
+      state.pageData.next('ready');
+      state.pageData.complete();
+      await s.settle();
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('navigation', {
+        get currentEntry() {
+          return { index: historyIndex() };
+        },
+      });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([-1, 1, -2])('returns to the same history entry after a refused step of %s', async (step) => {
+      const s = scenario();
+      const { location } = await boot(s);
+      const before = position();
+      const ref = await open(s);
+      await edit(s);
+
+      location.historyGo?.(step);
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, ...before]);
+
+      ref.forceClose();
+      await s.settle();
+      location.forward();
+      await s.settle();
+      expect(position().slice(0, 2)).toEqual(['/c', '/c']);
+    });
+
+    it('refuses a back after the guard was created during a running router.navigate', async () => {
+      const s = scenario();
+      const { router, location } = await boot(s);
+
+      void router.navigateByUrl('/slow');
+      await s.settle();
+      const ref = await open(s);
+      await edit(s);
+      await finishSlowPage(s);
+      expect([state.confirms.length, panes(), router.url]).toEqual([0, 1, '/slow']);
+      const before = position();
+
+      location.back();
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, ...before]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    const bootOnSlowBack = async (s: Scenario) => {
+      const booted = await boot(s);
+
+      void booted.router.navigateByUrl('/slow');
+      await s.settle();
+      await finishSlowPage(s);
+      void booted.router.navigateByUrl('/c');
+      await s.settle();
+      state.pageData = new Subject();
+      const before = position();
+
+      booted.location.back();
+      await s.settle();
+      expect(booted.router.url).toBe('/c');
+
+      return { ...booted, before };
+    };
+
+    it('refuses a back after the guard was created during a running browser back', async () => {
+      const s = scenario();
+      const { router, location } = await bootOnSlowBack(s);
+      const ref = await open(s);
+      await edit(s);
+      await finishSlowPage(s);
+      expect([state.confirms.length, panes(), router.url]).toEqual([0, 1, '/slow']);
+      const before = position();
+
+      location.back();
+      await s.settle();
+      await answer(s, false);
+      expect([state.confirms.length, panes(), ...position()]).toEqual([1, 1, ...before]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('refuses a second back that replaces the browser back the guard was created in', async () => {
+      const s = scenario();
+      const { location, before } = await bootOnSlowBack(s);
+      const ref = await open(s);
+      await edit(s);
+
+      location.back();
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, ...before]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('refuses a router.navigate that replaces the browser back the guard was created in', async () => {
+      const s = scenario();
+      const { router, before } = await bootOnSlowBack(s);
+      const ref = await open(s);
+      await edit(s);
+
+      void router.navigateByUrl('/a');
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, ...before]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('keeps an entry the app wrote past the router when a router.navigate is refused', async () => {
+      const s = scenario();
+      const { router, location } = await boot(s);
+
+      location.go('/b?tab=2');
+      const writtenIndex = historyIndex();
+      const ref = await open(s);
+      await edit(s);
+      void router.navigateByUrl('/a');
+      await s.settle();
+      await answer(s, false);
+      expect([state.confirms.length, panes(), router.url, historyIndex()]).toEqual([1, 1, '/b', writtenIndex]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('refuses a browser back whose navigation starts right after the guard was created', async () => {
+      const s = scenario();
+      const { location } = await boot(s);
+      const before = position();
+
+      location.back();
+      const ref = s.run(() => injectOverlayManager()).open(EditComponent);
+      state.forms.at(-1)?.name.set('Grace');
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, ...before]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('leaves the history alone when a router.navigate that already wrote its URL is replaced', async () => {
+      const s = scenario();
+      const { router } = await boot(s);
+      Object.assign(router['stateManager'], { urlUpdateStrategy: 'eager' });
+
+      void router.navigateByUrl('/slow');
+      await s.settle();
+      const writtenIndex = historyIndex();
+      expect(position()).toEqual(['/b', '/slow', writtenIndex]);
+      const ref = await open(s);
+      await edit(s);
+      void router.navigateByUrl('/a');
+      await s.settle();
+      expect(state.confirms).toEqual(['Grace']);
+      await answer(s, false);
+      expect([panes(), ...position()]).toEqual([1, '/b', '/b', writtenIndex + 1]);
+      ref.forceClose();
+      await s.settle();
+    });
+
+    it('shares one question between stacked overlays, also after the first one closed', async () => {
+      const s = scenario();
+      const { location } = await boot(s);
+      const before = position();
+      const lower = await open(s);
+      await edit(s, 'lower');
+      const upper = await open(s);
+      await edit(s, 'upper');
+
+      location.back();
+      await s.settle();
+      await answer(s, false);
+      expect([state.confirms, panes(), ...position()]).toEqual([['upper'], 2, ...before]);
+
+      lower.forceClose();
+      await s.settle();
+      location.back();
+      await s.settle();
+      await answer(s, false);
+      expect([state.confirms, panes(), ...position()]).toEqual([['upper', 'upper'], 1, ...before]);
+      upper.forceClose();
+      await s.settle();
+    });
   });
 });

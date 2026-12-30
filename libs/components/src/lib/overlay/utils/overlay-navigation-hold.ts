@@ -1,20 +1,17 @@
 import { DOCUMENT, Location } from '@angular/common';
-import { DestroyRef, inject } from '@angular/core';
+import { DestroyRef, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ActivatedRouteSnapshot,
   GuardsCheckEnd,
   GuardsCheckStart,
   NavigationCancel,
-  NavigationCancellationCode,
-  NavigationEnd,
-  NavigationError,
-  NavigationSkipped,
   Route,
   Router,
   ROUTER_CONFIGURATION,
 } from '@angular/router';
 import { filter, fromEventPattern, Subscription, tap } from 'rxjs';
+import { isSettledNavigation, readHistoryIndex } from '../overlay-settled-history';
 
 type HeldNavigation = { id: number; answer: Promise<boolean>; stayed: boolean };
 
@@ -23,20 +20,27 @@ const routeConfigsOf = (route: ActivatedRouteSnapshot): Route[] => [
   ...route.children.flatMap(routeConfigsOf),
 ];
 
-/** Lets a navigation wait for an answer that arrives after its `NavigationStart`. */
-export const createOverlayNavigationHold = (router: Router) => {
+export const createOverlayNavigationHold = (router: Router, initialSettledIndex: number | null) => {
   const location = inject(Location);
   const document = inject(DOCUMENT);
   const routerConfiguration = inject(ROUTER_CONFIGURATION, { optional: true });
   const angularRestoresHistory = routerConfiguration?.canceledNavigationResolution === 'computed';
 
-  const historyIndex = () => document.defaultView?.navigation?.currentEntry?.index ?? null;
+  const historyIndex = () => readHistoryIndex(document);
 
-  let settledIndex = historyIndex();
-  let browserTarget: { path: string; state: unknown } | null = null;
+  const currentEntry = () => ({ path: location.path(true), state: location.getState() });
+
+  let settledIndex = initialSettledIndex;
+  let browserTarget: ReturnType<typeof currentEntry> | null = null;
   let pendingAnswer: Promise<boolean> | null = null;
   let held: HeldNavigation | null = null;
   let removeGuards: (() => void) | null = null;
+
+  const captureRunningBrowserStep = () => {
+    const navigation = untracked(router.currentNavigation);
+
+    if (navigation && navigation.trigger !== 'imperative') browserTarget ??= currentEntry();
+  };
 
   const addGuards = (navigation: HeldNavigation, target: ActivatedRouteSnapshot) => {
     const guard = () => navigation.answer;
@@ -73,17 +77,7 @@ export const createOverlayNavigationHold = (router: Router) => {
     if (delta !== 0) location.historyGo(delta);
   };
 
-  const onCancel = (event: NavigationCancel) => {
-    if (
-      event.code === NavigationCancellationCode.Redirect ||
-      event.code === NavigationCancellationCode.SupersededByNewNavigation
-    ) {
-      return;
-    }
-
-    if (held?.id === event.id && held.stayed) returnToHeldEntry();
-    else settle();
-  };
+  captureRunningBrowserStep();
 
   fromEventPattern<{ type?: string }>(
     (listener) => location.subscribe(listener),
@@ -91,7 +85,7 @@ export const createOverlayNavigationHold = (router: Router) => {
   )
     .pipe(
       filter((event) => event.type === 'popstate'),
-      tap(() => (browserTarget = { path: location.path(true), state: location.getState() })),
+      tap(() => (browserTarget = currentEntry())),
       takeUntilDestroyed(),
     )
     .subscribe();
@@ -105,19 +99,15 @@ export const createOverlayNavigationHold = (router: Router) => {
           return;
         }
 
-        if (event instanceof GuardsCheckEnd) removeGuards?.();
+        const isCancelled = event instanceof NavigationCancel;
+        const isSettled = isSettledNavigation(event);
 
-        if (event instanceof NavigationCancel) {
-          removeGuards?.();
-          onCancel(event);
-        } else if (
-          event instanceof NavigationEnd ||
-          event instanceof NavigationSkipped ||
-          event instanceof NavigationError
-        ) {
-          removeGuards?.();
-          settle();
-        }
+        if (event instanceof GuardsCheckEnd || isCancelled || isSettled) removeGuards?.();
+
+        if (!isSettled) return;
+
+        if (isCancelled && held?.id === event.id && held.stayed) returnToHeldEntry();
+        else settle();
       }),
       takeUntilDestroyed(),
     )
@@ -128,8 +118,8 @@ export const createOverlayNavigationHold = (router: Router) => {
   return {
     isAsking: () => pendingAnswer !== null,
 
-    /** Holds the navigation until `ask` answers. While a question is open, a further navigation shares its answer. */
     hold: (navigationId: number, ask: () => Promise<boolean>) => {
+      captureRunningBrowserStep();
       pendingAnswer ??= ask().finally(() => (pendingAnswer = null));
 
       const navigation: HeldNavigation = { id: navigationId, answer: pendingAnswer, stayed: false };

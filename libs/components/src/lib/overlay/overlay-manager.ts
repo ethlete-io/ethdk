@@ -8,6 +8,7 @@ import {
   inject,
   inputBinding,
   reflectComponentType,
+  runInInjectionContext,
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -34,10 +35,10 @@ import { warnIfOverlayScrollBlockerMissing } from './overlay-scroll-blocker-regi
 import { OverlayConfig } from './overlay-config';
 import { OverlayContainerComponent } from './overlay-container.component';
 import { OverlayInputs, OverlayTypedConfig } from './overlay-inputs';
-import { createOverlayNavigationHold } from './overlay-navigation-hold';
 import { OVERLAY_HAS_BACKDROP, resolveOverlayHasBackdrop } from './overlay-has-backdrop';
 import { OVERLAY_REF, OverlayRef } from './overlay-ref';
-import { createOverlayRef, getOverlayRefInternals } from './overlay-ref-internal';
+import { createOverlayRef, getOverlayRefInternals, OverlayNavigationHoldFactory } from './overlay-ref-internal';
+import { isSettledNavigation, readHistoryIndex } from './overlay-settled-history';
 import { createOverlayStrategyController } from './strategies/overlay-strategy-controller';
 import { resolveOriginElement } from './strategies/resolve-origin-element';
 
@@ -151,7 +152,11 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const router = inject(ROUTES, { optional: true }) ? inject(Router) : null;
 
-    const navigationHold = router ? createOverlayNavigationHold(router) : null;
+    let settledHistoryIndex = readHistoryIndex(document);
+    let navigationHold: ReturnType<OverlayNavigationHoldFactory> | undefined;
+    const enableNavigationHold = (createHold: OverlayNavigationHoldFactory) => {
+      if (router) navigationHold ??= runInInjectionContext(injector, () => createHold(router, settledHistoryIndex));
+    };
 
     const closesOnNavigation = ({ config }: OverlayRef<object, unknown>) =>
       config.closeOnNavigation ?? !config.disableClose;
@@ -162,6 +167,9 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
 
     router?.events
       .pipe(
+        tap((event) => {
+          if (isSettledNavigation(event)) settledHistoryIndex = readHistoryIndex(document);
+        }),
         filter((event) => event instanceof NavigationStart),
         filter((event) => stripQueryAndFragment(event.url) !== stripQueryAndFragment(router.url)),
         tap((event) => {
@@ -222,7 +230,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
       }
 
       const id = config.id ?? `et-overlay-${++overlayId}`;
-      const { ref: overlayRef, internals } = createOverlayRef<TComponent, TResult>(config);
+      const { ref: overlayRef, internals } = createOverlayRef<TComponent, TResult>(config, enableNavigationHold);
       const modal = config.mode !== 'non-modal';
       const role = config.role ?? (modal ? 'dialog' : undefined);
       const disableClose = config.disableClose ?? false;
@@ -282,7 +290,10 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         origin: resolveOrigin(config.origin, document),
       };
 
-      const { ref: overlayRef, internals } = createOverlayRef<TComponent, TResult>(resolvedConfig);
+      const { ref: overlayRef, internals } = createOverlayRef<TComponent, TResult>(
+        resolvedConfig,
+        enableNavigationHold,
+      );
       const controller = createOverlayStrategyController(resolvedConfig, injector);
       internals.attachLayout(controller.layout);
       internals.attachSizing(controller);

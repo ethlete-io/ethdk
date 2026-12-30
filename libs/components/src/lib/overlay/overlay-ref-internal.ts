@@ -14,6 +14,8 @@ import { OverlayConfig } from './overlay-config';
 import { OverlayCloseGuard, OverlayLayout, OverlayRef } from './overlay-ref';
 import { OverlaySizeUpdate } from './strategies/overlay-strategy.types';
 
+export type OverlayNavigationHoldFactory = typeof import('./utils/overlay-navigation-hold').createOverlayNavigationHold;
+
 export type OverlayRefSizing = {
   updateSize: (size: OverlaySizeUpdate) => void;
   reapplySizing: () => void;
@@ -33,7 +35,7 @@ export type OverlayRefInternals<TComponent extends object = object, TResult = un
   shouldSkipLeaveAnimation: () => boolean;
   /** True from the moment a close was accepted until the overlay is destroyed. */
   isClosing: () => boolean;
-  registerNavigationCheck: (check: OverlayNavigationCheck) => () => void;
+  registerNavigationCheck: (check: OverlayNavigationCheck, createHold: OverlayNavigationHoldFactory) => () => void;
   /** The checks that have to be asked before a navigation may close the overlay. */
   openNavigationChecks: () => OverlayNavigationCheck[];
   /** For an overlay with `closeOnNavigation: false` that a navigation can still close through its URL. */
@@ -53,7 +55,10 @@ export const getOverlayRefInternals = <TComponent extends object = object, TResu
   ref: OverlayRef<TComponent, TResult> | null | undefined,
 ) => (ref ? ((INTERNALS.get(ref) ?? null) as OverlayRefInternals<TComponent, TResult> | null) : null);
 
-export const createOverlayRef = <TComponent extends object, TResult = unknown>(config: OverlayConfig) => {
+export const createOverlayRef = <TComponent extends object, TResult = unknown>(
+  config: OverlayConfig,
+  enableNavigationHold?: (createHold: OverlayNavigationHoldFactory) => void,
+) => {
   let id = '';
   let _runtimeRef: OverlayRuntimeRef<TComponent, TResult> | null = null;
   let _componentInstanceOverride: (() => TComponent | null) | null = null;
@@ -218,7 +223,8 @@ export const createOverlayRef = <TComponent extends object, TResult = unknown>(c
 
       return state === 'closing' || state === 'closed';
     },
-    registerNavigationCheck: (check) => {
+    registerNavigationCheck: (check, createHold) => {
+      enableNavigationHold?.(createHold);
       navigationChecks.add(check);
 
       return () => navigationChecks.delete(check);
