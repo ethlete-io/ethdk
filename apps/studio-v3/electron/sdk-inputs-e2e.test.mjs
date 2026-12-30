@@ -50,7 +50,9 @@ const drawnIn = (canvas) =>
     .locator('[data-frame-box]')
     .evaluateAll((frames) =>
       frames.map((frame) => {
-        const cells = [...frame.querySelectorAll('[data-drawing] td > *, [data-drawing] [data-use]')];
+        const cells = [
+          ...frame.querySelectorAll('[data-drawing] td > :not([data-use-cell-title]), [data-drawing] [data-use]'),
+        ];
         const elements = cells.length ? cells : [...frame.querySelectorAll('[data-studio-alone]')].slice(0, 1);
         const isMarked = !!elements.length && elements.every((element) => element.isSameMark);
         for (const element of elements) element.isSameMark = true;

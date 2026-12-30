@@ -239,6 +239,7 @@ export type CanvasContent = CanvasProduct & {
   keepsFor?: string;
   /** Whether each frame measures what its presses open. */
   measuresOpened?: boolean;
+  comparesDrawings?: boolean;
 };
 
 export type CanvasInputMode = {

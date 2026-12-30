@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { PNG } from 'pngjs';
+import { FIT_PADDING } from '../src/app/canvas-layout.ts';
+import { TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -24,16 +26,40 @@ const shownIn = (canvas, { checkOpacity = false } = {}) =>
                 one.checkVisibility({ checkOpacity }),
               ) ?? frame,
           }))
-          .map(({ error, table }) => ({
-            error,
-            columns: [...table.querySelectorAll('th[scope="col"]')]
-              .filter((one) => one.checkVisibility())
-              .map((one) => one.textContent),
-            rows: [...table.querySelectorAll('th[scope="row"]')].map((one) => one.textContent),
-            colors: [...table.querySelectorAll('[data-use]')]
-              .filter((one) => one.checkVisibility())
-              .map((one) => getComputedStyle(one).backgroundColor),
-          })),
+          .map(({ error, table }) => {
+            const visible = (one) => one.checkVisibility({ checkOpacity });
+            const titlesIn = (selector) => [...table.querySelectorAll(selector)].map((one) => one.textContent);
+            const stackedRows = table.hasAttribute('data-use-stacked')
+              ? [...table.rows]
+                  .filter((row) => row.hasAttribute('data-use-line') && visible(row))
+                  .map((row) =>
+                    [...row.querySelectorAll(':scope > td > [data-use-cell-title]')].filter(visible).map((title) => {
+                      const text = title.textContent;
+                      const split = text.lastIndexOf(' · ');
+
+                      return { row: text.slice(0, split), state: text.slice(split + 3) };
+                    }),
+                  )
+                  .filter((titles) => titles.length)
+              : null;
+            const columns = stackedRows
+              ? [...new Set(stackedRows.flatMap((titles) => titles.map(({ state }) => state)))]
+              : [...table.querySelectorAll('th[scope="col"]')].filter(visible).map((one) => one.textContent);
+            const rows = stackedRows ? stackedRows.map(([first]) => first.row) : titlesIn('th[scope="row"]');
+
+            return {
+              error,
+              columns,
+              rows,
+              colors: [...table.querySelectorAll('[data-use]')]
+                .filter(visible)
+                .map((one) => getComputedStyle(one).backgroundColor),
+              ...(checkOpacity &&
+                stackedRows && {
+                  statesByRow: stackedRows.map((titles) => titles.map(({ state }) => state)),
+                }),
+            };
+          }),
       checkOpacity,
     );
 
@@ -349,6 +375,41 @@ const placedPartOf = (id, { tag, css, html = '{{ text() }}' }) => ({
   [`components/${id}/${id}.component.ts`]: `export class Teil { public text = input.required<string>(); public art = input<'voll' | 'leise'>('voll'); }`,
 });
 
+test(
+  'a page-wide component opens with its first value-table cell at half size or larger',
+  { timeout: 300_000 },
+  async (t) => {
+    const { canvas, pick } = await openProduct(t, {
+      ...PAGE,
+      'components/knopf/knopf.css': `${PAGE['components/knopf/knopf.css']}
+      :host { width: 100%; }
+      :host(:focus-visible) { background: rgb(5, 5, 5); }
+      :host(:active) { background: rgb(6, 6, 6); }`,
+    });
+    const pageWidth = await canvas()
+      .locator('[data-frame-id="page:desktop"][data-ready] [studio-component-knopf]')
+      .evaluate((use) => use.offsetWidth);
+    await pick('Knopf');
+    const first = await waitFor(
+      () =>
+        canvas()
+          .locator(
+            '[data-frame-box*="-use-inputs-"] [data-ready] [data-design-host]:not([inert]) [data-use-line] [data-use]',
+          )
+          .evaluateAll((uses) => {
+            const use = uses.find((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }));
+
+            return use && { real: use.offsetWidth, shown: use.getBoundingClientRect().width };
+          }),
+      'the first shown table cell',
+      60_000,
+    );
+    assert.ok(pageWidth >= 1000, `the fixture is page-wide (${pageWidth}px)`);
+    assert.ok(Math.abs(first.real - pageWidth) <= 1, `${first.real}px in the table, ${pageWidth}px on the page`);
+    assert.ok(first.shown >= first.real * 0.5, `${first.shown}px shown at a real width of ${first.real}px`);
+  },
+);
+
 const PLACED = {
   shop: {
     files: {
@@ -573,7 +634,7 @@ for (const [name, { part, files, top, bottom }] of Object.entries(ON_GROUND))
       const titles = await canvas()
         .locator(frame)
         .first()
-        .locator('th')
+        .locator('th, [data-use-cell-title]')
         .evaluateAll((all) =>
           all
             .filter((one) => one.checkVisibility())
@@ -609,7 +670,7 @@ const NAMED_ON = {
   lesbar: { part: ON_GROUND.shop.part, files: ON_GROUND.shop.files, isKept: true },
 };
 
-const NAMES = ':is([data-use-table] th, [data-use-title])';
+const NAMES = ':is([data-use-table] th, [data-use-title], [data-use-cell-title])';
 
 const contrastsIn = async ({ page, canvas }, frame) => {
   const box = canvas().locator(frame).first();
@@ -871,6 +932,8 @@ for (const [name, { part, files, columns, rowCount, looks, field }] of Object.en
           const count = columns.length;
 
           return (
+            table.rows.length === rowCount &&
+            (table.statesByRow?.every((states) => isDeepStrictEqual(states, columns)) ?? true) &&
             table.colors.length === count * rowCount &&
             Array.from({ length: rowCount }, (_, row) => table.colors.slice(row * count + 1, row * count + 4)).every(
               (row) => isDeepStrictEqual(row, looks),
@@ -885,6 +948,29 @@ for (const [name, { part, files, columns, rowCount, looks, field }] of Object.en
       };
       await pick(part);
       await keepsLooks('opened');
+      if (name === 'verein') {
+        const sizes = await canvas()
+          .locator('[data-frame-box*="-use-inputs-"] [data-use-table]')
+          .evaluateAll(
+            (tables, { padding, titleSizeProperty }) => {
+              const table = tables.findLast((one) => one.checkVisibility({ checkOpacity: true }));
+              const drawing = table.closest('[data-drawing]');
+              const stacked = table.hasAttribute('data-use-stacked');
+              const titleSize = drawing.style.getPropertyValue(titleSizeProperty);
+              table.removeAttribute('data-use-stacked');
+              drawing.style.removeProperty(titleSizeProperty);
+              const grid = table.offsetWidth;
+              if (titleSize) drawing.style.setProperty(titleSizeProperty, titleSize);
+              if (stacked) table.setAttribute('data-use-stacked', '');
+
+              return { stacked, grid, room: document.documentElement.clientWidth - 2 * padding };
+            },
+            { padding: FIT_PADDING, titleSizeProperty: TITLE_SIZE_PROPERTY },
+          );
+        t.diagnostic(`Spielstand horizontal grid ${sizes.grid}px, canvas room ${sizes.room}px`);
+        assert.ok(sizes.grid * 0.5 > sizes.room, 'the horizontal table needs less than half scale');
+        assert.ok(sizes.stacked, 'the table opens stacked');
+      }
       await page.locator(`[data-input-field="${field}"] input`).click();
       await page.keyboard.press('Control+A');
       await page.keyboard.type('Ausprobiert', { delay: 20 });

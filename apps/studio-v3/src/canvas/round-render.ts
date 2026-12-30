@@ -795,7 +795,9 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   const isWhole = (rect: Omit<RenderedSection, 'id'>) =>
     rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
   const cells = [
-    ...box.querySelectorAll<HTMLElement>(`${DRAWN_LINES} > td[data-use-column] > :not([${USE_IDLE_ATTRIBUTE}])`),
+    ...box.querySelectorAll<HTMLElement>(
+      `${DRAWN_LINES} > td[data-use-column] > :not([${USE_IDLE_ATTRIBUTE}], [data-use-cell-title])`,
+    ),
   ].flatMap((use) => {
     const own = use.getBoundingClientRect();
     const edge = use.matches('[data-use-cell]') ? ROW_EDGE : CELL_EDGE;
@@ -1003,7 +1005,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           expanded: new Set(),
         });
       const frames = layout?.frames ?? [];
-      bridge.setContent(contentOf({ state, round: 0, variantId: '' }, frames));
+      bridge.setContent({ ...contentOf({ state, round: 0, variantId: '' }, frames), comparesDrawings: true });
 
       return settled(win)
         .then(() => framesAtRest(win))

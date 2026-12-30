@@ -429,17 +429,21 @@ const nameOf = (kind) => wordsOf(kind.replace(/Component$/u, ''));
 const titleOf = (kind, { prefix, title }) =>
   [prefix && nameOf(kind), title].filter(Boolean).join(' · ') || nameOf(kind);
 
-export const tableOf = ({ columns, rows, cellOf, isUse = false, hasTitles = rows.length > 1 }) => {
+export const tableOf = ({ columns, rows, cellOf, isUse = false, hasTitles = rows.length > 1, canStack = true }) => {
   const headOf = (column) => `<th scope="col" data-use-column="${idOf(column)}">${column.title}</th>`;
 
   return [
     isUse ? '<table data-use-table>' : '<table>',
     ...(columns.length > 1 ? [`<tr>${hasTitles ? '<td></td>' : ''}${columns.map(headOf).join('')}</tr>`] : []),
     ...rows.map((row) => {
-      const cells = columns.map(
-        (column) =>
-          `<td data-use-column="${idOf(column)}">${cellOf({ ...row.values, ...column.values }, column.when)}</td>`,
-      );
+      const cells = columns.map((column) => {
+        const title =
+          canStack && columns.length > 1
+            ? `<span data-use-cell-title>${escaped(`${row.title || REST} · ${column.title}`)}</span>`
+            : '';
+
+        return `<td data-use-column="${idOf(column)}">${title}${cellOf({ ...row.values, ...column.values }, column.when)}</td>`;
+      });
 
       return `<tr data-use-line="${idOf(row)}">${hasTitles ? `<th scope="row">${escaped(row.title)}</th>` : ''}${cells.join('')}</tr>`;
     }),
@@ -700,6 +704,15 @@ export const tableCss = ({
 [data-use-table] { border-spacing: 24px; margin: -24px; }
 [data-use-table] td { vertical-align: top; white-space: inherit; }
 [data-use-table] > tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
+[data-use-cell-title] { display: none; }
+table[data-use-stacked] { display: grid; width: max-content; gap: 24px; margin: 0; }
+[data-use-stacked] > tbody { display: grid; gap: 24px; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr:not([data-use-line]),
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > th,
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:has(> [data-use-idle]) { display: none; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr[data-use-line]:not([data-use-left]) { display: grid; justify-items: start; gap: 24px; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:not([data-use-left], [data-use-idle], :has(> [data-use-idle])) { display: block; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td > [data-use-cell-title] { display: block; width: 0; min-width: 100%; margin-bottom: 8px; font-size: ${TITLE_SIZE}; white-space: normal; overflow-wrap: anywhere; opacity: 0.7; }
 [data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 table ~ [data-use-row] { margin-top: 24px; }

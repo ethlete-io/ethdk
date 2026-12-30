@@ -19,12 +19,13 @@ const tablesIn = (canvas) =>
 
           return range.getBoundingClientRect();
         };
-        const titles = visible('th').filter(({ textContent }) => textContent);
-        const cells = visible('[data-use-cell], td[data-use-column] > *');
+        const titles = visible('th, [data-use-cell-title]').filter(({ textContent }) => textContent);
+        const cells = visible('[data-use-cell], td[data-use-column] > :not([data-use-cell-title])');
         const frame = drawing.getBoundingClientRect();
         const cellBoxes = cells.map((cell) => cell.getBoundingClientRect());
 
         return {
+          stacked: !!drawing.querySelector('[data-use-stacked]'),
           texts: titles.map(({ textContent }) => textContent),
           sizes: titles.map((title) => parseFloat(getComputedStyle(title).fontSize) * scale),
           note: drawing.dataset.useAlso ? parseFloat(getComputedStyle(drawing, '::before').fontSize) * scale : null,
@@ -147,12 +148,12 @@ for (const [name, { files, part, cellWidth, named }] of Object.entries(PRODUCTS)
     const opened = await settledTables(canvas, ([{ sizes }]) => sizes.length > 4);
     await shot(`table-titles-${name}`);
     assertReadable(opened);
-    assert.ok(opened[0].texts.includes(named), opened[0].texts.join(', '));
-    assert.ok(!opened[0].texts.some((text) => text.endsWith('· frei')), 'a name that says the title stands once');
     assert.ok(
-      opened[0].lines.some((lines) => lines > 1),
-      'a long title wraps',
+      opened[0].texts.some((title) => title === named || title.startsWith(`${named} · `)),
+      opened[0].texts.join(', '),
     );
+    assert.ok(!opened[0].texts.some((text) => text.endsWith('· frei')), 'a name that says the title stands once');
+    assert.ok(opened[0].stacked || opened[0].lines.some((lines) => lines > 1), 'a long title wraps');
     assert.deepEqual([...new Set(opened[0].cells.map(([width]) => width))], [cellWidth]);
 
     const zoom = await window.getByText(/^\d+\s?%$/u).first();

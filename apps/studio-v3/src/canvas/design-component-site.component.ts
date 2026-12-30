@@ -130,7 +130,14 @@ import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { leaveOut } from './sdk-use-left';
 import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
-import { PAIR_ROWS, pairRowsIn, pairsIn, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
+import {
+  layOutValueTables,
+  PAIR_ROWS,
+  pairRowsIn,
+  pairsIn,
+  stackableValueTablesIn,
+  USE_TRIED_ATTRIBUTE,
+} from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 import { isValueTable, layGroundUnder } from './table-ground';
@@ -376,6 +383,7 @@ export class DesignComponentSiteComponent {
   /** Whether the product builds on the SDK: its palette is then registered as SDK themes. */
   public sdkBase = input(false);
   public measuresOpened = input(false);
+  public comparesDrawings = input(false);
   public marked = input<string | null>(null);
   /** The component place in the marked section that carries the mark instead of it. */
   public markedComponent = input<MarkedComponent | null>(null);
@@ -516,6 +524,7 @@ export class DesignComponentSiteComponent {
     equal: (a, b) => a?.width === b?.width && a?.height === b?.height,
   });
   private stopAloneWatch: (() => void) | null = null;
+  private measureTable: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
   private shownFor: readonly unknown[] = [];
@@ -1378,6 +1387,7 @@ export class DesignComponentSiteComponent {
     this.markStates();
     if (!this.namedState) {
       this.missingState.set(null);
+      this.measureTable?.();
       this.reveal();
       this.otherHost().replaceChildren();
       if (hadState) this.frames.tellStates();
@@ -1412,6 +1422,7 @@ export class DesignComponentSiteComponent {
       ),
       tap((isForced) => {
         this.isAwaitingStates = false;
+        this.measureTable?.();
         this.reveal();
         const named = this.namedState;
         if (!named) this.frames.tellStates();
@@ -1584,7 +1595,8 @@ export class DesignComponentSiteComponent {
     const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
     const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;
     this.framedDrawing.set(framed);
-    this.valueTable.set(target && drawingOf && isValueTable(target) ? target : null);
+    const table = target && drawingOf && isValueTable(target) ? target : null;
+    this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     this.watchOpened(target);
@@ -1611,8 +1623,14 @@ export class DesignComponentSiteComponent {
       !!this.shownInputs();
     if (target || !use) this.aloneMissing.set(!target);
     if (target && use) this.showUse(target, { alone, use, values });
+    const responsiveTable =
+      target && drawingOf && !this.comparesDrawings() && stackableValueTablesIn(target).length ? target : null;
     const measure = () => {
       if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
+      if (responsiveTable) {
+        const stacked = layOutValueTables(responsiveTable, this.renderer);
+        this.valueTable.set(table ?? (stacked ? responsiveTable : null));
+      }
       this.tableUseSize.set(
         target && drawingOf?.startsWith('studio-')
           ? tableUseSizeOf(host, { drawing: target, attribute: drawingOf })
@@ -1626,8 +1644,13 @@ export class DesignComponentSiteComponent {
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
+    this.measureTable = responsiveTable ? measure : null;
     measure();
-    this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+    const parts = aloneBoxPartsOf(host, target);
+    this.stopAloneWatch = observeBorderBoxes(
+      responsiveTable ? [...parts, host.ownerDocument.documentElement] : parts,
+      measure,
+    );
     this.forceMoved();
   }
 
@@ -1693,7 +1716,7 @@ export class DesignComponentSiteComponent {
     const pairs = pairsIn(drawing, this.trial()?.pairs ?? []);
     const rows = pairRowsIn(drawing, this.page()?.leaving?.pairs ?? []);
     // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it
-    for (const element of drawing.querySelectorAll('td > *, [data-use]')) {
+    for (const element of drawing.querySelectorAll('td > :not([data-use-cell-title]), [data-use]')) {
       const trial = this.drawingTrials.get(element) ?? componentTrial();
       this.drawingTrials.set(element, trial);
       const pair = pairs.get(element);
@@ -1806,6 +1829,7 @@ export class DesignComponentSiteComponent {
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
+    this.measureTable = null;
     if (!this.kept) {
       this.measuredAlone.set(null);
       this.otherHost().replaceChildren();

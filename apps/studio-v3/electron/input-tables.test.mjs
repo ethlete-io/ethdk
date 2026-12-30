@@ -78,6 +78,19 @@ test('a component without anything to operate shows only the values the agent di
   assert.doesNotMatch(tables[0].markup, /data-use-line="(?:rest|stand=fertig)"/u);
 });
 
+test('a native table row keeps its state columns and has no stacked cell titles', (t) => {
+  const drawings = tablesOf(t, 'zeile', {
+    tag: 'tr',
+    html: '<td><button type="button">{{ stand() }}</button></td>',
+    source: NOTE.source,
+    drawings: '<table data-drawing="Offen"><tbody><tr studio-component-zeile></tr></tbody></table>',
+  });
+  const table = drawings.find(({ isTable }) => isTable);
+  assert.deepEqual(table.columns, ['Default', 'Hover', 'Focus', 'Active']);
+  assert.doesNotMatch(table.markup, /data-use-cell-title/u);
+  assert.match(table.markup, /<tbody><tr data-use[^>]*studio-component-zeile/u);
+});
+
 test('a component whose inputs declare no set of values keeps what it shows', (t) => {
   const drawings = tablesOf(t, 'stand', {
     ...NOTE,

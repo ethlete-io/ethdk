@@ -273,7 +273,15 @@ export const drawingBoxOf = (
     ];
   });
   if (!boxes.length) return aloneBoxOf(host, { target: drawing, isDrawnOnly: false, isDrawing: true });
+  const titles = [...drawing.querySelectorAll('[data-use-stacked] [data-use-cell-title]')];
+  for (const title of titles) {
+    const { top, right, bottom, left } = title.getBoundingClientRect();
+    if (bottom > top && right > left)
+      boxes.push({ left: left - margin, top: top - margin, right: right + margin, bottom: bottom + margin });
+  }
   const edges = boxes.reduce(unionOf);
+  if (titles.length && drawing.hasAttribute('data-use-also'))
+    edges.top = Math.min(edges.top, drawing.getBoundingClientRect().top);
   const left = Math.floor((edges.left - start.left) / scale + 0.01);
   const top = Math.floor((edges.top - start.top) / scale + 0.01);
 

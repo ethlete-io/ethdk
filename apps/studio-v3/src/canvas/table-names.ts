@@ -11,7 +11,7 @@ type Name = { element: HTMLElement; kind: Kind; area: Area; color: string };
 type Look = { ink: Paint; opacity: number; veil: number };
 type NamesOnGround = { names: Name[]; width: number; height: number; painted: { area: Area; css: string }[] };
 
-const NAMES = '[data-use-table] th, [data-use-title]';
+const NAMES = '[data-use-table] th, [data-use-title], [data-use-cell-title]';
 const ALSO_ATTRIBUTE = 'data-use-also';
 const LOOK_ATTRIBUTES = { name: 'data-name-look', note: 'data-note-look' } as const;
 const READABLE = 4.5;

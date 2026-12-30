@@ -49,7 +49,9 @@ const tableIn = (canvas, selector) =>
       const seen = (query) => [...table.querySelectorAll(query)].filter((one) => one.checkVisibility());
 
       return {
-        columns: seen('th[scope="col"]').map((one) => one.textContent),
+        columns: table.hasAttribute('data-use-stacked')
+          ? [...new Set(seen('[data-use-cell-title]').map((one) => one.textContent.split(' · ').at(-1)))]
+          : seen('th[scope="col"]').map((one) => one.textContent),
         looks: Object.fromEntries(
           seen('td[data-use-column]').map((cell) => [
             cell.dataset.useColumn,

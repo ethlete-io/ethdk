@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { markStates } from '../src/canvas/browser-states.ts';
+import { layOutValueTables } from '../src/canvas/sdk-use-rows.ts';
+import { BROWSER_COLUMNS, REST, tableCss, tableOf } from './sdk-drawings.mjs';
+
+const renderer = {
+  setAttribute: (element, name, value) => element.setAttribute(name, value),
+  removeAttribute: (element, name) => element.removeAttribute(name),
+  setCssProperty: (element, name, value) => element.style.setProperty(name, value),
+};
+
+const tableIn = ({ width, tag, titles, isUse = true }) => {
+  const markup = tableOf({
+    columns: [{ title: REST }, ...BROWSER_COLUMNS],
+    rows: titles.map((title) => ({ id: title, title, values: { title } })),
+    isUse,
+    cellOf: ({ title }, when) => {
+      const state = (attribute) => (when ? ` ${attribute}="${when}"` : '');
+      const use = `<${tag} data-use${isUse ? '' : state('data-when')}>${title}</${tag}>`;
+
+      return isUse ? `<div data-use-cell${state('data-use-when')}>${use}</div>` : use;
+    },
+  });
+  const { window } = new JSDOM(
+    `<style>${tableCss()}</style><main><div data-drawing data-studio-alone>${markup}</div></main>`,
+  );
+  const { document } = window;
+  const drawing = document.querySelector('[data-drawing]');
+  const table = drawing.querySelector('table');
+  const cells = [...table.querySelectorAll('td[data-use-column]')];
+  const visible = (element) => !element.closest('[data-use-left], [data-use-idle]');
+  window.HTMLElement.prototype.checkVisibility = function () {
+    return visible(this);
+  };
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1144 });
+  for (const cell of cells) Object.defineProperty(cell, 'offsetWidth', { get: () => (visible(cell) ? width : 0) });
+  const columns = () => new Set(cells.filter(visible).map((cell) => cell.dataset.useColumn)).size;
+  Object.defineProperty(table, 'offsetWidth', {
+    get: () => (table.hasAttribute('data-use-stacked') ? width : columns() * (width + 24) + 72),
+  });
+  Object.defineProperty(drawing, 'offsetWidth', { get: () => table.offsetWidth + 48 });
+
+  return { drawing, table, cells, host: drawing.parentElement };
+};
+
+test('warehouse dispatch stacks page-wide value cells and keeps their titles and forced states', () => {
+  const { drawing, table, cells, host } = tableIn({ width: 1280, tag: 'button', titles: ['Waiting', 'Cleared'] });
+  table.querySelector('[data-use-line="Cleared"]').setAttribute('data-use-left', '');
+  const shown = cells.filter((cell) => !cell.closest('[data-use-left]'));
+  const usesIn = () => shown.map((cell) => cell.querySelector('[data-use]'));
+  const uses = usesIn();
+  markStates(host, { component: 'studio-component-dispatch', renderer });
+  layOutValueTables(drawing, renderer);
+
+  assert.ok(table.hasAttribute('data-use-stacked'));
+  assert.deepEqual(
+    shown.map((cell) => cell.querySelector(':scope > [data-use-cell-title]').textContent),
+    ['Waiting · Default', 'Waiting · Hover', 'Waiting · Focus', 'Waiting · Active'],
+  );
+  assert.deepEqual(usesIn(), uses);
+  assert.deepEqual(
+    uses.map((use) => use.getAttribute('data-studio-force')),
+    [null, 'hover', 'focus-visible focus focus-within', 'hover active'],
+  );
+  assert.equal(table.offsetWidth, 1280);
+
+  for (const cell of table.querySelectorAll('[data-use-column=":hover"]')) cell.setAttribute('data-use-left', '');
+  layOutValueTables(drawing, renderer);
+  assert.ok(table.hasAttribute('data-use-stacked'));
+  assert.ok(table.querySelector('[data-use-line="Waiting"] [data-use-column=":hover"]').hasAttribute('data-use-left'));
+
+  for (const cell of table.querySelectorAll('[data-use-column^=":"]')) cell.setAttribute('data-use-left', '');
+  layOutValueTables(drawing, renderer);
+  assert.equal(table.hasAttribute('data-use-stacked'), false);
+});
+
+test('an intrinsically narrow SDK link keeps its value grid and its column and row headings', () => {
+  const { drawing, table, cells } = tableIn({ width: 108, tag: 'a', titles: ['Member', 'Guest'], isUse: false });
+  const before = table.outerHTML;
+  layOutValueTables(drawing, renderer);
+
+  assert.equal(table.hasAttribute('data-use-stacked'), false);
+  assert.equal(table.outerHTML, before);
+  assert.equal(table.offsetWidth, 600);
+  assert.deepEqual(
+    [...table.querySelectorAll('th')].map((heading) => heading.textContent),
+    ['Default', 'Hover', 'Focus', 'Active', 'Member', 'Guest'],
+  );
+  assert.ok(cells.every((cell) => cell.offsetWidth === 108));
+});

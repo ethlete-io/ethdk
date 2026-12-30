@@ -22,6 +22,7 @@ import {
 const registry = new DomElementSchemaRegistry();
 const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 const EMPTY_SHELL = /<([a-z][\w-]*)[^>]*\sdata-drawing-shell[^>]*><\/\1>\s*/giu;
+const TABLE_PARTS = new Set(['caption', 'col', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td']);
 const holdsOperable = (markup) => new RegExp(`<et-|tabindex|<(?:${OPERABLE.join('|')})\\b`, 'iu').test(markup);
 /** The columns of the states a pointer causes that `source` names: any element can be in them, only a control has the focus. */
 const pointerColumnsIn = (source) =>
@@ -337,7 +338,13 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
     const key = `${id}-use-inputs-${index + 1}`;
     const used = index ? baseOf(key) : base;
     const drawing = used.drawingWith(
-      tableOf({ columns, rows: titledRowsOf(group), cellOf: cellOf(used), isUse: true }),
+      tableOf({
+        columns,
+        rows: titledRowsOf(group),
+        cellOf: cellOf(used),
+        isUse: true,
+        canStack: !TABLE_PARTS.has(tag),
+      }),
     );
 
     return {

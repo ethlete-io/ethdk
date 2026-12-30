@@ -117,13 +117,16 @@ const tablesIn = ({ frame, names }) =>
   [...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"]')].flatMap((site) => {
     const table = site.querySelector('[data-design-host]:not([inert]) [data-use-table]');
     if (!table) return [];
-    const heads = [...table.querySelectorAll('th[data-use-column]')].filter((one) => one.checkVisibility());
+    const stacked = table.hasAttribute('data-use-stacked');
+    const heads = [...table.querySelectorAll(stacked ? '[data-use-cell-title]' : 'th[data-use-column]')]
+      .filter((one) => one.checkVisibility())
+      .map(({ textContent }) => (stacked ? textContent.split(' · ').at(-1) : textContent));
     const lines = [...table.querySelectorAll('[data-use-line]')].filter((one) => one.checkVisibility());
 
     return [
       {
         id: site.dataset.frameId,
-        heads: heads.map(({ textContent }) => textContent),
+        heads: stacked ? [...new Set(heads)] : heads,
         lines: lines.map((line) =>
           Object.fromEntries(
             [...line.querySelectorAll('td')]

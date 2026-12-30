@@ -45,7 +45,7 @@ const drawnIn = () => {
 
   return [...document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"]')].map((site) => {
     const drawing = site.querySelector('[data-design-host] [data-drawing]');
-    const cells = [...(drawing?.querySelectorAll('td > *') ?? [])];
+    const cells = [...(drawing?.querySelectorAll('td > :not([data-use-cell-title])') ?? [])];
 
     return {
       columns: [...(drawing?.querySelectorAll('th[scope="col"]') ?? [])].map((one) => one.textContent),
@@ -122,7 +122,11 @@ for (const [name, files] of Object.entries(PRODUCTS))
     const { canvas, pick, page, output } = await openProduct(t, files);
     const cellsOf = () =>
       canvas().evaluate(() =>
-        [...document.querySelectorAll('[data-frame-box^="drawing-"] [data-design-host] td > *')]
+        [
+          ...document.querySelectorAll(
+            '[data-frame-box^="drawing-"] [data-design-host] td > :not([data-use-cell-title])',
+          ),
+        ]
           .filter((one) => !one.closest('[style*="opacity: 0"]'))
           .map((one) => ({
             isLeft: !!one.isLeft,
@@ -154,7 +158,7 @@ for (const [name, files] of Object.entries(PRODUCTS))
       return statesOf(before).some(Boolean) && JSON.stringify(before) === last;
     }, 'the drawings');
     await canvas().evaluate(() => {
-      for (const one of document.querySelectorAll('td > *')) one.isLeft = true;
+      for (const one of document.querySelectorAll('td > :not([data-use-cell-title])')) one.isLeft = true;
     });
     for (const turn of ['first', 'second']) {
       await leave();
@@ -182,7 +186,7 @@ test('the named drawing gives the inputs their values, a trial and a new product
     canvas().evaluate((index) => {
       const site = document.querySelectorAll('et-design-component-site[data-frame-id^="drawing-"]')[index];
 
-      return [...(site?.querySelectorAll('[data-design-host] td > *') ?? [])].map((one) => {
+      return [...(site?.querySelectorAll('[data-design-host] td > :not([data-use-cell-title])') ?? [])].map((one) => {
         const { height, backgroundColor } = getComputedStyle(one);
 
         return { height, backgroundColor };

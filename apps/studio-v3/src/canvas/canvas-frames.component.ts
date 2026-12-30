@@ -410,6 +410,7 @@ const screenGripsOf = ({ tx, ty, scale, w, h }: ScreenView) => {
                 [dataSets]="one.product.dataSets"
                 [sdkBase]="one.product.sdkBase"
                 [measuresOpened]="content().measuresOpened ?? false"
+                [comparesDrawings]="content().comparesDrawings ?? false"
                 [imageUrls]="one.product.designImageUrls"
                 [icons]="frame.icons"
                 [logo]="frame.logo"
