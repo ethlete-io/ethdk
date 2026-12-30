@@ -94,6 +94,21 @@ export const placeTextsIn = (folder) => {
   return texts;
 };
 
+/** The sections of the page `pageId` a step changed, in their order there; none when it changed a foundation or the whole page. */
+export const steppedSectionsOf = (before, after, { pageId, changed }) => {
+  if (changed.some((path) => path.startsWith('foundations/'))) return [];
+  const isOnPage = ({ place }) => place.isOnPage && place.pageId === pageId;
+  const sections = [...after.values()].filter(isOnPage).map(({ place }) => place.section);
+  const stepped = new Set(
+    placesOfStep(before, after)
+      .filter((place) => isOnPage({ place }))
+      .map(({ section }) => section),
+  );
+  const found = sections.filter((section) => stepped.has(section));
+
+  return found.length === sections.length && found.length > 1 ? [] : found;
+};
+
 /** The places whose text differs between `before` and `after` (`placeTextsIn`), as `stepped` takes them. */
 export const placesOfStep = (before, after) =>
   [...new Map([...before, ...after])]

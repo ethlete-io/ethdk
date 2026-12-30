@@ -84,6 +84,8 @@ class StudioBridge {
     map(({ key }) => key),
   );
 
+  public readonly sectionsStepped$ = this.events$.pipe(filter((event) => event.type === 'sections-stepped'));
+
   public readonly chatAsked$ = this.events$.pipe(
     filter((event) => event.type === 'chat-asked'),
     map(({ key }) => key),

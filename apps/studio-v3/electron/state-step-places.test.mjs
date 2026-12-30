@@ -8,7 +8,7 @@ import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { begun } from './fixtures/state-steps-studio.mjs';
 import { startStateOf } from './product-state.mjs';
-import { placesOfStep, placeTextsIn } from './step-places.mjs';
+import { placesOfStep, placeTextsIn, steppedSectionsOf } from './step-places.mjs';
 
 const PAGE = 'pages/start/page.html';
 const PLAIN = 'einzeln';
@@ -131,3 +131,24 @@ for (const one of CASES) {
       );
     });
 }
+
+for (const one of CASES)
+  test(`${one.id}: a step leads to the sections it changed, a foundation or the whole page to none`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-v3-step-places-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await splitProduct(folder, one);
+    const before = placeTextsIn(folder);
+    const all = [...before.values()].filter(({ place }) => place.isOnPage).map(({ place }) => place.section);
+    const withChanged = (sections) =>
+      new Map([...before].map(([key, at]) => [key, sections.includes(at.place.section) ? { ...at, text: 'neu' } : at]));
+    const steppedOf = (sections, { pageId = 'start', changed = ['elements/eins/eins.css'] } = {}) =>
+      steppedSectionsOf(before, withChanged(sections), { pageId, changed });
+    const last = all.at(-1);
+
+    assert.ok(all.length > 1);
+    assert.deepEqual(steppedOf([last]), [last]);
+    assert.deepEqual(steppedOf([last], { pageId: 'zweite' }), []);
+    assert.deepEqual(steppedOf([last], { changed: ['elements/eins/eins.css', 'foundations/colors/colors.css'] }), []);
+    assert.deepEqual(steppedOf(all), []);
+    assert.deepEqual(steppedOf([]), []);
+  });

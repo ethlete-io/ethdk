@@ -70,7 +70,7 @@ const SHOWN_SHARE = 0.25;
 
 /** Whether the view shows enough of one of `frames` to see it: the whole frame, or a quarter of the viewport's height. */
 export const showsOneOf = (
-  frames: CanvasLayout['frames'],
+  frames: readonly Pick<CanvasLayout['frames'][number], 'x' | 'y' | 'w' | 'h'>[],
   { scale, tx, ty, width, height }: { scale: number; tx: number; ty: number; width: number; height: number },
 ) =>
   frames.some(({ x, y, w, h }) => {

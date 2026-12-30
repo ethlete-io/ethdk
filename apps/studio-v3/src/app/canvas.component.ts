@@ -40,6 +40,7 @@ import {
   debounceTime,
   delay,
   filter,
+  forkJoin,
   fromEvent,
   map,
   merge,
@@ -173,7 +174,9 @@ import {
   placeBoxesOf,
   placeScrollsOf,
   standScrollsOf,
+  deviceInViewOf,
   revealPlanOf,
+  shownInFramesOf,
   sectionBoxesOf,
   sectionScrollsOf,
   jumpBoxOf,
@@ -283,6 +286,9 @@ type ShownPlan = Exclude<RevealPlan, { kind: 'none' }>;
 type CanvasPlace = Pick<CanvasView, 'scale' | 'tx' | 'ty'>;
 
 type RevealMove = Pick<SectionReveal, 'onlyIfHidden' | 'nearest' | 'readable'>;
+
+/** How long after a step its sections may still change their height, in ms. */
+const STEPPED_DRAWN_WITHIN = 5_000;
 
 const PLACE_MOVE: RevealMove = { onlyIfHidden: true, nearest: true };
 
@@ -1065,6 +1071,8 @@ export class CanvasComponent {
   private settledReveal: RevealRequest | null = null;
   /** The settled request whose measured place may still arrive; null once the person moved the view. */
   private placeAwaited: RevealRequest | null = null;
+  /** The request of a step whose sections may still get their new height, and whether the view went to one of them. */
+  private steppedAwaited: { request: RevealRequest; until: number; hasMoved: boolean } | null = null;
   /** The request whose round heading is in view already. */
   private headedReveal: RevealRequest | null = null;
   private fitGeometry = '';
@@ -3049,11 +3057,11 @@ export class CanvasComponent {
 
     const left = { key: this.seenRoundsKey, scale: this.scale(), tx: this.tx(), ty: this.ty() };
     const { views, back } = stepViewsOn(this.stepViews ?? [], { key: next.key, left });
-    const known = this.shownLayoutAt?.(left.scale).rows ?? [];
     this.seenRounds = next.count;
     this.seenRoundsKey = next.key;
     this.shownLayoutAt = layoutAt;
-    this.settledReveal = this.wantedReveal();
+    const wanted = this.wantedReveal();
+    if (!wanted || !('stepped' in wanted)) this.settledReveal = wanted;
     this.placeAwaited = null;
     this.placedRow = null;
     this.viewMoved = true;
@@ -3061,7 +3069,7 @@ export class CanvasComponent {
       this.scale.set(back.scale);
       this.tx.set(back.tx);
       this.ty.set(back.ty);
-    } else if (next.row && known.every(({ id }) => id !== next.row)) this.panToHiddenRound(next.row, next.device);
+    }
     this.stepViews = views;
 
     return true;
@@ -3134,6 +3142,7 @@ export class CanvasComponent {
     this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
     this.placeAwaited = null;
+    this.steppedAwaited = null;
     this.dropClick();
   }
 
@@ -3142,7 +3151,7 @@ export class CanvasComponent {
     const bridge = this.bridge();
     // Read before the return below: a settled request still has to see the layout its measured place arrives with.
     const layout = this.layout();
-    const isSettled = request === this.settledReveal && request !== this.placeAwaited;
+    const isSettled = request === this.settledReveal && request !== this.placeAwaited && !this.awaitsStepped(request);
     if (
       !request ||
       isSettled ||
@@ -3159,7 +3168,7 @@ export class CanvasComponent {
       errors: this.shownErrors(),
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
-    if (!plan || (request === this.settledReveal && plan.kind !== 'place')) return;
+    if (!plan || (request === this.settledReveal && plan.kind !== 'place' && !this.awaitsStepped(request))) return;
 
     untracked(() => {
       if ('row' in request && this.heldId()) {
@@ -3248,25 +3257,82 @@ export class CanvasComponent {
   }
 
   private revealSection(request: RevealRequest, plan: SectionPlan) {
-    const { section } = plan;
-    this.scrollPhonesTo(section, plan.round.length ? {} : request);
-    this.bridge()
-      ?.sectionRectsOf$(section, {
-        retryStale: () => request === this.wantedReveal() && request !== this.settledReveal,
-      })
+    if ('section' in request && request.stepped) this.revealStepped(request, request.stepped);
+    else this.scrollToRevealed(request, { request, plan });
+  }
+
+  private awaitsStepped(request: RevealRequest | null) {
+    return !!request && this.steppedAwaited?.request === request && Date.now() < this.steppedAwaited.until;
+  }
+
+  private revealStepped(request: SectionReveal, stepped: readonly string[]) {
+    const bridge = this.bridge();
+    if (!bridge) return;
+    if (request !== this.settledReveal && this.steppedAwaited?.request !== request)
+      this.steppedAwaited = { request, until: Date.now() + STEPPED_DRAWN_WITHIN, hasMoved: false };
+    const retryStale = () => request === this.wantedReveal() && this.awaitsStepped(request);
+    forkJoin(stepped.map((section) => bridge.sectionRectsOf$(section, { retryStale }).pipe(take(1))))
       .pipe(
-        tap((rects) => this.revealRects(rects, { request, plan })),
+        filter(() => retryStale()),
+        tap((found) => {
+          const pages = this.layout().frames.filter(({ variant }) => !variant);
+          const view = this.viewOnScreen();
+          const { clientWidth: width, clientHeight } = this.viewport().nativeElement;
+          const height = clientHeight - this.bottomToolsHeight();
+          const offset = this.canvasOffset();
+          const rects = found.flat().map((rect) => ({ frameId: rect.frameId, ...studioRectOf(rect, offset) }));
+          const boxes = shownInFramesOf(rects, { frames: pages, view }).map(({ left, right, top, bottom }) => ({
+            x: left - view.left,
+            y: top - view.top,
+            w: right - left,
+            h: bottom - top,
+          }));
+          const at = found.findIndex((of) => of.some(({ frameId }) => pages.some(({ id }) => id === frameId)));
+          const section = stepped[at];
+          const isInSight = showsOneOf(boxes, { scale: 1, tx: 0, ty: 0, width, height });
+          if (section === undefined || (isInSight && !this.steppedAwaited?.hasMoved)) {
+            this.settledReveal = request;
+
+            return;
+          }
+          const device = deviceInViewOf(pages, { view, size: { width, height } }) ?? request.device;
+          const frames = pages.filter(({ id }) => found[at]?.some(({ frameId }) => frameId === id));
+          if (this.steppedAwaited) this.steppedAwaited.hasMoved = true;
+          this.scrollToRevealed(request, {
+            request: { ...request, section, device },
+            plan: { kind: 'section', section, frames, round: [] },
+          });
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }
 
-  private revealRects(rects: SectionRect[], { request, plan }: { request: RevealRequest; plan: SectionPlan }) {
-    if (request !== this.wantedReveal() || request === this.settledReveal) return;
+  /** `asked` is the request to settle, `request` what it leads to. */
+  private scrollToRevealed(asked: RevealRequest, { request, plan }: { request: RevealRequest; plan: SectionPlan }) {
+    const { section } = plan;
+    const isWanted = () => asked === this.wantedReveal() && (asked !== this.settledReveal || this.awaitsStepped(asked));
+    this.scrollPhonesTo(section, plan.round.length ? {} : request);
+    this.bridge()
+      ?.sectionRectsOf$(section, {
+        retryStale: isWanted,
+      })
+      .pipe(
+        filter(isWanted),
+        tap((rects) => this.revealRects(rects, { settles: asked, request, plan })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  private revealRects(
+    rects: SectionRect[],
+    { settles, request, plan }: { settles: RevealRequest; request: RevealRequest; plan: SectionPlan },
+  ) {
     const shown = deviceBoxesOf(rects, { frames: plan.frames, device: request.device });
     if (!shown.length) return;
 
-    this.settledReveal = request;
+    this.settledReveal = settles;
     const offset = this.canvasOffset();
     const room = this.viewport().nativeElement.clientHeight - this.bottomToolsHeight();
     const asked = 'section' in request ? request : null;

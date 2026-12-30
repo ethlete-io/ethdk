@@ -61,7 +61,7 @@ export const jumpBoxOf = <T extends { top: number; bottom: number }>(
   { span, room }: { span?: SectionSpan; room: number },
 ): T => (box.bottom - box.top <= room ? box : spanBoxOf(box, span));
 
-/** A section the view is to show, or its `span` where the section is taller than the free area. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it, `readable` marks a jump: it fits the width first where the zoom is too small to read and shows all of a section that fits. */
+/** A section the view is to show, or its `span` where the section is taller than the free area. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it, `readable` marks a jump: it fits the width first where the zoom is too small to read and shows all of a section that fits. `stepped` are the sections undo or redo changed: the view moves only when none of them is in sight, and to the page, never to a round. */
 export type SectionReveal = {
   section: string;
   span?: SectionSpan;
@@ -70,6 +70,7 @@ export type SectionReveal = {
   roundOnly?: boolean;
   nearest?: boolean;
   readable?: boolean;
+  stepped?: readonly string[];
 };
 
 /** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
@@ -129,8 +130,8 @@ export const revealPlanOf = (
     errors?: Readonly<Record<string, unknown>>;
   },
 ): RevealPlan | null => {
-  const round = roundFramesOf(layout, request);
   const asked = 'row' in request ? null : request;
+  const round = asked?.stepped ? [] : roundFramesOf(layout, request);
   if (!round.length && (!asked || asked.roundOnly)) return { kind: 'none' };
 
   const pages = layout.frames.filter((frame) => !frame.variant && !frame.inWork);
@@ -194,6 +195,37 @@ const screenSpanOf = (frame: CanvasFrame, { left, tx, scale }: View) => ({
   left: left + tx + frame.x * scale,
   right: left + tx + (frame.x + frame.w) * scale,
 });
+
+/** The `rects` of sections as far as their frame shows them in `view`: a frame that scrolls cuts off the rest. */
+export const shownInFramesOf = <T extends Box & { frameId: string }>(
+  rects: readonly T[],
+  { frames, view }: { frames: readonly CanvasFrame[]; view: View },
+) =>
+  rects.flatMap((rect) => {
+    const frame = frames.find(({ id }) => id === rect.frameId);
+    if (!frame) return [];
+    const from = view.top + view.ty + frame.y * view.scale;
+    const top = Math.max(rect.top, from);
+    const bottom = Math.min(rect.bottom, from + frame.h * view.scale);
+
+    return bottom > top ? [{ ...rect, top, bottom }] : [];
+  });
+
+/** The device of the frame that takes up most of a viewport of `size`; null when none is in it. */
+export const deviceInViewOf = (
+  frames: readonly CanvasFrame[],
+  { view: { tx, ty, scale }, size }: { view: Omit<View, 'left' | 'top'>; size: { width: number; height: number } },
+) => {
+  const shares = frames.map(({ device, x, y, w, h }) => {
+    const width = Math.min(tx + (x + w) * scale, size.width) - Math.max(tx + x * scale, 0);
+    const height = Math.min(ty + (y + h) * scale, size.height) - Math.max(ty + y * scale, 0);
+
+    return { device, share: Math.max(0, width) * Math.max(0, height) };
+  });
+  const most = Math.max(...shares.map(({ share }) => share), 0);
+
+  return most ? (shares.find(({ share }) => share === most)?.device ?? null) : null;
+};
 
 const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
   const shown = frames.filter((frame) => frame.device === device);

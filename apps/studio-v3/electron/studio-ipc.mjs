@@ -1127,6 +1127,7 @@ export function registerStudioIpc({
       const before = await historyOf(dir);
       const id = direction === 'state' ? (state === before.current ? null : state) : before[direction];
       const isOwn = isBeside ? isOfRunningWork(productId) : null;
+      let stepped = null;
       if (id) {
         const stateOf = (one) => before.states.find((state) => state.id === one);
         const busyText = offTextOf(what);
@@ -1137,11 +1138,11 @@ export function registerStudioIpc({
           if (isBeside) chat.stepsBeside(productId);
         };
         const changed = await pathsBetween(dir, before.current, id);
+        const { placesOfStep, placeTextsIn, steppedSectionsOf } = await import('./step-places.mjs');
+        const textsBefore = placeTextsIn(folder);
         await watch.choosingPage(productId, async () => {
           const keeps = await picturesInChat(productId);
           if (isBeside) {
-            const { placesOfStep, placeTextsIn } = await import('./step-places.mjs');
-            const textsBefore = placeTextsIn(folder);
             const shown = join(designRootOf(shownProject()), productId);
             const written = await goToState(dir, folder, id, { keeps, isOwn, busyText, shown, begins });
             broughtBeside.set(productId, new Set([...(broughtBeside.get(productId) ?? []), ...written]));
@@ -1157,13 +1158,17 @@ export function registerStudioIpc({
           await stepAnswers(key, productId, standsIn(await keptStatesOf(dir)));
           const { page } = stateOf(direction === 'undo' ? before.current : id);
           const shown = shownPageIdFor(key, productId) ?? START_PAGE_ID;
-          watch.showPage(key, productId, await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID }));
+          const pageId = await pageAfterStep(folder, { changed, shown, page: page ?? START_PAGE_ID });
+          watch.showPage(key, productId, pageId);
+          stepped = { pageId, sections: steppedSectionsOf(textsBefore, placeTextsIn(folder), { pageId, changed }) };
         });
       }
       const { undo, redo } = isBeside ? await stepsBesideOf(productId) : await historyOf(dir);
 
       return async () => {
         if (id) await emitStart(key, productId);
+        // After the start: the canvas looks for the sections on the page the step led to.
+        if (stepped?.sections.length) emit({ key, type: 'sections-stepped', ...stepped });
         names.stepped(folder, namesRequestOf(key, productId));
         await tellStands(productId);
 

@@ -75,7 +75,36 @@ const studioOn = (page, shot) => {
     await page.mouse.wheel(x, y);
   };
 
-  return { undo, redo, read, settled, step, wheel };
+  /** Where the page shows `section` in the viewport: whether a part one can see is there, whether all of it is, and on which device. */
+  const sectionSeen = (section) =>
+    page.evaluate(async (id) => {
+      const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+      const view = canvas.viewport().nativeElement.getBoundingClientRect();
+      const offset = canvas.canvasOffset();
+      const rects = await new Promise((done) => canvas.bridge().sectionRectsOf$(id).subscribe(done));
+      const pages = canvas.layout().frames.filter(({ variant }) => !variant);
+      const boxes = rects.flatMap((rect) => {
+        const frame = pages.find((one) => one.id === rect.frameId);
+        if (!frame) return [];
+        const top = rect.top + offset.top - view.top;
+        const bottom = rect.bottom + offset.top - view.top;
+        const [left, right] = [rect.left + offset.left, rect.right + offset.left];
+        const isBeside = right <= view.left || left >= view.right;
+        const shown = isBeside ? 0 : Math.min(bottom, view.height) - Math.max(top, 0);
+
+        return [{ device: frame.device, top, bottom, shown, height: view.height }];
+      });
+      const seen = boxes.filter(({ top, bottom, shown, height }) => shown >= Math.min(bottom - top, height / 4) - 1);
+
+      return {
+        isSeen: seen.length > 0,
+        devices: seen.map(({ device }) => device),
+        isWhole: seen.some(({ top, bottom, shown, height }) => shown >= Math.min(bottom - top, height * 0.6) - 1),
+        boxes,
+      };
+    }, section);
+
+  return { undo, redo, read, settled, step, wheel, sectionSeen };
 };
 
 const roundIn = ({ shown }) => shown.some((id) => id.startsWith('section:'));
@@ -93,7 +122,7 @@ for (const one of PICKS) {
       await mkdir(SHOTS, { recursive: true });
       await of.screenshot({ path: join(SHOTS, `${one.name}-${++at}-${name}.png`) });
     };
-    const { undo, redo, settled, step, wheel } = studioOn(page, shot);
+    const { undo, redo, settled, step, wheel, sectionSeen } = studioOn(page, shot);
     const part = async (name, run) => {
       t.diagnostic(name);
       await run();
@@ -128,7 +157,7 @@ for (const one of PICKS) {
 
     await part('zoomed in, the round is out of view', async () => {
       const back = await step(undo, 'near-undo');
-      assert.ok(roundIn(back));
+      assert.ok((await sectionSeen(section)).isSeen, 'the undone section on the page is in sight');
       assert.equal(back.view[0], near.view[0]);
       assert.deepEqual((await step(redo, 'near-redo')).view, near.view);
     });
@@ -146,7 +175,7 @@ for (const one of PICKS) {
     await part('the way back in the chat line', async () => {
       const before = await settled('chat-before');
       const back = await step(undo, 'chat-undo');
-      assert.ok(roundIn(back));
+      assert.ok((await sectionSeen(section)).isSeen, 'the undone section on the page is in sight');
       assert.equal(back.view[0], before.view[0]);
       const way = page.locator('et-chat-panel').getByRole('button', { name: 'Zurück zu diesem Stand', exact: true });
       const after = await step(way.last(), 'chat-way-back');
@@ -167,5 +196,66 @@ for (const one of PICKS) {
       assert.equal(after.view[0], opened.view[0]);
       assert.ok(pageIn(after));
     });
+  });
+}
+
+for (const one of PICKS) {
+  test(`${one.name}: a step whose section is out of sight leads to it on the page`, { timeout: 240_000 }, async (t) => {
+    const { section } = one;
+    const app = await openProduct(t, await filesOf(t, one));
+    const { page } = app;
+    const shot = async (of, name) => {
+      if (!SHOTS || !name.startsWith('shot-')) return;
+      await mkdir(SHOTS, { recursive: true });
+      await of.screenshot({ path: join(SHOTS, `undo-view2-${one.name}-${name.slice(5)}.png`) });
+    };
+    const { undo, redo, settled, step, sectionSeen } = studioOn(page, shot);
+    const chip = `section:${section}:r1:fresh:desktop`;
+
+    await partVariantsRowIn(page).click();
+    await chipSettled(app, chip);
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await chipSettled(app, chip);
+    await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await waitFor(() => undo.isEnabled(), 'picked');
+    await settled('picked');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    for (let time = 0; time < 4; time++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+    await settled('near');
+
+    /** Moves the view as a hand does; a drag over the page would move its marked section. */
+    const drag = (y) =>
+      page.evaluate((by) => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvas.viewMovedByHand();
+        canvas.viewMoved = true;
+        canvas.ty.update((ty) => ty + by);
+      }, y);
+    const leave = async () => {
+      for (const y of [500, -500])
+        for (let time = 0; time < 10; time++) {
+          await drag(y);
+          const at = await settled('left');
+          if (!pageIn(at)) break;
+          if (!(await sectionSeen(section)).isSeen) return at;
+        }
+
+      return assert.fail('the section leaves the view while the page stays in it');
+    };
+    const way = page.locator('et-chat-panel').getByRole('button', { name: 'Zurück zu diesem Stand', exact: true });
+    for (const [name, button] of [
+      ['undo', () => undo],
+      ['redo', () => redo],
+      ['undo-again', () => undo],
+      ['back', () => way.last()],
+    ]) {
+      const left = await leave();
+      const after = await step(button(), `shot-${name}`);
+      const seen = await sectionSeen(section);
+      t.diagnostic(JSON.stringify({ name, left: left.view, after: after.view, seen }));
+      assert.ok(seen.isWhole, `${name}: the section is in sight on the page`);
+      assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
+    }
   });
 }

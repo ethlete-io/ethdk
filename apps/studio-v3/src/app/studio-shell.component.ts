@@ -2061,6 +2061,15 @@ export class StudioShellComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.bridge.sectionsStepped$
+      .pipe(
+        filter(({ key }) => key === this.chat()?.key),
+        tap(({ pageId, sections: [section, ...others] }) => {
+          if (section) this.requestReveal({ section, stepped: [section, ...others], nearest: true }, pageId);
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     this.bridge.chatAsked$
       .pipe(
         filter((key) => key !== this.selected() && this.entries().some((entry) => entry.key === key)),
