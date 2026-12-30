@@ -44,12 +44,14 @@ const filesOf = ({ html, css }) => ({
   ].join('\n'),
 });
 
+/** Asks the window the person sees: the hidden one that draws for comparisons keeps a debugger of its own. */
 const debuggerIs = (inspect, isAttached) =>
   inMain(
     inspect,
     `(async () => {
         const { webContents } = require('electron');
-        const isAttached = () => webContents.getAllWebContents().some((one) => one.debugger.isAttached());
+        const studio = webContents.getAllWebContents().find((one) => new URL(one.getURL()).pathname === '/');
+        const isAttached = () => studio.debugger.isAttached();
         for (let i = 0; i < 100 && isAttached() !== ${isAttached}; i++) await new Promise((next) => setTimeout(next, 100));
         if (isAttached() !== ${isAttached}) throw new Error('the debugger is not ${isAttached ? 'attached' : 'detached'}');
       })()`,
