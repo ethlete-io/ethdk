@@ -1167,8 +1167,8 @@ export function registerStudioIpc({
 
       return async () => {
         if (id) await emitStart(key, productId);
-        // After the start: the canvas looks for the sections on the page the step led to.
-        if (stepped?.sections.length) emit({ key, type: 'sections-stepped', ...stepped });
+        // After the start: the canvas looks for the destination in the state the step led to.
+        if (stepped) emit({ key, type: 'sections-stepped', ...stepped });
         names.stepped(folder, namesRequestOf(key, productId));
         await tellStands(productId);
 

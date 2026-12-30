@@ -78,7 +78,8 @@ export const placeTextsIn = (folder) => {
     return read.get(base);
   };
   const texts = new Map();
-  const add = (place, own) => texts.set(JSON.stringify(place), { place, text: wholeOf(own, { partOf, foundations }) });
+  const add = (place, own) =>
+    texts.set(JSON.stringify(place), { place, html: own.html, text: wholeOf(own, { partOf, foundations }) });
   for (const pageId of namesIn(join(folder, 'pages')).filter(isPageId)) {
     const { html, css, source } = ownFilesOf(pageId);
     const ofPage = [css, source].map((path) => textAt(join(folder, path))).join('\n');
@@ -98,15 +99,18 @@ export const placeTextsIn = (folder) => {
 export const steppedSectionsOf = (before, after, { pageId, changed }) => {
   if (changed.some((path) => path.startsWith('foundations/'))) return [];
   const isOnPage = ({ place }) => place.isOnPage && place.pageId === pageId;
-  const sections = [...after.values()].filter(isOnPage).map(({ place }) => place.section);
-  const stepped = new Set(
-    placesOfStep(before, after)
-      .filter((place) => isOnPage({ place }))
-      .map(({ section }) => section),
-  );
-  const found = sections.filter((section) => stepped.has(section));
+  const sections = [...after].filter(([, entry]) => isOnPage(entry));
+  const { html, css } = ownFilesOf(pageId);
+  const preferMarkup = changed.includes(html) && changed.includes(css);
+  const markupChanged =
+    preferMarkup &&
+    [...new Map([...before, ...after])].some(
+      ([key, entry]) => isOnPage(entry) && before.get(key)?.html !== after.get(key)?.html,
+    );
+  const field = markupChanged ? 'html' : 'text';
+  const found = sections.filter(([key, entry]) => before.get(key)?.[field] !== entry[field]);
 
-  return found.length === sections.length && found.length > 1 ? [] : found;
+  return found.length === sections.length && found.length > 1 ? [] : found.map(([, { place }]) => place.section);
 };
 
 /** The places whose text differs between `before` and `after` (`placeTextsIn`), as `stepped` takes them. */

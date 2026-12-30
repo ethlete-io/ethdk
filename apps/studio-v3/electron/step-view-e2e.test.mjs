@@ -208,6 +208,41 @@ for (const one of PICKS) {
 }
 
 for (const one of PICKS) {
+  test(`${one.name}: undoing Verwerfen brings the hidden round into view`, { timeout: 240_000 }, async (t) => {
+    const app = await openProduct(t, await filesOf(t, one));
+    const { page } = app;
+    const { undo, settled, step } = studioOn(page, () => undefined);
+
+    await partVariantsRowIn(page).click();
+    await chipSettled(app, `section:${one.section}:r1:fresh:desktop`);
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    const drop = page.locator('[data-row="round-1"]').getByRole('button', { name: 'Verwerfen', exact: true });
+    await step(drop, 'discarded');
+
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    for (let time = 0; time < 6; time++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+    const pageFillsView = await page.evaluate(() => {
+      const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+      const standing = canvas.layout().frames.find(({ id }) => id === 'page:desktop');
+      if (!standing) return false;
+      canvas.viewMovedByHand();
+      canvas.viewMoved = true;
+      canvas.ty.set(24 - standing.y * canvas.scale());
+
+      return 24 + standing.h * canvas.scale() >= canvas.viewport().nativeElement.clientHeight;
+    });
+    assert.ok(pageFillsView, 'the restored round will be below the view');
+    const left = await settled('left-on-page');
+    assert.ok(pageIn(left));
+    assert.equal(roundIn(left), false);
+
+    const back = await step(undo, 'undo-verwerfen');
+    assert.ok(roundIn(back), 'the restored round is in sight');
+    assert.equal(back.view[0], left.view[0], 'the zoom stays');
+  });
+}
+
+for (const one of PICKS) {
   test(`${one.name}: a step whose section is out of sight leads to it on the page`, { timeout: 240_000 }, async (t) => {
     const { section } = one;
     const app = await openProduct(t, await filesOf(t, one));

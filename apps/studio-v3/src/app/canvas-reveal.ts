@@ -74,7 +74,7 @@ export type SectionReveal = {
 };
 
 /** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
-export type RoundReveal = { row: string; device: FrameDevice };
+export type RoundReveal = { row: string; device: FrameDevice; openedByStep?: string };
 
 /** `unfolds` is the key of the round that has to be open for it. */
 export type RevealRequest = (SectionReveal | RoundReveal) & { unfolds?: number };

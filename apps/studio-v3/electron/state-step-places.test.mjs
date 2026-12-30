@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { adoptOption } from './adopt.mjs';
 import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { begun } from './fixtures/state-steps-studio.mjs';
@@ -11,6 +12,7 @@ import { startStateOf } from './product-state.mjs';
 import { placesOfStep, placeTextsIn, steppedSectionsOf } from './step-places.mjs';
 
 const PAGE = 'pages/start/page.html';
+const PAGE_CSS = 'pages/start/page.css';
 const PLAIN = 'einzeln';
 const FURTHER = { lagerleitstand: 'auftraege', tischlerei: 'leistungen' };
 
@@ -131,6 +133,43 @@ for (const one of CASES) {
       );
     });
 }
+
+for (const one of CASES)
+  test(`${one.id}: picking plain markup leads to its section when rules leave the page CSS`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-v3-step-places-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await splitProduct(folder, one);
+    const page = await readFile(join(folder, PAGE), 'utf8');
+    const target = `${one.section}-einzeln`;
+    const round = `pages/start/${target}-round-1/fresh`;
+    const css = '.steht { padding: 2px; }\n.nur-hier { margin: 3px; }\n';
+    await writeFiles(folder, {
+      [PAGE]: `${page.replace('<p>Allein', '<p class="steht">Allein')}<section data-section="${target}" data-name="Zweiter Bereich"><p class="nur-hier">Vorher</p></section>`,
+      [PAGE_CSS]: css,
+      'pages/start/changes.json': JSON.stringify({ asked: [target] }),
+      [`${round}.json`]: JSON.stringify({ name: 'Anders', why: 'Weil.' }),
+      [`${round}.html`]: '<h2>Nachher</h2>',
+      [`${round}.css`]: ':host { display: block; }',
+    });
+    const before = placeTextsIn(folder);
+    await writeFile(join(folder, PAGE_CSS), css.replace('3px', '5px'));
+    const cssOnly = placeTextsIn(folder);
+    assert.deepEqual(steppedSectionsOf(before, cssOnly, { pageId: 'start', changed: [PAGE_CSS] }), [PLAIN, target]);
+    await writeFile(join(folder, PAGE_CSS), css);
+
+    await adoptOption(folder, { step: 'startseite', section: target, round: 1, id: 'fresh', pageId: 'start' });
+    const after = placeTextsIn(folder);
+    const pickedCss = await readFile(join(folder, PAGE_CSS), 'utf8');
+    assert.doesNotMatch(pickedCss, /nur-hier/u);
+    assert.match(pickedCss, /steht/u);
+    const changedPlaces = placeNamesOf(before, after);
+    assert.ok(changedPlaces.includes(PLAIN));
+    assert.ok(changedPlaces.includes(target));
+
+    const step = { pageId: 'start', changed: [PAGE, PAGE_CSS] };
+    assert.deepEqual(steppedSectionsOf(after, before, step), [target], 'undo');
+    assert.deepEqual(steppedSectionsOf(before, after, step), [target], 'redo');
+  });
 
 for (const one of CASES)
   test(`${one.id}: a step leads to the sections it changed, a foundation or the whole page to none`, async (t) => {

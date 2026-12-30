@@ -2065,7 +2065,13 @@ export class StudioShellComponent {
       .pipe(
         filter(({ key }) => key === this.chat()?.key),
         tap(({ pageId, sections: [section, ...others] }) => {
-          if (section) this.requestReveal({ section, stepped: [section, ...others], nearest: true }, pageId);
+          if (section) {
+            this.requestReveal({ section, stepped: [section, ...others], nearest: true }, pageId);
+
+            return;
+          }
+          const round = this.newRound();
+          if (round?.row && round.isStep) this.requestReveal({ row: round.row, openedByStep: round.key }, pageId);
         }),
         takeUntilDestroyed(),
       )

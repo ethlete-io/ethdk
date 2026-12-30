@@ -1075,6 +1075,7 @@ export class CanvasComponent {
   private steppedAwaited: { request: RevealRequest; until: number; hasMoved: boolean } | null = null;
   /** The request whose round heading is in view already. */
   private headedReveal: RevealRequest | null = null;
+  private openedByStep: { key: string; row: string } | null = null;
   private fitGeometry = '';
   private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
   private drawnKey: string | null = null;
@@ -1542,6 +1543,7 @@ export class CanvasComponent {
         this.viewMoved = false;
         this.isZoomKept = false;
         this.stepViews = null;
+        this.openedByStep = null;
         this.seenRoundsKey = this.held.newRound()?.key ?? null;
         const target = this.held.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
@@ -3057,11 +3059,21 @@ export class CanvasComponent {
 
     const left = { key: this.seenRoundsKey, scale: this.scale(), tx: this.tx(), ty: this.ty() };
     const { views, back } = stepViewsOn(this.stepViews ?? [], { key: next.key, left });
+    const known = this.shownLayoutAt?.(left.scale).rows;
+    const opened =
+      known &&
+      layoutAt(left.scale).rows.find(
+        ({ id, kind, targetId, toggle }) =>
+          id.startsWith('round-') &&
+          (!toggle || toggle.open) &&
+          !known.some((row) => row.id === id && row.kind === kind && row.targetId === targetId),
+      );
+    this.openedByStep = opened ? { key: next.key, row: opened.id } : null;
     this.seenRounds = next.count;
     this.seenRoundsKey = next.key;
     this.shownLayoutAt = layoutAt;
     const wanted = this.wantedReveal();
-    if (!wanted || !('stepped' in wanted)) this.settledReveal = wanted;
+    if (!wanted || (!('stepped' in wanted) && !('openedByStep' in wanted))) this.settledReveal = wanted;
     this.placeAwaited = null;
     this.placedRow = null;
     this.viewMoved = true;
@@ -3161,6 +3173,18 @@ export class CanvasComponent {
       this.fittedKey() !== this.held.fitKey()
     )
       return;
+
+    if ('row' in request && request.openedByStep !== undefined) {
+      this.settledReveal = request;
+      const opened = this.openedByStep;
+      if (opened?.key === request.openedByStep && opened.key === this.held.newRound()?.key) {
+        const views = this.stepViews;
+        this.panToHiddenRound(opened.row, request.device);
+        this.stepViews = views;
+      }
+
+      return;
+    }
 
     const plan = revealPlanOf(layout, {
       request,
