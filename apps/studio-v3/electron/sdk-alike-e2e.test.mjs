@@ -102,6 +102,12 @@ const shownIn = () => {
     .flatMap((drawing) => [...drawing.querySelectorAll('[data-use-row], th[data-use-column], [data-use-line]')])
     .filter((one) => one.checkVisibility());
 
+  const withoutGround = new CSSStyleSheet();
+  withoutGround.replaceSync('[data-drawing][data-drawing-ground]::after { display: none !important; }');
+  document.adoptedStyleSheets.push(withoutGround);
+  const cut = drawings.filter((drawing) => drawing.scrollWidth > drawing.clientWidth).length;
+  document.adoptedStyleSheets.pop();
+
   return {
     ids: seen.map(({ dataset }) => dataset.useRow ?? dataset.useColumn ?? dataset.useLine),
     titles: seen.flatMap((one) => one.querySelector(':scope > [data-use-title]')?.textContent ?? []),
@@ -120,7 +126,7 @@ const shownIn = () => {
             ],
       ),
     ),
-    cut: drawings.filter((drawing) => drawing.scrollWidth > drawing.clientWidth).length,
+    cut,
   };
 };
 
