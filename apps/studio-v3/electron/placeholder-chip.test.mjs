@@ -73,7 +73,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 test(
-  'while a round draws, every placeholder chip keeps its device name whole and drops the state when it does not fit',
+  'while a round draws, every placeholder chip shows its device name and its state whole',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-chip-'));
@@ -156,9 +156,9 @@ test(
     const phone = measured.filter(({ id }) => id.endsWith(':phone'));
     assert.ok(phone.length > 0 && phone.every(({ name }) => name === 'Mobil'));
     assert.deepEqual(
-      measured.map(({ id, stateShown }) => [id.split(':')[2], stateShown]),
-      measured.map(({ id }) => [id.split(':')[2], id.endsWith(':desktop')]),
-      'the wide desktop chip keeps its state, the narrow phone chip drops it',
+      measured.filter(({ stateShown }) => !stateShown),
+      [],
+      'no placeholder chip drops its state',
     );
     if (shots) await page.screenshot({ path: join(shots, 'placeholders-fit.png') });
   },

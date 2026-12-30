@@ -467,3 +467,84 @@ for (const { name, files, id } of DIRECT)
     await waitFor(() => input.isEnabled(), 'the agent is free');
     await waitFor(async () => (await page.locator('[data-changing]').count()) === 0, 'the mark goes', 10_000);
   });
+
+const labelsOf = (page) =>
+  page.locator('[data-chip]').evaluateAll((all) =>
+    all.map((chip) => {
+      const row = chip.getBoundingClientRect();
+      const parts = [...chip.children].map((one) => ({ one, box: one.getBoundingClientRect() }));
+
+      return {
+        id: chip.dataset.chip,
+        marks: chip.querySelectorAll('[data-changing], [data-in-work]').length,
+        cut: parts
+          .filter(
+            ({ one, box }) =>
+              one.scrollWidth > one.clientWidth + 1 || box.right > row.right + 1 || box.bottom > row.bottom + 1,
+          )
+          .map(({ one }) => one.textContent.trim()),
+        left: row.left,
+        right: Math.max(...parts.map(({ box }) => box.right)),
+        top: row.top,
+      };
+    }),
+  );
+
+const assertWhole = async (page, what, isMarked) => {
+  const labels = await labelsOf(page);
+  const marked = labels.filter(({ id }) => isMarked(id));
+  assert.equal(marked.length, BOTH.length, `${what}: ${JSON.stringify(labels)}`);
+  for (const { id, marks, cut, left, right, top } of marked) {
+    assert.equal(marks, 1, `${what}: ${id} names the work`);
+    assert.deepEqual(cut, [], `${what}: ${id} is cut`);
+    for (const other of labels)
+      if (other.id !== id && Math.abs(other.top - top) < 2 && other.left > left)
+        assert.ok(right < other.left, `${what}: ${id} reaches ${other.id}`);
+  }
+};
+
+for (const { name, files, id } of DIRECT)
+  test(`${name}: name and mark stand whole in one line at every zoom`, { timeout: 240_000 }, async (t) => {
+    const path = `elements/${id}/${id}.html`;
+    const [change, draw, end] = await agentOf(t, [
+      { [path]: `${files[path]}<!-- neu -->` },
+      { [`pages/start/${id}-round-1/a.json`]: JSON.stringify({ name: 'Weg A', why: 'Weil.' }) },
+    ]);
+    const app = await openProduct(t, files);
+    const { page } = app;
+    const zoomTo = async (zoom) => {
+      await page.evaluate((to) => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvas.zoomBy(to / canvas.scale());
+      }, zoom);
+      await page.waitForTimeout(500);
+    };
+    const shot = async (what) => {
+      if (shotDir) await page.screenshot({ path: join(shotDir, `mark-room-${what}-${name}.png`) });
+    };
+    await standsStill(
+      app,
+      BOTH.map((device) => `page:${device}`),
+    );
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(WISH);
+    await input.press('Enter');
+    const check = async (what, isMarked) => {
+      for (const zoom of [1, 0.41, 0.2, 0.1]) {
+        await zoomTo(zoom);
+        if (zoom === 0.2) await shot(what);
+        await assertWhole(page, `${what} at ${zoom}`, isMarked);
+      }
+    };
+    await change();
+    await waitFor(async () => (await page.locator('[data-changing]').count()) === BOTH.length, 'the page is marked');
+    await check('20', (chip) => chip.startsWith('page:'));
+    await draw();
+    await waitFor(async () => (await page.locator('[data-in-work]').count()) === BOTH.length, 'the round is marked');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(700);
+    await shot('round');
+    await check('in-round', (chip) => chip.startsWith(`section:${id}:r1:a`));
+    await end();
+    await waitFor(() => input.isEnabled(), 'the agent is free');
+  });

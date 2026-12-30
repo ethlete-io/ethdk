@@ -12,6 +12,7 @@ import type {
 } from './studio-state';
 import { sectionOfPart, sectionPartIdOf } from './explorer-tree.ts';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
+import { WORK_MARKS } from './work-marks.ts';
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
 export type FoundationView = {
@@ -860,10 +861,22 @@ const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 export const MIN_FIT_SCALE = 0.001;
 
-/** `layout` with the frames of each row far enough apart that every name can be read, each name with the free room up to the next frame. */
+/** The width the name of `frame` and any mark of work beside it take at full size. An SDK part is never worked on. */
+export const labelRoomOf = (
+  { label, round, component }: Pick<CanvasFrame, 'label' | 'round' | 'component'>,
+  widthOf: (text: string) => number,
+) => {
+  const marks = round === null ? [WORK_MARKS.changed] : Object.values(WORK_MARKS);
+
+  return (label ? widthOf(label) : 0) + (component?.sdk ? 0 : Math.max(...marks.map(widthOf)));
+};
+
+/** `layout` with the frames of each row far enough apart that every name and the mark of work beside it can be read, each name with the free room up to the next frame. */
 export const withNameRoom = (layout: CanvasLayout, nameWidthOf: (name: string) => number): CanvasLayout => {
   const unit = labelUnitOf(layout.zoom);
   const endOf = ({ x, w, label }: CanvasFrame) => x + Math.max(w, label ? Math.ceil(nameWidthOf(label) * unit) : 0);
+  const labelEndOf = (frame: CanvasFrame) =>
+    frame.x + Math.max(frame.w, Math.ceil(labelRoomOf(frame, nameWidthOf) * unit));
   const rows = new Map<number, CanvasFrame[]>();
   for (const frame of layout.frames) rows.set(frame.y, [...(rows.get(frame.y) ?? []), frame]);
   const placed = new Map<string, CanvasFrame>();
@@ -873,7 +886,7 @@ export const withNameRoom = (layout: CanvasLayout, nameWidthOf: (name: string) =
     const moved = sorted.map((frame, index) => {
       const at = { ...frame, x: frame.x + push };
       const next = sorted[index + 1];
-      if (next) push = Math.max(push, endOf(at) + NAME_GAP * unit - next.x);
+      if (next) push = Math.max(push, labelEndOf(at) + NAME_GAP * unit - next.x);
 
       return at;
     });
@@ -881,7 +894,7 @@ export const withNameRoom = (layout: CanvasLayout, nameWidthOf: (name: string) =
       const next = moved[index + 1];
       const labelW = next
         ? Math.max(frame.w, next.x - NAME_GAP * unit - frame.x)
-        : Math.max(frame.labelW ?? 0, endOf(frame) - frame.x);
+        : Math.max(frame.labelW ?? 0, labelEndOf(frame) - frame.x);
       placed.set(frame.id, { ...frame, labelW });
     }
   }

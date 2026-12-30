@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutAtOf } from '../src/app/shell-canvas.ts';
+import { WORK_MARKS } from '../src/app/work-marks.ts';
+import { DRAWING } from './round-starts.mjs';
 
 const NAMES = {
   werkstatt: [
@@ -63,6 +65,19 @@ for (const [product, named] of Object.entries(NAMES)) {
     }
   });
 
+  test(`${product}: the mark of the work has its room beside every name before it comes, at every zoom`, () => {
+    const layoutAt = layoutAtWith(named);
+    for (const zoom of [0.05, 0.2, 0.25, 0.4, 1, 3]) {
+      const { frames } = layoutAt(zoom);
+      for (const [index, { x, y, labelW, label }] of frames.entries()) {
+        const needed = (nameWidthOf(label) + nameWidthOf(WORK_MARKS.changed)) / Math.max(zoom, 0.25);
+        const next = frames[index + 1];
+        assert.ok(labelW >= needed, `${label} has no room for the mark at ${zoom}`);
+        if (next && next.y === y) assert.ok(next.x > x + labelW, `${label} runs into the next at ${zoom}`);
+      }
+    }
+  });
+
   test(`${product}: only the first drawing takes the tried values`, () => {
     const { frames } = layoutAtWith(named)(1);
     assert.deepEqual(
@@ -71,3 +86,7 @@ for (const [product, named] of Object.entries(NAMES)) {
     );
   });
 }
+
+test('the room is kept for the words a drawn round really shows', () => {
+  assert.equal(WORK_MARKS.drawn, DRAWING);
+});

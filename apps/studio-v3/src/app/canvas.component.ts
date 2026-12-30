@@ -160,6 +160,7 @@ import {
   WorkPlace,
   DroppedRound,
 } from './canvas-layout';
+import { WORK_MARKS } from './work-marks';
 import { SdkDrawn } from './sdk-screen';
 import {
   deviceBoxesOf,
@@ -453,8 +454,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
             <div
               #canvasLabel
               [attr.data-chip]="chip.frame.id"
-              [class.flex-wrap]="!chip.isChanging"
-              class="flex h-7 max-w-full items-center gap-x-1.5 overflow-hidden"
+              class="flex h-7 max-w-full flex-wrap items-center gap-x-1.5 overflow-hidden"
             >
               @if (chip.frame.label) {
                 <span
@@ -464,12 +464,11 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
                   [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
                   [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
                   [class.cursor-pointer]="!chip.frame.inWork"
-                  [class.shrink-0]="!chip.isChanging"
                   [attr.aria-disabled]="chip.frame.inWork || null"
                   [attr.tabindex]="chip.frame.inWork ? -1 : 0"
                   (click)="clickLabel(chip.frame, $event)"
                   (keydown.enter)="chooseByKey(chip.frame)"
-                  class="pointer-events-auto max-w-full min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
+                  class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
                   role="button"
                 >
                   {{ chip.frame.label }}
@@ -481,9 +480,9 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
                 }}</span>
               }
               @if (chip.isChanging) {
-                <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-changing
-                  >in Arbeit</span
-                >
+                <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-changing>{{
+                  WORK_MARKS.changed
+                }}</span>
               }
               @if (chip.frame.recommended) {
                 <span
@@ -1400,6 +1399,8 @@ export class CanvasComponent {
   private start = { x: 0, y: 0 };
 
   private last = { x: 0, y: 0 };
+  protected readonly WORK_MARKS = WORK_MARKS;
+
   constructor() {
     fromEvent(this.host.nativeElement, 'pointerdown', { capture: true })
       .pipe(
@@ -2034,7 +2035,7 @@ export class CanvasComponent {
   }
 
   protected inWorkLabelOf(frame: CanvasFrame) {
-    return frame.drawing?.split('\n')[0] ?? 'in Arbeit';
+    return frame.drawing?.split('\n')[0] ?? WORK_MARKS.changed;
   }
 
   protected isFrameSelected(frame: CanvasFrame) {

@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, CanvasOption, CanvasRound, SdkUsePlace } from './canvas-layout';
-import { CHIP_H, labelUnitOf, pageLayoutOf, withRoundsOf } from './canvas-layout.ts';
+import { CHIP_H, labelRoomOf, labelUnitOf, pageLayoutOf, withRoundsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
@@ -266,7 +266,7 @@ export const drawingsLayoutOf = ({
         label: name,
         selectLabel: name ? `${name} · ${component.name}` : component.name,
       },
-      width: Math.max(frame.w, Math.ceil(labelWidthOf(name))),
+      width: Math.max(frame.w, Math.ceil(labelRoomOf({ ...frame, label: name }, labelWidthOf))),
     }));
   });
 
