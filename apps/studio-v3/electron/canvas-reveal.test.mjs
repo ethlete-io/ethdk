@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { openedScrollKeyOf } from '../src/app/canvas-layout.ts';
 import {
   deviceBoxesOf,
   heightsOfPage,
@@ -162,6 +163,12 @@ test('the measured place of the first alternative wins over its section, on the 
   const planOf = (frames) => revealPlanOf(layoutOf([...PAGES, ...frames]), all);
   assert.equal(planOf([{ ...desktop, place: undefined }, phone]).kind, 'section');
   assert.deepEqual(planOf([desktop, phone]), { kind: 'place', frames: [desktop], round: [desktop, phone] });
+  const waiting = { kind: 'round', frames: [desktop, placed], settled: false };
+  const scrolling = { ...all, scrolls: ({ id }) => id === 'new-phone' };
+  const scrollingPlanOf = (more) => revealPlanOf(layoutOf([...PAGES, desktop, placed]), { ...scrolling, ...more });
+  assert.deepEqual(scrollingPlanOf(), waiting);
+  assert.equal(scrollingPlanOf({ reach: { 'new-phone': {} } }).kind, 'place');
+  assert.equal(scrollingPlanOf({ errors: { 'new-phone': { text: 'kaputt' } } }).kind, 'place');
 
   const view = { left: 10, top: 20, tx: 0, ty: 0, scale: 0.5 };
   const scrolls = placeScrollsOf([desktop, placed], { offsetOf: () => 0 });
@@ -202,6 +209,23 @@ test('every drawn alternative stands at the changed section until someone scroll
     }),
     { a: 1940 },
   );
+});
+
+test('an alternative with something open over it shows its changed section whole when the screen has room for it', () => {
+  const standOf = ({ opened, at = {}, frames = [variant('a', 1, { contentH: 3000 })], scrolls = {} }) =>
+    standScrollsOf(frames, {
+      heights: { a: 3000, [openedScrollKeyOf('a')]: opened },
+      sectionTops: { a: { regal: 2000 } },
+      reach: { a: { regal: { ...covered, ...at } } },
+      scrolls,
+    }).a;
+
+  assert.equal(standOf({ opened: 1951 }), 1940);
+  assert.equal(standOf({ opened: 1900 }), 1900);
+  assert.equal(standOf({ opened: 1951, at: { height: 700 } }), 1951);
+  assert.equal(standOf({ opened: 1200, at: { height: 0 } }), 1200);
+  assert.equal(standOf({ opened: 1200, frames: [frame('a', 'desktop', { contentH: 3000, section: 'regal' })] }), 1200);
+  assert.equal(standOf({ opened: 1951, scrolls: { a: 40 } }), undefined);
 });
 
 test('a changed bar at the edge of the screen leaves the frame where it stands and is looked for at that edge', () => {

@@ -134,12 +134,13 @@ export const revealPlanOf = (
   if (!round.length && (!asked || asked.roundOnly)) return { kind: 'none' };
 
   const pages = layout.frames.filter((frame) => !frame.variant && !frame.inWork);
+  const isReachKnown = (frame: CanvasFrame) => !scrolls(frame) || reach[frame.id] !== undefined;
   const measured = pages.every(
     (frame) =>
       errors[frame.id] !== undefined ||
       (heights[frame.id] !== undefined &&
         (!asked || Object.keys(sectionTops[frame.id] ?? {}).length > 0) &&
-        (!scrolls(frame) || reach[frame.id] !== undefined)),
+        isReachKnown(frame)),
   );
   if (!pages.length || !measured) return null;
   const holding = (frames: readonly CanvasFrame[], section: string | undefined) =>
@@ -151,6 +152,8 @@ export const revealPlanOf = (
     if (first.some(({ id }) => heights[id] === undefined || sectionTops[id] === undefined)) return null;
     const section = first[0]?.section;
     if (section !== undefined && !first.every(({ id }) => isDrawn(sectionTops[id], heights[id])))
+      return { kind: 'round', frames: round, settled: false };
+    if (!first.every((frame) => errors[frame.id] !== undefined || isReachKnown(frame)))
       return { kind: 'round', frames: round, settled: false };
     const placed = first.filter(({ place }) => place);
     if (placed.length) return { kind: 'place', frames: placed, round };
@@ -231,6 +234,13 @@ export const sectionScrollsOf = (
     }),
   );
 
+const openedStandOf = (frame: CanvasFrame, { opened, at }: { opened: number; at: SectionReach | undefined }) => {
+  const stand = Math.min(opened, scrollMaxOf(frame));
+  const fits = !!at?.height && at.height <= frame.h - at.coverTop - at.coverBottom;
+
+  return at && fits ? scrollToSectionOf(frame, { ...at, offset: stand }) : stand;
+};
+
 /** The scroll offsets that bring the changed section into view on every drawn alternative whose frame has no offset yet, and what a condition opened again each time it stands elsewhere. */
 export const standScrollsOf = (
   frames: readonly CanvasFrame[],
@@ -253,12 +263,12 @@ export const standScrollsOf = (
       const opened = heights[openedKey];
       const isScrolledByHand = scrolls[id] !== undefined && scrolls[openedKey] === undefined;
       if (opened !== undefined && isScrolledByHand) return [[openedKey, opened]];
+      const at = section === undefined ? undefined : reach[id]?.[section];
       if (opened !== undefined && scrolls[openedKey] !== opened && scrollMaxOf(frame))
         return [
-          [id, Math.min(opened, scrollMaxOf(frame))],
+          [id, openedStandOf(frame, { opened, at: variant ? at : undefined })],
           [openedKey, opened],
         ];
-      const at = section === undefined ? undefined : reach[id]?.[section];
       if (!variant || inWork || !at || scrolls[id] !== undefined || !scrollMaxOf(frame)) return [];
 
       return isDrawn(sectionTops[id], heights[id]) ? [[id, scrollToSectionOf(frame, { ...at, offset: 0 })]] : [];

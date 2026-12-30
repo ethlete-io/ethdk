@@ -1876,7 +1876,7 @@ export class CanvasFramesComponent {
 
     return Object.fromEntries(
       this.pageSites().flatMap(({ site, element }) => {
-        if (hasNext && !(site.isNext() && site.isFinished())) return [];
+        if (!site.isFinished() || (hasNext && !site.isNext())) return [];
         const scroller = this.frameScrolls().find((ref) => ref.nativeElement.contains(element))?.nativeElement;
         const reach = scroller ? sectionReachIn(scroller, site.sectionDom.sectionEntriesOf()) : null;
 
