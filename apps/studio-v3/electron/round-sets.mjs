@@ -1,7 +1,7 @@
-import { readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
-import { dataReadsOf, dataSetIdsIn, dataSetsOfClass, ownSetsFileOf } from './data-loops.mjs';
+import { dataReadsOf, dataSetsOfClass, ownSetsFileOf } from './data-loops.mjs';
 import {
   DATA_DIR,
   dataListOf,
@@ -10,6 +10,7 @@ import {
   readRoundBase,
   recordOfKind,
   roundDataOf,
+  rowsAfterPick,
 } from './data-sets.mjs';
 import { readText } from './product-state.mjs';
 import { templateWithReadsNamed } from './split-rename.mjs';
@@ -19,16 +20,9 @@ const textOfSet = (set) => `${JSON.stringify(set, null, 2)}\n`;
 const isSameSet = (one, other, id) =>
   JSON.stringify(dataListOf(JSON.stringify(one), id)) === JSON.stringify(dataListOf(JSON.stringify(other), id));
 
-/** Whether the product `folder` holds the data set `id` with another content than `set`. */
-const isTakenBy = async (folder, id, set) => {
-  const text = await readFile(join(folder, DATA_DIR, `${id}.json`), 'utf8').catch(() => null);
-  if (text === null) return false;
-  try {
-    return !isSameSet(JSON.parse(text), set, id);
-  } catch {
-    return true;
-  }
-};
+const isTakenBy = ({ lists, readable }, id, set) =>
+  readable.has(id) &&
+  (!Object.hasOwn(lists, id) || JSON.stringify(lists[id]) !== JSON.stringify(dataListOf(JSON.stringify(set), id)));
 
 const readsThis = (source, id) => new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'u').test(source);
 
@@ -37,10 +31,10 @@ const readCountOf = ({ html, source }, id) =>
   [...(source ?? '').matchAll(new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'gu'))].length;
 
 /** The own sets of a variant whose id the frame around its `content` reads in the class of the page itself while the product holds another set with it: one class cannot read both. A part of its own class reads the product's set (see `injectStudioRows`). */
-export async function clashingSetsOf(folder, { page, content, sets }) {
+export function clashingSetsOf(base, { page, content, sets }) {
   const clashing = [];
   for (const [id, set] of Object.entries(sets)) {
-    if (readCountOf(page, id) > readCountOf(content, id) && (await isTakenBy(folder, id, set))) clashing.push(id);
+    if (readCountOf(page, id) > readCountOf(content, id) && isTakenBy(base, id, set)) clashing.push(id);
   }
 
   return clashing;
@@ -100,9 +94,9 @@ const pickedEntriesOf = (folder, { entries, kinds, lists }) =>
  * a free id where the product holds another one with its id. With `isShared` the other proposals of the round stay pickable: an
  * id one of them uses for another set stays theirs.
  */
-export async function pickedSetsOf(folder, { file, html, source, isShared = false }) {
-  const base = await readRoundBase(folder);
-  const { sets: own, entries } = roundDataOf(await readText(ownSetsFileOf(file)), base);
+export async function pickedSetsOf(folder, { file, html, source, isShared = false, base, roundData }) {
+  base ??= await readRoundBase(folder);
+  const { sets: own, entries } = roundData ?? roundDataOf(await readText(ownSetsFileOf(file)), base);
   const ownIds = Object.keys(own);
   const lists = { ...base.lists, ...own };
   const inHtml = dataReadsOf(html, Object.keys(lists)).sets;
@@ -112,14 +106,15 @@ export async function pickedSetsOf(folder, { file, html, source, isShared = fals
   );
   const read = readIds.filter((id) => Object.hasOwn(own, id));
   const siblings = isShared ? await siblingSetsOf(file, base) : [];
-  const taken = new Set([...dataSetIdsIn(folder), ...ownIds, ...siblings.flatMap(Object.keys)]);
+  const taken = new Set([...base.ids, ...ownIds, ...siblings.flatMap(Object.keys)]);
   const isTheirs = (id) => siblings.some((sets) => Object.hasOwn(sets, id) && !isSameSet(sets[id], own[id], id));
-  const picked = { html, source, ids: [], files: [] };
+  const picked = { html, source, ids: [], files: [], renamed: new Map() };
   for (const id of read) {
     let next = id;
-    if (isTheirs(id) || (await isTakenBy(folder, id, own[id]))) {
+    if (isTheirs(id) || isTakenBy(base, id, own[id])) {
       next = freeIdOf(id, { taken, texts: [picked.html, picked.source ?? ''] });
       taken.add(next);
+      picked.renamed.set(id, next);
       picked.html = templateWithReadsNamed(picked.html, new Map([[dataMemberOf(id), dataMemberOf(next)]]));
       if (picked.source !== null) picked.source = sourceWithSetNamed(picked.source, id, next);
     }
@@ -130,4 +125,12 @@ export async function pickedSetsOf(folder, { file, html, source, isShared = fals
   picked.files.push(...pickedEntriesOf(folder, { entries, kinds: base.kinds, lists: readIds.map((id) => lists[id]) }));
 
   return picked;
+}
+
+export async function frameSetsOf(folder, proposal) {
+  const { files, ids, renamed } = await pickedSetsOf(folder, proposal);
+  if (!files.length) return {};
+
+  const next = Object.fromEntries(files.map(([path, text]) => [relative(folder, path).split(sep).join('/'), text]));
+  return { frameData: { rows: rowsAfterPick(proposal.base, next, ids), renamed: Object.fromEntries(renamed) } };
 }

@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf } from './directions.mjs';
-import { dataRowsOf, dataSetsOf, readDataSets, readRoundBase, roundDataOf } from './data-sets.mjs';
+import { dataRowsOf, dataSetsOf, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { drawnCssOf, SDK_DRAWINGS_DIR, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { takeUsedPasted } from './pasted-use.mjs';
@@ -404,9 +404,8 @@ const parserInto =
     }
   };
 
-const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false }) => {
+const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false, roundBase = null }) => {
   const parsed = parserInto(errors);
-  let roundBase = null;
   /** The data a variant or alternative brings along (see `roundDataOf`); an unreadable file is reported and counts as none. */
   const ownSetsOf = async (roundDir, id) => {
     const file = `${roundDir}/data/${id}.json`;
@@ -415,7 +414,26 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
     return (await parsed(join(folder, file), file, (text) => roundDataOf(text, base))) ?? roundDataOf(null);
   };
-  const withOwnSets = (component, { dataSets }) => (dataSets.length ? { ...component, dataSets } : component);
+  const withFrameSets = async (component, { roundDir, id, html, source, isShared, setsReader }, roundData) => {
+    if (!roundData.dataSets.length) return component;
+    const { frameSetsOf } = await import('./round-sets.mjs');
+    const variant = { ...component, dataSets: roundData.dataSets, ...(setsReader && { setsReader }) };
+    const file = join(folder, roundDir, `${id}.html`);
+    try {
+      const sets = await frameSetsOf(folder, {
+        file,
+        html,
+        source: source === undefined ? await readText(join(folder, roundDir, `${id}.component.ts`)) : source,
+        isShared,
+        base: await roundBase,
+        roundData,
+      });
+
+      return { ...variant, ...sets };
+    } catch {
+      return { ...variant, frameData: { rows: dataRowsOf(roundData.dataSets), renamed: null } };
+    }
+  };
   const clashLinesOf = (clashing, roundDir, id) =>
     clashing.map(
       (set) =>
@@ -457,13 +475,18 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       round.alternatives.map(async (alternative) => {
         if (alternative.place) return alternative;
         const { className, ...component } = alternative.component;
-        const sets = await ownSetsOf(roundDir, alternative.id);
+        const { id, free } = alternative;
+        const sets = await ownSetsOf(roundDir, id);
 
         return {
           ...alternative,
           component: await withDrawing(
-            withOwnSets(sets.dataSets.length ? { ...component, setsReader: className } : component, sets),
-            { roundDir, id: alternative.id, parts: [round.section, alternative.section?.id] },
+            await withFrameSets(
+              component,
+              { roundDir, id, html: free.html, isShared: round.after, setsReader: className },
+              sets,
+            ),
+            { roundDir, id, parts: [round.section, alternative.section?.id] },
           ),
         };
       }),
@@ -486,14 +509,18 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       );
       const sets = await ownSetsOf(roundDir, id);
       const { clashingSetsOf } = await import('./round-sets.mjs');
-      const clashing = await clashingSetsOf(folder, { page, content: { html, source }, sets: sets.sets });
+      const clashing = clashingSetsOf(await roundBase, { page, content: { html, source }, sets: sets.sets });
 
       return {
         content,
         html: page.html,
         css: page.css,
         component: await withPageDrawing(
-          withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
+          await withFrameSets(
+            withClashes(component, clashLinesOf(clashing, roundDir, id)),
+            { roundDir, id, html, source },
+            sets,
+          ),
           {
             roundDir,
             id,
@@ -583,7 +610,10 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         text,
         html,
         css,
-        component: await withPageDrawing(withOwnSets(component, await ownSetsOf(roundDir, id)), { roundDir, id }),
+        component: await withPageDrawing(
+          await withFrameSets(component, { roundDir, id, html, source }, await ownSetsOf(roundDir, id)),
+          { roundDir, id },
+        ),
       });
     }
 
@@ -861,14 +891,17 @@ const productReadOf = async (folder) => {
   );
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
-  const { pages, startRounds, furtherRounds } = await writtenSourcesOf(folder, { errors, quietErrors });
+  const dataErrors = [];
+  const roundBase = readRoundBase(folder, dataErrors);
+  const { pages, startRounds, furtherRounds } = await writtenSourcesOf(folder, { errors, quietErrors, roundBase });
   const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
   for (const component of placed)
     component.pages = [...new Set(placed.filter(({ id }) => id === component.id).flatMap((same) => same.pages))];
   const splitStartPage = pages.find(({ id, page }) => id === START_PAGE_ID && page.split)?.page;
   const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
   const frameSectionIds = new Set(splitStartPage ? await splitFrameIdsOf(splitStartPage.free.html) : []);
-  const dataSets = await readDataSets(folder, errors);
+  const { dataSets } = await roundBase;
+  errors.push(...dataErrors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
   const iconSvgs = await iconSvgsOf(folder, [...iconRounds, ...startRounds.map(lookIconsOf)], icons, errors);

@@ -257,7 +257,6 @@ export type StartPage = {
   free?: FreePageFiles;
   /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches; `error` when its template does not parse. */
   /** `pageId` names the page whose links are marked when the file lies in the folder of another page. */
-  /** `dataSets` are the own data sets of a page round variant: its frames draw them in place of the product's sets with the same id. */
   component?: {
     file: string;
     unknownElements: string[];
@@ -266,7 +265,8 @@ export type StartPage = {
     draws?: boolean;
     pageId?: string;
     dataSets?: Omit<ProductDataSet, 'uses'>[];
-    /** The class that reads `dataSets`; without it the page itself. */
+    frameData?: { rows: Record<string, DataRow[]>; renamed: Record<string, string> | null };
+    /** The class that reads a renamed set by its original ID, or the page class when omitted. */
     setsReader?: string;
     /** The members the frame gives the page and its parts before it shows. */
     condition?: FrameCondition;

@@ -226,10 +226,39 @@ export const readKinds = async (folder, errors = [], change) =>
   readEach(await jsonFilesIn(folder, ENTRIES_DIR, change), errors, (text, id) => kindOf(JSON.parse(text), id));
 
 /** What a round stands on, for `roundDataOf`: the `kinds` and `lists` of the product `folder`. */
-export const readRoundBase = async (folder) => ({
-  kinds: await readKinds(folder),
-  lists: await readEach(await jsonFilesIn(folder, DATA_DIR), [], dataListOf),
-});
+export const readRoundBase = async (folder, errors) => {
+  const kinds = await readKinds(folder, errors);
+  const files = await jsonFilesIn(folder, DATA_DIR);
+  const lists = {};
+  const readable = new Set();
+  const dataSets = await readEach(files, errors ?? [], (text, id) => {
+    readable.add(id);
+    const list = dataListOf(text, id);
+    lists[id] = list;
+
+    return errors ? filledListOf(list, kinds) : list;
+  });
+
+  return { kinds, lists, readable, ids: files.map(({ id }) => id), dataSets };
+};
+
+export const rowsAfterPick = ({ kinds, lists }, next, ids) => {
+  const changedKinds = { ...kinds };
+  for (const [path, text] of Object.entries(next)) {
+    if (dirname(path) !== ENTRIES_DIR) continue;
+    const id = basename(path, '.json');
+    changedKinds[id] = kindOf(JSON.parse(text), id);
+  }
+  const changedLists = Object.values(lists).filter(
+    ({ entries }) => entries && Object.hasOwn(next, `${ENTRIES_DIR}/${entries}.json`),
+  );
+  const projected = [
+    ...changedLists.filter(({ id }) => !ids.includes(id)).map((list) => filledListOf(list, changedKinds)),
+    ...ids.map((id) => dataSetOf(next[`${DATA_DIR}/${id}.json`], id, changedKinds)),
+  ];
+
+  return dataRowsOf(projected);
+};
 
 /** Every valid data set under `data/`, by id, its rows filled from their entries; an unreadable file is reported in `errors` and left out. With a change `{ next, remove }` those after it. */
 export async function readDataSets(folder, errors = [], change) {

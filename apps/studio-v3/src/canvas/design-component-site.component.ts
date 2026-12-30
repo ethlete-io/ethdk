@@ -436,11 +436,13 @@ export class DesignComponentSiteComponent {
   });
   /** The rows as Studio sent them. A design writes to its rows, so they are no measure for whether Studio sent others. */
   private sentRows = computed(() => rowsTextOf(this.dataSets()));
-  private sentOwnRows = computed(() => rowsTextOf(this.page()?.component?.dataSets ?? []));
+  private sentFrameData = computed(() =>
+    JSON.stringify(this.page()?.component?.frameData ?? { rows: {}, renamed: {} }),
+  );
   private ownSetsReader = computed(() => this.page()?.component?.setsReader ?? null);
   private ownSetsSource = computed(() => ({
     file: this.file(),
-    text: this.sentOwnRows(),
+    text: this.sentFrameData(),
     reader: this.ownSetsReader(),
   }));
   /** The trial as Studio sent it: each message of Studio brings an equal one along, also the one after an error. */
@@ -765,7 +767,7 @@ export class DesignComponentSiteComponent {
     });
     effect(() => {
       this.sentRows();
-      this.sentOwnRows();
+      this.sentFrameData();
       untracked(() => {
         if (this.hasRuntimeError) this.remount();
       });
@@ -1906,7 +1908,10 @@ export class DesignComponentSiteComponent {
       source: this.ownSetsSource,
       computation: (sent, previous) => (previous && sent.file !== file ? previous.value : sent),
     });
-    const ownSets = computed(() => ({ rows: rowsOfText(ownSource().text), reader: ownSource().reader }));
+    const ownSets = computed(() => ({
+      ...(JSON.parse(ownSource().text) as NonNullable<NonNullable<StartPage['component']>['frameData']>),
+      reader: ownSource().reader,
+    }));
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
