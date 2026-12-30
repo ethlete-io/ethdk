@@ -98,6 +98,42 @@ for (const one of CASES)
     assert.deepEqual(await studio.settled(), before);
   });
 
+for (const one of CASES)
+  test(`${one.id}: the steps stay offered while a turn that changed nothing is kept, and a click then goes to the right state`, async (t) => {
+    const studio = await begun(t, one);
+    const stands = [await studio.settled()];
+    for (const id of ['b', 'a']) {
+      await studio.pickType(id);
+      stands.push(await studio.settled());
+    }
+    for (const [direction, at] of [
+      ['undo', 0],
+      ['redo', 2],
+    ]) {
+      await studio.close('chat');
+      const asked = (await studio.chats()).length;
+      await studio.call('chat:send', { text: 'Was meinst du?', step: 'startseite', messageId: direction });
+      await until(async () => (await studio.chats()).length > asked, 'the turn');
+      await studio.call(`state:${direction}`);
+      assert.deepEqual(await studio.settled(), stands[1]);
+      const held = Promise.withResolvers();
+      const keeps = keepAfter(t, studio.dir, () => held.promise);
+      const told = () =>
+        studio.events.filter(({ steps }) => steps).map(({ steps: { undo, redo } }) => ({ undo, redo }));
+      await until(() => told().at(-1)?.undo && told().at(-1).redo, 'both steps are offered');
+      const known = told().length;
+      await studio.open('chat');
+      await until(() => keeps() > 0, 'the keeping');
+      await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the free chat');
+      const offered = told().slice(known - 1);
+      const clicked = studio.call(`state:${direction}`);
+      held.resolve();
+      await clicked;
+      for (const steps of offered) assert.deepEqual(steps, { undo: true, redo: true });
+      assert.deepEqual(await studio.settled(), stands[at]);
+    }
+  });
+
 test('Studio closes while the work of the agent is kept', async (t) => {
   const studio = await begun(t, CASES[0]);
   await begunWork(studio);

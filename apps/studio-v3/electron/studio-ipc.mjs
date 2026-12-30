@@ -239,7 +239,9 @@ export function registerStudioIpc({
     },
     stepsOf: async (productId, shown) => {
       const none = { undo: false, redo: false };
-      if (landings.has(productId)) return none;
+      const landing = landings.get(productId);
+      const isWriting = names.isWriting(productFolderOf(productId));
+      if (landing && (landing.isChanging || isWriting)) return none;
 
       const dir = statesDirOf(app.getPath('userData'), run.project, productId);
       if (isWorkedOn(productId)) {
@@ -253,14 +255,15 @@ export function registerStudioIpc({
       }
       broughtBeside.delete(productId);
 
-      return stepsOf(dir, {
-        folder: names.isWriting(productFolderOf(productId)) ? null : productFolderOf(productId),
-        shown,
-      }).catch((error) => {
+      try {
+        const steps = await stepsOf(dir, { folder: isWriting ? null : productFolderOf(productId), shown });
+
+        return landing && steps.isUnkept ? none : steps;
+      } catch (error) {
         console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);
 
         return none;
-      });
+      }
     },
     onLanding: (productId) => tellLanded(productId),
     questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
@@ -434,7 +437,7 @@ export function registerStudioIpc({
   /** Per product the state kept last; `isFollowed`: the running turn only follows up on it; `isOutside`: nothing came after this edit from outside, so the next one joins it. */
   const lastKept = new Map();
   const idsAtLanding = new Map();
-  /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside, and no step is offered, or the next edit would join that work. */
+  /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside, and no step is offered while it holds unkept changes, or the next edit would join that work. `isChanging`: Studio still writes to it before it lands. */
   const landings = new Map();
   const addAtLanding = (productId, id) => idsAtLanding.set(productId, [...(idsAtLanding.get(productId) ?? []), id]);
   /** Tells the chats on `productId` which state each of their messages leads back to. */
@@ -732,7 +735,7 @@ export function registerStudioIpc({
   const land = async (key, productId, before = Promise.resolve()) => {
     beginLanding(key, productId);
     const { generation } = run;
-    const landing = Symbol(productId);
+    const landing = { isChanging: true };
     const landed = () => {
       if (landings.get(productId) !== landing) return;
       landings.delete(productId);
@@ -741,6 +744,7 @@ export function registerStudioIpc({
     landings.set(productId, landing);
     try {
       await before;
+      landing.isChanging = false;
       await watch.workEnded(productId);
     } catch (error) {
       landed();
