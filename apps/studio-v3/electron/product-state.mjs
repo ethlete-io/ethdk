@@ -1032,6 +1032,7 @@ const productReadOf = async (folder) => {
       openWishes: openWishesOf(brief),
       principles: principlesOf(brief),
       sectionRounds,
+      frameSectionIds: [...frameSectionIds],
       directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
       base,
       images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),

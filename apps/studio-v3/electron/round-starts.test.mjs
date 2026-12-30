@@ -555,3 +555,37 @@ for (const { product, target, component } of [
     assert.deepEqual(markedOf(landed, false), landed);
     starts.clear();
   });
+
+for (const { product, target, own } of [
+  { product: 'kaffee-shop', target: 'fuss', own: 'regal' },
+  { product: 'sportverein', target: 'leiste', own: 'spiel' },
+])
+  test(`${product}: a round of a shared section is in work on every page that shows it, one of another section only on its own`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'studio-shared-starts-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const { starts } = trackerOf();
+    const session = { ...sessionOf(), key: product, root, cwd: root, productId: product };
+    starts.turnStarted(session);
+    for (const section of [target, own]) {
+      const dir = join(root, product, 'pages/start', `${section}-round-2`);
+      const path = join(dir, 'a.json');
+      mkdirSync(dir, { recursive: true });
+      starts.event(session, { type: 'tool', id: section, name: 'Write', path });
+      writeFileSync(path, JSON.stringify({ name: 'Ruhig' }));
+      starts.event(session, { type: 'tool-result', id: section, error: false });
+    }
+    const frameSectionIds = [target];
+    const inWorkOn = (pageId, sectionRounds = []) =>
+      starts
+        .marked(product, { pageId, page: {}, sectionRounds, frameSectionIds }, () => session, { isHeldOnly: true })
+        .sectionRounds.map(({ section, alternatives }) => [section, alternatives.map(({ inWork }) => inWork)]);
+    const landed = { section: target, number: 2, ownerId: 'start', alternatives: [{ id: 'a', name: 'Ruhig' }] };
+    assert.deepEqual(inWorkOn('zweite'), [[target, [true]]]);
+    assert.deepEqual(inWorkOn('zweite', [landed]), [[target, [true]]]);
+    assert.equal(inWorkOn('start').length, 2);
+    const numbersAt = (pageId, section) => starts.inWorkAt(product, { pageId, target: section, frameSectionIds });
+    assert.deepEqual(numbersAt('zweite', target), [2]);
+    assert.deepEqual(numbersAt('zweite', own), []);
+    assert.deepEqual(numbersAt('start', own), [2]);
+    starts.clear();
+  });

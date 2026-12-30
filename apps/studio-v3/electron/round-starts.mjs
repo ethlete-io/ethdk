@@ -531,8 +531,18 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       .filter(({ kind }) => kind === step)
       .map(({ number }) => number);
 
+  /** Whether page `pageId` shows the section round `entry`: every page shows one of a shared section, which stands with the start page. */
+  const isOnPage = (entry, pageId, frameSectionIds = []) => {
+    const ownerId = entry.pageId ?? START_PAGE_ID;
+
+    return (
+      ownerId === pageId ||
+      (ownerId === START_PAGE_ID && roundKindOf(entry) === 'section' && frameSectionIds.includes(entry.target))
+    );
+  };
+
   /** The numbers of the rounds in work at the place `target`, a section of page `pageId` or a component, that stand as frames already. */
-  const inWorkAt = (productId, { pageId, target, component = false, after = false }) =>
+  const inWorkAt = (productId, { pageId, target, component = false, after = false, frameSectionIds }) =>
     [...entriesOf(productId), ...(landing.get(productId) ?? [])]
       .filter(
         (entry) =>
@@ -540,7 +550,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           isShownEarly(entry) &&
           entry.target === target &&
           roundKindOf(entry) === roundKindOf({ component, after }) &&
-          (component || entry.pageId === pageId),
+          (component || isOnPage(entry, pageId, frameSectionIds)),
       )
       .map(({ number }) => number);
 
@@ -590,7 +600,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       if (entry.kind === 'section') {
         const isShown = entry.component
           ? state.page?.components?.some(({ id }) => id === entry.target)
-          : (state.pageId ?? START_PAGE_ID) === (entry.pageId ?? START_PAGE_ID);
+          : isOnPage(entry, state.pageId ?? START_PAGE_ID, state.frameSectionIds);
         if (!isShown) continue;
         const kind = sectionKindOf(entry);
         if (kind === 'direct') {

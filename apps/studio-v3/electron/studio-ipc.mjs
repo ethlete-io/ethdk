@@ -1442,7 +1442,13 @@ export function registerStudioIpc({
       const shownFolder = await watch.broughtShown(productId);
       const inWorkOnPage = () =>
         section
-          ? starts.inWorkAt(productId, { pageId, target: section, component, after })
+          ? starts.inWorkAt(productId, {
+              pageId,
+              target: section,
+              component,
+              after,
+              frameSectionIds: watch.shownState(key, folder)?.frameSectionIds,
+            })
           : starts.inWorkOn(productId, pageId);
       const inWork = step === 'startseite' ? inWorkOnPage() : starts.inWorkIn(productId, step);
       if (drop && inWork.includes(round)) throw pickNotTaken('Die Runde ist noch in Arbeit.');
