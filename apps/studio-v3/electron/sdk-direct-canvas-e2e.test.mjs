@@ -18,7 +18,8 @@ const PAGE = `<section data-section="antraege" data-name="Anträge"><h2>Anträge
 const CSS = 'section{padding:32px;display:grid;gap:24px}.karte{padding:40px;background:#dfe6ea;color:#123}';
 
 const centerOf = async (locator) => {
-  const box = await locator.boundingBox();
+  // A page that is drawn anew swaps its elements: the one just found has no box then.
+  const box = await waitFor(() => locator.boundingBox(), `${locator} has a box`, 30_000);
 
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
@@ -172,6 +173,27 @@ test(
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
+/** Resolves once the names are written and both the canvas and Studio around it have the page with the new ids. */
+const namesDrawn = async ({ page, canvas, product, output }) => {
+  await waitFor(() => /names of produkt-a after \d+ ms: \w+/u.test(output()), 'the names are written');
+  const ids = (await readdir(join(product, 'components')).catch(() => [])).sort();
+  for (const device of ['desktop', 'phone']) {
+    const frameId = `page:${device}`;
+    const known = () =>
+      page.evaluate((id) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const frame = view.held
+          .layoutAt()(view.scale())
+          .frames.find((one) => one.id === id);
+
+        return (frame.page.components ?? []).map((component) => component.id).sort();
+      }, frameId);
+    await waitFor(async () => `${await known()}` === `${ids}`, `Studio has the names of ${frameId}`);
+    for (const id of ids)
+      await canvas().locator(`[data-frame-box="${frameId}"] [studio-component-${id}]`).first().waitFor();
+  }
+};
+
 /** Picks the start page `{ html, css, source }` from a round with real clicks; `turns` is what the agent was sent. */
 const pickedPage = async (t, { html, css, source }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-direct-pick-'));
@@ -198,7 +220,7 @@ const pickedPage = async (t, { html, css, source }) => {
     FAKE_AGENT_NAMES: JSON.stringify({ names: {}, same: [] }),
     STUDIO_V3_RECORD: '',
   });
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page, output } = await launchCanvasApp(t, { dir, project });
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -218,7 +240,7 @@ const pickedPage = async (t, { html, css, source }) => {
   await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 20));
   await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   for (const device of ['desktop', 'phone']) await painted(`page:${device}`);
-  await page.waitForTimeout(2000);
+  await namesDrawn({ page, canvas, product, output });
   await fit();
   const shotDir = process.env['STUDIO_SHOT_DIR'];
   const shot = async (name) => shotDir && page.screenshot({ path: join(shotDir, `${name}.png`) });
