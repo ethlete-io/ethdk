@@ -393,7 +393,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   }
   if (input.step() === 'startseite' && !current) {
     const variants = {
-      rounds: input.canvasState().rounds,
+      rounds: shownRoundsOf(input.canvasState().rounds, input.adoptedUpTo()),
       heights: input.heights(),
       expanded: input.expanded(),
     };

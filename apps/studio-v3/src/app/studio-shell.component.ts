@@ -117,6 +117,7 @@ import {
 } from './new-product-form';
 import {
   adoptTargetOf,
+  DroppedRound,
   drawingFrameOf,
   roundKeyOf,
   roundRowIdOf,
@@ -664,6 +665,7 @@ const OPEN_WORDS = 'das Geöffnete';
               (commentEdit)="bridge.updateComment(current, $event)"
               (commentDelete)="bridge.deleteComment(current, $event)"
               (adopt)="adopt(current)"
+              (dropRound)="dropRound(current, $event)"
               (heights)="measured($event)"
               (renderedSections)="rendered($event)"
               (outlineChange)="outlined($event)"
@@ -1776,7 +1778,7 @@ export class StudioShellComponent {
   );
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
-    if (adoptedRound === null) return null;
+    if (adoptedRound === null && this.canvasState().current) return null;
 
     return this.design()?.adoptedUpTo[this.step()] ?? adoptedRound;
   });
@@ -1888,7 +1890,7 @@ export class StudioShellComponent {
     const newest = this.shownRounds().at(-1);
     if (newest) return roundRowIdOf(newest);
 
-    return this.adoptedUpTo() === null ? null : 'current';
+    return this.adoptedUpTo() === null || !this.canvasState().current ? null : 'current';
   });
   protected newRound = computed(() => {
     const chat = this.chat();
@@ -2539,6 +2541,31 @@ export class StudioShellComponent {
       (this.variantPages().has(value) ? 'Varianten' : undefined) ??
       this.useCounts().get(value)
     );
+  }
+
+  protected dropRound(chat: Chat, { round, kind, targetId }: DroppedRound) {
+    const step = this.step();
+    const isPlace = kind === 'section' || kind === 'component' || kind === 'new';
+    const name =
+      kind === 'component'
+        ? chat.page?.components?.find(({ id }) => id === targetId)?.name
+        : kind === 'section'
+          ? sectionNameOf(chat, targetId)
+          : kind === 'new'
+            ? 'Neuer Abschnitt'
+            : step === 'startseite'
+              ? this.shownPageName()
+              : (STEP_WORDS[step]?.adopted ?? 'Logo');
+    const isFirst = !this.canvasState().current;
+    this.bridge.adopt(chat, {
+      refused: this.refusalOf(chat),
+      step,
+      round,
+      drop: true,
+      ...(isPlace && targetId ? { section: targetId, component: kind === 'component', after: kind === 'new' } : {}),
+      text: `${name}: Runde ${round} verworfen.${isFirst ? ' Schreib im Chat, was du stattdessen möchtest.' : ''}`,
+    });
+    this.mark({ type: 'selectionCleared' });
   }
 
   protected adopt(chat: Chat) {

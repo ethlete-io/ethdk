@@ -515,6 +515,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       .filter((entry) => entry.kind === 'layout' && (entry.pageId ?? START_PAGE_ID) === pageId && entry.number)
       .map(({ number }) => number);
 
+  const inWorkIn = (productId, step) =>
+    entriesOf(productId)
+      .filter(({ kind }) => kind === step)
+      .map(({ number }) => number);
+
   /** The numbers of the rounds in work at the place `target`, a section of page `pageId` or a component, that stand as frames already. */
   const inWorkAt = (productId, { pageId, target, component = false, after = false }) =>
     [...entriesOf(productId), ...(landing.get(productId) ?? [])]
@@ -680,6 +685,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     marked,
     pagesOf,
     inWorkOn,
+    inWorkIn,
     inWorkAt,
     isGrowing,
     clear,

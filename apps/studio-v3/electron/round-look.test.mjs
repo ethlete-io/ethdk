@@ -190,6 +190,17 @@ const studioWith = async (
   };
 };
 
+const assertNotDropped = async (studio, round) => {
+  const settled = () => readFile(join(studio.product, 'start/adopted.json'), 'utf8').catch(() => null);
+  const before = await settled();
+  await assert.rejects(
+    studio.call('option:adopt', { ...studio.request, step: 'startseite', round, drop: true, text: 'Weg damit.' }),
+    /Die Runde ist noch in Arbeit/u,
+  );
+  assert.equal(await settled(), before);
+  assert.equal(studio.picked(), false);
+};
+
 const gateOf = (t) => {
   const { promise, resolve } = Promise.withResolvers();
   t.after(resolve);
@@ -273,6 +284,7 @@ for (const one of [lager, tischlerei]) {
     await studio.say(WISH);
     await until(() => studio.rendered.length, 'the look runs');
     await assert.rejects(studio.pick('a'), /Die Runde ist noch in Arbeit/u);
+    await assertNotDropped(studio, 2);
     await studio.call('option:adopt', { ...studio.request, step: 'schrift', round: 2, id: 'a', text: 'Schrift.' });
     const typography = await readFile(join(studio.product, 'foundations/typography/typography.json'), 'utf8');
     assert.deepEqual([JSON.parse(typography).round, JSON.parse(typography).id], [2, 'a']);
@@ -488,6 +500,7 @@ for (const one of CASES) {
     assertOnlyMarked(studio, from, ['dritte'], 'the open round stands still while its agent looks');
     await studio.pick('dritte').catch(() => null);
     assert.equal(studio.picked(), false, 'the variant under the look is locked');
+    await assertNotDropped(studio, 1);
     assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);
     await studio.pick('zweite');
     assert.ok(studio.picked(), 'an untouched variant is picked during the look');

@@ -920,7 +920,8 @@ const productReadOf = async (folder) => {
     for (const [id, rounds] of furtherRounds) {
       const own = await readJson(join(folder, pageFilesOf(id).page));
       if (!splitStartPage) continue;
-      const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
+      const dropped = (await readJson(join(folder, pageFilesOf(id).changes)))?.dropped ?? 0;
+      const open = rounds.filter(({ number }) => number > Math.max(own?.round ?? 0, dropped));
       newRoundsOf.set(id, open);
       if (!own && open.length) pendingPages.push({ id, name: open.at(-1).name, rounds: open });
     }

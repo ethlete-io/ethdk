@@ -301,7 +301,7 @@ export const chatSessionsOf = ({
     let changed = [];
     await recordIn(key, productId, (items) => {
       const marked = withLeftBeside(items, stands);
-      changed = marked.filter(({ left }, at) => left !== items[at].left);
+      changed = marked.filter(({ kind, left }, at) => kind === 'questions' && left !== items[at].left);
 
       return marked;
     });

@@ -559,7 +559,10 @@ export type StudioComment = CommentDraft & {
 export type AdoptRequest = {
   step: GuideStep;
   round: number;
-  id: string;
+  /** The picked option; absent with `drop`. */
+  id?: string;
+  /** Settles the round without a pick. */
+  drop?: boolean;
   section?: string;
   after?: boolean;
   component?: boolean;

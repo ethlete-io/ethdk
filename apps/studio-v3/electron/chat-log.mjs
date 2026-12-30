@@ -122,18 +122,19 @@ export const withBesideAnswers = (items, set, answers) => {
   return answered.map((item) => (item.answered === answers ? { ...item, waits: true } : item));
 };
 
-/** Marks the questions asked beside a drawing as `left` while the shown state is without their round. */
+/** Marks the questions asked beside a drawing as `left` while the shown state is without their round, and the line of a change the agent was not told yet while the change is undone. */
 export const withLeftBeside = (items, stands) => {
   const lines = lineStandsOf({ items, stands });
 
   return items.map((item) =>
-    item.kind === 'questions' && item.set.whileDrawing
+    (item.kind === 'questions' && item.set.whileDrawing) || (item.kind === 'event' && item.waits)
       ? { ...item, left: lines.get(item.id).undone || undefined }
       : item,
   );
 };
 
-export const withoutLeftQuestions = (items) => items.filter(({ left, answered }) => !left || answered);
+export const withoutLeftQuestions = (items) =>
+  items.filter(({ kind, left, answered }) => kind !== 'questions' || !left || answered);
 
 export const withoutOpenQuestions = (items) => items.filter((item) => !(item.kind === 'questions' && !item.answered));
 

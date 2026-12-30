@@ -158,6 +158,7 @@ import {
   workMarksOf,
   workSectionsOf,
   WorkPlace,
+  DroppedRound,
 } from './canvas-layout';
 import { SdkDrawn } from './sdk-screen';
 import {
@@ -423,6 +424,19 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
               <span class="rounded-sm bg-et-surface-next-background px-2 text-xl font-semibold whitespace-nowrap">{{
                 row.label
               }}</span>
+            }
+            @if (row.droppable; as round) {
+              <button
+                [disabled]="isPreparing() || (busy() && shown().step !== 'startseite')"
+                (click)="dropRound.emit({ round, kind: row.kind, targetId: row.targetId })"
+                et-button
+                type="button"
+                size="xs"
+                variant="transparent"
+                color="surface"
+              >
+                Verwerfen
+              </button>
             }
           </div>
         }
@@ -862,6 +876,7 @@ export class CanvasComponent {
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
   public adopt = output();
+  public dropRound = output<DroppedRound>();
   /** What the frames of an SDK component found of its uses, by frame id. */
   public drawnUses = output<Record<string, SdkDrawn>>();
   /** The changed files of the design. */

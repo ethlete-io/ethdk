@@ -130,6 +130,9 @@ export type CanvasFrame = {
 
 export type FrameDevice = 'desktop' | 'phone';
 
+/** The open round the person drops without a pick; without a `targetId` it is one of the whole page or of a foundation. */
+export type DroppedRound = { round: number } & Pick<CanvasRow, 'kind' | 'targetId'>;
+
 type CanvasRow = {
   id: string;
   label: string;
@@ -137,6 +140,8 @@ type CanvasRow = {
   targetId: string | null;
   y: number;
   toggle: { round: number; open: boolean } | null;
+  /** The number of the round the person can drop: it is open and nothing of it is in work. */
+  droppable?: number;
 };
 
 export type CanvasLayout = {
@@ -353,6 +358,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
       kind: round.kind ?? null,
       targetId: round.targetId ?? null,
       toggle: isNewest ? null : { round: roundKeyOf(round), open },
+      ...(open && !round.options.some(({ inWork }) => inWork) ? { droppable: round.number } : {}),
     });
 
     if (open) {
@@ -637,6 +643,7 @@ export const withRoundsOf = (
       targetId: round.targetId ?? null,
       y,
       toggle: isNewest ? null : { round: roundKeyOf(round), open },
+      ...(open && !round.options.some(({ inWork }) => inWork) ? { droppable: round.number } : {}),
     });
     if (!open) {
       y += ROW_LABEL_H * unit;
@@ -802,6 +809,7 @@ export const pageVariantsLayoutOf = ({
       targetId: null,
       y,
       toggle: isNewest ? null : { round: round.number, open },
+      ...(open && !round.options.some(({ inWork }) => inWork) ? { droppable: round.number } : {}),
     });
     if (!open) {
       y += ROW_LABEL_H * unit;

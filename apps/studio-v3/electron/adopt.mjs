@@ -93,6 +93,37 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
+/** Settles round `round` and the older ones of its place without a pick, nothing else changes: the files of the round stay, as after a pick. Takes the request of `adoptOption` without an `id`. */
+export const dropRound = async (
+  folder,
+  { into = folder, change = null, step, round, section, after = false, component = false, pageId = START_PAGE_ID },
+) => {
+  await finishReplaceFiles(into);
+  checkedPageIdOf(pageId);
+  const write = (path, value) =>
+    writeChange(folder, change, { into, next: { [path]: jsonTextOf(value) }, remove: [], draws: false });
+  if (step !== 'startseite' || (!section && pageId === START_PAGE_ID)) {
+    const stored = await readJson(join(into, ADOPTED_JSON));
+
+    return write(ADOPTED_JSON, { ...stored, [step]: Math.max(round, stored?.[step] ?? 0) });
+  }
+  if (!section) {
+    const { changes } = pageFilesOf(pageId);
+    const stored = await readJson(join(into, changes));
+
+    return write(changes, { ...stored, dropped: Math.max(round, stored?.dropped ?? 0) });
+  }
+  const { sectionRounds } = await startStateOf(folder, { pageId });
+  const shown = sectionRounds.find((one) => isRoundOf(one, { section, number: round, after, component }));
+  if (!shown) throw goneRefusalOf(`Runde ${round} von ${section}`);
+  const { changes } = component ? componentRoundsOf(section) : pageFilesOf(shown.ownerId ?? pageId);
+  const stored = await readJson(join(into, changes));
+  const settledAt = settledAtOf(stored);
+  const key = settleKeyOf(section, after);
+
+  return write(changes, { ...stored, settledAt: { ...settledAt, [key]: Math.max(round, settledAt[key] ?? 0) } });
+};
+
 const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts|drawings\.html)$/u;
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
@@ -334,7 +365,7 @@ async function adoptSectionAlternative(
   };
 }
 
-/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and, on a section or a component, every newer round of the same place that is not among `inWork`. */
+/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and, on a section or a component, every newer round of the same place that is not among `inWork`. Without an `id` it is the whole round alone. */
 export const isPlaceRewritten = async (
   folder,
   shownFolder,
@@ -347,8 +378,8 @@ export const isPlaceRewritten = async (
   const isSettled = (name, number) =>
     DRAWN_FILE.test(name) &&
     (number === round
-      ? name.startsWith(`${id}.`)
-      : section !== null && !after && number > round && !inWork.includes(number));
+      ? !id || name.startsWith(`${id}.`)
+      : !!id && section !== null && !after && number > round && !inWork.includes(number));
   const paths = new Set();
   for (const root of [folder, shownFolder])
     for (const { dir } of owners)

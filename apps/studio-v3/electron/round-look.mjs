@@ -883,7 +883,8 @@ export function chatLooksOf({
       openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number, only }) => ({ round: `layout:${number}`, only })),
     withPlaces,
     blocks: (folder, { pageId, round, id, section = null }) =>
-      !section && openOf(folder, pageId ?? START_PAGE_ID).some((look) => look.number === round && isLookedAt(look, id)),
+      !section &&
+      openOf(folder, pageId ?? START_PAGE_ID).some((look) => look.number === round && (!id || isLookedAt(look, id))),
     addDirs: async () => (renderCheck ? [await shotRoot.dir()] : []),
     clear: () => {
       looks.clear();

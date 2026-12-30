@@ -36,6 +36,7 @@ import {
   roundPathOf,
   PickRefusal,
   adoptPrinciple,
+  dropRound,
   checkedPageIdOf,
   markComponentAsked,
   settleNewSections,
@@ -1427,6 +1428,7 @@ export function registerStudioIpc({
         text,
         after = false,
         component = false,
+        drop = false,
         pageId: requestedPageId = null,
       },
       place,
@@ -1437,15 +1439,26 @@ export function registerStudioIpc({
       if (step === 'startseite' && [fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
         throw pickNotTaken('Die Runde ist noch in Arbeit.');
       const shownFolder = await watch.broughtShown(productId);
-      const inWork = section
-        ? starts.inWorkAt(productId, { pageId, target: section, component, after })
-        : starts.inWorkOn(productId, pageId);
+      const inWorkOnPage = () =>
+        section
+          ? starts.inWorkAt(productId, { pageId, target: section, component, after })
+          : starts.inWorkOn(productId, pageId);
+      const inWork = step === 'startseite' ? inWorkOnPage() : starts.inWorkIn(productId, step);
+      if (drop && inWork.includes(round)) throw pickNotTaken('Die Runde ist noch in Arbeit.');
       if (
         step === 'startseite' &&
         (await isWorkedOnOnceBound(productId)) &&
         (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId, inWork }))
       )
         throw pickNotTaken('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
+      if (drop) {
+        const change = { ...changeOf(text, pageId), forAgent: {} };
+        await dropRound(shownFolder, { into: folder, change, step, round, section, after, component, pageId });
+        if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
+        await keepShown(productId, { page: pageId, ids: [change.id] });
+
+        return () => emitStart(key, productId);
+      }
       const again = sessionStepOf(await stepOf(shownFolder)) !== step;
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
