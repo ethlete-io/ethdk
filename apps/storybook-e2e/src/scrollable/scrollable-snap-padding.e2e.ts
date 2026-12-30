@@ -37,6 +37,42 @@ const CASES: { direction: Direction; dir: TextDirection; snapOrigin: SnapOrigin 
   { direction: 'vertical', dir: 'rtl', snapOrigin: 'auto' },
 ];
 
+type CardLayout = { viewport: number; padding: number; size: number; gap: number };
+
+type CardCase = CardLayout & TrackOptions & { snapOrigin: SnapOrigin; scrollMode: 'container' | 'element' };
+
+const ONE_CARD_FITS: CardLayout = { viewport: 390, padding: 30, size: 260, gap: 12 };
+const NEXT_CARD_IS_CUT: CardLayout = { viewport: 300, padding: 20, size: 150, gap: 20 };
+const NEXT_CARD_IS_OUTSIDE: CardLayout = { viewport: 300, padding: 20, size: 150, gap: 180 };
+
+const CARD_CASES: CardCase[] = [
+  { ...ONE_CARD_FITS, snapOrigin: 'auto', scrollMode: 'container' },
+  { ...ONE_CARD_FITS, snapOrigin: 'auto', scrollMode: 'element' },
+  { ...ONE_CARD_FITS, snapOrigin: 'center', scrollMode: 'container' },
+  { ...ONE_CARD_FITS, snapOrigin: 'end', scrollMode: 'container' },
+  { ...ONE_CARD_FITS, snapOrigin: 'auto', scrollMode: 'container', dir: 'rtl' },
+  { ...ONE_CARD_FITS, snapOrigin: 'end', scrollMode: 'container', dir: 'rtl' },
+  { ...ONE_CARD_FITS, snapOrigin: 'auto', scrollMode: 'container', direction: 'vertical' },
+  { ...NEXT_CARD_IS_CUT, snapOrigin: 'end', scrollMode: 'container' },
+  { ...NEXT_CARD_IS_OUTSIDE, snapOrigin: 'end', scrollMode: 'container' },
+  { ...NEXT_CARD_IS_OUTSIDE, snapOrigin: 'center', scrollMode: 'container' },
+  { ...NEXT_CARD_IS_OUTSIDE, snapOrigin: 'end', scrollMode: 'container', dir: 'rtl' },
+  { ...NEXT_CARD_IS_OUTSIDE, snapOrigin: 'end', scrollMode: 'container', direction: 'vertical' },
+];
+
+const cardCss = (layout: CardLayout, direction: Direction) => {
+  const [side, paddingSide] = direction === 'horizontal' ? ['width', 'inline'] : ['height', 'block'];
+
+  return `
+    ${CONTAINER} {
+      ${side}: ${layout.viewport}px !important;
+      gap: ${layout.gap}px !important;
+      padding-${paddingSide}: ${layout.padding}px !important;
+    }
+    ${ITEM} { ${side}: ${layout.size}px !important; min-${side}: 0 !important; transition: none !important; }
+  `;
+};
+
 const paddingCss = (direction: Direction) =>
   `${CONTAINER} { padding-${direction === 'horizontal' ? 'inline' : 'block'}: ${PADDING}px !important; }`;
 
@@ -137,6 +173,38 @@ async function pressUntilDisabled(button: Locator, container: Locator): Promise<
   }
 }
 
+/** The indexes of the children that lie whole inside the track. */
+function wholeCards(root: Locator): Promise<number[]> {
+  return root.locator(CONTAINER).evaluate((container, item) => {
+    const box = container.getBoundingClientRect();
+
+    return [...container.querySelectorAll(item)].flatMap((child, index) => {
+      const { left, right, top, bottom } = child.getBoundingClientRect();
+      const isWhole = left >= box.left - 1 && right <= box.right + 1 && top >= box.top - 1 && bottom <= box.bottom + 1;
+
+      return isWhole ? [index] : [];
+    });
+  }, ITEM);
+}
+
+/** The whole children at every rest, from the current one until the button is disabled. */
+async function cardsAtEachRest(root: Locator, button: Locator): Promise<number[][]> {
+  const container = root.locator(CONTAINER);
+  const rests = [await wholeCards(root)];
+  let offset = await settledOffset(container);
+
+  for (let press = 0; press < 40 && (await button.isEnabled()); press++) {
+    await button.dispatchEvent('click');
+    const next = await settledOffset(container);
+
+    if (next !== offset) rests.push(await wholeCards(root));
+
+    offset = next;
+  }
+
+  return rests;
+}
+
 async function expectAtStart(root: Locator): Promise<void> {
   expect((await readOffsets(root.locator(CONTAINER))).offset).toBe(0);
   await expect(root.locator(PREVIOUS_BUTTON)).toBeDisabled();
@@ -190,6 +258,37 @@ test.describe('scrollable / snapping with a padded track', () => {
         await expectAtStart(root);
       });
     }
+  }
+
+  for (const { snapOrigin, scrollMode, direction = 'horizontal', dir = 'ltr', ...layout } of CARD_CASES) {
+    const name = `${layout.size}px cards, ${layout.gap}px gap, ${direction}, ${dir}, snapOrigin ${snapOrigin}, ${scrollMode}`;
+
+    test(`the arrows show every card whole once each way (${name})`, async ({ page }) => {
+      test.slow();
+      const css = cardCss(layout, direction);
+      const root = await openPaddedTrack(page, { direction, dir, css, args: { snapOrigin, scrollMode } });
+      const cards = await root.locator(ITEM).evaluateAll((items) => items.map((_, index) => [index]));
+
+      expect(cards.length).toBeGreaterThan(3);
+      expect(await cardsAtEachRest(root, root.locator(NEXT_BUTTON))).toEqual(cards);
+      expect(await cardsAtEachRest(root, root.locator(PREVIOUS_BUTTON))).toEqual([...cards].reverse());
+    });
+  }
+
+  for (const snapOrigin of ['auto', 'end'] as const) {
+    test(`the arrows page by several cards and pass over none (snapOrigin ${snapOrigin})`, async ({ page }) => {
+      test.slow();
+      const css = cardCss({ viewport: 500, padding: 30, size: 100, gap: 12 }, 'horizontal');
+      const root = await openPaddedTrack(page, { css, args: { snapOrigin, scrollMode: 'container' } });
+      const count = await root.locator(ITEM).count();
+
+      for (const button of [NEXT_BUTTON, PREVIOUS_BUTTON]) {
+        const rests = await cardsAtEachRest(root, root.locator(button));
+
+        expect(new Set(rests.flat()).size).toBe(count);
+        expect(rests.length).toBeLessThanOrEqual(Math.ceil(count / 3) + 1);
+      }
+    });
   }
 
   test('the next button rests a child at the padding', async ({ page }) => {

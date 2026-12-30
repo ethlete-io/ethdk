@@ -574,11 +574,9 @@ export class ScrollableDirective {
 
     const { start, end } = this.readSnapInsets();
     const shift = { start: -start, end, center: (end - start) / 2 }[origin];
+    const side = this.direction() === 'horizontal' ? 'left' : 'top';
 
-    if (!shift) return coordinates;
-
-    if (coordinates.left !== undefined) coordinates.left += shift;
-    if (coordinates.top !== undefined) coordinates.top += shift;
+    if (coordinates[side] !== undefined) coordinates[side] += shift;
 
     return coordinates;
   }
@@ -701,7 +699,7 @@ export class ScrollableDirective {
 
   /**
    * On an inset track, native snapping pulls a step that ends between two snap positions back to where it began,
-   * so the step has to end on the next one.
+   * so the step has to end on one: the closest one ahead that shows the target whole.
    */
   private nextSnapPosition(target: StepTarget, direction: 'start' | 'end'): StepTarget | null {
     const scrollElement = this.scrollContainerRef()?.nativeElement;
@@ -717,19 +715,32 @@ export class ScrollableDirective {
     if (target.element[size] > scrollElement[size] - start - end) return null;
 
     const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
-    const isTowardsHigherOffset = (direction === 'end') !== isRtl;
+    const ahead = (direction === 'end') !== isRtl ? 1 : -1;
     const logicalOrigin = snapOrigin === 'auto' ? 'start' : snapOrigin;
     const origin = isRtl ? ({ start: 'end', center: 'center', end: 'start' } as const)[logicalOrigin] : logicalOrigin;
-    const children = this.scrollableChildren();
+    const standing = this.stepInFlight.offsetTowards(direction) ?? this.readScrollOffset(scrollElement);
+    const read = (element: HTMLElement | null | undefined, at: 'start' | 'center' | 'end') =>
+      this.readStepOffset({ element, origin: at, ignoreForcedOrigin: true }) ?? 0;
+    const edges = [read(target.element, 'start'), read(target.element, 'end')];
+    let closest = Infinity;
+    let next: StepTarget | null = null;
 
-    for (const element of direction === 'end' ? children : [...children].reverse()) {
-      const position = { element, origin, ignoreForcedOrigin: true };
-      const distance = (this.readStepOffset(position) ?? 0) - offset;
+    for (const element of this.scrollableChildren()) {
+      const position = read(element, origin);
+      const distance = Math.abs(position - offset);
 
-      if ((isTowardsHigherOffset ? distance : -distance) >= -SCROLL_EDGE_TOLERANCE_PX) return position;
+      if (
+        (position - standing) * ahead > SCROLL_EDGE_TOLERANCE_PX &&
+        position >= Math.min(...edges) &&
+        position <= Math.max(...edges) &&
+        distance < closest
+      ) {
+        closest = distance;
+        next = { element, origin, ignoreForcedOrigin: true };
+      }
     }
 
-    return null;
+    return next;
   }
 
   /** Where the next step starts from: the resting place of a step still under way in that direction, else what is visible now. */

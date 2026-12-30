@@ -1,0 +1,5 @@
+---
+'@ethlete/components': patch
+---
+
+Scrollable: the arrows of a padded snapping track no longer pass over a child, and `scrollToElement` with `direction: 'both'` keeps the cross axis free of the padding.

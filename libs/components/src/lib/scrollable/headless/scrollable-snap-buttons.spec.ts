@@ -5,11 +5,11 @@ import { fakeElementScroll, fakeIntersectionObserver, fakeLayout } from '../../t
 import { createScrollableDriver } from '../testing/scrollable-driver';
 import { SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS, SCROLLABLE_NAVIGATION_IMPORTS } from '../scrollable.imports';
 import { ScrollableDirective } from './scrollable.directive';
-import { ScrollableScrollOrigin } from './scrollable.types';
+import { ScrollableDirection, ScrollableScrollOrigin } from './scrollable.types';
 
 @Component({
   template: `
-    <et-scrollable [etScrollableSnap]="snapEnabled()" [snapOrigin]="origin()">
+    <et-scrollable [etScrollableSnap]="snapEnabled()" [snapOrigin]="origin()" [direction]="direction()">
       <div class="et-scrollable-item">one</div>
       <div class="et-scrollable-item">two</div>
     </et-scrollable>
@@ -19,6 +19,7 @@ import { ScrollableScrollOrigin } from './scrollable.types';
 class SnapHost {
   snapEnabled = signal(true);
   origin = signal<ScrollableScrollOrigin>('auto');
+  direction = signal<ScrollableDirection>('horizontal');
 }
 
 @Component({
@@ -115,6 +116,36 @@ describe('ScrollableSnapDirective', () => {
 
   it('carries a quick mouse flick on to the next child in its direction', async () => {
     expect(await releaseDragAt(2)).toBe(300);
+  });
+
+  it.each([
+    { direction: 'horizontal', expected: { left: 380, top: 50 } },
+    { direction: 'vertical', expected: { left: 400, top: 30 } },
+  ] as const)('shifts only the $direction scroll axis by the snap insets', async ({ direction, expected }) => {
+    fakeLayout([
+      {
+        match: '.et-scrollable-container',
+        clientWidth: 300,
+        clientHeight: 100,
+        rect: { left: 0, top: 0, width: 300, height: 100 },
+      },
+      { match: '.et-scrollable-item', rect: { left: 400, top: 50, width: 150, height: 40 } },
+    ]);
+
+    const { fixture, scrollable } = await create();
+    const container = fixture.nativeElement.querySelector('.et-scrollable-container') as HTMLElement;
+    const element = fixture.nativeElement.querySelector('.et-scrollable-item') as HTMLElement;
+
+    Object.defineProperty(container, 'scrollWidth', { configurable: true, value: 900 });
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 900 });
+    container.style.scrollPaddingLeft = '20px';
+    container.style.scrollPaddingTop = '20px';
+    fixture.componentInstance.direction.set(direction);
+    await settle(fixture);
+
+    expect(scrollable.getElementScrollCoordinates({ element, origin: 'start', direction: 'both' })).toMatchObject(
+      expected,
+    );
   });
 
   it('keeps snapping suspended until every suspension is released', async () => {
