@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-next.144
+
+### Minor Changes
+
+- `et-tree` has a new `rowActivatesOnly` input: a click on a branch row or Enter only selects and activates it, the marker and the arrow keys still expand and collapse.
+
+### Patch Changes
+
+- The focus ring of the first and last breadcrumb item and of a side in the bracket pick card is no longer cut off.
+- `createOverlayUnsavedChangesGuard` asks before a browser back, link or `router.navigate` closes the overlay, and a "stay" keeps the page and the history. Opt out with `dismissSources: { navigation: false }`.
+- Overlays without an unsaved changes guard no longer ship the code that holds a navigation for its question.
+- Rich text editor: pressing Link or Image while the text or image is scrolled out of view scrolls it into view, so the popover no longer closes at once.
+- Rich text editor: the link and image popovers stay fully on screen when the selection or image is taller than the view.
+- The inside buttons of `et-scrollable` now stand equally far from both edges, centred on the track. `--et-scrollable-buttons-offset` defaults to `0.4rem` instead of `0`, and `--et-scrollable-buttons-extent` to the icon button size.
+- Scrollable, Form field: pages with many of them render and update faster. `gapValue` of `ScrollableDirective` is now `null` until the first render.
+- Scrollable: tracks without `etScrollableSnap` no longer ship the snap padding code, about 0.4 kB gzipped less.
+- Scrollable: a snapping track with padding rests at its very start and end, with its children inside the padding; an own `scroll-padding` wins.
+- Scrollable: the arrows of a snapping track, padded or not, no longer pass over a child, and `scrollToElement` with `direction: 'both'` keeps the cross axis free of the padding.
+- Scrollable: reads gap and padding of the track in one style read, for a slightly smaller bundle.
+- The focus ring of a segmented button in the `tabs` variant and of an appointment in the scheduler agenda is no longer cut off.
+
 ## 1.0.0-next.143
 
 ### Patch Changes

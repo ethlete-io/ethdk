@@ -1,5 +1,12 @@
 # @ethlete/core
 
+## 5.0.0-next.100
+
+### Patch Changes
+
+- Overlay runtime: a non-modal overlay without a backdrop takes no pointer events while it leaves, so a fast press reaches what lies under it.
+- Router signals: `injectRouterState`, `injectUrl` and the helpers built on them are current in the constructor of a routed component, also when they were read just before (blocking initial navigation, view transitions).
+
 ## 5.0.0-next.99
 
 ### Patch Changes
