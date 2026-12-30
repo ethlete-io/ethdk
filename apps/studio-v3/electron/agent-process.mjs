@@ -148,10 +148,12 @@ function claudeAgentOf({
     output = true;
     if (log) void appendFile(log, chunk);
     onChunk?.(chunk);
-    for (const event of split(chunk).flatMap((line) => parse(line))) {
-      if (isStopping) onUnread(event);
-      else if (!stopped) onEvent(event);
-    }
+    // Ordering: `parse` hands on the pieces of a file itself, so the events of the lines before must be out: a piece of a round Studio does not know yet is dropped.
+    for (const line of split(chunk))
+      for (const event of parse(line)) {
+        if (isStopping) onUnread(event);
+        else if (!stopped) onEvent(event);
+      }
   });
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
     stderr = (stderr + chunk).slice(-2000);
