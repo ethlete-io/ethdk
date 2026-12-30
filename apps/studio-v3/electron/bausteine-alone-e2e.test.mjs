@@ -13,6 +13,8 @@ import { writeSplitPage } from './fixtures/split-page.mjs';
 import { openRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { storedFilesIn } from './fixtures/stored-files.mjs';
 
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
+
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
@@ -101,7 +103,7 @@ const CLUB = {
   }),
 };
 
-const SPIEL_TABLE = 'DefaultGegen NordHeimspielHeim: AusGegen NordHeim: AnGegen NordHeimspiel';
+const SPIEL_TABLE = 'DefaultGegen NordHeimspielHeim: AusGegen Nord';
 const tableFrameOf = (id) => drawingFrameOf(id).replace(/(?=:)/u, '-use-inputs-1');
 
 const BOTH = ['desktop', 'phone'];
@@ -164,7 +166,7 @@ const openProduct = async (t, files) => {
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page, output } = await launchCanvasApp(t, { dir, project });
   t.after(() => rm(dir, { recursive: true, force: true }));
   const open = async () => {
     await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -218,7 +220,10 @@ const openProduct = async (t, files) => {
           }),
         { id, selectors },
       );
-  /** A component with a `table` stands in it at rest; a `tried` value stands beside it. */
+  /** A table keeps the rows it was opened with: open its component after this, or it may still show those that look like the first one. */
+  const tableCompared = (id) =>
+    waitFor(() => output().includes(`sdk-alike {"part":"own:${id}","rows":{`), 'the compared table', 120_000);
+  /** A component with a `table` stands in it at rest, without the rows that look like the first one; a `tried` value stands beside it. */
   const expectAlone = async ({ id, text, table, tried, device = 'desktop', styles = {} }) => {
     const selectors = Object.entries(styles).map(([selector, [name]]) => [selector, name]);
     const drawn = (frame, text, own) => ({
@@ -247,7 +252,7 @@ const openProduct = async (t, files) => {
     ).catch(() => assert.deepEqual(last, expected));
   };
 
-  return { page, product, canvas, open, pick, expectAlone };
+  return { page, product, canvas, open, pick, tableCompared, expectAlone };
 };
 
 const TRIALS = {
@@ -298,12 +303,13 @@ for (const { name, files } of CASES) {
     async (t) => {
       const { row, id, start, field, value, tried, table } = TRIALS[name];
       const { turns } = await fakeClaude(t, [{ when: '', files: {}, say: 'Verstanden.' }]);
-      const { page, product, canvas, open, pick, expectAlone } = await openProduct(t, {
+      const { page, product, canvas, open, pick, tableCompared, expectAlone } = await openProduct(t, {
         ...files,
         ...(name === 'shop' ? TRIED_SHOP : {}),
       });
       const inputs = page.locator('[data-section-stack="eingaben"]');
       assert.equal(await inputs.count(), 0);
+      if (table) await tableCompared(id);
       await pick(row);
       await expectAlone({ id, text: start, table });
       const before = await storedFilesIn(product, { encoding: 'base64' });
@@ -400,7 +406,7 @@ for (const { name, files, section, sections, phoneSection, alone } of CASES) {
     `a component of the split ${name} page picked in the Explorer stands alone, with the inputs, projected content and context css of its first use`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, pick, expectAlone } = await openProduct(t, files);
+      const { page, pick, tableCompared, expectAlone } = await openProduct(t, files);
       const filledSections = () =>
         page.locator('et-tree[aria-label="Aufbau"] .et-tree-node[aria-level="1"][aria-expanded]').count();
       await waitFor(async () => (await filledSections()) === sections.desktop, 'the sections list what the page shows');
@@ -418,6 +424,7 @@ for (const { name, files, section, sections, phoneSection, alone } of CASES) {
         await waitFor(async () => (await listed()) === 0, `Desktop lists no ${phoneSection} again`);
       }
       for (const expected of alone) {
+        if (expected.table) await tableCompared(expected.id);
         await pick(expected.row);
         await expectAlone(expected);
         await waitFor(
