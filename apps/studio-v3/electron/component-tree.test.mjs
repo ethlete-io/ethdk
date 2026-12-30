@@ -339,7 +339,10 @@ for (const [name, { inside, outside, words }] of Object.entries({
       assert.equal(markups.length, 2);
       assert.equal(markups[1], first);
       const [{ html }] = sdkDrawingsOf(places, []);
-      assert.match(html, new RegExp(`<td[^>]*><(?:a|button) [^>]*>${words}<`, 'u'));
+      assert.match(
+        html,
+        new RegExp(`<td[^>]*><span data-use-cell-title>[^<]+</span><(?:a|button) [^>]*>${words}<`, 'u'),
+      );
     }
     assert.deepEqual(markupsOf(all + inside).markups, [first]);
   });
