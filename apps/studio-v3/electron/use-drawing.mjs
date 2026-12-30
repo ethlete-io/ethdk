@@ -10,6 +10,7 @@ import {
   TmplAstTemplate,
 } from '@angular/compiler';
 import { labelOf } from '../src/app/component-inputs.ts';
+import { onceByContent } from './by-content.mjs';
 import { HELD, SIGNAL, standInMarkOf, UNMET } from './stand-ins.mjs';
 
 const LONGEST_NAME = 48;
@@ -153,7 +154,7 @@ export const unmetLetOf = (node, next, { markup, before }) => {
 
 export const openedAttributeOf = (tag) => (OPENED.has(tag) ? ['open'] : []);
 
-export const safeReadsOf = (html) => {
+export const safeReadsOf = onceByContent((html) => {
   const dots = new Set();
   const visitor = new (class extends CombinedRecursiveAstVisitor {
     visitPropertyRead(read, context) {
@@ -171,7 +172,7 @@ export const safeReadsOf = (html) => {
   for (const node of parseTemplate(html, '', { preserveWhitespaces: true }).nodes) visitor.visit(node);
 
   return [...dots].sort((a, b) => b - a).reduce((text, at) => `${text.slice(0, at)}?${text.slice(at)}`, html);
-};
+});
 
 const shortOf = (text) => {
   const line = text.replace(/\s+/gu, ' ').trim();

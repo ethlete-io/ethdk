@@ -18,6 +18,7 @@ import {
   TmplAstText,
 } from '@angular/compiler';
 import { valueOf } from './baustein-inputs.mjs';
+import { onceByContent } from './by-content.mjs';
 import { heldLetOf, openedAttributeOf, openedBlockOf, safeReadsOf, unmetLetOf } from './use-drawing.mjs';
 
 /** What the page gives a place beside its values: where it stands, and the names other code finds it by. */
@@ -364,11 +365,13 @@ const blockOf = (node, next, markup) => {
   return null;
 };
 
+const namesOfTemplate = onceByContent((html) => namesIn(parseTemplate(html, '', { preserveWhitespaces: true }).nodes));
+
 /** The template of `head`, `place` and `tail` without the `@let` and the unseen elements that nothing reads, and the names it reads and declares. */
 const readTemplateOf = ({ head, place, tail }) => {
   const textOf = (parts) => parts.map(({ text }) => text).join('');
   const html = `${textOf(head)}${place}\n${textOf(tail)}`;
-  const names = namesIn(parseTemplate(html, '', { preserveWhitespaces: true }).nodes);
+  const names = namesOfTemplate(html);
   const isRead = (part) => !part.names || part.names.some((name) => names.read.has(name));
   const used = { head: head.filter(isRead), place, tail: tail.filter(isRead) };
 

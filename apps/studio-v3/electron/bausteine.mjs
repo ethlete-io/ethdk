@@ -15,6 +15,7 @@ import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
 import { inputTablesOf, placedBaseOf } from './input-tables.mjs';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
+import { onceByContent } from './by-content.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
@@ -119,6 +120,8 @@ const checkedWithPage = (folder, bausteine, { markups }) => {
   return checked;
 };
 
+const levelNodesOf = onceByContent((markup, file) => parseTemplate(markup, file).nodes);
+
 /** The templates that lead to a place of `baustein`, the page first; null when no element there places the next one. */
 const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
   if (!isPageId(page) || path[0]?.file !== pageFilesOf(page).html) return null;
@@ -128,7 +131,7 @@ const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
     const placed = next ? bausteine.find((one) => `${one.path}.html` === next.file) : baustein;
     const markup = textOf(join(folder, file));
     if (!placed || markup === null) return null;
-    const { nodes } = parseTemplate(markup, file);
+    const nodes = levelNodesOf(markup, file);
     if (!elementAt(nodes, offset)?.attributes.some(({ name }) => name === placed.attribute)) return null;
     const own = join(folder, file.replace(/\.html$/u, ''));
     levels.push({ markup, nodes, offset, sourceFile: `${own}.component.ts`, styleFile: `${own}.css` });
