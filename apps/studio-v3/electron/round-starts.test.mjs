@@ -46,6 +46,18 @@ test('a layout round 2 shows a placeholder per variant as soon as the agent star
   starts.clear();
 });
 
+test('a further page whose turn ended without a file is listed only while the work goes on', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  starts.event(session, write('pages/werkstatt/layouts-round-1/a.html'));
+  const page = [{ id: 'werkstatt', name: 'Neue Seite' }];
+  assert.deepEqual(starts.shownPagesOf('p', true), page);
+  starts.turnEnded(session);
+  assert.deepEqual(starts.shownPagesOf('p', true), page);
+  assert.deepEqual(starts.shownPagesOf('p', false), []);
+  starts.clear();
+});
+
 test('the brief turn shows one planning round that the fan-out ends with its named placeholders', () => {
   const { starts } = trackerOf();
   const session = sessionOf();

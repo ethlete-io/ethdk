@@ -15,7 +15,7 @@ import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishTextsOf } from './page.mjs';
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
-import { draftStatesOf, withClassHead } from './page-draft.mjs';
+import { draftStatesOf } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import {
   drawnPageOf,
@@ -26,7 +26,8 @@ import {
   roundDrawingsOf,
   withOpenedOf,
 } from './round-look.mjs';
-import { copyWritten, landsLater, takenOfProduct, writeDraft } from './shown-copy.mjs';
+import { copyWritten, landsLater, takenOfProduct } from './shown-copy.mjs';
+import { showDraft } from './round-drafts.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { failedLineOf, listedOf, roundGaveUpLinesOf } from './turn-check.mjs';
@@ -505,25 +506,11 @@ export function layoutFanOutOf({
   const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
 
   const draft = async (round, worker, html) => {
-    const pathOf = (ext) => `${round.dir}/${worker.id}.${ext}`;
+    const [path, json] = ['html', 'json'].map((ext) => `${round.dir}/${worker.id}.${ext}`);
     const meta = variantMetaTextOf(worker.variant, { recommended: false, place: round.workers.indexOf(worker) });
-    try {
-      layoutVariantOf(meta, worker.id, { html, css: '' });
-    } catch {
-      return;
-    }
-    try {
-      await writeDraft(round.folder, {
-        dir: round.dir,
-        texts: { [pathOf('html')]: html, [pathOf('json')]: meta },
-        isMeant: isOfVariant(round.dir, worker.id),
-        complete: (files, copy) => withClassHead(files, { copy, dir: round.dir, id: worker.id }),
-        isWanted: () => active(round, worker),
-      });
-    } catch (error) {
-      console.error(`Studio v3: the draft of ${worker.id} is not shown: ${error.message}`);
-    }
-    if (active(round, worker)) refreshSoon(round);
+    const isWanted = () => active(round, worker);
+    await showDraft(round.folder, { path, html, texts: { [json]: meta }, isWanted });
+    if (isWanted()) refreshSoon(round);
   };
 
   const removeFilesOf = async (round, worker) => {

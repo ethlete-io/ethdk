@@ -112,6 +112,7 @@ export const productWatchOf = ({
   looksOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
+  startedPagesOf = () => [],
   stepsOf = () => null,
   isWorkedOn = () => true,
   askedOf = () => () => true,
@@ -247,7 +248,11 @@ export const productWatchOf = ({
       await bringShown(productId, { isStopped: () => at !== run.generation, onRead });
       if (at !== run.generation) return;
     }
-    const pageOptions = { pageId: shownBefore?.id ?? null, knownPageIds: shownBefore?.known ?? null };
+    const pageOptions = {
+      pageId: shownBefore?.id ?? null,
+      knownPageIds: shownBefore?.known ?? null,
+      startedPages: startedPagesOf(productId),
+    };
     const onRead = (readStateFor) => (known.stateFor = readStateFor);
     const readState = () =>
       stateFor ? stateFor(pageOptions) : stateOf(copy?.folder ?? folder, { ...pageOptions, onRead });

@@ -217,6 +217,7 @@ export function registerStudioIpc({
     }),
     fanOutOf: () => fanOut,
     looksOf: () => looks,
+    startedPagesOf: (productId) => starts.shownPagesOf(productId, isWorkedOn(productId)),
     startedOf: (productId, state) => {
       const marked = starts.marked(productId, state, chat.liveSession, {
         isHeldOnly: true,

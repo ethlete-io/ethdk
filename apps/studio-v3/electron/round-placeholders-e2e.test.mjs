@@ -242,7 +242,7 @@ const firstOf = (files) => Object.fromEntries(Object.entries(files).filter(([pat
 
 for (const one of CASES) {
   test(
-    `${one.id}: a new page lands whole in the tree and on the canvas, and nothing moves before`,
+    `${one.id}: a new page stands in the tree and on the canvas as soon as the agent draws it, and lands whole`,
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
@@ -250,18 +250,23 @@ for (const one of CASES) {
       const [first, second] = one.pages;
       const gate = join(product, '..', 'page-gate');
       const turn = pageTurnOf(first);
+      const started = firstOf(turn.files);
       await studio.script([
-        { ...turn, steps: [{ files: firstOf(turn.files) }], gate },
+        { ...turn, steps: [{ starts: Object.keys(started), files: started }], gate },
         { said: second.wish, say: 'Doch nicht.', files: {} },
       ]);
       await shows('r1:seite:desktop', '');
       await studio.take('r1:seite');
       await shows('page:desktop', '');
-      const before = await settled(page);
       await studio.build(first.name);
       await written(join(product, `pages/${first.id}/layouts-round-1/a.json`));
-      await standsStill(page, before, 'the canvas stands still while the agent draws the page');
-      assert.equal(await row(first.name).count(), 0, 'no row of the page before it lands');
+      await taken(page, 'r1:a:desktop');
+      const drawing = await settled(page);
+      assert.deepEqual(
+        drawing.frames.map(({ id, inWork }) => [id, inWork]),
+        BOTH.map((device) => [`r1:a:${device}`, true]),
+      );
+      assert.equal(await row(first.name).count(), 1, 'the page stands in the tree once');
       await shot(page, `${one.id}-page-1-drawing`);
 
       await writeFile(gate, '');

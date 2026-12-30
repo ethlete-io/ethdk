@@ -477,15 +477,27 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     return missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
   };
 
-  /** The further pages of `productId` whose first round has started: Studio lists each until its files land or the turn ends. `besides` leaves out what that chat draws. */
-  const pagesOf = (productId, { besides = null } = {}) =>
-    entriesOf(productId).flatMap((entry) => {
-      if (entry.key === besides || entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === START_PAGE_ID)
-        return [];
+  const furtherPagesIn = (entries) =>
+    entries.flatMap((entry) => {
+      if (entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === START_PAGE_ID) return [];
       const stored = entry.ids.map((id) => textOf(storedOf(entry.dir, id)?.page?.name)).find(Boolean);
 
       return [{ id: entry.pageId, name: stored ?? 'Neue Seite' }];
     });
+
+  /** The further pages of `productId` that a round in work draws. `besides` leaves out what that chat draws. */
+  const pagesOf = (productId, { besides = null } = {}) =>
+    furtherPagesIn(entriesOf(productId).filter(({ key }) => key !== besides));
+
+  const landingOf = (productId, isWorkedOn) => {
+    if (!isWorkedOn) landing.delete(productId);
+
+    return landing.get(productId) ?? [];
+  };
+
+  /** The further pages of `productId` whose round stands as frames in work: Studio lists each until its files land or the work ends. */
+  const shownPagesOf = (productId, isWorkedOn = true) =>
+    furtherPagesIn([...entriesOf(productId), ...landingOf(productId, isWorkedOn)].filter(isShownEarly));
 
   const withRewritten = ({ rewritten = [] }, variants) =>
     variants.map((variant) => (rewritten.includes(variant.id) ? { ...variant, inWork: true } : variant));
@@ -498,9 +510,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   };
 
   const shownEntriesOf = (productId, isWorkedOn) => {
-    if (!isWorkedOn) landing.delete(productId);
     const entries = entriesOf(productId);
-    const ended = landing.get(productId) ?? [];
+    const ended = landingOf(productId, isWorkedOn);
     const early = entries.filter((entry) => !entry.held && isShownEarly(entry));
 
     return [
@@ -533,12 +544,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       )
       .map(({ number }) => number);
 
-  /** Whether the section or component round of the file `path` stands as frames in work that its agent still draws. */
+  /** Whether the page, section or component round of the file `path` stands as frames in work that its agent still draws. */
   const isGrowing = (productId, path) => {
     const round = roundOfPath(path);
 
     return (
-      round?.kind === 'section' && entriesOf(productId).some((entry) => sameRound(entry, round) && isShownEarly(entry))
+      !!round && entriesOf(productId).some((entry) => !entry.held && sameRound(entry, round) && isShownEarly(entry))
     );
   };
 
@@ -560,7 +571,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         const landed = rounds.find(({ number }) => number === entry.number) ?? null;
         if (state.page && !isEarly && !(landed && entry.rewritten?.length)) continue;
         const variants = isEarly
-          ? (landed?.variants ?? []).map((variant) => ({ ...variant, inWork: true }))
+          ? (landed?.variants ?? []).map((variant) => ({ ...variant, recommended: false, inWork: true }))
           : withRewritten(entry, landed?.variants ?? []);
         const started = missingOf(entry, { landed: variants, label: 'Variante', drawing });
         if (landed && !started.length && !isEarly && !entry.rewritten?.length) continue;
@@ -684,6 +695,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     end,
     marked,
     pagesOf,
+    shownPagesOf,
     inWorkOn,
     inWorkIn,
     inWorkAt,
