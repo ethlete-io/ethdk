@@ -23,6 +23,39 @@ const withAllToWrite = async (folder, section) => {
 };
 
 for (const one of CASES) {
+  test(`${one.id}: an edit from outside is a state as soon as the page shows it, more saves join it until the person does something`, async (t) => {
+    const studio = await begun(t, one);
+    const outside = async () => (await studio.history()).states.filter(({ isOutside }) => isOutside);
+    const told = () => studio.events.findLast(({ type }) => type === 'stands')?.states ?? [];
+    const base = await studio.settled();
+    await editOutside(studio.folder, 'eins');
+    await until(async () => (await outside()).length === 1, 'the state of the edit');
+    const [edit] = await outside();
+    assert.equal((await studio.history()).current, edit.id);
+    await until(() => told().some(({ id, isCurrent }) => id === edit.id && isCurrent), 'the window has the state');
+    for (const name of ['zwei', 'drei']) {
+      const known = studio.events.length;
+      await editOutside(studio.folder, name);
+      await until(() => studio.events.slice(known).some(({ type }) => type === 'stands'), `the save ${name}`);
+    }
+    const edited = await studio.settled();
+    assert.deepEqual(
+      (await outside()).map(({ id }) => id),
+      [edit.id],
+    );
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), base, 'one step takes all saves');
+    await studio.call('state:redo');
+    assert.deepEqual(await studio.settled(), edited);
+
+    await studio.pickType();
+    const { current: picked } = await studio.history();
+    await editOutside(studio.folder, 'vier');
+    await until(async () => (await outside()).length === 2, 'the edit after the pick');
+    const { states, current } = await studio.history();
+    assert.equal(states.find(({ id }) => id === current).parent, picked);
+  });
+
   test(`${one.id}: an edit from outside while the names of a pick are open is not in the state of the pick`, async (t) => {
     const studio = await begun(t, one, { isOpen: false });
     await studio.open('chat');

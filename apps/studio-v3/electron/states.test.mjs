@@ -88,7 +88,7 @@ for (const product of PRODUCTS) {
 
     await write(PAGE, '<h1>anders</h1>');
     await syncShown(folder, shown);
-    assert.deepEqual(await steps(), before);
+    assert.deepEqual(await steps(), { ...before, isUnkept: true });
     await write(PAGE, '<h1>zuletzt</h1>');
     await keepState(dir, folder);
     assert.deepEqual(await steps(), { ...before, isBehind: true });

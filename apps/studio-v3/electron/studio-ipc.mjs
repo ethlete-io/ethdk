@@ -208,6 +208,7 @@ export function registerStudioIpc({
     });
   const watch = productWatchOf({
     onShown: (folder, state) => void sdkAlike?.warm(folder, state),
+    onUnkept: (key, productId) => void keepSeenOutside(key, productId),
     run,
     emit,
     productFolderOf,
@@ -430,7 +431,7 @@ export function registerStudioIpc({
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
   });
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
-  /** Per product the state kept last; `isFollowed`: the running turn only follows up on it. */
+  /** Per product the state kept last; `isFollowed`: the running turn only follows up on it; `isOutside`: nothing came after this edit from outside, so the next one joins it. */
   const lastKept = new Map();
   const idsAtLanding = new Map();
   /** Products whose work has ended and whose state is not kept yet: a write of Studio's own waits, or it would keep that work as an edit from outside, and no step is offered, or the next edit would join that work. */
@@ -461,10 +462,12 @@ export function registerStudioIpc({
     const keep = async (source) => {
       if (!existsSync(source)) return;
       const before = workOf && (await currentStateOf(dir));
-      const { id } = await keepState(dir, source, { ...options, ids });
+      const { id, isNew, isFirst } = await keepState(dir, source, { ...options, ids });
       if (!isCurrent(generation)) return;
       if (before) await askWhatIsOperable(workOf, productId, before, await currentStateOf(dir));
-      lastKept.set(productId, { id, isFollowed });
+      const last = lastKept.get(productId);
+      const isOutside = !!options.isOutside && ((isNew && !isFirst) || (last?.id === id && !!last.isOutside));
+      lastKept.set(productId, { id, isFollowed, isOutside });
       watch.keepDrawFindings(productId, id);
       void tellStands(productId);
     };
@@ -555,14 +558,28 @@ export function registerStudioIpc({
     beginLanding(key, productId);
     await keepLanding(productId, { isEnded: true });
   };
+  const outsideOf = (key, productId) => {
+    const { id, isOutside } = lastKept.get(productId) ?? {};
+
+    return { page: shownPageIdFor(key, productId), isOutside: true, into: isOutside ? id : null };
+  };
   /** Keeps what was edited outside Studio as a state of its own; a turn that follows up on the state before never joins it. */
   const keepOutside = async (key, productId) => {
     // The person may write before the ended work is kept: kept as an edit from outside, its messages would lead nowhere.
     await keepLanding(productId);
     const { id, isFollowed } = lastKept.get(productId) ?? {};
-    await keepShown(productId, { page: shownPageIdFor(key, productId), isOutside: true, isFollowed });
+    await keepShown(productId, { ...outsideOf(key, productId), isFollowed });
     const kept = lastKept.get(productId);
     if (kept && kept.id !== id) kept.isFollowed = false;
+  };
+  const keepSeenOutside = (key, productId) => {
+    const at = run.generation;
+
+    return watch.tracked(() =>
+      serialized(productFolderOf(productId), async () => {
+        if (isCurrent(at) && !isWorkedOn(productId) && !landings.has(productId)) await keepOutside(key, productId);
+      }),
+    );
   };
   const keepLanded = (productId) => {
     const at = run.generation;
@@ -1100,7 +1117,7 @@ export function registerStudioIpc({
       if (!isBeside) await finishStep(dir, folder);
       await keepLanding(productId);
       if (!isBeside) {
-        const left = await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
+        const left = await keepState(dir, folder, outsideOf(key, productId));
         watch.keepDrawFindings(productId, left.id);
       }
       const before = await historyOf(dir);
@@ -1874,7 +1891,7 @@ export function registerStudioIpc({
     const productId = request.productId ?? chat.liveSession(request.key)?.productId;
     if (productId) await keepChecked(request.key, productId);
     const kept = lastKept.get(productId);
-    if (kept) kept.isFollowed = false;
+    if (kept) Object.assign(kept, { isFollowed: false, isOutside: false });
 
     return handler(event, request, place);
   };

@@ -120,6 +120,7 @@ export const productWatchOf = ({
   questionsHeldFor = () => false,
   renderBitmaps = null,
   onShown = () => undefined,
+  onUnkept = () => undefined,
 }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
@@ -264,7 +265,7 @@ export const productWatchOf = ({
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);
     if (latest !== read) return latest?.shown.catch(() => undefined);
-    const { isBehind = false, ...steps } = found ?? {};
+    const { isBehind = false, isUnkept = false, ...steps } = found ?? {};
     // Only once: a copy that never gets equal to the product must not read for ever.
     if (isBehind && !isAgain) return emitStart(key, productId, { isAgain: true });
     if (copy && !stateFor) void writeProductSources(key, folder);
@@ -323,6 +324,7 @@ export const productWatchOf = ({
     const isOutdated = outdatedWindows.delete(key);
     known.shown.set(`${key}|${state.pageId}`, shown);
     if (!isWorkedOn(productId)) onShown(copy?.folder ?? folder, checked);
+    if (isUnkept) onUnkept(key, productId);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });

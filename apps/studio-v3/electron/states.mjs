@@ -461,7 +461,7 @@ const keepNow = async (
   }
   if (stamps) await writeAtomic(join(dir, STAMPS), JSON.stringify(stamps));
 
-  return { id: history.current, isNew: !isSame && !joins };
+  return { id: history.current, isNew: !isSame && !joins, ...(!current && { isFirst: true }) };
 };
 
 /**
@@ -554,7 +554,7 @@ const stepsFrom = (history, id) => {
 
 /**
  * The steps from the state whose files the copy `shown` of `folder` holds; an edit not kept yet counts as a step.
- * With `isBehind` the copy has not taken the current state yet: bring it in step and ask again. Without a `folder` only kept states count.
+ * With `isUnkept` there is such an edit. With `isBehind` the copy has not taken the current state yet: bring it in step and ask again. Without a `folder` only kept states count.
  */
 export const stepsOf = (dir, { folder = null, shown = null } = {}) =>
   queued(dir, async () => {
@@ -572,7 +572,7 @@ export const stepsOf = (dir, { folder = null, shown = null } = {}) =>
       return { ...stepsFrom(history, current), isBehind: true };
     }
 
-    return { undo: true, redo: false };
+    return { undo: true, redo: false, isUnkept: true };
   });
 
 /** Every state, oldest first: the message and change `ids` it came out of, those that only found it `unchanged`, and where it stands to the current one. */
