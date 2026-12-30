@@ -217,6 +217,15 @@ export const chatSessionsOf = ({
     if (!heldAnswers.has(session.key)) heldAnswers.set(session.key, new Set());
     heldAnswers.get(session.key).add(id);
   };
+  /** Shows what the agent says after a pick before it changes a file: once per turn, and at once. */
+  const showFirstWords = (session, { id, text }) => {
+    const [turn] = session.unanswered;
+    if (!turn?.event || turn.quiet || turn.fanOut || turn.hasChanged || turn.firstWords || session.isStopping) return;
+    turn.firstWords = { id, text };
+    session.said.add(id);
+    record(session, (items) => withAgentText(items, id, text), { now: false });
+    emit({ key: session.key, type: 'text', id, text });
+  };
   const dropClosingWords = (session) => {
     session.closingWords = null;
     session.hasLookChanged = false;
@@ -570,11 +579,14 @@ export const chatSessionsOf = ({
       addDirs,
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onWriting: (part) => onAgentWriting(session, part),
+      onSaid: (said) => showFirstWords(session, said),
       onUnread: (event, since) => session.writesOfTurn?.event?.(event, since),
       onEvent: (event, since) => {
         session.thinking.handle(event);
         session.writesOfTurn?.event(event, since);
         onAgentEvent(session, event);
+        if (event.type === 'tool' && CHANGING_TOOLS.has(event.name) && session.unanswered[0])
+          session.unanswered[0].hasChanged = true;
         if (event.type === 'tokens') session.clock.tokens(event.total);
         if (event.type === 'exit') {
           if (event.resumeFailed) void rememberSessionId(session, null);
@@ -688,6 +700,8 @@ export const chatSessionsOf = ({
           session.heldText = { id: event.id, text: event.text };
           return;
         }
+        const { firstWords } = session.unanswered[0] ?? {};
+        if (event.type === 'text' && firstWords?.id === event.id && firstWords.text === event.text) return;
         if (event.type === 'text' && !session.openTurns.quiet) {
           recordAnswer(session, event, { now: false });
           session.answerId = event.id;

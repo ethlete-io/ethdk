@@ -25,8 +25,12 @@ const parsed = (line) => {
   }
 };
 
-/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. A turn gives one `text`, its last one, right before `turn-end`: what the agent says between two tools is about its own work. `notLoggedIn` is the error an authentication failure ends the turn with; `onWriting` gets the input of each `Write` as far as it has come, until it returns false. */
-export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }), onWriting = null } = {}) {
+/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. A turn gives one `text`, its last one, right before `turn-end`: what the agent says between two tools is about its own work. `notLoggedIn` is the error an authentication failure ends the turn with; `onWriting` gets the input of each `Write` as far as it has come, until it returns false, and `onSaid` gets each text as soon as it is whole. */
+export function chatParserOf({
+  notLoggedIn = notLoggedInOf({ cli: 'claude' }),
+  onWriting = null,
+  onSaid = () => undefined,
+} = {}) {
   const texts = new Map();
   const toolBlocks = new Map();
   const writing = new Map();
@@ -175,6 +179,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }), o
         const text = streamed && !streamed.endsWith(blockText) ? `${streamed}\n\n${blockText}` : streamed || blockText;
         texts.set(id, text);
         keepReply(id, text);
+        if (reply?.id === id) onSaid(reply);
       }
 
       return events;

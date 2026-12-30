@@ -81,6 +81,7 @@ function claudeAgentOf({
   onUnread = () => undefined,
   onChunk,
   onWriting = null,
+  onSaid = () => undefined,
   sessionId,
   resume,
   settings,
@@ -134,6 +135,7 @@ function claudeAgentOf({
   const parse = chatParserOf({
     notLoggedIn: notLoggedInOf(settings),
     onWriting: onWriting && ((part) => !stopped && onWriting(part)),
+    onSaid: (said) => !stopped && onSaid(said),
   });
   const log = process.env.STUDIO_V3_AGENT_LOG;
   let stderr = '';

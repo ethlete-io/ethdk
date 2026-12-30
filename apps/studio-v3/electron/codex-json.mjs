@@ -57,11 +57,12 @@ const resultsOf = (item, id) => {
   return [{ type: 'tool-result', id, error: failed }];
 };
 
-/** Turns `codex exec --json` lines into the chat events of the Claude parser, plus `thread` with the thread id. Item ids repeat per process, so `prefix` keeps the ids of one process apart from every other. */
+/** Turns `codex exec --json` lines into the chat events of the Claude parser, plus `thread` with the thread id; `onSaid` gets each text as it comes. Item ids repeat per process, so `prefix` keeps the ids of one process apart from every other. */
 export function codexParserOf({
   notLoggedIn = notLoggedInOf({ cli: 'codex' }),
   prefix = randomUUID(),
   now = () => performance.now(),
+  onSaid = () => undefined,
 } = {}) {
   const started = new Set();
   let turn = 0;
@@ -120,7 +121,10 @@ export function codexParserOf({
       return [started.has(id) ? { type: 'thinking-end' } : { type: 'thinking-end', estimatedMs: elapsed }];
     }
     if (item.type === 'agent_message') {
-      if (typeof item.text === 'string' && item.text) reply = { type: 'text', id, text: item.text };
+      if (typeof item.text === 'string' && item.text) {
+        reply = { type: 'text', id, text: item.text };
+        onSaid(reply);
+      }
 
       return [];
     }
@@ -170,6 +174,7 @@ export function codexAgentOf({
   instructions,
   settings,
   onThread = () => undefined,
+  onSaid = () => undefined,
 }) {
   const launch = agentLaunchOf(settings);
   const notLoggedIn = notLoggedInOf(settings);
@@ -213,7 +218,7 @@ export function codexAgentOf({
     reading = own;
     own.follow();
     const split = lineSplitterOf();
-    const parse = codexParserOf({ notLoggedIn });
+    const parse = codexParserOf({ notLoggedIn, onSaid: (said) => !stopped && onSaid(said) });
     let ended = false;
     let finished = false;
     let output = false;
