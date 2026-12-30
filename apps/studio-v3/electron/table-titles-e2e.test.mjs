@@ -60,7 +60,9 @@ const tablesIn = (canvas) =>
           places: cells.map((cell) => {
             const box = cell.getBoundingClientRect();
 
-            return [(box.left - frame.left) / scale, (box.top - frame.top) / scale].map(Math.round);
+            return [(box.left - frame.left) / scale, (box.top - frame.top) / scale].map(
+              (side) => Math.round(side * 100) / 100,
+            );
           }),
         };
       }),
