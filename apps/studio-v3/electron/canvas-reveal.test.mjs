@@ -265,3 +265,20 @@ test('a section taller than its screen scrolls to the span asked for, and its bo
   );
   assert.deepEqual([box.top, box.bottom], [10 + (50 - 1500) * 0.5, 10 + (50 + 1500) * 0.5]);
 });
+
+test('a mark scrolls the page and the alternatives of that section, those of another place keep their offset', () => {
+  const tall = { contentH: 3000 };
+  const frames = [
+    frame('page:phone', 'phone', tall),
+    variant('same', 1, tall),
+    variant('whole page', 1, { ...tall, kind: null, targetId: null, section: undefined }),
+    variant('other', 1, { ...tall, targetId: 'fuss', section: 'fuss' }),
+    variant('component', 1, { ...tall, kind: 'component', targetId: 'karte', section: 'fuss' }),
+    variant('new', 1, { ...tall, kind: 'new', targetId: 'fuss', section: 'neu' }),
+  ];
+  const at = { top: 1000, height: 300, coverTop: 0, coverBottom: 0 };
+  const reach = Object.fromEntries(frames.map(({ id }) => [id, { regal: at }]));
+  const scrolls = sectionScrollsOf(frames, { section: 'regal', reach, pinned: {}, offsetOf: () => 0 });
+
+  assert.deepEqual(Object.keys(scrolls), ['page:phone', 'same', 'whole page']);
+});

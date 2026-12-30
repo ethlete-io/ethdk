@@ -203,7 +203,10 @@ const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
 
 type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
 
-/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. */
+const isOfOtherSection = ({ variant, section: changed }: CanvasFrame, section: string) =>
+  variant && changed !== undefined && changed !== section;
+
+/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. An alternative that changes another section keeps its own offset. */
 export const sectionScrollsOf = (
   frames: readonly CanvasFrame[],
   {
@@ -224,6 +227,7 @@ export const sectionScrollsOf = (
 ) =>
   Object.fromEntries(
     frames.flatMap((frame) => {
+      if (isOfOtherSection(frame, section)) return [];
       const at = reach[frame.id]?.[section];
       if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
       if (span && frame.device !== device) return [];
