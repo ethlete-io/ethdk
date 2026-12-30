@@ -16,6 +16,7 @@ import {
   Subject,
   switchMap,
   take,
+  takeLast,
   takeUntil,
   takeWhile,
   tap,
@@ -122,6 +123,23 @@ export type CanvasRemote = {
   markedRects$(): Observable<SectionRect[]>;
   workRectsOf$(sectionIds: readonly string[], options?: { retryStale?: () => boolean }): Observable<WorkRect[]>;
 };
+
+export const steppedSectionRects$ = (
+  bridge: CanvasRemote,
+  { sections, retryStale }: { sections: readonly string[]; retryStale: () => boolean },
+) =>
+  sections.reduce<Observable<SectionRect[][]>>(
+    (found$, section) =>
+      found$.pipe(
+        switchMap((found) =>
+          bridge.sectionRectsOf$(section, { retryStale }).pipe(
+            takeLast(1),
+            map((rects) => [...found, rects]),
+          ),
+        ),
+      ),
+    of([]),
+  );
 
 export const NO_POINT_INFO: CanvasPointInfo = {
   sectionId: null,

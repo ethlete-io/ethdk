@@ -40,7 +40,6 @@ import {
   debounceTime,
   delay,
   filter,
-  forkJoin,
   fromEvent,
   map,
   merge,
@@ -97,6 +96,7 @@ import {
   CanvasRemote,
   canvasRemotes$,
   NO_POINT_INFO,
+  steppedSectionRects$,
   studioRectOf,
   CanvasMeasure,
 } from './canvas-bridge';
@@ -3295,7 +3295,7 @@ export class CanvasComponent {
     if (request !== this.settledReveal && this.steppedAwaited?.request !== request)
       this.steppedAwaited = { request, until: Date.now() + STEPPED_DRAWN_WITHIN, hasMoved: false };
     const retryStale = () => request === this.wantedReveal() && this.awaitsStepped(request);
-    forkJoin(stepped.map((section) => bridge.sectionRectsOf$(section, { retryStale }).pipe(take(1))))
+    steppedSectionRects$(bridge, { sections: stepped, retryStale })
       .pipe(
         filter(() => retryStale()),
         tap((found) => {

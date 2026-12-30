@@ -8,13 +8,15 @@ import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf, workOf } from './fixtures/step-buttons.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 
 const SHOTS = process.env.STEP_SHOTS;
 
-const filesOf = async (t, one) => {
+const filesOf = async (t, one, { named = false } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-step-view-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeSectionPick(dir, one, { replaces: true });
+  await writeSectionPick(dir, one, { replaces: true, named });
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
   const paths = entries
     .filter((entry) => entry.isFile())
@@ -117,6 +119,67 @@ const studioOn = (page, shot) => {
 
 const roundIn = ({ shown }) => shown.some((id) => id.startsWith('section:'));
 const pageIn = ({ shown }) => shown.some((id) => id.startsWith('page:'));
+
+for (const one of PICKS) {
+  test(`${one.name}: undo leads to the first of two hidden changed sections`, { timeout: 240_000 }, async (t) => {
+    const files = await filesOf(t, one, { named: true });
+    const sections = one.name === 'lagerleitstand' ? ['kennzahlen', 'auftraege'] : ['leistungen', 'fragen'];
+    const paths = sections.map((id) => `elements/${id}/${id}.html`);
+    const changed = Object.fromEntries(paths.map((path) => [path, `${files[path]}\n<p>Gemeinsamer Stand</p>`]));
+    files['pages/start/page.html'] += '<section data-section="abstand" style="min-height: 1600px">Abstand</section>';
+    const wish = 'Bitte beide Bereiche ergänzen.';
+    const agent = await toldAgent([{ when: wish, files: changed, say: 'Fertig.' }]);
+    t.after(agent.clear);
+    const { page, product, canvas } = await openProduct(t, files);
+    const { undoOnce, undo } = stepButtonsOf(page);
+    const { isFree } = workOf(page);
+    const shot = async (of, name) => {
+      if (!SHOTS || name !== 'undone') return;
+      await mkdir(SHOTS, { recursive: true });
+      await of.screenshot({ path: join(SHOTS, `undo-many-${one.name}.png`) });
+    };
+    const { settled, sectionSeen } = studioOn(page, shot);
+    const isWritten = async (version) =>
+      (
+        await Promise.all(paths.map(async (path) => (await readFile(join(product, path), 'utf8')) === version[path]))
+      ).every(Boolean);
+    await settled('opened');
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(wish);
+    await input.press('Enter');
+    await waitFor(() => isWritten(changed), 'both sections changed');
+    await waitFor(isFree, 'the agent finished');
+    await waitFor(() => undo.isEnabled(), 'the change can be undone');
+    const desktop = canvas().locator('[data-frame-box="page:desktop"]');
+    await waitFor(
+      async () => (await desktop.getByText('Gemeinsamer Stand', { exact: true }).count()) === 2,
+      'both changes painted',
+    );
+    for (let time = 0; time < 4; time++) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+    await settled('zoomed');
+    const tail = (await sectionSeen('abstand')).boxes.find(({ device }) => device === 'desktop');
+    assert.ok(tail, 'the page has an unchanged section to scroll to');
+    await page.evaluate((top) => {
+      const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+      canvas.viewMovedByHand();
+      canvas.viewMoved = true;
+      canvas.ty.update((ty) => ty - top - 40);
+    }, tail.top);
+    const left = await settled('scrolled away');
+    assert.ok(pageIn(left));
+    for (const section of sections) assert.equal((await sectionSeen(section)).isSeen, false);
+
+    await undoOnce();
+    await waitFor(() => isWritten(files), 'both sections restored by one undo');
+    await waitFor(
+      async () => (await desktop.getByText('Gemeinsamer Stand', { exact: true }).count()) === 0,
+      'both restored sections painted',
+    );
+    const after = await settled('undone');
+    assert.ok((await sectionSeen(sections[0])).isSeen, 'the first changed section in page order is in sight');
+    assert.equal(after.view[0], left.view[0], 'the zoom stays');
+  });
+}
 
 for (const one of PICKS) {
   test(`${one.name}: undo and redo leave zoom and place of the canvas alone`, { timeout: 240_000 }, async (t) => {

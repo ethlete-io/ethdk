@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { of } from 'rxjs';
-import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
+import { canvasRemotes$, serveCanvasBridge$, steppedSectionRects$ } from '../src/app/canvas-bridge.ts';
 import {
   canvasHandshakeOf,
   canvasMessageOf,
@@ -717,6 +717,32 @@ const outcomeOf = (answer$) =>
       complete: () => resolve({ values, complete: true }),
     });
   });
+
+for (const [product, sections] of [
+  ['lagerleitstand', ['kennzahlen', 'auftraege']],
+  ['tischlerei', ['leistungen', 'fragen']],
+]) {
+  test(`${product}: a stepped reveal gets both sections' rects in page order`, { timeout: 5_000 }, async (t) => {
+    const { remote, canvasPort, asks } = await connectedShellOf(t);
+    const rects = sections.map((_, index) => [
+      { frameId: 'page:desktop', left: 10, right: 300, top: 100 + 300 * index, bottom: 350 + 300 * index },
+    ]);
+    canvasPort.addEventListener('message', ({ data }) => {
+      if (data.kind !== 'ask') return;
+      const { id, revision, query } = data;
+      canvasPort.postMessage({ kind: 'answer', id, revision, answer: rects[sections.indexOf(query.sectionId)] });
+    });
+
+    assert.deepEqual(await outcomeOf(steppedSectionRects$(remote, { sections, retryStale: () => true })), {
+      values: [rects],
+      complete: true,
+    });
+    assert.deepEqual(
+      asks.filter(({ kind }) => kind === 'ask').map(({ query }) => query.sectionId),
+      sections,
+    );
+  });
+}
 
 test('a malformed reply does not take the request; the valid reply with its id does', async (t) => {
   const { remote, canvasPort, asks } = await connectedShellOf(t);
