@@ -372,7 +372,8 @@ a pick moves it to `data/entries/<kind>.json` and `data/<id>.json`. A data set i
 "images": ["<Bildfeld>"], "rows": [{ "id": "<entry>", "<feld>": "<Text>" }] }`, entries are
 `{ "fields": {…}, "entries": { "<entry>": { "<feld>": "<Text>" } } }`. What several lists show is one entry
 with all fields; a list adds its own fields to its `id`. Rows of one list need no `entries`. Reuse
-what exists; an entry you rewrite changes everywhere. German rows (at most <!-- block:data-set-max-rows -->) for THIS product. Ids: a-z, 0-9, -.
+what exists: in a round `entries` holds only the entries and fields you add or change, never a copy of
+what stands; a change shows everywhere. German rows (at most <!-- block:data-set-max-rows -->) for THIS product. Ids: a-z, 0-9, -.
 A field in `images` holds a picture id. Another custom element or
 a missing set or field is a refusal.
 A variant with a refusal or a finding is not done: fix every one before you end the turn.

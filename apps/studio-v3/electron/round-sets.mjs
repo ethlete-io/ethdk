@@ -81,12 +81,14 @@ const freeIdOf = (id, { taken, texts }) => {
   }
 };
 
-/** The files of the entries that the read `lists` name among the `entries` a variant brings along, put over the product's `kinds`. */
 const pickedEntriesOf = (folder, { entries, kinds, lists }) =>
   Object.entries(entries).flatMap(([id, kind]) => {
     const named = new Set(lists.filter((list) => list.entries === id).flatMap(({ rows }) => rows.map((row) => row.id)));
-    if (!named.size) return [];
-    const picked = Object.fromEntries(Object.entries(kind.entries ?? {}).filter(([entry]) => named.has(entry)));
+    const standing = kinds[id]?.entries ?? {};
+    const picked = Object.fromEntries(
+      Object.entries(kind.entries ?? {}).filter(([entry]) => named.has(entry) || Object.hasOwn(standing, entry)),
+    );
+    if (!named.size && !Object.keys(picked).length) return [];
     const { [id]: merged } = mergedKindsOf(kinds, { [id]: { ...kind, entries: picked } });
 
     return [[join(folder, ENTRIES_DIR, `${id}.json`), textOfSet(recordOfKind(merged))]];
