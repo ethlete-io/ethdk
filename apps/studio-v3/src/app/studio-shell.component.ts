@@ -2061,6 +2061,13 @@ export class StudioShellComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.bridge.pageShown$
+      .pipe(
+        filter(({ key, pageId }) => key === this.chat()?.key && pageId === this.askedPage()?.pageId),
+        tap(() => this.askedPage.set(null)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     this.bridge.sectionsStepped$
       .pipe(
         filter(({ key }) => key === this.chat()?.key),
@@ -3154,7 +3161,7 @@ export class StudioShellComponent {
     this.askedPage.set(asked);
     this.bridge.showPage(chat, {
       pageId,
-      ended: () => this.askedPage.update((current) => (current === asked ? null : current)),
+      failed: () => this.askedPage.update((current) => (current === asked ? null : current)),
     });
   }
 

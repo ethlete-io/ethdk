@@ -730,6 +730,7 @@ export type StudioEvent =
   | { key: string; type: 'order-stepped' }
   | { key: string; type: 'sections-stepped'; pageId: string; sections: string[] }
   | { key: string; type: 'chat-asked' }
+  | { key: string; type: 'page-shown'; pageId: string }
   | { key: string; type: 'order-written'; place: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet; next?: boolean; id?: string }

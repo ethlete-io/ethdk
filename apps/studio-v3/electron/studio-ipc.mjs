@@ -1450,6 +1450,8 @@ export function registerStudioIpc({
     'page:show': async (_event, { key, productId, pageId }) => {
       const id = checkedPageIdOf(pageId);
       await watch.openPage(key, productId, id);
+      // Not told by the reply: the window can read that before the state, and would show the page left for a moment.
+      emit({ key, type: 'page-shown', pageId: id });
     },
     'option:adopt': async (
       _event,

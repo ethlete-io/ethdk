@@ -86,6 +86,9 @@ class StudioBridge {
 
   public readonly sectionsStepped$ = this.events$.pipe(filter((event) => event.type === 'sections-stepped'));
 
+  /** A page asked for is read: its state is here, also when that shows another page or nothing new. */
+  public readonly pageShown$ = this.events$.pipe(filter((event) => event.type === 'page-shown'));
+
   public readonly chatAsked$ = this.events$.pipe(
     filter((event) => event.type === 'chat-asked'),
     map(({ key }) => key),
@@ -231,11 +234,16 @@ class StudioBridge {
     this.takeStep(chat, (api) => api.goToState({ key, productId, state }));
   }
 
-  /** `ended` runs once the page is shown or the request failed. */
-  public showPage(chat: Chat, { pageId, ended }: { pageId: string; ended: () => void }) {
+  /** `failed` runs when the request fails; otherwise `pageShown$` tells its end. */
+  public showPage(chat: Chat, { pageId, failed }: { pageId: string; failed: () => void }) {
     const productId = chat.productId;
-    if (!productId || !this.api) return ended();
-    this.call(chat, (api) => api.showPage({ key: chat.key, productId, pageId }).finally(ended));
+    if (!productId || !this.api) return failed();
+    this.call(chat, (api) =>
+      api.showPage({ key: chat.key, productId, pageId }).catch((error: unknown) => {
+        failed();
+        throw error;
+      }),
+    );
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {

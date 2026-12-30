@@ -313,7 +313,7 @@ for (const { files, ...one } of CASES)
     await page.evaluate(() => {
       const shell = window.ng.getOwningComponent(document.querySelector('et-canvas'));
       shell.askedPage.set({ pageId: 'team' });
-      shell.bridge.showPage(shell.chat(), { pageId: 'team', ended: () => undefined });
+      shell.bridge.showPage(shell.chat(), { pageId: 'team', failed: () => undefined });
     });
     const isAwaited = () =>
       page.evaluate(() => window.ng.getOwningComponent(document.querySelector('et-canvas')).isPageAwaited());
@@ -321,3 +321,57 @@ for (const { files, ...one } of CASES)
     await waitFor(async () => !(await isAwaited()), 'the page that came ends the wait', 20_000);
     assert.deepEqual(errors, []);
   });
+
+for (const { files, ...one } of CASES)
+  test(
+    `${one.name}: no other view comes between when the reply is read before the page`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, { ...files, ...furtherPage(one) });
+      const { page, errors } = app;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('et-tree[aria-label="Aufbau"] .et-tree-node').first().waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(3000);
+      await page.evaluate(() => {
+        const { api } = window.ng.getOwningComponent(document.querySelector('et-canvas')).bridge;
+        const showPage = api.showPage;
+        api.showPage = async (request) => {
+          if (request.pageId === 'verweigert') throw new Error('refused');
+          setTimeout(() => showPage(request), 500);
+        };
+      });
+      const label = (tree, title) =>
+        page
+          .locator(`et-tree[aria-label="${tree}"] .et-tree-node-label`)
+          .filter({ has: page.locator(`[title="${title}"]`) })
+          .first();
+      const use = () => label('Verwendet', `${one.pageName} · ${one.section}`).click();
+      const detours = [];
+      for (const [way, from] of [
+        ['data', () => label('Daten', one.set).click()],
+        ['component', () => componentRowsIn(page, one.component).first().click()],
+      ]) {
+        await from();
+        await page.waitForTimeout(REST_MS);
+        const { views } = await placesOf(page, use);
+        t.diagnostic(`${one.name}, ${way}, views: ${views.join(' > ')}`);
+        assert.match(views.at(-1), /:team:/u, `${way}: the page asked for is shown`);
+        if (views.length > 2) detours.push(way);
+        await app.shot(`reply-first-${one.name}-${way}`);
+        await pageRowIn(page, 'Startseite').click();
+        await page.waitForTimeout(REST_MS);
+      }
+      assert.deepEqual(detours, []);
+      for (const pageId of ['start', 'verschwunden', 'verweigert']) {
+        const isAwaited = () =>
+          page.evaluate(() => window.ng.getOwningComponent(document.querySelector('et-canvas')).isPageAwaited());
+        await page.evaluate((asked) => {
+          const shell = window.ng.getOwningComponent(document.querySelector('et-canvas'));
+          shell.showPage(shell.chat(), asked);
+        }, pageId);
+        await waitFor(async () => !(await isAwaited()), `the wait for "${pageId}" ends`, 20_000);
+      }
+      assert.equal(errors.length, 1, errors.join('\n'));
+    assert.match(errors[0], /^Error: refused/u, 'only the refusal is told');
+    },
+  );
