@@ -32,13 +32,13 @@ const DRAWN_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR];
 /** Whether the canvas draws from the journal `path`; on Windows it stands with either separator. */
 export const isDrawn = (path, { sep } = nodePath) => DRAWN_DIRS.includes(path.split(sep).join('/').split('/')[0]);
 
-const writeAll = async (entries) => {
+const writeAll = async (entries, beforeRename) => {
   for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-  await writeAllAtomic(entries);
+  await writeAllAtomic(entries, { beforeRename });
 };
 
-const writeJournal = (folder, journal) =>
-  writeAtomic(join(folder, JOURNAL), JSON.stringify({ ...journal, writer: process.pid }));
+const writeJournal = (folder, journal, beforeRename) =>
+  writeAtomic(join(folder, JOURNAL), JSON.stringify({ ...journal, writer: process.pid }), { beforeRename });
 
 export const storedOf = (content) => (typeof content === 'string' ? content : { base64: content.toString('base64') });
 export const contentOf = (stored) => (typeof stored === 'string' ? stored : Buffer.from(stored.base64, 'base64'));
@@ -74,10 +74,17 @@ const sourceTimesOf = async (folder, paths) => {
   return times;
 };
 
-const writeReplaced = async (folder, journal) => {
-  await putLarge(folder, journal);
+const writeReplaced = async (folder, journal, beforeCommit) => {
+  if (!beforeCommit) await putLarge(folder, journal);
   const small = Object.entries(journal.next).filter(([, { file }]) => !file);
-  await writeAll(small.map(([path, stored]) => [join(folder, path), contentOf(stored)]));
+  await writeAll(
+    small.map(([path, stored]) => [join(folder, path), contentOf(stored)]),
+    beforeCommit &&
+      (async () => {
+        await writeJournal(folder, journal, beforeCommit);
+        await putLarge(folder, journal);
+      }),
+  );
   const removesDrawn = journal.remove.some((path) => isDrawn(path));
   const setsChange = [...Object.keys(journal.next), ...journal.remove].includes(SET_TYPES_FILE);
   const generateSources = () => writeSources(folder, { setsChange }).catch(() => undefined);
@@ -103,10 +110,10 @@ const writeReplaced = async (folder, journal) => {
   await rm(join(folder, JOURNAL), { force: true });
 };
 
-const finishJournal = async (folder, journal) => {
+const finishJournal = async (folder, journal, beforeCommit) => {
   const before = await sourceTimesOf(folder, Object.keys(journal.next));
   try {
-    await writeReplaced(folder, journal);
+    await writeReplaced(folder, journal, beforeCommit);
   } catch (error) {
     // `isWriting` of design-write-hold.mts reads this time as a write that ended; it needs no space on a full disk.
     await utimes(join(folder, JOURNAL), 0, 0).catch(() => undefined);
@@ -228,7 +235,10 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
  * With `into` the change was computed from `folder`, the shown copy, and is written to the product `into`.
  * Resolves with the component `sources` beside `next` that Studio wrote anew.
  */
-export async function replaceFiles(folder, { into = folder, previous = null, line = null, draws = true, ...change }) {
+export async function replaceFiles(
+  folder,
+  { into = folder, previous = null, line = null, draws = true, beforeCommit, ...change },
+) {
   const { next, remove } = await withSetTypes(folder, change);
   const removed = (await Promise.all(remove.map((path) => removedFrom(folder, path, next)))).flat();
   const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
@@ -243,8 +253,22 @@ export async function replaceFiles(folder, { into = folder, previous = null, lin
     }
   }
   const journal = { next: stored, remove: removed, previous, kept, line, draws };
-  await writeJournal(into, journal);
-  return { sources: await finishJournal(into, journal) };
+  if (!beforeCommit) {
+    await writeJournal(into, journal);
+
+    return { sources: await finishJournal(into, journal) };
+  }
+  const check = async () => {
+    try {
+      await beforeCommit();
+    } catch (error) {
+      await Promise.all(
+        Object.values(stored).flatMap(({ file }) => (file ? [rm(join(into, file), { force: true })] : [])),
+      );
+      throw error;
+    }
+  };
+  return { sources: await finishJournal(into, journal, check) };
 }
 
 /** The markup of the rounds of the component `id`; with `isOpen` only of those that are not settled. */

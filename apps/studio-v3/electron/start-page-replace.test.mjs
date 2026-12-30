@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix, win32 } from 'node:path';
@@ -183,6 +184,117 @@ for (const { name, split, element, component } of CASES)
     for (let failAt = 2; failAt <= writes; failAt++)
       assert.deepEqual((await replacedWith(`stopped-${failAt}`, failAt)).tree, tree, `stopped at write ${failAt}`);
     await replacedWith('before', 1);
+  });
+
+const replaceInProcess = (folder, { writes, remove }, stopAt = null, occurrence = 1) =>
+  spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { writeSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { relative, sep } from 'node:path';
+const folder = ${JSON.stringify(folder)};
+let left = ${occurrence};
+const step = (name, path) => {
+  const file = relative(folder, path).split(sep).join('/').replace(/\\.\\d+\\.\\d+\\.tmp$/u, '.tmp');
+  const event = file ? name + ' ' + file : name;
+  writeSync(1, event + '\\n');
+  if (event === ${JSON.stringify(stopAt)} && --left === 0) process.kill(process.pid, 'SIGKILL');
+};
+for (const name of ['mkdir', 'writeFile', 'rename', 'rm']) {
+  const run = fs[name];
+  fs[name] = async (...args) => {
+    const result = await run(...args);
+    step(name, args[name === 'rename' ? 1 : 0]);
+    return result;
+  };
+}
+const open = fs.open;
+fs.open = async (path, ...args) => {
+  const handle = await open(path, ...args);
+  const sync = handle.sync.bind(handle);
+  handle.sync = async () => {
+    await sync();
+    step('sync', path);
+  };
+  return handle;
+};
+syncBuiltinESMExports();
+const { replaceFiles } = await import(${JSON.stringify(new URL('./start-page-replace.mjs', import.meta.url).href)});
+const next = Object.fromEntries(${JSON.stringify(writes)}.map(([path, text]) => [
+  path, typeof text === 'number' ? Buffer.alloc(text, 7) : text,
+]));
+await replaceFiles(folder, { next, remove: ${JSON.stringify(remove)}, beforeCommit: () => step('check', folder) });`,
+    ],
+    { encoding: 'utf8' },
+  );
+
+const smallWrites = [
+  ['texts/a.txt', 'new a'],
+  ['texts/b.txt', 'new b'],
+];
+const largeWrite = ['assets/film.bin', 9 * 1024 * 1024];
+const removals = ['texts/first.txt', 'texts/second.txt'];
+
+for (const [name, writes, remove] of [
+  ['small files', smallWrites, []],
+  ['a large file', [largeWrite], []],
+  ['only removals', [], removals],
+  ['small and large files with removals', [...smallWrites, largeWrite], removals],
+])
+  test(`a guarded replacement of ${name} is whole after a stop at each write step`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-replace-stops-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const files = [...writes.map(([path]) => path), ...remove, 'texts/kept.txt'];
+    const prepare = async (id) => {
+      const folder = join(root, String(id));
+      for (const path of files) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), `old ${path}`);
+      }
+
+      return folder;
+    };
+    const completed = replaceInProcess(await prepare('complete'), { writes, remove });
+    assert.equal(completed.status, 0, completed.stderr);
+    const steps = completed.stdout.trimEnd().split('\n');
+    const journalStaged = steps.indexOf('writeFile start/replacing.json.tmp');
+    const check = steps.indexOf('check');
+    const published = steps.indexOf('rename start/replacing.json');
+    assert.ok(journalStaged >= 0 && journalStaged < check);
+    assert.equal(steps.filter((step) => step === 'check').length, 1);
+    assert.equal(published, check + 1);
+    for (const [index, [path, content]] of writes.entries()) {
+      const staged = typeof content === 'number' ? `rename start/replacing-${index}.part` : `sync ${path}.tmp`;
+      assert.ok(steps.slice(0, journalStaged).includes(staged), staged);
+      assert.ok(steps.indexOf(`rename ${path}`) > published, path);
+    }
+    for (const path of remove) assert.ok(steps.indexOf(`rm ${path}`) > published, path);
+
+    const next = new Map(writes.map(([path, text]) => [path, typeof text === 'number' ? Buffer.alloc(text, 7) : text]));
+    const occurrences = new Map();
+    for (const [index, step] of steps.entries()) {
+      const folder = await prepare(index);
+      const occurrence = (occurrences.get(step) ?? 0) + 1;
+      occurrences.set(step, occurrence);
+      const stopped = replaceInProcess(folder, { writes, remove }, step, occurrence);
+      assert.equal(stopped.signal, 'SIGKILL', `${step}\n${stopped.stderr}`);
+      assert.equal(stopped.stdout.trimEnd().split('\n').at(-1), step);
+      await finishReplaceFiles(folder);
+      for (const path of files) {
+        const text =
+          index < published ? `old ${path}` : remove.includes(path) ? null : (next.get(path) ?? `old ${path}`);
+        const actual = await readFile(join(folder, path)).catch((error) => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        assert.ok(text === null ? actual === null : actual?.equals(Buffer.from(text)), `${step}: ${path}`);
+      }
+      await assert.rejects(stat(join(folder, 'start/replacing.json')), { code: 'ENOENT' });
+    }
   });
 
 test('on Windows a journal path may stand with either separator, but never outside of the product', () => {

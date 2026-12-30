@@ -57,7 +57,7 @@ export const useTextWriter = (writer) => {
 };
 
 /** Writes every `[path, text]` to a temp file first and renames them only once all are written, so a reader never sees half a file. A stop between two renames leaves some old and some new: several files of a product go through `replaceFiles`. */
-export async function writeAllAtomic(entries) {
+export async function writeAllAtomic(entries, { beforeRename } = {}) {
   const staged = entries.map(([path, text]) => ({
     path,
     temporary: `${path}.${process.pid}.${++temporaryCount}.tmp`,
@@ -66,6 +66,7 @@ export async function writeAllAtomic(entries) {
   try {
     await eachOf(staged, ({ temporary, text }) => textWriter(temporary, text));
     await eachOf(staged, ({ temporary }) => syncFile(temporary));
+    if (beforeRename) await beforeRename();
     for (const { path, temporary } of staged) await rename(temporary, path);
     await eachOf(new Set(staged.map(({ path }) => dirname(path))), syncDirectory);
   } finally {
@@ -73,4 +74,4 @@ export async function writeAllAtomic(entries) {
   }
 }
 
-export const writeAtomic = (path, text) => writeAllAtomic([[path, text]]);
+export const writeAtomic = (path, text, options) => writeAllAtomic([[path, text]], options);

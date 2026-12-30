@@ -62,6 +62,9 @@ export const hostClassesOf = onceByContent((source) => {
   });
 });
 
+export const hostLookOf = (source) =>
+  JSON.stringify(hostClassesOf(source).map(({ isBound, text, code }) => [isBound, text ?? code, text === null]));
+
 /** `text` as a string in code; with a quote it does not hold, so that Tailwind reads its class names as they are. */
 const quotedOf = (text, quotes) => {
   const free = quotes.find((quote) => !text.includes(quote) && !(quote === '`' && text.includes('${')));

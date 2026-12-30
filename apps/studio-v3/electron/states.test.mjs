@@ -6,10 +6,11 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { useTextWriter } from './atomic-write.mjs';
+import { readComments } from './comments.mjs';
 import { designSourceOf } from './design-component.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { syncShown } from './shown-copy.mjs';
-import { goToState } from './state-steps.mjs';
+import { finishStep, goToState } from './state-steps.mjs';
 import {
   aimAt,
   changeTo,
@@ -390,4 +391,115 @@ for (const product of PRODUCTS)
     assert.deepEqual(await bytes(), files);
     assert.deepEqual(await historyOf(dir), history);
     assert.equal(hasBegun, false);
+  });
+
+const PART = 'components/card/card';
+const PART_SOURCE = `${PART}.component.ts`;
+const sourceWithHost = (space, member = 1) =>
+  `@Component({
+  templateUrl: './card.html',
+  host: { class: 'p-${space}' },
+})
+export class Card {
+  value = ${member};
+}
+`;
+
+test('undo beside a host-class-only save refuses to overwrite the source', async (t) => {
+  const { dir, folder, write } = await productOf(t);
+  await write(`${PART}.html`, '<p>Card</p>');
+  await write(PART_SOURCE, sourceWithHost(2));
+  const { id } = await keepState(dir, folder);
+  await write(PART_SOURCE, sourceWithHost(2, 2));
+  await keepState(dir, folder);
+  const isOwn = () => false;
+  assert.deepEqual(await offStatesOf(dir, folder, { isOwn }), []);
+
+  const saved = sourceWithHost(4, 2);
+  await write(PART_SOURCE, saved);
+  await assert.rejects(goToState(dir, folder, id, { isOwn, busyText: 'Bitte warten.' }), {
+    name: 'RefusalError',
+    message: 'Bitte warten.',
+  });
+  assert.equal(await readFile(join(folder, PART_SOURCE), 'utf8'), saved);
+});
+
+test('a host-class-only turn makes a state that undo and redo restore', async (t) => {
+  const { dir, folder, write } = await productOf(t);
+  await write(`${PART}.html`, '<p>Card</p>');
+  await write(PART_SOURCE, sourceWithHost(2));
+  const { id } = await keepState(dir, folder);
+  const generated = designSourceOf({
+    className: 'DesignCard',
+    selector: 'studio-component-card',
+    files: { template: 'card.html' },
+    isBaustein: true,
+    imports: [],
+    source: sourceWithHost(2),
+  });
+  await write(PART_SOURCE, generated);
+  assert.deepEqual(await keepState(dir, folder), { id, isNew: false });
+  await write(PART_SOURCE, sourceWithHost(4));
+  const turn = await keepState(dir, folder, { ids: ['turn'] });
+  assert.equal(turn.isNew, true);
+  assert.equal((await historyOf(dir)).undo, id);
+
+  await goToState(dir, folder, id);
+  assert.match(await readFile(join(folder, PART_SOURCE), 'utf8'), /class: ["']p-2["']/u);
+  assert.equal((await historyOf(dir)).redo, turn.id);
+  await goToState(dir, folder, turn.id);
+  assert.match(await readFile(join(folder, PART_SOURCE), 'utf8'), /class: ["']p-4["']/u);
+});
+
+for (const [when, staged] of [
+  ['a replacement file', PAGE],
+  ['the replacement journal', 'start/replacing.json'],
+])
+  test(`a save while ${when} is staged refuses the step without changing comments or leaving an aim`, async (t) => {
+    const { dir, folder, write, bytes } = await productOf(t);
+    const commentPath = 'comments/pin.json';
+    const comment = {
+      id: 'pin',
+      step: 'startseite',
+      round: null,
+      option: 'current',
+      optionName: 'Aktuell',
+      x: 1,
+      y: 1,
+      text: 'Bitte größer.',
+      sentAt: '2026-01-01T00:00:00Z',
+    };
+    await write(commentPath, JSON.stringify({ ...comment, afterRound: 1 }));
+    const { id } = await keepState(dir, folder);
+    const current = '<h1>zweiter Stand</h1>';
+    await write(PAGE, current);
+    await write(commentPath, JSON.stringify({ ...comment, afterRound: 2 }));
+    await keepState(dir, folder);
+    assert.equal((await readComments(folder)).comments[0].afterRound, 2);
+    const [before, history] = [await bytes(), await readFile(join(dir, 'history.json'), 'utf8')];
+    const saved = '<h1>vom Agent</h1>';
+    let didSave = false;
+    const restore = useTextWriter(async (path, text) => {
+      if (!didSave && path.startsWith(join(folder, `${staged}.`))) {
+        didSave = true;
+        await write(PAGE, saved);
+      }
+      await writeFile(path, text);
+    });
+    try {
+      await assert.rejects(goToState(dir, folder, id, { isOwn: () => false, busyText: 'Bitte warten.' }), {
+        name: 'RefusalError',
+        message: 'Bitte warten.',
+      });
+    } finally {
+      restore();
+    }
+    assert.equal(didSave, true);
+    assert.deepEqual(await bytes(), { ...before, [PAGE]: Buffer.from(saved).toString('base64') });
+    assert.equal(await readFile(join(dir, 'history.json'), 'utf8'), history);
+
+    await write(PAGE, current);
+    await finishStep(dir, folder);
+    assert.deepEqual(await bytes(), before);
+    assert.equal(await readFile(join(dir, 'history.json'), 'utf8'), history);
   });

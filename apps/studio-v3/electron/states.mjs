@@ -1,13 +1,14 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, realpath, rename, stat } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, rename, stat } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { isGeneratedPage } from './bausteine.mjs';
 import { FILES_DIR } from './chat-files.mjs';
 import { readComments } from './comments.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
+import { hostLookOf } from './host-class.mjs';
 import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
 import { queueOf } from './queue.mjs';
@@ -67,15 +68,18 @@ const GENERATED_HEAD =
 /** The part of a component source that Studio does not write anew with every read of the product. */
 const ownSourceOf = (source) => {
   const own = withoutDataMembers(source).replace(GENERATED_IMPORT, '');
-
-  return own
+  const code = own
     .replace(GENERATED_HEAD.test(own) ? GENERATED_HEAD : /^export class [\w$]+/mu, 'export class')
     .replace(/\n\s*\n/gu, '\n')
     .trim();
+  const host = hostLookOf(source);
+
+  return host === '[]' ? code : JSON.stringify([code, host]);
 };
 
 const isSource = (path) => path.endsWith('.component.ts');
 const hashOf = (content) => createHash('sha256').update(content).digest('hex');
+const ownHashOf = (content) => hashOf(ownSourceOf(content.toString('utf8')));
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const orNull = (read) =>
@@ -188,7 +192,7 @@ const stampOf = async (file) => {
 };
 
 /** The files of `folder` as a list, and the `contents` the store `dir` lacks. */
-const readFolder = async (dir, folder) => {
+const readFolder = async (dir, folder, { watch = false } = {}) => {
   const [paths, drafts, known, stored] = await Promise.all([
     pathsIn(folder),
     draftsIn(folder),
@@ -197,8 +201,9 @@ const readFolder = async (dir, folder) => {
   ]);
   const stamps = {};
   const entries = {};
+  const observed = new Map();
   const contents = new Map();
-  const read = async (path) => {
+  const read = async (path, isKept) => {
     // Before the read: a write during it leaves an older stamp, and the next call reads again.
     const taken = await stampOf(join(folder, path));
     if (!taken) return;
@@ -208,13 +213,21 @@ const readFolder = async (dir, folder) => {
       if (!content) return;
       const hash = hashOf(content);
       entry = { stamp: taken.stamp, hash };
-      if (isSource(path)) entry.own = hashOf(ownSourceOf(content.toString('utf8')));
-      if (!stored.has(hash)) contents.set(hash, content);
+      if (isSource(path)) entry.own = ownHashOf(content);
+      if (isKept && !stored.has(hash)) contents.set(hash, content);
     }
-    entries[path] = entry;
-    if (taken.isProof) stamps[path] = entry;
+    if (watch) observed.set(path, entry.own ?? entry.hash);
+    if (isKept) {
+      entries[path] = entry;
+      if (taken.isProof) stamps[path] = entry;
+    }
   };
-  await Promise.all(paths.filter((path) => !drafts.has(path) && !isGenerated(folder, path)).map(read));
+  await Promise.all(
+    paths.map((path) => {
+      const isKept = !drafts.has(path) && !isGenerated(folder, path);
+      if (isKept || watch) return read(path, isKept);
+    }),
+  );
   const files = {};
   const own = {};
   for (const path of Object.keys(entries).sort()) {
@@ -224,7 +237,44 @@ const readFolder = async (dir, folder) => {
   const isStamped =
     JSON.stringify(Object.entries(stamps).sort()) === JSON.stringify(Object.entries(known ?? {}).sort());
 
-  return { list: { files, own }, contents, stamps: isStamped ? null : stamps };
+  return { paths, list: { files, own }, contents, stamps: isStamped ? null : stamps, observed };
+};
+
+const missingFromStep = (error) => {
+  if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+  throw error;
+};
+
+const pathsRemovedBy = async (folder, path) => {
+  const info = await lstat(join(folder, path)).catch(missingFromStep);
+  if (!info) return [];
+  if (!info.isDirectory()) return [path];
+  const names = (await readdir(join(folder, path)).catch(missingFromStep)) ?? [];
+
+  return (await Promise.all(names.map((name) => pathsRemovedBy(folder, `${path}/${name}`)))).flat();
+};
+
+const canReplace = async (folder, next, remove, observed) => {
+  const removed = (await Promise.all(remove.map((path) => pathsRemovedBy(folder, path)))).flat();
+  if (removed.some((path) => !observed.has(path))) return false;
+  const wasThere = [...observed.keys()].filter((path) =>
+    remove.some((gone) => path === gone || path.startsWith(`${gone}/`)),
+  );
+  const paths = new Set([...Object.keys(next), ...wasThere]);
+  const matches = await Promise.all(
+    [...paths].map(async (path) => {
+      const file = join(folder, path);
+      const info = await lstat(file).catch(missingFromStep);
+      if (!info) return !observed.has(path);
+      if (!info.isFile() && !info.isSymbolicLink()) return false;
+      if (info.isSymbolicLink() && !(await isFileInside(folder, path))) return false;
+      const content = await readFile(file).catch((error) => (error.code === 'EISDIR' ? null : missingFromStep(error)));
+
+      return content !== null && observed.get(path) === (isSource(path) ? ownHashOf(content) : hashOf(content));
+    }),
+  );
+
+  return matches.every(Boolean);
 };
 
 const BLANK_HASHES = new Set(['export class {}', 'export class {\n}'].map(hashOf));
@@ -333,7 +383,7 @@ const withWritten = (folder, { before, now, extra, wrote }) => {
   }
   for (const [path, content] of next) {
     const written = { files: { [path]: hashOf(content) }, own: {} };
-    if (isSource(path)) written.own[path] = hashOf(ownSourceOf(content.toString('utf8')));
+    if (isSource(path)) written.own[path] = ownHashOf(content);
     const { files: from, own: ownFrom } = isSameFile(written, now, path) ? now : written;
     files[path] = from[path];
     if (ownFrom[path]) own[path] = ownFrom[path];
@@ -484,12 +534,12 @@ export const isKept = (folder, path) => ![path, ...parentsOf([path])].some(isLef
 
 const shownListOf = async (shown) => {
   const taken = Object.entries(await takenOf(shown)).filter(([path]) => isKept(shown, path));
-  const sources = taken.filter(([path]) => path.endsWith('.component.ts'));
+  const sources = taken.filter(([path]) => isSource(path));
   const own = await Promise.all(
     sources.map(async ([path, hash]) => {
       const source = await orNull(readFile(join(shown, path), 'utf8'));
 
-      return [path, source === null ? hash : hashOf(ownSourceOf(source))];
+      return [path, source === null ? hash : ownHashOf(source)];
     }),
   );
 
@@ -680,9 +730,11 @@ export const stateSince = (dir, known) => {
  */
 export const changeTo = (dir, folder, id, { keeps = [], isOwn = null, busyText = '' } = {}) =>
   queued(dir, async () => {
-    const [history, paths] = await Promise.all([readHistory(dir), pathsIn(folder)]);
+    const [history, { paths, list: now, observed }] = await Promise.all([
+      readHistory(dir),
+      isOwn ? readFolder(dir, folder, { watch: true }) : pathsIn(folder).then((paths) => ({ paths })),
+    ]);
     const [from, to] = await Promise.all([history?.current, id].map(async (one) => listOf(dir, stateIn(history, one))));
-    const { list: now } = isOwn ? await readFolder(dir, folder) : { list: null };
     const beside = isOwn ? besideOf({ from, to, now, extra: history.extra, isOwn }) : { leaves: [], isOff: false };
     if (beside.isOff) throw refusalOf(busyText);
     const leaves = new Set(beside.leaves);
@@ -706,7 +758,10 @@ export const changeTo = (dir, folder, id, { keeps = [], isOwn = null, busyText =
     ].filter((path) => !(path in to.files) && !kept.has(path) && !leaves.has(path));
     const standing = parentsOf([...targets, ...kept, ...(isOwn ? paths.filter((path) => !gone.includes(path)) : [])]);
 
-    return { next, remove: [...new Set(gone.map((path) => goneAt(path, standing)))].sort(), marks: to.marks };
+    const remove = [...new Set(gone.map((path) => goneAt(path, standing)))].sort();
+    const canWrite = observed && (() => canReplace(folder, next, remove, observed));
+
+    return { next, remove, marks: to.marks, canWrite };
   });
 
 /** Makes the state `id` the current one, once its files are written. Every state on the way up from the one left names the child it was left by, so `redo` leads back. */
@@ -723,6 +778,14 @@ export const aimAt = (dir, id, { keeps = [] } = {}) =>
     const history = await readHistory(dir);
     stateIn(history, id);
     await writeHistory(dir, { ...history, aim: { id, keeps } });
+  });
+
+export const clearAim = (dir, id) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    if (history?.aim?.id !== id) return;
+    delete history.aim;
+    await writeHistory(dir, history);
   });
 
 export const untouchedAimOf = (dir, folder) =>
