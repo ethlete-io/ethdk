@@ -51,6 +51,19 @@ export const USE_CSS = `
 [data-drawing-around]::marker {
   content: none !important;
 }
+dialog[data-drawing-around] {
+  position: relative !important;
+  isolation: isolate !important;
+  outline: none !important;
+}
+dialog[data-drawing-around]::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: -100px !important;
+  z-index: -1 !important;
+  display: block !important;
+  background: inherit !important;
+}
 [data-drawing] {
   margin-block: 0 !important;
 }
