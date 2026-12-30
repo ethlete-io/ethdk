@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { codexParserOf } from './codex-json.mjs';
 import { roundOfPath, roundStartsOf, workPlacesOf } from './round-starts.mjs';
 
 const root = '/design';
@@ -555,6 +556,50 @@ for (const { product, target, component } of [
     assert.deepEqual(markedOf(landed, false), landed);
     starts.clear();
   });
+
+for (const { product, dir } of [
+  { product: 'kaffee-shop', dir: 'pages/start/regal-round-1' },
+  { product: 'sportverein', dir: 'components/spiel/spiel-round-1' },
+])
+  for (const direct of [false, true])
+    test(`${product}: a ${direct ? 'direct change' : 'round'} whose .json Codex patches and whose drawings a command writes ends as ${direct ? 'no round' : 'a drawn one'}`, (t) => {
+      const folder = mkdtempSync(join(tmpdir(), 'studio-patched-rounds-'));
+      t.after(() => rmSync(folder, { recursive: true, force: true }));
+      const { starts } = trackerOf();
+      const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
+      const parse = codexParserOf();
+      const at = join(folder, product, dir);
+      const works = (item, files) => {
+        const tell = (type, more) => {
+          for (const event of parse(JSON.stringify({ type, item: { ...item, ...more } }))) starts.event(session, event);
+        };
+        tell('item.started', { status: 'in_progress' });
+        mkdirSync(at, { recursive: true });
+        for (const [name, text] of Object.entries(files)) writeFileSync(join(at, name), text);
+        tell('item.completed', { status: 'completed' });
+      };
+      const ids = direct ? ['a'] : ['a', 'b'];
+
+      starts.turnStarted(session);
+      works(
+        {
+          id: 'item_1',
+          type: 'file_change',
+          changes: ids.map((id) => ({ path: join(at, `${id}.json`), kind: 'add' })),
+        },
+        Object.fromEntries(ids.map((id) => [`${id}.json`, JSON.stringify({ name: id, direct })])),
+      );
+      assert.equal(starts.drawnIn(session).size, 0, 'nothing is drawn yet');
+      works(
+        { id: 'item_2', type: 'command_execution', command: 'cp', exit_code: 0 },
+        Object.fromEntries(ids.map((id) => [`${id}.html`, `<p>${id}</p>`])),
+      );
+      assert.deepEqual(
+        [...starts.drawnIn(session)].map(([id, rounds]) => [id, rounds.map((round) => round.ids)]),
+        direct ? [] : [[product, [ids]]],
+      );
+      starts.clear();
+    });
 
 for (const { product, target, own } of [
   { product: 'kaffee-shop', target: 'fuss', own: 'regal' },

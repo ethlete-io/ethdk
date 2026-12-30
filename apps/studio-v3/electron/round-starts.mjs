@@ -372,7 +372,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const round = roundOfPath(`${path}.html`);
       if (session.standingRounds.has(roundKeyOf(round))) continue;
       const entry = entries.find((candidate) => sameRound(candidate, round));
-      if (entry && (entry.key !== session.key || entry.ids.includes(round.variantId))) continue;
+      if (entry && (entry.key !== session.key || (entry.drawn && entry.ids.includes(round.variantId)))) continue;
       noteWrite(session, join(folder, `${path}.html`));
     }
   };
