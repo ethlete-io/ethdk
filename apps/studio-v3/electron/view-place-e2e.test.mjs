@@ -372,6 +372,6 @@ for (const { files, ...one } of CASES)
         await waitFor(async () => !(await isAwaited()), `the wait for "${pageId}" ends`, 20_000);
       }
       assert.equal(errors.length, 1, errors.join('\n'));
-    assert.match(errors[0], /^Error: refused/u, 'only the refusal is told');
+      assert.match(errors[0], /^Error: refused/u, 'only the refusal is told');
     },
   );
