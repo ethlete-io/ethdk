@@ -2653,17 +2653,15 @@ export class StudioShellComponent {
   }
 
   protected reply(chat: Chat, text: string) {
-    this.deliver(chat, text);
+    if (chat.openWishes.includes(text)) this.sendWish(chat, text);
+    else this.deliver(chat, text);
   }
 
   protected askForPage(chat: Chat, offer: PageAsk) {
     this.bridge.send(chat, {
       messageId: offer.messageId,
       ...pageWishOf(offer, chat.pages),
-      step: this.step(),
-      openRound: openRoundsTextOf(this.roundsToTell()),
-      frameErrors: this.frameErrors(),
-      comments: this.drafts(),
+      ...this.sentAlong(),
     });
   }
 
@@ -2681,7 +2679,7 @@ export class StudioShellComponent {
     }
     const [picked] = Object.values(input.answers)[0] ?? [];
     this.bridge.answerNextPage(chat, input);
-    if (picked?.startsWith('wish:')) this.deliver(chat, picked.slice('wish:'.length));
+    if (picked?.startsWith('wish:')) this.sendWish(chat, picked.slice('wish:'.length));
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
@@ -3333,15 +3331,26 @@ export class StudioShellComponent {
     this.keepAskedPlace(chat);
     this.bridge.send(chat, {
       ...(typeof message === 'string' ? { text: message } : message),
-      step: this.step(),
+      ...this.sentAlong(),
       context: this.chatContext(),
-      openRound: openRoundsTextOf(this.roundsToTell()),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.openComponentId() ?? this.markedComponentId()) : null,
       contextElement: this.markedSelector(),
+    });
+  }
+
+  private sendWish(chat: Chat, text: string) {
+    this.keepAskedPlace(chat, { withMark: false });
+    this.bridge.send(chat, { text, ...this.sentAlong(), context: null });
+  }
+
+  private sentAlong() {
+    return {
+      step: this.step(),
+      openRound: openRoundsTextOf(this.roundsToTell()),
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
-    });
+    };
   }
 
   /** The rounds that wait for a pick: every one of the shown page, or the newest one of a step. */
@@ -3390,11 +3399,11 @@ export class StudioShellComponent {
     return this.drawingOutlineOf({ file, device }, { id: first.id, page, isDrawn: true });
   }
 
-  private keepAskedPlace({ key }: Chat) {
+  private keepAskedPlace({ key }: Chat, { withMark = true } = {}) {
     const pin = this.drafts()
       .filter((draft) => draft.componentId && draft.sectionId)
       .at(-1);
-    const component = pin?.componentId ?? this.markedComponentId();
+    const component = pin?.componentId ?? (withMark ? this.markedComponentId() : null);
     const section = pin?.sectionId ?? this.chatContextSection();
     if (component && section) this.askedAt.set({ key, component, section });
   }

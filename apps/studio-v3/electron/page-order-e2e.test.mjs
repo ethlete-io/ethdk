@@ -143,13 +143,9 @@ for (const one of CASES)
         orders.map(({ text }) => text),
         [here, first.wish],
       );
-      assert.equal(
-        orders[1].about,
-        `Startseite › ${one.startRow}`,
-        'the marked section goes along as with a typed message',
-      );
+      assert.equal(orders[1].about, undefined, 'the marked section does not go along with a wish');
       const [turn] = await told(first.wish);
-      assert.match(turn, new RegExp(`Gezeigt in Studio: Startseite › ${one.startRow}`, 'u'));
+      assert.doesNotMatch(turn, /Gezeigt in Studio/u);
       assert.doesNotMatch(turn, /Bau die Seite/u);
     },
   );
