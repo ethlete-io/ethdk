@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, posix, resolve, sep } from 'node:path';
 import { ownCodeOf } from './design-component.mjs';
 import { hostLookOf } from './host-class.mjs';
 import { isGeneratedDrawing, SDK_DRAWINGS_DIR } from './page-files.mjs';
@@ -103,6 +103,36 @@ const syncConfig = async (from, to, isStopped) => {
   else if (!copied?.equals(content)) await replace(file, content, `${to}.config.tmp`);
 };
 
+const MODULE = /\.[cm]?[jt]sx?$/u;
+const RELATIVE_IMPORT =
+  /\b(?:import|export)\s+(?!type\s)(?:[^'";]*?\bfrom\s*)?['"](\.{1,2}\/[^'"?#]+)['"]|\bimport\s*\(\s*['"](\.{1,2}\/[^'"?#]+)['"]/gu;
+
+const publicationBatchesOf = (writes) => {
+  const modules = new Map(writes.filter(({ path }) => MODULE.test(path)).map((write) => [write.path, write]));
+  const batches = [writes.filter(({ path }) => !modules.has(path))];
+  const dependencies = new Map();
+  const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '.cts', '.cjs'];
+  for (const [path, { content }] of modules) {
+    const imports = [...content.toString().matchAll(RELATIVE_IMPORT)].flatMap(([, specifier, dynamic]) => {
+      const target = posix.join(posix.dirname(path), specifier ?? dynamic);
+      const candidates = [target, ...extensions.flatMap((ext) => [`${target}${ext}`, `${target}/index${ext}`])];
+      if (/\.[cm]?js$/u.test(target)) candidates.push(target.replace(/js$/u, 'ts'));
+      const dependency = candidates.find((candidate) => modules.has(candidate));
+
+      return dependency && dependency !== path ? [dependency] : [];
+    });
+    dependencies.set(path, imports);
+  }
+  while (modules.size) {
+    const ready = [...modules.keys()].filter((path) => dependencies.get(path).every((one) => !modules.has(one)));
+    const batch = ready.length ? ready : [...modules.keys()];
+    batches.push(batch.map((path) => modules.get(path)));
+    for (const path of batch) modules.delete(path);
+  }
+
+  return batches;
+};
+
 const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAgain = false }) => {
   if (isStopped()) return [];
   const list = `${to}.copied.json`;
@@ -168,18 +198,26 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   const standingFolders = new Set(copy.folders);
   for (const path of product.folders.filter((one) => !standingFolders.has(one)))
     await mkdir(join(to, path), { recursive: true });
-  const written = await Promise.allSettled(
-    writes.map(async ({ path, content, entry }) => {
-      if (isStopped()) return;
-      await replace(join(to, path), content);
-      after[path] = entry;
-    }),
-  );
+  const written = [];
+  // Ordering: a module can be loaded at rename, so its resources and local dependencies must already stand.
+  for (const batch of publicationBatchesOf(writes)) {
+    const results = await Promise.allSettled(
+      batch.map(async ({ path, content, entry }) => {
+        if (isStopped()) return;
+        await replace(join(to, path), content);
+        after[path] = entry;
+      }),
+    );
+    written.push(...results);
+    if (results.some(({ status }) => status === 'rejected')) break;
+  }
+  const failed = [...reads, ...written].find(({ status }) => status === 'rejected');
   // Ordering: a load that runs now may still read the old page source, which imports what goes; that goes once the new one stands.
-  await removeWhere((path) => !isInTheWay(path));
+  // After a failure a module may still be the old one: what it names stays, listed so that the next sync removes it.
+  if (failed) for (const path of removed.filter((one) => !isInTheWay(one))) after[path] = before[path];
+  else await removeWhere((path) => !isInTheWay(path));
   if (JSON.stringify(Object.entries(after).sort()) !== JSON.stringify(Object.entries(before).sort()))
     await replace(list, JSON.stringify(after));
-  const failed = [...reads, ...written].find(({ status }) => status === 'rejected');
   if (failed) {
     await rm(journal, { force: true });
     throw failed.reason;
