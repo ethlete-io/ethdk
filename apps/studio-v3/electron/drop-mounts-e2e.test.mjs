@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -108,3 +108,113 @@ for (const { name, files, sections, label } of CASES)
       assert.deepEqual(await mounts(), Object.fromEntries(frames.map((frame) => [frame, 1])));
     }
   });
+
+const HELD_CASES = [
+  { name: 'shop', files: SHOP, sections: ['filter', 'regal'], label: 'Filter' },
+  { name: 'club', files: CLUB, sections: ['verein', 'spieltag'], label: 'Verein' },
+];
+
+const slowDrop = () => {
+  const send = MessagePort.prototype.postMessage;
+  MessagePort.prototype.postMessage = function (...args) {
+    if (args[0]?.input?.type !== 'piece-drop') return send.apply(this, args);
+    MessagePort.prototype.postMessage = send;
+    setTimeout(() => send.apply(this, args), 2000);
+  };
+};
+
+for (const { name, files, sections, label } of HELD_CASES)
+  test(
+    `${name}: a change held by the pointer and a new order mount each frame once`,
+    { timeout: 300_000 },
+    async (t) => {
+      const [dragged, other] = sections;
+      const source = `elements/${other}/${other}.component.ts`;
+      const markup = `elements/${other}/${other}.html`;
+      const { page, canvas, product } = await openProduct(t, {
+        ...files,
+        [source]: files[source].replace('{', "{ protected readonly stand = 'Klasse 0';"),
+        [markup]: `${files[markup]}<em>{{ stand }}</em>`,
+      });
+      const sectionIn = (key) => canvas().locator(`${FRAME} [data-section="${key}"]`).first();
+      const orderNow = async () => {
+        const text = await readFile(join(product, 'pages/start/page.html'), 'utf8');
+
+        return sections
+          .toSorted((a, b) => text.indexOf(`data-section="${a}"`) - text.indexOf(`data-section="${b}"`))
+          .join();
+      };
+      const shows = (stand) =>
+        waitFor(
+          async () => {
+            const all = await canvas()
+              .locator(`[data-frame-box] [data-section="${other}"] > em`)
+              .evaluateAll((ones) => ones.map((one) => one.textContent));
+
+            return all.length === 2 && all.every((text) => text === `Klasse ${stand}`);
+          },
+          `every frame shows class ${stand}`,
+          90_000,
+        );
+      const change = async (stand) => {
+        const text = await readFile(join(product, source), 'utf8');
+        await writeFile(join(product, source), text.replace(/Klasse \d/u, `Klasse ${stand}`));
+        await page.waitForTimeout(2500);
+      };
+      const pull = async () => {
+        const isFirst = (await orderNow()).startsWith(dragged);
+        const [from, to] = await Promise.all(sections.map((key) => sectionIn(key).boundingBox()));
+        const share = isFirst ? 0.8 : 0.2;
+        await page.mouse.move(from.x + from.width / 2, from.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width * share, to.y + to.height * share, { steps: 15 });
+        await page.waitForTimeout(500);
+      };
+      await shows(0);
+      await page.waitForTimeout(3000);
+      await page
+        .locator('et-tree[aria-label="Aufbau"] .et-tree-node-label')
+        .filter({ has: page.locator(`[title="${label}"]`) })
+        .first()
+        .click();
+      await page.waitForTimeout(1500);
+      await canvas().evaluate(countMounts, dragged);
+
+      for (const [index, [what, act]] of [
+        ['a drop', pull],
+        [
+          'a drop with a slow write',
+          async () => {
+            await canvas().evaluate(slowDrop);
+            await pull();
+          },
+        ],
+      ].entries())
+        await t.test(what, async () => {
+          const before = await orderNow();
+          await act();
+          await change(index + 1);
+          await canvas().evaluate(() => (window.mounts = {}));
+          await page.mouse.up();
+          await waitFor(async () => (await orderNow()) !== before, 'the new order is written');
+          await shows(index + 1);
+          await page.waitForTimeout(3000);
+          const mounts = await canvas().evaluate(() => window.mounts);
+          t.diagnostic(`${what}: ${JSON.stringify(mounts)}`);
+          const orders = await canvas()
+            .locator('[data-frame-box]')
+            .evaluateAll(
+              (boxes, keys) =>
+                boxes.map((box) =>
+                  [...box.querySelectorAll('[data-section]')]
+                    .map((one) => one.dataset.section)
+                    .filter((key) => keys.includes(key))
+                    .join(),
+                ),
+              sections,
+            );
+          assert.deepEqual([...new Set(orders)], [await orderNow()]);
+          assert.deepEqual(mounts, { 'page:desktop': 1, 'page:phone': 1 });
+        });
+    },
+  );

@@ -33,6 +33,8 @@ type DesignFrame = {
   hasRuntimeError: () => boolean;
   /** Whether a change of a file it draws mounts it anew: Angular's update in place takes the old view away before the new one runs. */
   mountsAnew: () => boolean;
+  /** Whether a mount is on its way that replaces the view: an update in place would draw the frame twice. */
+  isMountComing: () => boolean;
   /** Whether the frame is only measured and never shown. */
   isMeasured: () => boolean;
   view: () => ViewRef | null;
@@ -285,7 +287,28 @@ class DesignFrames {
 
   /** Call it before the paint of anything that moves or shows frames, else a frame is seen as before the update. */
   public catchUpInSight() {
-    for (const frame of this.late.waiting()) if (!this.canWait(frame)) this.catchUp(frame);
+    for (const frame of this.late.waiting()) if (!frame.canWait()) this.catchUp(frame);
+  }
+
+  /** Call it when the mount of a frame ends without a new view, else the frame stays as before the updates it left out. */
+  public catchUpLater() {
+    const next = () => this.late.waiting().find((frame) => !frame.isMountComing());
+    if (this.isCatchingUp || !next()) return;
+    this.isCatchingUp = true;
+    const isDone$ = timerSteps$(() => {
+      const frame = next();
+      if (frame) this.catchUp(frame);
+
+      return !!next();
+    });
+    // A resize of the window or a new place of a frame brings it into sight without a call.
+    animationFrames()
+      .pipe(
+        tap(() => this.catchUpInSight()),
+        takeUntil(isDone$),
+        finalize(() => (this.isCatchingUp = false)),
+      )
+      .subscribe();
   }
 
   public canWait(frame: Pick<DesignFrame, 'element'>) {
@@ -419,25 +442,6 @@ class DesignFrames {
     } finally {
       this.catchUpLater();
     }
-  }
-
-  private catchUpLater() {
-    if (this.isCatchingUp || !this.late.waiting().length) return;
-    this.isCatchingUp = true;
-    const isDone$ = timerSteps$(() => {
-      const [frame] = this.late.waiting();
-      if (frame) this.catchUp(frame);
-
-      return this.late.waiting().length > 0;
-    });
-    // A resize of the window or a new place of a frame brings it into sight without a call.
-    animationFrames()
-      .pipe(
-        tap(() => this.catchUpInSight()),
-        takeUntil(isDone$),
-        finalize(() => (this.isCatchingUp = false)),
-      )
-      .subscribe();
   }
 
   private takeTurns() {

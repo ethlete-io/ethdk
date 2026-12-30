@@ -523,6 +523,7 @@ export class DesignComponentSiteComponent {
   private measuredFor$ = new Subject<{ key: string; attribute: string } | null>();
   /** Whether the page mounted last is painted, with all that had to be pressed in it. */
   private isDrawn = false;
+  private isMountComing = false;
   private endless = new EndlessMotions();
   private endClock: (() => void) | null = null;
   private clock: PageClock | null = null;
@@ -823,6 +824,7 @@ export class DesignComponentSiteComponent {
     });
     this.mounts$
       .pipe(
+        tap(() => (this.isMountComing = true)),
         switchMap(({ file, source, refusal, waits = false }) =>
           this.free$().pipe(
             tap(() => {
@@ -845,6 +847,7 @@ export class DesignComponentSiteComponent {
             catchError((error: unknown) =>
               this.free$().pipe(
                 map(() => {
+                  this.endComingMount();
                   if (!this.grows() || !this.hasRun) this.unmount();
                   this.fail(error, false);
                   this.shownFile.set(file);
@@ -1176,7 +1179,8 @@ export class DesignComponentSiteComponent {
       isMeasured: () => !!this.aloneUse()?.isMeasured,
       view: () => this.ref?.hostView ?? null,
       element: () => this.elementRef.nativeElement,
-      canWait: () => this.frames.canWait({ element: () => this.elementRef.nativeElement }),
+      isMountComing: () => this.isMountComing,
+      canWait: () => this.isMountComing || this.frames.canWait({ element: () => this.elementRef.nativeElement }),
     });
   }
 
@@ -1512,6 +1516,7 @@ export class DesignComponentSiteComponent {
     if (typeof shown !== 'string' || this.page()?.drawingOf || shown !== this.alone() || isPlacedIn(shown, next)) {
       return of(null);
     }
+    this.endComingMount();
 
     return this.alone$.pipe(
       filter((alone) => alone !== shown),
@@ -1840,7 +1845,13 @@ export class DesignComponentSiteComponent {
     for (const { id } of [defOf(type), ...bausteinDefsIn(file, type).values()]) factory.componentReplaced?.(id);
   }
 
+  private endComingMount() {
+    this.isMountComing = false;
+    this.frames.catchUpLater();
+  }
+
   private create(type: Type<unknown>, file: string) {
+    this.isMountComing = false;
     const staysSeen = this.grows() && (this.hasRun || !!this.kept);
     const isStaged = staysSeen || (!!this.page()?.drawingOf && namesState(type));
     if (staysSeen) this.forgetCss(type, file);
