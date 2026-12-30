@@ -89,7 +89,7 @@ import { LogoViewComponent } from '../app/logo-view.component';
 import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
-import { frameEdgeCutOf } from './frame-edge';
+import { frameEdgeCutOf, frameTopCutOf } from './frame-edge';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { hasBackdrop, watchBeyondScreen } from './frame-beyond-screen';
 import { keepFocusOutOfFrames } from './frame-focus';
@@ -613,6 +613,7 @@ export class CanvasFramesComponent {
   private paintRun = 0;
   private offsetY = 0;
   private edgeCuts = new WeakMap<HTMLElement, string | null>();
+  private scrolledDown = new WeakSet<HTMLElement>();
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private inputsShown: ((inputs: AloneInputs) => void) | null = null;
   private sentInputs = new Map<string, string>();
@@ -1090,8 +1091,15 @@ export class CanvasFramesComponent {
   }
 
   protected frameScrolled(frameId: string, event: Event) {
-    if (frameId !== this.screenId() || !(event.target instanceof HTMLElement)) return;
-    const left = this.visits.scrolled(event.target.scrollTop);
+    if (!(event.target instanceof HTMLElement)) return;
+    const { scrollTop } = event.target;
+    if (this.scrolledDown.has(event.target) !== scrollTop > 0) {
+      if (scrollTop > 0) this.scrolledDown.add(event.target);
+      else this.scrolledDown.delete(event.target);
+      this.cutFramesToWholePixels();
+    }
+    if (frameId !== this.screenId()) return;
+    const left = this.visits.scrolled(scrollTop);
     if (left) this.input?.({ type: 'visit-top', ...left });
   }
 
@@ -1251,7 +1259,7 @@ export class CanvasFramesComponent {
     )
       this.appRef.tick();
     this.designFrames.catchUpInSight();
-    this.endFramesOnWholePixels();
+    this.cutFramesToWholePixels();
     const scrolled = this.applyScrolls();
     if ((rescaled || scrolled) && !this.screenId()) this.sendMeasure({ includeReach: scrolled });
   }
@@ -1291,7 +1299,7 @@ export class CanvasFramesComponent {
     this.takeOver.during(() => this.appRef.tick());
     this.designFrames.catchUpInSight();
     if (isOther) this.outlineChanges$.next();
-    this.endFramesOnWholePixels();
+    this.cutFramesToWholePixels();
     this.applyScrolls();
     this.sendMeasure({ includeHeights: true });
   }
@@ -1421,19 +1429,17 @@ export class CanvasFramesComponent {
       .map(({ one }) => one);
   }
 
-  private endFramesOnWholePixels() {
+  private cutFramesToWholePixels() {
     const tops = this.frameTops();
     const frames = new Map(this.content().frames.map((frame) => [frame.id, this.atScreenSize(frame)]));
     for (const { nativeElement } of this.frameScrolls()) {
       const frame = frames.get(nativeElement.dataset['frameScroll'] ?? '');
       if (!frame) continue;
-      const cut = frameEdgeCutOf({
-        bottom: (tops[frame.id] ?? frame.y) + FRAME_BORDER_TOP + frame.h,
-        offset: this.offsetY,
-        scale: this.scale,
-        pixelRatio: devicePixelRatio,
-      });
-      const clipPath = cut ? `inset(-1px -1px ${cut}px)` : null;
+      const top = (tops[frame.id] ?? frame.y) + (frame.edgeless ? 0 : FRAME_BORDER_TOP);
+      const placed = { offset: this.offsetY, scale: this.scale, pixelRatio: devicePixelRatio };
+      const topCut = this.scrolledDown.has(nativeElement) ? frameTopCutOf({ top, ...placed }) : 0;
+      const bottomCut = frameEdgeCutOf({ bottom: top + frame.h, ...placed });
+      const clipPath = topCut || bottomCut ? `inset(${topCut || -1}px -1px ${bottomCut || -1}px)` : null;
       if ((this.edgeCuts.get(nativeElement) ?? null) === clipPath) continue;
       this.edgeCuts.set(nativeElement, clipPath);
       this.renderer.setStyle(nativeElement, { clipPath });
