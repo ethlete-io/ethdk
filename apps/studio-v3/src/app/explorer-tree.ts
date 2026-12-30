@@ -586,7 +586,7 @@ export const markForRounds = (
   }
   const selection = previous?.source.step === step ? (same?.selection ?? null) : null;
   const opened = previous?.value.shownSection ?? null;
-  const shownSection = opened && samePage(scope, opened) ? opened : null;
+  const shownSection = same || (opened && samePage(scope, opened)) ? opened : null;
   const isVisitStart = !same?.seen;
   const isPlaceAsked = !!place && isVisitStart;
   if (!scope || !answered || isPlaceAsked)

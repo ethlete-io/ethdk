@@ -163,6 +163,20 @@ test('a page that was read on another step opens without a mark, a place the per
   assert.deepEqual(read.place, place);
 });
 
+test('a round opened on another page stays asked for while the page the person leaves changes', () => {
+  const seenByPage = new Map();
+  const away = { ...home, pageId: 'zweite' };
+  const at = (scope, rounds) => ({ scope, step: 'startseite', rounds, renamesBefore: 0, seenByPage });
+  const asked = { ...home, section: 'verein' };
+  const left = at(away, []);
+  const clicked = { ...markForRounds(left), place: asked, shownSection: asked };
+  const changed = at(away, []);
+  const waiting = markForRounds(changed, { source: left, value: clicked });
+  const opened = markForRounds(at(home, [hero]), { source: changed, value: waiting });
+  assert.deepEqual(opened.place, asked);
+  assert.deepEqual(opened.shownSection, asked);
+});
+
 test('another page in a visited product has its own round history', () => {
   const visit = visitPages();
   const credits = { ...home, pageId: 'credits' };
