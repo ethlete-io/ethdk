@@ -10,9 +10,11 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { inMain } from './fixtures/in-main.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
+const inspectPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -25,6 +27,19 @@ const waitFor = async (check, what, ms = 90_000) => {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 };
+
+/** The URL of every web contents of the app, without the hidden offscreen window Studio itself renders drawings in: a window the canvas opens is never offscreen. */
+const openedUrls = async () =>
+  JSON.parse(
+    await inMain(
+      inspectPort,
+      `(() => {
+        const { BrowserWindow, webContents } = require('electron');
+        const isRenderWindow = (one) => one.isOffscreen() && BrowserWindow.fromWebContents(one)?.isVisible() === false;
+        return JSON.stringify(webContents.getAllWebContents().filter((one) => !isRenderWindow(one)).map((one) => one.getURL()));
+      })()`,
+    ),
+  );
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 2_000));
 
@@ -91,7 +106,7 @@ test(
     const project = await productOf(dir);
     const opener = await externalOpenerIn(dir);
     const linkedOutside = await outsideLinkIn(dir, project);
-    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`, `--inspect=${inspectPort}`], {
       env: {
         ...process.env,
         PATH: `${opener.bin}:${dirname(process.execPath)}:${process.env.PATH}`,
@@ -252,19 +267,13 @@ test(
       'the shell keeps its own storage',
     );
 
-    const windowUrls = () =>
-      browser
-        .contexts()
-        .flatMap((context) => context.pages())
-        .map((candidate) => candidate.url())
-        .filter((url) => !url.startsWith('devtools:'));
     for (const target of [`${shellOrigin}/canvas.html`, entry]) {
       await canvas.evaluate((destination) => {
         window.top.location.href = destination;
       }, target);
       await settle();
       assert.deepEqual(mainFrameNavigations, [], `the canvas cannot navigate the shell window to ${target}`);
-      assert.deepEqual(windowUrls(), [entry]);
+      assert.deepEqual(await openedUrls(), [entry]);
     }
     assert.equal(await page.evaluate(() => typeof window.studioV3), 'object');
 
@@ -303,6 +312,6 @@ test(
     });
     await settle();
     assert.equal(await readFile(opener.log, 'utf8'), '', 'a denied popup or navigation opens nothing outside Studio');
-    assert.deepEqual(windowUrls(), [entry]);
+    assert.deepEqual(await openedUrls(), [entry]);
   },
 );
