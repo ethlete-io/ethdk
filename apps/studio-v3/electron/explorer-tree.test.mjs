@@ -11,6 +11,7 @@ import {
   boardTargetOf,
   boardValueOf,
   explorerOf,
+  markForRounds,
   pickedComponentOf,
   renderedSectionsByFileOf,
   renderedSectionsUnionOf,
@@ -49,6 +50,153 @@ const treeOf = async (folder) => explorerOf(await stepOf(folder), await startSta
 
 const statesOf = (groups) =>
   Object.fromEntries(groups.flatMap((group) => group.nodes.map((node) => [node.step, node.state])));
+
+const home = { key: 'kino', pageId: 'start' };
+const away = { key: 'baeckerei', pageId: 'start' };
+const hero = { kind: 'section', targetId: 'hero', number: 1 };
+const card = { kind: 'component', targetId: 'filmkarte', number: 1 };
+const menu = { kind: 'section', targetId: 'sortiment', number: 1 };
+
+const visitPages = () => {
+  const seenByPage = new Map();
+  let previous;
+
+  return (scope, rounds, step = 'startseite') => {
+    const source = { scope, step, rounds, renamesBefore: 0 };
+    const value = markForRounds({ ...source, seenByPage }, previous);
+    previous = { source, value };
+
+    return value;
+  };
+};
+
+for (const round of [{ ...hero, number: 2 }, card]) {
+  test(`a new ${round.kind} round opens the same way after a product switch as on the same page`, () => {
+    const stay = visitPages();
+    stay(home, [hero]);
+    const stayed = stay(home, [hero, round]);
+    const expected =
+      round.kind === 'section'
+        ? { ...home, section: round.targetId }
+        : { ...home, id: round.targetId, renamesBefore: 0, from: null };
+    assert.deepEqual(stayed.place, expected);
+
+    const visit = visitPages();
+    visit(home, [hero]);
+    assert.equal(visit(away, [menu]).place, null);
+    const returned = visit(home, [hero, round]);
+    assert.deepEqual(returned.place, stayed.place);
+    assert.deepEqual(returned.shownSection, stayed.shownSection);
+
+    visit(away, [menu]);
+    const revisited = visit(home, [hero, round]);
+    assert.equal(revisited.place, null);
+    assert.equal(revisited.shownSection, null);
+  });
+}
+
+test('only the return that finds a new round asks for it to be put in view, until that is done', () => {
+  const seenByPage = new Map();
+  let previous;
+  const visit = (scope, rounds) => {
+    const source = { scope, step: 'startseite', rounds, renamesBefore: 0 };
+    previous = { source, value: markForRounds({ ...source, seenByPage }, previous) };
+
+    return previous.value.returnedTo;
+  };
+  assert.equal(visit(home, [hero]), null, 'the first opening');
+  assert.equal(visit(home, [hero, card]), null, 'a round that comes while the person watches');
+  assert.equal(visit(away, [menu]), null);
+  assert.equal(visit(home, [hero, card]), null, 'a return without a new round');
+  visit(away, [menu]);
+  assert.deepEqual(visit(home, [hero, card, menu]), menu);
+  assert.deepEqual(visit(home, [hero, card, menu]), menu, 'a change of the page before the view has moved');
+  previous.value = { ...previous.value, returnedTo: null };
+  assert.equal(visit(home, [hero, card, menu]), null, 'the view has moved');
+  visit(away, [menu]);
+  assert.equal(visit(home, [hero, card, menu]), null, 'a later return');
+
+  visit(away, [menu]);
+  assert.deepEqual(visit(home, [hero, card, menu, { ...hero, number: 2 }]), { ...hero, number: 2 });
+  assert.equal(visit(away, [menu]), null, 'the person left before the view moved');
+  assert.equal(visit(home, [hero, card, menu, { ...hero, number: 2 }]), null);
+});
+
+test('a first visit and a return with the same rounds leave the page marked', () => {
+  const visit = visitPages();
+  assert.equal(visit(home, [hero, card]).place, null);
+  assert.equal(visit(away, [menu]).place, null);
+  assert.equal(visit(home, [hero, card]).place, null);
+});
+
+for (const round of [hero, card])
+  test(`the first opening of a page marks its open ${round.kind} round as soon as the page is read, without a jump to it`, () => {
+    const visit = visitPages();
+    visit(null, null, 'start');
+    assert.equal(visit(home, null).place, null);
+    const opened = visit(home, [round]);
+    assert.deepEqual(
+      opened.place,
+      round.kind === 'section'
+        ? { ...home, section: round.targetId }
+        : { ...home, id: round.targetId, renamesBefore: 0, from: null },
+    );
+    assert.deepEqual(opened.shownSection, round.kind === 'section' ? { ...home, section: round.targetId } : null);
+    assert.equal(opened.returnedTo, null);
+
+    visit(away, [menu]);
+    assert.equal(visit(home, null).place, null);
+    assert.equal(visit(home, [round]).place, null, 'a return without a new round');
+  });
+
+test('a page that was read on another step opens without a mark, a place the person opened meanwhile stays', () => {
+  const visit = visitPages();
+  visit(home, null, 'logo');
+  assert.equal(visit(home, [hero], 'logo').place, null);
+  assert.equal(visit(home, [hero]).place, null);
+
+  const source = { scope: home, step: 'startseite', rounds: null, renamesBefore: 0 };
+  const place = { ...home, section: 'fuss' };
+  const seenByPage = new Map();
+  const opened = markForRounds({ ...source, seenByPage });
+  const read = markForRounds({ ...source, rounds: [hero], seenByPage }, { source, value: { ...opened, place } });
+  assert.deepEqual(read.place, place);
+});
+
+test('another page in a visited product has its own round history', () => {
+  const visit = visitPages();
+  const credits = { ...home, pageId: 'credits' };
+  visit(home, [hero]);
+  assert.equal(visit(credits, [card]).place, null);
+  assert.equal(visit(home, [hero]).place, null);
+  const returned = visit(credits, [card, menu]);
+  assert.deepEqual(returned.place, { ...credits, section: menu.targetId });
+});
+
+test('a place the person opens on the way back wins over the new round', () => {
+  const seenByPage = new Map();
+  const at = (scope, rounds) => ({ scope, step: 'startseite', rounds, renamesBefore: 0 });
+  const before = markForRounds({ ...at(home, [hero]), seenByPage });
+  const elsewhere = markForRounds({ ...at(away, [menu]), seenByPage }, { source: at(home, [hero]), value: before });
+  const place = { ...home, section: 'fuss' };
+  const returned = markForRounds(
+    { ...at(home, [hero, card]), seenByPage },
+    { source: at(away, [menu]), value: { ...elsewhere, place } },
+  );
+  assert.deepEqual(returned.place, place);
+});
+
+test('a return waits for its own loaded rounds and page step', () => {
+  const visit = visitPages();
+  visit(home, [hero]);
+  visit(away, [menu]);
+  assert.equal(visit(null, [menu]).place, null);
+  assert.equal(visit(home, [hero, card], 'logo').place, null);
+  assert.equal(visit(home, []).place, null);
+
+  const returned = visit(home, [card, hero]);
+  assert.deepEqual(returned.place, { ...home, id: card.targetId, renamesBefore: 0, from: null });
+});
 
 test('before the first page is picked the explorer has the logo and the start page only', async () => {
   const folder = await productWith('mitte', []);

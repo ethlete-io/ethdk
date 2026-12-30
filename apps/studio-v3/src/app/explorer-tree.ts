@@ -547,45 +547,69 @@ export type CanvasMark = {
   /** The section whose rounds the canvas shows: the one whose round came last or was opened, whatever is marked. */
   shownSection: SectionPick | null;
   selection: CanvasSelection | null;
-  seen: readonly RoundTarget[];
+  seen: readonly RoundTarget[] | null;
+  /** The new round the person came back to, until it has been put in view. */
+  returnedTo: RoundTarget | null;
 };
+export type PageRoundHistory = Map<string, readonly RoundTarget[]>;
 export type MarkSource = {
   scope: PageScope | null;
   step: GuideStep;
-  rounds: readonly RoundTarget[];
+  rounds: readonly RoundTarget[] | null;
   renamesBefore: number;
 };
 
 const samePage = (a: PageScope | null, b: PageScope | null) => a?.key === b?.key && a?.pageId === b?.pageId;
 
 export const markForRounds = (
-  { scope, step, rounds, renamesBefore }: MarkSource,
+  { scope, step, rounds, renamesBefore, seenByPage }: MarkSource & { seenByPage?: PageRoundHistory },
   previous?: { source: MarkSource; value: CanvasMark },
 ): CanvasMark => {
   const same = previous && samePage(scope, previous.source.scope) ? previous.value : null;
   const before = previous?.value.place ?? null;
   const place = same || (before && samePage(scope, before)) ? before : null;
-  const answered = step === 'startseite' && same && answeredTargetOf(same.seen, rounds);
-  const known = new Set(rounds.map(roundIdentityOf));
-  const seen = [
-    ...rounds,
-    ...(same?.seen.filter((round) => round.kind === 'component' && !known.has(roundIdentityOf(round))) ?? []),
-  ];
+  const pageKey = scope && JSON.stringify([scope.key, scope.pageId]);
+  const remembered = pageKey ? seenByPage?.get(pageKey) : undefined;
+  let seen = same?.seen ?? null;
+  let answered: RoundTarget | null = null;
+  const startsVisit = step === 'startseite' && (!!rounds?.length || !remembered?.length);
+  if (pageKey && rounds && (seen || startsVisit)) {
+    const isFirstRead = !!same && previous?.source.rounds === null;
+    const seenBefore = remembered ?? seen ?? (isFirstRead ? [] : null);
+    answered = step === 'startseite' && seenBefore ? answeredTargetOf(seenBefore, rounds) : null;
+    const known = new Set(rounds.map(roundIdentityOf));
+    seen = [
+      ...rounds,
+      ...(seenBefore?.filter((round) => round.kind === 'component' && !known.has(roundIdentityOf(round))) ?? []),
+    ];
+    seenByPage?.set(pageKey, seen);
+  }
   const selection = previous?.source.step === step ? (same?.selection ?? null) : null;
   const opened = previous?.value.shownSection ?? null;
   const shownSection = opened && samePage(scope, opened) ? opened : null;
-  if (!scope || !answered) return { place, shownSection, selection, seen };
+  const isVisitStart = !same?.seen;
+  const isPlaceAsked = !!place && isVisitStart;
+  if (!scope || !answered || isPlaceAsked)
+    return { place, shownSection, selection, seen, returnedTo: same?.returnedTo ?? null };
 
-  if (roundMarksPage(answered.kind)) return { place: null, shownSection: null, selection: null, seen };
+  const returnedTo = isVisitStart && remembered ? answered : null;
+
+  if (roundMarksPage(answered.kind)) return { place: null, shownSection: null, selection: null, seen, returnedTo };
   if (answered.kind === 'component') {
     const from = place && 'id' in place ? place.from : place && 'section' in place ? place : null;
 
-    return { place: { ...scope, id: answered.targetId, renamesBefore, from }, shownSection, selection: null, seen };
+    return {
+      place: { ...scope, id: answered.targetId, renamesBefore, from },
+      shownSection,
+      selection: null,
+      seen,
+      returnedTo,
+    };
   }
 
   const section = { ...scope, section: answered.targetId };
 
-  return { place: section, shownSection: section, selection: null, seen };
+  return { place: section, shownSection: section, selection: null, seen, returnedTo };
 };
 
 type ChangeTarget = {

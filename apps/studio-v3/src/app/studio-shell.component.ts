@@ -151,6 +151,7 @@ import {
   markedSectionOf,
   markForRounds,
   MarkSource,
+  PageRoundHistory,
   pickedComponentOf,
   nodeStepOf,
   NoteChip,
@@ -904,6 +905,7 @@ export class StudioShellComponent {
   protected adoptRefusal = signal<string | null>(null);
   private marks = 0;
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
+  private readonly seenRoundsByPage: PageRoundHistory = new Map();
   private markSource = computed<MarkSource>(() => {
     const chat = this.design();
     const scope = chat ? { key: chat.key, pageId: chat.pageId ?? START_PAGE_ID } : null;
@@ -921,13 +923,13 @@ export class StudioShellComponent {
               number: round.number,
             })),
           ]
-        : [];
+        : null;
 
     return { scope, step: this.step(), rounds, renamesBefore: chat?.renames.length ?? 0 };
   });
   private canvasMark = linkedSignal<MarkSource, CanvasMark>({
     source: this.markSource,
-    computation: markForRounds,
+    computation: (source, previous) => markForRounds({ ...source, seenByPage: this.seenRoundsByPage }, previous),
   });
   private selectedDrawing = computed(() => this.drawingOf(this.canvasMark().selection));
   protected selection = computed(() => {
@@ -2088,6 +2090,7 @@ export class StudioShellComponent {
       this.restoredProject = project?.path ?? null;
       untracked(() => {
         this.selected.set(null);
+        this.seenRoundsByPage.clear();
         this.mark({ type: 'projectChanged' });
         this.outlineDevice.set('desktop');
         this.expanded.set(new Set());
@@ -2151,6 +2154,15 @@ export class StudioShellComponent {
           this.pendingReveal.set(null);
           this.mark({ type: 'selectionCleared' });
         });
+    });
+
+    effect(() => {
+      if (!this.canvasMark().returnedTo) return;
+      untracked(() => {
+        const row = this.newRound()?.row;
+        this.canvasMark.update((mark) => ({ ...mark, returnedTo: null }));
+        if (row) this.requestReveal({ row });
+      });
     });
 
     effect(() => {
@@ -2286,15 +2298,15 @@ export class StudioShellComponent {
 
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
-    this.selected.set(key);
-    this.pendingReveal.set(null);
     const chat = this.bridge.chats()[key];
     const current = chat?.step;
     const remembered = rememberedStepOf(this.bridge.remembered()?.steps, chat ?? { key, productId: null });
-    this.mark({
-      type: 'productSelected',
-      node: current && remembered ? { key, current, step: remembered } : null,
-    });
+    const node = current && remembered ? { key, current, step: remembered } : null;
+    // Before `selected`: the first read of canvasMark for the product opens its new round only on the step the person comes back to.
+    this.markPicks.update((picks) => ({ ...picks, nodePick: node }));
+    this.selected.set(key);
+    this.pendingReveal.set(null);
+    this.mark({ type: 'productSelected', node });
   }
 
   protected showDevice(device: unknown) {
