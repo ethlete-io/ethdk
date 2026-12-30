@@ -76,12 +76,18 @@ const studioOn = (page, shot) => {
   };
 
   /** Where the page shows `section` in the viewport: whether a part one can see is there, whether all of it is, and on which device. */
-  const sectionSeen = (section) =>
+  const readSection = (section) =>
     page.evaluate(async (id) => {
       const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
       const view = canvas.viewport().nativeElement.getBoundingClientRect();
       const offset = canvas.canvasOffset();
-      const rects = await new Promise((done) => canvas.bridge().sectionRectsOf$(id).subscribe(done));
+      const rects = await new Promise((done) =>
+        canvas
+          .bridge()
+          .sectionRectsOf$(id)
+          .subscribe({ next: done, complete: () => done(null) }),
+      );
+      if (!rects) return null;
       const pages = canvas.layout().frames.filter(({ variant }) => !variant);
       const boxes = rects.flatMap((rect) => {
         const frame = pages.find((one) => one.id === rect.frameId);
@@ -103,6 +109,8 @@ const studioOn = (page, shot) => {
         boxes,
       };
     }, section);
+  /** Asks again when Studio's own question took the place of this one: that ends without an answer. */
+  const sectionSeen = (section) => waitFor(() => readSection(section), `the canvas tells where ${section} is`);
 
   return { undo, redo, read, settled, step, wheel, sectionSeen };
 };
