@@ -159,6 +159,14 @@ export const dropStates = (host: HTMLElement, renderer: AngularRenderer) => {
   }
 };
 
+/** Call it after elements under `host` moved in the DOM: the browser forgets their forced states, but not the marks that say they are forced. Answers whether any was. */
+export const forgetForced = (host: HTMLElement, renderer: AngularRenderer) => {
+  const forced = [...host.querySelectorAll<HTMLElement>(`[${FORCED_ATTRIBUTE}]`)];
+  for (const one of forced) renderer.removeAttribute(one, FORCED_ATTRIBUTE);
+
+  return forced.length > 0;
+};
+
 /** What `host` shows, as elements that nothing runs in; `markStates` marks count for them too. */
 export const stillCopyOf = (host: HTMLElement, renderer: AngularRenderer) => {
   const copy = host.cloneNode(true) as HTMLElement;

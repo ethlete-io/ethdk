@@ -6,29 +6,35 @@ import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 
-const shownIn = (canvas) =>
+/** With `checkOpacity` the unseen copy of a table that Studio keeps ready does not count. */
+const shownIn = (canvas, { checkOpacity = false } = {}) =>
   canvas()
     .locator('[data-frame-box*="-use-inputs-"]')
-    .evaluateAll((frames) =>
-      frames
-        .map((frame) => ({
-          error: frame.querySelector('[data-design-error], [data-section-error]')?.textContent ?? null,
-          table: [...frame.querySelectorAll('[data-use-table]')].findLast((one) => one.checkVisibility()) ?? frame,
-        }))
-        .map(({ error, table }) => ({
-          error,
-          columns: [...table.querySelectorAll('th[scope="col"]')]
-            .filter((one) => one.checkVisibility())
-            .map((one) => one.textContent),
-          rows: [...table.querySelectorAll('th[scope="row"]')].map((one) => one.textContent),
-          colors: [...table.querySelectorAll('[data-use]')]
-            .filter((one) => one.checkVisibility())
-            .map((one) => getComputedStyle(one).backgroundColor),
-        })),
+    .evaluateAll(
+      (frames, checkOpacity) =>
+        frames
+          .map((frame) => ({
+            error: frame.querySelector('[data-design-error], [data-section-error]')?.textContent ?? null,
+            table:
+              [...frame.querySelectorAll('[data-use-table]')].findLast((one) =>
+                one.checkVisibility({ checkOpacity }),
+              ) ?? frame,
+          }))
+          .map(({ error, table }) => ({
+            error,
+            columns: [...table.querySelectorAll('th[scope="col"]')]
+              .filter((one) => one.checkVisibility())
+              .map((one) => one.textContent),
+            rows: [...table.querySelectorAll('th[scope="row"]')].map((one) => one.textContent),
+            colors: [...table.querySelectorAll('[data-use]')]
+              .filter((one) => one.checkVisibility())
+              .map((one) => getComputedStyle(one).backgroundColor),
+          })),
+      checkOpacity,
     );
 
 const PAGE = {
@@ -806,6 +812,99 @@ for (const [name, { part, files, field, choice, start, rows, look }] of Object.e
       ).catch(async () => assert.fail(JSON.stringify([last, await tables()])));
       await shot(`input-tables-tried-${name}`);
       assert.deepEqual(await tables(), before);
+    },
+  );
+
+const STATES_KEPT = {
+  shop: {
+    part: 'Knopf',
+    files: {
+      ...SHOP,
+      'elements/regal/regal.html': `${SHOP['elements/regal/regal.html']}<button studio-component-knopf type="button" text="In den Korb"></button>`,
+      ...partOf('components', 'knopf', {
+        name: 'Knopf',
+        tag: 'button',
+        html: '<span [class.leise]="art() === \'leise\'">{{ text() }}</span>@if (mitPfeil()) {<span> →</span>}',
+        css: ':host { padding: 14px 28px; background: rgb(38, 30, 24); color: white; } :host(:has(.leise)) { border-radius: 20px; } :host(:hover) { background: rgb(214, 140, 60); } :host(:focus-visible) { background: rgb(30, 90, 200); } :host(:active) { background: rgb(150, 30, 90); } :host(:disabled) { opacity: 0.4; }',
+        source:
+          "export class Knopf { public text = input.required<string>(); public art = input<'voll' | 'leise'>('voll'); public mitPfeil = input(false); }",
+      }),
+    },
+    columns: ['Default', 'Hover', 'Focus', 'Active', 'Disabled'],
+    rowCount: 3,
+    looks: ['rgb(214, 140, 60)', 'rgb(30, 90, 200)', 'rgb(150, 30, 90)'],
+    field: 'text',
+  },
+  verein: {
+    part: 'Spielstand',
+    files: {
+      ...CLUB,
+      'elements/verein/verein.html': `${CLUB['elements/verein/verein.html']}<a studio-component-spielstand href="#verein" gast="Nord" phase="live"></a>`,
+      ...partOf('components', 'spielstand', {
+        name: 'Spielstand',
+        tag: 'a',
+        html: "<b>{{ gast() }}</b> {{ phase() === 'live' ? 'Läuft' : phase() === 'ende' ? 'Vorbei' : 'Geplant' }}@if (heim()) {<i>Heimspiel</i>}",
+        css: ':host { display: flex; gap: 16px; padding: 20px; background: rgb(20, 40, 90); color: white; } :host(:hover) { background: rgb(200, 30, 40); } :host(:focus-visible) { background: rgb(30, 150, 80); } :host(:active) { background: rgb(230, 170, 40); }',
+        source:
+          "export class Spielstand { public gast = input.required<string>(); public phase = input<'geplant' | 'live' | 'ende'>('geplant'); public heim = input(false); }",
+      }),
+    },
+    columns: ['Default', 'Hover', 'Focus', 'Active'],
+    rowCount: 4,
+    looks: ['rgb(200, 30, 40)', 'rgb(30, 150, 80)', 'rgb(230, 170, 40)'],
+    field: 'gast',
+  },
+};
+
+for (const [name, { part, files, columns, rowCount, looks, field }] of Object.entries(STATES_KEPT))
+  test(
+    `${name}: the table keeps every state of the browser while a value is tried, after the reset and at each opening`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, shot } = await openProduct(t, files);
+      const keepsLooks = async (when) => {
+        let last = null;
+        const isWhole = async () => {
+          last = await shownIn(canvas, { checkOpacity: true });
+          const [table] = last;
+          if (!isDeepStrictEqual(table?.columns, columns)) return false;
+          const count = columns.length;
+
+          return (
+            table.colors.length === count * rowCount &&
+            Array.from({ length: rowCount }, (_, row) => table.colors.slice(row * count + 1, row * count + 4)).every(
+              (row) => isDeepStrictEqual(row, looks),
+            )
+          );
+        };
+        await waitFor(isWhole, 'the looks', 15_000).catch(() => undefined);
+        await page.waitForTimeout(1500);
+        const isKept = await isWhole();
+        await shot(`input-tables-states-${name}-${when}`);
+        assert.ok(isKept, `${when}: ${JSON.stringify(last)}`);
+      };
+      await pick(part);
+      await keepsLooks('opened');
+      await page.locator(`[data-input-field="${field}"] input`).click();
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('Ausprobiert', { delay: 20 });
+      await waitFor(
+        async () =>
+          (await canvas().locator('[data-drawing]').allTextContents()).some((one) => one.includes('Ausprobiert')),
+        'the tried value',
+        30_000,
+      );
+      await keepsLooks('tried');
+      await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+      await keepsLooks('reset');
+      for (const time of [1, 2, 3]) {
+        await page.locator('et-tree[aria-label="Seiten"] .et-tree-node-label').first().click();
+        await waitFor(async () => !(await shownIn(canvas)).some(({ rows }) => rows.length), 'the page', 30_000).catch(
+          () => undefined,
+        );
+        await pick(part);
+        await keepsLooks(`again-${time}`);
+      }
     },
   );
 

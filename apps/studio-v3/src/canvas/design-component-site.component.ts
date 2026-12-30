@@ -80,6 +80,7 @@ import { drawnValuesOf } from './drawn-values';
 import {
   areStatesForced,
   dropStates,
+  forgetForced,
   isShownAsNamed,
   markStates,
   NamedState,
@@ -411,6 +412,7 @@ export class DesignComponentSiteComponent {
   /** Whether the page in `ref` was painted without an error. */
   private hasRun = false;
   private namedState: NamedState | null = null;
+  private haveDrawingsMoved = false;
   private isAwaitingStates = false;
   /** `error` says that the state was not shown, which a late answer of the window can still change. */
   private isStateNote = false;
@@ -1620,6 +1622,16 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+    this.forceMoved();
+  }
+
+  /** Order: after the drawing shows its new values, the copy that stands in for it hides them until the states are back. */
+  private forceMoved() {
+    if (!this.haveDrawingsMoved) return;
+    this.haveDrawingsMoved = false;
+    if (!forgetForced(this.host().nativeElement, this.renderer)) return;
+    if (this.isDrawn) this.rebuilt$.next();
+    else if (this.isAwaitingStates) this.frames.tellStates();
   }
 
   private givePairRows({ instance, changeDetectorRef }: ComponentRef<unknown>) {
@@ -1698,7 +1710,9 @@ export class DesignComponentSiteComponent {
 
     const useWidth = openDrawingIn(host, { phone: PAGE_PHONE_W, renderer: this.renderer, layOutAt });
     keepRoomIn(host, this.renderer);
-    this.withoutRebuild(() => keepWidthIn(host, this.renderer));
+    this.withoutRebuild(() => {
+      if (keepWidthIn(host, { renderer: this.renderer, css: this.frameCss() })) this.haveDrawingsMoved = true;
+    });
 
     return useWidth;
   }

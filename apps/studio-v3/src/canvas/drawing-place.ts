@@ -89,6 +89,7 @@ const WIDTH_ATTRIBUTE = 'data-drawing-width';
 const LAYOUT_ATTRIBUTE = 'data-drawing-layout';
 const ASIDE_ATTRIBUTE = 'data-drawing-aside';
 const WIDTH_PROPERTY = '--studio-place-width';
+const USES = '[data-use-cell] > [data-use]';
 
 const usesIn = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-drawing=""]')];
 
@@ -164,12 +165,36 @@ const readPlaceOf = ({ drawing, use }: PlacedUse) => {
   return { drawing, use, width: use.offsetWidth, layout: layoutAround(use), borderCollapse, borderSpacing };
 };
 
+const INTRINSIC_WIDTHS = ['0px', '100000px'];
+
+/** The uses whose content has a say in how wide they are; call it while they stand in their place on the page. */
+const sizedByContentIn = (uses: readonly HTMLElement[], renderer: AngularRenderer) => {
+  const widths = uses.map((use) => use.offsetWidth);
+  const found = new Set(uses.filter((use) => /^(?:inline$|table|inline-table)/u.test(getComputedStyle(use).display)));
+  const names = ['contain', 'contain-intrinsic-inline-size'];
+  const written = uses.map((use) => names.map((name) => use.style.getPropertyValue(name)));
+  for (const intrinsic of INTRINSIC_WIDTHS) {
+    for (const use of uses) {
+      renderer.setCssProperty(use, 'contain', 'inline-size');
+      renderer.setCssProperty(use, 'contain-intrinsic-inline-size', intrinsic);
+    }
+    uses.forEach((use, at) => {
+      if (use.offsetWidth !== widths[at]) found.add(use);
+    });
+  }
+  uses.forEach((use, at) =>
+    names.forEach((name, index) => renderer.setCssProperty(use, name, written[at]?.[index] || null)),
+  );
+
+  return found;
+};
+
 /** What the page makes of each use where its table stands. The uses themselves stand there while they are measured, all at once: every rule of the page reaches them, and no table of a neighbour widens their place. */
 const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedUse[]; renderer: AngularRenderer }) => {
   const page = [...host.children].find((one): one is HTMLElement =>
     placed.some(({ drawing }) => one.contains(drawing)),
   );
-  if (!page) return [];
+  if (!page) return { places: [], sizedByContent: new Set<HTMLElement>() };
   const pageWidth = page.style.width;
   const homes = placed.map(({ drawing, use }) => {
     const home = { drawing, use, cell: use.parentElement, next: use.nextSibling, scrolled: scrollPlacesIn(drawing) };
@@ -182,6 +207,10 @@ const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedU
   // Order: before the measurement. `tableCss` makes the page as wide as its content, which is the table no more.
   renderer.setCssProperty(page, 'width', '100%');
   const places = placed.map(readPlaceOf);
+  const sizedByContent = sizedByContentIn(
+    placed.map(({ use }) => use),
+    renderer,
+  );
   renderer.setCssProperty(page, 'width', pageWidth || null);
   for (const { drawing, use, cell, next, scrolled } of homes) {
     renderer.removeAttribute(drawing, ASIDE_ATTRIBUTE);
@@ -190,7 +219,7 @@ const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedU
     scrollBack(scrolled);
   }
 
-  return places;
+  return { places, sizedByContent };
 };
 
 const keepPlaceIn = (place: ReturnType<typeof readPlaceOf>, renderer: AngularRenderer) => {
@@ -209,13 +238,71 @@ const keepPlaceIn = (place: ReturnType<typeof readPlaceOf>, renderer: AngularRen
   else renderer.setAttribute(drawing, WIDTH_ATTRIBUTE, 'use');
 };
 
-/** Lays the components in the tables Studio put in the place of a use out as that place does, and as wide; one that is as wide by itself keeps its own width. */
-export const keepWidthIn = (host: HTMLElement, renderer: AngularRenderer) => {
-  const drawings = [...host.querySelectorAll<HTMLElement>('[data-drawing-unmeasured]')];
-  if (!drawings.length) return;
-  const uses = drawings.flatMap((drawing) => [
-    ...drawing.querySelectorAll<HTMLElement>('[data-use-cell] > [data-use]'),
+const STUDIO_MARKS = / (?:data-(?:studio|drawing)-[\w-]+(?:="[^"]*")?|style="")/gu;
+
+/** The markup of `element` without the marks of Studio and without what the `drawings` in it hold. */
+const markupAround = (element: Element, drawings: readonly HTMLElement[]): string => {
+  if (drawings.some((one) => one === element)) return '<drawing>';
+  if (!drawings.some((one) => element.contains(one))) return element.outerHTML;
+  const own = (element.cloneNode(false) as Element).outerHTML;
+
+  return (
+    own +
+    [...element.childNodes]
+      .map((one) => (one instanceof Element ? markupAround(one, drawings) : one.textContent))
+      .join('')
+  );
+};
+
+const markupOf = (use: HTMLElement, sizedByContent: ReadonlySet<HTMLElement>) =>
+  sizedByContent.has(use) ? use.outerHTML : use.outerHTML.replaceAll(/>[^<]+/gu, '>');
+
+/** All that decides how wide the page makes each use where its table stands. */
+const placeKeyOf = (
+  host: HTMLElement,
+  { drawings, placed, css, sizedByContent }: Omit<Measured, 'key'> & { css: string },
+) =>
+  JSON.stringify([
+    host.offsetWidth,
+    host.style.getPropertyValue('--studio-screen-vw'),
+    css,
+    [...host.ownerDocument.fonts].filter(({ status }) => status === 'loaded').length,
+    [...host.querySelectorAll('img')].map(({ naturalWidth, naturalHeight }) => [naturalWidth, naturalHeight]),
+    [...host.children].map((one) => markupAround(one, drawings).replaceAll(STUDIO_MARKS, '')),
+    placed.map(({ use }) => markupOf(use, sizedByContent).replaceAll(STUDIO_MARKS, '')),
   ]);
+
+type Measured = {
+  drawings: readonly HTMLElement[];
+  placed: readonly PlacedUse[];
+  sizedByContent: ReadonlySet<HTMLElement>;
+  key: string;
+};
+
+const measuredIn = new WeakMap<HTMLElement, Measured>();
+
+const placedUsesOf = (drawings: readonly HTMLElement[]) =>
+  drawings.flatMap((drawing) => {
+    const use = [...drawing.querySelectorAll<HTMLElement>(USES)].find((one) => one.offsetWidth);
+
+    return use ? [{ drawing, use }] : [];
+  });
+
+const isStillMeasured = (host: HTMLElement, { drawings, css }: { drawings: readonly HTMLElement[]; css: string }) => {
+  const last = measuredIn.get(host);
+  if (!last || last.drawings.length !== drawings.length || drawings.some((one, at) => one !== last.drawings[at]))
+    return false;
+  const placed = placedUsesOf(drawings);
+  if (placed.length !== last.placed.length || placed.some(({ use }, at) => use !== last.placed[at]?.use)) return false;
+
+  return last.key === placeKeyOf(host, { ...last, css });
+};
+
+/** Lays the components in the tables Studio put in the place of a use out as that place does, and as wide; one that is as wide by itself keeps its own width. Measures only what can have changed; `css` is what else styles the page. Answers whether drawings moved in the DOM for it. */
+export const keepWidthIn = (host: HTMLElement, { renderer, css }: { renderer: AngularRenderer; css: string }) => {
+  const drawings = [...host.querySelectorAll<HTMLElement>('[data-drawing-unmeasured]')];
+  if (!drawings.length || isStillMeasured(host, { drawings, css })) return false;
+  const uses = drawings.flatMap((drawing) => [...drawing.querySelectorAll<HTMLElement>(USES)]);
   const written = uses.map((use) => use.style.transitionProperty);
   // Order: before the first width is changed. A width in transition measures as the one before.
   for (const use of uses) renderer.setCssProperty(use, 'transition-property', 'none');
@@ -223,13 +310,14 @@ export const keepWidthIn = (host: HTMLElement, renderer: AngularRenderer) => {
     renderer.removeAttribute(drawing, WIDTH_ATTRIBUTE);
     renderer.removeAttribute(drawing, LAYOUT_ATTRIBUTE);
   }
-  const placed = drawings.flatMap((drawing) => {
-    const use = uses.find((one) => drawing.contains(one) && one.offsetWidth);
-
-    return use ? [{ drawing, use }] : [];
-  });
-  for (const place of readPlacesIn(host, { placed, renderer })) keepPlaceIn(place, renderer);
+  const placed = placedUsesOf(drawings);
+  const { places, sizedByContent } = readPlacesIn(host, { placed, renderer });
+  for (const place of places) keepPlaceIn(place, renderer);
   // Order: the widths are laid out before the transitions are back, or they run now.
   void host.offsetWidth;
   uses.forEach((one, at) => renderer.setCssProperty(one, 'transition-property', written[at] || null));
+  const measured = { drawings, placed, sizedByContent };
+  measuredIn.set(host, { ...measured, key: placeKeyOf(host, { ...measured, css }) });
+
+  return placed.length > 0;
 };
