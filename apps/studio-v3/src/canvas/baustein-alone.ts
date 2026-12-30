@@ -244,6 +244,13 @@ const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bo
 const usesIn = (drawing: HTMLElement, attribute: string) =>
   drawing.hasAttribute(attribute) ? [drawing] : [...drawing.querySelectorAll<HTMLElement>(`[${attribute}]`)];
 
+/** The use of `attribute` that stands for `drawing`: the one at rest in a table of values, else the first. */
+export const shownUseIn = (drawing: HTMLElement, attribute: string) => {
+  const uses = usesIn(drawing, attribute);
+
+  return uses.find((one) => one.closest('[data-use-line="rest"]')) ?? uses[0] ?? null;
+};
+
 /** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin; what stands around it there counts only when it places nothing to be seen. The px count from `origin`, by default the host. */
 export const drawingBoxOf = (
   host: HTMLElement,
@@ -283,9 +290,8 @@ export const tableUseSizeOf = (
   host: HTMLElement,
   { drawing, attribute }: { drawing: HTMLElement; attribute: string },
 ) => {
-  const uses = [...drawing.querySelectorAll<HTMLElement>(`[data-use-cell] [${attribute}]`)];
-  const use = uses.find((one) => one.closest('[data-use-line="rest"]')) ?? uses[0];
-  const box = use && drawingBoxOf(host, { drawing: use, attribute, origin: use });
+  const use = shownUseIn(drawing, attribute);
+  const box = use?.closest('[data-use-cell]') && drawingBoxOf(host, { drawing: use, attribute, origin: use });
 
   return box ? { width: box.width, height: box.height } : null;
 };

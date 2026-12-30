@@ -1533,7 +1533,8 @@ export class StudioShellComponent {
     const page = (frames?.desktop ?? frames?.phone)?.page;
 
     const part = pagePartsOf(page).find(({ id }) => id === this.aloneComponent()?.id);
-    const drawing = drawingsLeftOf(part?.drawings, this.ownLeaving())?.[0];
+    const [first, ...others] = drawingsLeftOf(part?.drawings, this.ownLeaving()) ?? [];
+    const drawing = first?.isTriedOnly ? (others.find(({ isRest }) => isRest) ?? others[0] ?? first) : first;
 
     return drawing && (!drawing.isPlaceGone || this.isMeasuring()) ? drawing : null;
   });

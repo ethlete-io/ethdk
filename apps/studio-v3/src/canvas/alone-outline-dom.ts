@@ -2,6 +2,7 @@
 import { innermostPartOf, shownRectOf } from '../app/canvas-layout';
 import { sectionPartIdOf } from '../app/explorer-tree';
 import { FrameOutline, OutlineEntry } from '../app/page-outline';
+import { shownUseIn } from './baustein-alone';
 import { componentFrameOutlineOf, elementsUpFrom, outlineElementAt, pathFrom, selectorOf } from './page-outline-dom';
 
 const COMPONENT_PREFIX = 'studio-component-';
@@ -18,37 +19,40 @@ export const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[
 
 const withSelectors = (
   entries: readonly OutlineEntry[],
-  { root, attribute }: { root: Element; attribute: string },
+  { root, attribute, way }: { root: Element; attribute: string; way: readonly number[] },
 ): OutlineEntry[] =>
   entries.map((entry) => {
     const element = entry.path && outlineElementAt(root, entry.path);
 
     return {
       ...entry,
+      ...(entry.path && { path: [...way, ...entry.path] }),
       ...(element && {
         selector: selectorOf(
           elementsUpFrom(element, (one) => one !== root),
           `[${attribute}]`,
         ),
       }),
-      ...(entry.children && { children: withSelectors(entry.children, { root, attribute }) }),
+      ...(entry.children && { children: withSelectors(entry.children, { root, attribute, way }) }),
     };
   });
 
-/** What the component standing alone under `host` holds; null while the frame still shows another one. */
+/** What the component standing alone under `host` holds, in a drawing its first use at rest, with paths from the element alone; null while the frame still shows another one. */
 export const aloneOutlineOf = (
   host: Element,
   { file, device, attribute }: { file: string; device: FrameOutline['device']; attribute: string },
 ): FrameOutline | null => {
   const root = aloneRootIn(host);
-  if (root && !root.hasAttribute(attribute)) return null;
+  const isDrawing = !!root?.hasAttribute('data-drawing');
+  const use = root && (isDrawing ? shownUseIn(root, attribute) : root.hasAttribute(attribute) ? root : null);
+  if (root && !use) return null;
 
-  const outline = componentFrameOutlineOf(root, { file, device, id: aloneIdOf(attribute) });
+  const outline = componentFrameOutlineOf(use, { file, device, id: aloneIdOf(attribute) });
   const { component } = outline;
+  if (!root || !use || !component) return outline;
+  const entries = withSelectors(component.entries, { root: use, attribute, way: pathFrom(root, use) });
 
-  return root && component
-    ? { ...outline, component: { ...component, entries: withSelectors(component.entries, { root, attribute }) } }
-    : outline;
+  return { ...outline, component: { ...component, entries } };
 };
 
 export const aloneEntriesOf = (root: Element) =>

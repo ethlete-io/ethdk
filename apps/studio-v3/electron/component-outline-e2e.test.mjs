@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { CLUB, openProduct } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -41,8 +41,7 @@ const FILES = {
   ...part('components', 'eintrag', { name: 'Brett', tag: 'article', html: '<ng-content />' }),
 };
 
-test('„Aufbau“ lists and marks the elements of an open component', { timeout: 300_000 }, async (t) => {
-  const { page, canvas } = await openProduct(t, FILES);
+const outlineOf = (page) => {
   const tree = page.locator('et-tree[aria-label="Aufbau"]');
   const row = (label, scope = tree) =>
     scope
@@ -66,6 +65,13 @@ test('„Aufbau“ lists and marks the elements of an open component', { timeout
     ).catch(() => assert.deepEqual(last, expected));
   };
   const selected = () => tree.locator('.et-tree-node[aria-selected="true"] [title]').first().getAttribute('title');
+
+  return { row, listed, lists, selected };
+};
+
+test('„Aufbau“ lists and marks the elements of an open component', { timeout: 300_000 }, async (t) => {
+  const { page, canvas } = await openProduct(t, FILES);
+  const { row, listed, lists, selected } = outlineOf(page);
   const markOver = (text) =>
     canvas()
       .locator('[data-frame-box$=":desktop"]')
@@ -142,3 +148,55 @@ test('„Aufbau“ lists and marks the elements of an open component', { timeout
   await page.keyboard.press('Escape');
   await lists(1, ['Werkstatt']);
 });
+
+test(
+  '„Aufbau“ lists and marks the elements of a component with a table of its values',
+  { timeout: 300_000 },
+  async (t) => {
+    const { page, canvas, pick, shot, errors } = await openProduct(t, CLUB);
+    const { row, lists, selected } = outlineOf(page);
+    const rest = () =>
+      canvas().locator('[data-frame-box*="-use-inputs-"] [data-use-line="rest"] [data-use-cell]').first();
+    const markOver = (tag) =>
+      rest().evaluate((cell, tag) => {
+        const mark = cell.closest('[data-frame-box]').querySelector('.outline-et-tone-brand-fill');
+        const element = cell.querySelector(tag);
+        if (!mark || !element) return false;
+        const [a, b] = [mark.getBoundingClientRect(), element.getBoundingClientRect()];
+
+        return ['left', 'top', 'width', 'height'].every((side) => Math.abs(a[side] - b[side]) < 2);
+      }, tag);
+
+    await pick('Spiel');
+    await rest().waitFor({ timeout: 60_000 });
+    const rows = await rest()
+      .locator('b, span')
+      .evaluateAll((all) => all.map((one) => one.textContent.trim()));
+    assert.ok(rows.length);
+    await lists(1, rows);
+    await shot('component-outline-table');
+
+    await row(rows[0]).click();
+    await waitFor(() => markOver('b'), 'the row marks its element in the cell at rest');
+    await shot('component-outline-table-row');
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await markOver('b')), 'Esc takes the mark away');
+
+    const box = await rest().locator('b').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await waitFor(() => markOver('b'), 'a click marks its element');
+    await waitFor(async () => (await selected()) === rows[0], 'a click marks its row');
+
+    const input = page.locator('[data-input-field="heim"]');
+    await input.getByRole('switch').click();
+    const tried = canvas()
+      .locator('[data-frame-box]:not([data-frame-box*="-use-inputs-"]) [studio-component-spiel]')
+      .filter({ visible: true });
+    await tried.first().waitFor({ timeout: 30_000 });
+    assert.equal(await tried.locator('span').count(), 0, 'the tried value shows beside the table');
+    await page.waitForTimeout(1_000);
+    await lists(1, rows);
+    await shot('component-outline-table-tried');
+    assert.deepEqual(errors, []);
+  },
+);
