@@ -197,7 +197,8 @@ const checkedOptionsOf = (
               <div
                 class="group/line relative mx-4 flex flex-col items-center gap-1 self-center text-center text-xs text-et-surface-text-muted"
               >
-                {{ item.text }}
+                @let isUndone = !!item.changeId && chat().stands[item.changeId]?.undone;
+                <span [class.line-through]="isUndone" [attr.data-undone]="isUndone || null">{{ item.text }}</span>
                 @if (item.changeId) {
                   <ng-container *ngTemplateOutlet="wayBack; context: { $implicit: stand?.state }" />
                 }
