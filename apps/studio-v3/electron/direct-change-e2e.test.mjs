@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { markSectionIn } from './fixtures/explorer-rows.mjs';
-import { CLUB, copyOf, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { BOTH, CLUB, copyOf, openProduct, roundIds, SHOP } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { storedFilesIn } from './fixtures/stored-files.mjs';
 
@@ -243,6 +243,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
       const inRound = (number) => page.locator(`[data-chip^="section:${id}:r${number}:"]`).count();
       const drawn = () => canvas().locator('[data-drawing]').count();
       const changing = () => page.locator('[data-changing]').count();
+      const inWork = () => page.locator('[data-in-work]').allInnerTexts();
       const heading = () => page.getByText(/^Runde \d/u).count();
       const alternatives = () => page.getByText(/^Alternative \d/u).count();
       await pick(label);
@@ -254,9 +255,20 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
         headings: await heading(),
         alternatives: await alternatives(),
       });
+      const shownPage = async () => {
+        const pages = (await framesOf()).filter(({ id: frame }) => frame.startsWith('page:'));
+
+        return pages.map(({ id: frame, text, box }) => ({
+          frame,
+          text,
+          placeFromFirstPage: [box.x - pages[0].box.x, box.y - pages[0].box.y, box.width, box.height].map(Math.round),
+        }));
+      };
       for (const [at, { when, kind, json, gates }] of turns.entries()) {
+        const roundFrames = roundIds(id, ['a', 'b', 'c'], BOTH).map((frame) => frame.replace(':r1:', `:r${at + 1}:`));
         await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is free');
         const before = await standing();
+        const pageBefore = await shownPage();
         const input = page.getByLabel('Nachricht an den Agent');
         const context = page.getByText(`Im Kontext: Startseite › ${label}`, { exact: true });
         assert.equal(await context.count(), 1, `${label} is still selected before „${when}“`);
@@ -267,11 +279,33 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
         await writeFile(gates.json, '');
         await waitFor(() => readFile(join(product, json), 'utf8'), 'the agent has written the first alternative');
         await page.waitForTimeout(1500);
-        assert.deepEqual(
-          await standing(),
-          { ...before, changing: 2 },
-          'nothing but the mark on both sizes comes while the agent writes',
-        );
+        if (kind === 'direct')
+          assert.deepEqual(
+            await standing(),
+            { ...before, changing: 2 },
+            'nothing but the mark on both sizes comes while the agent writes',
+          );
+        else {
+          assert.deepEqual(
+            await standing(),
+            {
+              ...before,
+              frames: [
+                ...before.frames.filter(([frame]) => frame.startsWith('page:')),
+                ...roundFrames.map((frame) => [frame, 'Zeichnet eine Alternative']),
+              ],
+              drawn: roundFrames.length,
+              headings: before.headings + 1,
+            },
+            'nothing but the heading and the empty frames of the new round comes while the agent writes',
+          );
+          assert.deepEqual(
+            await inWork(),
+            roundFrames.map(() => 'Wird gezeichnet'),
+            'every frame of the new round carries its mark',
+          );
+          assert.deepEqual(await shownPage(), pageBefore, 'the shown page stands still');
+        }
         await shot(`g24-${name}-${kind}-2-running`);
         await writeFile(gates.end, '');
         if (kind === 'direct') await waitFor(isPageChanged, 'the page shows the change', 60_000);
@@ -283,13 +317,20 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
           ).catch(async (error) => {
             throw new Error(`${error.message}: ${await inRound(at + 1)} chips, ${JSON.stringify(await standing())}`);
           });
-        if (kind === 'refused') {
+        if (kind !== 'direct') {
+          await waitFor(async () => !(await inWork()).length, 'every alternative can be picked', 60_000);
+          await waitFor(async () => {
+            const ready = (await framesOf()).filter((frame) => frame.ready).map(({ id: frame }) => frame);
+
+            return roundFrames.every((frame) => ready.includes(frame));
+          }, 'every alternative is painted');
+          assert.deepEqual(await shownPage(), pageBefore, 'the round leaves the shown page as it was');
+        }
+        if (kind === 'refused')
           await waitFor(
             async () => (await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8')).includes(NONE_RECOMMENDED),
             'the agent is asked for the missing recommendation',
           );
-          await waitFor(async () => !(await page.locator('[data-in-work]').count()), 'every alternative can be picked');
-        }
         await waitFor(() => input.isEnabled(), 'the agent is free again');
         await page.waitForTimeout(1500);
         assert.equal(await context.count(), 1, `${label} is still selected after „${when}“`);
