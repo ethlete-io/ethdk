@@ -1664,3 +1664,8 @@ Decided by Tom (29.12. 10:41):
 - H56 at SDK components: the choice "Eintrag" stays away, their drawings show all values already.
 - P10: `studio-media` stays, Q16 (`et-picture`) is dropped.
 - A first page round in which every draft fails is not drawn again by itself: the chat says so, the next message starts anew.
+
+Decided by Tom (30.12. 08:2x):
+
+- After an undo the view stays on the page at the undone section: in sight, nothing moves; out of sight, the view goes to it there, never to the reopened round. Replaces the agent's proposal at H57 point 6 (B2033).
+- An offered wish (card or chip) goes to the agent without the place that is open; what the person types keeps its place (f90ba9cf81, B2034).
