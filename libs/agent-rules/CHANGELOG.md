@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.72
+
+### Patch Changes
+
+- Studio v2 is gone: `sync` treats its projects like any other, and `stop-own` spares every Studio tmux session.
+
 ## 0.1.0-next.71
 
 ### Patch Changes

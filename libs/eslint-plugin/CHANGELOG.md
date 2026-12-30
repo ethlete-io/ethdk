@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.37
+
+### Minor Changes
+
+- ESLint: `prefer-static-boolean-properties` takes `ignoreInputs`, `no-csp-unsafe` accepts a nonce on a type-annotated element, and rule messages name the cases their replacement does not cover.
+
 ## 1.0.0-next.36
 
 ### Patch Changes
