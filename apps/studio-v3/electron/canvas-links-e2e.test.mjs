@@ -71,6 +71,26 @@ const isAtRest = (locator) =>
     );
   });
 
+/**
+ * The addresses of all windows but the hidden one in which Studio draws its pictures: that one opens at any time.
+ * Asks the browser: `pages()` leaves out a window whose first navigation was stopped.
+ */
+const windowsOf = async (page) => {
+  const pictures = new URL('canvas.html', page.url()).href;
+  const session = await page.context().browser().newBrowserCDPSession();
+  const urls = async () => {
+    const { targetInfos } = await session.send('Target.getTargets');
+
+    return targetInfos.filter(({ type }) => type === 'page').map(({ url }) => url);
+  };
+  const isLoading = (url) => !url || url === 'about:blank';
+  await waitFor(async () => !(await urls()).some(isLoading), 'the addresses', 5_000).catch(() => undefined);
+  const found = await urls();
+  await session.detach();
+
+  return found.filter((url) => url !== pictures);
+};
+
 const useEveryLink = async (app, device, chosen) => {
   const { page, canvas } = app;
   if (chosen) await page.locator(`[data-chip="${chosen}"] [role="button"]`).click();
@@ -140,7 +160,7 @@ const useEveryLink = async (app, device, chosen) => {
   };
   await canvas().evaluate(() => (window.sameDocument = true));
   const url = canvas().url();
-  const windows = page.context().pages().length;
+  const windows = await windowsOf(page);
   for (const [what, step] of Object.entries(steps)) {
     const failed = await step().then(
       () => null,
@@ -152,7 +172,7 @@ const useEveryLink = async (app, device, chosen) => {
       {
         url: after?.url(),
         same: await after?.evaluate(() => window.sameDocument ?? false),
-        windows: page.context().pages().length,
+        windows: await windowsOf(page),
         failed,
       },
       { url, same: true, windows, failed: null },
