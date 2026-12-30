@@ -698,7 +698,7 @@ export class ScrollableDirective {
   }
 
   /**
-   * On an inset track, native snapping pulls a step that ends between two snap positions back to where it began,
+   * Native snapping pulls a step that ends between two snap positions back to where it began or past the target,
    * so the step has to end on one: the closest one ahead that shows the target whole.
    */
   private nextSnapPosition(target: StepTarget, direction: 'start' | 'end'): StepTarget | null {
@@ -707,7 +707,7 @@ export class ScrollableDirective {
     const { start, end } = this.readSnapInsets();
     const offset = this.readStepOffset(target);
 
-    if (!scrollElement || !target.element || !snapOrigin || (!start && !end) || offset === undefined) return null;
+    if (!scrollElement || !target.element || !snapOrigin || offset === undefined) return null;
 
     const isHorizontal = this.direction() === 'horizontal';
     const size = isHorizontal ? 'offsetWidth' : 'offsetHeight';
