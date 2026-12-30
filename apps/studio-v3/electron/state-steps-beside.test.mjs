@@ -271,6 +271,25 @@ for (const one of CASES) {
     await ended(studio);
   });
 
+  for (const [direction, offText] of [
+    ['undo', 'Rückgängig geht wieder, sobald der Agent fertig ist.'],
+    ['redo', 'Wiederholen geht wieder, sobald der Agent fertig ist.'],
+  ])
+    test(`${one.id}: \`offSteps\` says why ${direction} waits, not that the other side has nothing to step to`, async (t) => {
+      const studio = await begun(t, one);
+      await studio.pickType();
+      if (direction === 'redo') await studio.call('state:undo');
+      await working(studio);
+      await appendFile(join(studio.folder, TEXT_FILE), '\n');
+      await studio.call('page:show', { pageId: 'start' });
+      const steps = () => studio.events.findLast((event) => event.steps)?.steps;
+      await until(() => steps()?.off?.length, 'the states no step leads to');
+      assert.deepEqual([steps().undo, steps().redo, steps().offSteps], [false, false, { [direction]: offText }]);
+      await ended(studio);
+      await until(() => steps()?.undo, 'undo is free');
+      assert.deepEqual([steps().redo, steps().offSteps], [false, undefined], 'the edit of the agent is a new state');
+    });
+
   test(`${one.id}: a pick taken back beside a turn comes back with a redo after its end`, async (t) => {
     const studio = await begun(t, one);
     const before = await studio.settled();

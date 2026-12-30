@@ -214,10 +214,10 @@ class StudioBridge {
     );
   }
 
-  /** `step` for a key: pressed while a step or a write of the person runs, it waits for the end; of several the last one counts. */
+  /** `step` for a key: pressed while a step or a write of the person runs, it waits for the end; of several the last one counts. One the working agent keeps closed says why in the chat. */
   public stepByKey(chat: Chat, direction: StepDirection) {
     const running = this.running.get(chat.key);
-    if (!running) this.step(chat, direction);
+    if (!running) this.stepOrSayWhy(chat, direction);
     else running.next = direction;
   }
 
@@ -572,8 +572,16 @@ class StudioBridge {
       if (running.count) return;
       this.running.delete(key);
       const chat = this.chats()[key];
-      if (chat && running.next) this.step(chat, running.next);
+      if (chat && running.next) this.stepOrSayWhy(chat, running.next);
     });
+  }
+
+  private stepOrSayWhy(chat: Chat, direction: StepDirection) {
+    const current = this.chats()[chat.key];
+    const text = current?.steps.offSteps?.[direction];
+    if (!current || !text) return this.step(chat, direction);
+    const last = current.items.at(-1);
+    if (last?.kind !== 'error' || last.text !== text) this.local$.next({ key: chat.key, type: 'error', text });
   }
 
   private takeStep(chat: Chat, step: (api: StudioApi) => Promise<Steps>) {

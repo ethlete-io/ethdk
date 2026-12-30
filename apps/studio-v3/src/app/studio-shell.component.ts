@@ -212,6 +212,7 @@ import {
   UsedRow,
 } from './component-tree';
 import { PAGE_PHONE_W } from './design-devices';
+import { ClosedButtonDirective } from './closed-button.directive';
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
@@ -531,9 +532,12 @@ const OPEN_WORDS = 'das Geöffnete';
           <div class="flex flex-1 items-center gap-1">
             @for (one of steps; track one.direction) {
               <button
-                [etTooltip]="one.tooltip"
+                [etTooltip]="current.steps.offSteps?.[one.direction] ?? one.tooltip"
+                [etClosedButton]="!!current.steps.offSteps?.[one.direction]"
                 [attr.aria-label]="one.name"
-                [disabled]="current.stepping || !current.steps[one.direction]"
+                [disabled]="
+                  !current.steps.offSteps?.[one.direction] && (current.stepping || !current.steps[one.direction])
+                "
                 (click)="bridge.step(current, one.direction)"
                 et-icon-button
                 type="button"
@@ -734,6 +738,7 @@ const OPEN_WORDS = 'das Geöffnete';
     ComponentMarkComponent,
     SdkMarkComponent,
     RevealRowDirective,
+    ClosedButtonDirective,
     SectionStackComponent,
     SectionBodyDirective,
     SectionActionsDirective,

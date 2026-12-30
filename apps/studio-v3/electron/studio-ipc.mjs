@@ -1071,16 +1071,24 @@ export function registerStudioIpc({
   };
   const WAY_BACK = 'Zurück zu diesem Stand';
   const offTextOf = (what) => `${what} geht wieder, sobald der Agent fertig ist.`;
-  /** The steps that are free while an agent works on `productId`, and the ids of the states no step can lead to until it ends with the reason (`off` and `offText`, only when there is one). */
+  const STEP_NAMES = { undo: 'Rückgängig', redo: 'Wiederholen' };
+  /** The steps that are free while an agent works on `productId`, and the ids of the states no step can lead to until it ends with the reason (`off` and `offText`, only when there is one); `offSteps` holds the reason of undo and redo when their state is one of them. */
   const stepsBesideOf = async (productId) => {
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
     const off = await offStatesOf(dir, productFolderOf(productId), { isOwn: isOfRunningWork(productId) });
-    const { undo, redo } = await historyOf(dir);
+    const history = await historyOf(dir);
+    const { undo, redo } = history;
+    const offSteps = Object.fromEntries(
+      Object.entries(STEP_NAMES)
+        .filter(([direction]) => off.includes(history[direction]))
+        .map(([direction, name]) => [direction, offTextOf(name)]),
+    );
 
     return {
       undo: !!undo && !off.includes(undo),
       redo: !!redo && !off.includes(redo),
       ...(off.length && { off, offText: offTextOf(WAY_BACK) }),
+      ...(Object.keys(offSteps).length && { offSteps }),
     };
   };
   const stepOfState =
@@ -1333,8 +1341,8 @@ export function registerStudioIpc({
         ...givenBackOf(messages, ({ file }) => join(productFolderOf(productId), file)),
       };
     },
-    'state:undo': stepOfState('undo', 'Rückgängig'),
-    'state:redo': stepOfState('redo', 'Wiederholen'),
+    'state:undo': stepOfState('undo', STEP_NAMES.undo),
+    'state:redo': stepOfState('redo', STEP_NAMES.redo),
     'state:go': stepOfState('state', WAY_BACK),
     'project:get': () => {
       // A window that loads anew has forgotten the messages it held places for, so nothing would ever let these go.
