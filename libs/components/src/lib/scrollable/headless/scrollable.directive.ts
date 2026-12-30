@@ -58,22 +58,22 @@ const isScrollableChildIgnored = (el: HTMLElement) => {
   return attr === 'true' || attr === '';
 };
 
-const SCROLL_EDGE_TOLERANCE_PX = 1;
+export const SCROLL_EDGE_TOLERANCE_PX = 1;
 
 const isSameOffset = (a: number, b: number) => Math.abs(a - b) <= SCROLL_EDGE_TOLERANCE_PX;
 
 const SENTINEL_COUNT = 2;
 
-type TrackInsets = { start: number; end: number };
+export type TrackInsets = { start: number; end: number };
 
-type StepTarget = Omit<ScrollToElementOptions, 'container'> & { ignoreForcedOrigin?: boolean };
+export type StepTarget = Omit<ScrollToElementOptions, 'container'> & { ignoreForcedOrigin?: boolean };
 
-const NO_INSETS: TrackInsets = { start: 0, end: 0 };
+export const NO_INSETS: TrackInsets = { start: 0, end: 0 };
 
-const resolveScrollPadding = (value: string, size: number) => {
-  const length = parseFloat(value) || 0;
-
-  return value?.endsWith('%') ? (length / 100) * size : length;
+export type ScrollableSnapRef = {
+  readSnapInsets: () => TrackInsets;
+  alignWithSnapInsets: (coordinates: ScrollToOptions, origin: ScrollToElementOptions['origin']) => ScrollToOptions;
+  nextSnapPosition: (target: StepTarget, direction: 'start' | 'end') => StepTarget | null;
 };
 
 const ELEMENT_INTERSECTION_THRESHOLD = /* @__PURE__ */ (() => [
@@ -197,7 +197,7 @@ export class ScrollableDirective {
   /** @internal */
   public maskHoles = signal<readonly ScrollableMaskHoleRef[]>([]);
   /** @internal */
-  public snapDirective = signal<unknown | null>(null);
+  public snapDirective = signal<ScrollableSnapRef | null>(null);
   /**
    * @internal Where a snapped child comes to rest, or `null` when nothing is snapping. Set by
    * `etScrollableSnap`.
@@ -213,7 +213,8 @@ export class ScrollableDirective {
    */
   public cursorDragReleaseVelocity = signal<CursorDragScrollVelocity>({ x: 0, y: 0 });
 
-  private stepInFlight = useScrollStepInFlight();
+  /** @internal */
+  public stepInFlight = useScrollStepInFlight();
 
   private snapSuspensions = signal(0);
 
@@ -451,7 +452,7 @@ export class ScrollableDirective {
       origin,
     });
 
-    return this.alignWithSnapInsets(coordinates, origin);
+    return this.snapDirective()?.alignWithSnapInsets(coordinates, origin) ?? coordinates;
   }
 
   public scrollToElement(options: Omit<ScrollToElementOptions, 'container'> & { ignoreForcedOrigin?: boolean }) {
@@ -504,26 +505,16 @@ export class ScrollableDirective {
     return this.scrollContainerRef.asReadonly();
   }
 
-  /**
-   * @internal The `scroll-padding` native snapping rests the children at, on the physical edges of the scroll
-   * axis. Zero while nothing snaps.
-   */
-  public readSnapInsets(): TrackInsets {
-    const scrollElement = this.scrollContainerRef()?.nativeElement;
+  /** @internal */
+  public readScrollOffset(scrollElement: HTMLElement) {
+    return this.direction() === 'horizontal' ? scrollElement.scrollLeft : scrollElement.scrollTop;
+  }
 
-    if (!scrollElement || this.activeSnapOrigin() === null) return NO_INSETS;
+  /** @internal */
+  public readStepOffset(target: StepTarget) {
+    const { left, top } = this.getElementScrollCoordinates(target);
 
-    const style = getComputedStyle(scrollElement);
-
-    return this.direction() === 'horizontal'
-      ? {
-          start: resolveScrollPadding(style.scrollPaddingLeft, scrollElement.clientWidth),
-          end: resolveScrollPadding(style.scrollPaddingRight, scrollElement.clientWidth),
-        }
-      : {
-          start: resolveScrollPadding(style.scrollPaddingTop, scrollElement.clientHeight),
-          end: resolveScrollPadding(style.scrollPaddingBottom, scrollElement.clientHeight),
-        };
+    return this.direction() === 'horizontal' ? left : top;
   }
 
   private measureActiveChildScrollPosition() {
@@ -555,7 +546,7 @@ export class ScrollableDirective {
     if (start === undefined || end === undefined || !scrollElement) return startAligned;
 
     const margin = this.scrollMargin();
-    const insets = this.readSnapInsets();
+    const insets = this.snapDirective()?.readSnapInsets() ?? NO_INSETS;
     const elementStart = start + margin + insets.start;
     const elementEnd = end - margin - insets.end;
     const fits = elementStart >= elementEnd;
@@ -567,22 +558,6 @@ export class ScrollableDirective {
     if (isVisibleAtTrackStart) return { ...startAligned, [side]: 0 };
 
     return fits === isRtl ? startAligned : endAligned;
-  }
-
-  private alignWithSnapInsets(coordinates: ScrollToOptions, origin: ScrollToElementOptions['origin']) {
-    if (!origin || origin === 'nearest') return coordinates;
-
-    const { start, end } = this.readSnapInsets();
-    const shift = { start: -start, end, center: (end - start) / 2 }[origin];
-    const side = this.direction() === 'horizontal' ? 'left' : 'top';
-
-    if (coordinates[side] !== undefined) coordinates[side] += shift;
-
-    return coordinates;
-  }
-
-  private readScrollOffset(scrollElement: HTMLElement) {
-    return this.direction() === 'horizontal' ? scrollElement.scrollLeft : scrollElement.scrollTop;
   }
 
   private pinActiveChild() {
@@ -683,64 +658,12 @@ export class ScrollableDirective {
     const scrollElement = this.scrollContainerRef()?.nativeElement;
     if (!scrollElement) return;
 
-    const target = this.nextSnapPosition(stepTarget, direction) ?? stepTarget;
+    const target = this.snapDirective()?.nextSnapPosition(stepTarget, direction) ?? stepTarget;
     const offset = this.readStepOffset(target);
 
     this.scrollToElement(target);
 
     if (offset !== undefined) this.startStep(scrollElement, { direction, offset });
-  }
-
-  private readStepOffset(target: StepTarget) {
-    const { left, top } = this.getElementScrollCoordinates(target);
-
-    return this.direction() === 'horizontal' ? left : top;
-  }
-
-  /**
-   * Native snapping pulls a step that ends between two snap positions back to where it began or past the target,
-   * so the step has to end on one: the closest one ahead that shows the target whole.
-   */
-  private nextSnapPosition(target: StepTarget, direction: 'start' | 'end'): StepTarget | null {
-    const scrollElement = this.scrollContainerRef()?.nativeElement;
-    const snapOrigin = this.activeSnapOrigin();
-    const { start, end } = this.readSnapInsets();
-    const offset = this.readStepOffset(target);
-
-    if (!scrollElement || !target.element || !snapOrigin || offset === undefined) return null;
-
-    const isHorizontal = this.direction() === 'horizontal';
-    const size = isHorizontal ? 'offsetWidth' : 'offsetHeight';
-
-    if (target.element[size] > scrollElement[size] - start - end) return null;
-
-    const isRtl = isHorizontal && getComputedStyle(scrollElement).direction === 'rtl';
-    const ahead = (direction === 'end') !== isRtl ? 1 : -1;
-    const logicalOrigin = snapOrigin === 'auto' ? 'start' : snapOrigin;
-    const origin = isRtl ? ({ start: 'end', center: 'center', end: 'start' } as const)[logicalOrigin] : logicalOrigin;
-    const standing = this.stepInFlight.offsetTowards(direction) ?? this.readScrollOffset(scrollElement);
-    const read = (element: HTMLElement | null | undefined, at: 'start' | 'center' | 'end') =>
-      this.readStepOffset({ element, origin: at, ignoreForcedOrigin: true }) ?? 0;
-    const edges = [read(target.element, 'start'), read(target.element, 'end')];
-    let closest = Infinity;
-    let next: StepTarget | null = null;
-
-    for (const element of this.scrollableChildren()) {
-      const position = read(element, origin);
-      const distance = Math.abs(position - offset);
-
-      if (
-        (position - standing) * ahead > SCROLL_EDGE_TOLERANCE_PX &&
-        position >= Math.min(...edges) &&
-        position <= Math.max(...edges) &&
-        distance < closest
-      ) {
-        closest = distance;
-        next = { element, origin, ignoreForcedOrigin: true };
-      }
-    }
-
-    return next;
   }
 
   /** Where the next step starts from: the resting place of a step still under way in that direction, else what is visible now. */
