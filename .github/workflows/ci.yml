@@ -188,7 +188,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [unit, 1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+        part: [unit=1/2, unit=2/2, 1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -214,7 +214,7 @@ jobs:
           exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
           EOF
           chmod +x "$electron_dir/electron"
-          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs ${{ matrix.part == 'unit' && '--unit' || format('--shard={0}', matrix.part) }}
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs ${{ startsWith(matrix.part, 'unit=') && format('--{0}', matrix.part) || format('--shard={0}', matrix.part) }}
 
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}

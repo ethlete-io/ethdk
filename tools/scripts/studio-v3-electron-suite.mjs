@@ -49,21 +49,28 @@ export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) =
   };
 };
 
-/** Reads `--unit` (the files without a window) or `--shard=<index>/<total>` (a share of the window files); no argument is the whole suite. */
+const WHOLE = { index: 1, total: 1 };
+
+/** Reads `--unit` (the files without a window), `--unit=<index>/<total>` (a share of them) or `--shard=<index>/<total>` (a share of the window files); no argument is the whole suite. */
 export const parsePart = (args) => {
-  if (!args.length) return { unit: true, index: 1, total: 1 };
-  if (args.length === 1 && args[0] === '--unit') return { unit: true, index: 0, total: 0 };
-  const [, index, total] = /^--shard=(\d+)\/(\d+)$/u.exec(args.join(' ')) ?? [];
+  if (!args.length) return { unit: WHOLE, electron: WHOLE };
+  if (args.length === 1 && args[0] === '--unit') return { unit: WHOLE };
+  const [, kind, index, total] = /^--(unit|shard)=(\d+)\/(\d+)$/u.exec(args.join(' ')) ?? [];
   if (!(Number(index) >= 1 && Number(index) <= Number(total))) {
-    throw new Error(`usage: studio-v3-electron-suite.mjs [--unit | --shard=<index>/<total>], got: ${args.join(' ')}`);
+    throw new Error(
+      `usage: studio-v3-electron-suite.mjs [--unit[=<index>/<total>] | --shard=<index>/<total>], got: ${args.join(' ')}`,
+    );
   }
-  return { unit: false, index: Number(index), total: Number(total) };
+  return { [kind === 'unit' ? 'unit' : 'electron']: { index: Number(index), total: Number(total) } };
 };
 
-/** Deals the window files out one by one, so neighbours in the alphabet land in different shards. */
+const shareOf = (files, share) =>
+  share ? [...files].sort().filter((_, position) => position % share.total === share.index - 1) : [];
+
+/** Deals the files out one by one, so neighbours in the alphabet land in different parts. */
 export const partOfSuite = ({ unit, electron }, part) => ({
-  unit: part.unit ? unit : [],
-  electron: part.total ? [...electron].sort().filter((_, position) => position % part.total === part.index - 1) : [],
+  unit: shareOf(unit, part.unit),
+  electron: shareOf(electron, part.electron),
 });
 
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>

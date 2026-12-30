@@ -75,6 +75,7 @@ const filesOf = (split, args) => Object.values(partOfSuite(split, parsePart(args
 
 test('the plain files run apart from the window files, which are dealt out one by one', () => {
   assert.deepEqual(filesOf(suite, ['--unit']), suite.unit);
+  assert.deepEqual([1, 2].flatMap((index) => filesOf(suite, [`--unit=${index}/2`])).sort(), [...suite.unit].sort());
   assert.deepEqual(filesOf(suite, ['--shard=1/3']), ['a.test.mjs', 'd.test.mjs', 'g.test.mjs']);
   assert.deepEqual(filesOf(suite, ['--shard=3/3']), ['c.test.mjs', 'f.test.mjs']);
   assert.deepEqual(filesOf(suite, []).sort(), Object.values(suite).flat().sort());
@@ -88,8 +89,8 @@ test('the jobs of the workflow run every file of the suite exactly once', () => 
     .exec(job)[1]
     .split(',')
     .map((part) => part.trim());
-  const [, unitValue, unitArgument, shardArgument] =
-    /studio-v3-electron-suite\.mjs \$\{\{ matrix\.part == '(\w+)' && '([^']+)' \|\| format\('([^']+)', matrix\.part\) \}\}/u.exec(
+  const [, unitStart, unitArgument, shardArgument] =
+    /studio-v3-electron-suite\.mjs \$\{\{ startsWith\(matrix\.part, '([^']+)'\) && format\('([^']+)', matrix\.part\) \|\| format\('([^']+)', matrix\.part\) \}\}/u.exec(
       job,
     );
   const dir = join(root, 'apps/studio-v3/electron');
@@ -98,7 +99,7 @@ test('the jobs of the workflow run every file of the suite exactly once', () => 
     .map((name) => join(dir, name));
   const split = splitSuite(files);
   const parts = listed.map((part) =>
-    filesOf(split, [part === unitValue ? unitArgument : shardArgument.replace('{0}', part)]),
+    filesOf(split, [(part.startsWith(unitStart) ? unitArgument : shardArgument).replace('{0}', part)]),
   );
 
   assert.ok(files.length > 0);
@@ -107,10 +108,20 @@ test('the jobs of the workflow run every file of the suite exactly once', () => 
 });
 
 test('the argument is read, and a wrong one stops the run', () => {
-  assert.deepEqual(parsePart([]), { unit: true, index: 1, total: 1 });
-  assert.deepEqual(parsePart(['--unit']), { unit: true, index: 0, total: 0 });
-  assert.deepEqual(parsePart(['--shard=2/3']), { unit: false, index: 2, total: 3 });
-  for (const args of [['--shard=0/3'], ['--shard=4/3'], ['--shard=1'], ['--shard', '1/3'], ['--unit', '--shard=1/3']]) {
+  assert.deepEqual(parsePart([]), { unit: { index: 1, total: 1 }, electron: { index: 1, total: 1 } });
+  assert.deepEqual(parsePart(['--unit']), { unit: { index: 1, total: 1 } });
+  assert.deepEqual(parsePart(['--unit=1/2']), { unit: { index: 1, total: 2 } });
+  assert.deepEqual(parsePart(['--shard=2/3']), { electron: { index: 2, total: 3 } });
+  for (const args of [
+    ['--unit=0/2'],
+    ['--unit=3/2'],
+    ['--unit=1'],
+    ['--shard=0/3'],
+    ['--shard=4/3'],
+    ['--shard=1'],
+    ['--shard', '1/3'],
+    ['--unit', '--shard=1/3'],
+  ]) {
     assert.throws(() => parsePart(args), /usage/u, args.join(' '));
   }
 });
