@@ -111,36 +111,42 @@ export const stackableValueTablesIn = (drawing: HTMLElement) =>
     'table:has(> tr > td > [data-use-cell-title], > tbody > tr > td > [data-use-cell-title])',
   );
 
+const measuredTables = new WeakMap<HTMLTableElement, string>();
+
+const shownCellsIn = (table: HTMLTableElement) =>
+  [...table.rows].flatMap((row) =>
+    [...row.cells].filter(
+      (cell) =>
+        cell.matches('td[data-use-column]:not([data-use-left], [data-use-idle], :has(> [data-use-idle]))') &&
+        cell.offsetWidth > 0 &&
+        cell.lastElementChild?.checkVisibility(),
+    ),
+  );
+
+const measureOf = (table: HTMLTableElement, room: number) =>
+  [room, ...shownCellsIn(table).map((cell) => `${cell.dataset['useColumn']} ${cell.offsetWidth}`)].join('\n');
+
 export const layOutValueTables = (drawing: HTMLElement, renderer: AngularRenderer) => {
   const room = drawing.ownerDocument.documentElement.clientWidth - 2 * FIT_PADDING;
-  const tables = stackableValueTablesIn(drawing);
+  const tables = [...stackableValueTablesIn(drawing)];
   if (room <= 0 || !tables.length) return false;
+  const isStacked = (table: HTMLTableElement) => table.hasAttribute(STACKED_ATTRIBUTE);
+  if (tables.every((table) => measuredTables.get(table) === measureOf(table, room))) return tables.some(isStacked);
   const previousTitleSize = drawing.style.getPropertyValue(TITLE_SIZE_PROPERTY);
   // Order: measure each grid at the base title size so stacked titles cannot feed back into the decision.
-  renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, null);
+  if (previousTitleSize) renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, null);
   let resizeTitles = false;
-  let hasStackedTable = false;
   for (const table of tables) {
-    const wasStacked = table.hasAttribute(STACKED_ATTRIBUTE);
+    const wasStacked = isStacked(table);
     if (wasStacked) renderer.removeAttribute(table, STACKED_ATTRIBUTE);
-    const columns = new Set(
-      [...table.rows].flatMap((row) =>
-        [...row.cells].flatMap((cell) =>
-          cell.matches('td[data-use-column]:not([data-use-left], [data-use-idle], :has(> [data-use-idle]))') &&
-          cell.offsetWidth > 0 &&
-          cell.lastElementChild?.checkVisibility()
-            ? [cell.dataset['useColumn']]
-            : [],
-        ),
-      ),
-    );
-    const isStacked = columns.size > 1 && table.offsetWidth * READABLE_USE_SCALE > room;
-    if (isStacked) renderer.setAttribute(table, STACKED_ATTRIBUTE, '');
-    hasStackedTable ||= isStacked;
-    resizeTitles ||= isStacked || wasStacked;
+    const columns = new Set(shownCellsIn(table).map((cell) => cell.dataset['useColumn']));
+    const isTooWide = columns.size > 1 && table.offsetWidth * READABLE_USE_SCALE > room;
+    if (isTooWide) renderer.setAttribute(table, STACKED_ATTRIBUTE, '');
+    resizeTitles ||= isTooWide || wasStacked;
   }
   if (resizeTitles) sizeTitles(drawing, renderer);
-  else renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, previousTitleSize || null);
+  else if (previousTitleSize) renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, previousTitleSize);
+  for (const table of tables) measuredTables.set(table, measureOf(table, room));
 
-  return hasStackedTable;
+  return tables.some(isStacked);
 };

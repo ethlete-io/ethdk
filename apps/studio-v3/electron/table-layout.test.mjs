@@ -27,6 +27,7 @@ const tableIn = ({ width, tag, titles, isUse = true }) => {
     `<style>${tableCss()}</style><main><div data-drawing data-studio-alone>${markup}</div></main>`,
   );
   const { document } = window;
+  const size = { width, room: 1144 };
   const drawing = document.querySelector('[data-drawing]');
   const table = drawing.querySelector('table');
   const cells = [...table.querySelectorAll('td[data-use-column]')];
@@ -34,15 +35,15 @@ const tableIn = ({ width, tag, titles, isUse = true }) => {
   window.HTMLElement.prototype.checkVisibility = function () {
     return visible(this);
   };
-  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1144 });
-  for (const cell of cells) Object.defineProperty(cell, 'offsetWidth', { get: () => (visible(cell) ? width : 0) });
+  Object.defineProperty(document.documentElement, 'clientWidth', { get: () => size.room });
+  for (const cell of cells) Object.defineProperty(cell, 'offsetWidth', { get: () => (visible(cell) ? size.width : 0) });
   const columns = () => new Set(cells.filter(visible).map((cell) => cell.dataset.useColumn)).size;
   Object.defineProperty(table, 'offsetWidth', {
-    get: () => (table.hasAttribute('data-use-stacked') ? width : columns() * (width + 24) + 72),
+    get: () => (table.hasAttribute('data-use-stacked') ? size.width : columns() * (size.width + 24) + 72),
   });
   Object.defineProperty(drawing, 'offsetWidth', { get: () => table.offsetWidth + 48 });
 
-  return { drawing, table, cells, host: drawing.parentElement };
+  return { drawing, table, cells, host: drawing.parentElement, size };
 };
 
 test('warehouse dispatch stacks value cells with one Default and keeps their forced states', () => {
@@ -109,4 +110,27 @@ test('an intrinsically narrow SDK link keeps its value grid and its column and r
     ['Default', 'Hover', 'Focus', 'Active', 'Member', 'Guest'],
   );
   assert.ok(cells.every((cell) => cell.offsetWidth === 108));
+});
+
+test('a table changes its layout with a late width and a new room, and is left alone while both stay', () => {
+  const { drawing, table, size } = tableIn({ width: 108, tag: 'article', titles: ['Oak', 'Ash'] });
+  let writes = 0;
+  const counting = Object.fromEntries(
+    Object.entries(renderer).map(([name, write]) => [name, (...args) => (writes++, write(...args))]),
+  );
+  const isStackedAfter = (change) => {
+    Object.assign(size, change);
+    layOutValueTables(drawing, counting);
+    const written = writes;
+    layOutValueTables(drawing, counting);
+    assert.equal(writes, written);
+
+    return table.hasAttribute('data-use-stacked');
+  };
+
+  assert.equal(isStackedAfter({}), false);
+  assert.equal(isStackedAfter({ width: 1280 }), true);
+  assert.equal(isStackedAfter({ room: 4000 }), false);
+  assert.equal(isStackedAfter({ room: 1144 }), true);
+  assert.equal(isStackedAfter({ width: 108 }), false);
 });
