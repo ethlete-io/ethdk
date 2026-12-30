@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { makeRoomFor } from '../src/canvas/sdk-use-place.ts';
+
+const renderer = {
+  setCssProperties: (element, styles) => {
+    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
+  },
+};
+const px = (element, name) => parseFloat(element.style.getPropertyValue(name)) || 0;
+const boxOf = ({ left, top, width, height }) => ({
+  left,
+  top,
+  width,
+  height,
+  right: left + width,
+  bottom: top + height,
+});
+
+/** Uses that stand `across` or below each other, each with a pane that follows its use only on a scroll of the window. */
+const drawingOf = (t, { across, count, title = 0, use, pane }) => {
+  const row = title ? '<div data-use-row><p data-use-title></p><i></i></div>' : '<div data-use-cell><i></i></div>';
+  const { window } = new JSDOM(`<main>${row.repeat(count)}</main>${'<aside></aside>'.repeat(count)}`);
+  const { document } = window;
+  for (const name of ['Event', 'getComputedStyle']) {
+    const own = globalThis[name];
+    globalThis[name] = window[name];
+    t.after(() => (globalThis[name] = own));
+  }
+  const drawing = document.querySelector('main');
+  const rows = [...drawing.children];
+  const panes = [...document.querySelectorAll('aside')];
+  const sizeOf = (one) => ({
+    width: px(one, 'padding-left') + use.width + px(one, 'padding-right'),
+    height:
+      (title && title + px(one.firstElementChild, 'margin-bottom')) +
+      px(one, 'padding-top') +
+      use.height +
+      px(one, 'padding-bottom'),
+  });
+  const rowBox = (at) => {
+    const before = rows.slice(0, at).map(sizeOf);
+    const sum = (side) => before.reduce((all, size) => all + size[side] + 24, 0);
+
+    return boxOf({ left: across ? sum('width') : 0, top: across ? 0 : sum('height'), ...sizeOf(rows[at]) });
+  };
+  const useBox = (at) => {
+    const { left, top } = rowBox(at);
+    const above = title && title + px(rows[at].firstElementChild, 'margin-bottom');
+
+    return boxOf({
+      left: left + px(rows[at], 'padding-left'),
+      top: top + above + px(rows[at], 'padding-top'),
+      ...use,
+    });
+  };
+  const placed = [];
+  const place = () =>
+    panes.forEach((one, at) => {
+      const { left, top } = useBox(at);
+      placed[at] = boxOf({ ...pane, left: left + pane.left, top: top + pane.top });
+      one.style.transform = `translate3d(${placed[at].left}px, ${placed[at].top}px, 0)`;
+    });
+  place();
+  window.addEventListener('scroll', place);
+  drawing.getBoundingClientRect = () => boxOf({ left: 0, top: 0, width: 1000, height: 1000 });
+  Object.defineProperty(drawing, 'offsetWidth', { value: 1000 });
+  rows.forEach((one, at) => {
+    one.getBoundingClientRect = () => rowBox(at);
+    one.querySelector('i').getBoundingClientRect = () => useBox(at);
+    if (title)
+      one.firstElementChild.getBoundingClientRect = () =>
+        boxOf({ left: rowBox(at).left, top: rowBox(at).top, width: use.width, height: title });
+  });
+  panes.forEach((one, at) => (one.getBoundingClientRect = () => placed[at]));
+  const opened = panes.map((one, at) => ({ pane: one, origin: rows[at].querySelector('i') }));
+
+  return {
+    makeRoom: () => makeRoomFor(drawing, { opened, renderer }),
+    rooms: () => rows.map((one) => [one.getAttribute('style'), one.firstElementChild.getAttribute('style')].join(' ')),
+  };
+};
+
+const DRAWINGS = {
+  'a joinery whose fields stand beside each other under wide panes': {
+    across: true,
+    count: 4,
+    use: { width: 180, height: 50 },
+    pane: { left: -46, top: -58, width: 272, height: 48 },
+    side: /padding-left: 46px/u,
+  },
+  'a club whose titled buttons stand below each other with a list on the left': {
+    across: false,
+    count: 5,
+    title: 20,
+    use: { width: 90, height: 32 },
+    pane: { left: -120, top: -10, width: 110, height: 200 },
+    side: /padding-left: 120px/u,
+  },
+};
+
+for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
+  test(`${name}: each use gets the room of its own pane at once, however many stand before it`, (t) => {
+    const { makeRoom, rooms } = drawingOf(t, options);
+    makeRoom();
+    const first = rooms();
+    assert.match(first[0], side);
+    assert.deepEqual(first, Array(options.count).fill(first[0]));
+    makeRoom();
+    assert.deepEqual(rooms(), first);
+  });

@@ -1,5 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
-import { AngularRenderer } from '@ethlete/core';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AngularRenderer } from '@ethlete/core';
 
 const UNPLACED = {
   position: 'relative',
@@ -105,6 +106,8 @@ export const makeRoomFor = (
     renderer.setCssProperties(element, room);
     isMoved = true;
   };
+  // Order: before any row gets room. That room moves the origins after it, and a pane first read then seems to stand far from its own.
+  for (const one of opened) boxAtOrigin(one, scale);
   for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row], [data-use-cell]')) {
     const inRow = opened.filter(({ origin }) => row.contains(origin));
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
