@@ -70,6 +70,26 @@ export const operatedIn = (row: Element) => {
   return inside.find((one) => !one.hasAttribute(SOURCE_PLACE_ATTRIBUTE)) ?? inside[0] ?? null;
 };
 
+const isAt = (element: Element, place: string) => {
+  try {
+    return element.matches(place);
+  } catch {
+    return false;
+  }
+};
+
+/** The element of the use in `row` that a pointer changes: what a person operates in it, else the first at one of `places`. */
+export const pointedIn = (row: Element, places: readonly string[]) => {
+  const operated = operatedIn(row);
+  const use = row.querySelector<HTMLElement>('[data-use]');
+  if (!use || !places.length) return operated;
+  const changing = [use, ...use.querySelectorAll<HTMLElement>('*')].filter(
+    (one) => !one.closest(':disabled') && one.checkVisibility() && places.some((place) => isAt(one, place)),
+  );
+
+  return operated && changing.some((one) => one.contains(operated)) ? operated : (changing[0] ?? operated);
+};
+
 export const sizeTitles = (host: HTMLElement, renderer: AngularRenderer) => {
   const room = Math.max(ROOM_MIN, host.ownerDocument.documentElement.clientWidth - 2 * FIT_PADDING);
   const drawings = host.matches('[data-drawing]') ? [host] : host.querySelectorAll<HTMLElement>('[data-drawing]');

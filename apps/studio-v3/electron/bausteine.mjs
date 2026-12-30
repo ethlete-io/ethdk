@@ -144,7 +144,7 @@ const bodyFrom = (file) => (dir) =>
   );
 
 /** The markup and code of `baustein` and of all components inside it. */
-const sourceUnder = (baustein, bausteine, seen = new Set()) => {
+const sourceUnder = (baustein, bausteine, { seen = new Set(), endings = ['.component.ts'] } = {}) => {
   if (seen.has(baustein)) return '';
   seen.add(baustein);
   const markup = textOf(join(baustein.dir, `${baustein.id}.html`)) ?? '';
@@ -152,8 +152,8 @@ const sourceUnder = (baustein, bausteine, seen = new Set()) => {
 
   return [
     markup,
-    textOf(join(baustein.dir, `${baustein.id}.component.ts`)) ?? '',
-    ...inner.map((one) => sourceUnder(one, bausteine, seen)),
+    ...endings.map((ending) => textOf(join(baustein.dir, `${baustein.id}${ending}`)) ?? ''),
+    ...inner.map((one) => sourceUnder(one, bausteine, { seen, endings })),
   ].join('\n');
 };
 
@@ -317,6 +317,7 @@ const inputDrawingsIn = (folder, baustein, { place, drawn, placed, uses, fields,
       drawn,
       placed,
       source: sourceUnder(baustein, bausteine),
+      css: sourceUnder(baustein, bausteine, { endings: ['.css'] }),
       placedIn: (key) => placedBaseOf(drawingAt(key), place?.width),
     },
   );

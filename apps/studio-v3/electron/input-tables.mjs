@@ -23,6 +23,15 @@ const registry = new DomElementSchemaRegistry();
 const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 const EMPTY_SHELL = /<([a-z][\w-]*)[^>]*\sdata-drawing-shell[^>]*><\/\1>\s*/giu;
 const holdsOperable = (markup) => new RegExp(`<et-|tabindex|<(?:${OPERABLE.join('|')})\\b`, 'iu').test(markup);
+/** The columns of the states a pointer causes that `source` names: any element can be in them, only a control has the focus. */
+const pointerColumnsIn = (source) =>
+  BROWSER_COLUMNS.filter(({ when }) => {
+    const state = when.split(':').at(-1);
+
+    return (
+      ['hover', 'active'].includes(state) && new RegExp(`:${state}(?![\\w-])|(?<![\\w])${state}:`, 'u').test(source)
+    );
+  });
 const NONE = { tables: [], repeated: [], held: null };
 const KEPT_IN_PLACE = `[data-drawing] { align-self: start !important; }
 [data-use] { position: relative !important; inset: auto !important; }
@@ -239,7 +248,7 @@ const groupsOf = (inputs) => {
  * `placedIn` gives without them the drawing of a place by the key of its levels. `repeated` holds what of `drawn` and `placed` a cell shows in every respect,
  * `held` the one of them that comes back while a value is tried. The name of one of `drawn` at rest goes to the row that shows it.
  */
-export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source }) => {
+export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed = [], placedIn, source, css = '' }) => {
   const sets = fields.filter(
     ({ definition: { kind, choices } }) => kind === 'flag' || (kind === 'state' && choices.length > 1),
   );
@@ -257,7 +266,7 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
   if (!controls.includes('disabled') && registry.hasProperty(tag, 'disabled', [])) controls.push('disabled');
   const columns = [
     { title: REST, values: {} },
-    ...(isOperable ? BROWSER_COLUMNS : []),
+    ...(isOperable ? BROWSER_COLUMNS : pointerColumnsIn(`${source}\n${css}`)),
     ...controls.map((key) => ({ title: labelOf(key), values: { [key]: true } })),
   ];
   const shown = looksShownBy(drawn, attribute, (element, when) => {

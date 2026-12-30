@@ -1,7 +1,15 @@
 /* eslint-disable ethlete/no-dom-query -- a drawing names an element of the agent's own markup; no Angular query sees it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
-import { markIdleColumns, operatedIn, sizeTitles, USE_IDLE_ATTRIBUTE, USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
+import {
+  markIdleColumns,
+  operatedIn,
+  pointedIn,
+  sizeTitles,
+  USE_IDLE_ATTRIBUTE,
+  USE_WHEN_ATTRIBUTE,
+} from './sdk-use-rows.ts';
+import { placesWithRule } from './state-rules.ts';
 
 export const WHEN_ATTRIBUTE = 'data-when';
 const WANTED_ATTRIBUTE = 'data-studio-force';
@@ -10,6 +18,9 @@ const FORCED_ATTRIBUTE = 'data-studio-forced';
 const STATES_AT_END = /(?:(?<!\\):[a-z-]+)+$/iu;
 /** The browser gives these to all around the element too. */
 const REACHES_AROUND = ['hover', 'active', 'focus-within'];
+/** Any element can be in one of these, the strongest first. */
+const POINTER_STATES = ['active', 'hover'];
+const OWN_COMPONENT = 'studio-component-';
 
 /** A press on one of these shows its focus too, on any other only a key does. */
 const KEEPS_FOCUS_LOOK = ':read-write, [role="combobox"]';
@@ -98,15 +109,25 @@ export const markStates = (
   const idleBefore = idleIn();
   // Order: a hidden row has nothing visible to operate, so all are shown before one is searched.
   for (const one of idleBefore) renderer.removeAttribute(one, USE_IDLE_ATTRIBUTE);
+  const places = new Map<string, readonly string[]>();
+  const placesFor = (states: readonly string[]) => {
+    const state = POINTER_STATES.find((one) => states.includes(one));
+    if (!state || !component?.startsWith(OWN_COMPONENT)) return [];
+    const known = places.get(state) ?? placesWithRule(host.ownerDocument, state);
+    places.set(state, known);
+
+    return known;
+  };
   const used = [...host.querySelectorAll<HTMLElement>(`[data-studio-alone] [${USE_WHEN_ATTRIBUTE}]`)].flatMap((row) => {
     const words = row.getAttribute(USE_WHEN_ATTRIBUTE) ?? '';
-    const element = operatedIn(row);
+    const { states } = partsOf(words, null);
+    const pointed = placesFor(states);
+    const element = pointed.length ? pointedIn(row, pointed) : operatedIn(row);
     if (!element) {
       renderer.setAttribute(row, USE_IDLE_ATTRIBUTE, '');
 
       return [];
     }
-    const { states } = partsOf(words, null);
     const isPressedField = states.includes('active') && element.matches(KEEPS_FOCUS_LOOK);
     want(element, statesOnElement(isPressedField ? [...states, 'focus-visible'] : states));
 
