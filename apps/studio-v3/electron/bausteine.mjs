@@ -388,6 +388,17 @@ const groundLevelsIn = (baustein, { folder, bausteine, pages, uses, ids }) => {
   });
 };
 
+/** Removes the generated sources that place an alternative of `baustein` in one of its drawings `names`. */
+const removeAroundDrawings = (baustein, names) => {
+  const rounds = readdirSync(baustein.dir, { withFileTypes: true }).filter(
+    (entry) => entry.isDirectory() && /-round-\d+$/u.test(entry.name),
+  );
+  for (const { name: round } of rounds)
+    for (const file of readdirSync(join(baustein.dir, round)))
+      if (names.some((name) => file.endsWith(`.drawing.${name}.page.component.ts`)))
+        rmSync(join(baustein.dir, round, file));
+};
+
 /** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
 const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) => {
   const dir = join(baustein.dir, 'drawings');
@@ -429,6 +440,8 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
     for (const one of readdirSync(join(dir, name)))
       if (!keptFiles.includes(one) && isWritten(name, one)) rmSync(join(dir, name, one));
   };
+  // Ordering: a frame whose source stands while a file it imports goes is mounted again, and then asks for its own source, which goes next.
+  if (old.length) removeAroundDrawings(baustein, old);
   // A file that does not parse names no drawing: without its stylesheet here, the repaired one would have lost its look.
   for (const name of old) takeAway(name, errors.length && name === baustein.id ? [`${name}.css`] : []);
   for (const folder of old.length ? [...old.map((name) => join(dir, name)), dir] : [])
