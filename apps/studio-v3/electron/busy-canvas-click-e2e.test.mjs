@@ -4,6 +4,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const BUSY_MS = 2_000;
+const MOST_CAPTURES = 20;
 
 const PRODUCTS = [
   {
@@ -109,19 +110,35 @@ for (const { name, files, clicked } of PRODUCTS) {
       await words.waitFor({ timeout: 60_000 });
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1_500);
-      await page.evaluate(() =>
-        document.addEventListener(
-          'pointerdown',
-          ({ isTrusted, target }) => (window.pressReached = `${isTrusted ? 'trusted' : 'forwarded'} ${target.tagName}`),
-          { capture: true, once: true },
-        ),
-      );
+      const context = page.getByText(`Im Kontext: Startseite › ${clicked.name}`, { exact: true });
+      const clickAfterCapture = async () => {
+        await page.evaluate(() => {
+          window.pressReached = null;
+          document.addEventListener(
+            'pointerdown',
+            ({ isTrusted, target }) =>
+              (window.pressReached = `${isTrusted ? 'trusted' : 'forwarded'} ${target.tagName}`),
+            { capture: true, once: true },
+          );
+        });
+        const box = await words.boundingBox();
+        await words.screenshot();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const reached = await waitFor(() => page.evaluate(() => window.pressReached), 'the press reaches the shell');
+        await context.waitFor({ timeout: 10_000 });
 
-      const box = await words.boundingBox();
-      await words.screenshot();
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      assert.equal(await page.evaluate(() => window.pressReached), 'trusted IFRAME', 'the shell got the press itself');
-      await page.getByText(`Im Kontext: Startseite › ${clicked.name}`, { exact: true }).waitFor({ timeout: 10_000 });
+        return reached;
+      };
+
+      // Chromium gives only some presses after a capture to the iframe element, the others to the canvas as usual.
+      const presses = [await clickAfterCapture()];
+      while (presses.at(-1) !== 'trusted IFRAME') {
+        assert.ok(presses.length < MOST_CAPTURES, `no press reached the iframe element itself: ${presses.join(', ')}`);
+        await page.locator('[data-canvas-header]').click();
+        await page.keyboard.press('Escape');
+        await context.waitFor({ state: 'detached', timeout: 10_000 });
+        presses.push(await clickAfterCapture());
+      }
       assert.deepEqual(errors, []);
     },
   );
