@@ -169,6 +169,15 @@ for (const { one, isPlaceOld, title } of CASES)
       });
       await isChosen(nestedId, 'the chip entered last is chosen');
     });
+    await step('chip with the comment tool', async () => {
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await whileEdited(async () => {
+        await label('zweite').click();
+        await label('nested').click();
+      });
+      await isChosen(nestedId, 'the last chip clicked is chosen');
+      await page.keyboard.press('v');
+    });
     await step('canvas', async () => {
       await whileEdited(async () => page.mouse.click(...(await middleOf(box(chipOf('nested'))))));
       await isChosen(nestedId, 'the frame clicked is chosen');

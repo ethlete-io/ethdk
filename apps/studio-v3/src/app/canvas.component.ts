@@ -2346,11 +2346,9 @@ export class CanvasComponent {
     this.endPress();
     if (!wasClick || event.type === 'pointercancel') return;
 
-    if (this.tool() === 'comment') {
-      this.openComment(event);
-    } else {
-      this.choosePressed();
-    }
+    const isOnLabel = !!this.pressedOn?.frameId && !this.pressedOn.at;
+    if (this.tool() === 'move' || isOnLabel) this.choosePressed();
+    else this.openComment(event);
   }
 
   private pressedOnOf(event: PointerEvent): PressedOn | null {
@@ -2372,7 +2370,7 @@ export class CanvasComponent {
   }
 
   private chooseFrame(frame: CanvasFrame, on: Pick<PressedOn, 'at' | 'inspects'> = { at: null }) {
-    if (this.tool() === 'comment' || frame.inWork || this.waitsForView(frame, on)) return;
+    if (frame.inWork || this.waitsForView(frame, on)) return;
     const event = on.at && { ...this.clientPointOf(frame, on.at), inspects: on.inspects };
     if (frame.device) this.frameDevice.emit(frame.device);
 
@@ -2452,8 +2450,8 @@ export class CanvasComponent {
     if (!frame || scope !== this.scrollScope() || tool !== this.tool()) return;
     if (asksMenu) {
       if (at) this.askMenuAt(this.clientPointOf(frame, at));
-    } else if (tool === 'move') this.chooseFrame(frame, { at, inspects });
-    else if (at) this.openComment(this.clientPointOf(frame, at));
+    } else if (tool === 'move' || !at) this.chooseFrame(frame, { at, inspects });
+    else this.openComment(this.clientPointOf(frame, at));
   }
 
   private clientPointOf(frame: CanvasFrame, at: { x: number; y: number }): ClientPoint {
