@@ -99,3 +99,12 @@ test('a class bound on one element is a state of that element only', () => {
     '<table><tr><th>a</th></tr><tr class="[&.on]:opacity-50" [class.on]="isOn"><td>b</td></tr></table>',
   );
 });
+
+test('a rule that names no element stays off what the SDK styles, a named one moves to it', () => {
+  const html = '<p>x</p><button et-button>y</button>';
+  assert.equal(movedOf(html, '* { opacity: 0.5; }').html, '<p class="opacity-50">x</p><button et-button>y</button>');
+  assert.equal(
+    movedOf(html, 'button { opacity: 0.5; }').html,
+    '<p>x</p><button class="opacity-50" et-button>y</button>',
+  );
+});

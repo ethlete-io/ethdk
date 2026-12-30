@@ -211,7 +211,7 @@ export function sdkHoldsContent(node) {
   return holds;
 }
 
-/** Whether the SDK's own css styles this node, so that the page's rules for a bare tag stay off it. A directive that brings only behaviour or a theme leaves the element to the page. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+/** Whether the SDK's own css styles this node, so that a rule of the page that names no element (`*`) stays off it. A directive that brings only behaviour or a theme leaves the element to the page. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkStyles(node) {
   let styles = false;
   sdkMatcher().match(createCssSelectorFromNode(node), (_, sdkClass) => {

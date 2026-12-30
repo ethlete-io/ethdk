@@ -14,7 +14,7 @@ type DesignAssetUrlOf = (assetPath: string) => string | null;
 type DesignCssOptions = {
   devices: Readonly<Record<string, FreePageViewport>>;
   assetUrlOf?: DesignAssetUrlOf;
-  /** A free page's stylesheet: its `*` and bare-tag subjects reach only the page's own elements, never the SDK parts in it. */
+  /** A free page's stylesheet: a subject without class or id reaches only the tags the page writes, never what an SDK part draws inside itself; `*` also spares the SDK parts. */
   freePage?: boolean;
 };
 

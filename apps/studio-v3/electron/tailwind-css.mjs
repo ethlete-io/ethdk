@@ -1,6 +1,8 @@
 import { BindingType, parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import postcss from 'postcss';
 import { colorCheckOf, layersOf, longhandsOf, tokensOf, UNREAD_SHORTHAND } from './css-longhands.mjs';
+import { namesElements } from '../src/app/free-page.ts';
+import { sdkStyles } from './sdk-hosts.mjs';
 import { compoundsOf } from './split-css.mjs';
 
 export const ROOT_FONT_PX = 10;
@@ -54,6 +56,7 @@ export const elementsOf = (html) => {
           tagEnd: node.startSourceSpan.start.offset + 1 + node.name.length,
           bindings: [...node.inputs, ...node.outputs].map(({ sourceSpan }) => sourceSpan.toString()),
         };
+        element.isSdkPart = sdkStyles(node);
         element.isStudioTag = element.tag.includes('-');
         element.isFixed = [...element.bound].some((name) => CLASS_INPUTS.has(name)) || node.name.startsWith(':');
         elements.push(element);
@@ -442,6 +445,7 @@ export function tailwindCssOf({ html, css, source = '' }, { design, tokens = '' 
     );
     const targets = elements.flatMap((element) =>
       parts.flatMap((part) => {
+        if (element.isSdkPart && !namesElements(part.compounds.at(-1).text)) return [];
         const match = pathMatchOf(element, part.compounds, changing);
 
         return match ? [{ element, part, match }] : [];

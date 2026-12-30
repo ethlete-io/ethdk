@@ -201,14 +201,21 @@ test('designCssOf scopes a layer inside a mixed-device media query to the device
   assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{\s*@layer base/u);
 });
 
-test("designCssOf narrows a free page's * and bare-tag subjects to the page's own elements, so its reset never reaches the SDK parts in it", () => {
-  const css = designCss('* { margin: 0 } p::before, .x a { top: 0 } .y, body { color: red }', {
-    devices: DEVICES,
-    freePage: true,
-  });
+test("designCssOf narrows a free page's * to the page's own elements, and a named element to the tags the page writes, SDK parts too", () => {
+  const css = designCss(
+    '* { margin: 0 } *::before, .x :not(a) { top: 0 } p::before, .x a, :is(b, i) { left: 0 } .y, body { color: red }',
+    {
+      devices: DEVICES,
+      freePage: true,
+    },
+  );
 
   assert.match(css, /\*:where\(\[data-free-el\]\) \{ margin: 0 \}/u);
-  assert.match(css, /p:where\(\[data-free-el\]\)::before, \.x a:where\(\[data-free-el\]\) \{ top: 0 \}/u);
+  assert.match(css, /\*:where\(\[data-free-el\]\)::before, \.x :not\(a\):where\(\[data-free-el\]\) \{ top: 0 \}/u);
+  assert.match(
+    css,
+    /\bp:where\(\[data-free-el\], \[data-sdk\]\)::before, \.x a:where\(\[data-free-el\], \[data-sdk\]\), :is\(b, i\):where\(\[data-free-el\], \[data-sdk\]\) \{ left: 0 \}/u,
+  );
   assert.match(css, /\.y, :host \{ color: red \}/u);
   assert.doesNotMatch(designCssOf('* { margin: 0 }'), /data-free-el/u);
 });
@@ -221,9 +228,22 @@ test('designCssOf leaves the css of a cut section on its own tag, also where an 
 test('designCssOf narrows the css of a cut section on its own tag exactly where it narrows the rule of the whole page', () => {
   const narrowed = (selector) =>
     designCss(`${selector} { top: 0 }`, { devices: DEVICES, freePage: true }).includes('data-free-el');
-  for (const subject of ['*', 'p', '[title]', 'p:not(.x)', 'p:hover', '.x', 'p.x', '#x', 'p.x:not(a)'])
+  for (const subject of [
+    '*',
+    ':not(p)',
+    '*:hover',
+    ':is(*, p)',
+    'p',
+    '[title]',
+    'p:not(.x)',
+    'p:hover',
+    '.x',
+    'p.x',
+    '#x',
+    'p.x:not(a)',
+  ])
     assert.equal(narrowed(`:host(${subject})`), narrowed(subject), subject);
-  assert.equal(narrowed(':host(p)::before'), true);
+  assert.equal(narrowed(':host(*)::before'), true);
 });
 
 const preludeOf = (query) => designCssOf(`@media ${query} { .a { color: red } }`).split(' {')[0];

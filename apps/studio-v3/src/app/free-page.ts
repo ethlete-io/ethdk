@@ -83,8 +83,10 @@ const withLengthsOf = (
 const pxOf = (value: number) => `${Math.round(value * 100) / 100}px`;
 
 const OWN_ELEMENT = ':where([data-free-el])';
+const WRITTEN_ELEMENT = ':where([data-free-el], [data-sdk])';
 const PAGE_SUBJECT = /^(?::root|:host|html|body)(?![\w(-])/iu;
 const HOST_WITH = ':host(';
+const SELECTOR_LIST = /^:(?:host|is|where)\(/iu;
 const PSEUDO_ELEMENT = /^(?:::|:(?:before|after|first-line|first-letter)(?![\w-]))/iu;
 const WIDTH_FEATURE =
   /^\(\s*(?:(?:min-|max-)?(?:width|inline-size)\s*:[^()]*|[^()]*\b(?:width|inline-size)\b[^()]*[<>=][^()]*)\)$/iu;
@@ -97,7 +99,7 @@ const LAYER_OR_KEYFRAMES = /@(?:-\w+-)?keyframes|@layer/iu;
 const CONTAINER = '@container studio-free-page';
 
 type FreePageCssOptions = {
-  /** A `*` or bare-tag subject narrowed to the page's own elements, as for a free page's stylesheet. */
+  /** A subject without class or id narrowed as for a free page's stylesheet: a named element to the tags the page writes, `*` to those the SDK does not style. */
   ownElements?: boolean;
   devices: Readonly<Record<string, FreePageViewport>>;
   /** The browser's default font size in px, which media-query `rem` and `em` resolve against. */
@@ -139,10 +141,13 @@ const topLevelIndexes = (text: string, at: (char: string, index: number) => bool
   let depth = 0;
   for (let index = 0; index < text.length; index++) {
     const char = text[index] as string;
-    if (LITERAL_START.test(char)) index = literalEndOf(text, index);
-    else if (char === '(' || char === '[') depth++;
+    if (LITERAL_START.test(char)) {
+      index = literalEndOf(text, index);
+      continue;
+    }
+    if (depth === 0 && at(char, index)) found.push(index);
+    if (char === '(' || char === '[') depth++;
     else if (char === ')' || char === ']') depth--;
-    else if (depth === 0 && at(char, index)) found.push(index);
   }
 
   return found;
@@ -154,17 +159,35 @@ const topLevelSplit = (text: string, separator: string) => {
   return [...cuts, text.length].map((cut, index) => text.slice(index ? (cuts[index - 1] ?? 0) + 1 : 0, cut));
 };
 
+const subjectStartOf = (selector: string) =>
+  (topLevelIndexes(selector, (char) => /[\s>+~]/u.test(char)).at(-1) ?? -1) + 1;
+
+/** Whether the compound selector `subject` names the elements it means by tag, class, id or attribute, unlike `*` or `:not(p)`. */
+export const namesElements = (subject: string): boolean => {
+  if (/^[^*:]/u.test(subject) || topLevelIndexes(subject, (char) => '.#['.includes(char)).length) return true;
+
+  return topLevelIndexes(subject, (char) => char === ':').some((at) => {
+    const [open] = SELECTOR_LIST.exec(subject.slice(at)) ?? [];
+    if (!open) return false;
+    const inner = subject.slice(at + open.length);
+    const list = inner.slice(0, topLevelIndexes(inner, (char) => char === ')')[0]);
+
+    return topLevelSplit(list, ',').every((one) => namesElements(one.trim().slice(subjectStartOf(one.trim()))));
+  });
+};
+
 const ownSubjectOf = (selector: string) => {
-  const start = (topLevelIndexes(selector, (char) => /[\s>+~]/u.test(char)).at(-1) ?? -1) + 1;
+  const start = subjectStartOf(selector);
   const subject = selector.slice(start);
   const written = subject.startsWith(HOST_WITH)
     ? subject.slice(HOST_WITH.length, compoundEndOf(subject, HOST_WITH.length))
     : subject;
-  if (PAGE_SUBJECT.test(subject) || topLevelIndexes(written, (char) => '.#['.includes(char)).length) return selector;
+  if (PAGE_SUBJECT.test(subject) || topLevelIndexes(written, (char) => char === '.' || char === '#').length)
+    return selector;
   const pseudo = topLevelIndexes(subject, (char, index) => char === ':' && PSEUDO_ELEMENT.test(subject.slice(index)));
   const at = start + (pseudo[0] ?? subject.length);
 
-  return `${selector.slice(0, at)}${OWN_ELEMENT}${selector.slice(at)}`;
+  return `${selector.slice(0, at)}${namesElements(subject) ? WRITTEN_ELEMENT : OWN_ELEMENT}${selector.slice(at)}`;
 };
 
 const HOST_TARGET = /(^|[\s>+~(,])(?::root|html|body)(?![\w-])/giu;
