@@ -13,6 +13,7 @@ const WISHES = { own: 'Zeig mir das anders.', page: 'Und hier noch einmal anders
 const SCREEN_H = { desktop: 800, phone: 844 };
 const DEVICES = Object.keys(SCREEN_H);
 const VARIANTS = ['erste', 'zweite'];
+const MARGIN = 24;
 
 const part = (dir, id, { css = '', html, ...meta }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify(meta),
@@ -206,11 +207,14 @@ for (const one of PRODUCTS) {
       const own = box(drawingFrameOf(component.id));
       await own.getByText(target, { exact: true }).waitFor();
       await say(WISHES.own);
-      const alone = await statesOf(1, ({ others, height, use }) => !others && Math.abs(use.bottom - height) <= 3);
+      const alone = await statesOf(
+        1,
+        ({ others, height, use }) => !others && Math.abs(use.bottom + MARGIN - height) <= 3,
+      );
       t.diagnostic(JSON.stringify(alone));
       for (const { id, height, use, width } of alone) {
-        assert.ok(Math.abs(use.top) <= 3, `${id} starts with the component`);
-        assert.ok(Math.abs(use.width - width) <= 3, `${id} is as wide as the component`);
+        assert.ok(Math.abs(use.top - MARGIN) <= 3, `${id} starts a margin above the component`);
+        assert.ok(Math.abs(use.width + 2 * MARGIN - width) <= 3, `${id} is as wide as the component and its margins`);
         assert.equal(height > 1000, id.includes(':zweite:'), `${id} is as tall as its content`);
       }
       await fit();
