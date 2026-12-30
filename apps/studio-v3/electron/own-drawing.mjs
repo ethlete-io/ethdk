@@ -17,6 +17,7 @@ import {
   TmplAstTemplate,
   TmplAstText,
 } from '@angular/compiler';
+import { valueOf } from './baustein-inputs.mjs';
 import { heldLetOf, openedAttributeOf, openedBlockOf, safeReadsOf, unmetLetOf } from './use-drawing.mjs';
 
 /** What the page gives a place beside its values: where it stands, and the names other code finds it by. */
@@ -297,6 +298,32 @@ const lookOf = (element, gone) =>
     .filter(({ name }) => !STUDIO_MARK.test(name))
     .filter((one) => ![...namesIn([one]).read].some((name) => gone.has(name)))
     .map(({ sourceSpan }) => sourceSpan.toString());
+
+export const groundTemplateOf = ({ nodes, offset }, { place = '', inside }) => {
+  const way = wayTo(nodes, offset).filter((node) => node instanceof TmplAstElement);
+  if (!place) way.pop();
+
+  return way.reduceRight((html, element, index) => {
+    const tag = element.name;
+    if (!SHELL_TAG.test(tag)) return html;
+    const attributes = [
+      place && index === way.length - 1 ? place : '',
+      AROUND,
+      ...[...element.attributes, ...element.inputs]
+        .filter(
+          ({ name, sourceSpan }) =>
+            !STUDIO_MARK.test(name) &&
+            (PLACING.test(name) ||
+              /^(?:etProvideSurface|etProvideColor|dir)$/u.test(name) ||
+              /^\[(?:class|style)\./u.test(sourceSpan.toString())),
+        )
+        .filter((attribute) => element.attributes.includes(attribute) || valueOf(attribute.value))
+        .map(({ sourceSpan }) => sourceSpan.toString()),
+    ].filter(Boolean);
+
+    return `<${tag} ${attributes.join(' ')}>${html}</${tag}>\n`;
+  }, inside);
+};
 
 /** The references of `element` that mean the same on the tag that stands for it: none that asks for a directive the tag does not carry. */
 const keptReferencesOf = (element, isLevel = false) =>

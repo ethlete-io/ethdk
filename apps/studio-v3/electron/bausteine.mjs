@@ -21,7 +21,7 @@ import { designRefusalsOf } from './design-refusals.mjs';
 import { isPageId, ownFilesOf, pageFilesOf } from './page.mjs';
 import { drawingPlaceOf, holdDrawingPlace, placeStandOf } from './drawing-places.mjs';
 import { drawingIdsOf, drawingsIn } from './drawings-file.mjs';
-import { AROUND_CSS, elementAt, ownDrawingOf } from './own-drawing.mjs';
+import { AROUND_CSS, elementAt, groundTemplateOf, ownDrawingOf } from './own-drawing.mjs';
 import { rowInputsIn } from './row-inputs.mjs';
 import { sdkInputFieldsOf, sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
@@ -326,8 +326,67 @@ const inputDrawingsIn = (folder, baustein, { place, drawn, placed, uses, fields,
   return { tables: tables.map((drawing) => ({ ...drawing, ...on })), repeated, held };
 };
 
+const sectionPlaceIn = (folder, baustein, pages) => {
+  for (const page of pages) {
+    const file = pageFilesOf(page).html;
+    const html = textOf(join(folder, file));
+    const element =
+      html && elementsIn(html).find((one) => one.attributes.some(({ name }) => name === baustein.attribute));
+    if (element) return { page, path: [{ file, offset: element.sourceSpan.start.offset }] };
+  }
+
+  return null;
+};
+
+const groundLevelsIn = (baustein, { folder, bausteine, pages, uses, ids }) => {
+  const place = baustein.kind === 'element' ? sectionPlaceIn(folder, baustein, pages) : uses[0];
+  const context = place && levelsAt(folder, baustein, { place, bausteine });
+  if (!context) return [];
+  let number = 0;
+  const nextLevel = () => {
+    let id;
+    do id = `${baustein.id}-level-${number++}`;
+    while (ids.includes(id));
+
+    return drawingPartOf(baustein, id);
+  };
+
+  return ids.map((id) => {
+    const levels = context.map(nextLevel);
+    const leaf = nextLevel();
+    const root = levels[0];
+    const from = (part, extension) => `../${part}/${part}.${extension}`;
+
+    return {
+      root: { template: from(root.id, 'html'), style: from(root.id, 'css') },
+      levels: [
+        ...levels.map((level, depth) => {
+          const next = levels[depth + 1];
+          const html = groundTemplateOf(context[depth], {
+            place: next?.attribute,
+            inside: next ? '' : `<div ${leaf.attribute}></div>\n`,
+          });
+          const css = textOf(context[depth].styleFile) ?? '';
+
+          return {
+            ...level,
+            html,
+            css: `${css}${AROUND_CSS}${depth ? '' : AROUND_CSS.replaceAll('[data-drawing-around]', ':host')}`,
+            isRoot: depth === 0,
+          };
+        }),
+        {
+          ...leaf,
+          files: { template: from(id, 'html'), style: from(id, 'css') },
+          body: () => 'export class Leer {}',
+        },
+      ],
+    };
+  });
+};
+
 /** The drawings of a component or a section in the order of its `<id>.drawings.html`, without one those of its uses or of its measured place, each scaffolded as a component in a folder of its own: Studio counts what a frame has drawn by folder. */
-const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
+const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) => {
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
   const isAuthored = drawn.length > 0;
@@ -358,26 +417,41 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
   const written = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
   const names = drawingIdsOf(drawn.map(({ name }) => name || baustein.id));
   const ids = drawn.map(({ id, isOnly }, index) => (isOnly ? names[index] : (id ?? names[index])));
-  const levels = drawn.flatMap((one) => one.levels ?? []);
+  const grounds = isAuthored ? groundLevelsIn(baustein, { folder: root, bausteine, pages, uses, ids }) : [];
+  const levels = [...drawn.flatMap((one) => one.levels ?? []), ...grounds.flatMap((one) => one.levels)];
   const kept = [...ids, ...levels.map(({ id }) => id)];
   const isWritten = (name, one) => isGeneratedDrawing([dirname(baustein.path), 'drawings', name, one].join('/'));
   const old = written.filter((entry) => entry.isDirectory() && !kept.includes(entry.name)).map(({ name }) => name);
-  for (const name of old)
-    for (const one of readdirSync(join(dir, name))) if (isWritten(name, one)) rmSync(join(dir, name, one));
+  const takeAway = (name, keptFiles = []) => {
+    for (const one of readdirSync(join(dir, name)))
+      if (!keptFiles.includes(one) && isWritten(name, one)) rmSync(join(dir, name, one));
+  };
+  for (const name of old) takeAway(name);
   for (const folder of old.length ? [...old.map((name) => join(dir, name)), dir] : [])
     if (!readdirSync(folder).length) rmdirSync(folder);
 
+  for (const [index, { html, css = '' }] of drawn.entries()) {
+    const id = ids[index];
+    const folder = join(dir, id);
+    const style = `${id}.css`;
+    const hasStyle = !!css || (!isAuthored && isWritten(id, style) && existsSync(join(folder, style)));
+    writeTexts(folder, { [`${id}.html`]: html, ...(hasStyle && { [style]: css }) });
+  }
+
   const failedLevel = levels
-    .map(({ id, html, css, body, attribute }) => {
+    .map(({ id, html, css, body, attribute, isRoot, files }) => {
       const folder = join(dir, id);
-      writeTexts(folder, { [`${id}.html`]: html, [`${id}.css`]: css });
+      const texts = files ? {} : { [`${id}.html`]: html, [`${id}.css`]: css };
+      writeTexts(folder, texts);
+      takeAway(id, [...Object.keys(texts), ...(isRoot ? [] : [`${id}.component.ts`])]);
+      if (isRoot) return null;
 
       return scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
         root,
         bausteine: [...bausteine, ...levels],
         selector: `[${attribute}]`,
-        files: { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false },
-        body: body(folder),
+        files: { template: `${id}.html`, style: `${id}.css`, ...files, source: `${id}.component.ts`, free: false },
+        body: body?.(folder),
         isCheckedWithPage: true,
       }).error;
     })
@@ -385,13 +459,17 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields }) => {
 
   const isPlaceOld = !!own && held.place.stand !== stand;
   const drawings = drawn.map(
-    ({ name, html, css = '', body, device, page, row, isTable, isRest, isTriedOnly, error: ownError }, index) => {
+    ({ name, body, device, page, row, isTable, isRest, isTriedOnly, error: ownError }, index) => {
       const id = ids[index];
       const folder = join(dir, id);
-      const template = `${id}.html`;
-      const hasStyle = !!css || (isWritten(id, `${id}.css`) && existsSync(join(folder, `${id}.css`)));
-      writeTexts(folder, { [template]: html, ...(hasStyle && { [`${id}.css`]: css }) });
-      const files = { template, style: `${id}.css`, source: `${id}.component.ts`, free: !!body };
+      const ground = grounds[index]?.root;
+      const files = {
+        template: `${id}.html`,
+        style: `${id}.css`,
+        ...ground,
+        source: `${id}.component.ts`,
+        free: !!body || !!ground,
+      };
       const { error } = scaffoldDesignComponent(folder, [...baustein.names, 'drawing', id], {
         root,
         bausteine: [...bausteine, ...levels],
@@ -435,6 +513,7 @@ export const drawComponentsIn = (folder, components) => {
       stand,
       uses: same.flatMap((component) => usesOf.get(component) ?? []),
       fields: same.find(({ inputFields }) => inputFields)?.inputFields ?? [],
+      pages: same.flatMap((component) => component.pages ?? []),
     });
     if (drawings.length) for (const component of same) component.drawings = drawings;
     const file = `${baustein.path}.drawings.html`;

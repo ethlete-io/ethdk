@@ -137,7 +137,8 @@ for (const [name, { files, drawn, broken, fields, change, tried, height }] of Ob
     await shot(`${name}-tried`);
     const component = join(product, 'components/zeile');
     const template = files['components/zeile/zeile.drawings.html'];
-    const generated = async () => (await readdir(join(component, 'drawings'))).length;
+    const generated = async () =>
+      (await readdir(join(component, 'drawings'))).filter((name) => !/-level-\d+$/u.test(name)).length;
     const step = (name) =>
       page.locator('[data-canvas-header]').getByRole('button', { name, exact: true }).click({ timeout: 30_000 });
     await writeFile(join(component, 'zeile.drawings.html'), template.split('\n').slice(1).join('\n'));

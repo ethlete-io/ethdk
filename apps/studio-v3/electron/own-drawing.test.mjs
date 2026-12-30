@@ -247,7 +247,11 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
     await write(`components/${id}/${id}.drawings.html`, `<p data-drawing="Eins" studio-component-${id}></p>`);
     const [[drawn]] = await read();
     assert.deepEqual([drawn.name, drawn.device], ['Eins', undefined]);
-    assert.deepEqual(await readdir(dir), ['eins']);
+    const grounds = [0, 1].map((number) => `${id}-level-${number}`);
+    assert.deepEqual((await readdir(dir)).sort(), ['eins', ...grounds].sort());
+    for (const place of ['eins', ...grounds])
+      for (const file of await readdir(join(dir, place)))
+        assert.doesNotMatch(await readFile(join(dir, place, file), 'utf8'), /data-drawing-place|one\.|sortiert/u, file);
     await rm(join(folder, `components/${id}/${id}.drawings.html`));
     assert.equal((await read())[0][0].name, '');
     assert.deepEqual((await readdir(dir)).sort(), [...folders].sort());
