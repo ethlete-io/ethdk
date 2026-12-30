@@ -1,0 +1,192 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { adoptOption } from './adopt.mjs';
+import { askAbout } from './fixtures/ask.mjs';
+import { alternativeOf, CASES } from './fixtures/further-studio.mjs';
+import { writeFiles } from './fixtures/section-pick.mjs';
+import { AGAIN, FAILED_B, FAILS, MEANWHILE, PLACES, studioWith, until } from './fixtures/look-studio.mjs';
+
+const UNREADABLE = [
+  ['json', '{ "name": "Weg b", ', 'b'],
+  ['html', '', 'Weg b'],
+];
+
+const HEAD_WISH = 'Mach den Kopf neu.';
+const DRAWN = { html: '<p>Neu</p>', css: 'p { margin: 0; }' };
+
+const sectionRoundOf = async (t, one, { files, script = [] }) => {
+  const { id: section } = one.header;
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    prepare: async (product) => {
+      await adoptOption(product, { step: 'startseite', round: 1, id: 'seite' });
+      askAbout(product, [section]);
+    },
+    script: [{ when: HEAD_WISH, say: 'Gezeichnet.', files: files(`pages/start/${section}-round-1`) }, ...script],
+  });
+
+  return {
+    ...studio,
+    shown: () =>
+      studio.events
+        .findLast(({ type }) => type === 'start')
+        ?.sectionRounds.find((round) => round.section === section && round.number === 1)?.alternatives ?? null,
+    asks: async (error) => (await studio.turns()).filter((turn) => turn.includes(error)).length,
+    isIdle: () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false,
+    errorLines: () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+  };
+};
+
+for (const one of CASES) {
+  for (const [ext, broken, name] of UNREADABLE)
+    test(`${one.id}: an alternative whose ${ext} file cannot be read leaves the round once the agent gave up`, async (t) => {
+      const studio = await sectionRoundOf(t, one, {
+        files: (dir) => ({
+          ...alternativeOf(dir, 'a', DRAWN),
+          ...alternativeOf(dir, 'b', DRAWN),
+          [`${dir}/b.${ext}`]: broken,
+        }),
+      });
+      const asks = () => studio.asks(`b.${ext} ist ungültig`);
+      await studio.say(HEAD_WISH);
+      await until(async () => (await asks()) === 3 && studio.shown() && studio.isIdle(), 'the round after the repairs');
+
+      assert.deepEqual(
+        studio.shown().map(({ id, recommended, inWork }) => [id, recommended, inWork]),
+        [['a', false, false]],
+      );
+      assert.deepEqual(studio.errorLines(), [`„${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`]);
+
+      await studio.say(MEANWHILE);
+      await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
+      await until(studio.isIdle, 'the end of the next turn');
+      assert.equal(await asks(), 3, 'what the agent gave up does not go back to it');
+    });
+
+  test(`${one.id}: an alternative the agent broke stays in its round while the agent repairs it`, async (t) => {
+    const breaking = 'Mach den zweiten Weg kräftiger.';
+    const error = 'b.html ist ungültig';
+    const dir = `pages/start/${one.header.id}-round-1`;
+    const folder = await mkdtemp(join(tmpdir(), 'studio-v3-gate-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const gate = join(folder, 'open');
+    const studio = await sectionRoundOf(t, one, {
+      files: () => ({ ...alternativeOf(dir, 'a', DRAWN), ...alternativeOf(dir, 'b', DRAWN) }),
+      script: [
+        { when: error, say: 'Gut.', gate },
+        { when: breaking, say: 'Kräftiger.', files: { [`${dir}/b.html`]: '' } },
+      ],
+    });
+    const ids = () => studio.shown()?.map(({ id }) => id);
+    await studio.say(HEAD_WISH);
+    await until(() => ids()?.length === 2 && studio.isIdle(), 'the round of two');
+    await studio.say(breaking);
+    await until(async () => (await studio.asks(error)) === 1, 'the first repair');
+    await studio.call('product:watch', studio.request);
+    await delay(300);
+
+    assert.deepEqual(ids(), ['a', 'b']);
+    assert.deepEqual(studio.errorLines(), []);
+    await writeFile(gate, '');
+    await until(() => ids()?.length === 1 && studio.isIdle(), 'the round after the repairs');
+    assert.deepEqual(ids(), ['a']);
+  });
+
+  test(`${one.id}: a round whose place Studio cannot carry out leaves once the agent gave up`, async (t) => {
+    const place = { name: 'Weg a', why: 'Weil.', direct: true, after: 'nirgends' };
+    const error = 'a.json ist ungültig';
+    const studio = await sectionRoundOf(t, one, {
+      files: (dir) => ({
+        ...alternativeOf(dir, 'b', { ...DRAWN, more: { replace: true } }),
+        [`${dir}/a.json`]: JSON.stringify(place),
+      }),
+    });
+    await studio.say(HEAD_WISH);
+    await until(async () => (await studio.asks(error)) === 3 && studio.isIdle(), 'the end of the repairs');
+    await until(() => studio.errorLines().length === 2, 'the lines of the round');
+
+    assert.equal(studio.shown(), null);
+    assert.deepEqual(
+      studio.errorLines(),
+      ['Weg a', 'Weg b'].map((name) => `„${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`),
+    );
+  });
+}
+
+const openedBrokenOf = async (t, one, kind, { isRepaired = false } = {}) => {
+  let place;
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    prepare: async (product) => {
+      place = await PLACES[kind](product, one);
+      const drawn = (id) => place.htmlOf?.(id) ?? `<p>${id}</p>`;
+      for (const id of ['a', 'b'])
+        await writeFiles(product, alternativeOf(place.dir, id, { html: drawn(id), css: 'p { margin: 0; }' }));
+      place.drawn = drawn('b');
+      await writeFile(
+        join(product, `${place.dir}/b.html`),
+        place.drawn.replace('</', `${FAILS['cannot be picked']}</`),
+      );
+    },
+  });
+  const broken = `${place.dir}/b.html, Variante`;
+  await writeFile(
+    join(studio.dir, 'script.json'),
+    JSON.stringify([
+      { when: broken, say: 'Gut.', files: isRepaired ? { [`${place.dir}/b.html`]: place.drawn } : {} },
+      { when: AGAIN, say: 'Gern.' },
+    ]),
+  );
+  const start = () => studio.events.findLast(({ type }) => type === 'start');
+  const shown = () =>
+    (place.kind === 'page'
+      ? start()?.layoutRounds.at(-1)?.variants
+      : start()?.sectionRounds.find(({ section }) => section === place.target)?.alternatives) ?? [];
+  await until(() => shown().length, 'the round');
+
+  return {
+    ...studio,
+    ids: () => shown().map(({ id }) => id),
+    asks: async () => (await studio.turns()).filter((turn) => turn.includes(broken)).length,
+    isIdle: () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false,
+    errorLines: () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+  };
+};
+
+for (const one of CASES)
+  for (const kind of ['start page', 'section', 'component']) {
+    test(`${one.id}: a draft of a ${kind} round that was broken when Studio opened goes to the agent with the next message, the chat names it once`, async (t) => {
+      const studio = await openedBrokenOf(t, one, kind);
+      await studio.call('product:watch', studio.request);
+      await delay(500);
+      assert.deepEqual(studio.ids(), ['a']);
+      assert.deepEqual(studio.errorLines(), []);
+      assert.equal(await studio.asks(), 0, 'no turn starts by itself');
+
+      await studio.say(AGAIN);
+      await until(async () => (await studio.asks()) === 3 && studio.isIdle(), 'the last repair');
+      await until(() => studio.errorLines().length, 'the line in the chat');
+      assert.deepEqual(studio.ids(), ['a']);
+
+      await studio.say(MEANWHILE);
+      await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
+      await until(studio.isIdle, 'the end of the next turn');
+      await studio.call('product:watch', studio.request);
+      assert.equal(await studio.asks(), 3);
+      assert.deepEqual(studio.errorLines(), [FAILED_B]);
+    });
+
+    test(`${one.id}: a draft of a ${kind} round that was broken when Studio opened is back once the agent repaired it`, async (t) => {
+      const studio = await openedBrokenOf(t, one, kind, { isRepaired: true });
+      assert.deepEqual(studio.ids(), ['a']);
+      await studio.say(AGAIN);
+      await until(() => studio.ids().length === 2 && studio.isIdle(), 'both drafts');
+      assert.equal(await studio.asks(), 1);
+      assert.deepEqual(studio.errorLines(), []);
+    });
+  }
