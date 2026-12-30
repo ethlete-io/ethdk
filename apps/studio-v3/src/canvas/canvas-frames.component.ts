@@ -718,6 +718,8 @@ export class CanvasFramesComponent {
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
+  private renderedFinished = { late: [] as string[], next: [] as string[] };
+
   public readonly bridge: CanvasBridge = {
     setView: (view) => this.setView(view),
     setContent: (content) => this.setContent(content),
@@ -1056,8 +1058,9 @@ export class CanvasFramesComponent {
       untracked(() => this.sendMeasure());
     });
 
-    effect(() => {
-      this.finishedFrames();
+    // After the render: before it a frame counts as finished while its box still has the size of the render before.
+    afterRenderEffect(() => {
+      this.renderedFinished = this.finishedFrames();
       for (const { site } of this.pageSites()) site.isRedrawing();
       // The width of a component shown alone changes no box the observer below watches.
       this.aloneWidths();
@@ -1785,18 +1788,22 @@ export class CanvasFramesComponent {
     return {
       ...shown,
       key: content.key ?? '',
-      finished: this.finishedFrames().late,
+      finished: this.finishedIn('late'),
       ...(content.next && {
         next: {
           key: content.next.key,
           measure: {
             ...next,
-            finished: this.finishedFrames().next,
+            finished: this.finishedIn('next'),
             ...(this.isNextNoted() && { noteScale: this.zoom.next() }),
           },
         },
       }),
     };
+  }
+
+  private finishedIn(part: 'late' | 'next') {
+    return this.finishedFrames()[part].filter((key) => this.renderedFinished[part].includes(key));
   }
 
   private isNextNoted() {

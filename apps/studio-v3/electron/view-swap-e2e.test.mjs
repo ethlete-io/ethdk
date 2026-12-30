@@ -156,6 +156,45 @@ test(
   },
 );
 
+/** Every size of each prepared frame that the canvas names finished, by its id. */
+const finishedSizesIn = async (canvas) => {
+  await canvas.evaluate(() => {
+    const { postMessage } = MessagePort.prototype;
+    globalThis.finishedSizes = {};
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      const next = message?.kind === 'measure' ? message.measure.next?.measure : null;
+      for (const name of next?.finished ?? []) {
+        const id = name.split('|')[0];
+        const sizes = (globalThis.finishedSizes[id] ??= []);
+        if (!sizes.includes(next.heights[id])) sizes.push(next.heights[id]);
+      }
+      postMessage.call(this, message, ...rest);
+    };
+  });
+
+  return () => canvas.evaluate(() => globalThis.finishedSizes);
+};
+
+for (const [name, files] of [
+  ['shop', pageWith(`${button('Kaufen', 'filled')}<et-divider />`, 'rgb(18, 18, 24)')],
+  ['notes', pageWith(`<h1>Notizen</h1>${'<p>Text</p><et-divider />'.repeat(60)}`, 'white')],
+]) {
+  test(`${name}: a frame counts as finished only with the size it is drawn in`, { timeout: 120_000 }, async (t) => {
+    const { page, pick } = await openProduct(t, files);
+    await pause(4000);
+    const sizesOf = await finishedSizesIn(page.frames().find((frame) => frame.url().includes('canvas')));
+    assertOneStep(
+      t,
+      `sizes-${name}`,
+      await picturesOf(page, { act: () => pick('Divider'), name: `sizes-${name}`, restMs: 3000 }),
+    );
+    const sizes = Object.entries(await sizesOf());
+    assert.ok(sizes.length > 0);
+    for (const [id, heights] of sizes)
+      assert.equal(heights.length, 1, `${id} is finished at ${heights.join(', then ')}`);
+  });
+}
+
 test(
   'while the next view is prepared its row shows it, and a click on the old view does nothing',
   { timeout: 120_000 },

@@ -524,6 +524,7 @@ export class DesignComponentSiteComponent {
     equal: (a, b) => a?.width === b?.width && a?.height === b?.height,
   });
   private stopAloneWatch: (() => void) | null = null;
+  private measureAlone: (() => void) | null = null;
   private measureTable: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
@@ -883,6 +884,8 @@ export class DesignComponentSiteComponent {
             this.hasRun = !!this.ref;
             this.reveal();
           }
+          // Before the frame counts as finished: Studio places the view by the size it has then.
+          this.measureAlone?.();
           this.isDrawn = true;
           this.isRedrawing.set(false);
           this.ready.set(true);
@@ -1579,6 +1582,7 @@ export class DesignComponentSiteComponent {
     const isWaiting = this.waitsForAlone(alone, this.type);
     if (isWaiting && this.shownAlone) {
       this.stopAloneWatch?.();
+      this.measureAlone = null;
       this.notDrawn$.next(null);
 
       return;
@@ -1644,6 +1648,7 @@ export class DesignComponentSiteComponent {
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
     };
     this.stopAloneWatch?.();
+    this.measureAlone = measure;
     this.measureTable = responsiveTable ? measure : null;
     measure();
     const parts = aloneBoxPartsOf(host, target);
@@ -1829,6 +1834,7 @@ export class DesignComponentSiteComponent {
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
+    this.measureAlone = null;
     this.measureTable = null;
     if (!this.kept) {
       this.measuredAlone.set(null);
