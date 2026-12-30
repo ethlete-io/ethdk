@@ -293,7 +293,7 @@ for (const one of CASES.slice(1)) {
       await painted(above);
       await page.waitForTimeout(1_000);
 
-      const older = page.locator('[data-row="round-1"] button');
+      const older = page.locator('[data-row="round-1"]').getByRole('button', { name: /Runde 1/u });
       const pageCss = join(product, 'pages/start/page.css');
       const pageStyles = await readFile(pageCss, 'utf8');
       const growAbove = async (padding) => {
@@ -509,7 +509,7 @@ for (const one of CASES.slice(1)) {
     await partVariantsRowIn(page).click({ timeout: 30_000 });
     const tools = page.getByRole('button', { name: 'Bewegen (V)' });
     await tools.waitFor();
-    const lowest = page.locator('[data-row="round-1"] button');
+    const lowest = page.locator('[data-row="round-1"]').getByRole('button', { name: /Runde 1/u });
     await lowest.waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1_000);
     await fit();

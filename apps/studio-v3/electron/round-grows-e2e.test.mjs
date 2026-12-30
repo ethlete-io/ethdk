@@ -275,7 +275,10 @@ for (const one of CASES) {
     const showsNewer = (text) => waitFor(async () => (await shown(2, 'a')).includes(text), `${text} shows`, 30_000);
     await showsNewer(draft);
 
-    await page.locator('[data-row="round-1"]').getByRole('button').click();
+    await page
+      .locator('[data-row="round-1"]')
+      .getByRole('button', { name: /Runde 1/u })
+      .click();
     const chip = page.locator(`[data-chip="${kind}:${name}:r1:b:desktop"] [role="button"]`);
     await chip.waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
@@ -488,7 +491,10 @@ for (const one of PRODUCTS) {
     await open('piece-0');
     await showsNewer(draft);
 
-    await page.locator('[data-row="round-1"]').getByRole('button').click();
+    await page
+      .locator('[data-row="round-1"]')
+      .getByRole('button', { name: /Runde 1/u })
+      .click();
     const chip = page.locator('[data-chip="r1:b:desktop"] [role="button"]');
     await chip.waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
@@ -717,7 +723,10 @@ for (const { from, ...one } of SHARED)
       await page.waitForTimeout(500);
       assert.equal(await take.count(), 0, 'a click on the unfinished option offers no pick');
 
-      await page.locator('[data-row="round-1"]').getByRole('button').click();
+      await page
+        .locator('[data-row="round-1"]')
+        .getByRole('button', { name: /Runde 1/u })
+        .click();
       await buttonOf('r1:b').waitFor({ timeout: 30_000 });
       await page.waitForTimeout(1500);
       await page.getByRole('button', { name: 'Einpassen' }).click();

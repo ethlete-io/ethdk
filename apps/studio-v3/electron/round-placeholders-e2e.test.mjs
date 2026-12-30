@@ -707,7 +707,9 @@ for (const { id, files, section, component } of SPLIT)
         await waitFor(async () => (await framesOf(1)).length === 0, 'the older round folds');
         await settled(page);
 
-        await row(1).getByRole('button').click();
+        await row(1)
+          .getByRole('button', { name: /Runde 1/u })
+          .click();
         await waitFor(async () => (await framesOf(1)).length === 4, 'the older round opens');
         await settled(page);
         const olderFrame = `${kind}:${name}:r1:b:desktop`;

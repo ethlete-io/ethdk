@@ -216,7 +216,7 @@ for (const { name, files, outer, inner, bare } of PRODUCTS) {
 for (const { name, files, host, outer } of PRODUCTS) {
   test(`the ${name}: an older round opened on the page is open after the way back`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, shot } = await openProduct(t, files);
-    const older = page.locator('[data-row="round-1"] button');
+    const older = page.locator('[data-row="round-1"]').getByRole('button', { name: /Runde 1/u });
     const olderFrame = canvas().locator(`[data-frame-box="section:${host.id}:r1:a:desktop"]`);
     const isOpen = async () => (await older.getAttribute('aria-expanded')) === 'true';
     const rested = async () => {

@@ -150,7 +150,9 @@ for (const one of CASES) {
       await shot('1-work');
       assert.ok(await chips(next).first().locator('[data-in-work]').count(), 'its frame says that it is in work');
 
-      await row(picked).getByRole('button').click();
+      await row(picked)
+        .getByRole('button', { name: new RegExp(`Runde ${picked}`, 'u') })
+        .click();
       await waitFor(async () => (await chips(picked).count()) > 0, 'the older round opens', 20_000);
       await page.waitForTimeout(1500);
       await shot('2-older-open');

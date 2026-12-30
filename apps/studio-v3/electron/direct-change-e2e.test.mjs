@@ -245,7 +245,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
       const changing = () => page.locator('[data-changing]').count();
       const inWork = () => page.locator('[data-in-work]').allInnerTexts();
       const heading = () => page.getByText(/^Runde \d/u).count();
-      const alternatives = () => page.getByText(/^Alternative \d/u).count();
+      const alternatives = () => page.getByText(/^\s*Alternative \d/u).count();
       await pick(label);
       await waitFor(async () => (await canvas().locator('[data-ready]').count()) > 0, 'the page paints');
       const standing = async () => ({
@@ -296,6 +296,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
               ],
               drawn: roundFrames.length,
               headings: before.headings + 1,
+              alternatives: before.alternatives + 2,
             },
             'nothing but the heading and the empty frames of the new round comes while the agent writes',
           );
