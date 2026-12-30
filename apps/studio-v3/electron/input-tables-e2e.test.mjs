@@ -37,7 +37,9 @@ const shownIn = (canvas, { checkOpacity = false } = {}) =>
                       const text = title.textContent;
                       const split = text.lastIndexOf(' · ');
 
-                      return { row: text.slice(0, split), state: text.slice(split + 3) };
+                      return split < 0
+                        ? { row: text, state: text }
+                        : { row: text.slice(0, split), state: text.slice(split + 3) };
                     }),
                   )
                   .filter((titles) => titles.length)

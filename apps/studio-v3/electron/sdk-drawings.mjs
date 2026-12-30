@@ -436,11 +436,11 @@ export const tableOf = ({ columns, rows, cellOf, isUse = false, hasTitles = rows
     isUse ? '<table data-use-table>' : '<table>',
     ...(columns.length > 1 ? [`<tr>${hasTitles ? '<td></td>' : ''}${columns.map(headOf).join('')}</tr>`] : []),
     ...rows.map((row) => {
+      const rowName = row.title || REST;
       const cells = columns.map((column) => {
-        const title =
-          canStack && columns.length > 1
-            ? `<span data-use-cell-title>${escaped(`${row.title || REST} · ${column.title}`)}</span>`
-            : '';
+        const stateName = column.title;
+        const cellName = rowName === stateName ? rowName : `${rowName} · ${stateName}`;
+        const title = canStack && columns.length > 1 ? `<span data-use-cell-title>${escaped(cellName)}</span>` : '';
 
         return `<td data-use-column="${idOf(column)}">${title}${cellOf({ ...row.values, ...column.values }, column.when)}</td>`;
       });

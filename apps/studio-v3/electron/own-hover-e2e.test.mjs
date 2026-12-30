@@ -50,7 +50,7 @@ const tableIn = (canvas, selector) =>
 
       return {
         columns: table.hasAttribute('data-use-stacked')
-          ? [...new Set(seen('[data-use-cell-title]').map((one) => one.textContent.split(' · ').at(-1)))]
+          ? [...new Set(seen('[data-use-cell-title]').map((one) => one.textContent.replace(/^.* · /su, '')))]
           : seen('th[scope="col"]').map((one) => one.textContent),
         looks: Object.fromEntries(
           seen('td[data-use-column]').map((cell) => [

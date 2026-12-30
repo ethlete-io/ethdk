@@ -120,7 +120,7 @@ const tablesIn = ({ frame, names }) =>
     const stacked = table.hasAttribute('data-use-stacked');
     const heads = [...table.querySelectorAll(stacked ? '[data-use-cell-title]' : 'th[data-use-column]')]
       .filter((one) => one.checkVisibility())
-      .map(({ textContent }) => (stacked ? textContent.split(' · ').at(-1) : textContent));
+      .map(({ textContent }) => (stacked ? textContent.replace(/^.* · /su, '') : textContent));
     const lines = [...table.querySelectorAll('[data-use-line]')].filter((one) => one.checkVisibility());
 
     return [

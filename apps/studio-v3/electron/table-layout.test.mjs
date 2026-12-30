@@ -45,8 +45,8 @@ const tableIn = ({ width, tag, titles, isUse = true }) => {
   return { drawing, table, cells, host: drawing.parentElement };
 };
 
-test('warehouse dispatch stacks page-wide value cells and keeps their titles and forced states', () => {
-  const { drawing, table, cells, host } = tableIn({ width: 1280, tag: 'button', titles: ['Waiting', 'Cleared'] });
+test('warehouse dispatch stacks value cells with one Default and keeps their forced states', () => {
+  const { drawing, table, cells, host } = tableIn({ width: 1280, tag: 'button', titles: [REST, 'Cleared'] });
   table.querySelector('[data-use-line="Cleared"]').setAttribute('data-use-left', '');
   const shown = cells.filter((cell) => !cell.closest('[data-use-left]'));
   const usesIn = () => shown.map((cell) => cell.querySelector('[data-use]'));
@@ -57,7 +57,7 @@ test('warehouse dispatch stacks page-wide value cells and keeps their titles and
   assert.ok(table.hasAttribute('data-use-stacked'));
   assert.deepEqual(
     shown.map((cell) => cell.querySelector(':scope > [data-use-cell-title]').textContent),
-    ['Waiting · Default', 'Waiting · Hover', 'Waiting · Focus', 'Waiting · Active'],
+    ['Default', 'Default · Hover', 'Default · Focus', 'Default · Active'],
   );
   assert.deepEqual(usesIn(), uses);
   assert.deepEqual(
@@ -69,11 +69,31 @@ test('warehouse dispatch stacks page-wide value cells and keeps their titles and
   for (const cell of table.querySelectorAll('[data-use-column=":hover"]')) cell.setAttribute('data-use-left', '');
   layOutValueTables(drawing, renderer);
   assert.ok(table.hasAttribute('data-use-stacked'));
-  assert.ok(table.querySelector('[data-use-line="Waiting"] [data-use-column=":hover"]').hasAttribute('data-use-left'));
+  assert.ok(table.querySelector('[data-use-line="Default"] [data-use-column=":hover"]').hasAttribute('data-use-left'));
 
   for (const cell of table.querySelectorAll('[data-use-column^=":"]')) cell.setAttribute('data-use-left', '');
   layOutValueTables(drawing, renderer);
   assert.equal(table.hasAttribute('data-use-stacked'), false);
+});
+
+test('a club roster stacks a row named Hover and writes Hover once for its matching state', () => {
+  const { drawing, table, cells } = tableIn({ width: 1280, tag: 'article', titles: ['Hover', 'Home · Junior'] });
+  layOutValueTables(drawing, renderer);
+
+  assert.ok(table.hasAttribute('data-use-stacked'));
+  assert.deepEqual(
+    cells.map((cell) => cell.querySelector(':scope > [data-use-cell-title]').textContent),
+    [
+      'Hover · Default',
+      'Hover',
+      'Hover · Focus',
+      'Hover · Active',
+      'Home · Junior · Default',
+      'Home · Junior · Hover',
+      'Home · Junior · Focus',
+      'Home · Junior · Active',
+    ],
+  );
 });
 
 test('an intrinsically narrow SDK link keeps its value grid and its column and row headings', () => {
