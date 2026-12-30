@@ -178,7 +178,11 @@ for (const [name, wrap] of Object.entries(LEFT_OPEN))
         ...sharing('drei', 'Drei Seite', wrap),
       });
       const on = (work, arg) => canvas().evaluate(work, arg);
-      await page.waitForTimeout(2000);
+      await waitFor(
+        () => on(() => document.querySelector('[data-frame-box] h1')?.textContent === 'Start'),
+        'the start page stands',
+        30_000,
+      );
       await on(() => {
         const seen = (globalThis.seenPages = []);
         const look = () => {
