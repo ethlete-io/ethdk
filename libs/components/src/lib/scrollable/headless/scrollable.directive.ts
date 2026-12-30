@@ -577,11 +577,10 @@ export class ScrollableDirective {
 
     if (!shift) return coordinates;
 
-    return {
-      ...coordinates,
-      ...(coordinates.left !== undefined && { left: coordinates.left + shift }),
-      ...(coordinates.top !== undefined && { top: coordinates.top + shift }),
-    };
+    if (coordinates.left !== undefined) coordinates.left += shift;
+    if (coordinates.top !== undefined) coordinates.top += shift;
+
+    return coordinates;
   }
 
   private readScrollOffset(scrollElement: HTMLElement) {
@@ -758,8 +757,7 @@ export class ScrollableDirective {
     afterRenderEffect({
       earlyRead: () => ({
         isOverflowMeasured: !!this.containerScrollState().elementDimensions.client,
-        gap: this.measureGap(),
-        padding: this.measurePadding(),
+        ...this.measureGapAndPadding(),
         trackCount: this.measureTrackCount(),
         scrollbarSize: this.measureScrollbarSize(),
       }),
@@ -774,38 +772,20 @@ export class ScrollableDirective {
     });
   }
 
-  private measureGap() {
+  private measureGapAndPadding(): { gap: string | null; padding: TrackInsets } {
     this.scrollableDimensions();
 
     const scrollable = this.scrollContainerRef()?.nativeElement;
-    if (!scrollable) return null;
+    const style = scrollable?.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
+    if (!style) return { gap: null, padding: NO_INSETS };
 
-    const computedStyle = scrollable.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
-    if (!computedStyle) return null;
-
-    const gap = computedStyle.gap;
-
-    if (gap === 'normal') return '0px';
-
-    return gap;
-  }
-
-  private measurePadding(): TrackInsets {
-    this.scrollableDimensions();
-
-    const scrollable = this.scrollContainerRef()?.nativeElement;
-    const computedStyle = scrollable?.ownerDocument.defaultView?.getComputedStyle?.(scrollable);
-    if (!computedStyle) return NO_INSETS;
-
-    return this.direction() === 'horizontal'
-      ? {
-          start: parseFloat(computedStyle.paddingInlineStart) || 0,
-          end: parseFloat(computedStyle.paddingInlineEnd) || 0,
-        }
-      : {
-          start: parseFloat(computedStyle.paddingBlockStart) || 0,
-          end: parseFloat(computedStyle.paddingBlockEnd) || 0,
-        };
+    return {
+      gap: style.gap === 'normal' ? '0px' : style.gap,
+      padding:
+        this.direction() === 'horizontal'
+          ? { start: parseFloat(style.paddingInlineStart) || 0, end: parseFloat(style.paddingInlineEnd) || 0 }
+          : { start: parseFloat(style.paddingBlockStart) || 0, end: parseFloat(style.paddingBlockEnd) || 0 },
+    };
   }
 
   private measureScrollbarSize() {
