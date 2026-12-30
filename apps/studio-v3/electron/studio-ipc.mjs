@@ -1462,9 +1462,14 @@ export function registerStudioIpc({
       const { at } = place;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
-      if (step === 'startseite' && [fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
-        throw pickNotTaken('Die Runde ist noch in Arbeit.');
+      const settling = drop ? Array.from({ length: round }, (_, index) => index + 1) : [round];
+      const isBlocked = (number) =>
+        [fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round: number, id, section }));
+      if (step === 'startseite' && settling.some(isBlocked)) throw pickNotTaken('Die Runde ist noch in Arbeit.');
       const shownFolder = await watch.broughtShown(productId);
+      const frameSectionIds = watch.shownState(key, folder)?.frameSectionIds;
+      const isShared = !!section && !after && !!frameSectionIds?.includes(section);
+      const settlesOn = drop && isShared ? START_PAGE_ID : pageId;
       const inWorkOnPage = () =>
         section
           ? starts.inWorkAt(productId, {
@@ -1472,20 +1477,30 @@ export function registerStudioIpc({
               target: section,
               component,
               after,
-              frameSectionIds: watch.shownState(key, folder)?.frameSectionIds,
+              frameSectionIds,
             })
           : starts.inWorkOn(productId, pageId);
       const inWork = step === 'startseite' ? inWorkOnPage() : starts.inWorkIn(productId, step);
-      if (drop && inWork.includes(round)) throw pickNotTaken('Die Runde ist noch in Arbeit.');
+      if (drop && settling.some((number) => inWork.includes(number)))
+        throw pickNotTaken('Die Runde ist noch in Arbeit.');
       if (
         step === 'startseite' &&
         (await isWorkedOnOnceBound(productId)) &&
-        (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId, inWork }))
+        (await isPlaceRewritten(folder, shownFolder, {
+          round,
+          id,
+          section,
+          component,
+          after,
+          pageId: settlesOn,
+          inWork,
+        }))
       )
         throw pickNotTaken('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
       if (drop) {
         const change = { ...changeOf(text, pageId), forAgent: {} };
-        await dropRound(shownFolder, { into: folder, change, step, round, section, after, component, pageId });
+        const target = { step, round, section, after, component, pageId };
+        if (!(await dropRound(shownFolder, { into: folder, change, ...target }))) return;
         if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
         await keepShown(productId, { page: pageId, ids: [change.id] });
 
