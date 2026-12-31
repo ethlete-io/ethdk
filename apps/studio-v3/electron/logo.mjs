@@ -2,6 +2,7 @@ import fontverter from 'fontverter';
 import * as hb from 'harfbuzzjs';
 import { readFile } from 'node:fs/promises';
 import { FONTS, FONTS_DIR, fontFileOf, fontNamed } from './fonts.mjs';
+import { cleanAttributesOf } from '../src/app/clean-svg.ts';
 import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^logo-round-(\d+)\.json$/;
@@ -28,31 +29,11 @@ const ELEMENTS = new Set([
   'text',
   'title',
 ]);
-const SHAPE = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'opacity'];
-const ATTRIBUTES = {
-  svg: ['xmlns', 'viewBox', 'width', 'height', 'role', 'aria-label', 'fill'],
-  g: [...SHAPE, 'transform'],
-  path: [...SHAPE, 'transform', 'd'],
-  rect: [...SHAPE, 'transform', 'x', 'y', 'width', 'height', 'rx', 'ry'],
-  circle: [...SHAPE, 'transform', 'cx', 'cy', 'r'],
-  ellipse: [...SHAPE, 'transform', 'cx', 'cy', 'rx', 'ry'],
-  line: [...SHAPE, 'transform', 'x1', 'y1', 'x2', 'y2'],
-  polyline: [...SHAPE, 'transform', 'points'],
-  polygon: [...SHAPE, 'transform', 'points'],
-  text: [
-    'fill',
-    'opacity',
-    'transform',
-    'x',
-    'y',
-    'font-family',
-    'font-size',
-    'font-weight',
-    'letter-spacing',
-    'text-anchor',
-  ],
-  title: [],
-};
+const TEXT_LAYOUT = ['x', 'y', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'text-anchor'];
+/** Attributes that place or shape letters; turning text into outlines reads only those in `TEXT_LAYOUT`. */
+const LETTER_ATTRIBUTE =
+  /^(?:(?:font|letter|word)-|(?:font|dx|dy|rotate|textLength|lengthAdjust|writing-mode|direction|dominant-baseline|alignment-baseline|baseline-shift|text-anchor|text-decoration|white-space)$)/i;
+const REFUSED_ATTRIBUTE = /^(?:style|(?:.+:)?href)$/i;
 const NUMERIC = new Set(['x', 'y', 'font-size', 'font-weight', 'letter-spacing']);
 const TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/y;
 const ATTRIBUTE = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -113,11 +94,18 @@ function treeOf(source) {
 const attributeOf = (node, key) => node.attributes.find(([name]) => name === key)?.[1] ?? null;
 
 function checkNode(node, inside) {
-  const allowed = ATTRIBUTES[node.name];
   if (node.name === 'svg' && inside) throw new Error('<svg> darf nicht verschachtelt sein');
+  const keys = new Set();
   for (const [key, value] of node.attributes) {
-    if (!allowed.includes(key)) throw new Error(`<${node.name}> darf kein Attribut "${key}" haben`);
+    if (keys.has(key)) throw new Error(`<${node.name}> hat das Attribut "${key}" zweimal`);
+    keys.add(key);
+    if (key === 'xmlns' && node.name === 'svg') continue;
     if (/url\(|javascript:|data:/i.test(value)) throw new Error(`"${key}" darf keinen Verweis enthalten`);
+    const isUnread = LETTER_ATTRIBUTE.test(key) && !(node.name === 'text' && TEXT_LAYOUT.includes(key));
+    const [kept] = cleanAttributesOf(node.name, [[key, value]]);
+    if (isUnread || REFUSED_ATTRIBUTE.test(key) || kept?.[1] !== value) {
+      throw new Error(`<${node.name}> darf kein Attribut "${key}" haben`);
+    }
     if ((key === 'fill' || key === 'stroke') && value !== 'none' && !HEX.test(value)) {
       throw new Error(`"${key}=${value}" muss none oder eine Farbe wie #1a2b3c sein`);
     }
@@ -213,7 +201,7 @@ function outlineOf(node, { face, font }) {
     );
     pen += position.xAdvance * scale + spacing;
   }
-  const kept = node.attributes.filter(([key]) => key === 'fill' || key === 'opacity' || key === 'transform');
+  const kept = node.attributes.filter(([key]) => !TEXT_LAYOUT.includes(key) && key !== 'xml:space');
 
   return { name: 'path', attributes: [...kept, ['d', parts.join('')]], children: [] };
 }

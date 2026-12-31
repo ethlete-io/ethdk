@@ -37,19 +37,23 @@ export const foundationCanvasOf = (
       ({ name: 'icons', ground: site.palette, set: { name, style } }) as const;
 
     return {
-      rounds: chat.iconRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Icons',
-        plural: 'Iconsets',
-        options: round.sets.map((choice) => ({
-          ...choice,
-          ...site,
-          icons: iconsOf(choice.svgKey),
-          view: viewOf(choice),
-        })),
-      })),
+      rounds: chat.iconRounds
+        .map((round) => ({
+          number: round.number,
+          note: round.note,
+          replies: round.replies,
+          title: 'Icons',
+          plural: 'Iconsets',
+          options: round.sets
+            .filter((choice) => Object.keys(chat.iconSvgs[choice.svgKey] ?? {}).length)
+            .map((choice) => ({
+              ...choice,
+              ...site,
+              icons: iconsOf(choice.svgKey),
+              view: viewOf(choice),
+            })),
+        }))
+        .filter((round) => round.options.length),
       current: chat.icons ? { ...currentOf(chat.icons), view: viewOf(chat.icons) } : null,
       adoptedRound: chat.icons?.round ?? null,
     };

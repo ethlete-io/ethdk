@@ -122,3 +122,40 @@ test('alpha hex colours draw and text-anchor takes only start, middle or end', a
   assert.match(out, /fill="#1f2a"/);
   await assert.rejects(logoSvgOf(svg.replace('font-size="44"', 'font-size="44" text-anchor="0.5"')));
 });
+
+const wrapped = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">${inner}</svg>`;
+
+test('see-through, dashed and similar paint draws, on shapes and on the outlines of text', async () => {
+  for (const [brand, color] of [
+    ['Frischling', '#4f7a5c'],
+    ['Halle 9', '#1d4ed8'],
+  ]) {
+    const out = await logoSvgOf(
+      wrapped(
+        `<rect x="4" y="6" width="116" height="88" fill="${color}" fill-opacity="0.45"/><path d="M0 0H9" stroke="${color}" stroke-dasharray="4 2" stroke-opacity="0.5"/><text x="138" y="70" font-family="Figtree" font-size="48" fill="${color}" fill-opacity="0.9" stroke="${color}" stroke-width="1">${brand}</text>`,
+      ),
+    );
+
+    assert.match(out, /<rect[^>]* fill-opacity="0\.45"/);
+    assert.match(out, /stroke-dasharray="4 2" stroke-opacity="0\.5"/);
+    assert.match(out, /<path fill="#[0-9a-f]{6}" fill-opacity="0\.9" stroke="#[0-9a-f]{6}" stroke-width="1" d="M/);
+  }
+});
+
+test('attributes that run, refer, restyle or would be lost in outlines stay refused', async () => {
+  for (const inner of [
+    '<rect onload="x()"/>',
+    '<rect onClick="x()"/>',
+    '<rect href="#a"/>',
+    '<rect xlink:href="#a"/>',
+    '<rect style="fill:red"/>',
+    '<rect filter="url(#a)"/>',
+    '<rect filter="u\\72l(https://x.test/a)"/>',
+    '<rect fill-opacity="1" fill-opacity="0"/>',
+    '<g font-size="40"><text font-family="Figtree">a</text></g>',
+    '<text font-family="Figtree" dx="4">a</text>',
+    '<text font-family="Figtree" font-style="italic">a</text>',
+  ]) {
+    await assert.rejects(logoSvgOf(wrapped(inner)), undefined, inner);
+  }
+});

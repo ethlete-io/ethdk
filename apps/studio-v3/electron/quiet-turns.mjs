@@ -17,9 +17,9 @@ export function quietTurnsOf() {
 /** Whether the agent's reply to an adopt only repeats the event line: a section adopt. */
 export const adoptReplyRepeatsEventOf = ({ section }) => !!section;
 
-/** What a send does with the running agent session: `reuse` it, `replace` it with the session of `step`, or `skip` a send that is bound to `only` once that session is no longer the running one on its step. */
+/** What a send does with the running agent session: `reuse` it, `replace` it with the session of `step`, or `skip` a send that is bound to `only` once that session is no longer the running one. The work of `only` may have moved the product to its next step: what is to fix in it still goes to `only`. */
 export const sessionReuseOf = ({ running, step, only }) => {
-  if (only && (running !== only || only.step !== step)) return 'skip';
+  if (only) return running === only ? 'reuse' : 'skip';
 
   return running?.step === step ? 'reuse' : 'replace';
 };

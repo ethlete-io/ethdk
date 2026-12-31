@@ -14,7 +14,7 @@ const chat = {
   typography: pairing,
   spacing: scale,
   icons,
-  iconSvgs: { k: { x: '<svg/>' }, other: {} },
+  iconSvgs: { k: { x: '<svg/>' }, other: { y: '<svg id="y"/>' } },
   logoSvgs: { adopted: '<svg id="logo"/>' },
   colorRounds: [
     { number: 2, note: '', replies: [], palettes: [{ ...palette, id: 'e', colors: { primary: '#abcdef' } }] },
@@ -37,7 +37,7 @@ for (const [step, field, expected] of [
   ['farben', 'palette', { primary: '#abcdef' }],
   ['schrift', 'typography', chat.typographyRounds[0].pairings[0]],
   ['abstaende', 'spacing', chat.spacingRounds[0].scales[0]],
-  ['icons', 'icons', { svgs: {} }],
+  ['icons', 'icons', { svgs: chat.iconSvgs.other }],
 ]) {
   test(`the ${step} step builds on what is adopted now; a round option overrides only its own field`, () => {
     const { current, rounds } = foundationCanvasOf(chat, { step, adopted });
@@ -76,7 +76,26 @@ test('the icons view names each set once with its style; before an adopt there i
 
   assert.deepEqual(canvas.current.view, { ...view, set: { name: 'I', style: 'kantig' } });
   assert.deepEqual(canvas.rounds[0].options[0].view, { ...view, set: { name: 'Set', style: 'fein' } });
+  assert.deepEqual(canvas.rounds[0].options[0].icons, { svgs: chat.iconSvgs.other });
   assert.equal(foundationCanvasOf({ ...chat, icons: null }, { step: 'icons', adopted }).current, null);
+});
+
+test('an icon set without drawings is not offered, and a round with none left is not shown', () => {
+  const drawn = { id: 'e', svgKey: 'other' };
+  const empty = { id: 'f', svgKey: 'empty' };
+  const missing = { id: 'g', svgKey: 'missing' };
+  const iconRounds = [
+    { ...chat.iconRounds[0], sets: [empty, drawn] },
+    { ...chat.iconRounds[0], number: 3, sets: [empty, missing] },
+  ];
+  const iconSvgs = { ...chat.iconSvgs, empty: {} };
+
+  const { rounds } = foundationCanvasOf({ ...chat, iconSvgs, iconRounds }, { step: 'icons', adopted });
+
+  assert.deepEqual(
+    rounds.map((round) => [round.number, round.options.map((option) => option.id)]),
+    [[2, ['e']]],
+  );
 });
 
 const UNADOPTED = [

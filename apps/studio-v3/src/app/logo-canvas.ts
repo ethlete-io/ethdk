@@ -72,20 +72,24 @@ export const logoCanvasOf = (
     }) as const;
 
   return {
-    rounds: chat.logoRounds.map((round) => ({
-      number: round.number,
-      note: round.note,
-      replies: round.replies,
-      title: 'Logo',
-      plural: 'Logos',
-      options: round.logos.map((choice) => ({
-        ...choice,
-        ...siteOf(choice),
-        view: viewOf(`${round.number}:${choice.id}`),
-        logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? (choice.inWork ? BLANK_LOGO : null),
-        logoInverse: chat.logoSvgs[`${round.number}:${choice.id}:inverse`] ?? null,
-      })),
-    })),
+    rounds: chat.logoRounds
+      .map((round) => ({
+        number: round.number,
+        note: round.note,
+        replies: round.replies,
+        title: 'Logo',
+        plural: 'Logos',
+        options: round.logos
+          .filter((choice) => choice.inWork || chat.logoSvgs[`${round.number}:${choice.id}`])
+          .map((choice) => ({
+            ...choice,
+            ...siteOf(choice),
+            view: viewOf(`${round.number}:${choice.id}`),
+            logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? BLANK_LOGO,
+            logoInverse: chat.logoSvgs[`${round.number}:${choice.id}:inverse`] ?? null,
+          })),
+      }))
+      .filter((round) => round.options.length),
     current: logo ? { ...logo, recommended: false, ...siteOf(logo), view: viewOf('adopted') } : null,
     adoptedRound: logo?.round ?? null,
   };

@@ -100,7 +100,8 @@ const attributesAt = (source: string, from: number) => {
   }
 };
 
-const cleanAttributesOf = (element: string, attributes: readonly [string, string][]) =>
+/** The attributes of `element` an SVG may keep: nothing that runs or leaves the file, CSS values cleaned. */
+export const cleanAttributesOf = (element: string, attributes: readonly [string, string][]) =>
   attributes.flatMap(([name, value]): [string, string][] => {
     const key = name.toLowerCase();
     if (key.startsWith('on') || key.startsWith('xmlns') || (key.includes(':') && !PREFIXED.has(name))) return [];

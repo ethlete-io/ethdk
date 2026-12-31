@@ -323,3 +323,69 @@ for (const one of CASES) {
     },
   );
 }
+
+const seeThrough = (name, color) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect x="4" y="6" width="116" height="88" rx="30" fill="${color}" fill-opacity="0.45"/><text x="138" y="70" font-family="Figtree" font-size="48" fill="${color}" fill-opacity="0.9">${name}</text></svg>`;
+
+const logoRoundOf = async (t, { repaired }) => {
+  const one = { id: 'bootswerft', brand: 'Nordsteg', color: '#1d4ed8' };
+  const studio = await foundationStudioOf(t, one);
+  const { logos } = JSON.parse(await readFile(fixture('logo-round-1.json'), 'utf8'));
+  const round = ['a', 'b'].map((id, at) => ({ ...logos[at], id, name: `Zeichen ${at + 1}`, recommended: !at }));
+  const fileOf = (id, size = '') => `start/logo-round-1-${id}${size}.svg`;
+  const drawingsOf = (id, svg) => ({ [fileOf(id)]: svg, [fileOf(id, '-small')]: logoSvg(one.brand, one.color) });
+  const drawing = seeThrough(one.brand, one.color);
+  const unreadable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><linearGradient id="g"/></svg>`;
+  await studio.script([
+    {
+      when: TONE,
+      files: {
+        'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }),
+        'start/logo-round-1.json': JSON.stringify({ note: 'Erste Zeichen', replies: ['Ruhiger'], logos: round }),
+        ...drawingsOf('a', unreadable),
+        ...drawingsOf('b', drawing),
+      },
+      say: 'Die Logos stehen.',
+    },
+    {
+      when: `${fileOf('a')} ist ungültig: <linearGradient> ist nicht erlaubt`,
+      gate: studio.gate('repair'),
+      files: repaired ? { [fileOf('a')]: drawing } : {},
+    },
+  ]);
+  await studio.answer();
+  await written(join(studio.product, fileOf('b')));
+
+  return { ...studio, chips: studio.page.locator('[data-chip^="r1:"]') };
+};
+
+test(
+  'a logo Studio cannot read is repaired before the round shows, then the recommended one is drawn and taken',
+  { timeout: 420_000 },
+  async (t) => {
+    const { page, product, open, chips } = await logoRoundOf(t, { repaired: true });
+    await page.waitForTimeout(4_000);
+    assert.equal(await chips.count(), 0);
+    await shot(page, 'logo-offered-1-in-repair');
+    await open('repair');
+    await waitFor(async () => (await chips.count()) === 2, 'both logos are offered', 60_000);
+    await settled(page);
+    await shot(page, 'logo-offered-2-both');
+    await chips.filter({ hasText: 'Zeichen 1' }).locator('[role="button"]').first().click();
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await written(join(product, 'assets/logo.svg'));
+    assert.match(await readFile(join(product, 'assets/logo.svg'), 'utf8'), /fill-opacity="0\.45"/);
+    await page.getByText('Logo', { exact: true }).first().click();
+    await settled(page);
+    await shot(page, 'logo-offered-3-taken');
+  },
+);
+
+test('a logo that stays unreadable is not offered, the other one is', { timeout: 420_000 }, async (t) => {
+  const { page, open, chips } = await logoRoundOf(t, { repaired: false });
+  await open('repair');
+  await waitFor(async () => (await chips.count()) === 1, 'only the readable logo is offered', 60_000);
+  await settled(page);
+  assert.equal(await chips.filter({ hasText: 'Zeichen 2' }).count(), 1);
+  await shot(page, 'logo-offered-4-left-out');
+});
