@@ -97,6 +97,12 @@ const roundFramesOf = (layout: CanvasLayout, request: RevealRequest) => {
   return open.filter((frame) => (frame.round ?? 0) === newest);
 };
 
+/** The sections whose place on `layout` can decide where `request` leads. */
+export const sectionsAskedBy = (request: RevealRequest, layout: CanvasLayout) => [
+  ...('section' in request ? [request.section, ...(request.stepped ?? [])] : []),
+  ...roundFramesOf(layout, request).flatMap(({ section }) => section ?? []),
+];
+
 /** Section tops can arrive before the height of the same drawing: until then the height is the one of the placeholder. */
 const isDrawn = (tops: Readonly<Record<string, number>> = {}, height = 0) => {
   const starts = Object.values(tops);

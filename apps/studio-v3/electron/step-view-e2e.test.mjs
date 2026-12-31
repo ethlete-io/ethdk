@@ -660,15 +660,57 @@ const boxCssOf = (id) => `
     [data-section="${id}"] { box-sizing: border-box; width: 1500px !important; max-width: none !important; }
   }`;
 
-for (const one of PICKS) {
-  test(`${one.name}: a step shows what is seen of a section, whatever its box`, { timeout: 400_000 }, async (t) => {
+const AT_DESKTOP = { chosen: 'Desktop', stand: { device: 'desktop', isPast: false } };
+const placeCssOf = (id, width) => `
+  @media (min-width: 1000px) {
+    [data-section="${id}"] { position: relative; width: ${width} !important; min-width: 0 !important; margin-left: 62% !important; padding-inline: 0 !important; overflow: visible !important; }
+  }`;
+const piecesIn = (html) => `<div class="huelle"><div class="innen">${html}</div></div><div class="menue">Menü</div>`;
+const SEEN = [
+  {
+    what: 'whatever its box',
+    cssOf: boxCssOf,
+    stands: [
+      { name: 'zero', ...AT_DESKTOP },
+      { name: 'wide', chosen: 'Mobil', stand: { device: 'phone', isPast: true } },
+    ],
+  },
+  {
+    what: 'not what nobody sees in it',
+    markup: piecesIn,
+    look: '.innen { width: 340px; } .menue { position: absolute; top: 0; left: -900px; width: 880px; height: 200px; background: teal; opacity: 0; }',
+    cssOf: (id) => placeCssOf(id, '340px'),
+    stands: [{ name: 'unseen', ...AT_DESKTOP }],
+  },
+  {
+    what: 'also what stands free of a box that cuts off',
+    markup: piecesIn,
+    look: '.menue { display: none; } .huelle { height: 0; overflow: hidden; } .innen { position: absolute; width: 340px; }',
+    cssOf: (id) => placeCssOf(id, '0'),
+    stands: [{ name: 'free', ...AT_DESKTOP }],
+  },
+  {
+    what: 'also what a box cuts off only the other way',
+    markup: piecesIn,
+    look: '.menue { display: none; } .huelle { width: 0; overflow-y: clip; } .innen { width: 340px; }',
+    cssOf: (id) => placeCssOf(id, '0'),
+    stands: [{ name: 'axis', ...AT_DESKTOP }],
+  },
+];
+
+for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stands }] of PICKS.flatMap((pick) =>
+  SEEN.map((look) => [pick, look]),
+)) {
+  test(`${one.name}: a step shows what is seen of a section, ${seenOf}`, { timeout: 400_000 }, async (t) => {
     const { id, words } = BESIDE[one.name];
     const files = Object.fromEntries(
       Object.entries(await filesOf(t, one, { named: true })).filter(([file]) => !file.includes('-round-1/')),
     );
     const path = `elements/${id}/${id}.html`;
+    files[path] = markup(files[path]);
     const changed = files[path].replace(...words);
-    files['pages/start/page.css'] = `${files['pages/start/page.css'] ?? ''}\n${boxCssOf(id)}`;
+    files['pages/start/page.css'] = `${files['pages/start/page.css'] ?? ''}\n${cssOf(id)}`;
+    files[`elements/${id}/${id}.css`] += look;
     files['pages/team/page.json'] = JSON.stringify({ free: true, split: true, name: 'Team' });
     files['pages/team/content.html'] = '<section data-section="leute" data-name="Leute"><h1>Leute</h1></section>';
     const wish = 'Bitte den Bereich anders nennen.';
@@ -694,6 +736,7 @@ for (const one of PICKS) {
           const drawn = [...frame.querySelectorAll(`[data-section="${section}"]`)].find((el) => el.checkVisibility());
           const edge = frame.getBoundingClientRect();
           const boxes = [...drawn.querySelectorAll('*')]
+            .filter((child) => child.checkVisibility({ opacityProperty: true }))
             .map((child) => child.getBoundingClientRect())
             .filter(({ width, height }) => width && height);
           const left = Math.max(edge.left, Math.min(...boxes.map((box) => box.left)));
@@ -742,10 +785,7 @@ for (const one of PICKS) {
     const texts = [files[path], changed];
     let at = 1;
 
-    for (const [name, chosen, stand] of [
-      ['zero', 'Desktop', { device: 'desktop', isPast: false }],
-      ['wide', 'Mobil', { device: 'phone', isPast: true }],
-    ])
+    for (const { name, chosen, stand } of stands)
       for (const isAway of [true, false])
         for (const step of ['undo', 'redo']) {
           const what = `box-${name}-${step}-${isAway ? 'away' : 'open'}`;
@@ -767,5 +807,27 @@ for (const one of PICKS) {
           assert.ok(seen.isTopIn, `${what}: the section shows from its top`);
           assert.ok(seen.shown >= Math.min(seen.width, seen.room * 0.9) - 1, `${what}: all of it is in view`);
         }
+
+    const boxesOnTheWayIn = await canvas().evaluate((section) => {
+      const menue = document.querySelector('[data-frame-box="page:desktop"] .menue');
+      if (!menue?.checkVisibility()) return [];
+      const { site } = window.ng
+        .getComponent(document.querySelector('et-canvas-frames'))
+        .pageSites()
+        .find(({ element }) => element.contains(menue));
+      const widthOf = () =>
+        site.sectionDom.sectionRectOf(section).map(({ left, right }) => Math.round(right - left))[0];
+      const motion = menue.animate([{ opacity: 0 }, { opacity: 1 }], 60_000);
+      const start = widthOf();
+      motion.currentTime = 30_000;
+      const middle = widthOf();
+      motion.cancel();
+
+      return [start, middle, widthOf()];
+    }, id);
+    t.diagnostic(`on the way in ${JSON.stringify(boxesOnTheWayIn)}`);
+    const [first, half, hidden] = boxesOnTheWayIn;
+    assert.equal(first, half, 'what comes in counts from its first moment');
+    if (first) assert.ok(hidden < first, 'what stays clear does not count');
   });
 }

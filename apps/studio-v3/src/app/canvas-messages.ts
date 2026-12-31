@@ -38,7 +38,7 @@ export type CanvasMeasure = {
   next?: { key: string; measure: CanvasMeasure };
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
-  /** Per frame of the content prepared unseen, the boxes of its sections from the frame's top left corner. */
+  /** Per frame of the content prepared unseen, the boxes of the sections asked for, from the frame's top left corner. */
   sectionBoxes?: Record<string, Record<string, SectionBox>>;
   /** Per frame that scrolls, where its sections stand; null when only the zoom changed. */
   reach: Record<string, Record<string, SectionReach>> | null;
@@ -227,6 +227,8 @@ export type CanvasContent = CanvasProduct & {
     frames: readonly CanvasFrame[];
     product?: CanvasProduct;
     soughtPlaces?: SoughtPlaces;
+    /** The sections whose boxes the view needs to stand right. */
+    sections?: readonly string[];
     /** The zoom the view will stand at: a note in a frame is sized for it before it is shown. */
     scale?: number;
   };
@@ -1074,6 +1076,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     frames: contentListOf(nextPlain['frames'], frameOf),
     ...(nextProduct && { product: nextProduct }),
     ...(nextSought && { soughtPlaces: nextSought }),
+    ...(nextPlain['sections'] !== undefined && { sections: listOf(nextPlain['sections'], textOf) }),
     ...(nextPlain['scale'] !== undefined && { scale: finiteOf(nextPlain['scale']) }),
   };
   const checkedPlain = plainOf(content?.['checked']);

@@ -1,7 +1,15 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { signalElementMutations } from '@ethlete/core';
 import { MarkedComponent } from '../app/canvas-messages';
-import { clipsOf, innermostPartOf, rectHolds, shownRectOf, visibleRectOf } from '../app/canvas-layout';
+import {
+  clipOf,
+  clipsOf,
+  holderOf,
+  innermostPartOf,
+  rectHolds,
+  shownRectOf,
+  visibleRectOf,
+} from '../app/canvas-layout';
 import { seenBoxOf } from '../app/canvas-reveal';
 import { templatePlacesIn } from './component-rows';
 import { isPainted } from './open-areas-dom';
@@ -12,15 +20,22 @@ const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
 
-const paintedRectsIn = (element: Element, clips: ReturnType<typeof clipsOf>): ReturnType<typeof clipsOf> => {
-  if (!isDrawn(element)) return [];
-  const { overflowX, overflowY } = getComputedStyle(element);
-  const rect = element.getBoundingClientRect();
-  const inside = overflowX !== 'visible' || overflowY !== 'visible' ? [...clips, rect] : clips;
+type Rects = ReturnType<typeof clipsOf>;
+
+/** A thing that still comes in counts from its first moment, so its section keeps one box on the way. */
+const isClear = (element: Element, { opacity }: CSSStyleDeclaration) =>
+  opacity === '0' && !element.getAnimations().some(({ playState }) => playState === 'running');
+
+const seenRectsIn = (element: HTMLElement, within: { host: HTMLElement; clips: Map<Element | null, Rects> }): Rects => {
+  const { host, clips } = within;
+  const style = getComputedStyle(element);
+  if (!isDrawn(element) || isClear(element, style)) return [];
+  const around = clips.get(holderOf(element, style)) ?? clipsOf(element, host);
+  clips.set(element, [...around, ...clipOf(element, style)]);
 
   return [
-    ...(isPainted(element) ? [visibleRectOf(rect, clips)] : []),
-    ...[...element.children].flatMap((child) => (isFixed(child) ? [] : paintedRectsIn(child, inside))),
+    ...(isPainted(element, style) ? [visibleRectOf(element.getBoundingClientRect(), around)] : []),
+    ...([...element.children] as HTMLElement[]).flatMap((child) => (isFixed(child) ? [] : seenRectsIn(child, within))),
   ];
 };
 
@@ -59,12 +74,10 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
   };
 
   const seenSectionBoxOf = (section: HTMLElement) => {
-    const clips = clipsOf(section, host);
-
     const own = section.getBoundingClientRect();
 
     return seenBoxOf(own, {
-      shown: [visibleRectOf(own, clips), ...paintedRectsIn(section, clips)],
+      shown: [visibleRectOf(own, clipsOf(section, host)), ...seenRectsIn(section, { host, clips: new Map() })],
       frame: host.getBoundingClientRect(),
     });
   };

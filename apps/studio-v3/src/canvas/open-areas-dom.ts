@@ -13,18 +13,13 @@ const PANE = '.et-overlay-runtime-pane';
 const NOT_THE_AREA = `studio-backdrop, .et-overlay-runtime-backdrop, ${OPEN_IN_THE_FRAME}`;
 const CLEAR = /^(?:transparent|rgba\(.*, 0\)|.* \/ 0\))$/u;
 
-export const isPainted = (element: Element) => {
-  const style = getComputedStyle(element);
-
-  return (
-    !CLEAR.test(style.backgroundColor) ||
-    style.backgroundImage !== 'none' ||
-    style.boxShadow !== 'none' ||
-    parseFloat(style.borderTopWidth) > 0 ||
-    [...element.childNodes].some((node) => node instanceof Text && node.data.trim()) ||
-    element.matches('img, svg, video, canvas, input, select, textarea')
-  );
-};
+export const isPainted = (element: Element, style = getComputedStyle(element)) =>
+  !CLEAR.test(style.backgroundColor) ||
+  style.backgroundImage !== 'none' ||
+  style.boxShadow !== 'none' ||
+  parseFloat(style.borderTopWidth) > 0 ||
+  [...element.childNodes].some((node) => node instanceof Text && node.data.trim()) ||
+  element.matches('img, svg, video, canvas, input, select, textarea');
 
 const paintedRectsIn = (element: HTMLElement, within: HTMLElement | undefined): Rect[] => {
   if (!isDrawn(element)) return [];

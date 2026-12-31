@@ -1364,18 +1364,32 @@ export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
   return { left, top, right: Math.max(left, cut.right), bottom: Math.max(top, cut.bottom) };
 };
 
-/** The boxes of the ancestors of `element` below `within` that cut off what overflows them. */
-export const clipsOf = (element: HTMLElement, within?: HTMLElement): Rect[] => {
-  const clips: DOMRect[] = [];
-  for (let ancestor = element.parentElement; ancestor && ancestor !== within; ancestor = ancestor.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(ancestor);
-    if (overflowX !== 'visible' || overflowY !== 'visible') clips.push(ancestor.getBoundingClientRect());
-  }
+/** The element whose box holds `element`: only that one and those around it cut `element` off. */
+export const holderOf = (element: HTMLElement, { position } = getComputedStyle(element)) =>
+  position === 'absolute' || position === 'fixed' ? element.offsetParent : element.parentElement;
 
-  return clips;
+/** What `element` leaves of its content, without an end on an axis it does not cut. */
+export const clipOf = (element: Element, { overflowX, overflowY } = getComputedStyle(element)): Rect[] => {
+  if (overflowX === 'visible' && overflowY === 'visible') return [];
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+
+  return [
+    {
+      ...(overflowX === 'visible' ? { left: -Infinity, right: Infinity } : { left, right }),
+      ...(overflowY === 'visible' ? { top: -Infinity, bottom: Infinity } : { top, bottom }),
+    },
+  ];
 };
 
-/** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */
+/** What the holders of `element` below `within` leave of it. */
+export const clipsOf = (element: HTMLElement, within?: HTMLElement): Rect[] => {
+  const holder = holderOf(element) as HTMLElement | null;
+  if (!holder || holder === within || (within && !within.contains(holder))) return [];
+
+  return [...clipOf(holder), ...clipsOf(holder, within)];
+};
+
+/** The part of `element` that shows on screen after every box that holds it cut it. */
 export const shownRectOf = (element: HTMLElement, within?: HTMLElement): Rect =>
   visibleRectOf(element.getBoundingClientRect(), clipsOf(element, within));
 

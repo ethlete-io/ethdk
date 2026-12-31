@@ -178,6 +178,7 @@ import {
   revealPlanOf,
   shownInFramesOf,
   sectionBoxesOf,
+  sectionsAskedBy,
   sectionScrollsOf,
   jumpBoxOf,
   roundBoxOf,
@@ -926,6 +927,14 @@ export class CanvasComponent {
   private nextMeasure = signal<{ key: string; measure: CanvasMeasure } | null>(null);
   private nextFrames = computed(() =>
     this.isPreparing() && !this.isAwaited() ? this.contentFramesOf(this.layoutAt()(1).frames) : null,
+  );
+  private nextSections = computed(
+    () => {
+      const reveal = this.reveal();
+
+      return reveal ? sectionsAskedBy(reveal, this.layoutAt()(1)) : [];
+    },
+    { equal: (a, b) => a.join() === b.join() },
   );
   private sentKey: string | null = null;
   private sentNextScale: number | null = null;
@@ -1762,6 +1771,7 @@ export class CanvasComponent {
       const late = swap?.late ?? this.late();
       const key = swap?.key ?? this.shownKey() ?? '';
       const next = this.viewKey() === key ? null : this.nextFrames();
+      const nextSections = next && this.nextSections();
       const nextScale = next && untracked(() => this.nextScaleOf(this.live()));
       this.sentKey = key;
       const { designImageUrls, dataSets, sdkBase } = next ? this.live() : live;
@@ -1792,6 +1802,7 @@ export class CanvasComponent {
         this.hungFrames(),
         next,
         soughtPlaces,
+        nextSections,
         nextScale,
         designImageUrls,
         dataSets,
@@ -1813,6 +1824,7 @@ export class CanvasComponent {
               frames: next,
               ...(product && { product }),
               ...(soughtPlaces && { soughtPlaces }),
+              ...(nextSections?.length && { sections: nextSections }),
               ...(nextScale !== null && { scale: nextScale }),
             },
           }),

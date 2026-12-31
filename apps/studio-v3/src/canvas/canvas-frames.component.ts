@@ -239,6 +239,7 @@ const sharedContentOf = (
         frames: sharedFramesOf(next.key, next.frames),
         ...(product && { product }),
         ...(next.soughtPlaces && { soughtPlaces: next.soughtPlaces }),
+        ...(next.sections && { sections: next.sections }),
         ...(next.scale !== undefined && { scale: next.scale }),
       },
     }),
@@ -1830,7 +1831,7 @@ export class CanvasFramesComponent {
           ])
         : null,
       sectionTops: this.sectionTops(),
-      ...(this.content().next && { sectionBoxes: this.sectionBoxes() }),
+      ...(this.content().next?.sections && { sectionBoxes: this.sectionBoxes(this.content().next?.sections ?? []) }),
       reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(
         this.pageSites().map(({ site, element }) => [
@@ -1920,9 +1921,11 @@ export class CanvasFramesComponent {
     );
   }
 
-  private sectionBoxes() {
+  private sectionBoxes(asked: readonly string[]) {
+    const nextSites = this.pageSites().filter(({ site }) => site.isNext());
+
     return Object.fromEntries(
-      this.pageSites().map(({ site, element }) => {
+      nextSites.map(({ site, element }) => {
         const { left, top } = element.getBoundingClientRect();
         const { borderLeftWidth, borderTopWidth } = frameStyleOf(element);
         const acrossOf = (x: number) => (x - left) / this.scale + (parseFloat(borderLeftWidth) || 0);
@@ -1931,17 +1934,20 @@ export class CanvasFramesComponent {
         return [
           element.dataset['frameId'] ?? '',
           Object.fromEntries(
-            site.sectionDom.sectionEntriesOf().map(([id, section]) => {
+            site.sectionDom.sectionEntriesOf().flatMap(([id, section]) => {
+              if (!asked.includes(id)) return [];
               const box = site.sectionDom.seenSectionBoxOf(section);
 
               return [
-                id,
-                {
-                  left: acrossOf(box.left),
-                  right: acrossOf(box.right),
-                  top: downOf(box.top),
-                  bottom: downOf(box.bottom),
-                },
+                [
+                  id,
+                  {
+                    left: acrossOf(box.left),
+                    right: acrossOf(box.right),
+                    top: downOf(box.top),
+                    bottom: downOf(box.bottom),
+                  },
+                ],
               ];
             }),
           ),
