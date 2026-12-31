@@ -1,5 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
@@ -7,6 +9,12 @@ import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 const PRODUCTS = {
   shop: {
     part: 'Sorte',
+    file: 'components/sorte/sorte',
+    fixed: {
+      html: '<b>{{ name() }}</b><button etToggletip="Frisch" [etToggletipOpen]="true">{{ preis() }} Euro</button>',
+      'component.ts':
+        'export class Sorte { public name = input.required<string>(); public preis = input.required<number>(); }',
+    },
     files: {
       ...SHOP,
       'elements/regal/regal.css': `${SHOP['elements/regal/regal.css']} ul { width: 220px; }`,
@@ -19,6 +27,12 @@ const PRODUCTS = {
   },
   club: {
     part: 'Spiel',
+    file: 'components/spiel/spiel',
+    fixed: {
+      html: '<b>Gegen {{ gast() }}</b><button etToggletip="Abfahrt am Vereinsheim" [etToggletipOpen]="true">Auswärts</button>',
+      'component.ts':
+        'export class Spiel { public gast = input.required<string>(); public heim = input.required<string>(); }',
+    },
     files: {
       ...CLUB,
       'components/spiel/spiel.html':
@@ -106,6 +120,57 @@ for (const [name, { part, files }] of Object.entries(PRODUCTS))
         assert.ok(uses > 1 && panes === uses, `${frame}: ${panes} open at ${uses} uses`);
         assert.deepEqual({ covered, cut, steps }, { covered: [], cut: [], steps: steps.map(() => 0) }, frame);
       }
+    },
+  );
+
+/** Holds the animation frames of the canvas from the moment a value table keeps its old picture under a redraw. */
+const holdNextRedraw = () => {
+  const ask = window.requestAnimationFrame;
+  const held = [];
+  const observer = new MutationObserver(() => {
+    if (window.isRedrawHeld) return;
+    window.isRedrawHeld = [...document.querySelectorAll('[data-design-host]:not([inert])')].some(
+      (host) => host.style.opacity === '0' && host.querySelector('[data-use-table]'),
+    );
+    if (window.isRedrawHeld) window.requestAnimationFrame = (callback) => held.push(callback);
+  });
+  observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['style'] });
+  window.releaseRedraw = () => {
+    observer.disconnect();
+    window.requestAnimationFrame = ask;
+    for (const callback of held) ask(callback);
+  };
+};
+
+for (const [name, { part, files, file, fixed }] of Object.entries(PRODUCTS))
+  test(
+    `${name}: a value table that goes in the middle of its redraw leaves no page behind`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, product, errors, shot } = await openProduct(t, files);
+      const tables = () =>
+        canvas()
+          .locator('[data-design-host]:not([inert]) [data-use-table]')
+          .count()
+          .catch(() => -1);
+      const write = (ending, text) => writeFile(join(product, `${file}.${ending}`), text);
+      await pick(part);
+      await waitFor(async () => (await tables()) > 0, 'the value table', 60_000);
+      await page.waitForTimeout(3000);
+      errors.length = 0;
+      await canvas().evaluate(holdNextRedraw);
+      await write('html', fixed.html);
+      await waitFor(() => canvas().evaluate(() => window.isRedrawHeld), 'the table in its redraw', 30_000);
+      await write('component.ts', fixed['component.ts']);
+      await waitFor(async () => (await tables()) === 0, 'the drawing without a table', 30_000);
+      await canvas().evaluate(() => window.releaseRedraw());
+      await page.waitForTimeout(3000);
+      await write('component.ts', files[`${file}.component.ts`]);
+      await write('html', files[`${file}.html`]);
+      await waitFor(async () => (await tables()) > 0, 'the table again', 30_000);
+      await page.waitForTimeout(3000);
+      await shot(`own-table-again-${name}`);
+      assert.deepEqual([...new Set(errors.flatMap((text) => text.match(/NG0\d+/u) ?? []))], []);
     },
   );
 

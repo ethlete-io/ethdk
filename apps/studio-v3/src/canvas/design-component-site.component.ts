@@ -1009,7 +1009,7 @@ export class DesignComponentSiteComponent {
       this.frames.settle(this.frameKey());
       this.frames.drawingCame(this.frameKey());
       this.stopRouting?.();
-      this.reveal();
+      this.dropKept();
       this.unmount();
       if (this.namedState) this.frames.tellStates();
     });
@@ -1481,15 +1481,20 @@ export class DesignComponentSiteComponent {
 
   private reveal() {
     if (!this.isUnseen && !this.kept) return;
-    const kept = this.kept;
-    this.kept = null;
+    const hadKept = !!this.kept;
+    this.dropKept();
     this.setUnseen(false);
-    if (!kept) return;
-    kept.endClock?.();
-    if (kept.ref) this.destroyPage(kept.ref);
+    if (!hadKept) return;
     this.otherHost().replaceChildren();
     this.showAlone();
     inClockOf(this.host().nativeElement, () => this.appRef.tick());
+  }
+
+  private dropKept() {
+    const kept = this.kept;
+    this.kept = null;
+    kept?.endClock?.();
+    if (kept?.ref) this.destroyPage(kept.ref);
   }
 
   private destroyPage(ref: ComponentRef<unknown>) {
