@@ -218,7 +218,7 @@ const snippetOf = (text: string | null | undefined) => {
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content. */
 const siteOf = (box: HTMLElement) => {
-  const body = box.querySelector('[data-design-host][data-free-root] > [data-free-body]');
+  const body = box.querySelector('[data-design-host][data-free-root]:not([data-kept-page]) > [data-free-body]');
 
   return body ? { site: body, frame: box.getBoundingClientRect() } : null;
 };
@@ -743,7 +743,7 @@ const heightsOf = (box: HTMLElement) =>
 
 /** The width of a frame whose drawing is wider than it, by its key in the measured sizes. */
 const widerOf = (box: HTMLElement) => {
-  const drawing = box.querySelector('[data-design-host]:not([inert]) [data-drawing]');
+  const drawing = box.querySelector('[data-design-host]:not([inert], [data-kept-page]) [data-drawing]');
   const width = drawing
     ? Math.ceil(drawing.getBoundingClientRect().right - box.getBoundingClientRect().left - box.clientLeft)
     : 0;
@@ -787,8 +787,8 @@ const framesAtRest = (win: Window) => {
   });
 };
 
-const DRAWN_ROWS = '[data-design-host]:not([inert]) [data-use-row]';
-const DRAWN_LINES = '[data-design-host]:not([inert]) [data-use-line]';
+const DRAWN_ROWS = '[data-design-host]:not([inert], [data-kept-page]) [data-use-row]';
+const DRAWN_LINES = '[data-design-host]:not([inert], [data-kept-page]) [data-use-line]';
 const DRAWN_CELLS = `${DRAWN_LINES} [data-use-cell]`;
 
 /** Half the gap between two cells of a grid, so that no neighbour is in the picture of one. */

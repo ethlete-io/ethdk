@@ -126,8 +126,11 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       return frame && (await frame.locator(`[data-design-host="${FRAME}"] *`).count()) ? frame : null;
     }, 'the first state');
     await canvas.evaluate((frame) => {
-      const seen = (window.grown = { blank: 0, errors: 0, counts: [] });
+      const seen = (window.grown = { blank: 0, errors: 0, unmarked: 0, counts: [] });
+      const site = document.querySelector(`[data-design-host="${frame}"]`).closest('et-design-component-site');
+      const isBare = (page) => !page.closest('[data-design-host]') && page.checkVisibility({ opacityProperty: true });
       const record = () => {
+        if ([...site.querySelectorAll('[data-section]')].some(isBare)) seen.unmarked += 1;
         const count = document.querySelectorAll(`[data-design-host="${frame}"] *`).length;
         if (!count) seen.blank += 1;
         if (document.querySelector(`[data-design-error="${frame}"]`)?.previousElementSibling.checkVisibility())
@@ -147,6 +150,7 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
     assert.ok(late.counts.length >= 5, `grows: ${late.counts}`);
     assert.equal(late.blank, 0, 'no blank picture while it grows');
     assert.equal(late.errors, 0, `${late.counts}`);
+    assert.equal(late.unmarked, 0, 'the page that is seen keeps its styles while the next state comes');
     assert.equal(await chip.locator('[data-in-work]').innerText(), 'in Arbeit');
     const box = await page.locator('et-canvas').boundingBox();
     const { x, y } = await canvas.locator(`[data-frame-box="${FRAME}"]`).boundingBox();
@@ -163,7 +167,7 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
     );
     await waitFor(async () => !(await chip.locator('[data-in-work]').count()), 'the mark goes', 90_000);
     const done = await canvas.evaluate(() => window.grown);
-    assert.deepEqual([done.blank, done.errors], [late.blank, 0], `${done.counts}`);
+    assert.deepEqual([done.blank, done.errors, done.unmarked], [late.blank, 0, 0], `${done.counts}`);
     assert.ok(done.counts.length - late.counts.length <= 1, `ends in one step: ${done.counts}`);
     await shot('finished');
   });

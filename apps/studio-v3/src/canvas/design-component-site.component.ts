@@ -262,7 +262,8 @@ const originOf = ({ origin }: { origin?: unknown }) => (origin instanceof Event 
       }
       <div
         #host
-        [attr.data-design-host]="layer() === 0 ? frameId() : null"
+        [attr.data-design-host]="layer() === 0 ? frameId() : keptMark()"
+        [attr.data-kept-page]="layer() === 0 ? null : keptMark()"
         [attr.data-free-root]="freePage() ? '' : null"
         [style]="hostStyle()"
         [attr.data-studio-page-width]="alone() ? (ownWidth() ?? width()) : null"
@@ -277,7 +278,8 @@ const originOf = ({ origin }: { origin?: unknown }) => (origin instanceof Event 
       ></div>
       <div
         #spare
-        [attr.data-design-host]="layer() === 1 ? frameId() : null"
+        [attr.data-design-host]="layer() === 1 ? frameId() : keptMark()"
+        [attr.data-kept-page]="layer() === 1 ? null : keptMark()"
         [attr.data-free-root]="freePage() ? '' : null"
         [style]="hostStyle()"
         [attr.data-studio-page-width]="alone() ? (ownWidth() ?? width()) : null"
@@ -417,6 +419,8 @@ export class DesignComponentSiteComponent {
   /** The words that name a browser state nothing in the drawing can have; null when there are none or it is not known, undefined until then. */
   public missingState = signal<string | null | undefined>(undefined);
   protected layer = signal<0 | 1>(0);
+  /** Invariant: the styles of a page apply only under `data-design-host`, so the kept page has it as long as it is seen. */
+  protected keptMark = signal<'' | null>(null);
   private host = computed(() => (this.layer() === 0 ? this.firstHost() : this.spareHost()));
   /** The picture that stays to be seen while the next one takes its state of the browser. */
   private kept: { ref: ComponentRef<unknown> | null; endClock: (() => void) | null } | null = null;
@@ -1379,6 +1383,7 @@ export class DesignComponentSiteComponent {
     const twin = this.otherHost();
     if (this.kept || !twin.childElementCount || !areStatesForced(twin)) return;
     this.kept = { ref: null, endClock: null };
+    this.keptMark.set('');
     this.renderer.setStyle(twin, { opacity: null });
     this.setUnseen(true);
   }
@@ -1475,6 +1480,7 @@ export class DesignComponentSiteComponent {
   private keepShown() {
     if (!this.ref || this.kept) return;
     this.kept = { ref: this.ref, endClock: this.endClock };
+    this.keptMark.set('');
     // Not `appRef.detachView`: it takes the elements out of the DOM.
     this.ref.injector.get(ChangeDetectorRef).detach();
     this.ref = null;
@@ -1508,6 +1514,7 @@ export class DesignComponentSiteComponent {
   private dropKept() {
     const kept = this.kept;
     this.kept = null;
+    this.keptMark.set(null);
     kept?.endClock?.();
     if (kept?.ref) this.destroyPage(kept.ref);
   }

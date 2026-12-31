@@ -57,7 +57,7 @@ const contentIn = (box: HTMLElement, entering: readonly Element[] = []) => {
     }
   };
   // The presses come before the frame is as high as its page: only what is fixed to the frame ends with it.
-  for (const page of box.querySelectorAll('[data-design-host]'))
+  for (const page of box.querySelectorAll('[data-design-host]:not([data-kept-page])'))
     walk(page, { left: frame.left, right: frame.right, top: -Infinity, bottom: Infinity });
 
   return shown;
