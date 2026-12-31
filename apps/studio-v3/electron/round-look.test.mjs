@@ -565,6 +565,8 @@ for (const cli of ['claude', 'codex']) {
 }
 
 const PROMISE = 'Das prüfe ich gleich.';
+const DRAWN_A = 'Variante „Weg a“:';
+const REFUSED_STATES = 'diese Zustände aus ihrer `.drawings.html` zeigt Studio nicht';
 const REPAIRED = 'Ich habe den Rand behoben.';
 const saidIn = ({ events }) => new Set(events.filter(({ type }) => type === 'text').map(({ text }) => text));
 const askedFor = { when: WISH, say: PROMISE, files: alternativeOf(ROUND, 'a', { html: htmlOf('Hallo'), css: FAULTY }) };
@@ -680,6 +682,62 @@ for (const [one, section, component] of [
       assert.match(look, /Desktop, „Teil offen“ \(8×844 px\)/u);
       assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
       assert.doesNotMatch(look, /„Ruhe“/u);
+    });
+
+for (const [one, section, component] of [
+  [lager, 'kennzahlen', 'kennzahl'],
+  [tischlerei, 'fragen', 'frage'],
+])
+  for (const [kind, own, round] of [
+    ['section', `elements/${section}/${section}`, `pages/start/${section}-round-1`],
+    ['component', `components/${component}/${component}`, `components/${component}/${component}-round-1`],
+  ])
+    test(`${one.id}: a ${kind} alternative that throws only in another state of the page goes to the agent before it is offered`, async (t) => {
+      const window = pressWindow();
+      const reason = 'Cannot read properties of null';
+      const renderBitmaps = async (...given) => {
+        const { file, condition } = given[0].layoutRounds[0].variants[0].page.component;
+        const isPressed = (id) => condition?.press?.includes(id);
+        const drawn = await window.renderBitmaps(...given);
+        const isOfA = file.includes(`${round}/a.`);
+        const isThrown = (isPressed('leer') && isOfA) || isPressed('alt');
+        const text = isThrown ? reason : isPressed('ohne') && isOfA ? 'Nicht zu setzen: leer (Seite)' : null;
+
+        return text ? { ...drawn, findings: [{ kind: 'not-drawn', device: 'desktop', text }] } : drawn;
+      };
+      const studio = await studioWith(t, one, {
+        render: () => [],
+        prepare: async (product) => {
+          await adoptOption(product, { step: 'startseite', round: 1, id: 'seite', pageId: 'start' });
+          const buttons = '<button id="leer">Leer</button><button id="alt">Alt</button><button id="ohne">Ohne</button>';
+          const path = join(product, 'pages/start/page.html');
+          await writeFile(path, `${await readFile(path, 'utf8')}${buttons}`);
+          await writeFile(
+            join(product, 'pages/start/page.drawings.html'),
+            '<page data-drawing="Leer" data-press="leer"></page>\n<page data-drawing="Schon kaputt" data-press="alt"></page>\n<page data-drawing="Weggefallen" data-press="ohne"></page>\n',
+          );
+        },
+        env: { FAKE_AGENT_NAMES_GATE: '/never' },
+        window: { ...window, renderBitmaps },
+      });
+      const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
+      const [markup, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
+      const files = {
+        ...alternativeOf(round, 'a', { html: `${markup}<p>Neu</p>`, css, source }),
+        ...alternativeOf(round, 'b', { html: `${markup}<p>Mehr</p>`, css, source }),
+      };
+      const script = [
+        { when: DRAWN_A, say: 'Passt.' },
+        { when: WISH, say: PROMISE, files },
+      ];
+      await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
+      await studio.say(WISH);
+      const told = async () => (await studio.turns()).find((turn) => turn.includes(DRAWN_A));
+      await until(told, 'the look');
+      const look = await told();
+      assert.ok(look.includes(REFUSED_STATES), 'the states that are not drawn');
+      assert.equal(look.split(`„Leer“: ${reason}`).length, 2, 'only the alternative that throws');
+      assert.doesNotMatch(look, /Schon kaputt|Weggefallen/u);
     });
 
 const BESIDE = {

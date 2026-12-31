@@ -11,6 +11,7 @@ import {
   hoverShotsOf,
   openedShotsOf,
   showsAtRest,
+  undrawnStatesOf,
   variantShotsOf,
 } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
@@ -773,17 +774,26 @@ export function chatLooksOf({
       if (error && !again) look.undrawn.add(id);
       else if (error || !(changed.isFailed || isUndrawn(changed))) told(look, state.pageId, { id, name }, error);
       if (again) continue;
-      const drawings = (await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id)).slice(1);
+      const own = await roundDrawingsOf(look.folder, relative(look.folder, look.dir), id);
+      const standing = (state.page.drawings ?? []).filter(({ name }) => !own.some((one) => one.name === name));
       const {
         shots,
         findings,
         unchanged,
         places,
-        undrawn = [],
+        undrawn: ownUndrawn = [],
       } = await withOpenedOf(
-        { state, id: drawId, drawId, component, drawings, pageNow, dir: shotDir, renderBitmaps, savePng },
+        { state, id: drawId, drawId, component, drawings: own.slice(1), pageNow, dir: shotDir, renderBitmaps, savePng },
         changed,
       );
+      if (!isLive(look)) return [];
+      const isShown = !changed.isFailed && !isUndrawn(changed);
+      const undrawn = [
+        ...ownUndrawn,
+        ...(isShown
+          ? await undrawnStatesOf({ state, drawId, component, drawings: standing, pageNow, renderBitmaps })
+          : []),
+      ];
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
       const lines = renderedFindingLinesOf(findings.filter(({ kind }) => !PAGE_ONLY_FINDINGS.includes(kind)));

@@ -8,6 +8,7 @@ const NOISE = 1;
 const PAGE_NOW = 'jetzt';
 const PAGE_AGAIN = 'jetzt-nochmal';
 const PAGE_HOVERED = 'jetzt-hover';
+const MEMBER_GONE = 'Nicht zu setzen: ';
 const EVERYTHING_HOVERED = { members: {}, parts: [], when: '*:hover' };
 
 /** The name of the state in which the pointer is on all of a page at the same time. */
@@ -241,6 +242,35 @@ export const openedShotsOf = async ({
   }
 
   return { shots, findings, undrawn: [...undrawn.values()] };
+};
+
+/**
+ * Which of the `drawings` of the page as it is throw with `component` in its place, as `{ id, name, reason }`. One that
+ * throws on the page itself is left out, and so is one that presses or sets what `component` no longer has. `drawId` has to differ
+ * for each call with another content; `pageNow` as in `changeShotsOf`.
+ */
+export const undrawnStatesOf = async ({ state, drawId, component, drawings, pageNow, renderBitmaps }) => {
+  const [device] = DEVICES;
+  const thrownIn = (shot) =>
+    shot.then(
+      ({ findings }) =>
+        findings.find(({ kind, text }) => kind === 'not-drawn' && text && !text.startsWith(MEMBER_GONE))?.text ?? null,
+      () => null,
+    );
+  const undrawn = [];
+  for (const { id, name, condition, error } of drawings) {
+    if (error || showsAtRest(condition)) continue;
+    const own = { ...component, condition };
+    const reason = await thrownIn(
+      shotOf({ state, id: `${drawId}-steht-${id}`, component: own, device, renderBitmaps }),
+    );
+    if (!reason) continue;
+    const page = { ...state.page, component: { ...state.page.component, condition } };
+    const now = pageShotOf({ state: { ...state, page }, device, pageNow, renderBitmaps, id: `${PAGE_NOW}-${id}` });
+    if (!(await thrownIn(now))) undrawn.push({ id, name, reason });
+  }
+
+  return undrawn;
 };
 
 /** The ranges of rows in `rows` where two pictures of the same size differ; those that share their neighbours are one. */
