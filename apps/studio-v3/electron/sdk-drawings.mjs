@@ -713,7 +713,7 @@ table[data-use-stacked] { display: grid; width: max-content; gap: 24px; margin: 
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr[data-use-line]:not([data-use-left]) { display: grid; justify-items: start; gap: 24px; }
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:not([data-use-left], [data-use-idle], :has(> [data-use-idle])) { display: block; }
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr > td > [data-use-cell-title] { display: block; width: 0; min-width: 100%; margin-bottom: 8px; font-size: ${TITLE_SIZE}; white-space: normal; overflow-wrap: anywhere; opacity: 0.7; }
-[data-use-row], [data-use-cell] { box-sizing: content-box; width: max-content; }
+[data-use-row], [data-use-cell] { display: flow-root; box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 table ~ [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: ${TITLE_SIZE}; opacity: 0.7; }

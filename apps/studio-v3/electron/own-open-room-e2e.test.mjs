@@ -196,3 +196,73 @@ for (const [name, { part, files }] of Object.entries(FRESH))
       for (const side of ground) assert.ok(side >= 23 && side <= 26, `${frame}: ${ground}`);
     }
   });
+
+const SPACED = {
+  shop: FRESH.shop,
+  club: {
+    part: 'Platz',
+    files: {
+      ...CLUB,
+      'elements/spieltag/spieltag.html':
+        '<h1>Plätze</h1><section studio-component-platz name="Halle Nord"></section><section studio-component-platz name="Rasen" [frei]="true"></section>',
+      'components/platz/platz.json': JSON.stringify({ name: 'Platz', tag: 'section' }),
+      'components/platz/platz.html':
+        '<h3>{{ name() }}</h3>@if (frei()) {<em>frei</em>}<button type="button" etToggletip="Umkleide 3, der Schlüssel hängt beim Platzwart" [etToggletipOpen]="true" placement="bottom">Anfahrt</button>',
+      'components/platz/platz.css':
+        ':host { display: block; margin: 0 0 130px; background: rgb(225, 232, 240); } h3 { margin: 30px 0 6px; } button:hover { background: rgb(255, 236, 170); }',
+      'components/platz/platz.component.ts':
+        'export class Platz { public name = input.required<string>(); public frei = input(false); }',
+    },
+  },
+};
+
+const gapsIn = () =>
+  [...document.querySelectorAll('[data-frame-box]')].flatMap((frame) => {
+    const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
+    const boxesOf = (query) =>
+      [...frame.querySelectorAll(`[data-design-host]:not([inert]) ${query}`)]
+        .filter((one) => one.checkVisibility())
+        .map((one) => one.getBoundingClientRect());
+    const titles = boxesOf('[data-use-stacked] [data-use-cell-title]');
+    const panes = boxesOf('.et-overlay-runtime-pane');
+    const uses = boxesOf('[data-use-cell] > [data-use]');
+
+    return titles.length && panes.length === titles.length
+      ? titles.map((title, at) => {
+          const row = [uses[at], panes[at]];
+          const next = titles[at + 1];
+
+          return {
+            above: Math.round((Math.min(...row.map(({ top }) => top)) - title.bottom) / scale),
+            below: next ? Math.round((next.top - Math.max(...row.map(({ bottom }) => bottom))) / scale) : null,
+          };
+        })
+      : [];
+  });
+
+for (const [name, { part, files }] of Object.entries(SPACED))
+  test(
+    `${name}: a row has the room of what is open in it and the usual gap, and keeps it`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, shot } = await openProduct(t, files);
+      const read = () =>
+        canvas()
+          .evaluate(gapsIn)
+          .catch(() => []);
+      await pick(part);
+      await waitFor(async () => (await read()).length > 1, 'the table with what is open in it', 60_000);
+      await page.waitForTimeout(3000);
+      await shot(`own-hint-gaps-${name}`);
+      const seen = [];
+      for (let at = 0; at < 12; at += 1) {
+        seen.push(await read());
+        await page.waitForTimeout(70);
+      }
+      assert.deepEqual(seen, Array(seen.length).fill(seen[0]));
+      const side = name === 'shop' ? 'above' : 'below';
+      const usual = name === 'shop' ? 8 : 24;
+      const gaps = seen[0].map((row) => row[side]).filter((gap) => gap !== null);
+      for (const gap of gaps) assert.ok(Math.abs(gap - usual) <= 2, JSON.stringify(seen[0]));
+    },
+  );

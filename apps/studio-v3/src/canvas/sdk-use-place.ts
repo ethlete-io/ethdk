@@ -113,7 +113,7 @@ export const openedBoxesOf = (drawing: HTMLElement, opened: readonly Opened[]) =
   return opened.map((one) => boxAtOrigin(one, scale));
 };
 
-/** Pads each row and cell of an SDK drawing by what opens beyond it, and has the opened panes follow when that moves a row. */
+/** Gives each row and cell of a drawing the room of what opens beyond it, less what the margin of its use leaves free there, and has the opened panes follow when that moves a row. */
 export const makeRoomFor = (
   drawing: HTMLElement,
   { opened, renderer }: { opened: readonly Opened[]; renderer: AngularRenderer },
@@ -136,15 +136,21 @@ export const makeRoomFor = (
       else if (!above.length && title.style.marginBottom) setRoom(title, { 'margin-bottom': null });
     }
     const own = row.getBoundingClientRect();
+    const use = usesIn(row).use?.getBoundingClientRect();
     const style = getComputedStyle(row);
     const boxes = inRow.map((one) => boxAtOrigin(one, scale));
     for (const side of SIDES) {
       if (title && side === 'top') continue;
       const sign = side === 'top' || side === 'left' ? -1 : 1;
       const room = parseFloat(style.getPropertyValue(`padding-${side}`));
-      const beyond = boxes.map((box) => (sign * (box[side] - own[side])) / scale + room);
-      const next = Math.ceil(Math.max(0, ...beyond) - 0.01);
+      const beyond = Math.max(...boxes.map((box) => (sign * (box[side] - own[side])) / scale + room));
+      const next = Math.ceil(Math.max(0, beyond) - 0.01);
       if (Math.abs(next - room) >= 1) setRoom(row, { [`padding-${side}`]: next ? `${next}px` : null });
+      if (side === 'left' || side === 'right') continue;
+      const isPastUse = !!use && boxes.some((box) => sign * (box[side] - use[side]) > 0);
+      const spare = isPastUse ? Math.ceil(Math.min(0, beyond) - 0.01) : 0;
+      const taken = parseFloat(row.style.getPropertyValue(`margin-${side}`)) || 0;
+      if (Math.abs(spare - taken) >= 1) setRoom(row, { [`margin-${side}`]: spare ? `${spare}px` : null });
     }
   }
   // Order: after every row has its room. The SDK places a pane anew on a scroll of the window, but misses a move of its origin out of sight.
