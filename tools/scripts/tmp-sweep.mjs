@@ -138,7 +138,15 @@ export const openPathsOf = (proc = '/proc', lsof = 'lsof') => {
   return paths;
 };
 
-/** The arguments and environment of every running process, from /proc; empty where there is none. */
+const psProcessesOf = () => {
+  const { stdout } = spawnSync('ps', ['-Eww', '-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 1024 ** 3 });
+  return (stdout ?? '').split('\n').flatMap((line) => {
+    const [, pid, text] = /^\s*(\d+) (.*)$/u.exec(line) ?? [];
+    return pid ? [{ pid: Number(pid), text: `${text.replace(/ (?=[A-Za-z_]\w*=)/gu, '\0')}\0` }] : [];
+  });
+};
+
+/** The arguments and environment of every running process, from /proc or else, on macOS, ps, which hides the environment of system binaries. */
 export const processesOf = (proc = '/proc') => {
   const read = (pid, name) => {
     try {
@@ -147,7 +155,7 @@ export const processesOf = (proc = '/proc') => {
       return '';
     }
   };
-  if (!existsSync(proc)) return [];
+  if (!existsSync(proc)) return process.platform === 'darwin' ? psProcessesOf() : [];
   const pids = readdirSync(proc).filter((name) => /^\d+$/u.test(name));
   return pids.map((pid) => ({ pid: Number(pid), text: `${read(pid, 'cmdline')}\0${read(pid, 'environ')}` }));
 };

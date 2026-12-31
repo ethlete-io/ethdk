@@ -205,7 +205,7 @@ import { test } from 'node:test';
 const dir = mkdtempSync(join(tmpdir(), 'studio-v3-left-'));
 `;
 const waits = `test('waits', async () => {
-  const child = spawn('sleep', ['62'], { stdio: 'ignore', detached: true, cwd: dir });
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 62_000)'], { stdio: 'ignore', detached: true, cwd: dir });
   writeFileSync(join(import.meta.dirname, 'started'), process.pid + ',' + child.pid);
   await new Promise((resolve) => setTimeout(resolve, 60_000));
 });
