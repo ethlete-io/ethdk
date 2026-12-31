@@ -93,6 +93,55 @@ const under = ({ x, y }) => {
     .map((node) => node.outerHTML.replace(/ _ng[\w-]+=""/g, '').slice(0, 100));
 };
 
+// A lost click: the press never reached the drawing or the canvas, the answer never reached the shell, or the rows came late.
+const recordPress = async ({ page, canvas }) => {
+  await canvas().evaluate(() => {
+    const frames = window.ng.getComponent(document.querySelector('et-canvas-frames'));
+    const seen = (window.pressSeen = { arrived: [], sent: [] });
+    const { forwardPointer, input } = frames;
+    frames.forwardPointer = (event) => {
+      if (event.type !== 'pointermove') seen.arrived.push([event.type, Date.now()]);
+      forwardPointer.call(frames, event);
+    };
+    frames.input =
+      input &&
+      ((sent) => {
+        if (sent.type !== 'pointermove') seen.sent.push([sent.type, Date.now()]);
+        input(sent);
+      });
+  });
+  await page.evaluate(() => {
+    const view = window.ng.getComponent(document.querySelector('et-canvas'));
+    const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    const seen = (window.pressSeen = { canvas: [], outlines: [], picks: [] });
+    const rowsName = () => JSON.stringify([...shell.outlineRows()]).includes('bewegung');
+    const { startPan, endPan } = view;
+    const { outlined, pickSection } = shell;
+    view.startPan = (event) => {
+      seen.canvas.push([event.type, Date.now()]);
+      startPan.call(view, event);
+    };
+    view.endPan = (event) => {
+      seen.canvas.push([event.type, Date.now()]);
+      endPan.call(view, event);
+    };
+    shell.outlined = (outline) => {
+      outlined.call(shell, outline);
+      seen.outlines.push([Date.now(), rowsName()]);
+    };
+    shell.pickSection = (picked) => {
+      const { section, components } = picked;
+      const ids = components.map(({ id }) => id);
+      seen.picks.push({ at: Date.now(), section, ids, rowsNamedIt: rowsName() });
+      pickSection.call(shell, picked);
+    };
+  });
+  return async () => ({
+    drawing: await canvas().evaluate(() => window.pressSeen),
+    studio: await page.evaluate(() => window.pressSeen),
+  });
+};
+
 const redFacts = async ({ page, canvas, click, parts, ...known }) => {
   const boxes = {};
   for (const [key, part] of Object.entries(parts))
@@ -121,11 +170,13 @@ for (const fixture of PICKS) {
 
     const viewBefore = await viewOf(page);
     const { x, y, width, height } = await button.boundingBox();
+    const pressSeen = await recordPress({ page, canvas });
     await page.mouse.click(x + width / 2, y + height / 2);
     const marked = async () => sameBox(await mark.boundingBox(), await component.boundingBox());
     await waitFor(marked, 'component marked').catch(async (error) => {
       const click = { x: x + width / 2, y: y + height / 2 };
-      const known = { buttonBefore: { x, y, width, height }, viewBefore, errors };
+      const press = await pressSeen().catch(String);
+      const known = { buttonBefore: { x, y, width, height }, viewBefore, errors, press };
       const parts = { button, mark, component };
       error.message += ` ${await redFacts({ page, canvas, click, parts, ...known }).catch(String)}`;
       throw error;
