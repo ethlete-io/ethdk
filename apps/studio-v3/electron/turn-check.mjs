@@ -44,7 +44,7 @@ export const gaveUpLineOf = (error) => {
 
 const BROKEN_READERS_LINE = 'Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.';
 
-/** Bounds the silent repair turns of one agent session: all open items go back to the agent together, once per user turn; what is open after that `giveUp` lists once until it disappears. `asked` notes the repair of `key` somebody else sent in `userTurn`; `picked` lets the open items go back once more when the person picked the one of `key`, unless it went back already. An item with `isAskedAgain` starts anew with the next user turn. */
+/** Bounds the silent repair turns of one agent session: all open items go back to the agent together, once per user turn; what is open after that `giveUp` lists once until it disappears. `asked` notes the repair of `key` somebody else sent in `userTurn`; `picked` lets the open items go back once more when the person picked the one of `key`, unless it went back already. `isGivenUp` tells whether `key` is open after its repair. An item with `isAskedAgain` starts anew with the next user turn. */
 export function checkTrackerOf() {
   const gaveUp = new Set();
   let turn = 0;
@@ -59,6 +59,7 @@ export function checkTrackerOf() {
     picked: (key) => {
       if (!asked?.has(key)) asked = null;
     },
+    isGivenUp: (key) => gaveUp.has(key),
     step(items, userTurn = 0) {
       if (userTurn !== turn) {
         turn = userTurn;

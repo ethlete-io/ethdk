@@ -13,6 +13,7 @@ import {
   AGAIN,
   FAILED_B,
   FAILS,
+  FAULTY,
   htmlOf,
   LOOK,
   MEANWHILE,
@@ -22,6 +23,7 @@ import {
   until,
   WISH,
 } from './fixtures/look-studio.mjs';
+import { REPAIR_TEXT } from './pick-repair.mjs';
 
 const UNREADABLE = [
   ['json', '{ "name": "Weg b", ', 'b'],
@@ -262,4 +264,72 @@ for (const one of CASES) {
     await until(isIdle, 'the end of the next turn');
     assert.deepEqual(errorLinesOf(studio), [FAILED_B]);
   });
+
+  for (const way of ['the look asks', 'the person writes during the look'])
+    test(`${one.id}: a refused pick whose repair failed is told as left out once when ${way}`, async (t) => {
+      const drawn = (dir, id, html, more) => alternativeOf(dir, id, { html, css: FAULTY, more });
+      const isWriting = way !== 'the look asks';
+      const folder = await mkdtemp(join(tmpdir(), 'studio-v3-gate-'));
+      t.after(() => rm(folder, { recursive: true, force: true }));
+      const [wish, answer] = ['wish', 'answer'].map((name) => join(folder, name));
+      const looked = Promise.withResolvers();
+      let isLooking = false;
+      let page;
+      const studio = await studioWith(t, one, {
+        render: async () => {
+          isLooking = true;
+          if (isWriting) await looked.promise;
+
+          return [];
+        },
+        prepare: async (product) => {
+          page = await PLACES.page(product, one);
+          for (const id of ['a', 'b'])
+            await writeFiles(product, drawn(page.dir, id, page.htmlOf(id), { page: page.page }));
+        },
+        script: [
+          { when: UNCUT, say: 'Gut.' },
+          { when: LOOK, say: 'Passt.', gate: answer },
+          { when: MEANWHILE, say: 'Ich kürze sie.', gate: answer },
+          {
+            when: WISH,
+            say: 'Gezeichnet.',
+            gate: wish,
+            files: { ...drawn(ROUND, 'a', htmlOf('Morgen')), ...drawn(ROUND, 'b', htmlOf('Abend')) },
+          },
+        ],
+      });
+      const asks = async () => (await studio.turns()).filter((turn) => turn.includes(UNCUT)).length;
+      const isIdle = () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false;
+      const heard = async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE));
+      await writeFile(join(studio.product, `${page.dir}/b.html`), page.htmlOf('b {{ fehlt }}'));
+      void studio.say(WISH);
+      await until(async () => (await studio.turns()).length, 'the agent is at work');
+      const { pageId } = page;
+      await studio.call('option:adopt', {
+        ...studio.request,
+        ...{ step: 'startseite', round: 1, id: 'b', pageId, text: 'Weg b.' },
+      });
+      const said = studio.events.filter(({ type }) => type === 'text').map(({ text }) => text);
+      assert.ok(said.includes(REPAIR_TEXT), 'the pick is refused');
+      await writeFile(wish, '');
+      if (isWriting) {
+        await until(() => isLooking, 'the look');
+        void studio.say(MEANWHILE);
+        await until(heard, 'the message during the look');
+        looked.resolve();
+      } else await until(async () => (await studio.looks()).length, 'the ask of the look');
+      await delay(500);
+      await writeFile(answer, '');
+      await until(isIdle, 'the end of the turns');
+      await delay(1000);
+      await until(isIdle, 'the end of the checks');
+      assert.deepEqual(errorLinesOf(studio), [FAILED_B]);
+
+      await studio.say(AGAIN);
+      await until(async () => (await studio.turns()).some((turn) => turn.includes(AGAIN)), 'the next message');
+      await until(isIdle, 'the end of the next turn');
+      assert.deepEqual(errorLinesOf(studio), [FAILED_B]);
+      assert.equal(await asks(), 1);
+    });
 }

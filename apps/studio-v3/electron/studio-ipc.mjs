@@ -692,6 +692,7 @@ export function registerStudioIpc({
     },
     isTurnOpen,
     isTurnComing: chat.isTurnComing,
+    isGivenUp: (key, fault) => chat.liveSession(key)?.check.isGivenUp(fault) ?? false,
     isLeftToLater: async (productId, check) => {
       if (!(await isWorkedOnOnceBound(productId, check))) return false;
       leftToLaterTurn.add(productFolderOf(productId));

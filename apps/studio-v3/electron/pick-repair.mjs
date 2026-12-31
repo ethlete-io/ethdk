@@ -7,9 +7,9 @@ export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie Ã
 /**
  * The one repair turn after a pick Studio refused (see `PickRefusal`): `refused` tells the person and gives the finding to `ask`,
  * `turnEnded` makes the same pick again with `pickAgain` once its chat has no open turn, within the `check` that ends last on the product, also one of another chat. After `changed`, a change
- * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `isInRepair` tells whether the repair of a pick runs or is about to: its chat has a turn. `picked` forgets the repair.
+ * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `isInRepair` tells whether the repair of a pick runs or is about to: its chat has a turn and did not give the fault up. `picked` forgets the repair.
  */
-export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, isLeftToLater }) {
+export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, isGivenUp, isLeftToLater }) {
   const open = new Map();
   const askFor = ({ key, productId, pageId, round, id }, reason, options) =>
     ask(key, productId, splitFindingOf({ pageId, round, variant: { id, name: id }, reason }), options);
@@ -66,14 +66,15 @@ export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, i
 
       return repair?.request.productId === productId ? repair.pick : null;
     },
-    isInRepair: (productId, pageId, { round, variantId }) =>
+    isInRepair: (productId, pageId, { key: fault, round, variantId }) =>
       [...open].some(
         ([key, { request, pick }]) =>
           request.productId === productId &&
           pick.pageId === pageId &&
           round === layoutRoundTagOf(pick.round) &&
           variantId === pick.id &&
-          (isTurnOpen(key) || isTurnComing(key)),
+          (isTurnOpen(key) || isTurnComing(key)) &&
+          !isGivenUp(key, fault),
       ),
     picked: (key) => open.delete(key),
     clear: () => open.clear(),
