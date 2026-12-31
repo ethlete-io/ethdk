@@ -308,3 +308,56 @@ for (const [name, { side, part, html }] of Object.entries(OPENED))
     await page.waitForTimeout(1000);
     assert.deepEqual(await read(), drawn, 'the room stays as it is');
   });
+
+const NAMED = {
+  tischlerei: {
+    part: 'Avatar',
+    html: (tip) => `<et-avatar name="Ada Berg" ${tip} />`,
+  },
+  lagerleitstand: {
+    part: 'Avatar',
+    html: (tip) => `<et-avatar name="Tor Vier" ${tip.replace('Seit heute', 'Frei seit heute')} />`,
+  },
+};
+
+const namesIn = () =>
+  [...document.querySelectorAll('[data-frame-box] [data-design-host]:not([inert]) [data-use-title][data-use-also]')]
+    .filter((title) => title.checkVisibility())
+    .map((title) => {
+      const frame = title.closest('[data-frame-box]');
+      const [own, around] = [title, frame].map((one) => one.getBoundingClientRect());
+      const left = ((own.left - around.left) * frame.offsetWidth) / around.width;
+
+      return {
+        left: Math.round(left),
+        right: Math.round(frame.offsetWidth - left - parseFloat(getComputedStyle(title, '::after').width)),
+        veil: title.style.getPropertyValue('--studio-name-veil'),
+      };
+    });
+
+for (const [name, { part, html }] of Object.entries(NAMED))
+  test(`${name}: the names of rows left out stand in the frame beside what opens wider than the use`, async (t) => {
+    process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
+    t.after(() => delete process.env['STUDIO_V3_SDK_ALIKE_LOG']);
+    const { page, canvas, pick, shot, output } = await openProduct(t, {
+      ...BODY(html('etToggletip="Seit heute" [etToggletipOpen]="true" placement="top"')),
+    });
+    const id = part.toLowerCase().replace(' ', '-');
+    const isAnswered = () =>
+      [...output().matchAll(/sdk-alike (\{.*\})/gu)].some(([, json]) => JSON.parse(json).part.endsWith(id));
+    await waitFor(isAnswered, 'the answer', 90_000);
+    await page.waitForTimeout(1000);
+    await pick(part);
+    const read = () =>
+      canvas()
+        .evaluate(namesIn)
+        .catch(() => []);
+    await waitFor(async () => (await read()).length, 'the names');
+    await canvasFitted(page);
+    await page.waitForTimeout(2000);
+    await shot(`${name}-names-beside-opened`);
+    for (const names of await read()) {
+      assert.ok(names.left >= 24 && names.right >= 24, JSON.stringify(names));
+      assert.equal(names.veil, '', 'the names need no ground of their own');
+    }
+  });

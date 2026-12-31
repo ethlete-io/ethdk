@@ -128,7 +128,7 @@ import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
-import { leaveOut } from './sdk-use-left';
+import { leaveOut, widenTitles } from './sdk-use-left';
 import { firstOriginOf, laidOutOf, makeRoomFor, Opened, openedBoxesOf, placeUses } from './sdk-use-place';
 import {
   layOutValueTables,
@@ -1716,6 +1716,7 @@ export class DesignComponentSiteComponent {
           : [],
       );
       makeRoomFor(target, { opened, renderer: this.renderer });
+      widenTitles(target, this.renderer);
       this.hasRoomForOpened.set(!!opened.length && opened.length === seen.length);
       this.openedInRoom = this.framedDrawing() && !this.valueTable() && this.hasRoomForOpened() ? opened : [];
     };

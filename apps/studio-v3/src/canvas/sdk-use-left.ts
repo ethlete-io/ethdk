@@ -36,3 +36,16 @@ export const leaveOut = (
   setNames(drawing, [...notes, ...(leaving?.notes ?? [])].join('\n'));
   sizeTitles(drawing, renderer);
 };
+
+/** Has the title of each row use the width of the row, also the room the row has at its sides for what opens there. */
+export const widenTitles = (drawing: HTMLElement, renderer: AngularRenderer) => {
+  for (const title of drawing.querySelectorAll<HTMLElement>('[data-use-row] > [data-use-title]')) {
+    const row = title.parentElement;
+    for (const side of ['left', 'right']) {
+      const room = row?.style.getPropertyValue(`padding-${side}`);
+      const margin = room ? `-${room}` : '';
+      if (title.style.getPropertyValue(`margin-${side}`) !== margin)
+        renderer.setCssProperty(title, `margin-${side}`, margin || null);
+    }
+  }
+};
