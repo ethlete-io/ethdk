@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, moveSection } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
@@ -27,6 +27,50 @@ const textsUnder = async (folder) =>
         .map(async (path) => [path.slice(folder.length + 1), await readFile(path, 'utf8')]),
     ),
   );
+
+const LISTS = [
+  { name: 'shop', own: 'angebote', words: ['Brot', 'Salz', 'Mehl'] },
+  { name: 'club', own: 'proben', words: ['Chor', 'Lauf', 'Schach'] },
+];
+
+for (const { name, own, words } of LISTS) {
+  test(`${name}: a rule by a class of the section's tag still reaches its element after a later pick`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-split-edit-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    const section = SECTIONS[name];
+    const { files, split } = PRODUCTS.find((one) => one.name === name);
+    const rule = `:host(.${own}:nth-child(n)) b { color: rgb(1, 2, 3); }`;
+    const round = (number, html) => ({
+      [`pages/start/${section}-round-${number}/a.json`]: '{ "name": "A", "why": "Weil.", "recommended": true }',
+      [`pages/start/${section}-round-${number}/a.html`]: html,
+      [`pages/start/${section}-round-${number}/a.css`]: rule,
+    });
+    const html = split['pages/start/page.html'].replace('<section ', `<section class="${own}" `);
+    const asked = { 'pages/start/changes.json': JSON.stringify({ asked: [section] }) };
+    const first = round(1, `<p><b>${words[0]}</b></p>`);
+    await writeSplitPage(product, { ...files, ...split, 'pages/start/page.html': html, ...asked, ...first });
+    await startStateOf(product);
+    const pick = (number) =>
+      adoptOption(product, { step: 'startseite', section, round: number, id: 'a', pageId: 'start' });
+    await pick(1);
+
+    const items = words.map((word) => `<li class="eintrag"><b>${word}</b><p>${word} am Montag</p></li>`).join('');
+    for (const [path, text] of Object.entries({ ...asked, ...round(2, `<ul>${items}</ul>`) })) {
+      await mkdir(dirname(join(product, path)), { recursive: true });
+      await writeFile(join(product, path), text);
+    }
+    await pick(2);
+
+    const now = await textsUnder(product);
+    const holders = Object.keys(now).filter((path) => /^(?:elements|components)\/[^/]+\/[^/]+\.html$/u.test(path));
+    const sheets = holders
+      .filter((path) => now[path].includes('<b>'))
+      .map((path) => now[path.replace(/html$/u, 'css')]);
+    assert.ok(sheets.length);
+    for (const sheet of sheets) assert.ok(sheet.includes(rule), sheet);
+  });
+}
 
 for (const { name, files, split } of PRODUCTS) {
   const section = SECTIONS[name];

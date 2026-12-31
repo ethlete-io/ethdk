@@ -5,13 +5,15 @@ const PAGE = 'pages/start/page';
 export const HOST_ATTRIBUTE = 'data-studio-host';
 const HOST = `[${HOST_ATTRIBUTE}]`;
 
-export const asPageCss = (css) =>
-  css.replace(/:host\(([^()]*)\)/gu, `${HOST}:is($1)`).replace(/:host(?![\w(-])/gu, HOST);
+/** A bracketed argument in a selector, with up to two pairs of brackets inside each other. */
+export const ARGUMENT = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
+const HOST_OF = new RegExp(`:host(${ARGUMENT})`, 'gu');
+const AS_HOST_OF = new RegExp(`\\[data-studio-host\\]:is(${ARGUMENT})`, 'gu');
+const UNHOSTED = new RegExp(`\\[data-studio-host\\]((?::is${ARGUMENT})?):not\\(:where${ARGUMENT}\\)`, 'gu');
+
+export const asPageCss = (css) => css.replace(HOST_OF, `${HOST}:is$1`).replace(/:host(?![\w(-])/gu, HOST);
 export const asOwnCss = (css) =>
-  css
-    .replace(/\[data-studio-host\]((?::is\([^()]*\))?):not\(:where\([^()]*\)\)/gu, `${HOST}$1`)
-    .replace(/\[data-studio-host\]:is\(([^()]*)\)/gu, ':host($1)')
-    .replaceAll(HOST, ':host');
+  css.replace(UNHOSTED, `${HOST}$1`).replace(AS_HOST_OF, ':host$1').replaceAll(HOST, ':host');
 
 /**
  * The template of one section (`{ id, tag, attributes, html, css, source }`: `attributes` is the text of the static ones on

@@ -78,6 +78,51 @@ test('a rule for the page root stays whole on the page', () => {
     );
 });
 
+test('a rule for the tag of the page stays on the page, in products that share nothing', () => {
+  const ferry = `<section class="plan" data-b="plan"><ol><li class="abfahrt" data-b="abfahrt"><b>7:10</b></li></ol></section>`;
+  assert.deepEqual(
+    split(':host { display: flow-root; padding-bottom: 5rem } .plan { display: grid } b { a: 1 }', ferry),
+    {
+      page: ':host { display: flow-root; padding-bottom: 5rem }',
+      plan: ':host(.plan) { display: grid }',
+      abfahrt: 'b { a: 1 }',
+    },
+  );
+  const choir = `<main class="stimmen" data-b="stimmen"><p>Alt</p></main><aside class="probe" data-b="probe"><p>Di</p></aside>`;
+  assert.deepEqual(
+    split(
+      '@media (width < 40rem) { :host { background: navy; color: white } } :host::before { a: 2 } p { a: 3 }',
+      choir,
+    ),
+    {
+      page: '@media (width < 40rem) { :host { background: navy; color: white } } :host::before { a: 2 }',
+      stimmen: 'p { a: 3 }',
+      probe: 'p { a: 3 }',
+    },
+  );
+});
+
+test('a rule below the tag of the page reaches the same elements in their sections, with the same weight', () => {
+  const ferry = `<section class="plan" data-b="plan"><p class="zeile">7:10</p></section><p class="zeile">Kai</p>`;
+  assert.deepEqual(
+    split(':host > .zeile { a: 1 } :host > .plan { color: red; order: 1 } :host .zeile { a: 2 }', ferry),
+    {
+      page: ':host > .zeile { a: 1 } :host > .plan { order: 1 } :host .zeile { a: 2 }',
+      plan: ':host(.plan:nth-child(n)) { color: red } :host .zeile { a: 2 }',
+    },
+  );
+  const choir = `<main class="stimmen" data-b="stimmen"><div class="stimmen"><b>Alt</b></div></main>`;
+  const css = split(':host .stimmen { color: navy } :host > main b { a: 1 } :host > .stimmen::before { a: 2 }', choir);
+  assert.deepEqual(css, {
+    page: '',
+    stimmen:
+      ':host .stimmen { color: navy } :host(.stimmen:nth-child(n)) { color: navy } :host(main:nth-child(n)) b { a: 1 } :host(.stimmen:nth-child(n))::before { a: 2 }',
+  });
+  const scoped = encapsulateStyle(css.stimmen, 'x').replaceAll(/\s+/gu, ' ');
+  assert.match(scoped, /\.stimmen[^ {]*\[_nghost-x\][^ {]* \{ color: navy/u);
+  assert.doesNotMatch(scoped, /\[_nghost-x\][^{,]* [^{,]*\[_nghost-x\]/u);
+});
+
 test('a rule for a host and for another element of the page keeps its look off the host', () => {
   const css = split(
     '.box { margin: 0; color: red; @media (width < 9px) { order: 1; top: 2px; gap: 0 } }',

@@ -7,6 +7,7 @@ import { designClassOf, freePageNamesOf } from '../design-component.mjs';
 import { bitmapDiffOf } from './bitmap-diff.mjs';
 import { isUnnamed } from '../split-components.mjs';
 import { splitFilesOf } from '../split-page.mjs';
+import { JOURNAL } from '../start-page-replace.mjs';
 import { launchCanvasApp, waitFor } from './canvas-app.mjs';
 import { openPrototype } from './prototype.mjs';
 
@@ -58,6 +59,8 @@ const writeBoth = async (design, page, key, change) => {
     await cp(page.product, product, { recursive: true });
     for (const dir of ['pages', 'elements', 'components'])
       await rm(join(product, dir), { recursive: true, force: true });
+    // Studio finishes an open journal when it opens the product: the files of that pick would replace both sides.
+    await rm(join(product, JOURNAL), { force: true });
     // An older product can hold an icon round that today's icon names refuse; no page reads it.
     const start = join(product, 'start');
     for (const file of await readdir(start).catch(() => []))

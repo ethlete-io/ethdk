@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 import { canonicalClassesOf, themeValuesOf } from './class-names.mjs';
 import { withReadMarksOf } from './split-marks.mjs';
-import { asOwnCss, asPageCss, HOST_ATTRIBUTE } from './split-section.mjs';
+import { ARGUMENT, asOwnCss, asPageCss, HOST_ATTRIBUTE } from './split-section.mjs';
 import { elementsOf, tailwindCssOf, unescaped } from './tailwind-css.mjs';
 import { classIndexOf, keysOf, withClassIndex } from './tailwind-equals.mjs';
 
@@ -44,7 +44,6 @@ const cssUnder = (dir, isRead = () => true) =>
 
 const tokensOf = (folder) => cssUnder(join(folder, 'foundations'));
 
-const ARGUMENT = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
 const OUTSIDE = new RegExp(
   `:host-context${ARGUMENT}|:has${ARGUMENT}|::ng-deep.*|^.*[\\s>+~](?=:host(?![\\w-]))`,
   'gsu',

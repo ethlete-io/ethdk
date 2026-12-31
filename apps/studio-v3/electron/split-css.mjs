@@ -4,6 +4,7 @@ const FORWARD_ONLY = /::?(?:before|after|first-line|first-letter)$|::[\w-]+(?:\(
 const ROOT = /^(?::root|html|body)$/iu;
 const ROOTS = String.raw`(?::root|html|body)(?![\w-])`;
 export const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
+const PAGE_HOST = /^:host(?![\w-])/iu;
 const NAMED_SECTION = /^\[data-section\s*=\s*(?:"[\w-]+"|'[\w-]+'|[\w-]+)\]$/u;
 const ANY_SECTION = /^\[data-section\](?::not\(\[data-(?:shared|only(?:=["']?\w+["']?)?)\]\))*$/u;
 const KEYFRAMES = /keyframes$/iu;
@@ -158,6 +159,18 @@ const rootlessOf = (parts) => {
   return parts.slice(from);
 };
 
+/** `parts` below a leading `:host`, with the weight that compound gave the rule; null when they do not start below the page tag. */
+const belowPageOf = (parts) => {
+  if (parts.length < 2 || !/^:host$/iu.test(parts[0].text) || !/[ >]/u.test(parts[1].combinator)) return null;
+  const [, { combinator, text }, ...rest] = parts;
+  const pseudo = FORWARD_ONLY.exec(text)?.[0] ?? '';
+  const weighted = `${text.slice(0, text.length - pseudo.length)}:nth-child(n)${pseudo}`;
+
+  return { isChild: combinator === '>', parts: [{ combinator: '', text: weighted }, ...rest] };
+};
+
+const isPageChild = (element) => relativesOf(element, '>').at(-1)?.localName === 'body';
+
 const withoutHostsOf = (selector, hostMark) => {
   const pseudo = FORWARD_ONLY.exec(selector)?.[0] ?? '';
 
@@ -175,13 +188,17 @@ const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch, hostMark }
     uses.add(hosts ? 'host' : 'other');
   };
   const looks = new Map();
-  if (ROOT_SUBJECT.test(given.at(-1).text) || isNamedPairOf(given) || isSectionRhythmOf(given))
+  const isPageOwn = [ROOT_SUBJECT, PAGE_HOST].some((root) => root.test(given.at(-1).text));
+  if (isPageOwn || isNamedPairOf(given) || isSectionRhythmOf(given))
     return [{ owner: null, text: selector, part: 'all' }];
-  const parts = rootlessOf(given);
+  const rootless = rootlessOf(given);
+  const below = belowPageOf(rootless);
+  const parts = below?.parts ?? rootless;
   for (const element of elements) {
     const hosted = hostOf(element);
     hosts = hosted !== null;
     for (const path of matchesOf(parts, element, canMatch)) {
+      if (below?.isChild && !isPageChild(path[0])) continue;
       const owner = ownerOf(element);
       if (owner === null) add(null, selector);
       else {
@@ -189,7 +206,7 @@ const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch, hostMark }
         path.forEach((step, index) => {
           if (ownerOf(step) !== owner || !sameHost(step, element, hostOf)) border = index;
         });
-        if (border < 0) add(owner, textOf(parts));
+        if (border < 0) add(owner, textOf(rootless));
         else {
           const outer = parts.slice(0, border + 1);
           const inner = parts.slice(border + 1);
