@@ -170,6 +170,29 @@ export const revealPlanOf = (
   return asked && frames.length ? { kind: 'section', section: asked.section, frames, round } : null;
 };
 
+/** What a person sees of a section: the box around all that is `shown` of it, without what lies beside its `frame`; its `own` box where that leaves nothing. */
+export const seenBoxOf = (
+  own: Box,
+  { shown, frame }: { shown: readonly Box[]; frame: Pick<Box, 'left' | 'right'> },
+): Box => {
+  const seen = shown
+    .map(({ left, right, top, bottom }) => ({
+      left: Math.max(left, frame.left),
+      right: Math.min(right, frame.right),
+      top,
+      bottom,
+    }))
+    .filter(({ left, right, top, bottom }) => right > left && bottom > top);
+  if (!seen.length) return own;
+
+  return {
+    left: Math.min(...seen.map(({ left }) => left)),
+    right: Math.max(...seen.map(({ right }) => right)),
+    top: Math.min(...seen.map(({ top }) => top)),
+    bottom: Math.max(...seen.map(({ bottom }) => bottom)),
+  };
+};
+
 /** The boxes of a section as `view` shows them on frames scrolled to `offsetOf`. */
 export const sectionBoxesOf = (
   { section, frames }: { section: string; frames: readonly CanvasFrame[] },

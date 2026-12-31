@@ -13,7 +13,7 @@ const PANE = '.et-overlay-runtime-pane';
 const NOT_THE_AREA = `studio-backdrop, .et-overlay-runtime-backdrop, ${OPEN_IN_THE_FRAME}`;
 const CLEAR = /^(?:transparent|rgba\(.*, 0\)|.* \/ 0\))$/u;
 
-const isPainted = (element: Element) => {
+export const isPainted = (element: Element) => {
   const style = getComputedStyle(element);
 
   return (

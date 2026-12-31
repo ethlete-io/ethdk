@@ -2568,7 +2568,9 @@ export class CanvasComponent {
       scrolls: kept,
     });
     const stored = { ...kept, ...stand };
-    const reveal = isSameView ? null : this.nextRevealOf(live, { start, stored });
+    const isStepped = !!live.reveal && 'section' in live.reveal && !!live.reveal.stepped;
+    const left = isStepped ? this.leftViewOf(live) : null;
+    const reveal = isSameView ? null : this.nextRevealOf(live, { start: left ?? start, stored });
     const { scale, tx, ty } = reveal?.at ?? start;
     const { frames } = layoutAt(scale);
     const scrolls = { ...stored, ...reveal?.scrolls };
@@ -3481,9 +3483,17 @@ export class CanvasComponent {
     return true;
   }
 
-  private savedViewOf({ savedView: remembered, viewTarget, layoutAt }: LiveView) {
-    const savedView = this.leftView?.key === this.viewKey() ? this.leftView : remembered;
-    if (!viewTarget || !savedView || !layoutAt(1).frames.length) return null;
+  private leftViewOf({ savedView, viewTarget, layoutAt }: LiveView) {
+    if (!viewTarget || !layoutAt(1).frames.length) return null;
+
+    return this.leftView?.key === this.viewKey() ? this.leftView : savedView;
+  }
+
+  /** The view the person left, unless it shows no frame. */
+  private savedViewOf(live: LiveView) {
+    const savedView = this.leftViewOf(live);
+    if (!savedView) return null;
+    const { layoutAt } = live;
     const { clientWidth: width, clientHeight: height } = this.viewport().nativeElement;
 
     return viewShowsFrame(layoutAt(savedView.scale), { ...savedView, width, height }) ? savedView : null;

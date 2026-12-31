@@ -13,6 +13,7 @@ import {
   revealPlanOf,
   roundBoxOf,
   sectionBoxesOf,
+  seenBoxOf,
   sectionScrollsOf,
   unmeasuredPage,
 } from '../src/app/canvas-reveal.ts';
@@ -297,4 +298,18 @@ test('a mark scrolls the page and the alternatives of that section, those of ano
   const scrolls = sectionScrollsOf(frames, { section: 'regal', reach, pinned: {}, offsetOf: () => 0 });
 
   assert.deepEqual(Object.keys(scrolls), ['page:phone', 'same', 'whole page']);
+});
+
+test('the box of a section is what is seen of it: what stands outside it counts, what its frame cuts off does not', () => {
+  const box = (left, right, top = 0, bottom = 50) => ({ left, right, top, bottom });
+  const frame = { left: 0, right: 400 };
+  const seen = (own, shown = [own]) => seenBoxOf(own, { shown, frame });
+
+  assert.deepEqual(seen(box(100, 300)), box(100, 300));
+  assert.deepEqual(seen(box(200, 200), [box(200, 200), box(200, 340, 10, 90)]), box(200, 340, 10, 90));
+  assert.deepEqual(seen(box(100, 200), [box(100, 200), box(60, 340, 10, 90)]), box(60, 340, 0, 90));
+  assert.deepEqual(seen(box(100, 1500)), box(100, 400));
+  assert.deepEqual(seen(box(-300, 1500)), box(0, 400));
+  assert.deepEqual(seen(box(450, 900)), box(450, 900), 'a section with nothing to see keeps its place');
+  assert.deepEqual(seen(box(200, 200, 30, 30)), box(200, 200, 30, 30));
 });

@@ -1,14 +1,28 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { signalElementMutations } from '@ethlete/core';
 import { MarkedComponent } from '../app/canvas-messages';
-import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
+import { clipsOf, innermostPartOf, rectHolds, shownRectOf, visibleRectOf } from '../app/canvas-layout';
+import { seenBoxOf } from '../app/canvas-reveal';
 import { templatePlacesIn } from './component-rows';
+import { isPainted } from './open-areas-dom';
 import { componentPlacesIn, isDrawn } from './page-outline-dom';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
+
+const paintedRectsIn = (element: Element, clips: ReturnType<typeof clipsOf>): ReturnType<typeof clipsOf> => {
+  if (!isDrawn(element)) return [];
+  const { overflowX, overflowY } = getComputedStyle(element);
+  const rect = element.getBoundingClientRect();
+  const inside = overflowX !== 'visible' || overflowY !== 'visible' ? [...clips, rect] : clips;
+
+  return [
+    ...(isPainted(element) ? [visibleRectOf(rect, clips)] : []),
+    ...[...element.children].flatMap((child) => (isFixed(child) ? [] : paintedRectsIn(child, inside))),
+  ];
+};
 
 const SECTION_MUTATIONS: MutationObserverInit = {
   subtree: true,
@@ -42,6 +56,17 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       width: (rect.right - rect.left) / scale,
       height: (rect.bottom - rect.top) / scale,
     };
+  };
+
+  const seenSectionBoxOf = (section: HTMLElement) => {
+    const clips = clipsOf(section, host);
+
+    const own = section.getBoundingClientRect();
+
+    return seenBoxOf(own, {
+      shown: [visibleRectOf(own, clips), ...paintedRectsIn(section, clips)],
+      frame: host.getBoundingClientRect(),
+    });
   };
 
   const dataRowsOf = (id: string | null) =>
@@ -119,7 +144,8 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     sectionRectOf: (id: string) =>
       shownSectionElementsOf()
         .filter((element) => freeSectionIdOf(element) === id)
-        .map((element) => element.getBoundingClientRect()),
+        .map(seenSectionBoxOf),
+    seenSectionBoxOf,
     sectionTopsOf: () =>
       Object.fromEntries(
         shownSectionElementsOf().map((element): [string, number] => [

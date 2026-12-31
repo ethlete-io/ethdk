@@ -1932,7 +1932,7 @@ export class CanvasFramesComponent {
           element.dataset['frameId'] ?? '',
           Object.fromEntries(
             site.sectionDom.sectionEntriesOf().map(([id, section]) => {
-              const box = section.getBoundingClientRect();
+              const box = site.sectionDom.seenSectionBoxOf(section);
 
               return [
                 id,

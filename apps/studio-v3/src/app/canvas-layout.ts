@@ -1364,16 +1364,20 @@ export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
   return { left, top, right: Math.max(left, cut.right), bottom: Math.max(top, cut.bottom) };
 };
 
-/** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */
-export const shownRectOf = (element: HTMLElement, within?: HTMLElement): Rect => {
+/** The boxes of the ancestors of `element` below `within` that cut off what overflows them. */
+export const clipsOf = (element: HTMLElement, within?: HTMLElement): Rect[] => {
   const clips: DOMRect[] = [];
   for (let ancestor = element.parentElement; ancestor && ancestor !== within; ancestor = ancestor.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(ancestor);
     if (overflowX !== 'visible' || overflowY !== 'visible') clips.push(ancestor.getBoundingClientRect());
   }
 
-  return visibleRectOf(element.getBoundingClientRect(), clips);
+  return clips;
 };
+
+/** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */
+export const shownRectOf = (element: HTMLElement, within?: HTMLElement): Rect =>
+  visibleRectOf(element.getBoundingClientRect(), clipsOf(element, within));
 
 type PartHit = { partId: string; rect: Rect };
 
