@@ -475,6 +475,93 @@ const NESTED = {
   },
 };
 
+const FLOATING = {
+  shop: {
+    part: 'Beutel',
+    files: {
+      ...SHOP,
+      'elements/regal/regal.html':
+        '<h2>Beutel</h2><article studio-component-beutel name="Hausmischung"></article><div style="clear: both; height: 260px"></div><article studio-component-beutel name="Espresso" [neu]="true"></article><div style="clear: both; height: 260px"></div>',
+      'components/beutel/beutel.json': JSON.stringify({ name: 'Beutel', tag: 'article' }),
+      'components/beutel/beutel.html':
+        '<div data-tall>Bild</div><b>{{ name() }}</b>@if (neu()) {<em>neu</em>}<button type="button" etToggletip="Frisch" [etToggletipOpen]="true" placement="bottom">Info</button>',
+      'components/beutel/beutel.css':
+        ':host { display: block; font-size: 20px; background: rgb(240, 226, 200); } [data-tall] { float: left; width: 160px; height: 240px; margin-right: 16px; background: rgb(122, 74, 33); color: white; } button:hover { background: rgb(255, 236, 170); }',
+      'components/beutel/beutel.component.ts':
+        'export class Beutel { public name = input.required<string>(); public neu = input(false); }',
+    },
+  },
+  club: {
+    part: 'Kader',
+    files: {
+      ...CLUB,
+      'elements/spieltag/spieltag.html':
+        '<h1>Kader</h1><div studio-component-kader rolle="Torwart"></div><div style="clear: both; height: 300px"></div><div studio-component-kader rolle="Sturm" [verletzt]="true"></div><div style="clear: both; height: 300px"></div>',
+      'components/kader/kader.json': JSON.stringify({ name: 'Kader', tag: 'div' }),
+      'components/kader/kader.html':
+        '<ul data-tall><li>Eins</li><li>Zwei</li><li>Drei</li><li>Vier</li><li>Fünf</li></ul><h3>{{ rolle() }}</h3>@if (verletzt()) {<em>verletzt</em>}<button type="button" etToggletip="Bis Mai" [etToggletipOpen]="true" placement="bottom">Vertrag</button>',
+      'components/kader/kader.css':
+        ':host { display: block; background: rgb(225, 232, 240); } ul { float: right; width: 200px; margin: 0; padding: 20px; list-style: none; line-height: 48px; background: rgb(20, 40, 90); color: white; } h3 { margin: 0; } button:hover { background: rgb(255, 236, 170); }',
+      'components/kader/kader.component.ts':
+        'export class Kader { public rolle = input.required<string>(); public verletzt = input(false); }',
+    },
+  },
+};
+
+/** How many tall children the value tables show, and what of another row stands over one of them. */
+const overTallIn = () => {
+  const cells = [
+    ...document.querySelectorAll('[data-frame-box] [data-design-host]:not([inert]) [data-use-table] [data-use-cell]'),
+  ].filter((one) => one.checkVisibility());
+  const rows = cells.map((cell) => {
+    const box = (one) => one.getBoundingClientRect();
+
+    return {
+      tall: box(cell.querySelector('[data-tall]')),
+      others: [cell.querySelector('[data-use]'), ...cell.closest('tr').querySelectorAll('[data-use-cell-title], th')]
+        .filter((one) => one.checkVisibility())
+        .map(box),
+    };
+  });
+  const isOver = (one, other) =>
+    Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
+    Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
+
+  return {
+    tall: rows.length,
+    open: document.querySelectorAll('[data-design-host]:not([inert]) .et-overlay-runtime-pane').length,
+    over: rows.filter(({ tall }, at) =>
+      rows.some(({ others }, other) => other !== at && others.some((one) => isOver(tall, one))),
+    ).length,
+  };
+};
+
+for (const [name, { part, files }] of Object.entries(FLOATING))
+  test(
+    `${name}: no row stands over a child that is taller than its use and than what is open at it`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, shot } = await openProduct(t, files);
+      const read = () =>
+        canvas()
+          .evaluate(overTallIn)
+          .catch(() => ({ tall: 0, open: 0 }));
+      await pick(part);
+      await waitFor(
+        async () => {
+          const { tall, open } = await read();
+
+          return tall > 1 && open >= tall;
+        },
+        'the table with what is open in it',
+        60_000,
+      );
+      await page.waitForTimeout(3000);
+      await shot(`own-tall-child-${name}`);
+      assert.equal((await read()).over, 0);
+    },
+  );
+
 const nestedIn = (inner) =>
   [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
     const edge = frame.getBoundingClientRect();

@@ -25,11 +25,13 @@ const boxOf = ({ left, top, width, height }) => ({
 });
 
 /** Uses that stand `across` or below each other, each with a pane that follows its use only on a scroll of the window. */
-const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidden = -1 }) => {
-  const row = title ? '<div data-use-row><p data-use-title></p><i></i></div>' : '<div data-use-cell><i></i></div>';
+const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidden = -1, tall = 0 }) => {
+  const row = title
+    ? '<div data-use-row><p data-use-title></p><i></i></div>'
+    : '<div data-use-cell><i><u></u></i></div>';
   const { window } = new JSDOM(`<main>${row.repeat(count)}</main>${'<aside></aside>'.repeat(count)}`);
   const { document } = window;
-  for (const name of ['Event', 'getComputedStyle']) {
+  for (const name of ['Event', 'getComputedStyle', 'Element', 'Text']) {
     const own = globalThis[name];
     globalThis[name] = window[name];
     t.after(() => (globalThis[name] = own));
@@ -50,7 +52,7 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
     height:
       (title && title + px(one.firstElementChild, 'margin-bottom')) +
       px(one, 'padding-top') +
-      use.height +
+      Math.max(use.height, tall) +
       px(one, 'padding-bottom'),
   });
   const nowhere = boxOf({ left: 0, top: 0, width: 0, height: 0 });
@@ -89,6 +91,8 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
   rows.forEach((one, at) => {
     one.getBoundingClientRect = () => rowBox(at);
     one.querySelector('i').getBoundingClientRect = () => useBox(at);
+    const child = one.querySelector('u');
+    if (child) child.getBoundingClientRect = () => boxOf({ ...useBox(at), height: tall });
     if (title)
       one.firstElementChild.getBoundingClientRect = () =>
         boxOf({ left: rowBox(at).left, top: rowBox(at).top, width: use.width, height: title });
@@ -155,3 +159,13 @@ for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
     makeRoom();
     assert.deepEqual(rooms(), [first, hidden, ...others]);
   });
+
+test('a workshop whose use holds a taller child: what opens above its lower edge takes no room back', (t) => {
+  const { makeRoom, rooms } = drawingOf(t, {
+    ...DRAWINGS['a joinery whose fields stand beside each other under wide panes'],
+    pane: { left: 20, top: 56, width: 120, height: 40 },
+    tall: 240,
+  });
+  makeRoom();
+  for (const room of rooms()) assert.doesNotMatch(room, /margin-bottom/u);
+});

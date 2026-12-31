@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
+import { drawnEdgesOf, EVERYWHERE } from './baustein-alone.ts';
 
 const UNPLACED = {
   position: 'relative',
@@ -138,7 +139,11 @@ export const makeRoomFor = (
       else if (!above.length && title.style.marginBottom) setRoom(title, { 'margin-bottom': null });
     }
     const own = row.getBoundingClientRect();
-    const use = usesIn(row).use?.getBoundingClientRect();
+    const { use } = usesIn(row);
+    const drawn =
+      use && inRow.length
+        ? drawnEdgesOf(use, { clip: EVERYWHERE, scale, isDrawnOnly: false, hasShadows: false })
+        : null;
     const style = getComputedStyle(row);
     const boxes = inRow.map((one) => boxAtOrigin(one, scale));
     for (const side of SIDES) {
@@ -149,7 +154,7 @@ export const makeRoomFor = (
       const next = Math.ceil(Math.max(0, beyond) - 0.01);
       if (Math.abs(next - room) >= 1) setRoom(row, { [`padding-${side}`]: next ? `${next}px` : null });
       if (side === 'left' || side === 'right') continue;
-      const isPastUse = !!use && boxes.some((box) => sign * (box[side] - use[side]) > 0);
+      const isPastUse = !!drawn && boxes.some((box) => sign * (box[side] - drawn[side]) > 0);
       const spare = isPastUse ? Math.ceil(Math.min(0, beyond) - 0.01) : 0;
       const taken = parseFloat(row.style.getPropertyValue(`margin-${side}`)) || 0;
       if (Math.abs(spare - taken) >= 1) setRoom(row, { [`margin-${side}`]: spare ? `${spare}px` : null });

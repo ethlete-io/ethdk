@@ -1,7 +1,9 @@
 /* eslint-disable ethlete/no-dom-query -- a page's Bausteine are placed by the agent's own markup; no Angular query sees their host tags */
-import { AngularRenderer } from '@ethlete/core';
-import { SourcePlace } from './source-mark';
-import { elementsAtPath } from './source-place';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AngularRenderer } from '@ethlete/core';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SourcePlace } from './source-mark.ts';
+import { elementsAtPath } from './source-place.ts';
 
 /** What a frame shows alone: the attribute that places a Baustein, or the paths of the places to try in order. */
 export type AloneTarget = string | readonly (readonly SourcePlace[])[];
@@ -166,7 +168,7 @@ const paintsOrPresses = (element: Element, style: CSSStyleDeclaration) =>
   ['::before', '::after'].some((pseudo) => !['none', 'normal'].includes(getComputedStyle(element, pseudo).content));
 
 /** The edges of all that `element` draws within `clip`, also what stands out of its own box. With `isDrawnOnly` a box counts only when it paints or can be pressed. */
-const drawnEdgesOf = (
+export const drawnEdgesOf = (
   element: Element,
   {
     clip,
@@ -239,7 +241,7 @@ export const aloneBoxOf = (
 
 const DRAWING_MARGIN = 24;
 const PLACE_ATTRIBUTE = 'data-drawing-place';
-const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+export const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
 
 const usesIn = (drawing: HTMLElement, attribute: string) =>
   drawing.hasAttribute(attribute) ? [drawing] : [...drawing.querySelectorAll<HTMLElement>(`[${attribute}]`)];
