@@ -9,7 +9,7 @@ import { keptIn } from './fixtures/kept-state.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { CLUB, SHOP } from './fixtures/split-canvas.mjs';
 import { startStateOf } from './product-state.mjs';
-import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import { roundFindingsOf, withDrawnRecommendationsOf, withRoundsInWorkOf } from './round-check.mjs';
 
 const productOf = (id, alternatives) => ({
   'pages/start/page.json': JSON.stringify({ free: true, split: true, name: 'Startseite' }),
@@ -49,7 +49,6 @@ const filesOf = async (folder) =>
     ),
   );
 
-const sizesOf = (state) => roundFindingsOf({ state }).filter(({ rule }) => rule === 'round-size');
 const DIRECT = { a: { direct: true } };
 
 for (const id of ['angebot', 'stoerungen']) {
@@ -92,13 +91,19 @@ for (const id of ['angebot', 'stoerungen']) {
     }
   });
 
-  test(`${id}: a direct change that is drawn but cannot be taken over stays to pick from`, async (t) => {
+  test(`${id}: a direct change drawn in several files stays to pick from, with one of them recommended`, async (t) => {
     const folder = await folderOf(t, productOf(id, { a: { direct: true }, b: { direct: true } }));
     const before = await filesOf(folder);
-    const [round] = (await startStateOf(folder)).sectionRounds;
+    const state = await startStateOf(folder);
+    const [round] = state.sectionRounds;
+    assert.deepEqual(roundFindingsOf({ state }), []);
     assert.deepEqual(await adoptDirect(folder, { pageId: 'start', round, change }), { offered: true });
-    const [offered] = (await startStateOf(folder)).sectionRounds;
-    assert.deepEqual([offered.direct, offered.alternatives.length], [undefined, 2]);
+    const [offered] = withDrawnRecommendationsOf(await startStateOf(folder)).sectionRounds;
+    assert.equal(offered.direct, undefined);
+    assert.deepEqual(
+      offered.alternatives.map(({ recommended }) => recommended),
+      [true, false],
+    );
     assert.deepEqual(await filesOf(folder), before);
   });
 }
@@ -156,16 +161,6 @@ for (const { what, files, id, part, dir = 'pages/start' } of EMPTIED) {
 test('an empty file is no alternative to pick', async (t) => {
   const state = await startStateOf(await folderOf(t, productOf('angebot', { a: { recommended: true, html: '' } })));
   assert.equal(state.sectionRounds[0].alternatives[0].unreadable, true);
-});
-
-test('a round to pick from may hold any number of alternatives, a direct one exactly one', async (t) => {
-  const open = (count, more = {}) =>
-    Object.fromEntries(['a', 'b', 'c', 'd'].slice(0, count).map((key, at) => [key, { recommended: !at, ...more }]));
-  const refused = async (alternatives) =>
-    sizesOf(await startStateOf(await folderOf(t, productOf('angebot', alternatives)))).length;
-  assert.deepEqual(await Promise.all([1, 2, 3, 4].map((count) => refused(open(count)))), [0, 0, 0, 0]);
-  assert.deepEqual(await Promise.all([1, 4].map((count) => refused(open(count, { replace: true })))), [0, 0]);
-  assert.deepEqual(await Promise.all([1, 2].map((count) => refused(open(count, { direct: true })))), [0, 1]);
 });
 
 test('a direct change shows as a placeholder, never as an alternative to pick', async (t) => {

@@ -30,8 +30,6 @@ import { readText, startStateOf } from './product-state.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 
-const MAX_REFUSAL_REPAIRS = 1;
-const MAX_LOOKS = 2;
 const VARIANT_FILES = ['html', 'css', 'component.ts', 'sets'];
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -145,14 +143,10 @@ export const withOpenedOf = async (input, rendered) => {
   }
 };
 
-export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null, told: [], undrawn: [] });
+export const freshLook = () => ({ asks: 0, renderedKey: null, best: null, undrawn: [] });
 
-export const mayRefuse = (variant) => {
-  if (variant.refusalRepairs >= MAX_REFUSAL_REPAIRS) return false;
-  variant.refusalRepairs++;
-
-  return true;
-};
+/** Whether a draft may still go back to the agent: once, for a refusal or for its look. */
+export const mayAsk = (variant) => variant.asks++ === 0;
 
 const contentKeyOf = ({ files, sets, look = null, drawings = [] }, state) => {
   const icons = look ? look.foundations.icons : state.icons;
@@ -181,20 +175,16 @@ export const nextLookOf = async (variant, { content, state, open = [], render, o
   variant.renderedKey = key;
   variant.undrawn = undrawn;
   if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count, undrawn };
-  const isWorthALook = findings.length || shots.length || unchanged.length || (open.length && !variant.looks);
-  if (variant.looks >= MAX_LOOKS || !isWorthALook) return { type: 'settled' };
-  variant.looks++;
-  const untold = undrawn.filter(({ name }) => !variant.told.includes(name));
-  variant.told.push(...untold.map(({ name }) => name));
+  const isWorthALook = findings.length || shots.length || unchanged.length || open.length;
+  if (!isWorthALook || !mayAsk(variant)) return { type: 'settled' };
 
   return {
     type: 'look',
     lines,
-    undrawn: untold,
+    undrawn,
     shots,
     unchanged,
     only: only ?? onlyNodesOf(content.files.html),
-    again: variant.looks > 1,
   };
 };
 
@@ -495,7 +485,7 @@ export function chatLooksOf({
 
   const copyOf = (look) => ({
     ...look,
-    variants: new Map([...look.variants].map(([id, variant]) => [id, { ...variant, told: [...variant.told] }])),
+    variants: new Map([...look.variants].map(([id, variant]) => [id, { ...variant }])),
   });
 
   const personWrote = (session, { isAnswerBeside = false } = {}) => {
@@ -635,7 +625,7 @@ export function chatLooksOf({
         before,
         after: { state, drawn: shown },
         id: shown.id,
-        drawId: `${look.number}-${shown.id}-${variant.looks}`,
+        drawId: `${look.number}-${shown.id}-${variant.asks}`,
         drawnBefore: variant.drawnBefore,
         dir: shotDir,
         renderBitmaps,
@@ -675,7 +665,7 @@ export function chatLooksOf({
             });
             const whole = ownOf(look, content, drawn.rendered);
             const rendered = await withPlacesOf(look, { ...drawn, before, variant, shotDir }, whole);
-            const drawId = `${look.number}-${id}-${variant.looks}`;
+            const drawId = `${look.number}-${id}-${variant.asks}`;
             const { component } = shown.page;
             const { drawings } = content;
 
@@ -690,7 +680,7 @@ export function chatLooksOf({
           },
         });
     if (!isLive(look)) return null;
-    if (next.type === 'settled' || (next.type === 'refused' && !mayRefuse(variant))) {
+    if (next.type === 'settled' || (next.type === 'refused' && !mayAsk(variant))) {
       variant.done = true;
       const isDrawn = await restoreBest(look, id, content);
       if (!isLive(look)) return null;
@@ -703,7 +693,7 @@ export function chatLooksOf({
       .map((path) => `\`${path}\``)
       .join(', ');
 
-    const text = repairPromptOf(next.lines, { ...next, again: next.again || !!before, files, isRequested });
+    const text = repairPromptOf(next.lines, { ...next, again: !!before, files, isRequested });
 
     return { shots: next.shots ?? [], isRequested, text: `Variante „${name}“:\n${text}` };
   };

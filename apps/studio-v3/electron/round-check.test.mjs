@@ -9,6 +9,7 @@ import { adoptOption, pickErrorOf } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import {
+  isFailure,
   markFindingsOf,
   recommendedOf,
   roundFindingsOf,
@@ -187,7 +188,7 @@ test('a picked page is not checked again, its open section round is', () => {
   assert.match(findings[0].text, /^pages\/start\/kopf-round-3\/x\.html, /u);
 });
 
-test('a round finding goes back to the agent, and after the asks run out it is released with one chat line', () => {
+test('a round finding goes back to the agent, and after its one repair it is released with one chat line', () => {
   const finding = { rule: 'unknown-icon', key: 'round:k', round: 'layout:1', variant: 'Var a', text: 'f: t' };
   const tracker = checkTrackerOf();
   const first = turnCheckOf({
@@ -200,8 +201,6 @@ test('a round finding goes back to the agent, and after the asks run out it is r
   });
   assert.match(first.message, /Korrigiere die Runden-Datei/u);
   assert.deepEqual(first.released, []);
-  turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], findings: [], roundFindings: [finding] });
-  turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], findings: [], roundFindings: [finding] });
   const last = turnCheckOf({
     tracker,
     userTurn: 1,
@@ -485,3 +484,34 @@ test('the chat names what the person sees wrong in a variant, once each, and sta
     ['In „A“ fehlt an einer Stelle der Inhalt und fehlt ein Icon.'],
   );
 });
+
+for (const { id, only, other } of [
+  { id: 'fahrplan', only: 'phone', other: 'eine Abfahrt ohne Gleis' },
+  { id: 'imkerei', only: 'desktop', other: 'ein Glas ohne Preis' },
+]) {
+  test(`${id}: all findings of a message go back together once, then what is left is told and blocks nothing`, () => {
+    const tracker = checkTrackerOf();
+    const file = `pages/start/${id}-round-1/a`;
+    const about = { round: `section:${id}:1`, variant: id };
+    const size = {
+      ...about,
+      rule: 'other-size',
+      reason: 'ändert sich mehr',
+      key: `round:${file}:other-size`,
+      text: only,
+    };
+    const field = { ...about, rule: 'data-field', reason: 'fehlt der Inhalt', key: `round:${file}:data`, text: other };
+    const check = (userTurn, roundFindings) =>
+      turnCheckOf({ tracker, userTurn, questionErrors: [], refusals: [], findings: [], roundFindings });
+
+    const { message, released } = check(1, [size, field]);
+    assert.ok(message.includes(only) && message.includes(other));
+    assert.deepEqual(released, []);
+    const fresh = { ...field, key: `${field.key}:neu` };
+    const left = check(1, [size, fresh]);
+    assert.deepEqual([left.message, left.released], [null, [size.key, fresh.key]]);
+    assert.deepEqual(left.giveUp, [`In „${id}“ ändert sich mehr und fehlt der Inhalt.`]);
+    assert.ok(![size, fresh].some(isFailure), 'the change stays on offer');
+    assert.ok(check(2, [{ ...field, key: `${field.key}:zwei` }]).message, 'the next message has its own repair');
+  });
+}

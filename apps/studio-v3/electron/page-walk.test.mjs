@@ -10,7 +10,7 @@ import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { queueOf, serialized } from './queue.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { roundFindingsOf } from './round-check.mjs';
+import { roundFindingsOf, withDrawnRecommendationsOf } from './round-check.mjs';
 import { sectionRoundFilesOf, sectionRoundFixture } from './fixtures/section-round.mjs';
 import {
   splitRoundFilesOf,
@@ -67,23 +67,25 @@ test('a section round is refused for an unknown section', async () => {
   );
 });
 
-test('a section round with no single recommendation is a round finding, one alternative is enough', async () => {
+test('a section round without a single recommendation gets one and is no round finding, one alternative is enough', async () => {
   const { page } = await startStateOf(await splitProductWithPage('findings'));
   const [a, b] = round.alternatives;
-  const findingsOf = (files) => {
-    const parsed = sectionRoundOf(files, {
-      section: 'header',
-      number: 1,
-      page,
-    }).round;
+  const settledOf = (alternatives) => {
+    const files = splitRoundWith({ alternatives });
+    const state = { page, sectionRounds: [sectionRoundOf(files, { section: 'header', number: 1, page }).round] };
+    const [shown] = withDrawnRecommendationsOf(state).sectionRounds;
 
-    return roundFindingsOf({ state: { page, sectionRounds: [parsed] } }).map((finding) => finding.text);
+    return {
+      findings: roundFindingsOf({ state }),
+      recommended: shown.alternatives.filter(({ recommended }) => recommended).map(({ id }) => id),
+    };
   };
 
-  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [{ ...a, recommended: true }] })), []);
-  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a, { ...b, recommended: true }] })), [
-    'pages/start/header-round-1/ genau eine Alternative braucht "recommended": true',
-  ]);
+  assert.deepEqual(settledOf([{ ...a, recommended: true }]), { findings: [], recommended: [] });
+  for (const recommended of [true, false]) {
+    const both = [a, b].map((one) => ({ ...one, recommended }));
+    assert.deepEqual(settledOf(both), { findings: [], recommended: [a.id] });
+  }
 });
 
 test('a page reads its section rounds', async () => {

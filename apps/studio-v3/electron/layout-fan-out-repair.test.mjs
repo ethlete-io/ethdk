@@ -35,23 +35,18 @@ const NOT_DRAWN = { ...FINDING, kind: 'not-drawn', sectionId: null, element: 'Se
 const SET = { name: 'Werte', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] };
 const notDrawnWhenBroken = (html) => (html.includes('kaputt') ? [NOT_DRAWN] : []);
 
-test(
-  'a repair that breaks a class is rendered and seen again, and its fix is rendered too',
-  { timeout: TEST_LIMIT_MS },
-  async () => {
-    const drafts = ['shrink-0 pr-3 text-inherit', 'shrink-0text-inherit', 'shrink-0 text-inherit'].map((classes) =>
-      draftOf(`<a class="${classes}">Film</a>`),
-    );
-    const { turns, rendered, final } = await lookedRoundOf(drafts);
+test('a repair that breaks a class is rendered and offered as it is drawn', { timeout: TEST_LIMIT_MS }, async () => {
+  const drafts = ['shrink-0 pr-3 text-inherit', 'shrink-0text-inherit'].map((classes) =>
+    draftOf(`<a class="${classes}">Film</a>`),
+  );
+  const { turns, rendered, final, errors } = await lookedRoundOf(drafts);
 
-    assert.equal(turns.length, 3, 'drawn, looked at, looked at again; no third look');
-    assert.match(turns[1], /pille-desktop\.png/u);
-    assert.match(turns[2], /nach deiner Änderung/u);
-    assert.match(turns[2], /pille-desktop\.png/u);
-    assert.deepEqual(rendered, drafts, 'every version was rendered, the last one included');
-    assert.equal(final, drafts[2]);
-  },
-);
+  assert.equal(turns.length, 2, 'drawn and looked at once');
+  assert.match(turns[1], /pille-desktop\.png/u);
+  assert.deepEqual(rendered, drafts, 'every version was rendered, the last one included');
+  assert.equal(final, drafts[1]);
+  assert.deepEqual(errors, []);
+});
 
 for (const [what, broken, findingsOf] of [
   ['has more findings', '<p>kaputt</p>', (html) => (html.includes('kaputt') ? [FINDING] : [])],
@@ -72,7 +67,7 @@ for (const [what, broken, findingsOf] of [
     const { turns, final } = await lookedRoundOf([first, draftOf(broken)], { findingsOf });
 
     assert.equal(final, first);
-    assert.ok(turns.length <= 3, 'no open loop');
+    assert.equal(turns.length, 2, 'no open loop');
   });
 }
 
@@ -108,7 +103,7 @@ test('the version before a worse repair comes back with its class', { timeout: T
 });
 
 test(
-  'a first version that is not drawn goes back with its error and no picture, and its repair gets the look',
+  'a first version that is not drawn goes back with its error and no picture, and its repair stands',
   { timeout: TEST_LIMIT_MS },
   async () => {
     const fixed = draftOf('<p>Film</p>');
@@ -118,7 +113,7 @@ test(
 
     assert.match(turns[1], /nicht gezeichnet, sie zeigt nur diesen Fehler: boom/u);
     assert.doesNotMatch(turns[1], /\.png/u);
-    assert.match(turns[2], /je als ganze Seite/u);
+    assert.equal(turns.length, 2);
     assert.equal(final, fixed);
   },
 );

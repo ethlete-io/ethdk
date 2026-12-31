@@ -95,10 +95,7 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
       .locator('[data-section="gruss"] h1')
       .evaluate((title) => ({ width: title.offsetWidth, scroll: title.scrollWidth }));
     assert.ok(width <= 390 && scroll <= 390, `the picked title is ${width} px wide`);
-    const [, second, ...others] = await looks();
-    assert.match(second, /Variante „Weg a“:[^]*Das ist die Seite nach deiner Änderung/u);
-    assert.doesNotMatch(second, /Weg b/u, 'the unchanged variant is not sent again');
-    assert.equal(others.length, 0, 'the limit of the first round holds');
+    assert.equal((await looks()).length, 1, 'one look for one message of the person');
   });
 }
 

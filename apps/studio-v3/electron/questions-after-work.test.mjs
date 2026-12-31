@@ -233,9 +233,9 @@ for (const id of ['tischlerei', 'lagerleitstand']) {
   }
 }
 
-for (const [fail, reason, repairs] of [
-  ['checks', 'nicht übernommen', 3],
-  ['exit', 'Die Arbeit ist abgebrochen', 1],
+for (const [fail, reason] of [
+  ['checks', 'nicht übernommen'],
+  ['exit', 'Die Arbeit ist abgebrochen'],
 ]) {
   test(`a terminal ${fail === 'exit' ? 'agent exit' : 'check failure'} is reported before the guide question`, async (t) => {
     const studio = await setup(t, 'tischlerei', { fail });
@@ -246,7 +246,7 @@ for (const [fail, reason, repairs] of [
 
     assert.ok(failure);
     assert.ok(studio.events.indexOf(failure) < studio.events.indexOf(studio.cardEvents()[0]));
-    assert.equal((await studio.turns()).filter((text) => text.includes(FIX)).length, repairs);
+    assert.equal((await studio.turns()).filter((text) => text.includes(FIX)).length, 1);
   });
 }
 

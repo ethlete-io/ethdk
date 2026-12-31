@@ -45,8 +45,6 @@ const agentOf = async (t, script) => {
   });
 };
 
-const NONE_RECOMMENDED = 'verein-round-3/ genau eine Alternative braucht';
-
 const textOf = (markup) => markup.replace(/<[^>]+>/gu, '');
 
 const pageFilesIn = (product) =>
@@ -217,7 +215,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
       const turns = [
         ['Kürze den Text', 'direct', roundOf(1, ['a'], { direct: true })],
         ['Andere Wege', 'round', recommendedIn(roundOf(2, ['a', 'b', 'c'], {}), 'a')],
-        ['Noch mehr Wege', 'refused', roundOf(3, ['a', 'b', 'c'], {})],
+        ['Noch mehr Wege', 'unnamed', roundOf(3, ['a', 'b', 'c'], {})],
       ].map(([when, kind, all]) => {
         const gates = { json: join(dir, `${kind}-json`), end: join(dir, `${kind}-end`) };
         const paths = Object.keys(all);
@@ -327,11 +325,6 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
           }, 'every alternative is painted');
           assert.deepEqual(await shownPage(), pageBefore, 'the round leaves the shown page as it was');
         }
-        if (kind === 'refused')
-          await waitFor(
-            async () => (await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8')).includes(NONE_RECOMMENDED),
-            'the agent is asked for the missing recommendation',
-          );
         await waitFor(() => input.isEnabled(), 'the agent is free again');
         await page.waitForTimeout(1500);
         assert.equal(await context.count(), 1, `${label} is still selected after „${when}“`);
@@ -339,7 +332,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
         if (kind !== 'direct') assert.equal(await inRound(at + 1), 6, 'the whole round still stands');
         assert.equal(await page.locator('[data-in-work]').count(), 0, 'nothing is left in work');
         const marks = await page.getByText('Empfehlung', { exact: true }).count();
-        assert.equal(marks > 0, kind === 'round', `${marks} recommendations after „${when}“`);
+        assert.equal(marks > 0, kind !== 'direct', `${marks} recommendations after „${when}“`);
         const errors = await page.locator('et-chat-panel .text-et-tone-danger-text').allInnerTexts();
         assert.deepEqual(errors, [], 'the person misses nothing, so the chat names nothing');
         await shot(`g24-${name}-${kind}-3-landed`);

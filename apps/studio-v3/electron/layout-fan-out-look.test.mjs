@@ -262,19 +262,17 @@ test('the review turn names the phone first screen as its own shot', () => {
 });
 
 test(
-  'a page Studio cannot draw goes back as text without a picture, and the drawn page still gets its look',
+  'a page Studio cannot draw goes back as text without a picture, and the drawn page stands',
   { timeout: TEST_LIMIT_MS },
   async () => {
     const refused = draftOf('@for (one of fehlt(); track $index) {<p>Film</p>}');
     const drawn = draftOf('<p>Film</p>');
     const { turns, rendered, final } = await lookedRoundOf([refused, drawn]);
 
-    assert.equal(turns.length, 3);
+    assert.equal(turns.length, 2);
     assert.match(turns[1], /fehlt der Datensatz "fehlt" \(pages\/start\/layouts-round-1\/data\/pille\.json\)/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
-    assert.match(turns[2], /je als ganze Seite/u);
-    assert.match(turns[2], /pille-desktop\.png/u);
-    assert.deepEqual(rendered, [drawn], 'the kept page is not rendered again');
+    assert.deepEqual(rendered, [drawn], 'the repaired page is rendered');
     assert.equal(final, drawn);
   },
 );
@@ -298,12 +296,11 @@ test(
   async () => {
     const markedOf = (inner) => draftOf(`<div data-component="Pillenzeile">${inner}<b>Eins</b><i>Zwei</i></div>`);
     const fixed = markedOf('<p>Drei</p>');
-    const { turns, final, errors } = await lookedRoundOf([markedOf('@let drei = 3; <p>{{ drei }}</p>'), fixed, fixed]);
+    const { turns, final, errors } = await lookedRoundOf([markedOf('@let drei = 3; <p>{{ drei }}</p>'), fixed]);
 
-    assert.equal(turns.length, 3, 'no turn of its own');
+    assert.equal(turns.length, 2, 'no turn of its own');
     assert.match(turns[1], /„Pillenzeile“ \(data-component\) bleibt einfaches Markup/u);
     assert.match(turns[1], /pille-desktop\.png/u);
-    assert.doesNotMatch(turns[2], /bleibt einfaches Markup/u);
     assert.equal(final, fixed);
     assert.deepEqual(errors, []);
   },
@@ -316,12 +313,12 @@ test(
   { timeout: TEST_LIMIT_MS },
   async () => {
     const drawn = draftOf('<p>Film</p>');
-    const { turns, final, errors } = await lookedRoundOf([draftOf(LACKING), drawn, drawn]);
+    const { turns, final, errors } = await lookedRoundOf([draftOf(LACKING), drawn]);
 
+    assert.equal(turns.length, 2);
     assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
     assert.match(turns[1], /pille-desktop\.png/u);
     assert.doesNotMatch(turns[1], /data-shared/u, 'what nobody sees is no repair');
-    assert.doesNotMatch(turns[2], /gibt es im Iconset nicht/u);
     assert.equal(final, drawn);
     assert.deepEqual(errors, []);
   },

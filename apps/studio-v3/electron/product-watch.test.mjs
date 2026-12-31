@@ -256,11 +256,14 @@ for (const fails of [false, true]) {
 for (const direct of [true, false]) {
   test(`an open finding of a round ${direct ? 'Studio takes over by itself stays open' : 'the person picks from is released'} once no agent works`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
-    const alternatives = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id, recommended: false }));
+    const component = { refusals: ['ein Teil fehlt'] };
+    const alternatives = [
+      { id: 'a', name: 'a', recommended: false, free: { html: '<p>Eins</p>', css: '' }, component },
+    ];
     const state = {
       ...stateOfPage('start'),
       page: { name: 'Start', sections: [{ id: 'fuss' }] },
-      sectionRounds: [{ section: 'fuss', number: 1, files: 5, direct, alternatives }],
+      sectionRounds: [{ section: 'fuss', number: 1, files: 1, direct, alternatives }],
     };
     let isWorkedOn = true;
     const watch = productWatchOf({

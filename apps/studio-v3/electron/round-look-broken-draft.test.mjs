@@ -54,7 +54,7 @@ for (const one of CASES) {
       });
       const asks = () => studio.asks(`b.${ext} ist ungültig`);
       await studio.say(HEAD_WISH);
-      await until(async () => (await asks()) === 3 && studio.shown() && studio.isIdle(), 'the round after the repairs');
+      await until(async () => (await asks()) === 1 && studio.shown() && studio.isIdle(), 'the round after the repairs');
 
       assert.deepEqual(
         studio.shown().map(({ id, recommended, inWork }) => [id, recommended, inWork]),
@@ -65,7 +65,7 @@ for (const one of CASES) {
       await studio.say(MEANWHILE);
       await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
       await until(studio.isIdle, 'the end of the next turn');
-      assert.equal(await asks(), 3, 'what the agent gave up does not go back to it');
+      assert.equal(await asks(), 1, 'what the agent gave up does not go back to it');
     });
 
   test(`${one.id}: an alternative the agent broke stays in its round while the agent repairs it`, async (t) => {
@@ -107,7 +107,7 @@ for (const one of CASES) {
       }),
     });
     await studio.say(HEAD_WISH);
-    await until(async () => (await studio.asks(error)) === 3 && studio.isIdle(), 'the end of the repairs');
+    await until(async () => (await studio.asks(error)) === 1 && studio.isIdle(), 'the end of the repairs');
     await until(() => studio.errorLines().length === 2, 'the lines of the round');
 
     assert.equal(studio.shown(), null);
@@ -169,7 +169,7 @@ for (const one of CASES)
       assert.equal(await studio.asks(), 0, 'no turn starts by itself');
 
       await studio.say(AGAIN);
-      await until(async () => (await studio.asks()) === 3 && studio.isIdle(), 'the last repair');
+      await until(async () => (await studio.asks()) === 1 && studio.isIdle(), 'the last repair');
       await until(() => studio.errorLines().length, 'the line in the chat');
       assert.deepEqual(studio.ids(), ['a']);
 
@@ -177,7 +177,7 @@ for (const one of CASES)
       await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
       await until(studio.isIdle, 'the end of the next turn');
       await studio.call('product:watch', studio.request);
-      assert.equal(await studio.asks(), 3);
+      assert.equal(await studio.asks(), 1);
       assert.deepEqual(studio.errorLines(), [FAILED_B]);
     });
 

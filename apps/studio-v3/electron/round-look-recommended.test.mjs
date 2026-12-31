@@ -27,8 +27,8 @@ for (const one of CASES)
         });
         assert.deepEqual(
           (await failedRoundOf(t, one, kind, { fail, broken: ['a'], recommended: null })).recommended,
-          [],
-          'the agent recommended none',
+          ['b'],
+          'the agent recommended none: the first drawn one is',
         );
       });
   }

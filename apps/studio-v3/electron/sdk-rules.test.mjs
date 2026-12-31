@@ -432,7 +432,7 @@ test('the colour round shown to the user keeps every palette and marks the weak 
   assert.equal(marks.c, 'Gedämpfter Text auf Grund und Stufe 1');
 });
 
-test('a finding the agent does not fix goes back to it three times and then shows once', async () => {
+test('a finding the agent does not fix goes back to it once and then shows once', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
   try {
     const folder = join(root, 'shop');
@@ -449,9 +449,9 @@ test('a finding the agent does not fix goes back to it three times and then show
     assert.equal(findings.length, 1);
     const check = () => turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], findings });
     const tracker = checkTrackerOf();
-    const repairs = [check(), check(), check()];
-    assert.ok(repairs.every(({ giveUp }) => !giveUp.length));
-    assert.match(repairs[0].message, /--studio-placeholder-text/u);
+    const repair = check();
+    assert.deepEqual(repair.giveUp, []);
+    assert.match(repair.message, /--studio-placeholder-text/u);
     const last = check();
     assert.equal(last.message, null);
     assert.deepEqual(last.giveUp, [SDK_GAVE_UP_LINE]);

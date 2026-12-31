@@ -42,8 +42,8 @@ process.stdin.on('data', (chunk) => {
     const target = join(${JSON.stringify(start)}, 'layouts-round-1');
     if (text.includes('Zeichne die Startseite')) {
       cpSync(fixture('tomflix-free-round'), target, { recursive: true });
-      const variant = JSON.parse(readFileSync(fixture('tomflix-free-round/seitenleiste.json'), 'utf8'));
-      writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify({ ...variant, recommended: true }));
+      const html = readFileSync(fixture('tomflix-free-round/seitenleiste.html'), 'utf8');
+      writeFileSync(join(target, 'seitenleiste.html'), html.replace('<h1>', '<h1><studio-icon name="gibt-es-nicht"></studio-icon>'));
       reply();
     } else if (text.includes('Korrigiere die Runden-Datei')) {
       const wait = setInterval(() => {
@@ -122,8 +122,8 @@ test(
     const repair = (await turns()).find((text) => text.includes('Korrigiere die Runden-Datei'));
     assert.match(
       repair,
-      /pages\/start\/layouts-round-1\/ genau eine Variante braucht "recommended": true/u,
-      'the finding names the round folder',
+      /pages\/start\/layouts-round-1\/seitenleiste\.html, Variante „Seitenleiste“: <studio-icon name="gibt-es-nicht">/u,
+      'the finding names the file of the variant',
     );
     await page.waitForTimeout(1500);
     const boxes = await Promise.all(

@@ -29,7 +29,6 @@ import {
 
 const TYPOGRAPHY_ROUND = fileURLToPath(new URL('./fixtures/typography-round-1.json', import.meta.url));
 const [lager, tischlerei] = CASES;
-const SECOND_LOOK = 'Das ist die Seite nach deiner Änderung';
 const WORSE = 'h1 { width: 1400px; }';
 
 const wideOf = (element) => ({
@@ -206,14 +205,12 @@ test(`${lager.id}: a repair with more findings brings the earlier version back`,
 
       return css === WORSE ? [wideOf('h1'), wideOf('p'), wideOf('ul')] : [wideOf('h1')];
     },
-    script: [
-      { when: SECOND_LOOK, say: 'So lasse ich sie.' },
-      { when: LOOK, say: 'Repariert.', files: { [`${ROUND}/a.css`]: WORSE } },
-    ],
+    script: [{ when: LOOK, say: 'Repariert.', files: { [`${ROUND}/a.css`]: WORSE } }],
   });
   await studio.say(WISH);
-  await until(async () => (await studio.looks()).length === 2, 'the second look');
+  await until(async () => (await studio.looks()).length, 'the look');
   await studio.opened();
+  assert.equal((await studio.looks()).length, 1);
   assert.equal(await studio.css('a'), FAULTY);
 });
 
@@ -289,7 +286,6 @@ for (const one of CASES) {
       prepare: withThird,
       render: (id, css) => (id === 'zweite' && css === FAULTY ? [wideOf('h1')] : []),
       script: [
-        { when: SECOND_LOOK, say: 'Passt.' },
         { when: LOOK, say: 'Repariert.', files: { [`${OPEN_ROUND}/zweite.css`]: CALM } },
         rewriteOf(STANDING, gate),
       ],
@@ -303,15 +299,13 @@ for (const one of CASES) {
     await delay(500);
     assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the turn');
     await writeFile(gate, '');
-    await until(async () => (await studio.looks()).length === 2, 'the look and the look after the repair');
-    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the looks');
+    await until(async () => (await studio.looks()).length, 'the look');
+    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the look');
     await until(() => landingsSince(studio, from).length, 'the rewritten round');
     await studio.opened();
     await delay(1_000);
-    const [first, second, ...more] = await studio.looks();
+    const [first, ...more] = await studio.looks();
     for (const [, name] of names) assert.ok(first.includes(`Variante „${name}“`), `${name} is looked at`);
-    assert.match(second, /Variante „Zweite“/u);
-    assert.equal(second.match(/Variante „/gu).length, 1, 'only the repaired variant is sent again');
     assert.deepEqual(more, []);
     assert.equal(await studio.css('zweite'), CALM);
     assert.deepEqual(
@@ -572,15 +566,14 @@ const saidIn = ({ events }) => new Set(events.filter(({ type }) => type === 'tex
 const askedFor = { when: WISH, say: PROMISE, files: alternativeOf(ROUND, 'a', { html: htmlOf('Hallo'), css: FAULTY }) };
 
 for (const cli of ['claude', 'codex']) {
-  test(`${cli}: the chat ends with what the last look repaired, not with a step between`, async (t) => {
+  test(`${cli}: the chat ends with what the look repaired`, async (t) => {
     const studio = await studioWith(t, lager, {
       cli,
       render: () => [],
       script: [
-        { when: 'nach deiner Änderung', say: REPAIRED },
         {
           when: LOOK,
-          say: 'Ich ändere den Rand.',
+          say: REPAIRED,
           files: { [`${ROUND}/a.css`]: CALM },
           starts: [`${ROUND}/a.css`],
         },
@@ -588,7 +581,7 @@ for (const cli of ['claude', 'codex']) {
       ],
     });
     await studio.say(WISH);
-    await until(async () => (await studio.looks()).length === 2, 'both looks');
+    await until(async () => (await studio.looks()).length, 'the look');
     await until(() => saidIn(studio).has(REPAIRED), 'the outcome');
     assert.deepEqual([...saidIn(studio)], [PROMISE, REPAIRED]);
   });
@@ -611,18 +604,14 @@ for (const cli of ['claude', 'codex']) {
     const studio = await studioWith(t, lager, {
       cli,
       render: () => [],
-      script: [
-        { when: 'nach deiner Änderung', say: REPAIRED, gate },
-        { when: LOOK, say: 'Passt.', files: { [`${ROUND}/a.css`]: CALM } },
-        askedFor,
-      ],
+      script: [{ when: LOOK, say: REPAIRED, gate, files: { [`${ROUND}/a.css`]: CALM } }, askedFor],
     });
     await studio.say(WISH);
-    await until(async () => (await studio.looks()).length === 2, 'the second look');
+    await until(async () => (await studio.looks()).length, 'the look');
     assert.equal((await studio.call('chat:stop', studio.request)).isStopped, true);
     await writeFile(gate, '');
     await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the stop');
-    assert.ok(!saidIn(studio).has('Passt.') && !saidIn(studio).has(REPAIRED));
+    assert.ok(!saidIn(studio).has(REPAIRED));
   });
 
   test(`${cli}: the look shows each state the drawings of a page variant open`, async (t) => {
@@ -842,11 +831,11 @@ for (const one of CASES)
       (await studio.turns()).filter((turn) => turn.includes('start/questions.json ist ungültig')).length;
     const ended = () => until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
     await studio.say(WISH);
-    await until(async () => (await asks()) === 3, 'the last repair');
+    await until(async () => (await asks()) === 1, 'the repair');
     await ended();
     await studio.say(next);
     await until(() => saidIn(studio).has('Gern.'), 'the answer to the next message');
-    await until(async () => (await asks()) > 3, 'the file goes back to the agent');
+    await until(async () => (await asks()) > 1, 'the file goes back to the agent');
     await ended();
     assert.deepEqual(
       studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),

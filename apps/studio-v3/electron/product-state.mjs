@@ -812,10 +812,9 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         errors.push(`${roundDir} ist ungültig: ${NOT_SPLIT_REFUSAL}`);
         continue;
       }
-      const leftOut = [];
       const layout = { pageId: id, round: number };
-      const roundFiles = await roundFilesOf(roundDir, { start, layout, incomplete: leftOut });
-      const read = layoutRoundOf(roundFiles, number, { hasFoundations, leftOut });
+      const roundFiles = await roundFilesOf(roundDir, { start, layout });
+      const read = layoutRoundOf(roundFiles, number, { hasFoundations });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(withDesignComponentsOf(read.round, roundFiles));
     }

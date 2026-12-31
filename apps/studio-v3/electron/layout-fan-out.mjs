@@ -27,7 +27,7 @@ import { isStartPagePicked, readText, startStateOf, stepOf } from './product-sta
 import {
   drawnPageOf,
   freshLook,
-  mayRefuse,
+  mayAsk,
   nextLookOf,
   repairPromptOf,
   roundDrawingsOf,
@@ -658,7 +658,7 @@ export function layoutFanOutOf({
       {
         state,
         id: worker.id,
-        drawId: `${round.number}-${worker.id}-${worker.looks}`,
+        drawId: `${round.number}-${worker.id}-${worker.asks}`,
         component: drawn.page.component,
         drawn,
         drawings: await roundDrawingsOf(round.folder, round.dir, worker.id),
@@ -770,7 +770,7 @@ export function layoutFanOutOf({
   const refuse = async (round, worker, lines, end = 'dropped') => {
     if (!active(round, worker)) return;
     worker.refused = lines;
-    if (!mayRefuse(worker)) {
+    if (!mayAsk(worker)) {
       recorder?.verdict({ key: worker.key, type: 'round-refused', variant: worker.id, lines });
 
       return finishWorker(round, worker, endStateOf(worker, end));
@@ -778,12 +778,12 @@ export function layoutFanOutOf({
     await sendBack(round, worker, lines);
   };
 
-  const sendBack = async (round, worker, lines, { undrawn = [], shots = [], only = null, again = false } = {}) => {
+  const sendBack = async (round, worker, lines, { undrawn = [], shots = [], only = null } = {}) => {
     worker.state = 'repairing';
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
     if (!active(round, worker)) return;
-    const message = repairPromptOf(lines, { undrawn, shots, files: filesNamedOf(round, worker), only, again });
+    const message = repairPromptOf(lines, { undrawn, shots, files: filesNamedOf(round, worker), only });
     recorder?.sent({ key: worker.key, sessionId: worker.sessionId, variant: worker.id, message, sent: message });
     worker.agent.send(message, { images: shots.map(({ path }) => path) });
   };

@@ -61,7 +61,7 @@ import {
   takenOfProduct,
 } from './shown-copy.mjs';
 import { drawingStatesOf } from './drawing-states.mjs';
-import { roundGaveUpLinesOf, turnAfterOf } from './turn-check.mjs';
+import { pickMessageOf, roundGaveUpLinesOf, turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { metPagesOf } from './met-pages.mjs';
@@ -306,9 +306,10 @@ export function registerStudioIpc({
           // The first turn of a product binds it only in the check above.
           if (isUnbound && session.productId) logoFault = await takeLogo(session);
           if (logoFault) return await askForLogo(session, logoFault);
-          await repairs.turnEnded(key, check);
           isTaking = true;
           if (session.productId) await takeDirect(session, session.productId, turnEnd, check);
+          // After the direct changes: taking them forgets what is left to a later turn.
+          if (session.productId) await repairs.turnEnded(session.productId, check);
         } catch (error) {
           if (!session.layoutBrief) throw error;
           session.layoutBrief = null;
@@ -668,15 +669,28 @@ export function registerStudioIpc({
     if (session?.productId === productId) chat.record(session, (items) => withAgentText(items, id, text));
     else void serialized(productFolderOf(productId), () => recordEvent(key, productId, text));
   };
+  const isTurnOpen = (key) => chat.liveSession(key)?.openTurns.open ?? false;
   const repairs = pickRepairsOf({
     say,
-    send,
+    ask: async (key, productId, finding, options) => {
+      // The check after the running turn finds the same and asks for it with everything else.
+      if (isTurnOpen(key)) return;
+      await send(key, productId, pickMessageOf(finding), { silent: true, quiet: true, ...options });
+      const session = chat.liveSession(key);
+      session?.check.asked(session.userTurns);
+    },
     pickAgain: async (request, check) => {
       // The check of the repair still holds the copy back, and a pick reads the copy.
       await watch.broughtShown(request.productId, check);
       await queued['option:adopt'](null, request);
     },
-    isTurnOpen: (key) => chat.liveSession(key)?.openTurns.open ?? false,
+    isTurnOpen,
+    isLeftToLater: async (productId, check) => {
+      if (!(await isWorkedOnOnceBound(productId, check))) return false;
+      leftToLaterTurn.add(productFolderOf(productId));
+
+      return true;
+    },
   });
 
   const actedPageIdOf = (key, productId, pageId) =>
@@ -1007,10 +1021,16 @@ export function registerStudioIpc({
     const folder = productFolderOf(productId);
     if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) return;
     leftToLaterTurn.delete(folder);
-    if (uncheckedFolders.has(folder)) return takeDirect(session, productId, turnEnd, check);
-    const { directPages } = await startStateOf(folder);
-    await watch.checkSizes(productId, await Promise.all(directPages.map((pageId) => startStateOf(folder, { pageId }))));
-    if (!check.ended) await takeDirect(session, productId, turnEnd, check);
+    if (!uncheckedFolders.has(folder)) {
+      const { directPages } = await startStateOf(folder);
+      await watch.checkSizes(
+        productId,
+        await Promise.all(directPages.map((pageId) => startStateOf(folder, { pageId }))),
+      );
+    }
+    if (check.ended) return;
+    await takeDirect(session, productId, turnEnd, check);
+    await repairs.turnEnded(productId, check);
   };
 
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
@@ -1412,6 +1432,9 @@ export function registerStudioIpc({
       });
       if (!result.isStopped) return result;
       await watch.refresh(key, productId);
+      await repairs.stopped(key);
+      const [beside] = sessionsOn(productId);
+      if (beside && leftToLaterTurn.has(productFolderOf(productId))) workEnded(beside);
 
       return {
         ...result,

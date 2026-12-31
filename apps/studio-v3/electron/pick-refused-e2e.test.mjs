@@ -40,7 +40,7 @@ const says = (studio, expected) =>
 const refusedPick = async (studio, { prefix, dir, html, isFixed, before, step }) => {
   const gate = join(studio.product, `gate-${step}`);
   const repair = {
-    when: `${dir}/${prefix.split(':')[1]} gewählt`,
+    when: `${dir}/${prefix.split(':')[1]}.html, Variante`,
     say: 'Gut.',
     gate,
     files: isFixed ? { [`${dir}/${prefix.split(':')[1]}.html`]: html } : {},

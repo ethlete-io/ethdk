@@ -69,7 +69,7 @@ test('a questions file the next open turn is still writing is not sent back to t
     const errors = () => events.filter(({ type }) => type === 'error').map(({ text }) => text);
     assert.deepEqual(errors(), [], 'a file the agent still repairs is not named in the chat');
     for (let turn = 0; turn < 4; turn++) await afterTurn('kino', session, () => undefined);
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 1);
     assert.deepEqual(errors(), [], 'nor is one the agent gave up on');
   } finally {
     await rm(dir, { recursive: true });

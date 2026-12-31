@@ -513,8 +513,8 @@ export const recommendsIn = (text) => {
   }
 };
 
-/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`; `files` counts the variant files, `recommendsLeftOut` says that a broken one, or one of `leftOut` that the caller could not read, was recommended. */
-export function layoutRoundOf(files, number, { hasFoundations = true, leftOut = [] } = {}) {
+/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`; `files` counts the variant files. */
+export function layoutRoundOf(files, number, { hasFoundations = true } = {}) {
   const needsLook = !hasFoundations && files.some(({ text, content }) => !content && bringsLook(text));
   const errors = [];
   const variants = [];
@@ -536,8 +536,6 @@ export function layoutRoundOf(files, number, { hasFoundations = true, leftOut = 
   if (!variants.length) return { round: null, errors };
   variants.sort((a, b) => (a.place === b.place ? 0 : a.place - b.place));
   const named = variants.find((variant) => variant.recommended) ?? variants[0];
-  const broken = files.filter(({ id }) => errors.some((error) => error.id === id));
-  const recommendsLeftOut = [...leftOut, ...broken].some(({ text }) => recommendsIn(text));
 
   return {
     round: {
@@ -545,7 +543,6 @@ export function layoutRoundOf(files, number, { hasFoundations = true, leftOut = 
       files: files.length,
       note: named.note || (variants.find((variant) => variant.note)?.note ?? ''),
       replies: [...new Set(variants.flatMap((variant) => variant.replies))],
-      ...(recommendsLeftOut ? { recommendsLeftOut } : {}),
       ...(files.some(({ content }) => content) ? { name: named.page.name } : {}),
       variants: variants.map(({ id, name, why, recommended, layout, page, look }) => ({
         id,

@@ -12,9 +12,6 @@ import { DATA_DIR, ENTRIES_DIR } from './data-sets.mjs';
 import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
 import { errorsOfAlternativesOf, NOT_DRAWN } from './round-check.mjs';
 
-const MAX_ASKS = 3;
-const MAX_REPAIRS = 6;
-
 const REFUSED_FILE_NAMES = [
   [/^start\/colors-round-/u, 'neue Vorschläge für die Farben'],
   [/^start\/typography-round-/u, 'neue Vorschläge für die Schriften'],
@@ -47,39 +44,34 @@ export const gaveUpLineOf = (error) => {
 
 const BROKEN_READERS_LINE = 'Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.';
 
-/** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. An item with `isAskedAgain` starts anew with the next user turn. */
+/** Bounds the silent repair turns of one agent session: all open items go back to the agent together, once per user turn; what is open after that `giveUp` lists once until it disappears. `asked` notes a repair somebody else sent in `userTurn`. An item with `isAskedAgain` starts anew with the next user turn. */
 export function checkTrackerOf() {
-  const asked = new Map();
   const gaveUp = new Set();
   let turn = 0;
-  let repairs = 0;
+  let isAsked = false;
 
   return {
+    asked: (userTurn) => {
+      turn = userTurn;
+      isAsked = true;
+    },
     step(items, userTurn = 0) {
       if (userTurn !== turn) {
         turn = userTurn;
-        repairs = 0;
-        asked.clear();
+        isAsked = false;
         for (const { key, isAskedAgain } of items) if (isAskedAgain) gaveUp.delete(key);
       }
       const keys = new Set(items.map((item) => item.key));
       for (const key of [...gaveUp]) if (!keys.has(key)) gaveUp.delete(key);
-      const fix = [];
-      const giveUp = [];
-      for (const item of items) {
-        if (gaveUp.has(item.key)) continue;
-        const count = asked.get(item.key) ?? 0;
-        if (count < MAX_ASKS && repairs < MAX_REPAIRS) {
-          asked.set(item.key, count + 1);
-          fix.push(item);
-        } else {
-          gaveUp.add(item.key);
-          giveUp.push(item);
-        }
-      }
-      if (fix.length) repairs++;
+      const open = items.filter(({ key }) => !gaveUp.has(key));
+      if (open.length && !isAsked) {
+        isAsked = true;
 
-      return { fix, giveUp };
+        return { fix: open, giveUp: [] };
+      }
+      for (const { key } of open) gaveUp.add(key);
+
+      return { fix: [], giveUp: open };
     },
   };
 }
@@ -182,6 +174,11 @@ export function turnCheckOf({
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };
 }
+
+/** The repair message for the one round finding a refused pick brings. */
+export const pickMessageOf = (finding) =>
+  turnCheckOf({ tracker: checkTrackerOf(), questionErrors: [], refusals: [], findings: [], roundFindings: [finding] })
+    .message;
 
 export const turnAfterOf = ({
   run,

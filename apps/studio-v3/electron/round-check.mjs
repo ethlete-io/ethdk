@@ -130,14 +130,12 @@ export const recommendedOf = (options) => {
   return options.find(isDrawn) ?? null;
 };
 
-const withDrawnRecommendation = ({ recommendsLeftOut = false, ...round }, field) => ({
-  ...round,
-  [field]: withOneRecommended(round[field], recommendsLeftOut),
-});
+const withDrawnRecommendation = (round, field) => ({ ...round, [field]: withOneRecommended(round[field], round) });
 
-const withOneRecommended = (options, recommendsLeftOut) => {
+const withOneRecommended = (options, { after }) => {
   if (options.length === 1) return options.map((option) => ({ ...option, recommended: false }));
-  if (!recommendsLeftOut && !options.some(({ recommended }) => recommended)) return options;
+  // The proposals for a new section stand at different places: none is recommended over another.
+  if (after && !options.some(({ recommended }) => recommended)) return options;
   const best = recommendedOf(options);
 
   return options.map((option) => ({ ...option, recommended: option === best }));
@@ -160,9 +158,8 @@ export const withoutFailedOf = (state, givenUp) => {
       if (!gone.length) return [round];
       const left = round[field].filter((option) => !isGone(option));
       goneIn.set(tag, { count: gone.length, isEmpty: !left.length });
-      const recommendsLeftOut = round.recommendsLeftOut || gone.some(({ recommended }) => recommended);
 
-      return left.length ? [{ ...round, [field]: left, ...(recommendsLeftOut ? { recommendsLeftOut } : {}) }] : [];
+      return left.length ? [{ ...round, [field]: left }] : [];
     });
   const layoutRounds = leftIn(state.layoutRounds, ({ number }) => layoutRoundTagOf(number), 'variants');
   const sectionRounds = leftIn(state.sectionRounds, sectionRoundTagOf, 'alternatives');
@@ -222,23 +219,10 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const drawnFree = [];
   const refused = [];
-  const roundFindings = [];
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
       const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
       const tag = layoutRoundTagOf(round.number);
-      if (
-        round.files > 1 &&
-        round.files === round.variants.length &&
-        round.variants.filter((variant) => variant.recommended).length !== 1
-      ) {
-        roundFindings.push({
-          rule: 'round-recommended',
-          tag,
-          dir,
-          text: 'genau eine Variante braucht "recommended": true',
-        });
-      }
       for (const variant of round.variants) {
         if (!variant.page.free) continue;
         drawnFree.push({
@@ -267,28 +251,6 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
     if (!round.after && !targets?.some(({ id }) => id === round.section)) continue;
     const dir = sectionRoundPathOf(pageId, round);
     const tag = sectionRoundTagOf(round);
-    if (round.direct && round.files > 1) {
-      roundFindings.push({
-        rule: 'round-size',
-        tag,
-        dir,
-        direct: true,
-        text: 'braucht genau eine Alternativen-Datei: "direct": true lässt keine Wahl',
-      });
-    } else if (
-      !round.direct &&
-      !round.after &&
-      round.files > 1 &&
-      round.files === round.alternatives.filter((alternative) => !alternative.unreadable).length &&
-      round.alternatives.filter((alternative) => alternative.recommended).length !== 1
-    ) {
-      roundFindings.push({
-        rule: 'round-recommended',
-        tag,
-        dir,
-        text: 'genau eine Alternative braucht "recommended": true',
-      });
-    }
     for (const variant of round.alternatives) {
       if (variant.unreadable || !variant.free) continue;
       const file = `${dir}/${variant.id}.html`;
@@ -327,15 +289,6 @@ export const roundFindingsOf = ({ state, lackingIn = () => [] }) => {
   };
 
   return [
-    ...roundFindings.map(({ rule, tag, dir, direct, text }) => ({
-      ...(direct ? { direct } : {}),
-      rule,
-      reason: rule === 'round-size' ? `sie ${text}` : 'nicht genau ein Entwurf ist empfohlen',
-      key: `round:${dir}:${rule}`,
-      round: tag,
-      variant: null,
-      text: `${dir}/ ${text}`,
-    })),
     ...unreadableIn(state).flatMap(({ round, variant, errors }) =>
       errors.map((error) => undrawnFindingOf({ rule: 'not-read', round: sectionRoundTagOf(round), variant, error })),
     ),

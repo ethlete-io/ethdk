@@ -95,7 +95,7 @@ const openWithAgent = async (t, { files, id, label }, script) => {
 for (const one of PRODUCTS) {
   const { name, id, label, place } = one;
   test(
-    `${name}: a wish for the phone changes the phone alone, one that touches the desktop is refused`,
+    `${name}: a wish for the phone changes the phone alone, one that touches the desktop is repaired once and arrives`,
     { timeout: 240_000 },
     async (t) => {
       const direct = (rule) => ({ a: { name: 'Mehr Abstand', direct: true, rule } });
@@ -120,7 +120,8 @@ for (const one of PRODUCTS) {
         'the change stands',
       );
       assert.equal(await page.getByText('hat nicht geklappt').count(), 0);
-      const [repair] = await repairs();
+      const [repair, ...more] = await repairs();
+      assert.deepEqual(more, [], 'one repair, then it arrives');
       assert.match(repair, /soll nur Mobil ändern .*, ändert aber auch Desktop: /u);
       assert.match(repair, place);
       await shot(`size-${name}-3-stands`);
@@ -179,6 +180,7 @@ test('shop: an alternative that keeps changing the desktop is named in the chat'
   ]);
   await app.wish('Zeig zwei Wege');
   await app.page.getByText('In „Weit“ ändert sich auch die Desktop-Ansicht.').waitFor({ timeout: 60_000 });
+  assert.equal((await app.repairs()).length, 1);
   await roundShown(app, { id: shop.id, alternatives: ['a', 'b'], devices: BOTH });
   await app.shot('size-shop-4-round-open');
   await app.page.getByRole('button', { name: 'Einpassen' }).click();

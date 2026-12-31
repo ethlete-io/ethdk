@@ -59,7 +59,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.ok(!(shown.adoptedUpTo.startseite >= 1));
     assert.deepEqual(
       roundFindingsOf({ state: shown }).map(({ rule }) => rule),
-      ['round-recommended'],
+      [],
     );
     const [{ variants }] = shown.layoutRounds;
     for (const [at, own] of ['leute', 'ueber'].entries()) {
