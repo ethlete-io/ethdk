@@ -624,7 +624,10 @@ export class DesignComponentSiteComponent {
 
     return alone ? `translate(${-alone.left}px, ${-alone.top}px)` : null;
   });
-  public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
+  public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, {
+    isEnabled: () => this.freePage(),
+    page: () => this.pageElement(),
+  });
   protected sectionError = computed(() => {
     this.layoutCount();
 
@@ -648,7 +651,7 @@ export class DesignComponentSiteComponent {
     }
     if (!this.freePage()) return [];
     const open = this.markedOpen();
-    const area = open && openAreaOf(this.elementRef.nativeElement, open.key);
+    const area = open && openAreaOf(this.pageElement(), open.key);
     const areaRect = area && this.sectionDom.localRectOf(area.element, area.rect);
     const areaRects = area && areaRect ? this.uncovered([areaRect], [area.element]) : [];
     if (open && !open.isInside) return areaRects;
@@ -778,7 +781,7 @@ export class DesignComponentSiteComponent {
               ? [alone]
               : [
                   ...(inPage ? [inPage] : []),
-                  ...openAreasIn(this.elementRef.nativeElement).map(({ element }) => element),
+                  ...openAreasIn(this.pageElement()).map(({ element }) => element),
                   ...this.markedUseElements(),
                   ...this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()),
                 ],
@@ -1054,6 +1057,11 @@ export class DesignComponentSiteComponent {
     return !folders || sources.some((source) => folders.includes(folderOf(source)));
   }
 
+  /** The element that holds the page as it is now, also while its state before is still the one that is seen. */
+  public pageElement() {
+    return this.host().nativeElement;
+  }
+
   protected measureAfterMotion() {
     if (this.marked()) this.motionCount.update((count) => count + 1);
   }
@@ -1068,7 +1076,7 @@ export class DesignComponentSiteComponent {
 
   /** The SDK component the page writes directly under a canvas point. */
   public sdkPartAt(point: { x: number; y: number }) {
-    return sdkNameAtIn(this.elementRef.nativeElement, point);
+    return sdkNameAtIn(this.pageElement(), point);
   }
 
   /** The error this frame shows instead of its page, else the one over its sections. */
@@ -1086,7 +1094,7 @@ export class DesignComponentSiteComponent {
   }
 
   public draggableAt(point: { x: number; y: number }): HTMLElement | null {
-    const root = this.elementRef.nativeElement;
+    const root = this.pageElement();
     const piece = this.markedPieces().find(
       (one): one is HTMLElement => one instanceof HTMLElement && isDrawn(one) && rectHolds(shownRectOf(one), point),
     );
@@ -1110,7 +1118,7 @@ export class DesignComponentSiteComponent {
   public followedElement() {
     const followed = this.followed();
 
-    return followed ? followedElementIn(this.elementRef.nativeElement, followed) : undefined;
+    return followed ? followedElementIn(this.pageElement(), followed) : undefined;
   }
 
   public isMarkedByPlace(piece: HTMLElement) {
@@ -1163,7 +1171,7 @@ export class DesignComponentSiteComponent {
   }
 
   private uncovered(rects: LocalRect[], elements: readonly Element[]) {
-    const holes = openAreasOver(this.elementRef.nativeElement, elements).flatMap(
+    const holes = openAreasOver(this.pageElement(), elements).flatMap(
       ({ element, rect }) => this.sectionDom.localRectOf(element, rect) ?? [],
     );
 
@@ -1187,7 +1195,7 @@ export class DesignComponentSiteComponent {
   private markedPageElement() {
     const at = this.alone() || this.marked() === null ? null : this.markedElement();
 
-    return typeof at === 'string' ? pageElementAt(this.elementRef.nativeElement, at) : null;
+    return typeof at === 'string' ? pageElementAt(this.pageElement(), at) : null;
   }
 
   /** The canvas inspects before its mark arrives, so the root ends only with a mark it once had. */

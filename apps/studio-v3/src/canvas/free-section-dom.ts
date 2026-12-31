@@ -46,16 +46,21 @@ const SECTION_MUTATIONS: MutationObserverInit = {
   attributeFilter: ['data-section', 'data-name', 'data-only'],
 };
 
-/** The section DOM of a free page under `host`, read while `enabled()` holds: the outermost `data-section` elements with a valid id, as rendered. A signal read of it updates when the section markup changes; call it in an injection context. */
-export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
+/** The section DOM of the free page in `page()` in the coordinates of `host` around it, read while `isEnabled()` holds: the outermost `data-section` elements with a valid id, as rendered. A signal read of it updates when the section markup changes; call it in an injection context. */
+export const freeSectionDomOf = (
+  host: HTMLElement,
+  { isEnabled, page }: { isEnabled: () => boolean; page: () => HTMLElement },
+) => {
   const mutations = signalElementMutations(host, SECTION_MUTATIONS);
   const isRead = () => {
     mutations();
 
-    return enabled();
+    return isEnabled();
   };
   const sectionElementsOf = () =>
-    isRead() ? (outermostSectionsOf(host).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[]) : [];
+    isRead()
+      ? (outermostSectionsOf(page()).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[])
+      : [];
   const shownSectionElementsOf = () => sectionElementsOf().filter(isShown);
   const sectionElementOf = (id: string | null) =>
     id ? shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : undefined;
@@ -95,8 +100,8 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
   };
 
   const openedElementsOf = ({ id, opened = [] }: MarkedComponent) => {
-    const drawn = componentPlacesIn(host).filter((place) => place.id === id);
-    const places = templatePlacesIn(host);
+    const drawn = componentPlacesIn(page()).filter((place) => place.id === id);
+    const places = templatePlacesIn(page());
 
     return drawn.flatMap(({ element }) => (opened.includes(places.get(element)?.place ?? '') ? [element] : []));
   };
@@ -134,7 +139,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       return [...marked, ...dataRowsOf(id)];
     },
     sectionElementsOf,
-    read: (): FreeSectionsRead | null => (isRead() ? freeSectionsOf(host) : null),
+    read: (): FreeSectionsRead | null => (isRead() ? freeSectionsOf(page()) : null),
     sectionIdAt: (point: { x: number; y: number }) => {
       const hit = shownSectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), point));
 

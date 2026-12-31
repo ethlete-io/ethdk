@@ -4,6 +4,7 @@ import { animationFrames, concatMap, from, last, map, Observable, scan, takeWhil
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { hasBackdrop } from './frame-beyond-screen';
 import { watchOpened } from './frame-opened';
+import { NOT_KEPT } from './kept-page';
 
 /** Fewer than the frames an SDK overlay needs to enter let it take the focus after `inert` ends. */
 const STILL_FRAMES = 12;
@@ -31,7 +32,7 @@ export type Pressed = {
 };
 
 const elementOf = (host: HTMLElement, id: string) => {
-  const found = [...(frameBoxOf(host) ?? host).querySelectorAll<HTMLElement>(`[id=${JSON.stringify(id)}]`)];
+  const found = [...(frameBoxOf(host) ?? host).querySelectorAll<HTMLElement>(`[id=${JSON.stringify(id)}]${NOT_KEPT}`)];
 
   return found.find((element) => element.checkVisibility());
 };

@@ -3,6 +3,7 @@ import { KbdPlatform, matchesKbdChord } from '@ethlete/components';
 import { AngularRenderer } from '@ethlete/core';
 import { Subscription, filter, fromEvent, merge, tap } from 'rxjs';
 import { MissingPage } from '../app/missing-page';
+import { NOT_KEPT } from './kept-page';
 
 /** A step through the prototype; `top` is where it was left in another window. */
 export type ScreenVisit = { id: number; fragment: string | null; top?: number };
@@ -23,7 +24,7 @@ const decoded = (text: string) => {
 };
 
 const fragmentTargetOf = (box: HTMLElement, fragment: string) => {
-  const found = [...box.querySelectorAll<HTMLElement>(`[id=${JSON.stringify(fragment)}]`)];
+  const found = [...box.querySelectorAll<HTMLElement>(`[id=${JSON.stringify(fragment)}]${NOT_KEPT}`)];
 
   return found.find((element) => element.checkVisibility()) ?? null;
 };

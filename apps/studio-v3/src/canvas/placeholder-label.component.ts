@@ -2,6 +2,7 @@
 import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, Component, ElementRef, inject, input, ViewEncapsulation } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
+import { NOT_KEPT } from './kept-page';
 
 const SLOTS = ['top-right', 'bottom-right', 'center', 'top-left', 'bottom-left'] as const;
 const MIN_WIDTH = 48;
@@ -43,7 +44,7 @@ export class PlaceholderLabelComponent {
         }
         this.renderer.removeAttribute(this.tag, 'hidden');
         const scope = host.closest('[data-frame-id]') ?? host.getRootNode();
-        const others = [...(scope as ParentNode).querySelectorAll<HTMLElement>('*')]
+        const others = [...(scope as ParentNode).querySelectorAll<HTMLElement>(`*${NOT_KEPT}`)]
           .filter(
             (other) =>
               other.children.length === 0 &&

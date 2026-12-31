@@ -786,10 +786,10 @@ export class CanvasFramesComponent {
       const inSection = sections?.componentPlacesAt(point) ?? [];
       const opened = this.openedAt(frameId, { point, inSection });
       const shown = this.pageSites().find(({ site }) => site.frameId() === frameId);
-      const open = shown && !shown.site.alone() ? openAreaKeyAt(shown.element, point) : null;
+      const open = shown && !shown.site.alone() ? openAreaKeyAt(shown.site.pageElement(), point) : null;
       const sectionName = this.siteOf(frameId)?.sectionAt(point) ?? null;
       const sdkPart = sectionName && pageSite?.sdkPartAt(point);
-      const headings = shown ? drawingHeadingsAtIn(shown.element, point) : [];
+      const headings = shown ? drawingHeadingsAtIn(shown.site.pageElement(), point) : [];
       const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
 
       return {
@@ -831,7 +831,11 @@ export class CanvasFramesComponent {
       this.pageSites().flatMap(({ site, element }) =>
         site.isNext()
           ? []
-          : workRectsIn(element, { sectionIds, frameId: element.dataset['frameId'] ?? '', scale: this.scale }),
+          : workRectsIn(site.pageElement(), {
+              sectionIds,
+              frameId: element.dataset['frameId'] ?? '',
+              scale: this.scale,
+            }),
       ),
     unsettled: () => {
       const keys = new Set(this.designFrames.unsettled());
@@ -1236,7 +1240,7 @@ export class CanvasFramesComponent {
 
     return shown.site.alone()
       ? { path: hit.path }
-      : { keys: pageElementKeysOf(shown.element, hit.element), element: hit.element };
+      : { keys: pageElementKeysOf(shown.site.pageElement(), hit.element), element: hit.element };
   }
 
   private atScreenSize(frame: CanvasFrame): CanvasFrame {
@@ -1643,13 +1647,13 @@ export class CanvasFramesComponent {
       const attribute = frame.page?.drawingOf ?? frame.page?.alone;
       if (attribute) {
         if (typeof attribute !== 'string') continue;
-        const alone = aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute });
-        if (alone) this.sendOutline(frameId, { outline: alone, mark: this.takeMovedMark(frameId, { site, element }) });
+        const alone = aloneOutlineOf(site.pageElement(), { file, device: frame.device ?? 'desktop', attribute });
+        if (alone) this.sendOutline(frameId, { outline: alone, mark: this.takeMovedMark(frameId, site) });
         continue;
       }
       if (isAloneOnly) continue;
       if (site.sectionDom.read()?.error !== null) continue;
-      const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
+      const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(site.pageElement()) };
       const sought = frameId.startsWith(NEXT_FRAME) ? next?.soughtPlaces : this.content().soughtPlaces;
       const elements = site.sectionDom.sectionElementsOf();
       const sections = new Map(elements.map((section) => [freeSectionIdOf(section) ?? '', section]));
@@ -1671,14 +1675,14 @@ export class CanvasFramesComponent {
                 ]),
               ),
             }
-          : openedOutlineOf(element, {
+          : openedOutlineOf(site.pageElement(), {
               sections,
               ...this.conditionsOf({ file, frame, isNext: frameId.startsWith(NEXT_FRAME) }),
             })),
         decorativeImages,
-        ...(sought?.file === file && { found: foundPlaceOf(sought, { root: element, sections }) }),
+        ...(sought?.file === file && { found: foundPlaceOf(sought, { root: site.pageElement(), sections }) }),
       };
-      this.sendOutline(frameId, { outline, mark: this.takeMovedMark(frameId, { site, element }) });
+      this.sendOutline(frameId, { outline, mark: this.takeMovedMark(frameId, site) });
     }
   }
 
@@ -1692,17 +1696,14 @@ export class CanvasFramesComponent {
   }
 
   /** Where the moved piece stands in the page drawn anew, once: the shell looks it up in the outline that goes out with it. */
-  private takeMovedMark(
-    frameId: string,
-    { site, element }: { site: DesignComponentSiteComponent; element: HTMLElement },
-  ): PieceMark | null {
+  private takeMovedMark(frameId: string, site: DesignComponentSiteComponent): PieceMark | null {
     const followed = this.followed();
     if (followed?.frameId !== frameId || !followed.place || followed.movedText !== null) return null;
     const piece = site.followedElement();
     if (!piece || piece === followed.piece) return null;
     this.followed.set({ ...followed, piece, movedText: piece.getAttribute(SOURCE_TEXT_ATTRIBUTE) ?? '' });
     if (site.alone()) {
-      const path = alonePathOf(element, piece);
+      const path = alonePathOf(site.pageElement(), piece);
 
       return path && { frameId, section: '', components: [], path };
     }
@@ -1714,8 +1715,8 @@ export class CanvasFramesComponent {
       section: (section && freeSectionIdOf(section)) ?? '',
       components: section
         ? componentPlacesIn(section).flatMap(({ element: one, ...place }) => (one.contains(piece) ? [place] : []))
-        : openedComponentsAround(element, piece),
-      ...(site.markedElement() && { inspected: pageElementKeysOf(element, piece) }),
+        : openedComponentsAround(site.pageElement(), piece),
+      ...(site.markedElement() && { inspected: pageElementKeysOf(site.pageElement(), piece) }),
     };
   }
 
@@ -1724,7 +1725,9 @@ export class CanvasFramesComponent {
     const component = shown?.site.page()?.component;
     const memory = shown && this.openedMemories.get(JSON.stringify([shown.site.file(), shown.site.device()]));
 
-    return component && !shown.site.alone() && memory ? openedPlacesAt(shown.element, { ...at, memory }) : null;
+    return component && !shown.site.alone() && memory
+      ? openedPlacesAt(shown.site.pageElement(), { ...at, memory })
+      : null;
   }
 
   /** The conditions of the page in `file` on the device of `frame`, in page order. */
@@ -1744,7 +1747,7 @@ export class CanvasFramesComponent {
         ({ site, element }) => element.dataset['frameId'] === `${isNext ? NEXT_FRAME : ''}${id}` && site.isFinished(),
       );
 
-      return [{ drawing: selectId, press: condition.press ?? [], element: shown?.element ?? null }];
+      return [{ drawing: selectId, press: condition.press ?? [], element: shown?.site.pageElement() ?? null }];
     });
     const shown = new Set(conditions.map(({ drawing }) => drawing));
     const kept = [...memory.conditions.keys()]

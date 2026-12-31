@@ -2,6 +2,7 @@
 import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 import { watchDrawingIds } from './frame-drawing-ids';
 import { holdRestingPopover } from './frame-modals';
+import { NOT_KEPT } from './kept-page';
 
 const INTERACTIVE = 'label, a[href], button, input, select, textarea, summary';
 
@@ -54,6 +55,6 @@ export class FrameScopeDirective {
   }
 
   private ownById(id: string) {
-    return this.frame.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+    return this.frame.querySelector<HTMLElement>(`#${CSS.escape(id)}${NOT_KEPT}`);
   }
 }

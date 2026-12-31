@@ -1,4 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- the opened content is the agent's own markup; no Angular query sees it */
+import { NOT_KEPT } from './kept-page';
 
 type Rows = { top: number; bottom: number };
 type Edges = Rows & { left: number; right: number };
@@ -57,7 +58,7 @@ const contentIn = (box: HTMLElement, entering: readonly Element[] = []) => {
     }
   };
   // The presses come before the frame is as high as its page: only what is fixed to the frame ends with it.
-  for (const page of box.querySelectorAll('[data-design-host]:not([data-kept-page])'))
+  for (const page of box.querySelectorAll(`[data-design-host]${NOT_KEPT}`))
     walk(page, { left: frame.left, right: frame.right, top: -Infinity, bottom: Infinity });
 
   return shown;

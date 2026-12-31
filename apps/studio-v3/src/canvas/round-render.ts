@@ -22,6 +22,7 @@ import { unreadableSizeOf } from './drawn-text-size';
 import { drawsBeyond, isSvgDefinition } from './svg-drawn';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
 import { carriedSpacesOf } from './section-space';
+import { NOT_KEPT } from './kept-page';
 
 type RenderedFindingKind =
   | 'overflow'
@@ -218,7 +219,7 @@ const snippetOf = (text: string | null | undefined) => {
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content. */
 const siteOf = (box: HTMLElement) => {
-  const body = box.querySelector('[data-design-host][data-free-root]:not([data-kept-page]) > [data-free-body]');
+  const body = box.querySelector(`[data-design-host][data-free-root]${NOT_KEPT} > [data-free-body]`);
 
   return body ? { site: body, frame: box.getBoundingClientRect() } : null;
 };
@@ -710,8 +711,11 @@ const freezeAnimations = (win: Window) => {
 const sectionBoxesOf = (box: HTMLElement): RenderedSection[] => {
   const { left, top } = box.getBoundingClientRect();
 
-  return freeSectionsOf(box).sections.flatMap(({ id }) => {
-    const rect = box.querySelector(`[data-section="${id}"]`)?.getBoundingClientRect();
+  const placed = siteOf(box);
+  if (!placed) return [];
+
+  return freeSectionsOf(placed.site).sections.flatMap(({ id }) => {
+    const rect = placed.site.querySelector(`[data-section="${id}"]`)?.getBoundingClientRect();
 
     return rect
       ? [
@@ -741,9 +745,11 @@ const heightsOf = (box: HTMLElement) =>
     ];
   });
 
+const DRAWN_PAGE = `[data-design-host]:not([inert])${NOT_KEPT}`;
+
 /** The width of a frame whose drawing is wider than it, by its key in the measured sizes. */
 const widerOf = (box: HTMLElement) => {
-  const drawing = box.querySelector('[data-design-host]:not([inert], [data-kept-page]) [data-drawing]');
+  const drawing = box.querySelector(`${DRAWN_PAGE} [data-drawing]`);
   const width = drawing
     ? Math.ceil(drawing.getBoundingClientRect().right - box.getBoundingClientRect().left - box.clientLeft)
     : 0;
@@ -787,8 +793,8 @@ const framesAtRest = (win: Window) => {
   });
 };
 
-const DRAWN_ROWS = '[data-design-host]:not([inert], [data-kept-page]) [data-use-row]';
-const DRAWN_LINES = '[data-design-host]:not([inert], [data-kept-page]) [data-use-line]';
+const DRAWN_ROWS = `${DRAWN_PAGE} [data-use-row]`;
+const DRAWN_LINES = `${DRAWN_PAGE} [data-use-line]`;
 const DRAWN_CELLS = `${DRAWN_LINES} [data-use-cell]`;
 
 /** Half the gap between two cells of a grid, so that no neighbour is in the picture of one. */

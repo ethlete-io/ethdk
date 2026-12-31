@@ -126,10 +126,19 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       return frame && (await frame.locator(`[data-design-host="${FRAME}"] *`).count()) ? frame : null;
     }, 'the first state');
     await canvas.evaluate((frame) => {
-      const seen = (window.grown = { blank: 0, errors: 0, unmarked: 0, counts: [] });
+      const seen = (window.grown = { blank: 0, errors: 0, unmarked: 0, twice: [], pictures: {}, counts: [] });
       const site = document.querySelector(`[data-design-host="${frame}"]`).closest('et-design-component-site');
       const isBare = (page) => !page.closest('[data-design-host]') && page.checkVisibility({ opacityProperty: true });
+      const look = () => {
+        for (const error of document.querySelectorAll('[data-section-error]'))
+          seen.twice.push(`${error.dataset.sectionError}: ${error.textContent.slice(0, 60)}`);
+      };
+      // Every state between two pictures counts too, so none that is painted is missed.
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true });
       const record = () => {
+        look();
+        for (const one of document.querySelectorAll('et-design-component-site:has([data-section])'))
+          seen.pictures[one.dataset.frameId] = (seen.pictures[one.dataset.frameId] ?? 0) + 1;
         if ([...site.querySelectorAll('[data-section]')].some(isBare)) seen.unmarked += 1;
         const count = document.querySelectorAll(`[data-design-host="${frame}"] *`).length;
         if (!count) seen.blank += 1;
@@ -151,6 +160,9 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
     assert.equal(late.blank, 0, 'no blank picture while it grows');
     assert.equal(late.errors, 0, `${late.counts}`);
     assert.equal(late.unmarked, 0, 'the page that is seen keeps its styles while the next state comes');
+    assert.deepEqual(late.twice, [], 'no error over a page while two of its states stand in the frame');
+    for (const device of ['desktop', 'phone'])
+      assert.ok(late.pictures[`r1:a:${device}`] > 100, `${device} is looked at`);
     assert.equal(await chip.locator('[data-in-work]').innerText(), 'in Arbeit');
     const box = await page.locator('et-canvas').boundingBox();
     const { x, y } = await canvas.locator(`[data-frame-box="${FRAME}"]`).boundingBox();
@@ -168,8 +180,15 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
     await waitFor(async () => !(await chip.locator('[data-in-work]').count()), 'the mark goes', 90_000);
     const done = await canvas.evaluate(() => window.grown);
     assert.deepEqual([done.blank, done.errors, done.unmarked], [late.blank, 0, 0], `${done.counts}`);
+    assert.deepEqual(done.twice, [], 'no error over the page as it ends');
     assert.ok(done.counts.length - late.counts.length <= 1, `ends in one step: ${done.counts}`);
     await shot('finished');
+    await canvas.evaluate((frame) => {
+      const section = document.querySelector(`[data-design-host="${frame}"] [data-section]`);
+      section.after(section.cloneNode(true));
+    }, FRAME);
+    const said = await waitFor(() => canvas.locator(`[data-section-error="${FRAME}"]`).count(), 'a real twin is named');
+    assert.equal(said, 1);
   });
 
 for (const id of ['kaffee-shop', 'lagerleitstand'])

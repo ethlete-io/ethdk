@@ -54,12 +54,12 @@ const listedIn = (
 export const createInspector = () => {
   let lists = new WeakMap<Element, Named[]>();
 
-  const listOf = ({ site, element: host }: PageSite, point: Point): Named[] => {
+  const listOf = ({ site }: PageSite, point: Point): Named[] => {
     const names = new Map((site.page()?.components ?? []).map(({ id, name }) => [id, name]));
     const alone = site.alone();
     const id = alone ? null : site.sectionDom.sectionIdAt(point);
     const root = alone
-      ? aloneRootIn(host)
+      ? aloneRootIn(site.pageElement())
       : site.sectionDom.sectionElementsOf().find((section) => freeSectionIdOf(section) === id);
     if (!root) return [];
     const known = lists.get(root);
