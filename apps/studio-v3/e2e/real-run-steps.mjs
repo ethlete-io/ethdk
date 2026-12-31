@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { PNG } from 'pngjs';
 
 const KINDS = ['wish', 'message', 'pick', 'undo', 'redo'];
@@ -33,16 +34,40 @@ export const stepsOf = (text) => {
   return steps;
 };
 
-const entriesOf = (dir, name) => {
-  const path = join(dir, `${name}.jsonl`);
+const CHUNK_BYTES = 1024 * 1024;
 
-  return existsSync(path)
-    ? readFileSync(path, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line))
-    : [];
+/** The lines of the file `path`, read in pieces: a record can be longer than the longest string. */
+const linesOf = function* (path) {
+  const file = openSync(path, 'r');
+  try {
+    const decoder = new StringDecoder('utf8');
+    const buffer = Buffer.alloc(CHUNK_BYTES);
+    let rest = '';
+    for (let size = readSync(file, buffer); size; size = readSync(file, buffer)) {
+      const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
+      rest = lines.pop();
+      yield* lines.filter(Boolean);
+    }
+    if (rest) yield rest;
+  } finally {
+    closeSync(file);
+  }
 };
+
+const entriesOf = (dir, name, { from = 0, keeps = () => true } = {}) => {
+  const path = join(dir, `${name}.jsonl`);
+  const entries = [];
+  let count = 0;
+  for (const line of existsSync(path) ? linesOf(path) : []) {
+    if (count++ < from) continue;
+    const entry = JSON.parse(line);
+    if (keeps(entry)) entries.push(entry);
+  }
+
+  return { entries, count };
+};
+
+const isNoState = ({ event }) => event?.type !== 'start';
 
 /** The output tokens the agents report in the recorded `chunks`; null when none does. */
 export const outputTokensOf = (chunks) => {
@@ -65,15 +90,17 @@ export const outputTokensOf = (chunks) => {
 
 /** What the recording below `record` holds from now on; the returned function reads it at the end of a step. */
 export const recordingFrom = (record) => {
-  const read = () => {
+  const read = (from = []) => {
     const [run] = existsSync(record) ? readdirSync(record).sort().slice(-1) : [];
 
-    return RECORDED.map((name) => (run ? entriesOf(join(record, run), name) : []));
+    return RECORDED.map((name, at) =>
+      run ? entriesOf(join(record, run), name, { from: from[at], keeps: isNoState }) : { entries: [], count: 0 },
+    );
   };
-  const before = read().map((entries) => entries.length);
+  const before = read().map(({ count }) => count);
 
   return () => {
-    const [sent, stream, verdicts] = read().map((entries, at) => entries.slice(before[at]));
+    const [sent, stream, verdicts] = read(before).map(({ entries }) => entries);
     const events = verdicts.map(({ event }) => event);
 
     return {
