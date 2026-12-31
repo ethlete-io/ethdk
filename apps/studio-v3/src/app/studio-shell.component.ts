@@ -2801,7 +2801,8 @@ export class StudioShellComponent {
     const listed = components.filter((place) => outlineWayTo(rows, place).length);
     if (!section && !listed.length && !open) return;
     const isListed = !section || section === this.markedSection();
-    const places = inspected ? components : isListed ? listed : [];
+    // The rows can come after the click: `markedPlaces` finds the component once they are there.
+    const places = inspected || (isListed && !listed.length) ? components : isListed ? listed : [];
     const [marked] = places.slice(-1);
     if (marked && !inspected) {
       const value = outlineWayTo(rows, marked).at(-1)?.value ?? null;

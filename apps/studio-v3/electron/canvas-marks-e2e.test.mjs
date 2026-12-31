@@ -165,6 +165,64 @@ for (const fixture of PICKS) {
   });
 }
 
+/** Keeps what the canvas tells of its pages from Studio until `window.freeOutlines()`, as a busy canvas does. */
+const holdOutlines = async (page) => {
+  await page.waitForFunction(() => window.ng?.getComponent(document.querySelector('et-studio-shell')));
+  await page.evaluate(() => {
+    const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    const held = [];
+    shell.outlined = (outline) => held.push(outline);
+    window.freeOutlines = () => {
+      delete shell.outlined;
+      for (const outline of held) shell.outlined(outline);
+      return held.length;
+    };
+  });
+};
+
+for (const fixture of PICKS) {
+  test(`${fixture.name}: a component clicked before its rows are known is marked`, { timeout: 240_000 }, async (t) => {
+    const { page, canvas, shot } = await openProduct(t, await filesOf(fixture), { beforeProduct: holdOutlines });
+    const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
+    const section = desktop.locator(`[data-section="${fixture.section}"]`);
+    const component = section.locator('[studio-component-bewegung]');
+    const button = component.getByRole('button', { name: 'Verschieben' });
+    const mark = desktop.locator('.outline-4');
+    await button.waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await pickSection(page, section);
+    await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
+    await bringIntoView(page, button);
+
+    const { x, y, width, height } = await button.boundingBox();
+    await page.evaluate(() => {
+      const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+      const pick = shell.pickSection;
+      shell.pickSection = (picked) => {
+        window.picked = picked;
+        pick.call(shell, picked);
+      };
+    });
+    await page.mouse.click(x + width / 2, y + height / 2);
+    const picked = await waitFor(() => page.evaluate(() => window.picked), 'the click is answered');
+    assert.deepEqual(
+      picked.components.map(({ id }) => id),
+      ['bewegung'],
+    );
+    assert.ok((await page.evaluate(() => window.freeOutlines())) > 0, 'the rows come after the click');
+    await waitFor(
+      async () => sameBox(await mark.boundingBox(), await component.boundingBox()),
+      'component marked',
+      10_000,
+    ).catch(async (error) => {
+      error.message += ` ${JSON.stringify(await viewOf(page))}`;
+      throw error;
+    });
+    assert.equal((await viewOf(page)).component?.id, 'bewegung');
+    await shot(`lost-click-${fixture.name}`);
+  });
+}
+
 const besideOf = async (t, fixture, columns) => {
   const files = await filesOf(fixture);
   const css = `elements/${fixture.section}/${fixture.section}.css`;
