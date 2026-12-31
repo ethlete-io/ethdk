@@ -81,6 +81,20 @@ test('the plain files run apart from the window files, which are dealt out one b
   assert.deepEqual(filesOf(suite, []).sort(), Object.values(suite).flat().sort());
 });
 
+test('the window files are dealt by their measured seconds, and an unmeasured one counts as a middle one', () => {
+  const electron = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `dir/${name}.test.mjs`);
+  const seconds = { 'a.test.mjs': 400, 'c.test.mjs': 300, 'e.test.mjs': 90 };
+  const shares = (files) =>
+    [1, 2, 3].map((index) => partOfSuite({ unit: [], electron: files }, parsePart([`--shard=${index}/3`]), seconds));
+  const expected = [['a'], ['c'], ['b', 'd', 'e', 'f']].map((names) => names.map((name) => `dir/${name}.test.mjs`));
+
+  assert.deepEqual(
+    shares(electron).map((share) => share.electron),
+    expected,
+  );
+  assert.deepEqual(shares([...electron].reverse()), shares(electron));
+});
+
 test('the jobs of the workflow run every file of the suite exactly once', () => {
   const root = join(import.meta.dirname, '../..');
   const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');

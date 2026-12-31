@@ -2,9 +2,10 @@
 import { spawn } from 'node:child_process';
 import { availableParallelism, constants, tmpdir, userInfo } from 'node:os';
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import measuredSeconds from './studio-v3-electron-seconds.json' with { type: 'json' };
 import { openPathsOf, processesOf, runTmpDir, sweepTargets } from './tmp-sweep.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -67,10 +68,24 @@ export const parsePart = (args) => {
 const shareOf = (files, share) =>
   share ? [...files].sort().filter((_, position) => position % share.total === share.index - 1) : [];
 
-/** Deals the files out one by one, so neighbours in the alphabet land in different parts. */
-export const partOfSuite = ({ unit, electron }, part) => ({
+const UNMEASURED_SECONDS = 60;
+
+const shareBySeconds = (files, share, seconds) => {
+  if (!share) return [];
+  const secondsOf = (file) => seconds[basename(file)] ?? UNMEASURED_SECONDS;
+  const shares = Array.from({ length: share.total }, () => ({ total: 0, files: [] }));
+  for (const file of [...files].sort().sort((a, b) => secondsOf(b) - secondsOf(a))) {
+    const lightest = shares.reduce((least, next) => (next.total < least.total ? next : least));
+    lightest.total += secondsOf(file);
+    lightest.files.push(file);
+  }
+  return shares[share.index - 1].files.sort();
+};
+
+/** Deals the unit files out one by one, and the window files by their measured seconds, the longest first. */
+export const partOfSuite = ({ unit, electron }, part, seconds = measuredSeconds) => ({
   unit: shareOf(unit, part.unit),
-  electron: shareOf(electron, part.electron),
+  electron: shareBySeconds(electron, part.electron, seconds),
 });
 
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>
