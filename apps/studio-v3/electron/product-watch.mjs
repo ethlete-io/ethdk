@@ -748,6 +748,7 @@ export const productWatchOf = ({
     tracked,
     checkSizes,
     openRoundFindingsOf,
+    allRoundFindingsOf,
     checkSplits,
     variantLooked,
     keepDrawFindings,

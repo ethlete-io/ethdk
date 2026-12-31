@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -68,13 +68,14 @@ const lookOf = (box) =>
   );
 
 for (const { one, part, round, names, row, caseInput, html, drawings, drawn, table = null } of PRODUCTS)
-  for (const end of ['lands', 'stop', 'refused'])
+  for (const end of ['lands', 'stop', 'refused', 'offered'])
     test(
-      `${one.id}: ${{ lands: 'after the pick the cases of the data stand side by side in the opened part, the page stays', stop: 'a stop between the drawings and the change leaves the page and the part as after the pick', refused: 'a change Studio refuses leaves no drawings in the part, one a repair turn heals keeps them' }[end]}`,
+      `${one.id}: ${{ lands: 'after the pick the cases of the data stand side by side in the opened part, the page stays', stop: 'a stop between the drawings and the change leaves the page and the part as after the pick', refused: 'a change Studio refuses leaves no drawings in the part, one a repair turn heals keeps them', offered: 'a change that stands to pick from shows its cases in the part only after the pick' }[end]}`,
       { timeout: 420_000 },
       async (t) => {
         const isStopped = end === 'stop';
         const isRefused = end === 'refused';
+        const isOffered = end === 'offered';
         process.env.FAKE_AGENT_NAMES = JSON.stringify({ names, same: [] });
         t.after(() => delete process.env.FAKE_AGENT_NAMES);
         const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-cases-'));
@@ -172,6 +173,10 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
           more: { recommended: undefined, meets: [], direct: true },
         });
         const caseFile = { [`${part}/${id}.drawings.html`]: drawings };
+        const second = Object.fromEntries(
+          Object.entries(change).map(([path, text]) => [path.replace(/\/a\.(?=[^/]+$)/u, '/b.'), text]),
+        );
+        const offered = { ...change, ...second, ...caseFile };
         const gate = join(dir, 'draw');
         // As the real agent, it names each file it writes: a stop keeps what nobody named as an edit from outside.
         const drawnFirst = {
@@ -193,7 +198,13 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
             say: 'Übernommen.',
             steps: isStopped
               ? [{ gate, starts: Object.keys(drawnFirst), files: drawnFirst }]
-              : [{ gate, files: { ...change, ...caseFile } }],
+              : [
+                  {
+                    gate,
+                    ...(isOffered && { starts: Object.keys(offered) }),
+                    files: isOffered ? offered : { ...change, ...caseFile },
+                  },
+                ],
             files: {},
             ...(isStopped && { gate: join(dir, 'never') }),
           },
@@ -233,6 +244,40 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
 
           return;
         }
+        if (isOffered) {
+          const chip = page.locator(`[data-chip$=":r1:a:desktop"] [role="button"]:not([aria-disabled])`);
+          await waitFor(async () => !(await button('Stoppen').isVisible()), 'the turn is over', 90_000);
+          await page.waitForTimeout(4_000);
+          if (part.startsWith('elements/')) await sectionRowsIn(page, row).first().click({ timeout: 60_000 });
+          else await open();
+          await waitFor(async () => (await chip.count()) === 1, 'the change is offered', 60_000).catch(
+            async (error) => {
+              await shot('error');
+              throw error;
+            },
+          );
+          await page.waitForTimeout(4_000);
+          await shot('2-opened');
+          const cases = (await leftOfTurn()).filter((path) => path.endsWith('.drawings.html'));
+          assert.deepEqual(
+            cases.map((path) => dirname(path).endsWith('-round-1')),
+            [true],
+            'the drawings stand beside the change, none in the part',
+          );
+          await button('Einpassen').click();
+          await page.waitForTimeout(1_000);
+          await chip.click();
+          await button('Übernehmen').click();
+          await showsCases('the pick brings the cases');
+          await shot('3-picked');
+          const { undoOnce } = stepButtonsOf(page);
+          await undoOnce();
+          await waitFor(async () => (await chip.count()) === 1, 'the undo offers the change again', 60_000);
+          for (const text of Object.values(drawn))
+            assert.equal((await casesNow()).includes(text), false, `no case ${text}`);
+
+          return;
+        }
         const refusedLines = () => page.getByText('hat nicht geklappt').count();
         const isRefusedOnce = (times) =>
           waitFor(
@@ -249,7 +294,15 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
           await open();
           await page.waitForTimeout(4_000);
           await shot('2-opened');
-          assert.deepEqual(await leftOfTurn(), [], 'the drawings and the refused change are gone');
+          const left = await leftOfTurn();
+          const isBeside = (path) => dirname(path).endsWith('-round-1');
+          assert.ok(
+            left.some((path) => isBeside(path) && path.endsWith('/a.html')),
+            'the refused change stays on disk',
+          );
+          const cases = left.filter((path) => path.endsWith('.drawings.html'));
+          assert.deepEqual(cases.map(isBeside), [true], 'its drawings stand beside it, none in the part');
+          assert.match(await fileOf(cases[0]), /data-drawing/u);
           for (const name of Object.keys(drawn))
             assert.equal(await page.getByText(name, { exact: true }).count(), 0, `no case ${name}`);
           assert.equal(await canvas().locator('[data-design-error]').count(), 0, 'no frame shows an error');
@@ -308,12 +361,22 @@ for (const { one, part, round, names, row, caseInput, html, drawings, drawn, tab
             60_000,
           );
           const withoutCases = await casesNow();
+          const shownNames = new Set();
+          let early = [];
           await studio.say(HEALED);
           await waitFor(
-            async () => (await source()).includes(`${caseInput.split(' ')[0]} = input(`),
+            async () => {
+              for (const name of Object.keys(drawn))
+                if (await page.getByText(name, { exact: true }).count()) shownNames.add(name);
+              const isHealed = (await source()).includes(`${caseInput.split(' ')[0]} = input(`);
+              if (!isHealed) early = [...shownNames];
+
+              return isHealed;
+            },
             'the change is healed',
             60_000,
           );
+          assert.deepEqual(early, [], 'no case is shown before the change it belongs to');
           await waitFor(async () => !(await button('Stoppen').isVisible()), 'the healed turn is over', 60_000);
           await showsCases('the cases of the healed change stand');
           await shot('3-healed');

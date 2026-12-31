@@ -115,14 +115,15 @@ for (const one of PRODUCTS) {
       await shot(`size-${name}-2-phone-only`);
 
       await wish('Nochmal am Handy');
-      await page
-        .getByText('Die Änderung „Mehr Abstand“ hat nicht geklappt. Die Seite bleibt, wie sie war.')
-        .waitFor({ timeout: 60_000 });
-      assert.deepEqual(await pageFilesIn(product), taken);
+      await waitFor(
+        async () => (await pageFilesIn(product))[`elements/${id}/${id}.css`] !== taken[`elements/${id}/${id}.css`],
+        'the change stands',
+      );
+      assert.equal(await page.getByText('hat nicht geklappt').count(), 0);
       const [repair] = await repairs();
       assert.match(repair, /soll nur Mobil ändern .*, ändert aber auch Desktop: /u);
       assert.match(repair, place);
-      await shot(`size-${name}-3-refused`);
+      await shot(`size-${name}-3-stands`);
     },
   );
 }

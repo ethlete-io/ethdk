@@ -82,7 +82,7 @@ for (const name of Object.keys(PRODUCTS)) {
     const direct = { direct: true, recommended: undefined, meets: [wishes[1]] };
     await writeFiles(folder, variantOf('pages/start/inhalt-round-2', 'a', direct, '<h1>Drei</h1>'));
     const round = (await startStateOf(folder)).sectionRounds.find(({ number }) => number === 2);
-    assert.ok(await adoptDirect(folder, { pageId: 'start', round, change: null, isOpen: false }));
+    assert.ok(await adoptDirect(folder, { pageId: 'start', round, change: null }));
     assert.deepEqual(await open(), wishes.slice(2));
 
     const further = { meets: [wishes[2]], page: { name: 'Weiter' } };

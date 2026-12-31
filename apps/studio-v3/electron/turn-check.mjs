@@ -148,7 +148,7 @@ export function turnCheckOf({
     ],
     userTurn,
   );
-  // What a direct round leaves open is told once, when Studio drops that round.
+  // What a direct round leaves open is told when Studio takes it over or offers it, not here.
   const giveUp = ended.filter(({ roundFinding }) => !roundFinding?.direct);
   const brokenGiveUp = giveUp.filter(({ refusal }) => brokenReaders.includes(refusal));
   const unasked = giveUp.filter(({ refusal }) => questionErrors.includes(refusal));

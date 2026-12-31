@@ -154,16 +154,29 @@ const elementOfSection = (folder, pageId, key) =>
     ?.attributes.map(({ name }) => PART.exec(name))
     .find(Boolean)?.[2];
 
+/** The path of the drawings of the part that the round `place` of page `pageId` changes; null when it is not in the page. */
+export const partDrawingsFileOf = (folder, { pageId, place }) => {
+  const id = place.component ? place.section : elementOfSection(folder, pageId, place.section);
+
+  return id ? `${partPathOf(`studio-${place.component ? 'component' : 'element'}-${id}`)}.drawings.html` : null;
+};
+
+/** The drawings of the part itself that stand in `roundDir` beside a change offered instead of taken over, as `[absolute path, text]` for the pick of it; none without. */
+export const offeredDrawingsOf = (folder, { pageId, roundDir, place }) => {
+  const names = readdirSync(join(folder, roundDir));
+  const isOfAlternative = (file) =>
+    names.some((name) => name !== file && name.startsWith(file.slice(0, -'drawings.html'.length)));
+  const file = names.find((name) => name.endsWith('.drawings.html') && !isOfAlternative(name));
+  const to = file && partDrawingsFileOf(folder, { pageId, place });
+
+  return to ? [[join(folder, to), readFileSync(join(folder, roundDir, file), 'utf8')]] : [];
+};
+
 /** Whether the part that the round `place` of page `pageId` changes has several drawings of its own, in a file `isWritten` accepts. */
 export const showsAtPart = (folder, { pageId, place, isWritten }) => {
-  const id = place.component ? place.section : elementOfSection(folder, pageId, place.section);
-  const attribute = `studio-${place.component ? 'component' : 'element'}-${id}`;
+  const file = partDrawingsFileOf(folder, { pageId, place });
 
-  return (
-    !!id &&
-    isWritten(join(folder, `${partPathOf(attribute)}.drawings.html`)) &&
-    ownDrawingsOf(folder, attribute).length > 1
-  );
+  return !!file && isWritten(join(folder, file)) && drawingsIn(join(folder, file)).drawn.length > 1;
 };
 
 const readIfThere = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '');

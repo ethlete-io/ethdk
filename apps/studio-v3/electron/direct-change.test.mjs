@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,7 +66,7 @@ for (const id of ['angebot', 'stoerungen']) {
     assert.deepEqual(roundFindingsOf({ state }), []);
     assert.deepEqual(state.directPages, ['start']);
 
-    const { picked } = await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false });
+    const { picked } = await adoptDirect(folder, { pageId: 'start', round, change });
     assert.ok(picked.written.includes(`elements/${id}/${id}.html`));
     assert.equal(await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8'), '<h1>Eins</h1>');
     assert.deepEqual((await startStateOf(folder)).directPages, []);
@@ -76,21 +77,29 @@ for (const id of ['angebot', 'stoerungen']) {
     assert.deepEqual(after.sectionRounds, [], 'the change would be taken over again');
   });
 
-  test(`${id}: a direct change with open checks, a missing file or two results leaves the page as it was`, async (t) => {
-    const broken = [
-      [DIRECT, true],
-      [{ a: { direct: true, html: null } }, false],
-      [{ a: { direct: true }, b: { direct: true } }, false],
-    ];
-    for (const [alternatives, isOpen] of broken) {
-      const folder = await folderOf(t, productOf(id, alternatives));
+  test(`${id}: a direct change that cannot be drawn leaves the page as it was, its files stay and it is not tried again`, async (t) => {
+    for (const html of [null, '<h1>Eins</h1', '<et-gibt-es-nicht></et-gibt-es-nicht>']) {
+      const folder = await folderOf(t, productOf(id, { a: { direct: true, html } }));
       const before = await filesOf(folder);
       const [round] = (await startStateOf(folder)).sectionRounds;
-      assert.equal(await adoptDirect(folder, { pageId: 'start', round, change, isOpen }), null);
+      assert.equal(await adoptDirect(folder, { pageId: 'start', round, change }), null);
       const after = await startStateOf(folder);
-      assert.deepEqual(await filesOf(folder), before);
+      const now = await filesOf(folder);
+      for (const path of Object.keys(before).filter((one) => one !== 'pages/start/changes.json'))
+        assert.equal(now[path], before[path], path);
       assert.deepEqual(after.sectionRounds, []);
+      assert.ok(existsSync(join(folder, `pages/start/${id}-round-1/a.json`)));
     }
+  });
+
+  test(`${id}: a direct change that is drawn but cannot be taken over stays to pick from`, async (t) => {
+    const folder = await folderOf(t, productOf(id, { a: { direct: true }, b: { direct: true } }));
+    const before = await filesOf(folder);
+    const [round] = (await startStateOf(folder)).sectionRounds;
+    assert.deepEqual(await adoptDirect(folder, { pageId: 'start', round, change }), { offered: true });
+    const [offered] = (await startStateOf(folder)).sectionRounds;
+    assert.deepEqual([offered.direct, offered.alternatives.length], [undefined, 2]);
+    assert.deepEqual(await filesOf(folder), before);
   });
 }
 
@@ -127,7 +136,7 @@ for (const { what, files, id, part, dir = 'pages/start' } of EMPTIED) {
     const change = { id: 'eins', text: 'Inhalt entfernt.', pageId: 'start', pick: true };
     const [round] = state.sectionRounds;
     const back = await keptIn(t, folder);
-    assert.ok(await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false }));
+    assert.ok(await adoptDirect(folder, { pageId: 'start', round, change }));
 
     const after = await startStateOf(folder);
     const now = await filesOf(folder);

@@ -80,7 +80,7 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
     const round = (await startStateOf(folder)).sectionRounds.find((each) => isOwn(each) && each.number === number);
     assert.equal(round?.direct, true);
 
-    return { pageId: 'start', round, isOpen: false, change: changeOf(`direkt-${number}`) };
+    return { pageId: 'start', round, change: changeOf(`direkt-${number}`) };
   };
 
   test(`${one.name}: a direct change of a ${kind} leaves its open round, a pick closes it, both are taken back`, async (t) => {

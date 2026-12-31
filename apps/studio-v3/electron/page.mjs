@@ -257,7 +257,7 @@ export const settledAtOf = (stored) =>
     ).filter(([, number]) => Number.isInteger(number)),
   );
 
-/** The `taken` map of `changes.json` (section or component id to the numbers of its direct rounds Studio took over, each settled without the older ones); anything else is ignored. */
+/** The `taken` map of `changes.json` (section or component id to the numbers of its direct rounds Studio took over or refused, each settled without the older ones); anything else is ignored. */
 export const takenOf = (stored) =>
   Object.fromEntries(
     Object.entries(stored?.taken && typeof stored.taken === 'object' ? stored.taken : {}).filter(([, numbers]) =>

@@ -24,7 +24,6 @@ import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { isPlaceChange, isRoundOf, newSectionRoundDirOf, openWishesOf, START_PAGE_ID } from './page.mjs';
-import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
 import {
@@ -62,7 +61,7 @@ import {
   takenOfProduct,
 } from './shown-copy.mjs';
 import { drawingStatesOf } from './drawing-states.mjs';
-import { turnAfterOf } from './turn-check.mjs';
+import { roundGaveUpLinesOf, turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { metPagesOf } from './met-pages.mjs';
@@ -102,6 +101,7 @@ import { newlyOperableIn } from './states-places.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { openLinksLineOf } from './page-links.mjs';
+import { NOT_DRAWN, isFailure } from './round-check.mjs';
 import { openDirectPathsOf, picksInTurnOf } from './picks-in-turn.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
 import { productWritesSettled, queueOf, serialized } from './queue.mjs';
@@ -135,6 +135,13 @@ const sdkAlikeLogged = (answer) =>
 const sdkPairsLogged = (answer) =>
   process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-pairs ${JSON.stringify(answer)}`);
 
+/** A finding of a change that stands in the page: it says what is missing there, never that the change is left out. */
+const asStanding = (finding) => ({
+  ...finding,
+  blocksPick: false,
+  reason: finding.reason === NOT_DRAWN ? 'fehlt ein Teil' : finding.reason,
+});
+
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
   ipcMain,
@@ -152,6 +159,7 @@ export function registerStudioIpc({
   namesLimitMs = undefined,
   onProject = () => undefined,
   notify = () => undefined,
+  onStep = () => undefined,
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
@@ -159,9 +167,9 @@ export function registerStudioIpc({
   const isCurrent = (at) => !run.closed && at === run.generation;
 
   const recorder = runRecorderFromEnv();
-  onStep = () => undefined,
   const recordedKinds = new Set(['text', 'status', 'thinking', 'thinking-end']);
   const emit = (event) => {
+    if (!recordedKinds.has(event.type)) onStep(event);
     if (event.type === 'noted') watch.windowOutdated(event.key);
     if (recorder && !recordedKinds.has(event.type)) {
       recorder.verdict(event);
@@ -169,7 +177,6 @@ export function registerStudioIpc({
         const session = chat.liveSession(event.key);
         const productId = session?.productId ?? session?.written;
         if (productId) recorder.snapshot('after-turn', productFolderOf(productId));
-    if (!recordedKinds.has(event.type)) onStep(event);
       }
     }
     if (!window.isDestroyed())
@@ -860,16 +867,17 @@ export function registerStudioIpc({
     leftToLaterTurn.delete(folder);
     const tellAtLanding = (tell) => linesAtLanding.set(productId, [...(linesAtLanding.get(productId) ?? []), tell]);
     const { directPages } = await startStateOf(folder);
-    const refused = new Map();
+    const notTaken = [];
     const changed = new Set();
+    const { partDrawingsFileOf } = await import('./page-drawings.mjs');
     for (const pageId of directPages) {
       const state = await startStateOf(folder, { pageId });
-      const open = watch.openRoundFindingsOf(productId, state);
       const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
       // What changes inside a section comes first, then the moves in the order their places need, then what goes.
       const direct = state.sectionRounds
         .filter((round) => round.direct)
         .sort((a, b) => (a.placeAt ?? -1) - (b.placeAt ?? -1));
+      const findings = watch.allRoundFindingsOf(folder, state);
       for (const round of direct) {
         if (!isCurrent(at) || check.ended) return;
         if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) {
@@ -879,24 +887,37 @@ export function registerStudioIpc({
         }
         const { name, unreadable, place } = round.alternatives[0];
         const dir = roundPathOf(folder, { pageId, round });
-        const part = `${round.component ? 'components' : 'elements'}/${round.section}`;
-        const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
-        if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable && !place) {
+        const drawings = partDrawingsFileOf(folder, { pageId, place: round });
+        const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
+        const open = findings.filter(({ key }) => dir && key.startsWith(`round:${dir}/`));
+        const tell = (lines) => {
+          for (const line of lines) tellAtLanding(() => say(key, productId, line));
+        };
+        const tellOffered = () => {
+          const isLeftOut = open.some((finding) => isFailure({ ...finding, direct: false }));
+          const offered = isLeftOut ? [] : [`Die Änderung „${name}“ liegt bei „${target}“ zur Auswahl.`];
+          tell([...offered, ...roundGaveUpLinesOf(open)]);
+        };
+        if (dir && picksInTurn.isOutdated(folder, dir) && !unreadable && !place) {
           check.isTaking = true;
           await offerDirect(folder, dir);
-          changed.add(part);
+          changed.add(drawings);
+          tellOffered();
           continue;
         }
-        const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId);
         check.isTaking = true;
-        const drawn = dir ? readdirSync(join(folder, dir)).map((name) => join(folder, dir, name)) : [];
-        const writes = writesSince(session, drawn);
         const before = componentIdsIn(folder);
-        const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
+        const taken = await adoptDirect(folder, { pageId, round, change });
         if (!isCurrent(at)) return;
+        const isOffered = taken?.offered === true;
+        if (dir && (!taken || isOffered)) notTaken.push({ dir, drawings, isOffered });
+        if (isOffered) {
+          tellOffered();
+          continue;
+        }
         if (taken) {
-          changed.add(part);
+          changed.add(drawings);
           addAtLanding(productId, change.id);
           if (taken.picked) nameParts(key, productId, taken.picked, { before });
           tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
@@ -904,23 +925,42 @@ export function registerStudioIpc({
             await recordEvent(key, productId, taken.broken);
             tellAtLanding(() => emit({ key, type: 'noted', text: taken.broken }));
           }
+          tell(roundGaveUpLinesOf(open.map(asStanding)));
         } else {
-          if (writes && !refused.has(part)) refused.set(part, writes);
           tellAtLanding(() =>
             say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`),
           );
         }
       }
     }
-    for (const [part, writes] of refused) {
-      // Another change of the same part stands, and what the agent wrote into the part may belong to it.
-      if (changed.has(part)) continue;
-      const { next, remove } = await takenBackIn(folder, productId, {
-        writes,
-        isOwn: (path) => dirname(path) === part && isWrittenBy(writes, folder, path),
+    const hasStep = changed.size > 0 || notTaken.some(({ isOffered }) => isOffered);
+    for (const { dir, drawings: path } of notTaken) {
+      // Another change of the same part stands, and the drawings the agent wrote may belong to it.
+      if (!path || changed.has(path)) continue;
+      changed.add(path);
+      const files = readdirSync(join(folder, dir)).map((file) => join(folder, dir, file));
+      const writes = writesSince(session, files);
+      if (!writes || !isWrittenBy(writes, folder, path)) continue;
+      const { next, remove } = await takenBackIn(folder, productId, { writes, isOwn: (one) => one === path });
+      if (!Object.keys(next).length && !remove.length) continue;
+      const drawn = await readText(join(folder, path));
+      await writeProduct(folder, {
+        next: { ...next, ...(drawn !== null && { [`${dir}/${basename(path)}`]: drawn }) },
+        remove,
       });
-      if (Object.keys(next).length + remove.length) await writeProduct(folder, { next, remove });
     }
+    if (!notTaken.length || hasStep) return;
+    // Nothing the person sees has changed: a state of its own would be an undo that does nothing.
+    const kept = notTaken.flatMap(({ dir }) => [
+      join(dirname(dir), 'changes.json'),
+      ...readdirSync(join(folder, dir), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(folder, join(entry.parentPath, entry.name))),
+    ]);
+    const next = Object.fromEntries(
+      await Promise.all(kept.map(async (path) => [path, await readFile(join(folder, path))])),
+    );
+    await keepShown(productId, { wrote: { next, remove: [] }, isFollowed: lastKept.get(productId)?.isFollowed });
   };
   const watchedRuns = new Map();
   /** Offers the direct changes a Studio that ended left behind: the picks made in their turn are forgotten. Resolves with whether this run opens the product for the first time. */

@@ -77,7 +77,7 @@ for (const fixture of PICKS) {
 
       const change = { id: 'rename', text: 'Rename', pageId: 'start' };
       const result = direct
-        ? await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false })
+        ? await adoptDirect(folder, { pageId: 'start', round, change })
         : await adoptOption(folder, { step: 'startseite', section, id: 'fresh', round: 1, change });
       assert.ok(result?.picked);
       assert.deepEqual(JSON.parse(await readFile(join(folder, kindFile), 'utf8')).entries, {
@@ -143,7 +143,7 @@ for (const fixture of PICKS) {
 
       const change = { id: 'rename', text: 'Rename', pageId: 'start' };
       const result = direct
-        ? await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false })
+        ? await adoptDirect(folder, { pageId: 'start', round, change })
         : await adoptOption(folder, { step: 'startseite', section, id: 'fresh', round: 1, change });
       assert.ok(result?.picked);
       const picked = await startStateOf(folder);

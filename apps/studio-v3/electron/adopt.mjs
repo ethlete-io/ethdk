@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { DATA_DIR } from './data-sets.mjs';
 import { colorsCssOf } from './colors.mjs';
@@ -327,7 +327,7 @@ async function adoptSectionAlternative(
     }),
   });
   const { pickedSectionOf } = await import('./split-edit.mjs');
-  const { pickedDrawingsOf } = await import('./page-drawings.mjs');
+  const { offeredDrawingsOf, pickedDrawingsOf } = await import('./page-drawings.mjs');
   const {
     entries: drawnEntries,
     settled,
@@ -342,7 +342,11 @@ async function adoptSectionAlternative(
     unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
   });
   if (dry) return { refused };
-  const entries = [...drawnEntries, ...pickedDrawingsOf(folder, { pageId, roundDir, id })];
+  const entries = [
+    ...drawnEntries,
+    ...pickedDrawingsOf(folder, { pageId, roundDir, id }),
+    ...(after ? [] : offeredDrawingsOf(folder, { pageId: ownerId, roundDir, place: shown })),
+  ];
   const recordPath = join(folder, files.dir, `${section}.split.json`);
   const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
   const changed = entries.filter((_, index) => !isWritten[index]);
@@ -703,13 +707,29 @@ const placeDirect = async (folder, { pageId, section, number, place, change }) =
   return '';
 };
 
-/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does (`{ broken }`, see `dropSection`, when it moves its section or leaves it out), or null when it is not in the page. */
-export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
+/** Whether the canvas can draw the direct change `alternative`; one that moves its section has nothing to draw. */
+const isDrawable = ({ unreadable, component }) => !unreadable && (!component?.error || component.draws === true);
+
+/** Settles the round in `dir` without taking it over: its files stay. */
+const settleDirect = async (folder, dir, { section, number }) => {
+  const path = join(dirname(dir), 'changes.json');
+  const stored = await readJson(join(folder, path));
+  const taken = takenOf(stored);
+  const settled = { ...taken, [section]: [...(taken[section] ?? []), number] };
+  await writeProduct(folder, {
+    next: { [path]: jsonTextOf({ ...stored, settledAt: settledAtOf(stored), taken: settled }) },
+  });
+};
+
+/** Takes the direct round `round` of page `pageId` over. Resolves `{ picked }` as `adoptOption` does, `{ broken }` (see `dropSection`) when it moves its section or leaves it out, `{ offered }` when it is drawn but Studio cannot take it over and it stays for the person to pick, or null when it cannot be drawn: the page stays as it was, the files of the round stay. */
+export const adoptDirect = async (folder, { pageId, round, change }) => {
   const { section, number, component = false } = round;
   const [alternative] = round.alternatives;
+  const { place } = alternative;
+  const canOffer = !place && round.alternatives.some(isDrawable);
   try {
-    if (isOpen || round.alternatives.length > 1 || alternative.unreadable) throw new Error('its checks are open');
-    const { place } = alternative;
+    if (round.alternatives.length > 1) throw new Error('it has several files');
+    if (!isDrawable(alternative)) throw new Error('it cannot be drawn');
     if (place) return { broken: await placeDirect(folder, { pageId, section, number, place, change }) };
     const { picked } = await adoptOption(folder, {
       change,
@@ -725,11 +745,11 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
 
     return { picked };
   } catch (error) {
-    console.error(`Studio v3: the direct change ${section} ${number} is dropped: ${error.message}`);
+    console.error(`Studio v3: the direct change ${section} ${number} is not taken over: ${error.message}`);
     const dir = roundPathOf(folder, { pageId, round });
-    if (dir) await replaceFiles(folder, { next: {}, remove: [dir] });
+    if (dir) await (canOffer ? offerDirect(folder, dir) : settleDirect(folder, dir, round));
 
-    return null;
+    return dir && canOffer ? { offered: true } : null;
   }
 };
 
