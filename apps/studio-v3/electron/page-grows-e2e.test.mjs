@@ -426,6 +426,7 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       const [style, source, template] = ['css', 'component.ts', 'html'].map((ending) => `${ROUND}/a.${ending}`);
       const cut = html.indexOf('</section>') + '</section>'.length;
       const thrown = `${html}<p>{{ late.id }}</p>`;
+      const refusal = 'ist im Design-Code nicht erlaubt';
       const script = [
         {
           when: ['Studio runs one session per variant', 'id `a`'],
@@ -443,7 +444,7 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
           say: 'Fertig.',
         },
         {
-          when: ['document'],
+          when: [refusal],
           gate: gateOf('repaired'),
           files: { [template]: `${html}<p data-finished>.</p>`, [source]: drawn },
           say: 'Fertig.',
@@ -495,8 +496,15 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
         await page.waitForTimeout(500);
         await page.screenshot({ path: join(shotDir, `${id}-${label}.png`) });
       };
-      for (const gate of ['throws', 'written', 'refused']) {
+      const arrived = {
+        throws: async () =>
+          (await stays()).states.some((state) => state.startsWith('throws') && /undefined/u.test(state)),
+        written: () => true,
+        refused: async () => (await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8')).includes(refusal),
+      };
+      for (const [gate, hasArrived] of Object.entries(arrived)) {
         await step(gate);
+        await waitFor(hasArrived, `what follows ${gate}`, 90_000);
         await page.waitForTimeout(2 * GAP);
         await shot(gate);
       }
@@ -512,10 +520,6 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       const { blank, notes, states } = await stays();
       t.diagnostic(JSON.stringify(states, null, 1));
       assert.deepEqual([blank, notes, mark], [[], 0, ['in Arbeit']]);
-      assert.ok(
-        states.some((state) => state.startsWith('throws') && /undefined/u.test(state)),
-        'the throw came',
-      );
     },
   );
 
