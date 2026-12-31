@@ -218,23 +218,25 @@ export const shownInFramesOf = <T extends Box & { frameId: string }>(
 
 const SEEN_SHARE = 0.25;
 
-/** The `frames` a viewport of `size` shows whole or on a quarter of its width and height, or all of them where it shows none so. */
-export const framesInViewOrAll = (
+/** The `frames` that a viewport of `size` shows most of; whole or a quarter of its width and height counts as all of it. */
+export const framesMostInView = (
   frames: readonly CanvasFrame[],
   { view: { tx, ty, scale }, size }: { view: Omit<View, 'left' | 'top'>; size: { width: number; height: number } },
 ) => {
-  const isSeen = ({ from, length, room }: { from: number; length: number; room: number }) => {
-    const shown = Math.min(from + length, room) - Math.max(from, 0);
+  const seenShareOf = ({ from, length, room }: { from: number; length: number; room: number }) => {
+    const shown = Math.min(length, from + length, room - from);
 
-    return shown > 0 && shown >= Math.min(length, room * SEEN_SHARE);
+    return shown > 0 ? Math.min(1, shown / Math.min(length, room * SEEN_SHARE)) : 0;
   };
-  const seen = frames.filter(
-    ({ x, y, w, h }) =>
-      isSeen({ from: tx + x * scale, length: w * scale, room: size.width }) &&
-      isSeen({ from: ty + y * scale, length: h * scale, room: size.height }),
+  const shares = frames.map(({ x, y, w, h }) =>
+    Math.min(
+      seenShareOf({ from: tx + x * scale, length: w * scale, room: size.width }),
+      seenShareOf({ from: ty + y * scale, length: h * scale, room: size.height }),
+    ),
   );
+  const most = Math.max(...shares);
 
-  return seen.length ? seen : [...frames];
+  return frames.filter((_, index) => shares[index] === most);
 };
 
 const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {

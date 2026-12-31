@@ -576,22 +576,40 @@ for (const one of PICKS) {
       await waitFor(showsTeam, 'the other page shows');
       await settled('other page');
     };
+    const copiesInView = () =>
+      page.evaluate(() => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const { clientWidth } = view.viewport().nativeElement;
+        const [scale, tx] = [view.scale(), view.tx()];
+
+        return view
+          .layout()
+          .frames.filter(({ variant, x, w }) => !variant && tx + (x + w) * scale > 0 && tx + x * scale < clientWidth)
+          .map(({ device }) => device);
+      });
     const choose = (name) => page.getByRole('radio', { name, exact: true }).click();
-    const standAt = async (device, section) => {
+    const standAt = async (device, { section, isStrip = false } = {}) => {
       const box = section && (await sectionSeen(section)).boxes.find((of) => of.device === device);
       await page.evaluate(
-        ([shown, top]) => {
+        ([shown, top, isOnlyStrip]) => {
           const view = window.ng.getComponent(document.querySelector('et-canvas'));
-          const { x, y } = view.layout().frames.find((frame) => frame.id === `page:${shown}`);
+          const pages = view.layout().frames.filter(({ variant }) => !variant);
+          const { x, y, w } = pages.find((frame) => frame.id === `page:${shown}`);
+          const { clientWidth } = view.viewport().nativeElement;
+          const strip = clientWidth / 5;
+          const isLast = pages.every((frame) => frame.x <= x);
           view.viewMovedByHand();
           view.viewMoved = true;
-          view.tx.set(24 - x * view.scale());
+          const left = isLast ? strip - w * view.scale() : clientWidth - strip;
+          view.tx.set((isOnlyStrip ? left : 24) - x * view.scale());
           view.ty.update((ty) => (top === null ? 24 - y * view.scale() : ty + 60 - top));
         },
-        [device, box ? box.top : null],
+        [device, box ? box.top : null, isStrip],
       );
+      const stood = await settled(`beside-${isStrip ? 'strip' : 'at'}-${device}`);
+      if (isStrip) assert.deepEqual(await copiesInView(), [device], 'only a strip of this copy is in view');
 
-      return settled(`at ${device}`);
+      return stood;
     };
     const versions = [files[path], changed];
     let at = 1;
@@ -613,19 +631,20 @@ for (const one of PICKS) {
       ['Mobil', 'desktop'],
     ])
       for (const way of ['button', 'keys'])
-        for (const isAway of [true, false]) {
-          const name = `${stood}-${way}-${isAway ? 'away' : 'open'}`;
-          await choose(chosen);
-          const left = await standAt(stood);
-          assert.equal((await sectionSeen(id)).isSeen, false, `${name}: the section is out of sight before`);
-          if (isAway) await leave();
-          const after = await stepBy(way, name);
-          assert.deepEqual((await sectionSeen(id)).devices, [stood], `${name}: the section shows in the copy left`);
-          assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
-        }
+        for (const isAway of [true, false])
+          for (const isStrip of [false, true]) {
+            const name = `${isStrip ? 'strip-' : ''}${stood}-${way}-${isAway ? 'away' : 'open'}`;
+            await choose(chosen);
+            const left = await standAt(stood, { isStrip });
+            assert.equal((await sectionSeen(id)).isSeen, false, `${name}: the section is out of sight before`);
+            if (isAway) await leave();
+            const after = await stepBy(way, name);
+            assert.deepEqual((await sectionSeen(id)).devices, [stood], `${name}: the section shows in the copy left`);
+            assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
+          }
 
     await choose('Desktop');
-    const kept = await standAt('phone', id);
+    const kept = await standAt('phone', { section: id });
     assert.deepEqual((await sectionSeen(id)).devices, ['phone']);
     await leave();
     assert.deepEqual((await stepBy('button', 'in-sight')).view, kept.view, 'a section in sight moves nothing');

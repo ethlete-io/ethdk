@@ -174,7 +174,7 @@ import {
   placeBoxesOf,
   placeScrollsOf,
   standScrollsOf,
-  framesInViewOrAll,
+  framesMostInView,
   revealPlanOf,
   shownInFramesOf,
   sectionBoxesOf,
@@ -2667,7 +2667,7 @@ export class CanvasComponent {
       if (this.isInSight(standing, { frames: pages, view })) return { request: reveal, plan, at: head, scrolls: {} };
     }
     const size = { width: clientWidth, height: clientHeight - toolsHeight };
-    const frames = asked?.stepped ? framesInViewOrAll(plan.frames, { view, size }) : plan.frames;
+    const frames = asked?.stepped ? framesMostInView(plan.frames, { view, size }) : plan.frames;
     const shown = deviceBoxesOf(boxes, { frames, device }).map((box) =>
       jumpBoxOf(box, { span, room: clientHeight - toolsHeight }),
     );
@@ -3326,7 +3326,7 @@ export class CanvasComponent {
             return;
           }
           const holding = pages.filter(({ id }) => found[at]?.some(({ frameId }) => frameId === id));
-          const frames = framesInViewOrAll(holding, { view: movedFrom ?? view, size: { width, height } });
+          const frames = framesMostInView(holding, { view: movedFrom ?? view, size: { width, height } });
           if (this.steppedAwaited) this.steppedAwaited.movedFrom ??= view;
           this.scrollToRevealed(request, {
             request: { ...request, section },
