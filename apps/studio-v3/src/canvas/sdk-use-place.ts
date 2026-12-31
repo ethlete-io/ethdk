@@ -127,6 +127,8 @@ export const makeRoomFor = (
   // Order: before any row gets room. That room moves the origins after it, and a pane first read then seems to stand far from its own.
   for (const one of opened) boxAtOrigin(one, scale);
   for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row], [data-use-cell]')) {
+    // Invariant: a row that is not laid out has no box, and neither has its origin. What opens from there would seem to stand beyond it on each call, and its room would grow without end.
+    if (!row.getBoundingClientRect().width) continue;
     const inRow = opened.filter(({ origin }) => row.contains(origin));
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     if (title) {

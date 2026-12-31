@@ -1701,16 +1701,26 @@ export class DesignComponentSiteComponent {
     const isBeside = (origin: unknown) =>
       origin instanceof Element && host.contains(origin) && !target.contains(origin);
     const all = this.overlays.openOverlays();
-    const overlays = all.filter(({ config }) => !isBeside(originOf(config)));
+    const aroundOf = ({ config }: (typeof all)[number]) => {
+      const origin = originOf(config);
+
+      return origin instanceof Element ? all.find(({ elements }) => elements?.paneElement.contains(origin)) : undefined;
+    };
+    const firstOriginOf = (one: (typeof all)[number]): unknown => {
+      const around = aroundOf(one);
+
+      return around ? firstOriginOf(around) : originOf(one.config);
+    };
+    const overlays = all.filter((one) => !isBeside(firstOriginOf(one)));
     for (const one of all) {
       const pane = one.elements?.paneElement;
       if (pane) this.renderer.setCssProperty(pane, 'display', overlays.includes(one) ? null : 'none');
     }
     const panes = overlays.flatMap(({ elements }) => elements?.paneElement ?? []);
     const makeRoom = () => {
-      const opened = overlays.flatMap(({ elements, config }): Opened[] => {
-        const pane = elements?.paneElement;
-        const origin = originOf(config);
+      const opened = overlays.flatMap((one): Opened[] => {
+        const pane = one.elements?.paneElement;
+        const origin = firstOriginOf(one);
 
         return pane?.dataset['overlayPlacement'] && origin instanceof Element && target.contains(origin)
           ? [{ pane, origin }]

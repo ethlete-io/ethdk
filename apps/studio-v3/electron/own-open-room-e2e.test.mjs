@@ -377,3 +377,126 @@ for (const [name, { part, files }] of Object.entries(SPACED))
       for (const gap of gaps) assert.ok(Math.abs(gap - usual) <= 2, JSON.stringify(seen[0]));
     },
   );
+
+const NESTED = {
+  shop: {
+    part: 'Ware',
+    inner: 'Als Brief',
+    sdkRow: 'Menu',
+    files: {
+      ...SHOP,
+      'elements/regal/regal.html':
+        '<h2>Regal</h2><p studio-component-ware titel="Huila"></p><p studio-component-ware titel="Nyeri" [neu]="true"></p>',
+      'components/ware/ware.json': JSON.stringify({ name: 'Ware', tag: 'p' }),
+      'components/ware/ware.html':
+        '<b>{{ titel() }}</b>@if (neu()) {<em>neu</em>}<span etMenu [open]="true"><button et-button etMenuTrigger type="button">Mehr</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Merken</button><div etMenu [open]="true"><button et-menu-item etMenuTrigger type="button">Teilen</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Als Brief</button><button et-menu-item type="button">Als Karte</button></et-menu></ng-template></div></et-menu></ng-template></span>',
+      'components/ware/ware.css':
+        ':host { display: flex; gap: 40px; align-items: center; margin: 0 0 120px; padding: 18px; font-size: 22px; }',
+      'components/ware/ware.component.ts':
+        'export class Ware { public titel = input.required<string>(); public neu = input(false); }',
+    },
+  },
+  club: {
+    part: 'Tor',
+    inner: 'Nur mit Ausweis',
+    files: {
+      ...CLUB,
+      'elements/spieltag/spieltag.html':
+        '<h1>Tore</h1><div studio-component-tor [nummer]="4" [zu]="true"></div><div studio-component-tor [nummer]="11"></div>',
+      'components/tor/tor.json': JSON.stringify({ name: 'Tor', tag: 'div' }),
+      'components/tor/tor.html':
+        '<b>Tor {{ nummer() }}</b>@if (zu()) {<em>zu</em>}<button type="button" [etToggletip]="mehr" etToggletipAriaLabel="Einlass" [etToggletipOpen]="true" placement="bottom">Einlass</button><ng-template #mehr><p>Ab 17 Uhr <button type="button" etToggletip="Nur mit Ausweis" [etToggletipOpen]="true" placement="right">Wer</button></p></ng-template>',
+      'components/tor/tor.css':
+        ':host { display: flex; gap: 12px; align-items: center; margin-bottom: 90px; padding: 14px; background: rgb(225, 232, 240); font-size: 18px; }',
+      'components/tor/tor.component.ts':
+        'export class Tor { public nummer = input.required<number>(); public zu = input(false); }',
+    },
+  },
+};
+
+const nestedIn = (inner) =>
+  [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
+    const edge = frame.getBoundingClientRect();
+    const zoom = edge.width / frame.offsetWidth;
+    const isOver = (one, other) =>
+      Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
+      Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
+    const boxOf = (one) => one.getBoundingClientRect();
+    const drawn = '[data-design-host]:not([inert])';
+    const panes = [...frame.querySelectorAll(`${drawn} .et-overlay-runtime-pane`)];
+    const seen = panes.filter((one) => one.checkVisibility() && isOver(boxOf(one), edge));
+    const nested = seen.filter((one) => one.textContent.trim().startsWith(inner));
+    const names = [...frame.querySelectorAll(`${drawn} [data-use-title], ${drawn} [data-use-cell-title]`)].filter(
+      (one) => one.checkVisibility(),
+    );
+    const isAt = (trigger, pane) => {
+      const gapX = Math.max(pane.left - trigger.right, trigger.left - pane.right) / zoom;
+      const gapY = Math.max(pane.top - trigger.bottom, trigger.top - pane.bottom) / zoom;
+
+      return Math.max(gapX, gapY) < 20 && Math.min(gapX, gapY) * zoom < -trigger.height / 2;
+    };
+    const triggers = seen.flatMap((one) => [...one.querySelectorAll('[aria-expanded="true"]')]);
+
+    return {
+      frame: frame.dataset.frameBox,
+      height: frame.offsetHeight,
+      isTable: !!frame.querySelector('[data-use-table]'),
+      around: seen.length - nested.length,
+      nested: nested.length,
+      atTheirTrigger: triggers.filter((one) => nested.filter((pane) => isAt(boxOf(one), boxOf(pane))).length === 1)
+        .length,
+      names: names.length,
+      rooms: [...frame.querySelectorAll(`${drawn} [data-use-row], ${drawn} [data-use-cell]`)].map(
+        (one) => one.style.cssText,
+      ),
+      covered: names.filter((one) => seen.some((pane) => isOver(boxOf(pane), boxOf(one)))).length,
+      cut: seen.filter((one) => {
+        const box = boxOf(one);
+
+        return (
+          box.left < edge.left - 1 ||
+          box.right > edge.right + 1 ||
+          box.top < edge.top - 1 ||
+          box.bottom > edge.bottom + 1
+        );
+      }).length,
+    };
+  });
+
+for (const [name, { part, inner, sdkRow, files }] of Object.entries(NESTED))
+  for (const row of [part, ...(sdkRow ? [sdkRow] : [])])
+    test(
+      `${name}: what opens from within an opened thing stands at its trigger in each frame of ${row}`,
+      { timeout: 300_000 },
+      async (t) => {
+        const { page, canvas, pick, shot } = await openProduct(t, files);
+        const read = () =>
+          canvas()
+            .evaluate(nestedIn, inner)
+            .catch(() => []);
+        await pick(row);
+        const isDrawn = (frames) =>
+          frames.length > 0 && frames.every((one) => /^drawing-/u.test(one.frame) && one.around);
+        await waitFor(async () => isDrawn(await read()), `${row} with what is open in it`, 60_000);
+        await page.waitForTimeout(3000);
+        await shot(`nested-open-${name}-${row}`);
+        const frames = await read();
+        assert.ok(isDrawn(frames));
+        await page.waitForTimeout(1500);
+        assert.deepEqual(
+          (await read()).map(({ rooms }) => rooms),
+          frames.map(({ rooms }) => rooms),
+          'the room of each row stays',
+        );
+        if (row === part) assert.deepEqual(new Set(frames.map(({ isTable }) => isTable)), new Set([true, false]));
+        for (const { frame, height, isTable, names, around, nested, atTheirTrigger, covered, cut } of frames) {
+          assert.ok(names || !isTable, `${frame} names its rows`);
+          assert.deepEqual(
+            { nested, atTheirTrigger, covered, cut },
+            { nested: around, atTheirTrigger: around, covered: 0, cut: 0 },
+            frame,
+          );
+          if (row === part && !isTable) assert.ok(height < 400, `${frame} fits what is open: ${height}`);
+        }
+      },
+    );

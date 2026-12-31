@@ -25,7 +25,7 @@ const boxOf = ({ left, top, width, height }) => ({
 });
 
 /** Uses that stand `across` or below each other, each with a pane that follows its use only on a scroll of the window. */
-const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0 }) => {
+const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidden = -1 }) => {
   const row = title ? '<div data-use-row><p data-use-title></p><i></i></div>' : '<div data-use-cell><i></i></div>';
   const { window } = new JSDOM(`<main>${row.repeat(count)}</main>${'<aside></aside>'.repeat(count)}`);
   const { document } = window;
@@ -53,13 +53,19 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0 }) => 
       use.height +
       px(one, 'padding-bottom'),
   });
+  const nowhere = boxOf({ left: 0, top: 0, width: 0, height: 0 });
   const rowBox = (at) => {
-    const before = rows.slice(0, at).map(sizeOf);
+    if (at === hidden) return nowhere;
+    const before = rows
+      .slice(0, at)
+      .filter((_, other) => other !== hidden)
+      .map(sizeOf);
     const sum = (side) => before.reduce((all, size) => all + size[side] + 24, 0);
 
     return boxOf({ left: across ? sum('width') : 0, top: across ? 0 : sum('height'), ...sizeOf(rows[at]) });
   };
   const useBox = (at) => {
+    if (at === hidden) return nowhere;
     const { left, top } = rowBox(at);
     const above = title && title + px(rows[at].firstElementChild, 'margin-bottom');
 
@@ -136,4 +142,16 @@ for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
     assert.deepEqual(first, Array(options.count).fill(first[0]));
     makeRoom();
     assert.deepEqual(rooms(), first);
+  });
+
+for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
+  test(`${name}: a use that is not laid out gets no room, however often the others are measured`, (t) => {
+    const { makeRoom, rooms } = drawingOf(t, { ...options, hidden: 1 });
+    makeRoom();
+    const [first, hidden, ...others] = rooms();
+    assert.match(first, side);
+    assert.deepEqual(others, Array(options.count - 2).fill(first));
+    assert.doesNotMatch(hidden, /px/u);
+    makeRoom();
+    assert.deepEqual(rooms(), [first, hidden, ...others]);
   });
