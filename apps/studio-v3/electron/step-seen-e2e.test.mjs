@@ -116,6 +116,16 @@ for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stan
         [id, device, view, offset],
       );
     };
+    const askedOf = () =>
+      page.evaluateHandle(() => window.ng.getComponent(document.querySelector('et-canvas')).wantedReveal());
+    /** Whether Studio led the view to what the last step changed; `asked` is what it led to before that step. */
+    const isLedOn = (asked) =>
+      page.evaluate((before) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const wanted = view.wantedReveal();
+
+        return wanted !== before && wanted === view.settledReveal;
+      }, asked);
     const input = page.getByLabel('Nachricht an den Agent');
     await input.fill(wish);
     await input.press('Enter');
@@ -151,6 +161,7 @@ for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stan
           const what = `box-${name}-${step}-${isAway ? 'away' : 'open'}`;
           await page.getByRole('radio', { name: chosen, exact: true }).click();
           const left = await standAt(stand);
+          const asked = await askedOf();
           assert.equal((await drawnOn(stand.device)).shown, 0, `${what}: nothing of the section is in view before`);
           if (isAway) {
             await pageRowIn(page, 'Team').click();
@@ -161,11 +172,14 @@ for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stan
           await (step === 'undo' ? undo : redo).click();
           await waitFor(async () => (await readFile(join(product, path), 'utf8')) === texts[at], `${what} written`);
           await waitFor(async () => !(await showsTeam()), `${what} shows the page`);
+          // A view read before Studio answered the step stands still where it was left.
+          await waitFor(() => isLedOn(asked), `${what} led the view`);
           const after = await settled(what);
           const seen = await drawnOn(stand.device);
           assert.equal(after.view[0], left.view[0], `${what}: the zoom stays`);
-          assert.ok(seen.isTopIn, `${what}: the section shows from its top`);
-          assert.ok(seen.shown >= Math.min(seen.width, seen.room * 0.9) - 1, `${what}: all of it is in view`);
+          const told = JSON.stringify({ seen, view: after.view, left: left.view });
+          assert.ok(seen.isTopIn, `${what}: the section shows from its top ${told}`);
+          assert.ok(seen.shown >= Math.min(seen.width, seen.room * 0.9) - 1, `${what}: all of it is in view ${told}`);
         }
 
     const boxesOnTheWayIn = await canvas().evaluate((section) => {
