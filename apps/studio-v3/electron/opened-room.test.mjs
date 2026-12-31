@@ -25,7 +25,8 @@ const boxOf = ({ left, top, width, height }) => ({
 });
 
 /** Uses that stand `across` or below each other, each with a pane that follows its use only on a scroll of the window. */
-const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidden = -1, tall = 0 }) => {
+const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidden = -1, tall = 0, untitled }) => {
+  const isTitled = () => !!title && !untitled?.();
   const row = title
     ? '<div data-use-row><p data-use-title></p><i></i></div>'
     : '<div data-use-cell><i><u></u></i></div>';
@@ -50,7 +51,7 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
   const sizeOf = (one) => ({
     width: px(one, 'padding-left') + use.width + px(one, 'padding-right'),
     height:
-      (title && title + px(one.firstElementChild, 'margin-bottom')) +
+      (isTitled() && title + px(one.firstElementChild, 'margin-bottom')) +
       px(one, 'padding-top') +
       Math.max(use.height, tall) +
       px(one, 'padding-bottom'),
@@ -69,7 +70,7 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
   const useBox = (at) => {
     if (at === hidden) return nowhere;
     const { left, top } = rowBox(at);
-    const above = title && title + px(rows[at].firstElementChild, 'margin-bottom');
+    const above = isTitled() && title + px(rows[at].firstElementChild, 'margin-bottom');
 
     return boxOf({
       left: left + px(rows[at], 'padding-left'),
@@ -94,9 +95,12 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
     one.querySelector('i').getBoundingClientRect = () => useBox(at);
     const child = one.querySelector('u');
     if (child) child.getBoundingClientRect = () => boxOf({ ...useBox(at), height: tall });
-    if (title)
-      one.firstElementChild.getBoundingClientRect = () =>
-        boxOf({ left: rowBox(at).left, top: rowBox(at).top, width: use.width, height: title });
+    if (title) {
+      const titleBox = () =>
+        isTitled() ? boxOf({ left: rowBox(at).left, top: rowBox(at).top, width: use.width, height: title }) : nowhere;
+      one.firstElementChild.getBoundingClientRect = titleBox;
+      one.firstElementChild.getClientRects = () => (isTitled() ? [titleBox()] : []);
+    }
   });
   panes.forEach(
     (one, at) => (one.getBoundingClientRect = () => boxOf({ ...placed[at], top: placed[at].top + moving(one) })),
@@ -159,6 +163,40 @@ for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
     assert.doesNotMatch(hidden, /px/u);
     makeRoom();
     assert.deepEqual(rooms(), [first, hidden, ...others]);
+  });
+
+for (const [name, options] of Object.entries({
+  'a joinery': {
+    count: 1,
+    title: 20,
+    use: { width: 180, height: 50 },
+    pane: { left: 0, top: -58, width: 120, height: 48 },
+  },
+  'a gate control': {
+    count: 3,
+    title: 26,
+    use: { width: 90, height: 32 },
+    pane: { left: 0, top: -90, width: 60, height: 80 },
+  },
+}))
+  test(`${name}: the row holds the room above its use while its title is not laid out, and gives it back to the title`, (t) => {
+    let isLeftOut = true;
+    const { makeRoom, rooms } = drawingOf(t, { ...options, across: false, untitled: () => isLeftOut });
+    const roomAbove = `padding-top: ${-options.pane.top}px`;
+    makeRoom();
+    const first = rooms();
+    for (const room of first) assert.ok(room.includes(roomAbove), room);
+    makeRoom();
+    assert.deepEqual(rooms(), first);
+    isLeftOut = false;
+    makeRoom();
+    const titled = rooms();
+    for (const room of titled) {
+      assert.doesNotMatch(room, /padding-top: [1-9]/u);
+      assert.match(room, /margin-bottom: [1-9]/u);
+    }
+    makeRoom();
+    assert.deepEqual(rooms(), titled);
   });
 
 test('a workshop whose use holds a taller child: what opens above its lower edge takes no room back', (t) => {

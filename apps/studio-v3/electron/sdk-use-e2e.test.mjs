@@ -258,3 +258,53 @@ for (const [name, heading] of Object.entries({ tischlerei: 'Noch keine Anfrage',
     assert.ok(hidden, `${rows} rows, none hidden`);
     assert.equal(panes, rows);
   });
+
+const OPENED = {
+  tischlerei: { side: 'top', part: 'Avatar', html: (tip) => `<et-avatar name="Ada Berg" ${tip} />` },
+  lagerleitstand: {
+    side: 'top',
+    part: 'Empty state',
+    html: (tip) => `<et-empty-state heading="Tor 4 ist frei" ${tip} style="width: 260px" />`,
+  },
+  shop: {
+    side: 'left',
+    part: 'Empty state',
+    html: (tip) => `<et-empty-state heading="Korb ist leer" ${tip} style="width: 260px" />`,
+  },
+  club: { side: 'bottom', part: 'Avatar', html: (tip) => `<et-avatar name="Mia Kurz" ${tip} />` },
+};
+
+for (const [name, { side, part, html }] of Object.entries(OPENED))
+  test(`${name}: what is open on the ${side} of a use without a title stands whole in the frame`, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(
+      t,
+      BODY(html(`etToggletip="Seit heute" [etToggletipOpen]="true" placement="${side}"`)),
+    );
+    const read = async () => {
+      const [atRest] = await canvas()
+        .evaluate(drawnIn)
+        .catch(() => []);
+      const panes = atRest?.panes.filter(({ width }) => width) ?? [];
+      if (!panes.length) return null;
+      const { frame, scale } = atRest;
+      const roomOf = (edge) =>
+        Math.round(((edge === 'top' || edge === 'left' ? 1 : -1) * (panes[0][edge] - frame[edge])) / scale);
+
+      return {
+        panes: panes.length,
+        height: Math.round(frame.height / scale),
+        side: roomOf(side),
+        all: ['top', 'right', 'bottom', 'left'].map(roomOf),
+      };
+    };
+    await pick(part);
+    await waitFor(read, 'the open drawing');
+    await canvasFitted(page);
+    await page.waitForTimeout(2000);
+    await shot(`${name}-open-${side}`);
+    const drawn = await read();
+    assert.equal(drawn.panes, 1);
+    assert.ok(Math.abs(drawn.side - 25) <= 1 && Math.min(...drawn.all) >= 24, JSON.stringify(drawn));
+    await page.waitForTimeout(1000);
+    assert.deepEqual(await read(), drawn, 'the room stays as it is');
+  });

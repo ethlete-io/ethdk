@@ -155,8 +155,11 @@ export const makeRoomFor = (
     // Invariant: a row that is not laid out has no box, and neither has its origin. What opens from there would seem to stand beyond it on each call, and its room would grow without end.
     if (!isLaidOut(row)) continue;
     const inRow = opened.filter(({ origin }) => row.contains(origin));
-    const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
+    const ownTitle = row.querySelector<HTMLElement>(':scope > [data-use-title]');
+    // Invariant: one of the two holds the room above a use, its title or, while that is not laid out, the row.
+    const title = ownTitle && isLaidOut(ownTitle) ? ownTitle : null;
     if (title) {
+      if (row.style.paddingTop || row.style.marginTop) setRoom(row, { 'padding-top': null, 'margin-top': null });
       const above = inRow.filter((one) => boxAtOrigin(one, scale).top < one.origin.getBoundingClientRect().top);
       const { room, next } = roomAbove(title, { boxes: above.map((one) => boxAtOrigin(one, scale)), scale });
       if (above.length && Math.abs(next - room) >= 1) setRoom(title, { 'margin-bottom': `${next}px` });
