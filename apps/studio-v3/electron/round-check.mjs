@@ -42,7 +42,7 @@ const unknownIconFindingsOf = (page, known, file, dir = 'assets/icons') =>
       file,
     }));
 
-const layoutRoundTagOf = (number) => `layout:${number}`;
+export const layoutRoundTagOf = (number) => `layout:${number}`;
 const sectionRoundPathOf = (pageId, { component, section, number, ownerId = pageId }) =>
   `${(component ? componentRoundsOf(section) : pageFilesOf(ownerId)).dir}/${section}-round-${number}`;
 /** The tag that names a section round in the `round` of its findings. */

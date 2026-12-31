@@ -446,6 +446,7 @@ export function registerStudioIpc({
     namedStates: drawingStatesOf({ ipcMain, emit }),
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
     refusedPickOf: (key, productId) => repairs.pickOf(key, productId),
+    isPickInRepair: (...finding) => repairs.isInRepair(...finding),
   });
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   /** Per product the state kept last; `isFollowed`: the running turn only follows up on it; `isOutside`: nothing came after this edit from outside, so the next one joins it. */
@@ -675,10 +676,14 @@ export function registerStudioIpc({
     say,
     ask: async (key, productId, finding, options) => {
       // The check after the running turn finds the same and asks for it with everything else.
-      if (isTurnOpen(key)) return;
+      if (isTurnOpen(key)) {
+        chat.liveSession(key).check.picked(finding.key);
+
+        return;
+      }
       await send(key, productId, pickMessageOf(finding), { silent: true, quiet: true, ...options });
       const session = chat.liveSession(key);
-      session?.check.asked(session.userTurns);
+      session?.check.asked(session.userTurns, finding.key);
     },
     pickAgain: async (request, check) => {
       // The check of the repair still holds the copy back, and a pick reads the copy.
@@ -686,6 +691,7 @@ export function registerStudioIpc({
       await queued['option:adopt'](null, request);
     },
     isTurnOpen,
+    isTurnComing: chat.isTurnComing,
     isLeftToLater: async (productId, check) => {
       if (!(await isWorkedOnOnceBound(productId, check))) return false;
       leftToLaterTurn.add(productFolderOf(productId));

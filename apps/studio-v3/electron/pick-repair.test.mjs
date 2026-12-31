@@ -58,10 +58,12 @@ process.stdin.setEncoding('utf8').on('data', async (chunk) => {
     log({ kind });
     if (kind === 'chat') fs.appendFileSync(path.join(dir, 'chat.jsonl'), JSON.stringify(text) + '\\n');
     if (kind === 'chat' && JSON.stringify(text).includes('nicht in Bausteine zerlegen')) {
-      await gate('repair');
+      const own = path.join(dir, 'repair-of-pick');
+      await gate(fs.existsSync(own + '.held') && JSON.stringify(text).includes('„seite“') ? 'repair-of-pick' : 'repair');
       const { to, html } = JSON.parse(fs.readFileSync(path.join(dir, 'repair'), 'utf8'));
       if (to) fs.writeFileSync(to, html);
     }
+    if (JSON.stringify(text).includes('kann diese Dateien nicht lesen')) await gate('slip');
     await gate(JSON.stringify(text).includes(${JSON.stringify(BESIDE)}) ? 'beside' : kind);
     reply(kind === 'chat' ? 'Gut.' : fs.readFileSync(path.join(dir, 'answer.txt'), 'utf8'));
   }
@@ -177,6 +179,20 @@ const breakVariant = async (studio) => {
 
   return { to: path, html };
 };
+const writeFurtherPage = async (studio, one) => {
+  const dir = join(studio.folder, 'pages/team/layouts-round-1');
+  await mkdir(dir, { recursive: true });
+  for (const id of ['a', 'b']) {
+    await writeFile(join(dir, `${id}.html`), id === 'a' ? one.further : UNLIKE);
+    await writeFile(join(dir, `${id}.css`), 'p { margin: 0; }');
+    await writeFile(
+      join(dir, `${id}.json`),
+      JSON.stringify({ name: `Weg ${id}`, why: 'Weil.', recommended: id === 'a', page: { name: 'Team' } }),
+    );
+  }
+
+  return dir;
+};
 const linesOf = (studio, line) => studio.said().filter((text) => text === line).length;
 
 for (const one of CASES) {
@@ -228,16 +244,7 @@ for (const one of CASES) {
     const studio = await studioWith(t, one);
     await studio.open('chat');
     await studio.open('names');
-    const dir = join(studio.folder, 'pages/team/layouts-round-1');
-    await mkdir(dir, { recursive: true });
-    for (const id of ['a', 'b']) {
-      await writeFile(join(dir, `${id}.html`), id === 'a' ? one.further : UNLIKE);
-      await writeFile(join(dir, `${id}.css`), 'p { margin: 0; }');
-      await writeFile(
-        join(dir, `${id}.json`),
-        JSON.stringify({ name: `Weg ${id}`, why: 'Weil.', recommended: id === 'a', page: { name: 'Team' } }),
-      );
-    }
+    const dir = await writeFurtherPage(studio, one);
     await studio.pick(1);
     await until(async () => (await studio.sent()).length, 'the agent hears of the start page');
     await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the start page');
@@ -259,6 +266,64 @@ for (const one of CASES) {
     assert.deepEqual(studio.noted(), ['Seite gewählt.', 'Team gewählt.']);
     assert.equal((await studio.sent()).filter(isRepair).length, 1);
   });
+
+  test(`${one.id}: a pick refused during the silent repair of a message still goes to the agent once and is made again`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.open('names');
+    const dir = await writeFurtherPage(studio, one);
+    await studio.pick(1);
+    await until(async () => (await studio.sent()).length, 'the agent hears of the start page');
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the start page');
+    await writeFile(join(dir, 'a.html'), one.further.replace('</h1>', '</h1><p>{{ fehlt }}</p>'));
+    const questions = join(studio.folder, 'start/questions.json');
+    await writeFile(questions, '{');
+    const answered = studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+    const isSlip = (text) => text.includes('questions.json ist ungültig');
+    await until(async () => (await studio.sent()).some(isSlip), 'the silent repair of the message');
+    await studio.pick(1, { id: 'a', pageId: 'team', text: 'Team gewählt.' });
+    assert.equal(linesOf(studio, REPAIR_TEXT), 1);
+    await writeFile(questions, '{ "step": "startseite", "questions": [] }');
+    await studio.repair({ to: join(dir, 'a.html'), html: one.further });
+    await studio.open('slip');
+    await answered;
+    await until(() => studio.noted().includes('Team gewählt.') || studio.gaveUp(), 'the end of the repair');
+    await delay(500);
+    assert.deepEqual(studio.noted(), ['Seite gewählt.', 'Team gewählt.']);
+    assert.equal(studio.gaveUp(), false);
+    const repairs = (await studio.sent()).filter(isRepair);
+    assert.equal(repairs.length, 1);
+    assert.equal((await studio.sent()).filter(isSlip).length, 1);
+  });
+
+  for (const isFixed of [true, false])
+    test(`${one.id}: a refused pick is not told as left out while its own repair runs, ${isFixed ? 'and is made again' : 'only once that failed'}`, async (t) => {
+      const studio = await studioWith(t, one);
+      const repaired = await breakVariant(studio);
+      const named = await readFile(join(studio.folder, `${ROUND}1/seite.json`), 'utf8');
+      await writeFile(
+        join(studio.folder, `${ROUND}1/seite.json`),
+        JSON.stringify({ ...JSON.parse(named), name: 'Erster Weg' }),
+      );
+      await studio.open('chat');
+      await studio.open('names');
+      await studio.open('beside');
+      await studio.open('repair-of-pick.held');
+      const beside = studio.call('chat:send', { key: 'daneben', text: BESIDE, step: 'startseite' });
+      await until(async () => (await studio.sent()).some(isRepair), 'the silent repair of the other chat');
+      await studio.pick(1);
+      await until(async () => (await studio.sent()).filter(isRepair).length === 2, 'the repair of the pick');
+      await studio.repair({});
+      await beside;
+      await delay(1_500);
+      assert.equal(studio.gaveUp(), false, 'the repair of the pick still runs');
+      await studio.repair(isFixed ? repaired : {});
+      await studio.open('repair-of-pick');
+      await until(() => studio.noted().length || studio.gaveUp(), 'the end of the repair');
+      await delay(500);
+      assert.deepEqual(studio.noted(), isFixed ? ['Seite gewählt.'] : []);
+      assert.equal(studio.gaveUp(), !isFixed);
+    });
 
   test(`${one.id}: a repaired pick waits for another chat at work and ends with it`, async (t) => {
     const studio = await studioWith(t, one);

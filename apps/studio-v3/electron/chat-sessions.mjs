@@ -1641,6 +1641,7 @@ export const chatSessionsOf = ({
     takeWaiting,
     forgetMessage,
     placeOf,
+    isTurnComing: (key) => sendQueues.has(key),
     keepMessage,
     showAnswers: (session) => showAnswers(session),
     holdLine,

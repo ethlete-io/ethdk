@@ -1,5 +1,5 @@
 import { pickErrorOf } from './adopt.mjs';
-import { splitFindingOf } from './round-check.mjs';
+import { layoutRoundTagOf, splitFindingOf } from './round-check.mjs';
 
 export const REPAIR_TEXT = 'Studio bringt diese Variante noch in Ordnung und übernimmt sie danach von selbst.';
 export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie übernehmen.';
@@ -7,9 +7,9 @@ export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie �
 /**
  * The one repair turn after a pick Studio refused (see `PickRefusal`): `refused` tells the person and gives the finding to `ask`,
  * `turnEnded` makes the same pick again with `pickAgain` once its chat has no open turn, within the `check` that ends last on the product, also one of another chat. After `changed`, a change
- * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `picked` forgets the repair.
+ * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `isInRepair` tells whether the repair of a pick runs or is about to: its chat has a turn. `picked` forgets the repair.
  */
-export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isLeftToLater }) {
+export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, isLeftToLater }) {
   const open = new Map();
   const askFor = ({ key, productId, pageId, round, id }, reason, options) =>
     ask(key, productId, splitFindingOf({ pageId, round, variant: { id, name: id }, reason }), options);
@@ -22,11 +22,19 @@ export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isLeftToLater }
       say(key, productId, REPAIR_TEXT);
       if (running && JSON.stringify(running.pick) === JSON.stringify(pick)) {
         running.isChanged = false;
+        if (isTurnOpen(key)) await askFor(request, reason);
 
         return;
       }
-      await askFor(request, reason, { place, at });
-      open.set(key, { folder, pick, request, isChanged: false });
+      const repair = { folder, pick, request, isChanged: false };
+      // Before the turn opens: a check that ends meanwhile would tell that the variant is left out.
+      open.set(key, repair);
+      try {
+        await askFor(request, reason, { place, at });
+      } catch (error) {
+        if (open.get(key) === repair) open.delete(key);
+        throw error;
+      }
     },
     changed: (productId) => {
       for (const repair of open.values()) if (repair.request.productId === productId) repair.isChanged = true;
@@ -58,6 +66,15 @@ export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isLeftToLater }
 
       return repair?.request.productId === productId ? repair.pick : null;
     },
+    isInRepair: (productId, pageId, { round, variantId }) =>
+      [...open].some(
+        ([key, { request, pick }]) =>
+          request.productId === productId &&
+          pick.pageId === pageId &&
+          round === layoutRoundTagOf(pick.round) &&
+          variantId === pick.id &&
+          (isTurnOpen(key) || isTurnComing(key)),
+      ),
     picked: (key) => open.delete(key),
     clear: () => open.clear(),
   };

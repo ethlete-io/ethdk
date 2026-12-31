@@ -44,28 +44,32 @@ export const gaveUpLineOf = (error) => {
 
 const BROKEN_READERS_LINE = 'Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.';
 
-/** Bounds the silent repair turns of one agent session: all open items go back to the agent together, once per user turn; what is open after that `giveUp` lists once until it disappears. `asked` notes a repair somebody else sent in `userTurn`. An item with `isAskedAgain` starts anew with the next user turn. */
+/** Bounds the silent repair turns of one agent session: all open items go back to the agent together, once per user turn; what is open after that `giveUp` lists once until it disappears. `asked` notes the repair of `key` somebody else sent in `userTurn`; `picked` lets the open items go back once more when the person picked the one of `key`, unless it went back already. An item with `isAskedAgain` starts anew with the next user turn. */
 export function checkTrackerOf() {
   const gaveUp = new Set();
   let turn = 0;
-  let isAsked = false;
+  let asked = null;
 
   return {
-    asked: (userTurn) => {
+    asked: (userTurn, key) => {
       turn = userTurn;
-      isAsked = true;
+      asked = new Set([key]);
+      gaveUp.delete(key);
+    },
+    picked: (key) => {
+      if (!asked?.has(key)) asked = null;
     },
     step(items, userTurn = 0) {
       if (userTurn !== turn) {
         turn = userTurn;
-        isAsked = false;
+        asked = null;
         for (const { key, isAskedAgain } of items) if (isAskedAgain) gaveUp.delete(key);
       }
       const keys = new Set(items.map((item) => item.key));
       for (const key of [...gaveUp]) if (!keys.has(key)) gaveUp.delete(key);
       const open = items.filter(({ key }) => !gaveUp.has(key));
-      if (open.length && !isAsked) {
-        isAsked = true;
+      if (open.length && !asked) {
+        asked = new Set(open.map(({ key }) => key));
 
         return { fix: open, giveUp: [] };
       }
@@ -193,6 +197,7 @@ export const turnAfterOf = ({
   namedStates = async () => [],
   pagesDrawnBesides = () => [],
   refusedPickOf = () => null,
+  isPickInRepair = () => false,
 }) => {
   const {
     emitStart,
@@ -234,13 +239,22 @@ export const turnAfterOf = ({
     session.questions = text;
     if (!isRepair) showQuestions(session, set);
   };
+  /** The `findings` of the page of `state` without those of a refused pick whose own repair runs: the check after that repair tells how it ends. */
+  const withoutPickInRepair = (productId, { pageId }, findings) =>
+    findings.filter((finding) => !isPickInRepair(productId, pageId ?? START_PAGE_ID, finding));
   /** Tells which drafts of the `failed` findings are still left out on the pages of `states`. */
   const tellLeftOut = async (key, session, failed, states) => {
     const folder = productFolderOf(session.productId);
     const now = await Promise.all(states.map(({ pageId }) => startStateOf(folder, { pageId })));
     if (session.generation !== run.generation) return;
-    const open = new Set(now.flatMap((state) => allRoundFindingsOf(folder, state)).map((finding) => finding.key));
-    const names = failed.filter((finding) => open.has(finding.key)).map(({ variant }) => variant);
+    const open = now.flatMap((state) => allRoundFindingsOf(folder, state).map((finding) => ({ state, finding })));
+    const left = open.filter(({ finding }) => failed.some(({ key }) => key === finding.key));
+    const names = left.flatMap(({ state, finding }) => {
+      if (withoutPickInRepair(session.productId, state, [finding]).length) return [finding.variant];
+      releaseRoundFindings(session.productId, [finding.key], { isUntold: true });
+
+      return [];
+    });
     for (const name of new Set(names)) emit({ key, type: 'error', text: failedLineOf([name]) });
   };
   const afterTurn = async (key, session, bound, isEnded = () => false) => {
@@ -359,9 +373,9 @@ export const turnAfterOf = ({
     const brokenReaders = broken.map(({ file, line }) => `${file}: ${line}`);
     const toCheck = { readsClasses: areSetsChanged, withUntold: true };
     const roundFindings = [
-      ...openRoundFindingsOf(session.productId, state, toCheck),
+      ...withoutPickInRepair(session.productId, state, openRoundFindingsOf(session.productId, state, toCheck)),
       ...hidden.flatMap((one) => {
-        const open = openRoundFindingsOf(session.productId, one, toCheck);
+        const open = withoutPickInRepair(session.productId, one, openRoundFindingsOf(session.productId, one, toCheck));
         const isOwn = newPages.includes(one.pageId);
         const ofSets = areSetsChanged ? findingsOfSets(open, isSetChanged) : [];
 
