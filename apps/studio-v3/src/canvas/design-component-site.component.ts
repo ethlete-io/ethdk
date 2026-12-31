@@ -1421,6 +1421,9 @@ export class DesignComponentSiteComponent {
         merge(
           animationFrames().pipe(
             filter(() => areStatesForced(host)),
+            // Order: showing the drawing can move it in the DOM, and the browser forgets the states of what moved.
+            tap(() => this.reveal()),
+            filter(() => areStatesForced(host)),
             map(() => true),
           ),
           canvasTimer$(STATES_WAIT).pipe(map(() => false)),

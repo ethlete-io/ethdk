@@ -174,6 +174,52 @@ for (const [name, { part, files, file, fixed }] of Object.entries(PRODUCTS))
     },
   );
 
+/** What stands on the canvas once a redraw of the value table with `added` in it is over; null before that. */
+const redrawnIn = (added) => {
+  const seen = [...document.querySelectorAll('[data-frame-box]')].filter((one) => one.checkVisibility());
+  const hasErrorText = seen.some((frame) => /Wegen eines Fehlers wird hier nichts gezeichnet/u.test(frame.innerText));
+  const hasTable = seen.some((frame) =>
+    [...frame.querySelectorAll('[data-design-host]:not([inert]) [data-use-table]')].some((table) => {
+      const inState = [...table.querySelectorAll('[data-studio-force]')];
+
+      return (
+        table.textContent.includes(added) &&
+        table.checkVisibility({ opacityProperty: true }) &&
+        inState.length > 0 &&
+        inState.every((one) => one.dataset.studioForced === one.dataset.studioForce)
+      );
+    }),
+  );
+
+  return hasErrorText || hasTable ? { hasTable, hasErrorText } : null;
+};
+
+for (const [name, { part, files, file }] of Object.entries(PRODUCTS))
+  test(
+    `${name}: a value table with something open in it stands there again after each redraw`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, product, shot } = await openProduct(t, files);
+      const redrawn = (added) =>
+        waitFor(
+          () =>
+            canvas()
+              .evaluate(redrawnIn, added)
+              .catch(() => null),
+          `the redraw with "${added}"`,
+          60_000,
+        );
+      await pick(part);
+      assert.deepEqual(await redrawn(''), { hasTable: true, hasErrorText: false });
+      for (const added of ['eins', 'zwei', 'drei']) {
+        await writeFile(join(product, `${file}.html`), `${files[`${file}.html`]}<i>${added}</i>`);
+        const shown = await redrawn(added);
+        await shot(`own-table-redrawn-${name}`);
+        assert.deepEqual(shown, { hasTable: true, hasErrorText: false }, added);
+      }
+    },
+  );
+
 const FRESH = {
   shop: {
     part: 'Termin',
