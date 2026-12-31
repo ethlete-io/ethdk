@@ -251,10 +251,15 @@ export const shownUseIn = (drawing: HTMLElement, attribute: string) => {
   return uses.find((one) => one.closest('[data-use-line="rest"]')) ?? uses[0] ?? null;
 };
 
-/** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin; what stands around it there counts only when it places nothing to be seen. The px count from `origin`, by default the host. */
+/** The box of what `attribute` places in `drawing` on the page under `host` in whole px, with an even margin, also around the boxes in the window of what is `opened` at it; what stands around it there counts only when it places nothing to be seen. The px count from `origin`, by default the host. */
 export const drawingBoxOf = (
   host: HTMLElement,
-  { drawing, attribute, origin = host }: { drawing: HTMLElement; attribute: string; origin?: HTMLElement },
+  {
+    drawing,
+    attribute,
+    origin = host,
+    opened = [],
+  }: { drawing: HTMLElement; attribute: string; origin?: HTMLElement; opened?: readonly Edges[] },
 ): AloneBox | null => {
   const page = host.getBoundingClientRect();
   const start = origin.getBoundingClientRect();
@@ -274,8 +279,7 @@ export const drawingBoxOf = (
   });
   if (!boxes.length) return aloneBoxOf(host, { target: drawing, isDrawnOnly: false, isDrawing: true });
   const titles = [...drawing.querySelectorAll('[data-use-stacked] [data-use-cell-title]')];
-  for (const title of titles) {
-    const { top, right, bottom, left } = title.getBoundingClientRect();
+  for (const { top, right, bottom, left } of [...titles.map((title) => title.getBoundingClientRect()), ...opened]) {
     if (bottom > top && right > left)
       boxes.push({ left: left - margin, top: top - margin, right: right + margin, bottom: bottom + margin });
   }

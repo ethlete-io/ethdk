@@ -106,6 +106,13 @@ const roomAbove = (title: HTMLElement, { boxes, scale }: { boxes: readonly Box[]
   return { room, next: Math.ceil(Math.max(TITLE_GAP, covered + room + TITLE_GAP) - 0.01) };
 };
 
+/** Where each of the opened panes in `drawing` stands at its origin, in px of the window. */
+export const openedBoxesOf = (drawing: HTMLElement, opened: readonly Opened[]) => {
+  const scale = drawing.getBoundingClientRect().width / drawing.offsetWidth || 1;
+
+  return opened.map((one) => boxAtOrigin(one, scale));
+};
+
 /** Pads each row and cell of an SDK drawing by what opens beyond it, and has the opened panes follow when that moves a row. */
 export const makeRoomFor = (
   drawing: HTMLElement,

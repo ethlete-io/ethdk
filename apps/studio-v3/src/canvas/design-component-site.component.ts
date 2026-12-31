@@ -129,7 +129,7 @@ import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { leaveOut } from './sdk-use-left';
-import { makeRoomFor, Opened, placeUses } from './sdk-use-place';
+import { makeRoomFor, Opened, openedBoxesOf, placeUses } from './sdk-use-place';
 import {
   layOutValueTables,
   PAIR_ROWS,
@@ -140,7 +140,7 @@ import {
 } from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
-import { isInValueTable, isValueTable, layGroundUnder } from './table-ground';
+import { isValueTable, layGroundUnder } from './table-ground';
 import { keepNamesReadable$, namesOnGroundOf } from './table-names';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
@@ -558,10 +558,10 @@ export class DesignComponentSiteComponent {
   });
   private isSdkDrawing = computed(() => !!this.page()?.drawingOf?.startsWith('sdk-'));
   public readonly overlays = createFrameOverlays(this.elementRef.nativeElement, {
-    growsWithOpened: (origin) =>
-      this.isSdkDrawing() || (!!this.page()?.drawingOf && !!origin && isInValueTable(origin)),
+    growsWithOpened: (origin) => this.isSdkDrawing() || (!!this.page()?.drawingOf && !!origin),
   });
   private hasRoomForOpened = signal(false);
+  private openedInRoom: readonly Opened[] = [];
   private stopRoomWatch: (() => void) | null = null;
   private isScreenUsed = computed(
     () =>
@@ -1645,7 +1645,7 @@ export class DesignComponentSiteComponent {
       );
       this.measuredAlone.set(
         framed
-          ? drawingBoxOf(host, framed)
+          ? drawingBoxOf(host, { ...framed, opened: openedBoxesOf(framed.drawing, this.openedInRoom) })
           : target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string', isDrawing: !!drawingOf }),
       );
       this.notDrawn$.next(!use || isWaiting || isTriedAway || this.measuredAlone() ? null : use.key);
@@ -1683,7 +1683,8 @@ export class DesignComponentSiteComponent {
   private watchOpened(target: HTMLElement | null) {
     this.stopRoomWatch?.();
     this.stopRoomWatch = null;
-    if (!target || !(this.isSdkDrawing() || (this.page()?.drawingOf && isValueTable(target)))) {
+    this.openedInRoom = [];
+    if (!target || !(this.isSdkDrawing() || this.framedDrawing() || this.valueTable())) {
       this.hasRoomForOpened.set(false);
 
       return;
@@ -1709,14 +1710,22 @@ export class DesignComponentSiteComponent {
       });
       makeRoomFor(target, { opened, renderer: this.renderer });
       this.hasRoomForOpened.set(!!opened.length && opened.length === overlays.length);
+      this.openedInRoom = this.framedDrawing() && !this.valueTable() && this.hasRoomForOpened() ? opened : [];
     };
     makeRoom();
     if (!panes.length) return;
     const moved$ = new Subject<void>();
     // Order: the SDK places each pane in a microtask of its own; room measured in between grows without end and freezes Studio.
     const rooms = moved$
-      .pipe(auditTime(0, animationFrameScheduler), takeUntilDestroyed(this.destroyRef))
-      .subscribe(makeRoom);
+      .pipe(
+        auditTime(0, animationFrameScheduler),
+        tap(() => {
+          makeRoom();
+          if (this.openedInRoom.length) this.measureAlone?.();
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility watches one element, an overlay moves without a new size
     const moves = new MutationObserver(() => moved$.next());
     for (const pane of panes) moves.observe(pane, { attributeFilter: ['style', 'data-overlay-placement'] });

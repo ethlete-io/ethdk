@@ -108,3 +108,91 @@ for (const [name, { part, files }] of Object.entries(PRODUCTS))
       }
     },
   );
+
+const FRESH = {
+  shop: {
+    part: 'Termin',
+    files: {
+      ...SHOP,
+      'elements/regal/regal.html':
+        '<h2>Termine</h2><p studio-component-termin tag="Montag"></p><p studio-component-termin tag="Freitag" [voll]="true"></p>',
+      'components/termin/termin.json': JSON.stringify({ name: 'Termin', tag: 'p' }),
+      'components/termin/termin.html':
+        '<span>{{ tag() }}</span>@if (voll()) {<em>ausgebucht</em>}<button type="button" etToggletip="Der Meister kommt zu dir, misst aus und nimmt die alten Möbel auf Wunsch gleich mit" [etToggletipOpen]="true" placement="top">Ablauf</button>',
+      'components/termin/termin.css':
+        ':host { display: flex; justify-content: space-between; align-items: center; margin: 110px 0 0; padding: 18px; border-bottom: 2px solid rgb(122, 74, 33); font-size: 22px; }',
+      'components/termin/termin.component.ts':
+        'export class Termin { public tag = input.required<string>(); public voll = input(false); }',
+    },
+  },
+  club: {
+    part: 'Gleis',
+    files: {
+      ...CLUB,
+      'elements/spieltag/spieltag.html':
+        '<h1>Gleise</h1><div studio-component-gleis [nummer]="4" [gesperrt]="true"></div><div studio-component-gleis [nummer]="11"></div>',
+      'components/gleis/gleis.json': JSON.stringify({ name: 'Gleis', tag: 'div' }),
+      'components/gleis/gleis.html':
+        '<b>Gleis {{ nummer() }}</b><button type="button" [etToggletip]="gesperrt() ? \'Gesperrt bis 18 Uhr, der Kran steht im Weg\' : \'Frei\'" [etToggletipOpen]="true" placement="right">Hinweis</button>',
+      'components/gleis/gleis.css':
+        ':host { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; padding: 14px; background: rgb(225, 232, 240); font-size: 18px; }',
+      'components/gleis/gleis.component.ts':
+        'export class Gleis { public nummer = input.required<number>(); public gesperrt = input(false); }',
+    },
+  },
+};
+
+const roomsIn = (attribute) =>
+  [...document.querySelectorAll('[data-frame-box]')].flatMap((frame) => {
+    const seen = (query) => [...frame.querySelectorAll(query)].filter((one) => one.checkVisibility());
+    const uses = seen(`[data-design-host]:not([inert]) [${attribute}]`);
+    if (!uses.length || seen('[data-design-host]:not([inert]) [data-use-table]').length) return [];
+    const panes = seen('[data-design-host]:not([inert]) .et-overlay-runtime-pane');
+    const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
+    const edge = frame.getBoundingClientRect();
+    const boxes = [...uses, ...panes].map((one) => one.getBoundingClientRect());
+    const least = (side) => Math.min(...boxes.map((box) => Math.abs(box[side] - edge[side]))) / scale;
+
+    return [
+      {
+        frame: frame.dataset.frameBox,
+        panes: panes.length,
+        cut: boxes.some(
+          (box) =>
+            box.top < edge.top - 1 ||
+            box.bottom > edge.bottom + 1 ||
+            box.left < edge.left - 1 ||
+            box.right > edge.right + 1,
+        ),
+        ground: ['top', 'right', 'bottom', 'left'].map((side) => Math.round(least(side))),
+      },
+    ];
+  });
+
+for (const [name, { part, files }] of Object.entries(FRESH))
+  test(`${name}: the frame of one use fits the component and what is open at it`, { timeout: 300_000 }, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(t, files);
+    const read = () =>
+      canvas()
+        .evaluate(roomsIn, `studio-component-${part.toLowerCase()}`)
+        .catch(() => []);
+    await pick(part);
+    await waitFor(
+      async () => {
+        const frames = await read();
+
+        return frames.length > 0 && frames.every(({ panes }) => panes === 1);
+      },
+      'the frame of one use with what is open at it',
+      60_000,
+    ).catch(() => undefined);
+    await page.waitForTimeout(3000);
+    await shot(`own-hint-alone-${name}`);
+    const frames = await read();
+    assert.ok(frames.length);
+    for (const { frame, panes, cut, ground } of frames) {
+      assert.equal(panes, 1, frame);
+      assert.equal(cut, false, frame);
+      for (const side of ground) assert.ok(side >= 23 && side <= 26, `${frame}: ${ground}`);
+    }
+  });
