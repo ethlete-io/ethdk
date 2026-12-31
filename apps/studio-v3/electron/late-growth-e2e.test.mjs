@@ -91,7 +91,11 @@ const watchChips = () => {
       chips: [...document.querySelectorAll('[data-chip]')].map((chip) => {
         const rect = chip.getBoundingClientRect();
 
-        return [chip.dataset.chip, rect.x - x, rect.y - y];
+        return {
+          id: chip.dataset.chip,
+          isDrawn: chip.checkVisibility({ visibilityProperty: true }),
+          rect: [rect.x - x, rect.y - y, rect.width, rect.height],
+        };
       }),
     });
     if (window.seenChips === paints) requestAnimationFrame(() => port2.postMessage(null));
@@ -129,7 +133,12 @@ const labelsOff = (paints, chips) => {
   for (const { at, chips: all } of chips) {
     const paint = paints.findLast((one) => one.at <= at);
     if (paint && last)
-      for (const [id, x, y] of all) {
+      for (const {
+        id,
+        isDrawn,
+        rect: [x, y],
+      } of all) {
+        if (!isDrawn) continue;
         const frame = paint.frames.find((one) => one.id === id);
         if (!frame || !isInSight(frame, paint.size)) continue;
         const gap = [x - frame.rect[0], y - frame.rect[1]].map(Math.round).join();
@@ -140,6 +149,20 @@ const labelsOff = (paints, chips) => {
   }
 
   return off;
+};
+const namesAtRest = (paints, chips) => {
+  const { frames, size } = paints.at(-1);
+  const names = chips.at(-1).chips.filter(({ isDrawn }) => isDrawn);
+  const inSight = frames.filter((frame) => isInSight(frame, size));
+  const isNamed = ({ id, rect: [left, top] }) =>
+    names.some(
+      ({ id: of, rect: [x, y, , height] }) => of === id && Math.abs(x - left) <= 1 && Math.abs(y + height - top) <= 1,
+    );
+
+  return {
+    named: inSight.filter(isNamed).map(({ id }) => id),
+    unnamed: inSight.filter((frame) => !isNamed(frame)).map(({ id }) => id),
+  };
 };
 
 for (const [name, { files, file, old, grown, section, label }] of CASES)
@@ -199,7 +222,7 @@ for (const [name, { files, file, old, grown, section, label }] of CASES)
           return all;
         });
 
-        return { paints, ...readPaints(paints), off: labelsOff(paints, chips) };
+        return { paints, ...readPaints(paints), off: labelsOff(paints, chips), rest: namesAtRest(paints, chips) };
       };
       const back = async () => {
         await edit(old);
@@ -213,7 +236,7 @@ for (const [name, { files, file, old, grown, section, label }] of CASES)
         .first()
         .click();
       await page.waitForTimeout(2000);
-      const isRight = (what, { paints, first, stale, over, waited, off }, waits = true) => {
+      const isRight = (what, { paints, first, stale, over, waited, off, rest }, waits = true) => {
         t.diagnostic(`${what} ${JSON.stringify({ first, waited })}`);
         assert.ok(first.length > 0, `${what}: a frame in sight is new`);
         assert.equal(Object.keys(waited).length > 0, waits, `${what}: frames out of sight wait`);
@@ -229,6 +252,8 @@ for (const [name, { files, file, old, grown, section, label }] of CASES)
           const long = Object.entries(gaps).filter(([, ms]) => ms > LABEL_MS);
           assert.ok(long.length <= 1, `${what}: the label of ${id} stays over its frame ${JSON.stringify(gaps)}`);
         }
+        assert.ok(rest.named.length > 0, `${what}: a frame in sight has its name at rest`);
+        assert.deepEqual(rest.unnamed, [], `${what}: every frame in sight has its name over it at rest`);
       };
 
       for (const by of [0, -700]) {
