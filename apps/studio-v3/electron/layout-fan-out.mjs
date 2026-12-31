@@ -567,7 +567,11 @@ export function layoutFanOutOf({
 
   const replyOf = async (round, worker, event) => {
     if (!active(round, worker)) return;
-    if (event.error) return finishWorker(round, worker, 'dropped');
+    if (event.error) {
+      logFailure(round, event.error);
+
+      return finishWorker(round, worker, 'dropped');
+    }
     const lookErrors = await takeLookOf(round, worker);
     const text = variantMetaTextOf(worker.variant, {
       recommended: worker.id === round.recommended,

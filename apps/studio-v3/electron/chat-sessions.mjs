@@ -50,6 +50,7 @@ import { THEMES_FILE } from './product-themes.mjs';
 import { serialized } from './queue.mjs';
 import { aheadOfShown, inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
+import { agentTurnErrorOf } from './agent-end.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { messageWithMovedOf, withMoved } from './chat-pictures.mjs';
 import { linesOf } from '../src/app/chat-lines.ts';
@@ -691,7 +692,13 @@ export const chatSessionsOf = ({
           if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
           if (event.error)
-            emit({ key, type: 'error', text: event.error, ...(event.isLoggedOut ? { isLogin: true } : {}) });
+            emit({
+              key,
+              type: 'error',
+              ...(event.isLoggedOut
+                ? { text: event.error, isLogin: true }
+                : { text: agentTurnErrorOf(key, event.error) }),
+            });
           checkWork(session, check, roundsShown);
           idle();
           return;

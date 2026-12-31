@@ -141,7 +141,7 @@ const checkedOptionsOf = (
     <div
       class="flex min-h-0 flex-1 flex-col-reverse overflow-auto [scrollbar-color:var(--et-surface-border)_transparent] [scrollbar-width:thin]"
     >
-      <div class="flex flex-col gap-3 p-4">
+      <div class="flex flex-col gap-3 p-4 wrap-anywhere">
         @for (item of chat().items; track item.id) {
           @let stand = stands().get(item.id);
           @switch (item.kind) {
