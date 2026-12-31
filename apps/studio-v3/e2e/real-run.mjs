@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -34,6 +34,8 @@ const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
 const { dragIntoView } = await import('../electron/fixtures/drag-into-view.mjs');
 const { NotPossible, recordingFrom, stepActionsOf, stepsOf, stepsSummaryOf } = await import('./real-run-steps.mjs');
 
+const human = process.env.RUN_ANSWERS ? JSON.parse(await readFile(process.env.RUN_ANSWERS, 'utf8')) : {};
+const pictureDir = process.env.RUN_PICTURES;
 const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 const out = resolve(args.out);
@@ -61,6 +63,7 @@ const ipcCases = new Set();
 const clock = (ms) => `${(ms / 1000).toFixed(1)}s`;
 let stopReason = null;
 let app = null;
+let sampler = null;
 let browser = null;
 let flashes = null;
 
@@ -83,14 +86,23 @@ const answersOf = (set) => {
   const answers = {};
   const labels = [];
   for (const question of set.questions) {
-    const chosen = question.recommended.length
-      ? question.choice === 'single'
-        ? question.recommended.slice(0, 1)
-        : question.recommended
-      : question.options.slice(0, 1).map(({ id }) => id);
+    const said = question.options.filter(({ label }) => human.labels?.includes(label)).map(({ id }) => id);
+    const chosen = !question.options.length
+      ? [human.open ?? '']
+      : set.picturesFor
+        ? [pictureDir ? 'add' : 'skip']
+        : said.length
+          ? question.choice === 'single'
+            ? said.slice(0, 1)
+            : said
+          : question.recommended.length
+            ? question.choice === 'single'
+              ? question.recommended.slice(0, 1)
+              : question.recommended
+            : question.options.slice(0, 1).map(({ id }) => id);
     answers[question.id] = chosen;
     labels.push(
-      `${question.text} ${chosen.map((id) => question.options.find((option) => option.id === id)?.label).join(', ')}`,
+      `${question.text} ${chosen.map((id) => question.options.find((option) => option.id === id)?.label ?? id).join(', ')}`,
     );
   }
 
@@ -183,10 +195,71 @@ const answerByButton = async (page, { questions, answers }) => {
   throw new UiError(`no button for an answer of "${question.text}"`);
 };
 
+const attachPictures = async (page) => {
+  const files = (await readdir(pictureDir)).toSorted().map((name) => join(resolve(pictureDir), name));
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.id = 'run-pictures';
+    input.style.display = 'none';
+    document.body.append(input);
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send('DOM.getDocument');
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#run-pictures' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId, files });
+  const paths = await page.evaluate(() => {
+    const input = document.querySelector('#run-pictures');
+    const data = new DataTransfer();
+    for (const file of input.files) data.items.add(file);
+    const paths = [...data.files].filter((file) => window.studioV3.picturePath(file)).length;
+    document
+      .querySelector('et-chat-panel')
+      .dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    input.remove();
+
+    return paths;
+  });
+  console.log(`pictures dropped: ${files.length}, with a path: ${paths}`);
+};
+
 const answerByClick = async (page, { questions, answers }) => {
+  if (questions.picturesFor) {
+    const panel = page.locator('et-chat-panel');
+    if (pictureDir) {
+      await attachPictures(page);
+      await page.screenshot({ path: join(out, 'pictures-attached.png') });
+      const go = panel.getByRole('button', { name: 'Mit Bildern weiter' }).last();
+      await go.waitFor({ timeout: 60_000 });
+      await sleep(3000);
+      await clickOrFail(go, 'button "Mit Bildern weiter"');
+    } else await clickOrFail(panel.getByRole('button', { name: 'Ohne Bilder weiter' }).last(), 'skip pictures');
+
+    return;
+  }
+  const open = questions.questions.filter((question) => !question.options.length);
+  if (open.length && human.open) {
+    const panel = page.locator('et-chat-panel');
+    for (const question of open) {
+      const block = panel
+        .locator('div.flex-col.gap-1')
+        .filter({ has: page.getByText(question.text, { exact: true }) })
+        .last();
+      await block.locator('textarea, input').first().fill(human.open);
+    }
+    if (open.length === questions.questions.length) {
+      await clickOrFail(
+        panel.getByRole('button', { name: /^(?:Antworten|Überspringen)$/u }).last(),
+        'button "Antworten"',
+      );
+
+      return;
+    }
+  }
   if (await answerByButton(page, { questions, answers })) return;
   const panel = page.locator('et-chat-panel');
-  for (const question of questions.questions) {
+  for (const question of questions.questions.filter(({ options }) => options.length)) {
     for (const id of answers[question.id]) {
       const label = question.options.find((option) => option.id === id).label;
       if (question.choice === 'single') {
@@ -211,6 +284,43 @@ const answerByClick = async (page, { questions, answers }) => {
     panel.getByRole('button', { name: /^(?:Antworten|Überspringen)$/u }).last(),
     'button "Antworten" in et-chat-panel',
   );
+};
+
+let firstPagesChecked = false;
+const checkFirstPages = async (page, round) => {
+  const state = await page.evaluate(() => window.__run.start);
+  const variants = state.layoutRounds.at(-1).variants;
+  console.log(
+    `first pages: ${variants.length} variants: ${variants.map(({ id, name }) => `${id} ${name}`).join('; ')}`,
+  );
+  for (const { id } of variants) {
+    const chipId = await page.evaluate(
+      ([number, optionId]) =>
+        [...document.querySelectorAll('[data-chip]')]
+          .map((element) => element.getAttribute('data-chip'))
+          .find((chip) => {
+            const parts = chip.split(':');
+            const at = parts.indexOf(`r${number}`);
+
+            return at >= 0 && parts[at + 1] === encodeURIComponent(optionId);
+          }) ?? null,
+      [round, id],
+    );
+    if (!chipId) {
+      console.log(`first page ${id}: NO CHIP`);
+      continue;
+    }
+    const chip = page.locator(`[data-chip="${chipId}"] [role="button"]`).first();
+    await dragIntoView(page, () => chip.boundingBox());
+    await chip.click({ timeout: 8000 }).catch((error) => console.log(error.message.split('\n')[0]));
+    const adopt = page.getByRole('button', { name: 'Übernehmen', exact: true });
+    await sleep(800);
+    console.log(
+      `first page ${id}: Übernehmen ${(await adopt.isVisible()) && (await adopt.isEnabled()) ? 'offered' : 'NOT offered'}`,
+    );
+    await page.keyboard.press('Escape');
+    await sleep(500);
+  }
 };
 
 const adoptByClick = async (page, { round, id }) => {
@@ -394,6 +504,31 @@ try {
       }
     });
   });
+  await mkdir(join(out, 'pics'), { recursive: true });
+  const begun = Date.now();
+  let sampling = false;
+  sampler = setInterval(async () => {
+    if (sampling) return;
+    sampling = true;
+    try {
+      const at = Math.round((Date.now() - begun) / 1000);
+      await page.screenshot({
+        path: join(out, 'pics', `${String(at).padStart(5, '0')}.jpg`),
+        type: 'jpeg',
+        quality: 45,
+        caret: 'initial',
+      });
+      const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
+      const notes = canvas ? await canvas.locator('[data-design-error]').allInnerTexts() : [];
+      const alerts = await page.locator('[role="alert"]').allInnerTexts();
+      const run = await page.evaluate(() => ({ busy: window.__run.busy, errors: window.__run.errors }));
+      await appendFile(join(out, 'watch.log'), `${JSON.stringify({ at, ...run, notes, alerts })}\n`);
+    } catch {
+      // the window is gone or resizing
+    } finally {
+      sampling = false;
+    }
+  }, 5000);
   if (args.agent === 'codex') await page.evaluate(() => window.studioV3.setAgentSettings({ cli: 'codex' }));
   const read = () => page.evaluate(() => window.__run);
 
@@ -574,7 +709,13 @@ try {
     ended = run.ended;
     if (action.ui) {
       if (action.ui.kind === 'answer') await answerByClick(page, action.ui);
-      else await adoptByClick(page, action.ui);
+      else {
+        if (action.ui.step === 'startseite' && !firstPagesChecked) {
+          firstPagesChecked = true;
+          await checkFirstPages(page, action.ui.round);
+        }
+        await adoptByClick(page, action.ui);
+      }
       const started = await waitFor(
         async () => {
           const now = await read();
@@ -609,6 +750,7 @@ try {
 } catch (error) {
   stop(error instanceof UiError ? `ui: ${error.message}` : `script error: ${error.message}`);
 } finally {
+  clearInterval(sampler);
   await flashes?.stop().catch((error) => console.error(error.message));
   await browser?.close().catch(() => undefined);
   if (app) await stopApp(app).catch((error) => console.error(error.message));

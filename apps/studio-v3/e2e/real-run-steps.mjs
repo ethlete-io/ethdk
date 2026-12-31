@@ -118,10 +118,11 @@ export const stepActionsOf = ({ page, read, folder }) => {
   };
 
   const select = async (row) => {
-    const label = squeezed(await row.innerText());
+    const name = row.locator('[title]').first();
+    const label = squeezed(await name.getAttribute('title'));
     const isMarked = await row.evaluate((one) => !!one.closest('[aria-selected="true"]'));
     // A click on the marked row of a section opens the section alone.
-    if (!isMarked) await row.click({ timeout: 8000 });
+    if (!isMarked) await name.click({ timeout: 8000 });
     const context = chat.getByText(/^Im Kontext:/u);
     const end = Date.now() + 8000;
     while (!(await context.innerText({ timeout: 8000 })).includes(label)) {
