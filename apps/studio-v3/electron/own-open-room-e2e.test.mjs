@@ -220,6 +220,67 @@ for (const [name, { part, files, file }] of Object.entries(PRODUCTS))
     },
   );
 
+/** Counts the painted frames in which a value table with `added` in it is seen, and those of them without all its states. */
+const countPainted = (added) => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position: fixed; left: -9px; top: 0; width: 1px; height: 1px';
+  document.documentElement.append(box);
+  const painted = { seen: 0, bare: 0 };
+  // Order: the sizes are told after all animation frames and right before the paint, so this reads what is painted.
+  const observer = new ResizeObserver(() => {
+    const tables = [...document.querySelectorAll('[data-frame-box] [data-use-table]')].filter(
+      (table) => table.textContent.includes(added) && table.checkVisibility({ opacityProperty: true }),
+    );
+    if (!tables.length) return;
+    painted.seen++;
+    const inState = tables.flatMap((table) => [...table.querySelectorAll('[data-studio-force]')]);
+    if (!inState.length || inState.some((one) => one.dataset.studioForced !== one.dataset.studioForce)) painted.bare++;
+  });
+  observer.observe(box);
+  const next = () => {
+    box.style.width = box.style.width === '1px' ? '2px' : '1px';
+    window.paintedFrame = requestAnimationFrame(next);
+  };
+  next();
+  window.takePainted = () => {
+    cancelAnimationFrame(window.paintedFrame);
+    observer.disconnect();
+    box.remove();
+
+    return painted;
+  };
+};
+
+for (const [name, { part, files, file }] of Object.entries(PRODUCTS))
+  test(
+    `${name}: a redrawn value table with something open in it is seen only in its states`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, pick, product, shot } = await openProduct(t, files);
+      const stands = (added) =>
+        waitFor(
+          () =>
+            canvas()
+              .evaluate(redrawnIn, added)
+              .catch(() => null),
+          `the redraw with "${added}"`,
+          60_000,
+        );
+      await pick(part);
+      await stands('');
+      for (const added of ['eins', 'zwei', 'drei']) {
+        await canvas().evaluate(countPainted, added);
+        await writeFile(join(product, `${file}.html`), `${files[`${file}.html`]}<i>${added}</i>`);
+        await stands(added);
+        await page.waitForTimeout(500);
+        const { seen, bare } = await canvas().evaluate(() => window.takePainted());
+        assert.ok(seen > 0, added);
+        assert.equal(bare, 0, `${added}: ${bare} of ${seen} painted frames without the states`);
+      }
+      await shot(`own-table-seen-${name}`);
+    },
+  );
+
 const FRESH = {
   shop: {
     part: 'Termin',

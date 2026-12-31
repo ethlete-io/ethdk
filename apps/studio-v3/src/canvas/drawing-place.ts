@@ -238,12 +238,13 @@ const keepPlaceIn = (place: ReturnType<typeof readPlaceOf>, renderer: AngularRen
   else renderer.setAttribute(drawing, WIDTH_ATTRIBUTE, 'use');
 };
 
+const OVERLAYS = '.et-overlay-runtime-root';
 const STUDIO_MARKS = / (?:data-(?:studio|drawing)-[\w-]+(?:="[^"]*")?|style="")/gu;
 
-/** The markup of `element` without the marks of Studio and without what the `drawings` in it hold. */
+/** The markup of `element` without what the `drawings` in it hold, and without what is open over the page: that has no say in a width. */
 const markupAround = (element: Element, drawings: readonly HTMLElement[]): string => {
   if (drawings.some((one) => one === element)) return '<drawing>';
-  if (!drawings.some((one) => element.contains(one))) return element.outerHTML;
+  if (!drawings.some((one) => element.contains(one))) return element.matches(OVERLAYS) ? '' : element.outerHTML;
   const own = (element.cloneNode(false) as Element).outerHTML;
 
   return (
@@ -268,7 +269,9 @@ const placeKeyOf = (
     css,
     [...host.ownerDocument.fonts].filter(({ status }) => status === 'loaded').length,
     [...host.querySelectorAll('img')].map(({ naturalWidth, naturalHeight }) => [naturalWidth, naturalHeight]),
-    [...host.children].map((one) => markupAround(one, drawings).replaceAll(STUDIO_MARKS, '')),
+    [...host.children]
+      .map((one) => markupAround(one, drawings).replaceAll(STUDIO_MARKS, ''))
+      .filter((markup) => markup !== ''),
     placed.map(({ use }) => markupOf(use, sizedByContent).replaceAll(STUDIO_MARKS, '')),
   ]);
 
