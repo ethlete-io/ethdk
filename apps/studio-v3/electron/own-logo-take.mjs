@@ -40,19 +40,21 @@ const ownLogoOf = async (bytes, pixelsOf) => {
   return { bytes, colors };
 };
 
-/** Makes the file the agent named in `start/own-logo.json` the logo of the product `folder`. Returns the `written` paths, or the `fault` as one sentence; nothing without a request. */
-export async function takeOwnLogo(folder, { pixelsOf }) {
+/** Makes the file the agent named in `start/own-logo.json` the logo of the product `folder`; `given` are the paths outside of it that Studio gave this chat. Returns the `written` paths, or the `fault` as one sentence; nothing without a request. */
+export async function takeOwnLogo(folder, { pixelsOf, given = [] }) {
   const request = join(folder, OWN_LOGO_REQUEST);
   if (!existsSync(request)) return {};
   try {
     const text = await readFile(request, 'utf8');
-    let file;
+    let path;
     try {
-      file = GIVEN_FILE.exec(JSON.parse(text).file)?.[1];
+      const named = JSON.parse(text).file;
+      const file = GIVEN_FILE.exec(named)?.[1];
+      path = given.includes(named) ? named : file && join(folder, file);
     } catch {
-      file = null;
+      path = null;
     }
-    const bytes = file && (await readFile(join(folder, file)).catch(() => null));
+    const bytes = path && (await readFile(path).catch(() => null));
     if (!bytes) return { fault: 'Die genannte Datei gibt es nicht.' };
     let own;
     try {

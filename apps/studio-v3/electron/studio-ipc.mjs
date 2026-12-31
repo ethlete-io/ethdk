@@ -289,10 +289,13 @@ export function registerStudioIpc({
         session.lastTurnEnd = turnEnd;
         let isTaking = false;
         try {
-          const logoFault = session.productId ? await takeLogo(session) : null;
+          const isUnbound = !session.productId;
+          let logoFault = isUnbound ? null : await takeLogo(session);
           await turn.afterTurn(key, session, bound, isEnded);
           await session.heldMoved;
           if (chat.liveSession(key) !== session || isEnded()) return;
+          // The first turn of a product binds it only in the check above.
+          if (isUnbound && session.productId) logoFault = await takeLogo(session);
           if (logoFault) return await askForLogo(session, logoFault);
           await repairs.turnEnded(key, check);
           isTaking = true;
@@ -760,7 +763,10 @@ export function registerStudioIpc({
     if (!asksForOwnLogo(folder)) return null;
 
     return serialized(folder, async () => {
-      const { written = [], fault = null } = await takeOwnLogo(folder, { pixelsOf: logoPixels });
+      const { written = [], fault = null } = await takeOwnLogo(folder, {
+        pixelsOf: logoPixels,
+        given: session.givenFiles,
+      });
       for (const path of written) session.writesOfTurn?.wrote(join(folder, path));
 
       return fault;
@@ -999,6 +1005,10 @@ export function registerStudioIpc({
     const pasted = session.items.flatMap(({ pictures = [] }) => pictures.filter((picture) => picture.pasted));
     const hasHeld = session.items.some(({ pictures = [] }) => pictures.some(({ heldAt }) => heldAt));
     if (!pasted.length && !hasHeld) return;
+    session.givenFiles = [
+      ...pasted.map(({ name }) => join(dir, name)),
+      ...session.items.flatMap(({ pictures = [] }) => pictures.flatMap(({ heldAt }) => heldAt ?? [])),
+    ];
     const folder = join(session.root, session.productId);
     await serialized(folder, async () => {
       await keepPasted(

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
+import { CASES, studioOf } from './fixtures/further-studio.mjs';
 import { HOSTILE_SVG, pngOf } from './fixtures/own-logo.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
@@ -269,6 +270,50 @@ for (const pick of PICKS)
     await stepButtonsOf(page).undoOnce();
     assert.deepEqual(await logoFilesIn(folder), before);
     assert.deepEqual(await storedFilesIn(join(folder, 'pages'), { encoding: 'latin1' }), pagesBefore);
+  });
+
+for (const way of ['pasted', 'dropped'])
+  test(`a logo ${way} into the first message of a new product is its logo after that turn`, async (t) => {
+    const dir = await studioDirOf(t, 'studio-own-logo-first-');
+    const [log, gate, marke] = ['turns.log', 'gate', 'marke.png'].map((name) => join(dir, name));
+    const png = pngOf({ width: 240, height: 60 });
+    await writeFile(marke, png);
+    Object.assign(process.env, {
+      FAKE_AGENT_TURN_LOG: log,
+      FAKE_AGENT_PRODUCT_GATE: gate,
+      FAKE_AGENT_OWN_LOGO: '1',
+    });
+    t.after(() => {
+      delete process.env.FAKE_AGENT_TURN_LOG;
+      delete process.env.FAKE_AGENT_PRODUCT_GATE;
+      delete process.env.FAKE_AGENT_OWN_LOGO;
+    });
+    const studio = await studioOf(t, CASES[0]);
+    const { page, button, project } = studio;
+    await studio.script([]);
+    await button('Neues Produkt').click();
+    await button('Anlegen').click();
+    const chat = page.locator('et-chat-panel');
+    await waitFor(async () => (await readFile(log, 'utf8').catch(() => '')).length > 0, 'the greeting', 30_000);
+    if (way === 'dropped') await dropOnChat(page, [marke]);
+    else
+      await chat.evaluate((panel, data) => {
+        const transfer = new DataTransfer();
+        const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+        transfer.items.add(new File([bytes], 'bild.png', { type: 'image/png' }));
+        panel.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      }, png.toString('base64'));
+    const field = chat.locator('textarea').last();
+    await field.fill('Das ist mein Logo.');
+    await chat.getByText('marke.png').or(chat.locator('img')).first().waitFor();
+    await field.press('Enter');
+    await writeFile(gate, '');
+
+    const folder = join(project, '.ethlete/design/fake-produkt');
+    await waitFor(() => exists(join(folder, 'foundations/logo/logo.json')), 'the logo of the new product', 60_000);
+    assert.equal(JSON.parse(await readFile(join(folder, 'foundations/logo/logo.json'), 'utf8')).own, true);
+    await waitFor(async () => !(await exists(join(folder, 'start/own-logo.json'))), 'the request is gone');
+    assert.doesNotMatch(await readFile(log, 'utf8'), /nicht als Logo nehmen/u);
   });
 
 test('the canvas is never white while it loads', async (t) => {

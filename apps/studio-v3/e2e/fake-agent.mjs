@@ -229,7 +229,7 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
   return step ? scripted(entry, folder, rest) : reply(entry.say, entry.tokens);
 };
 
-/** With `FAKE_AGENT_PRODUCT_GATE` the first message makes no product until that file exists. */
+/** With `FAKE_AGENT_PRODUCT_GATE` the first message makes no product until that file exists. With `FAKE_AGENT_OWN_LOGO` it names the first PNG of that message as the logo. */
 const turn = (text) => {
   if (text.includes(NAMES_MARKER)) return replyNames();
   const root = join(process.env.FAKE_AGENT_PROJECT, '.ethlete', 'design');
@@ -241,6 +241,8 @@ const turn = (text) => {
     mkdirSync(join(created, 'start'), { recursive: true });
     writeFileSync(join(created, 'product.json'), JSON.stringify({ name: 'Fake Produkt' }));
     write(created, 'start/questions.json', 'questions.json');
+    const logo = process.env.FAKE_AGENT_OWN_LOGO && /^- (\/.+?\.png)/mu.exec(text)?.[1];
+    if (logo) writeFileSync(join(created, 'start/own-logo.json'), JSON.stringify({ file: logo }));
     tool('tool_product', join(created, 'product.json'));
     tool('tool_questions', join(created, 'start', 'questions.json'));
 

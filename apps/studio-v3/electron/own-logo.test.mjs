@@ -134,6 +134,23 @@ for (const [name, file, bytes] of [
     assert.equal(await stepOf(folder), 'startseite');
   });
 
+test('a path Studio gave this chat for a file is taken where it lies, any other path of the disk is refused', async (t) => {
+  const folder = await productOf(t);
+  const held = await mkdtemp(join(tmpdir(), 'studio-own-logo-held-'));
+  t.after(() => rm(held, { recursive: true, force: true }));
+  const [given, foreign] = ['gegeben.png', 'fremd.png'].map((name) => join(held, name));
+  const png = pngOf({ width: 60, height: 20 });
+  await writeFiles(held, { 'gegeben.png': png, 'fremd.png': png });
+
+  await writeFiles(folder, { [OWN_LOGO_REQUEST]: JSON.stringify({ file: foreign }) });
+  assert.match((await takeOwnLogo(folder, { pixelsOf, given: [given] })).fault, /gibt es nicht/u);
+  assert.equal((await startStateOf(folder)).logo, null);
+
+  await writeFiles(folder, { [OWN_LOGO_REQUEST]: JSON.stringify({ file: given }) });
+  assert.equal((await takeOwnLogo(folder, { pixelsOf, given: [given] })).fault, undefined);
+  assert.equal((await startStateOf(folder)).logo.own, true);
+});
+
 test('a named file Studio cannot take leaves the logo alone and says why, once', async (t) => {
   const folder = await productOf(t);
   const file = 'assets/images/marke.png';
