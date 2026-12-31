@@ -7,6 +7,8 @@ import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 
 const BUSY = 'Der Agent ist gerade überlastet. Versuch es in ein paar Minuten noch einmal.';
 const LIMIT = 'Das Nutzungslimit deines Zugangs ist erreicht. Versuch es wieder, sobald es zurückgesetzt ist.';
+const CREDITS =
+  'Das Guthaben deines Zugangs ist aufgebraucht. Lade es auf, dann geht es mit deiner nächsten Nachricht weiter.';
 const OFFLINE = 'Der Agent ist gerade nicht erreichbar. Prüf deine Internetverbindung und versuch es noch einmal.';
 const FAILED = 'Der Agent konnte gerade nicht antworten. Versuch es noch einmal.';
 
@@ -14,12 +16,19 @@ const FAILURES = {
   claude: [
     ['API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', BUSY],
     ["You've hit your session limit · resets 3:50am (Europe/Berlin)", LIMIT],
+    ['Credit balance is too low', CREDITS],
+    ["You're out of usage credits. Run /usage-credits to continue or switch models with /model.", CREDITS],
+    ['Your organization is out of usage credits. Contact your admin to add more.', CREDITS],
+    ['Usage credits ran out before the response was finished.', CREDITS],
     ['API Error: Unable to connect to API (ECONNREFUSED)', OFFLINE],
     ['API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"tools.3: bad"}}', FAILED],
   ],
   codex: [
     ['Selected model is at capacity. Please try a different model.', BUSY],
-    ['Your workspace is out of credits. Ask your workspace owner to refill in order to continue.', LIMIT],
+    ["You've hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits", LIMIT],
+    ['Your workspace is out of credits. Add credits to continue.', CREDITS],
+    ['Your workspace is out of credits. Ask your workspace owner to refill in order to continue.', CREDITS],
+    ['Quota exceeded. Check your plan and billing details.', CREDITS],
     ['stream disconnected before completion: error sending request for url', OFFLINE],
     ['{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"not supported"}}', FAILED],
   ],

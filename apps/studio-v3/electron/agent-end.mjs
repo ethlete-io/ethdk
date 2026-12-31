@@ -12,7 +12,11 @@ export const agentEndErrorOf = ({ settings, code, signal, stderr }) => {
 
 const TURN_FAILURES = [
   [
-    /(?:hit|reached) your .*limit|usage limit|limit reached|out of credits|credit balance|quota exceeded/i,
+    /out of (?:usage )?credits|usage credits ran out|credit balance|quota exceeded/i,
+    'Das Guthaben deines Zugangs ist aufgebraucht. Lade es auf, dann geht es mit deiner nächsten Nachricht weiter.',
+  ],
+  [
+    /(?:hit|reached) your .*limit|usage limit|limit reached/i,
     'Das Nutzungslimit deines Zugangs ist erreicht. Versuch es wieder, sobald es zurückgesetzt ist.',
   ],
   [
