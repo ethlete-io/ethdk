@@ -1,8 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
+import { chatSummaryOf } from './agent-session.mjs';
+import { useTextWriter } from './atomic-write.mjs';
+import { chatLogPathOf, readChatLog } from './chat-log.mjs';
 import {
   LOGO_PICK,
   TEST_LIMIT_MS,
@@ -39,8 +43,11 @@ for (const { product, names, section } of [
   });
   const html = (id) => `<main data-section="${section}"><h1>${names[id]}</h1></main>\n`;
 
-  const startedRound = async (t, ids = [planned, other]) => {
-    const studio = await studioWith({ brief: briefOf(ids), renderCheck: async () => ({ frames: [], findings: [] }) });
+  const startedRound = async (t, ids = [planned, other], findingsOf = () => []) => {
+    const studio = await studioWith({
+      brief: briefOf(ids),
+      renderCheck: async (_state, _round, id) => ({ frames: [], findings: findingsOf(id) }),
+    });
     t.after(() => studio.close());
     await writeFile(
       join(studio.dir, 'drafts.json'),
@@ -58,10 +65,11 @@ for (const { product, names, section } of [
   };
   const isFree = ({ events }) => events.findLast(({ type }) => type === 'busy')?.busy === false;
   const textsOf = ({ events }, type) => events.filter((event) => event.type === type).map(({ text }) => text);
-  const isDropped = ({ events }, id) =>
+  const isInState = ({ events }, id, label) =>
     events
       .findLast(({ type, round }) => type === 'status' && round)
-      ?.round.variants.some(({ name, state }) => name === names[id] && state === 'abgebrochen');
+      ?.round.variants.some(({ name, state }) => name === names[id] && state === label);
+  const isDropped = (studio, id) => isInState(studio, id, 'abgebrochen');
   /** An unreadable journal: the finished version of a draft cannot be put back. */
   const journalOf = ({ folder }) => join(folder, 'start', 'replacing.json');
 
@@ -76,10 +84,8 @@ for (const { product, names, section } of [
       drawnOf(lastStart(studio.events)).map(({ id }) => id),
       [other],
     );
-    assert.deepEqual(
-      (await readdir(studio.roundDir)).filter((name) => name.startsWith(planned)),
-      [],
-    );
+    assert.equal(await readFile(join(studio.roundDir, `${planned}.html`), 'utf8'), html(planned));
+    assert.ok(!studio.published(planned));
   };
 
   test(`${product}: a draft whose end fails leaves like a failed one`, { timeout: TEST_LIMIT_MS }, async (t) => {
@@ -93,6 +99,39 @@ for (const { product, names, section } of [
 
     await checkOnlyOther(studio);
   });
+
+  test(
+    `${product}: the round waits until a failed draft is out of its place`,
+    { timeout: TEST_LIMIT_MS },
+    async (t) => {
+      const notDrawn = { device: 'phone', kind: 'not-drawn', element: 'Seite', text: 'boom', numbers: {} };
+      const studio = await startedRound(t, [planned, other], (id) => (id === planned ? [notDrawn] : []));
+      const move = Promise.withResolvers();
+      let isMoving = false;
+      const restoreWriter = useTextWriter(async (path, text) => {
+        if (path.includes(`${planned}.undrawn.json`)) {
+          isMoving = true;
+          await move.promise;
+        }
+        await writeFile(path, text);
+      });
+      try {
+        await Promise.all([1, 2].map((turn) => studio.open(`${planned}-${turn}`)));
+        await until(() => isMoving, 'the failed draft is on its way out');
+        await studio.open(`${other}-1`);
+        await until(() => isFree(studio) || isInState(studio, other, 'fertig'), 'the other draft is finished');
+
+        assert.ok(studio.published(planned), 'the failed draft still lies in its place');
+        assert.ok(!isFree(studio), 'the round is still open');
+      } finally {
+        move.resolve();
+        restoreWriter();
+      }
+      await until(() => isFree(studio), 'the chat is free');
+
+      await checkOnlyOther(studio);
+    },
+  );
 
   test(
     `${product}: a draft Studio cannot take over leaves like a failed one`,
@@ -118,7 +157,28 @@ for (const { product, names, section } of [
       await Promise.all([planned, other].map((id) => studio.open(`${id}-1`)));
       await until(() => isFree(studio), 'the chat is free');
 
-      assert.ok(textsOf(studio, 'error').includes('Die Entwürfe der Startseite sind nicht gelungen.'));
+      const failed = 'Die Entwürfe der Startseite sind nicht gelungen.';
+      assert.ok(textsOf(studio, 'error').includes(failed));
+      const told = studio.events.find((event) => event.type === 'error' && event.text === failed);
+      const logged = await readChatLog(chatLogPathOf(join(studio.roundDir, '../../..')));
+      assert.deepEqual(
+        logged.filter(({ kind }) => kind === 'error'),
+        [{ kind: 'error', id: told.id, text: failed }],
+      );
+      assert.ok(!chatSummaryOf(logged).includes(failed));
+      const { key } = studio.request;
+      const open = [
+        { type: 'project', project: { path: '/a', products: [] } },
+        { key, type: 'open', productId: null, step: 'startseite' },
+      ];
+      const restored = { key, type: 'history', items: logged };
+      for (const actions of [
+        [restored, told],
+        [told, restored],
+      ]) {
+        const { chats } = [...open, ...actions].reduce(reduce, INITIAL);
+        assert.equal(chats[key].items.filter(({ kind }) => kind === 'error').length, 1);
+      }
       await rm(journalOf(studio), { recursive: true });
       await studio.open('parent-2');
       await studio.call('chat:send', {

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { IMAGES_DIR, imageFaultOf } from './images.mjs';
 import { layoutRoundNumberOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 
+const OFFERED = /^layouts-round-\d+\/[^/.]+\.json$/u;
+
 export const pictureQuestionAvailable = async (set, folder, items, answers) => {
   const pageId = set.picturesFor;
   if (!pageId) return true;
@@ -15,8 +17,9 @@ export const pictureQuestionAvailable = async (set, folder, items, answers) => {
   }
   const { dir, page } = pageFilesOf(pageId);
   if (existsSync(join(folder, page))) return false;
-  const layouts = await readdir(join(folder, dir)).catch(() => []);
-  if (layouts.some((name) => layoutRoundNumberOf(name) !== null)) return false;
+  const paths = await readdir(join(folder, dir), { recursive: true }).catch(() => []);
+  const isSetAside = paths.some((path) => path.endsWith('.undrawn.json')) && !paths.some((path) => OFFERED.test(path));
+  if (!isSetAside && paths.some((path) => layoutRoundNumberOf(path) !== null)) return false;
   if (pageId !== START_PAGE_ID) return true;
 
   const files = await readdir(join(folder, 'assets', IMAGES_DIR), { recursive: true, withFileTypes: true }).catch(

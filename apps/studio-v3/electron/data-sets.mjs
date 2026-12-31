@@ -21,172 +21,283 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-const rowsOf = (rows, fields, where, images = []) => {
-  if (!Array.isArray(rows)) throw new Error(`${where}: "rows" braucht eine Liste`);
-  if (rows.length > MAX_ROWS) throw new Error(`${where}: höchstens ${MAX_ROWS} Zeilen`);
+/** Runs `read` with a list for its errors and throws them together, one per line. */
+const strictly = (read) => {
+  const errors = [];
+  const value = read(errors);
+  if (errors.length) throw new Error(errors.join('\n'));
 
-  return rows.map((row, index) => {
-    if (!row || typeof row !== 'object' || Array.isArray(row))
-      throw new Error(`${where}: Zeile ${index + 1} braucht ein Objekt`);
+  return value;
+};
+
+/** `fields` with the undeclared ones that `rows` hold, each under its own name. */
+const heldFieldsOf = (fields, rows) => {
+  const held = rows.filter(isRecord).flatMap((row) => Object.keys(row));
+  const undeclared = held.filter((key) => FIELD_NAME.test(key) && !Object.hasOwn(fields, key));
+
+  return { ...fields, ...Object.fromEntries(undeclared.map((key) => [key, key])) };
+};
+
+/** The rows with a text for each of the `held` fields, or with `isSparse` for those each row names and its `id`; what cannot be read is named in `errors`, and the value `before` it stays. */
+const rowsOf = (rows, fields, { where = 'rows', images = [], errors, held = fields, before, isSparse = false }) => {
+  if (!Array.isArray(rows)) {
+    errors.push(`${where}: "rows" braucht eine Liste`);
+
+    return [];
+  }
+  if (rows.length > MAX_ROWS) errors.push(`${where}: höchstens ${MAX_ROWS} Zeilen`);
+
+  return rows.slice(0, MAX_ROWS).flatMap((written, index) => {
+    const at = `${where}: Zeile ${index + 1}`;
+    if (!isRecord(written)) errors.push(`${at} braucht ein Objekt`);
+    const row = isRecord(written) ? written : before;
+    if (!row) return [];
     for (const key of Object.keys(row)) {
-      if (!(key in fields)) throw new Error(`${where}: Zeile ${index + 1} hat das unbekannte Feld "${key}"`);
+      if (!Object.hasOwn(fields, key)) errors.push(`${at} hat das unbekannte Feld "${key}"`);
     }
+    const textOf = (key) => {
+      const value = row[key] ?? '';
+      const text = String(value);
+      if (typeof value !== 'string' && typeof value !== 'number') errors.push(`${at}, Feld "${key}" braucht Text`);
+      else if (images.includes(key) && text.trim() !== '' && !isAssetId(text.trim()))
+        errors.push(`${at}, Bildfeld "${key}" braucht eine Bild-id (a-z, 0-9, -)`);
+      else return text;
 
-    return Object.fromEntries(
-      Object.keys(fields).map((key) => {
-        const value = row[key] ?? '';
-        if (typeof value !== 'string' && typeof value !== 'number') {
-          throw new Error(`${where}: Zeile ${index + 1}, Feld "${key}" braucht Text`);
-        }
+      return before?.[key] ?? '';
+    };
 
-        const text = String(value);
-        if (images.includes(key) && text.trim() !== '' && !isAssetId(text.trim())) {
-          throw new Error(`${where}: Zeile ${index + 1}, Bildfeld "${key}" braucht eine Bild-id (a-z, 0-9, -)`);
-        }
+    const keys = Object.keys(held).filter((key) => !isSparse || key === 'id' || Object.hasOwn(row, key));
 
-        return [key, text];
-      }),
-    );
+    return [Object.fromEntries(keys.map((key) => [key, textOf(key)]))];
   });
 };
 
-const fieldsOf = (fields, where = '"fields"') => {
-  if (!isRecord(fields)) throw new Error(`${where} braucht ein Objekt { "<Feld>": "<Bezeichnung>" }`);
-  for (const [key, label] of Object.entries(fields)) {
-    if (!FIELD_NAME.test(key)) throw new Error(`"${key}" ist kein Feldname (a-z, A-Z, 0-9)`);
-    if (!isText(label)) throw new Error(`Feld "${key}" braucht eine Bezeichnung`);
+const fieldsOf = (fields, errors) => {
+  if (!isRecord(fields)) {
+    errors.push('"fields" braucht ein Objekt { "<Feld>": "<Bezeichnung>" }');
+
+    return {};
   }
 
-  return Object.fromEntries(Object.entries(fields).map(([key, label]) => [key, label.trim()]));
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([key, label]) => {
+      if (!isText(label)) errors.push(`Feld "${key}" braucht eine Bezeichnung`);
+      if (FIELD_NAME.test(key)) return [[key, isText(label) ? label.trim() : key]];
+      errors.push(`"${key}" ist kein Feldname (a-z, A-Z, 0-9)`);
+
+      return [];
+    }),
+  );
 };
 
-const imagesOf = (images, fields) => {
-  if (!Array.isArray(images)) throw new Error('"images" braucht eine Liste der Bildfelder');
-  for (const key of images) {
-    if (typeof key !== 'string' || !(key in fields)) throw new Error(`Bildfeld "${key}" fehlt in "fields"`);
+const missingImageOf = (key) => `Bildfeld "${key}" fehlt in "fields"`;
+
+const imagesOf = (images, errors) => {
+  if (Array.isArray(images)) return [...new Set(images)];
+  errors.push('"images" braucht eine Liste der Bildfelder');
+
+  return [];
+};
+
+/** The `images` that are one of the `held` fields; one the file does not declare in `fields` is named in `errors`. */
+const heldImagesOf = (images, { fields, held, errors }) =>
+  images.filter((key) => {
+    if (!Object.hasOwn(fields, key)) errors.push(missingImageOf(key));
+
+    return Object.hasOwn(held, key);
+  });
+
+const NO_KIND = { fields: {}, images: [], entries: {} };
+
+/** Reads `kind`, the content of `data/entries/<id>.json`: `{ fields: { <name>: <label> }, images?: [<name>], entries: { <entry id>: { <name>: <text> } } }`, or with `standing` what a round changes of it. A field `id` holds the id of each entry by itself. */
+const kindOf = (kind, id, errors, standing) => {
+  if (!SET_ID.test(id)) {
+    errors.push(`"${id}" ist keine id für Einträge`);
+
+    return null;
   }
-
-  return [...new Set(images)];
-};
-
-/** Checks `kind`, the content of `data/entries/<id>.json`: `{ fields: { <name>: <label> }, images?: [<name>], entries: { <entry id>: { <name>: <text> } } }`. A field `id` holds the id of each entry by itself. */
-const kindOf = (kind, id) => {
-  if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine id für Einträge`);
-  const fields = fieldsOf(kind?.fields);
-  const images = imagesOf(kind.images ?? [], fields);
-  if (!isRecord(kind.entries)) throw new Error('"entries" braucht ein Objekt { "<Eintrag>": { "<Feld>": "<Text>" } }');
+  const before = standing ?? NO_KIND;
+  const absent = standing ? {} : undefined;
+  const fields = { ...before.fields, ...fieldsOf(kind?.fields ?? absent, errors) };
+  const isListed = isRecord(kind?.entries ?? absent);
+  if (!isListed) errors.push('"entries" braucht ein Objekt { "<Eintrag>": { "<Feld>": "<Text>" } }');
+  const written = (isListed && kind.entries) || {};
+  const held = heldFieldsOf(fields, Object.values(written));
+  const named = [...new Set([...before.images, ...imagesOf(kind?.images ?? [], errors)])];
+  const images = heldImagesOf(named, { fields, held, errors });
   const entries = Object.fromEntries(
-    Object.entries(kind.entries).map(([key, entry]) => {
-      if (!SET_ID.test(key)) throw new Error(`"${key}" ist keine id für einen Eintrag (a-z, 0-9, -)`);
-      const [row] = rowsOf([entry], fields, `Eintrag "${key}"`, images);
+    [...new Set([...Object.keys(before.entries), ...Object.keys(written)])].flatMap((key) => {
+      if (!SET_ID.test(key)) {
+        errors.push(`"${key}" ist keine id für einen Eintrag (a-z, 0-9, -)`);
 
-      return [key, 'id' in fields ? { ...row, id: key } : row];
+        return [];
+      }
+      const [stood, own] = [before.entries[key], written[key] ?? {}];
+      const [row] = rowsOf([isRecord(own) ? { ...stood, ...own } : own], fields, {
+        where: `Eintrag "${key}"`,
+        images,
+        errors,
+        held,
+        before: stood,
+      });
+
+      return row ? [[key, 'id' in held ? { ...row, id: key } : row]] : [];
     }),
   );
 
-  return { fields, images, entries };
+  return { fields: held, images, entries };
 };
 
-/** Parses the list `data/<id>.json` without its entries: with `entries` the rows hold only the entry's `id` and the list's own fields. */
-export function dataListOf(text, id) {
-  if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
-  const data = JSON.parse(text);
-  if (!isText(data?.name)) throw new Error('"name" fehlt');
-  const { entries } = data;
-  if (entries !== undefined && !(typeof entries === 'string' && SET_ID.test(entries))) {
-    throw new Error(`"entries" braucht die id einer Datei in ${ENTRIES_DIR}/`);
+/** Reads the list `data` of `data/<id>.json` without its entries; null when nothing of it can be read. */
+const listOf = (data, id, errors) => {
+  if (!SET_ID.test(id)) {
+    errors.push(`"${id}" ist keine Datensatz-id`);
+
+    return null;
   }
-  const fields = fieldsOf(data.fields ?? (entries ? {} : undefined));
-  if (!entries && !Object.keys(fields).length) throw new Error('"fields" braucht mindestens ein Feld');
-  if (entries && 'id' in fields) throw new Error('"id" nennt den Eintrag und ist kein eigenes Feld der Liste');
-  if (data.source !== undefined && typeof data.source !== 'string') throw new Error('"source" braucht Text');
-  const images = imagesOf(data.images ?? [], fields);
+  if (!isText(data?.name)) errors.push('"name" fehlt');
+  const entries = typeof data?.entries === 'string' && SET_ID.test(data.entries) ? data.entries : null;
+  if (data?.entries !== undefined && !entries) {
+    errors.push(`"entries" braucht die id einer Datei in ${ENTRIES_DIR}/`);
+  }
+  if (data?.source !== undefined && typeof data.source !== 'string') errors.push('"source" braucht Text');
+  const declared = fieldsOf(data?.fields ?? (data?.entries ? {} : undefined), errors);
+  if (entries) delete declared.id;
+  const written = Array.isArray(data?.rows) ? data.rows : [];
+  const held = heldFieldsOf(declared, written);
+  const named = imagesOf(data?.images ?? [], errors);
+  const images = entries ? named : heldImagesOf(named, { fields: declared, held, errors });
+  const rowFields = entries
+    ? { id: 'Eintrag', ...declared, ...Object.fromEntries(images.map((key) => [key, key])) }
+    : declared;
+  const rows = rowsOf(data?.rows, rowFields, {
+    images,
+    errors,
+    held: entries ? { id: '', ...held } : held,
+    isSparse: !!entries,
+  });
+  if (entries) delete held.id;
+  if (!entries && !Object.keys(held).length) {
+    errors.push('"fields" braucht mindestens ein Feld');
+
+    return null;
+  }
 
   return {
     id,
-    name: data.name.trim(),
-    source: data.source?.trim() ?? '',
+    name: isText(data.name) ? data.name.trim() : id,
+    source: typeof data.source === 'string' ? data.source.trim() : '',
     ...(entries ? { entries } : {}),
-    fields,
+    fields: held,
     images,
-    rows: rowsOf(data.rows, entries ? { id: 'Eintrag', ...fields } : fields, 'rows', images),
+    rows,
   };
-}
+};
+
+/** Parses the list `data/<id>.json` without its entries: with `entries` the rows hold only the entry's `id` and the list's own fields. */
+export const dataListOf = (text, id) => strictly((errors) => listOf(JSON.parse(text), id, errors));
 
 const ENTRY_ID_LABEL = 'Kennung';
 
-const filledListOf = (list, kinds) => {
-  if (!list.entries) return list;
-  const file = `${ENTRIES_DIR}/${list.entries}.json`;
-  if (!Object.hasOwn(kinds, list.entries)) throw new Error(`${file} fehlt`);
-  const kind = kinds[list.entries];
-  for (const key of Object.keys(list.fields)) {
-    if (key in kind.fields) throw new Error(`Feld "${key}" steht schon am Eintrag in ${file}`);
-  }
+/** The list with entries without what it only repeats of its entry; a value that differs from the entry stays the row's own, also an empty one. */
+const ownListOf = (list, kinds, errors) => {
+  const { entries: kindId, ...plain } = list;
+  const file = `${ENTRIES_DIR}/${kindId}.json`;
+  const kind = Object.hasOwn(kinds, kindId) ? kinds[kindId] : null;
+  if (!kind) errors.push(`${file} fehlt`);
+  const rows = list.rows.flatMap((row, index) => {
+    if (!kind) return [row];
+    const entry = Object.hasOwn(kind.entries, row.id) ? kind.entries[row.id] : null;
+    if (!entry) errors.push(`rows: Zeile ${index + 1} nennt den Eintrag "${row.id}", ${file} hat ihn nicht`);
+    const isOwn = ([key, text]) => key === 'id' || entry[key] !== text;
+
+    return entry ? [Object.fromEntries(Object.entries(row).filter(isOwn))] : [];
+  });
+  const isOfEntry = (key) => !!kind && Object.hasOwn(kind.fields, key);
+  const fields = Object.fromEntries(
+    Object.entries(list.fields).filter(([key]) => !isOfEntry(key) || rows.some((row) => Object.hasOwn(row, key))),
+  );
+  const ownCellsOf = (row) => {
+    const keys = Object.keys(fields).filter((key) => !isOfEntry(key) || Object.hasOwn(row, key));
+
+    return { id: row.id, ...Object.fromEntries(keys.map((key) => [key, row[key] ?? ''])) };
+  };
+  const images = list.images.filter((key) => {
+    const isKnown = isOfEntry(key) || Object.hasOwn(fields, key);
+    if (kind && !isKnown) errors.push(missingImageOf(key));
+
+    return isKnown && !kind?.images.includes(key);
+  });
+
+  return kind
+    ? { ...list, fields, images, rows: rows.map(ownCellsOf) }
+    : { ...plain, fields: { id: ENTRY_ID_LABEL, ...fields }, images, rows: rows.map(ownCellsOf) };
+};
+
+const filledListOf = (list, kinds, errors) => {
+  if (!list?.entries) return list;
+  const own = ownListOf(list, kinds, errors);
+  if (!own.entries) return own;
+  const kind = kinds[own.entries];
 
   return {
-    ...list,
-    fields: { id: ENTRY_ID_LABEL, ...kind.fields, ...list.fields },
-    images: [...kind.images, ...list.images],
-    rows: list.rows.map(({ id: entry, ...own }, index) => {
-      if (!Object.hasOwn(kind.entries, entry)) {
-        throw new Error(`rows: Zeile ${index + 1} nennt den Eintrag "${entry}", ${file} hat ihn nicht`);
-      }
-
-      return { ...kind.entries[entry], id: entry, ...own };
-    }),
+    ...own,
+    fields: { id: ENTRY_ID_LABEL, ...kind.fields, ...own.fields },
+    images: [...kind.images, ...own.images],
+    rows: own.rows.map((row) => ({ ...kind.entries[row.id], ...row })),
   };
 };
 
 /** Parses `data/<id>.json`, a data set of dummy server data: `{ name, source?, entries?: <id in data/entries>, fields: { <name>: <label> }, images?: [<name>], rows: [{ id?: <entry id>, <name>: <text> }] }`, its rows filled from the entries in `kinds`; a field listed in `images` holds each row's image id. */
-export const dataSetOf = (text, id, kinds = {}) => filledListOf(dataListOf(text, id), kinds);
+export const dataSetOf = (text, id, kinds = {}) =>
+  strictly((errors) => filledListOf(listOf(JSON.parse(text), id, errors), kinds, errors));
 
-const mergedKind = (standing, own) => ({
-  fields: { ...standing?.fields, ...own.fields },
-  images: [...new Set([...(standing?.images ?? []), ...(own.images ?? [])])],
-  entries: Object.fromEntries(
-    [...new Set([...Object.keys(standing?.entries ?? {}), ...Object.keys(own.entries ?? {})])].map((id) => [
-      id,
-      { ...standing?.entries[id], ...own.entries?.[id] },
-    ]),
-  ),
-});
-
-export const mergedKindsOf = (standing, own) => ({
-  ...standing,
-  ...Object.fromEntries(
-    Object.entries(own).map(([id, kind]) => {
-      if (!isRecord(kind)) throw new Error(`"entries": "${id}" braucht ein Objekt`);
-      try {
-        return [id, kindOf(mergedKind(standing[id], kind), id)];
-      } catch (error) {
-        throw new Error(`"entries": "${id}": ${error.message}`, { cause: error });
-      }
-    }),
-  ),
-});
-
-/** What a page round variant brings along, from its `data/<id>.json` (`{ "entries"?: { "<id>": <entries> }, "sets"?: { "<id>": <data set> } }`): its `sets` and `entries` as written, and `dataSets`, those it shows other than the product (`kinds`, and `lists` by id): its own and the product's lists of the entries it changes. Empty without the file (`text` null). Throws when one is no data set. */
+/** What a page round variant brings along, from its `data/<id>.json` (`{ "entries"?: { "<id>": <entries> }, "sets"?: { "<id>": <data set> } }`): its `sets` and `entries` as a pick writes them, and `dataSets`, those it shows other than the product (`kinds`, and `lists` by id): its own and the product's lists of the entries it changes. What cannot be read is left out and named in `errors`. Empty without the file (`text` null). */
 export const roundDataOf = (text, { kinds = {}, lists = {} } = {}) => {
-  if (text === null) return { sets: {}, entries: {}, dataSets: [] };
-  const data = JSON.parse(text);
-  const entries = data?.entries ?? {};
-  const sets = data?.sets ?? (data?.entries ? {} : undefined);
-  if (!isRecord(sets)) throw new Error('braucht { "sets": { "<id>": <Datensatz> } }');
-  if (!isRecord(entries)) throw new Error('"entries" braucht ein Objekt { "<id>": <Einträge> }');
-  const known = mergedKindsOf(kinds, entries);
-  const own = Object.entries(sets).map(([id, set]) => {
-    try {
-      return dataSetOf(JSON.stringify(set), id, known);
-    } catch (error) {
-      throw new Error(`"${id}": ${error.message}`, { cause: error });
+  const errors = [];
+  const partOf = (where, read) => {
+    const own = [];
+    const value = read(own);
+    errors.push(...own.map((line) => `${where}: ${line}`));
+
+    return value;
+  };
+  let data = { sets: {} };
+  try {
+    if (text !== null) data = JSON.parse(text);
+  } catch (error) {
+    errors.push(error.message);
+  }
+  if (!isRecord(data?.sets ?? data?.entries)) errors.push('braucht { "sets": { "<id>": <Datensatz> } }');
+  if (!isRecord(data?.entries ?? {})) errors.push('"entries" braucht ein Objekt { "<id>": <Einträge> }');
+  const known = { ...kinds };
+  const entries = {};
+  for (const [id, kind] of Object.entries(isRecord(data?.entries) ? data.entries : {})) {
+    if (!isRecord(kind)) errors.push(`"entries": "${id}" braucht ein Objekt`);
+    else {
+      const read = partOf(`"entries": "${id}"`, (own) => kindOf(kind, id, own, kinds[id] ?? NO_KIND));
+      if (!read) continue;
+      known[id] = read;
+      const isWritten = ([entry]) => isRecord(kind.entries) && Object.hasOwn(kind.entries, entry);
+      entries[id] = { ...read, entries: Object.fromEntries(Object.entries(read.entries).filter(isWritten)) };
     }
-  });
+  }
+  const sets = {};
+  const dataSets = Object.entries(isRecord(data?.sets) ? data.sets : {}).flatMap(([id, set]) =>
+    partOf(`"${id}"`, (own) => {
+      const written = listOf(set, id, own);
+      if (!written) return [];
+      const list = written.entries ? ownListOf(written, known, own) : written;
+      sets[id] = recordOfList(list);
+
+      return [filledListOf(list, known, own)];
+    }),
+  );
   const changed = Object.values(lists).filter(
     (list) => list.entries && Object.hasOwn(entries, list.entries) && !Object.hasOwn(sets, list.id),
   );
 
-  return { sets, entries, dataSets: [...own, ...changed.map((list) => filledListOf(list, known))] };
+  return { sets, entries, dataSets: [...dataSets, ...changed.map((list) => filledListOf(list, known, []))], errors };
 };
 
 const jsonFilesIn = async (folder, dir, { next = {}, remove = [] } = {}) => {
@@ -214,7 +325,7 @@ const readEach = async (files, errors, parse) => {
     try {
       read[id] = parse(await text(), id);
     } catch (error) {
-      errors.push(`${path} ist ungültig: ${error.message}`);
+      errors.push(...error.message.split('\n').map((line) => `${path} ist ungültig: ${line}`));
     }
   }
 
@@ -223,23 +334,31 @@ const readEach = async (files, errors, parse) => {
 
 /** The entries under `data/entries/` by the id of their file, after the change `{ next, remove }` when one is given. */
 export const readKinds = async (folder, errors = [], change) =>
-  readEach(await jsonFilesIn(folder, ENTRIES_DIR, change), errors, (text, id) => kindOf(JSON.parse(text), id));
+  readEach(await jsonFilesIn(folder, ENTRIES_DIR, change), errors, (text, id) =>
+    strictly((found) => kindOf(JSON.parse(text), id, found)),
+  );
 
-/** What a round stands on, for `roundDataOf`: the `kinds` and `lists` of the product `folder`. */
+const cellsOf = (list) => JSON.stringify(list, (_key, value) => (value === '' ? undefined : value));
+
+/** What a round stands on, for `roundDataOf`: the `kinds` and `lists` of the product `folder`, and `repeating`, the ids of the lists whose file repeats something of their entry. */
 export const readRoundBase = async (folder, errors) => {
   const kinds = await readKinds(folder, errors);
   const files = await jsonFilesIn(folder, DATA_DIR);
   const lists = {};
   const readable = new Set();
+  const repeating = new Set();
   const dataSets = await readEach(files, errors ?? [], (text, id) => {
     readable.add(id);
     const list = dataListOf(text, id);
     lists[id] = list;
+    // `filledListOf` reports what `ownListOf` cannot read.
+    if (Object.hasOwn(kinds, list.entries ?? '')) lists[id] = ownListOf(list, kinds, []);
+    if (cellsOf(lists[id]) !== cellsOf(list)) repeating.add(id);
 
-    return errors ? filledListOf(list, kinds) : list;
+    return errors ? strictly((found) => filledListOf(list, kinds, found)) : list;
   });
 
-  return { kinds, lists, readable, ids: files.map(({ id }) => id), dataSets };
+  return { kinds, lists, readable, repeating, ids: files.map(({ id }) => id), dataSets };
 };
 
 export const rowsAfterPick = ({ kinds, lists }, next, ids) => {
@@ -247,13 +366,13 @@ export const rowsAfterPick = ({ kinds, lists }, next, ids) => {
   for (const [path, text] of Object.entries(next)) {
     if (dirname(path) !== ENTRIES_DIR) continue;
     const id = basename(path, '.json');
-    changedKinds[id] = kindOf(JSON.parse(text), id);
+    changedKinds[id] = strictly((errors) => kindOf(JSON.parse(text), id, errors));
   }
   const changedLists = Object.values(lists).filter(
     ({ entries }) => entries && Object.hasOwn(next, `${ENTRIES_DIR}/${entries}.json`),
   );
   const projected = [
-    ...changedLists.filter(({ id }) => !ids.includes(id)).map((list) => filledListOf(list, changedKinds)),
+    ...changedLists.filter(({ id }) => !ids.includes(id)).map((list) => filledListOf(list, changedKinds, [])),
     ...ids.map((id) => dataSetOf(next[`${DATA_DIR}/${id}.json`], id, changedKinds)),
   ];
 
@@ -339,7 +458,7 @@ const standingIndexOf = (rows, shown, at, { entries }) => {
   return rows.findLastIndex(isSeen);
 };
 
-const recordOfList = ({ name, source, entries, fields, images, rows }) => ({
+export const recordOfList = ({ name, source, entries, fields, images, rows }) => ({
   name,
   ...(source ? { source } : {}),
   ...(entries ? { entries } : {}),
@@ -366,7 +485,7 @@ const freeEntryIdOf = (list, entries) => {
   return `${list.entries}-${count}`;
 };
 
-const pickedOf = (row, fields) => Object.fromEntries(Object.keys(fields).map((key) => [key, row[key]]));
+const pickedOf = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[key]]));
 
 /** The list and its entries with `row` at `index`, or without that row when `row` is undefined: a field of the entry changes at the entry, a field of the list in its row. */
 const editedListOf = (list, kind, { index, row }) => {
@@ -375,10 +494,15 @@ const editedListOf = (list, kind, { index, row }) => {
   if (list.rows[index] && row.id !== id) {
     throw new Error(`Die id "${id}" steht fest: über sie finden die Listen den Eintrag`);
   }
+  const isOwn = (key) => !Object.hasOwn(kind.fields, key) || Object.hasOwn(list.rows[index] ?? {}, key);
+  const ofEntry = Object.keys(kind.fields).filter((key) => !Object.hasOwn(list.fields, key) || !isOwn(key));
 
   return {
-    list: { ...list, rows: list.rows.toSpliced(index, 1, { id, ...pickedOf(row, list.fields) }) },
-    kind: { ...kind, entries: { ...kind.entries, [id]: { ...kind.entries[id], ...pickedOf(row, kind.fields) } } },
+    list: {
+      ...list,
+      rows: list.rows.toSpliced(index, 1, { id, ...pickedOf(row, Object.keys(list.fields).filter(isOwn)) }),
+    },
+    kind: { ...kind, entries: { ...kind.entries, [id]: { ...kind.entries[id], ...pickedOf(row, ofEntry) } } },
   };
 };
 
@@ -386,9 +510,11 @@ const editedListOf = (list, kind, { index, row }) => {
 export async function writeDataRow(folder, { id, shown, at, fields }) {
   if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
   const file = join(DATA_DIR, `${id}.json`);
-  const list = dataListOf(await readFile(join(folder, file), 'utf8'), id);
-  const kinds = list.entries ? await readKinds(folder) : {};
-  const set = filledListOf(list, kinds);
+  const written = dataListOf(await readFile(join(folder, file), 'utf8'), id);
+  const base = written.entries ? await readRoundBase(folder) : null;
+  const kinds = base?.kinds ?? {};
+  const set = strictly((errors) => filledListOf(written, kinds, errors));
+  const list = written.entries ? ownListOf(written, kinds, []) : written;
   const index = at === null ? set.rows.length : standingIndexOf(set.rows, shown, at, list);
   if (index < 0) {
     throw refusalOf(
@@ -399,15 +525,22 @@ export async function writeDataRow(folder, { id, shown, at, fields }) {
     throw refusalOf(`In „${list.name}“ passen höchstens ${MAX_ROWS} Zeilen.`);
   }
   const changed = fields ? [{ ...set.rows[index], ...fields }] : [];
-  const rows = rowsOf(set.rows.toSpliced(index, 1, ...changed), set.fields, 'rows', set.images);
+  const rows = strictly((errors) =>
+    rowsOf(set.rows.toSpliced(index, 1, ...changed), set.fields, { images: set.images, errors }),
+  );
   if (!list.entries) {
     await writeProduct(folder, { next: { [file]: jsonTextOf(recordOfList({ ...list, rows })) } });
 
     return;
   }
   const edited = editedListOf(list, kinds[list.entries], { index, row: fields ? rows[index] : undefined });
+  const beside = [...base.repeating].filter((other) => other !== id && base.lists[other].entries === list.entries);
   await writeProduct(folder, {
     next: {
+      // A repeated value left in another list would contradict the entry once the edit changes it.
+      ...Object.fromEntries(
+        beside.map((other) => [join(DATA_DIR, `${other}.json`), jsonTextOf(recordOfList(base.lists[other]))]),
+      ),
       [file]: jsonTextOf(recordOfList(edited.list)),
       [join(ENTRIES_DIR, `${list.entries}.json`)]: jsonTextOf(recordOfKind(edited.kind)),
     },

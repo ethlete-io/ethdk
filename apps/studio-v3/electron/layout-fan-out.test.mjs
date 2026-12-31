@@ -441,10 +441,10 @@ test(
       await studio.open('pille-1');
       await delay(800);
       assert.equal(studio.published('pille'), false, 'a reply after the switch publishes nothing');
-      assert.deepEqual(
-        (await readdir(studio.roundDir)).filter((name) => name.endsWith('.json')),
-        ['kopfleiste.json'],
-      );
+      assert.deepEqual((await readdir(studio.roundDir)).filter((name) => name.endsWith('.json')).sort(), [
+        'kopfleiste.json',
+        'seitenleiste.undrawn.json',
+      ]);
       assert.equal(announcements(studio.events).length, 0);
       assert.equal(workersOf(await studio.launches()).length, 3, 'no worker is started again');
     } finally {
@@ -533,7 +533,7 @@ test(
 );
 
 test(
-  'the data sets each variant session plans stay with the round, a refused one comes back to it, a dropped variant leaves none, the product keeps its own',
+  'the data sets each variant session plans stay with the round, a refused one comes back to it, a dropped variant keeps its own, the product keeps its own',
   { timeout: TEST_LIMIT_MS },
   async () => {
     const studio = await studioWith({
@@ -577,7 +577,7 @@ test(
 
       assert.deepEqual(await dataOf(), before);
       const roundData = join(studio.roundDir, 'data');
-      assert.deepEqual((await readdir(roundData)).sort(), ['kopfleiste.json', 'pille.json']);
+      assert.deepEqual((await readdir(roundData)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
       const setsOf = async (id) => JSON.parse(await readFile(join(roundData, `${id}.json`), 'utf8')).sets;
       assert.deepEqual(await setsOf('kopfleiste'), { 'kopfleiste-filme': set('Filme'), bestand: set('Überschrieben') });
       assert.deepEqual(await setsOf('pille'), { 'pille-filme': set('Serien') });

@@ -1,0 +1,257 @@
+{
+  "entries": {
+    "titel": {
+      "fields": {
+        "titel": "Titel",
+        "art": "Art",
+        "jahr": "Jahr",
+        "umfang": "Umfang",
+        "quer": "Bild quer",
+        "zeichen": "Zeichen",
+        "hoch": "Bild hoch"
+      },
+      "entries": {
+        "eintrag-1": {
+          "titel": "titel 1",
+          "art": "art 1",
+          "jahr": "jahr 1",
+          "umfang": "umfang 1",
+          "quer": "quer-1",
+          "zeichen": "zeichen-1",
+          "hoch": "hoch-1"
+        },
+        "eintrag-2": {
+          "titel": "titel 2",
+          "art": "art 2",
+          "jahr": "jahr 2",
+          "umfang": "umfang 2",
+          "quer": "quer-2",
+          "zeichen": "zeichen-2",
+          "hoch": "hoch-2"
+        },
+        "eintrag-3": {
+          "titel": "titel 3",
+          "art": "art 3",
+          "jahr": "jahr 3",
+          "umfang": "umfang 3",
+          "quer": "quer-3",
+          "zeichen": "zeichen-3",
+          "hoch": "hoch-3"
+        },
+        "eintrag-4": {
+          "titel": "titel 4",
+          "art": "art 4",
+          "jahr": "jahr 4",
+          "umfang": "umfang 4",
+          "quer": "quer-4",
+          "zeichen": "zeichen-4",
+          "hoch": "hoch-4"
+        },
+        "eintrag-5": {
+          "titel": "titel 5",
+          "art": "art 5",
+          "jahr": "jahr 5",
+          "umfang": "umfang 5",
+          "quer": "quer-5",
+          "zeichen": "zeichen-5",
+          "hoch": "hoch-5"
+        },
+        "eintrag-6": {
+          "titel": "titel 6",
+          "art": "art 6",
+          "jahr": "jahr 6",
+          "umfang": "umfang 6",
+          "quer": "quer-6",
+          "zeichen": "zeichen-6",
+          "hoch": "hoch-6"
+        },
+        "eintrag-7": {
+          "titel": "titel 7",
+          "art": "art 7",
+          "jahr": "jahr 7",
+          "umfang": "umfang 7",
+          "quer": "quer-7",
+          "zeichen": "zeichen-7",
+          "hoch": "hoch-7"
+        },
+        "eintrag-8": {
+          "titel": "titel 8",
+          "art": "art 8",
+          "jahr": "jahr 8",
+          "umfang": "umfang 8",
+          "quer": "quer-8",
+          "zeichen": "zeichen-8",
+          "hoch": "hoch-8"
+        },
+        "eintrag-9": {
+          "titel": "titel 9",
+          "art": "art 9",
+          "jahr": "jahr 9",
+          "umfang": "umfang 9",
+          "quer": "quer-9",
+          "zeichen": "zeichen-9",
+          "hoch": "hoch-9"
+        },
+        "eintrag-10": {
+          "titel": "titel 10",
+          "art": "art 10",
+          "jahr": "jahr 10",
+          "umfang": "umfang 10",
+          "quer": "quer-10",
+          "zeichen": "zeichen-10",
+          "hoch": "hoch-10"
+        },
+        "eintrag-11": {
+          "titel": "titel 11",
+          "art": "art 11",
+          "jahr": "jahr 11",
+          "umfang": "umfang 11",
+          "quer": "quer-11",
+          "zeichen": "zeichen-11",
+          "hoch": "hoch-11"
+        },
+        "eintrag-12": {
+          "titel": "titel 12",
+          "art": "art 12",
+          "jahr": "jahr 12",
+          "umfang": "umfang 12",
+          "quer": "quer-12",
+          "zeichen": "zeichen-12",
+          "hoch": "hoch-12"
+        },
+        "eintrag-13": {
+          "titel": "titel 13",
+          "art": "art 13",
+          "jahr": "jahr 13",
+          "umfang": "umfang 13",
+          "quer": "quer-13",
+          "zeichen": "zeichen-13",
+          "hoch": "hoch-13"
+        },
+        "eintrag-14": {
+          "titel": "titel 14",
+          "art": "art 14",
+          "jahr": "jahr 14",
+          "umfang": "umfang 14",
+          "quer": "quer-14",
+          "zeichen": "zeichen-14",
+          "hoch": "hoch-14"
+        }
+      }
+    }
+  },
+  "sets": {
+    "auswahl": {
+      "name": "Auswahl für heute Abend",
+      "source": "Quelle",
+      "entries": "titel",
+      "fields": {},
+      "images": ["quer", "zeichen", "hoch"],
+      "rows": [
+        {
+          "id": "eintrag-1"
+        },
+        {
+          "id": "eintrag-2"
+        },
+        {
+          "id": "eintrag-3"
+        },
+        {
+          "id": "eintrag-4"
+        }
+      ]
+    },
+    "weiterschauen": {
+      "name": "Weiterschauen",
+      "source": "Quelle",
+      "entries": "titel",
+      "fields": {
+        "stand": "Stand",
+        "rest": "Restzeit",
+        "fortschritt": "Fortschritt in Prozent"
+      },
+      "images": ["quer", "zeichen"],
+      "rows": [
+        {
+          "id": "eintrag-5",
+          "stand": "stand 1",
+          "rest": "rest 1",
+          "fortschritt": "fortschritt 1"
+        },
+        {
+          "id": "eintrag-7",
+          "stand": "stand 2",
+          "rest": "rest 2",
+          "fortschritt": "fortschritt 2"
+        },
+        {
+          "id": "eintrag-6",
+          "stand": "stand 3",
+          "rest": "rest 3",
+          "fortschritt": "fortschritt 3"
+        },
+        {
+          "id": "eintrag-8",
+          "stand": "stand 4",
+          "rest": "rest 4",
+          "fortschritt": "fortschritt 4"
+        }
+      ]
+    },
+    "empfehlungen": {
+      "name": "Empfehlungen",
+      "source": "Quelle",
+      "entries": "titel",
+      "fields": {
+        "person": "Person",
+        "satz": "Satz der Person"
+      },
+      "images": ["quer", "zeichen"],
+      "rows": [
+        {
+          "id": "eintrag-9",
+          "person": "person 1",
+          "satz": "satz 1"
+        },
+        {
+          "id": "eintrag-10",
+          "person": "person 2",
+          "satz": "satz 2"
+        },
+        {
+          "id": "eintrag-11",
+          "person": "person 3",
+          "satz": "satz 3"
+        }
+      ]
+    },
+    "merkliste": {
+      "name": "Merkliste",
+      "source": "Quelle",
+      "entries": "titel",
+      "fields": {},
+      "images": ["hoch"],
+      "rows": [
+        {
+          "id": "eintrag-10"
+        },
+        {
+          "id": "eintrag-13"
+        },
+        {
+          "id": "eintrag-12"
+        },
+        {
+          "id": "eintrag-9"
+        },
+        {
+          "id": "eintrag-11"
+        },
+        {
+          "id": "eintrag-14"
+        }
+      ]
+    }
+  }
+}

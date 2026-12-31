@@ -168,7 +168,7 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. A file outside of `starts` comes without a call, as an edit from outside: Studio may show the answer before it. A wish that a look only quotes counts for no entry. `edits` (`{ [file]: { of, from, to } }`) writes the file `of` as it is in that turn, with `from` replaced by `to`. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, said, files, say, error, tokens, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains, and whose `said` it ends with, writes its files into the product, once the file `gate` exists; with `error` its session fails instead of saying `say`. Its `steps` (`{ gate, notes, visits, starts, files }`) run first, one after the other; `notes` is what the agent says in between, `visits` are the addresses it opens, `starts` names files it begins to write. A file outside of `starts` comes without a call, as an edit from outside: Studio may show the answer before it. A wish that a look only quotes counts for no entry. `edits` (`{ [file]: { of, from, to } }`) writes the file `of` as it is in that turn, with `from` replaced by `to`. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
   const asked = text.replace(QUOTED_REQUEST, '');
@@ -226,7 +226,10 @@ const scripted = (entry, folder, steps = entry.steps ?? []) => {
   writeAll(Object.fromEntries(Object.entries(files).filter(([file]) => !starts.includes(file))), folder);
   if (!step) writeAll(editedOf(entry.edits ?? {}, folder), folder);
 
-  return step ? scripted(entry, folder, rest) : reply(entry.say, entry.tokens);
+  if (step) return scripted(entry, folder, rest);
+  if (entry.error) return emit({ type: 'result', subtype: 'success', is_error: true, result: entry.error });
+
+  return reply(entry.say, entry.tokens);
 };
 
 /** With `FAKE_AGENT_PRODUCT_GATE` the first message makes no product until that file exists. With `FAKE_AGENT_OWN_LOGO` it names the first PNG of that message as the logo. */

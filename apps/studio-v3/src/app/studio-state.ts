@@ -727,7 +727,7 @@ export type StudioEvent =
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
-  | { key: string; type: 'error'; text: string; isLogin?: boolean }
+  | { key: string; type: 'error'; text: string; id?: string; isLogin?: boolean }
   | { key: string; type: 'login'; error: string | null }
   | { key: string; type: 'noted'; text: string; changeId?: string }
   | { key: string; type: 'order-stepped' }

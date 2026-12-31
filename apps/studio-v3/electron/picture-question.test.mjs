@@ -21,7 +21,7 @@ const ask = (when, page, text = 'Hast du passende Bilder?') => ({
 const skip = 'Ohne Bilder weiter';
 const ready = 'Bereit für den Entwurf.';
 
-const setup = async (t, id, { hasPictures = false, further = false } = {}) => {
+const setup = async (t, id, { hasPictures = false, further = false, round = [] } = {}) => {
   const project = await mkdtemp(join(here, '.picture-question-'));
   const folder = join(project, '.ethlete', 'design', id);
   const bin = join(project, 'bin');
@@ -47,6 +47,15 @@ const setup = async (t, id, { hasPictures = false, further = false } = {}) => {
     await writeFile(join(folder, 'assets/images/bestand.png'), png);
   }
   await mkdir(join(folder, 'start'), { recursive: true });
+  for (const name of round) {
+    await mkdir(join(folder, 'pages/start/layouts-round-1'), { recursive: true });
+    await writeFile(
+      join(folder, 'pages/start/layouts-round-1', name),
+      name.endsWith('.json')
+        ? JSON.stringify({ name: 'Eins', why: 'Weil.', recommended: true, page: { name: 'Start' } })
+        : '<main data-section="eins"><h1>Eins</h1></main>',
+    );
+  }
   await writeFile(join(folder, 'start/questions.json'), JSON.stringify({ step: 'startseite', questions: [] }));
   await writeFile(file, png);
   await mkdir(bin);
@@ -153,6 +162,21 @@ for (const id of ['tischlerei', 'lagerleitstand']) {
       (await studio.history()).filter(({ kind }) => kind === 'questions').map(({ answered }) => answered),
       [{ 'pictures:start': ['skip'] }],
     );
+  });
+
+  test(`${id}: drafts that all failed leave the first question open, an answered one stays answered`, async (t) => {
+    const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json'] });
+    await studio.send('Erster Entwurf.');
+    assert.equal(studio.cards()[0]?.set.picturesFor, 'start');
+    await studio.answer('start', 'skip', skip);
+    await studio.send('Noch ein Hinweis.');
+    assert.equal(studio.cards().length, 1);
+  });
+
+  test(`${id}: a round with one draft that stands suppresses the start-page question`, async (t) => {
+    const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json', 'b.html', 'b.json'] });
+    await studio.send('Erster Entwurf.');
+    assert.equal(studio.cards().length, 0);
   });
 
   test(`${id}: an asset already in the product suppresses the start-page question`, async (t) => {

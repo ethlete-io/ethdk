@@ -262,7 +262,6 @@ for (const one of PICKS) {
       pageId: 'start',
       round: { section: one.section, number: 1, alternatives: [{ id: 'fresh' }] },
       change: { id: 'direkt', text: 'Direkt', pageId: 'start' },
-      isOpen: false,
     });
     assert.ok(isTaken);
     assert.deepEqual(await stored(), ['reihe-2.json', 'reihe.json']);

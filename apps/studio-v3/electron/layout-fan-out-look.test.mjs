@@ -331,13 +331,14 @@ test(
   'a missing icon that no picture shows gets one repair, and what stays after it is named in the chat',
   { timeout: TEST_LIMIT_MS },
   async () => {
-    const { turns, errors } = await lookedRoundOf([draftOf(LACKING), draftOf(`<p>Film</p>${LACKING}`)], {
+    const { turns, errors, kept } = await lookedRoundOf([draftOf(LACKING), draftOf(`<p>Film</p>${LACKING}`)], {
       shots: false,
     });
 
     assert.equal(turns.length, 2, 'drawn and repaired once');
     assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
     assert.deepEqual(errors, ['In „Familiensofa“ fehlt ein Icon.']);
+    assert.deepEqual(kept, errors, 'a restart reads the line back');
   },
 );
 

@@ -18,6 +18,8 @@ import {
   workersOf,
 } from './fixtures/fan-out-studio.mjs';
 import { draftOf, lookedRoundOf } from './fixtures/looked-round.mjs';
+import { startStateOf } from './product-state.mjs';
+import { renderedFindingLinesOf } from './round-render.mjs';
 
 const FINDING = {
   device: 'phone',
@@ -211,7 +213,14 @@ for (const [product, brief, drafts] of [
 
       assert.deepEqual(endsOf(studio), ['Die Entwürfe der Startseite sind nicht gelungen.']);
       assert.equal(await drawersOf(), 3, 'no page is drawn again unasked');
-      assert.ok(!existsSync(studio.roundDir), 'the folder of the round is gone');
+      for (const id of IDS) {
+        const kept = await readFile(join(studio.roundDir, `${id}.html`), 'utf8');
+        assert.ok(kept.includes(drafts ? drafts[id][0] : '<'), 'the drawn draft stays');
+        assert.ok(!studio.published(id));
+      }
+      const restarted = await startStateOf(join(studio.roundDir, '../../..'));
+      assert.deepEqual(restarted.layoutRounds, [], 'a new Studio offers none of them');
+      assert.deepEqual(restarted.errors, []);
       assert.deepEqual(offeredBy(studio), []);
 
       broken.clear();
@@ -227,6 +236,11 @@ for (const [product, brief, drafts] of [
 
       assert.match(endsOf(studio)[1], /^Drei Seiten zur Auswahl: /u);
       assert.equal(await drawersOf(), 6);
+      const again = (await studio.turns()).filter(({ role, n }) => role === 'worker' && n === 1).slice(3);
+      for (const { text } of again) {
+        assert.match(text, /Read them first and repair them/u);
+        assert.match(text, /nur diesen Fehler: boom/u);
+      }
       assert.deepEqual(offeredBy(studio).sort(), [...names].sort());
     },
   );
@@ -259,9 +273,9 @@ test(
       const pille = (await studio.turns()).filter(({ variant }) => variant === 'pille');
       assert.equal(pille.length, 2, 'drawn and repaired once');
       assert.deepEqual(
-        (await readdir(studio.roundDir, { recursive: true })).filter((name) => name.includes('pille')),
-        [],
-        'no file of it stays, also not its class',
+        (await readdir(studio.roundDir, { recursive: true })).filter((name) => name.includes('pille')).sort(),
+        ['pille.component.ts', 'pille.css', 'pille.html', 'pille.undrawn.json'],
+        'its files stay',
       );
       const { name } = BRIEF.variants.find(({ id }) => id === 'pille');
       assert.ok(
@@ -315,3 +329,157 @@ test('a variant whose time ends during a look keeps its rendered version', { tim
   assert.equal(turns.length, 2, 'the look got no answer');
   assert.equal(final, first);
 });
+
+for (const [product, name, text] of [
+  ['a library', 'werke', 'Der Hafen'],
+  ['a joinery', 'hoelzer', 'Eiche'],
+]) {
+  test(
+    `a page whose data keeps an error after its repair stays and can be picked (${product})`,
+    { timeout: TEST_LIMIT_MS },
+    async (t) => {
+      const studio = await studioWith({ renderCheck: async () => ({ frames: [], findings: [FINDING] }) });
+      t.after(() => studio.close());
+      const page = draftOf(`@for (one of ${name}(); track $index) {<p>{{ one.titel }} {{ one.menge }}</p>}`);
+      const rows = [{ titel: text, menge: '2' }, 'kaputt'];
+      const data = { sets: { [name]: { name: 'Liste', fields: { titel: 'Titel' }, rows }, leer: { name: 'Leer' } } };
+      const forAll = (versions) => JSON.stringify(Object.fromEntries(IDS.map((id) => [id, versions])));
+      await writeFile(join(studio.dir, 'drafts.json'), forAll([page, page, page]));
+      await writeFile(join(studio.dir, 'data.json'), forAll([data, data, data]));
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
+      await Promise.all(
+        ['parent-1', 'parent-2', ...IDS.flatMap((id) => [1, 2, 3].map((at) => `${id}-${at}`))].map((gate) =>
+          studio.open(gate),
+        ),
+      );
+      await until(() => busyEnds(studio.events), 'the end of the round');
+
+      const offered = lastStart(studio.events).layoutRounds.flatMap(({ variants }) => variants);
+      assert.deepEqual(offered.map(({ id }) => id).sort(), [...IDS].sort());
+      const turns = (await studio.turns()).filter(({ variant }) => variant === 'pille');
+      assert.equal(turns.length, 3, 'one repair and one look');
+      assert.ok(turns[2].text.includes(renderedFindingLinesOf([FINDING])[0]), turns[2].text);
+      assert.doesNotMatch(turns[2].text, /unbekannte Feld/u);
+      for (const error of [/unbekannte Feld "menge"/u, /Zeile 2 braucht ein Objekt/u, /"leer": /u])
+        assert.match(turns[1].text, error);
+
+      await studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille' });
+      const { page: split, dataRows, errors } = await startStateOf(join(studio.roundDir, '../../..'));
+      assert.equal(split.split, true);
+      assert.deepEqual(dataRows[name], [{ titel: text, menge: '2' }]);
+      assert.deepEqual(
+        errors.filter((error) => error.startsWith('data/')),
+        [],
+      );
+    },
+  );
+}
+
+for (const [product, name, text] of [
+  ['a library', 'werke', 'Der Hafen'],
+  ['a joinery', 'hoelzer', 'Eiche'],
+]) {
+  test(
+    `a repair of the data leaves the one for a page that is not drawn (${product})`,
+    { timeout: TEST_LIMIT_MS },
+    async () => {
+      const page = (body) => draftOf(`<h1>${text}</h1>${body}`);
+      const drafts = [page('<p>eins</p>'), page('<p>kaputt</p>'), page('<p>zwei</p>')];
+      const broken = { sets: { [name]: { name: 'Leer' } } };
+      const { turns, final } = await lookedRoundOf(drafts, {
+        findingsOf: notDrawnWhenBroken,
+        data: [broken, { sets: {} }, { sets: {} }],
+      });
+
+      assert.match(turns[2], /nur diesen Fehler: boom/u);
+      assert.equal(final, drafts[2]);
+    },
+  );
+
+  test(
+    `a data error told beside an unreadable page is told once (${product})`,
+    { timeout: TEST_LIMIT_MS },
+    async () => {
+      const page = draftOf(`<h1>${text}</h1>`);
+      const { turns, final } = await lookedRoundOf([`<main><h1>${text}</h1>`, page], {
+        data: [{ sets: { [name]: { name: 'Leer' } } }],
+      });
+
+      assert.deepEqual(
+        turns.map((turn) => turn.includes(`"${name}": `)),
+        turns.map((_, at) => at === 1),
+      );
+      assert.equal(final, page);
+    },
+  );
+
+  for (const [what, own, kept] of [
+    ['with a fault', JSON.stringify({ foundations: { colors: { primary: text } } }), { colors: { primary: text } }],
+    ['that is no JSON', `{ "foundations": ${text}`, `{ "foundations": ${text}`],
+  ])
+    test(
+      `a set aside draft keeps the look its drawer wrote ${what} (${product})`,
+      { timeout: TEST_LIMIT_MS },
+      async (t) => {
+        const studio = await studioWith({});
+        t.after(() => studio.close());
+        await studio.call('product:watch', studio.request);
+        await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
+        await studio.open('parent-1');
+        await until(async () => (await studio.turns()).some(({ variant }) => variant === 'pille'), 'the drawer');
+        await writeFile(join(studio.roundDir, 'pille.json'), own);
+        await Promise.all([1, 2].map((at) => studio.open(`pille-${at}`)));
+        const note = join(studio.roundDir, 'pille.undrawn.json');
+        await until(() => existsSync(note) && !studio.published('pille'), 'the draft set aside');
+
+        const { foundations, refused } = JSON.parse(await readFile(note, 'utf8'));
+        assert.deepEqual(foundations, kept);
+        assert.ok(refused[0].startsWith('pages/start/layouts-round-1/pille.undrawn.json: '), refused[0]);
+      },
+    );
+
+  for (const [end, whole] of ['its time is over', 'its session fails'].flatMap((one) => [
+    [one, []],
+    [one, [IDS[1]]],
+  ])) {
+    const title = `${whole.length ? 'a drawn draft is offered, a half one stays' : 'a half drawn draft stays'} when ${end}`;
+    test(`${title} (${product})`, { timeout: TEST_LIMIT_MS }, async (t) => {
+      const isError = end === 'its session fails';
+      const half = `<section data-section="${name}"><h1>${text}</h1>`;
+      const studio = await studioWith({
+        growing: Object.fromEntries(
+          IDS.map((id) => [id, [half, ...(isError ? [{ error: 'kaputt' }] : ['</section>'])]]),
+        ),
+        ...(isError ? {} : { workerTimeoutMs: 4000 }),
+      });
+      t.after(() => studio.close());
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'drawers');
+      const files = IDS.map((id) => join(studio.roundDir, `${id}.html`));
+      const textFor = (id) => (whole.includes(id) ? `${half}</section>` : half);
+      await Promise.all(IDS.map((id, at) => writeFile(files[at], textFor(id))));
+      await Promise.all(IDS.flatMap((id) => [1, 2].map((at) => studio.open(`${id}-${at}`))));
+      if (isError) await Promise.all(IDS.flatMap((id) => [1, 2].map((at) => studio.open(`${id}-piece-${at}`))));
+      await until(
+        () =>
+          studio.events.some(({ text: line }) =>
+            (whole.length ? /^Eine Seite ist fertig: /u : /Startseite sind nicht gelungen/u).test(line),
+          ),
+        'the end',
+      );
+
+      for (const [at, id] of IDS.entries()) {
+        assert.ok((await readFile(files[at], 'utf8')).includes(textFor(id)));
+        assert.equal(existsSync(files[at].replace(/html$/u, 'undrawn.json')), !whole.includes(id));
+      }
+      const { layoutRounds } = await startStateOf(join(studio.roundDir, '../../..'));
+      assert.deepEqual(
+        layoutRounds.flatMap(({ variants }) => variants.map(({ id }) => id)),
+        whole,
+      );
+    });
+  }
+}

@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -59,7 +59,7 @@ const act = (text) => {
     const file = path.join(folder, round, id + '.html');
     if (id === 'a') {
       write(path.join(folder, 'assets/images/neu.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-      write(file, page(id));
+      write(file, fs.existsSync(path.join(dir, 'bad')) ? '<main>' : page(id));
       return end('Fertig.');
     }
     last = file;
@@ -184,6 +184,42 @@ for (const one of CASES)
     });
 
 for (const one of CASES) {
+  test(`${one.id}: a stop keeps the drafts an attempt before left`, async (t) => {
+    const kept = ['a', 'b', 'c'].flatMap((id) => [
+      [`${ROUND}/${id}.html`, `<section data-section="${id}"><h1>Alt ${id}</h1></section>`],
+      [`${ROUND}/${id}.undrawn.json`, JSON.stringify({ id, refused: ['boom'] })],
+    ]);
+    const studio = await begun(t, one, 'claude', {
+      prepare: async (folder) => {
+        await mkdir(join(folder, ROUND), { recursive: true });
+        await Promise.all(kept.map(([path, text]) => writeFile(join(folder, path), text)));
+      },
+    });
+    await studio.send();
+    await until(async () => (await studio.read(`${ROUND}/c.html`)) === '<main>', 'the last drawer');
+    await until(async () => `${ROUND}/a.json` in (await studio.copied()), 'the finished variant');
+    await studio.call('chat:stop');
+    await delay(700);
+
+    for (const id of ['a', 'b', 'c']) {
+      assert.match((await studio.read(`${ROUND}/${id}.html`)) ?? 'gone', /<h1>(?:Alt|Seite) [abc]<\/h1>/u);
+      assert.equal(await studio.read(`${ROUND}/${id}.json`), null, 'none is offered');
+      assert.ok(await studio.read(`${ROUND}/${id}.undrawn.json`), 'each still counts as set aside');
+    }
+  });
+
+  test(`${one.id}: a stop after a draft was set aside leaves nothing of the round`, async (t) => {
+    const studio = await begun(t, one, 'claude');
+    await studio.open('bad');
+    await studio.send();
+    await until(() => existsSync(join(studio.folder, ROUND, 'c.html')), 'the last drawer');
+    await until(() => existsSync(join(studio.folder, ROUND, 'a.undrawn.json')), 'the draft set aside');
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await delay(700);
+    assert.equal(existsSync(join(studio.folder, ROUND)), false);
+    assert.deepEqual(await filesOf(studio.folder), studio.before);
+  });
+
   test(`${one.id}: a stop while the round is planned starts no drawer`, async (t) => {
     const studio = await begun(t, one, 'claude');
     await studio.open('hold');

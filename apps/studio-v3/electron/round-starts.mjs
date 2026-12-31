@@ -198,14 +198,19 @@ const sectionKindOf = (entry) => {
 
 const variantPathOf = (path) => path.replace(/\.[^/]*$/u, '').replace(/(\/layouts-round-\d+)\/data\//u, '$1/');
 
-/** The variants of the page and section rounds that stand in the product `folder`, as paths without file type. */
+/** The variants of the page and section rounds that stand in the product `folder`, as paths without file type; a draft Studio set aside is none. */
 const standingIn = (folder) =>
   ['pages', 'components'].flatMap((dir) => {
     try {
-      return readdirSync(join(folder, dir), { recursive: true })
-        .map((path) => [dir, ...path.split(sep)].join('/'))
+      const paths = readdirSync(join(folder, dir), { recursive: true }).map((path) =>
+        [dir, ...path.split(sep)].join('/'),
+      );
+      const all = new Set(paths);
+
+      return paths
         .filter((path) => path.endsWith('.html') && roundOfPath(path))
-        .map(variantPathOf);
+        .map(variantPathOf)
+        .filter((path) => all.has(`${path}.json`) || !all.has(`${path}.undrawn.json`));
     } catch {
       return [];
     }

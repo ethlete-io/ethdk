@@ -372,6 +372,28 @@ for (const [what, stateOf, dir] of [
   });
 }
 
+test('a round of drafts Studio set aside does not stand: drawn again by a turn, it is one that turn opened', () => {
+  const design = mkdtempSync(join(tmpdir(), 'studio-v3-aside-'));
+  try {
+    const dir = join(design, 'p', 'pages/start/layouts-round-1');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'a.html'), '<h1>Alt</h1>');
+    writeFileSync(join(dir, 'a.undrawn.json'), '{}');
+    const { starts } = trackerOf();
+    const session = { ...sessionOf(), root: design, cwd: join(design, 'p'), productId: 'p' };
+    starts.turnStarted(session);
+    assert.deepEqual(starts.openedIn(session), []);
+    writeFileSync(join(dir, 'a.json'), '{}');
+    assert.deepEqual(
+      starts.openedIn(session).map(({ kind, number }) => [kind, number]),
+      [['page', 1]],
+    );
+    starts.clear();
+  } finally {
+    rmSync(design, { recursive: true, force: true });
+  }
+});
+
 for (const { product, section } of [
   { product: 'tischlerei', section: 'werkstatt' },
   { product: 'lagerleitstand', section: 'bestand' },

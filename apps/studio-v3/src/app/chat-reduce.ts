@@ -285,10 +285,12 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'error':
       return {
         ...chat,
-        items: [
-          ...chat.items,
-          { kind: 'error', id: nextId(), text: action.text, ...(action.isLogin ? { isLogin: true } : {}) },
-        ],
+        items: upsert(chat.items, {
+          kind: 'error',
+          id: action.id ?? nextId(),
+          text: action.text,
+          ...(action.isLogin ? { isLogin: true } : {}),
+        }),
       };
     case 'login':
       return {

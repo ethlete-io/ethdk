@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
-import { dataSetOf, readDataSets, writeDataRow } from './data-sets.mjs';
+import { dataSetOf, readDataSets, roundDataOf, writeDataRow } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { pickedSetsOf } from './round-sets.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -300,4 +301,207 @@ test('a missing field is reported where a loop reads the rows, never where a fun
     ).errors.filter((error) => /liest das Feld/u.test(error));
   assert.deepEqual(await errorsOf('derived', 'wochenAus(titel(), 3)'), []);
   assert.equal((await errorsOf('rows', 'titel().slice(0, 2)')).length, 1);
+});
+
+const REPEATS = [
+  {
+    product: 'a library',
+    kind: 'werke',
+    fields: { titel: 'Titel', bild: 'Bild' },
+    images: ['bild'],
+    entry: { titel: 'Der Hafen', bild: 'bild-hafen' },
+    own: { stand: 'Stand' },
+    ownRow: { stand: 'Halb gelesen' },
+    other: 'Der Berg',
+  },
+  {
+    product: 'a joinery',
+    kind: 'hoelzer',
+    fields: { name: 'Holzart', foto: 'Foto' },
+    images: ['foto'],
+    entry: { name: 'Eiche', foto: 'foto-eiche' },
+    own: { lager: 'Lagerplatz' },
+    ownRow: { lager: 'Regal 4' },
+    other: 'Buche',
+  },
+];
+
+const repeatingOf = ({ kind, fields, images, entry, own, ownRow }) => {
+  const [first] = Object.keys(fields);
+
+  return {
+    entries: { [kind]: { fields, images, entries: { eins: entry } } },
+    sets: {
+      auswahl: { name: 'Auswahl', entries: kind, fields, images, rows: [{ id: 'eins' }] },
+      liste: {
+        name: 'Liste',
+        entries: kind,
+        fields: { [first]: fields[first], ...own },
+        images,
+        rows: [{ id: 'eins', [first]: entry[first], ...ownRow }],
+      },
+    },
+  };
+};
+
+const repeatingFolder = (name, { entries, sets }) => {
+  const folder = join(root, name);
+  mkdirSync(join(folder, 'data', 'entries'), { recursive: true });
+  for (const [id, set] of Object.entries(sets)) writeFileSync(join(folder, 'data', `${id}.json`), json(set));
+  for (const [id, kind] of Object.entries(entries))
+    writeFileSync(join(folder, 'data', 'entries', `${id}.json`), json(kind));
+
+  return folder;
+};
+
+for (const [at, one] of REPEATS.entries()) {
+  const [first] = Object.keys(one.fields);
+
+  test(`a list that repeats a declaration of its entry holds the entry once (${one.product})`, () => {
+    const { sets, dataSets } = roundDataOf(json(repeatingOf(one)));
+    const [auswahl, liste] = dataSets;
+
+    assert.deepEqual(sets.auswahl, { name: 'Auswahl', entries: one.kind, rows: [{ id: 'eins' }] });
+    assert.deepEqual(sets.liste.fields, one.own);
+    assert.equal(sets.liste.images, undefined);
+    assert.deepEqual(sets.liste.rows, [{ id: 'eins', ...one.ownRow }]);
+    assert.deepEqual(auswahl.images, one.images);
+    assert.deepEqual(liste.rows, [{ ...one.entry, id: 'eins', ...one.ownRow }]);
+  });
+
+  test(`a row that says something other than its entry keeps its own words (${one.product})`, async () => {
+    const data = repeatingOf(one);
+    data.sets.auswahl.rows[0][first] = one.other;
+    const { sets, dataSets, errors } = roundDataOf(json(data));
+
+    assert.deepEqual(errors, []);
+    assert.equal(dataSets[0].rows[0][first], one.other);
+    assert.equal(dataSets[1].rows[0][first], one.entry[first]);
+
+    const folder = repeatingFolder(`own-words-${at}`, { entries: data.entries, sets });
+    const edit = async (id, text) =>
+      writeDataRow(folder, { id, shown: (await readDataSets(folder))[id].rows, at: 0, fields: { [first]: text } });
+    await edit('auswahl', 'Eigen');
+    await edit('liste', 'Gemeinsam');
+    const { auswahl, liste } = await readDataSets(folder);
+    assert.equal(auswahl.rows[0][first], 'Eigen');
+    assert.equal(liste.rows[0][first], 'Gemeinsam');
+
+    await edit('auswahl', '');
+    await edit('liste', 'Neu');
+    const emptied = await readDataSets(folder);
+    assert.equal(emptied.auswahl.rows[0][first], '');
+    assert.equal(emptied.liste.rows[0][first], 'Neu');
+  });
+
+  test(`what a page cannot say about standing data leaves that data as it was (${one.product})`, async () => {
+    const { entries, sets } = repeatingOf(one);
+    const folder = repeatingFolder(`standing-${at}`, { entries, sets: { liste: sets.liste } });
+    const round = join(folder, 'pages', 'start', 'layouts-round-1');
+    mkdirSync(join(round, 'data'), { recursive: true });
+    writeFileSync(
+      join(round, 'data', 'neu.json'),
+      json({
+        entries: { [one.kind]: { images: 'x', entries: { eins: { [first]: ['x'] }, 'Kein Name': {} } } },
+        sets: { neu: { entries: one.kind, rows: [{ id: 'eins', extra: 'Mehr' }, { id: 'fehlt' }, 'x'] }, leer: null },
+      }),
+    );
+    const { files } = await pickedSetsOf(folder, {
+      file: join(round, 'neu.html'),
+      html: '@for (one of neu(); track $index) {<p></p>}',
+      source: null,
+    });
+    for (const [path, text] of files) writeFileSync(path, text);
+
+    const errors = [];
+    const read = await readDataSets(folder, errors);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(read.neu.rows, [{ ...one.entry, id: 'eins', extra: 'Mehr' }]);
+    assert.deepEqual(read.liste.rows, [{ ...one.entry, id: 'eins', ...one.ownRow }]);
+    assert.deepEqual(read.liste.images, one.images);
+  });
+
+  test(`an edit in a list whose files repeat the entry writes one place (${one.product})`, async () => {
+    const folder = repeatingFolder(`repeat-${at}`, repeatingOf(one));
+    const read = (path) => JSON.parse(readFileSync(join(folder, 'data', path), 'utf8'));
+    const shown = (await readDataSets(folder)).auswahl.rows;
+
+    await writeDataRow(folder, { id: 'auswahl', shown, at: 0, fields: { [first]: one.other } });
+
+    const errors = [];
+    const sets = await readDataSets(folder, errors);
+    assert.deepEqual(errors, []);
+    assert.equal(sets.liste.rows[0][first], one.other);
+    assert.equal(read(`entries/${one.kind}.json`).entries.eins[first], one.other);
+    assert.deepEqual(read('liste.json').rows, [{ id: 'eins', ...one.ownRow }]);
+  });
+
+  test(`a pick that changes an entry leaves the standing lists that repeated it valid (${one.product})`, async () => {
+    const data = repeatingOf(one);
+    const folder = repeatingFolder(`repeat-pick-${at}`, data);
+    const round = join(folder, 'pages', 'start', 'layouts-round-1');
+    mkdirSync(join(round, 'data'), { recursive: true });
+    writeFileSync(
+      join(round, 'data', 'neu.json'),
+      json({
+        entries: { [one.kind]: { entries: { eins: { [first]: one.other } } } },
+        sets: { neu: data.sets.auswahl },
+      }),
+    );
+
+    const { files } = await pickedSetsOf(folder, {
+      file: join(round, 'neu.html'),
+      html: '@for (one of neu(); track $index) {<p></p>}',
+      source: null,
+    });
+    for (const [path, text] of files) writeFileSync(path, text);
+
+    const errors = [];
+    const sets = await readDataSets(folder, errors);
+    assert.deepEqual(errors, []);
+    assert.equal(sets.liste.rows[0][first], one.other);
+  });
+}
+
+test('every error of every list is named at once, and every list Studio can read stands', () => {
+  const data = repeatingOf(REPEATS[1]);
+  data.sets.auswahl.images = ['fehlt'];
+  data.sets.auswahl.rows.push({ id: 'zwei' });
+  data.sets.drei = { fields: { a: 'A' }, rows: [{ b: '1' }, { a: ['x'], b: '2' }] };
+  const { dataSets, errors } = roundDataOf(json(data));
+
+  assert.deepEqual(errors, [
+    '"auswahl": rows: Zeile 2 nennt den Eintrag "zwei", data/entries/hoelzer.json hat ihn nicht',
+    '"auswahl": Bildfeld "fehlt" fehlt in "fields"',
+    '"drei": "name" fehlt',
+    '"drei": rows: Zeile 1 hat das unbekannte Feld "b"',
+    '"drei": rows: Zeile 2 hat das unbekannte Feld "b"',
+    '"drei": rows: Zeile 2, Feld "a" braucht Text',
+  ]);
+  assert.deepEqual(
+    dataSets.map(({ rows }) => rows),
+    [
+      [{ ...REPEATS[1].entry, id: 'eins' }],
+      [{ ...REPEATS[1].entry, id: 'eins', ...REPEATS[1].ownRow }],
+      [
+        { a: '', b: '1' },
+        { a: '', b: '2' },
+      ],
+    ],
+  );
+});
+
+test('lists that name the pictures of their entry keep every row and picture field', () => {
+  const text = readFileSync(new URL('./fixtures/lists-of-one-entry.json', import.meta.url), 'utf8');
+  const { entries, sets } = JSON.parse(text);
+  const { dataSets, errors } = roundDataOf(text);
+
+  assert.deepEqual(errors, []);
+  for (const { id, images, rows } of dataSets) {
+    assert.deepEqual(images, sets[id].images);
+    assert.deepEqual(
+      rows,
+      sets[id].rows.map((row) => ({ ...entries.titel.entries[row.id], ...row })),
+    );
+  }
 });

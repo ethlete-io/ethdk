@@ -4,6 +4,7 @@ import { valueOf as fixedOf } from './baustein-inputs.mjs';
 import { dataSetsOfClass } from './data-loops.mjs';
 import {
   layoutRoundNumberOf,
+  roundFileIdOf,
   openWishesOf,
   ownFilesOf,
   pageFilesOf,
@@ -36,7 +37,7 @@ const wishesOn = (folder, id, brief) => {
     .filter((name) => layoutRoundNumberOf(name) !== null)
     .flatMap((round) =>
       namesIn(join(dir, round))
-        .filter((name) => name.endsWith('.json'))
+        .filter((name) => roundFileIdOf(name) !== null)
         .map((name) => join(dir, round, name)),
     )
     .flatMap((path) => wishTextsOf(jsonAt(path)?.meets));

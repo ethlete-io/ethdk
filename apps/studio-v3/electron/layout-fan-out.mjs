@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { withoutDrawings } from './drawings-file.mjs';
 import { picturedIn, sessionStepFor, stepFactsOf } from './agent-session.mjs';
@@ -13,7 +13,14 @@ import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, readRoundBase, roundDataOf } from './data-sets.mjs';
 import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
-import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID, wishTextsOf } from './page.mjs';
+import {
+  layoutRoundNumberOf,
+  layoutVariantOf,
+  pageFilesOf,
+  roundFileIdOf,
+  START_PAGE_ID,
+  wishTextsOf,
+} from './page.mjs';
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
 import { draftStatesOf } from './page-draft.mjs';
 import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
@@ -26,6 +33,7 @@ import {
   roundDrawingsOf,
   withOpenedOf,
 } from './round-look.mjs';
+import { renderedFindingLinesOf } from './round-render.mjs';
 import { copyWritten, landsLater, takenOfProduct } from './shown-copy.mjs';
 import { showDraft } from './round-drafts.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
@@ -42,6 +50,8 @@ const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
+/** The extension of what Studio notes beside a draft it does not offer: its variant and why it was refused. */
+const UNDRAWN = 'undrawn.json';
 /** The files of one version of a variant, kept and restored together with its data file (`setsFileOf`). */
 const VERSION_FILES = ['html', 'css', 'component.ts', 'drawings.html'];
 
@@ -59,6 +69,8 @@ const LOOK_FORMAT = `"foundations": {
 const LOOK_BRIEF_INSTRUCTION = `Nothing of the look is picked yet, so each variant also carries its own foundations, built as "Foundations" says:
 ${LOOK_FORMAT}
 Each page is a different answer to the brief, in how it is built and in how it looks. Choose the values of all pages beside each other.`;
+
+const AGAIN_INSTRUCTION = `Drafts of the last attempt lie in \`pages/start/layouts-round-1/\`, none is offered. Each session repairs the files of its id first, so keep the ids and foundations (\`<id>.undrawn.json\`) unless the person asks for something else.`;
 
 const briefRepairOf = (errors) => `Studio cannot read the brief:
 ${errors.map((error) => `- ${error}`).join('\n')}
@@ -106,6 +118,15 @@ const layoutBriefOf = (text, { looks = false } = {}) => {
     return { brief: errors.length ? null : brief.map((variant) => (looks ? variant : withoutLook(variant))), errors };
   } catch (error) {
     return { brief: null, errors: [error.message] };
+  }
+};
+
+/** The look in the text of an `<id>.json`, also one Studio cannot read. */
+const writtenLookOf = (text) => {
+  try {
+    return JSON.parse(text)?.foundations;
+  } catch {
+    return text;
   }
 };
 
@@ -219,7 +240,12 @@ const hasStartPageOf = async (folder) => {
   const { dir, page } = pageFilesOf(START_PAGE_ID);
   if (existsSync(join(folder, page))) return true;
 
-  return (await readdir(join(folder, dir)).catch(() => [])).some((name) => layoutRoundNumberOf(name) !== null);
+  const rounds = (await readdir(join(folder, dir)).catch(() => [])).filter(
+    (name) => layoutRoundNumberOf(name) !== null,
+  );
+  const files = await Promise.all(rounds.map((name) => readdir(join(folder, dir, name)).catch(() => [])));
+
+  return files.flat().some((file) => roundFileIdOf(file) !== null);
 };
 
 const DRAWING_STATE = { running: DRAWING, repairing: 'Wird geprüft' };
@@ -327,7 +353,7 @@ export function layoutFanOutOf({
       return tellNothingDrawn(key, session);
     }
     if (!live(round)) return dropShots(round);
-    await Promise.all(round.workers.map((worker) => finishWorker(round, worker, 'dropped')));
+    await Promise.all(round.workers.map((worker) => finishWorker(round, worker, endStateOf(worker))));
     await closeRound(round);
   };
 
@@ -379,7 +405,10 @@ export function layoutFanOutOf({
     if (!live(round)) return void dropShots(round);
     await writing(round, mkdir(join(folder, round.dir), { recursive: true }));
     if (!live(round)) return void dropShots(round);
-    for (const variant of brief) startWorker(round, variant, brief, { settings, sdkBase, request });
+    const leftOf = await Promise.all(brief.map((variant) => leftLineOf(round, variant)));
+    if (!live(round)) return void dropShots(round);
+    for (const [at, variant] of brief.entries())
+      startWorker(round, variant, brief, { settings, sdkBase, request, left: leftOf[at] });
     round.startedAt = now();
     starts?.end(session.productId, 'layout');
     chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
@@ -393,9 +422,9 @@ export function layoutFanOutOf({
     return work.finally(() => round.writing.delete(work));
   };
 
-  const writeText = async (round, worker, text) => {
-    await writing(round, writeAtomic(fileOf(round, worker), text));
-    worker.writes.wrote(fileOf(round, worker));
+  const writeText = async (round, worker, text, ext) => {
+    await writing(round, writeAtomic(fileOf(round, worker, ext), text));
+    worker.writes.wrote(fileOf(round, worker, ext));
   };
 
   const refreshSoon = (round) => {
@@ -423,7 +452,15 @@ export function layoutFanOutOf({
 
   const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
 
-  const startWorker = (round, variant, brief, { settings, sdkBase, request }) => {
+  const leftLineOf = async (round, variant) => {
+    if (!existsSync(fileOf(round, variant, 'html'))) return '';
+    const note = await tried(round, async () => JSON.parse(await readText(fileOf(round, variant, UNDRAWN))));
+    const refused = Array.isArray(note?.refused) ? note.refused : [];
+
+    return `\nYour files of the last attempt are still there. Read them first and repair them, keep the design, do not start from nothing.${refused.length ? ` Studio could not draw them:\n${refused.map((line) => `- ${line}`).join('\n')}` : ''}`;
+  };
+
+  const startWorker = (round, variant, brief, { settings, sdkBase, request, left }) => {
     const worker = {
       id: variant.id,
       name: variant.name,
@@ -440,7 +477,7 @@ export function layoutFanOutOf({
       writes: turnWritesOf({ cwd: round.folder }),
       ended: null,
     };
-    const message = workerPromptOf(variant, brief, round.folder, request, sdkBase);
+    const message = `${workerPromptOf(variant, brief, round.folder, request, sdkBase)}${left}`;
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,
@@ -462,7 +499,7 @@ export function layoutFanOutOf({
         worker.steps.handle(event);
         worker.writes.event(event, since);
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
-        if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
+        if (event.type === 'exit') return void finishWorker(round, worker, endStateOf(worker));
         if (event.type === 'turn-end') {
           void replyOf(round, worker, event).catch((error) => {
             logFailure(round, error);
@@ -488,7 +525,7 @@ export function layoutFanOutOf({
     worker.agent.send(message);
   };
 
-  const endStateOf = (worker, end = 'dropped') => (worker.best ? 'settled' : end);
+  const endStateOf = (worker, end = 'unread') => (worker.best ? 'settled' : end);
 
   const logFailure = (round, error) => console.error(`Studio v3: ${round.key}: ${error?.stack ?? error}`);
 
@@ -513,30 +550,31 @@ export function layoutFanOutOf({
     if (isWanted()) refreshSoon(round);
   };
 
-  const removeFilesOf = async (round, worker) => {
-    const remove = (path) => tried(round, () => rm(path, { recursive: true, force: true }));
-    // The class goes first: Vite keeps asking for the template and styles of a class that is still there.
-    await remove(fileOf(round, worker, 'component.ts'));
-    await Promise.all(
-      [
-        ...['json', 'html', 'css', 'drawings.html'].map((ext) => fileOf(round, worker, ext)),
-        join(round.folder, setsFileOf(round.dir, worker.id)),
-        join(round.folder, lookIconsDirOf(round.number, worker.id)),
-      ].map(remove),
-    );
+  /** Takes the draft of `worker` out of the choice: without its `<id>.json` no reader offers it, and all else it wrote stays. */
+  const setAside = (round, worker) => {
+    const noted = async () => {
+      const foundations = writtenLookOf(await tried(round, () => readText(fileOf(round, worker))));
+      const refused = (worker.refused ?? []).map((line) =>
+        line.replace(`${round.dir}/${worker.id}.json:`, `${round.dir}/${worker.id}.${UNDRAWN}:`),
+      );
+      const note = { ...worker.variant, ...(foundations ? { foundations } : {}), refused };
+      await writeText(round, worker, `${JSON.stringify(note, null, 2)}\n`, UNDRAWN);
+    };
+    const moved = async () => {
+      if (existsSync(fileOf(round, worker, 'html'))) await tried(round, noted);
+      await tried(round, () => rm(fileOf(round, worker), { recursive: true, force: true }));
+    };
+
+    return writing(round, moved());
   };
 
   const filesNamedOf = (round, worker) =>
     `${VERSION_FILES.map((ext) => `\`${round.dir}/${worker.id}.${ext}\``).join(', ')} und für Datensätze \`${setsFileOf(round.dir, worker.id)}\`${worker.variant.foundations ? ` (liegt der Fehler im Aussehen: "foundations" in \`${round.dir}/${worker.id}.json\`)` : ''}`;
 
   const dataErrorsOf = async (round, worker, text) => {
-    try {
-      roundDataOf(text, await readRoundBase(round.folder));
+    const { errors } = roundDataOf(text, await readRoundBase(round.folder));
 
-      return [];
-    } catch (error) {
-      return [`${setsFileOf(round.dir, worker.id)}: ${error.message}`];
-    }
+    return errors.map((line) => `${setsFileOf(round.dir, worker.id)}: ${line}`);
   };
 
   const versionPathsOf = (round, worker) => ({
@@ -565,53 +603,126 @@ export function layoutFanOutOf({
 
   const active = (round, worker) => live(round) && !worker.ending;
 
-  const replyOf = async (round, worker, event) => {
-    if (!active(round, worker)) return;
-    if (event.error) {
-      logFailure(round, event.error);
-
-      return finishWorker(round, worker, 'dropped');
-    }
-    const lookErrors = await takeLookOf(round, worker);
+  /** What the worker left of its page, and in `errors` why Studio cannot read it. */
+  const headOf = async (round, worker) => {
+    const errors = await takeLookOf(round, worker);
     const text = variantMetaTextOf(worker.variant, {
       recommended: worker.id === round.recommended,
       place: round.workers.indexOf(worker),
     });
     const { html, css, data } = await versionFilesOf(round, worker);
-    const errors = [...(await dataErrorsOf(round, worker, data)), ...lookErrors];
     try {
       layoutVariantOf(text, worker.id, { html, css: css ?? '' });
     } catch (error) {
       errors.unshift(`${round.dir}/${error.message}`);
     }
+
+    return { errors, text, html, data };
+  };
+
+  /** Writes `text` as the `<id>.json` of the worker and reads its page as the person gets it; null once it is not `isWanted` any more. */
+  const publishedOf = async (round, worker, text, isWanted) => {
+    if (!isWanted()) return null;
+    await writeText(round, worker, text);
+    if (!isWanted()) return null;
+    worker.published = true;
+    const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
+    if (!isWanted()) return null;
+    const { refusals = [], blocksPick = false, error = null } = componentOf(round, worker, state);
+    // A template that does not parse cannot be split either: the split would name the same error again.
+    const { reason: uncut, refused: marks } = blocksPick
+      ? { reason: null, refused: [] }
+      : await splitCheckOf(round.folder, { round: round.number, id: worker.id });
+    if (!isWanted()) return null;
+
+    return {
+      state,
+      lines: [...refusals, ...(uncut ? [`${round.dir}/${worker.id}.html: ${uncut}`] : [])],
+      marks,
+      isUndrawable: !!(uncut || blocksPick || error),
+    };
+  };
+
+  const renderOf = async (round, worker, state) => {
+    if (!renderCheck) return { findings: [] };
+    const dir = round.shotDir?.dir ?? null;
+    const drawn = variantIn(round, worker, state);
+    const { rendered } = await drawnPageOf({
+      state,
+      round: round.number,
+      shown: drawn,
+      render: (one, id) => renderCheck(one, round.number, id, { shotDir: dir }),
+    });
+
+    return withOpenedOf(
+      {
+        state,
+        id: worker.id,
+        drawId: `${round.number}-${worker.id}-${worker.looks}`,
+        component: drawn.page.component,
+        drawn,
+        drawings: await roundDrawingsOf(round.folder, round.dir, worker.id),
+        dir,
+        renderBitmaps,
+        savePng,
+      },
+      rendered,
+    );
+  };
+
+  /** How a worker ends whose last version nobody read, as its time was over or its session failed: the page stands when it draws. */
+  const unreadEndOf = async (round, worker) => {
+    await worker.ended;
+    if (!live(round) || !existsSync(fileOf(round, worker, 'html'))) return 'dropped';
+    const { errors, text } = await headOf(round, worker);
+    worker.refused = errors;
+    if (errors.length) return 'dropped';
+    const read = await publishedOf(round, worker, text, () => live(round));
+    if (!read) return 'dropped';
+    worker.refused = read.lines;
+    if (read.isUndrawable) return 'dropped';
+    const { findings } = await renderOf(round, worker, read.state).catch((error) => {
+      renderFailedOf(round, worker)(error);
+
+      return { findings: [] };
+    });
+    if (!findings.some(({ kind }) => kind === 'not-drawn')) return 'settled';
+    worker.refused = renderedFindingLinesOf(findings);
+
+    return 'dropped';
+  };
+
+  const replyOf = async (round, worker, event) => {
+    if (!active(round, worker)) return;
+    if (event.error) {
+      logFailure(round, event.error);
+
+      return finishWorker(round, worker, endStateOf(worker));
+    }
+    const { errors, text, html, data } = await headOf(round, worker);
+    const dataErrors = await dataErrorsOf(round, worker, data);
+    const isDataUntold = dataErrors.length > 0 && !worker.dataTold;
+    worker.dataTold ||= isDataUntold;
     if (errors.length) {
       const { designRefusalsOf } = await import('./design-refusals.mjs');
       const { sourceRefusalsIn } = await import('./source-refusals.mjs');
 
       return refuse(round, worker, [
         ...errors,
+        ...dataErrors,
         ...designRefusalsOf(html ?? '', `${worker.id}.html`),
         ...sourceRefusalsIn(fileOf(round, worker, 'component.ts'), round.folder),
       ]);
     }
-    if (!active(round, worker)) return;
-    await writeText(round, worker, text);
-    if (!active(round, worker)) return;
-    worker.published = true;
-    const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
-    if (!active(round, worker)) return;
-    const { refusals = [], blocksPick = false, error = null } = componentOf(round, worker, state);
-    // A template that does not parse cannot be split either: the split would name the same error again.
-    const { reason: uncut, refused: marks } = blocksPick
-      ? { reason: null, refused: [] }
-      : await splitCheckOf(round.folder, { round: round.number, id: worker.id });
-    if (!active(round, worker)) return;
-    const lines = [...refusals, ...(uncut ? [`${round.dir}/${worker.id}.html: ${uncut}`] : [])];
+    const read = await publishedOf(round, worker, text, () => active(round, worker));
+    if (!read) return;
+    const { state, lines, marks, isUndrawable } = read;
     const pageId = START_PAGE_ID;
     const unsplit = markFindingsOf({ pageId, round: round.number, variant: worker, refused: marks });
     const open = [...openLinesOf(round, worker, state), ...unsplit.map(({ text }) => text)];
+    if (!lines.length && isDataUntold) return sendBack(round, worker, [...dataErrors, ...open]);
     if (lines.length)
-      return refuse(round, worker, [...lines, ...open], uncut || blocksPick || error ? 'dropped' : 'settled');
+      return refuse(round, worker, [...dataErrors, ...lines, ...open], isUndrawable ? 'dropped' : 'settled');
     // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
@@ -619,32 +730,7 @@ export function layoutFanOutOf({
       content: { files, look: variantIn(round, worker, state)?.look ?? null, text, variant: worker.variant },
       state,
       open,
-      render: async () => {
-        if (!renderCheck) return { findings: [] };
-        const dir = round.shotDir?.dir ?? null;
-        const drawn = variantIn(round, worker, state);
-        const { rendered } = await drawnPageOf({
-          state,
-          round: round.number,
-          shown: drawn,
-          render: (one, id) => renderCheck(one, round.number, id, { shotDir: dir }),
-        });
-
-        return withOpenedOf(
-          {
-            state,
-            id: worker.id,
-            drawId: `${round.number}-${worker.id}-${worker.looks}`,
-            component: drawn.page.component,
-            drawn,
-            drawings: await roundDrawingsOf(round.folder, round.dir, worker.id),
-            dir,
-            renderBitmaps,
-            savePng,
-          },
-          rendered,
-        );
-      },
+      render: () => renderOf(round, worker, state),
       onFailed: renderFailedOf(round, worker),
     });
     if (!active(round, worker)) return;
@@ -683,6 +769,7 @@ export function layoutFanOutOf({
   /** Sends a page Studio cannot draw back once; after that the version rendered before it stays, or the worker ends as `end`. */
   const refuse = async (round, worker, lines, end = 'dropped') => {
     if (!active(round, worker)) return;
+    worker.refused = lines;
     if (!mayRefuse(worker)) {
       recorder?.verdict({ key: worker.key, type: 'round-refused', variant: worker.id, lines });
 
@@ -744,15 +831,17 @@ export function layoutFanOutOf({
       return end;
     };
     const isRestored = end === 'settled' && worker.best && live(round);
-    const state = isRestored ? await tried(round, restored, 'dropped') : end;
+    const read = end === 'unread' ? await tried(round, () => unreadEndOf(round, worker), 'dropped') : end;
+    const state = isRestored ? await tried(round, restored, 'dropped') : read;
     if (state === 'settled' && live(round)) {
       await copyInTurn(round.folder, [], { isMeant: isOfVariant(round.dir, worker.id), newOutside: round.dir });
     }
+    // Before the state: the last worker closes the round as soon as every state is set, and would offer a half page still in its place.
+    if (state === 'dropped' && live(round)) await setAside(round, worker);
     worker.state = state;
     if (!live(round)) return;
     if (state === 'dropped') {
       worker.published = false;
-      await removeFilesOf(round, worker);
       await copyInTurn(round.folder, [], { isMeant: isOfVariant(round.dir, worker.id) });
     }
     const isLast = round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped');
@@ -789,7 +878,7 @@ export function layoutFanOutOf({
       const { html, css } = await versionFilesOf(round, worker);
       const page = JSON.stringify([html, css ?? '', worker.variant.foundations]);
       const twin = survivors.find((survivor) => survivor.page === page);
-      if (twin) await removeFilesOf(round, worker);
+      if (twin) await setAside(round, worker);
       else survivors.push({ worker, page, name: worker.name });
     }
     if (!live(round)) return;
@@ -799,8 +888,7 @@ export function layoutFanOutOf({
     const released = await tried(round, () => releaseLeftoversOf(round), { state: {}, leftovers: [] });
     if (!released || !live(round)) return;
     if (!survivors.length) {
-      // Before `rounds.delete`: a folder that is left counts as a start page that stands, so a message sent now would draw none.
-      await tried(round, () => rm(join(round.folder, round.dir), { recursive: true, force: true }));
+      await rmdir(join(round.folder, round.dir)).catch(() => undefined);
       if (!live(round)) return;
     }
     const { state, leftovers } = released;
@@ -824,14 +912,18 @@ export function layoutFanOutOf({
       chat.record(round.session, (items) => withAgentText(items, id, text));
       emit({ key: round.key, type: 'text', id, text });
       for (const line of roundGaveUpLinesOf(leftovers.filter(({ variant }) => variant))) {
-        emit({ key: round.key, type: 'error', text: line });
+        const told = { id: randomUUID(), text: line };
+        chat.record(round.session, (items) => [...items, { kind: 'error', ...told }]);
+        emit({ key: round.key, type: 'error', ...told });
       }
       chat.releaseBusy(round.session, 'round');
     } else tellNothingDrawn(round.key, round.session);
   };
 
   const tellNothingDrawn = (key, session) => {
-    emit({ key, type: 'error', text: 'Die Entwürfe der Startseite sind nicht gelungen.' });
+    const line = { id: randomUUID(), text: 'Die Entwürfe der Startseite sind nicht gelungen.' };
+    chat.record(session, (items) => [...items, { kind: 'error', ...line }]);
+    emit({ key, type: 'error', ...line });
     chat.releaseBusy(session, 'broken');
   };
 
@@ -843,8 +935,11 @@ export function layoutFanOutOf({
     const opens = sessionStepFor(step, requested, { isPagePicked: isStartPagePicked(folder) }) === 'startseite';
     if (!opens || (await hasStartPageOf(folder))) return {};
 
+    const { dir } = pageFilesOf(START_PAGE_ID);
+    const isAgain = existsSync(join(folder, dir, 'layouts-round-1'));
+
     return {
-      instruction: `${LAYOUT_BRIEF_INSTRUCTION}\n${LOOK_BRIEF_INSTRUCTION}`,
+      instruction: `${isAgain ? `${AGAIN_INSTRUCTION}\n` : ''}${LAYOUT_BRIEF_INSTRUCTION}\n${LOOK_BRIEF_INSTRUCTION}`,
       fanOut: { pageId: START_PAGE_ID, looks: true },
     };
   };
@@ -883,10 +978,9 @@ export function layoutFanOutOf({
     return {
       ended,
       names: (file) => round.workers.some((worker) => worker.writes.names(file)),
-      holds: (file) => file.startsWith(join(folder, round.dir, '/')),
-      isNew: (path) => path.startsWith(`${round.dir}/`) || (!!before && !before.has(path)),
+      holds: (file) => file.startsWith(join(folder, round.dir, '/')) && !before?.has(relative(folder, file)),
+      isNew: (path) => (before ? !before.has(path) : path.startsWith(`${round.dir}/`)),
       leave: async () => {
-        // An empty folder of the round would count as a start page that stands.
         await rmdir(join(folder, round.dir)).catch(() => undefined);
         if (rounds.get(folder) === round) rounds.delete(folder);
       },

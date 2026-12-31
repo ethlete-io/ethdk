@@ -406,13 +406,15 @@ const parserInto =
 
 const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false, roundBase = null }) => {
   const parsed = parserInto(errors);
-  /** The data a variant or alternative brings along (see `roundDataOf`); an unreadable file is reported and counts as none. */
+  /** The data a variant or alternative brings along (see `roundDataOf`); what cannot be read is reported and left out. */
   const ownSetsOf = async (roundDir, id) => {
     const file = `${roundDir}/data/${id}.json`;
+    const own = roundDataOf(await readText(join(folder, file)), await (roundBase ??= readRoundBase(folder)));
+    const lines = own.errors.map((line) => `${file} ist ungültig: ${line}`);
+    errors.push(...lines);
+    quietErrors.push(...lines);
 
-    const base = await (roundBase ??= readRoundBase(folder));
-
-    return (await parsed(join(folder, file), file, (text) => roundDataOf(text, base))) ?? roundDataOf(null);
+    return own;
   };
   const withFrameSets = async (component, { roundDir, id, html, source, isShared, setsReader }, roundData) => {
     if (!roundData.dataSets.length) return component;

@@ -1,4 +1,5 @@
 import './agent-free-path.mjs';
+import { chatLogPathOf, readChatLog } from '../chat-log.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ export const lookedRoundOf = async (
     answers = 5,
     workerTimeoutMs,
     classes = null,
+    data = null,
     shots = true,
     whileDrawing = () => undefined,
   } = {},
@@ -37,6 +39,7 @@ export const lookedRoundOf = async (
   try {
     await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify({ pille: drafts }));
     if (classes) await writeFile(join(studio.dir, 'classes.json'), JSON.stringify({ pille: classes }));
+    if (data) await writeFile(join(studio.dir, 'data.json'), JSON.stringify({ pille: data }));
     await studio.call('product:watch', studio.request);
     await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
     const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) =>
@@ -54,6 +57,9 @@ export const lookedRoundOf = async (
       turns: (await studio.turns()).filter(({ variant }) => variant === 'pille').map(({ text }) => text),
       rendered,
       errors: studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+      kept: (await readChatLog(chatLogPathOf(join(studio.roundDir, '../../..'))))
+        .filter(({ kind }) => kind === 'error')
+        .map(({ text }) => text),
       final: await readFile(join(studio.roundDir, 'pille.html'), 'utf8'),
       finalClass: await readFile(join(studio.roundDir, 'pille.component.ts'), 'utf8'),
     };

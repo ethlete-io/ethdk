@@ -4,11 +4,10 @@ import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetsOfClass, ownSetsFileOf } from './data-loops.mjs';
 import {
   DATA_DIR,
-  dataListOf,
   ENTRIES_DIR,
-  mergedKindsOf,
   readRoundBase,
   recordOfKind,
+  recordOfList,
   roundDataOf,
   rowsAfterPick,
 } from './data-sets.mjs';
@@ -17,12 +16,10 @@ import { templateWithReadsNamed } from './split-rename.mjs';
 
 const textOfSet = (set) => `${JSON.stringify(set, null, 2)}\n`;
 
-const isSameSet = (one, other, id) =>
-  JSON.stringify(dataListOf(JSON.stringify(one), id)) === JSON.stringify(dataListOf(JSON.stringify(other), id));
+const isSameSet = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 const isTakenBy = ({ lists, readable }, id, set) =>
-  readable.has(id) &&
-  (!Object.hasOwn(lists, id) || JSON.stringify(lists[id]) !== JSON.stringify(dataListOf(JSON.stringify(set), id)));
+  readable.has(id) && (!Object.hasOwn(lists, id) || !isSameSet(recordOfList(lists[id]), set));
 
 const readsThis = (source, id) => new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'u').test(source);
 
@@ -47,15 +44,7 @@ const siblingSetsOf = async (file, base) => {
     (name) => name.endsWith('.json') && name !== basename(own),
   );
 
-  return Promise.all(
-    files.map(async (name) => {
-      try {
-        return roundDataOf(await readText(join(dirname(own), name)), base).sets;
-      } catch {
-        return {};
-      }
-    }),
-  );
+  return Promise.all(files.map(async (name) => roundDataOf(await readText(join(dirname(own), name)), base).sets));
 };
 
 const sourceWithSetNamed = (source, id, next) => {
@@ -80,12 +69,15 @@ const pickedEntriesOf = (folder, { entries, kinds, lists }) =>
     const named = new Set(lists.filter((list) => list.entries === id).flatMap(({ rows }) => rows.map((row) => row.id)));
     const standing = kinds[id]?.entries ?? {};
     const picked = Object.fromEntries(
-      Object.entries(kind.entries ?? {}).filter(([entry]) => named.has(entry) || Object.hasOwn(standing, entry)),
+      Object.entries(kind.entries).filter(([entry]) => named.has(entry) || Object.hasOwn(standing, entry)),
     );
     if (!named.size && !Object.keys(picked).length) return [];
-    const { [id]: merged } = mergedKindsOf(kinds, { [id]: { ...kind, entries: picked } });
-
-    return [[join(folder, ENTRIES_DIR, `${id}.json`), textOfSet(recordOfKind(merged))]];
+    return [
+      [
+        join(folder, ENTRIES_DIR, `${id}.json`),
+        textOfSet(recordOfKind({ ...kind, entries: { ...standing, ...picked } })),
+      ],
+    ];
   });
 
 /**
@@ -107,7 +99,7 @@ export async function pickedSetsOf(folder, { file, html, source, isShared = fals
   const read = readIds.filter((id) => Object.hasOwn(own, id));
   const siblings = isShared ? await siblingSetsOf(file, base) : [];
   const taken = new Set([...base.ids, ...ownIds, ...siblings.flatMap(Object.keys)]);
-  const isTheirs = (id) => siblings.some((sets) => Object.hasOwn(sets, id) && !isSameSet(sets[id], own[id], id));
+  const isTheirs = (id) => siblings.some((sets) => Object.hasOwn(sets, id) && !isSameSet(sets[id], own[id]));
   const picked = { html, source, ids: [], files: [], renamed: new Map() };
   for (const id of read) {
     let next = id;
@@ -123,6 +115,12 @@ export async function pickedSetsOf(folder, { file, html, source, isShared = fals
   }
 
   picked.files.push(...pickedEntriesOf(folder, { entries, kinds: base.kinds, lists: readIds.map((id) => lists[id]) }));
+
+  // A repeated value left in a standing list would contradict its entry once the pick changes it.
+  for (const id of base.repeating) {
+    if (!Object.hasOwn(entries, base.lists[id].entries) || picked.ids.includes(id)) continue;
+    picked.files.push([join(folder, DATA_DIR, `${id}.json`), textOfSet(recordOfList(base.lists[id]))]);
+  }
 
   return picked;
 }
