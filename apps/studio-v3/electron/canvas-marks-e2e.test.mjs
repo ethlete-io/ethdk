@@ -72,9 +72,41 @@ const bringIntoView = (page, element) =>
     return false;
   }, 'the element in view');
 
+const viewOf = (page) =>
+  page.evaluate(() => {
+    const view = window.ng.getComponent(document.querySelector('et-canvas'));
+    const marked = view.layout().frames.find((frame) => frame.marked)?.marked;
+    const [tx, ty, scale] = [view.tx(), view.ty(), view.scale()];
+    return { tx, ty, scale, marked, component: view.markedComponent(), element: view.markedElement() };
+  });
+
+// The drawing takes no pointer, so elementFromPoint cannot see into it.
+const under = ({ x, y }) => {
+  const walk = (root) =>
+    [...root.querySelectorAll('*')].flatMap((node) => {
+      const box = node.getBoundingClientRect();
+      const own = x >= box.left && x < box.right && y >= box.top && y < box.bottom ? [node.cloneNode(false)] : [];
+      return [...own, ...(node.shadowRoot ? walk(node.shadowRoot) : [])];
+    });
+  return walk(document)
+    .slice(-4)
+    .map((node) => node.outerHTML.replace(/ _ng[\w-]+=""/g, '').slice(0, 100));
+};
+
+const redFacts = async ({ page, canvas, click, parts, ...known }) => {
+  const boxes = {};
+  for (const [key, part] of Object.entries(parts))
+    boxes[key] = await part.boundingBox({ timeout: 1_000 }).catch(String);
+  const frame = await (await canvas().frameElement()).boundingBox();
+  const hit = ({ x, y }) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 100);
+  const shell = await page.evaluate(hit, click);
+  const drawing = await canvas().evaluate(under, { x: click.x - frame.x, y: click.y - frame.y });
+  return JSON.stringify({ click, boxes, shell, drawing, ...known, viewAtEnd: await viewOf(page) });
+};
+
 for (const fixture of PICKS) {
   test(`${fixture.name}: one hint per set and the mark follows a transform`, { timeout: 240_000 }, async (t) => {
-    const { page, canvas, shot } = await openProduct(t, await filesOf(fixture));
+    const { page, canvas, shot, errors } = await openProduct(t, await filesOf(fixture));
     const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
     const section = desktop.locator(`[data-section="${fixture.section}"]`);
     const component = section.locator('[studio-component-bewegung]');
@@ -87,9 +119,17 @@ for (const fixture of PICKS) {
     await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
     await bringIntoView(page, button);
 
+    const viewBefore = await viewOf(page);
     const { x, y, width, height } = await button.boundingBox();
     await page.mouse.click(x + width / 2, y + height / 2);
-    await waitFor(async () => sameBox(await mark.boundingBox(), await component.boundingBox()), 'component marked');
+    const marked = async () => sameBox(await mark.boundingBox(), await component.boundingBox());
+    await waitFor(marked, 'component marked').catch(async (error) => {
+      const click = { x: x + width / 2, y: y + height / 2 };
+      const known = { buttonBefore: { x, y, width, height }, viewBefore, errors };
+      const parts = { button, mark, component };
+      error.message += ` ${await redFacts({ page, canvas, click, parts, ...known }).catch(String)}`;
+      throw error;
+    });
 
     const rows = await Promise.all(
       ['eins', 'zwei'].map((id) => section.locator(`.zeilen [data-set="${id}"]`).boundingBox()),
