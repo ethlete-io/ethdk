@@ -587,6 +587,11 @@ export class DesignComponentSiteComponent {
       height: Math.max(box.height, height),
     };
   });
+  private pageStart = computed(() => {
+    const box = this.aloneBox();
+
+    return box && `${box.left} ${box.top}`;
+  });
   protected grounds = signal<Record<string, string>[]>([], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
@@ -719,6 +724,13 @@ export class DesignComponentSiteComponent {
             ? { element, rows: valueRowsOf(drawnValuesOf(element), this.foundations()) }
             : null,
         );
+      },
+    });
+    afterRenderEffect({
+      read: () => {
+        // Order: after the page has its new start in the frame. What is open is fixed to the frame, so the move leaves it behind its origin.
+        if (this.pageStart() !== null && untracked(this.overlays.openOverlays).length)
+          this.host().nativeElement.ownerDocument.defaultView?.dispatchEvent(new Event('scroll'));
       },
     });
     afterRenderEffect({

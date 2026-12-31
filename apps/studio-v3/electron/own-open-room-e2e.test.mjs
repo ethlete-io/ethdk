@@ -562,6 +562,81 @@ for (const [name, { part, files }] of Object.entries(FLOATING))
     },
   );
 
+/** Resolves once every frame of the canvas is drawn and nothing in them has changed for 30 painted frames. */
+const standsStill = () =>
+  new Promise((resolve) => {
+    let last = '';
+    let same = 0;
+    const read = () => {
+      const all = [...document.querySelectorAll('[data-frame-box]')];
+      const isDrawn = all.length > 0 && !document.querySelector('et-design-component-site:not([data-ready])');
+      const now = all.map((frame) => JSON.stringify(frame.getBoundingClientRect()) + frame.outerHTML).join();
+      same = isDrawn && now === last ? same + 1 : 0;
+      last = now;
+      if (same < 30) requestAnimationFrame(read);
+      else resolve(true);
+    };
+    read();
+  });
+const BEUTEL_CSS = 'components/beutel/beutel.css';
+/** Invariant: each use stays tall enough to hold what is open at it, also while that is not in place yet. A row that gets room has it placed anew, which hides that it stayed behind. */
+const ROOMY = {
+  shop: {
+    part: 'Beutel',
+    files: {
+      ...FLOATING.shop.files,
+      [BEUTEL_CSS]: `${FLOATING.shop.files[BEUTEL_CSS]} :host { display: flow-root; padding: 100px 0 300px; }`,
+    },
+  },
+  club: {
+    part: 'Tor',
+    files: {
+      ...CLUB,
+      'elements/spieltag/spieltag.html':
+        '<h1>Tore</h1><div studio-component-tor name="Nord"></div><div style="height: 300px"></div><div studio-component-tor name="Ost" [zu]="true"></div><div style="height: 300px"></div>',
+      'components/tor/tor.json': JSON.stringify({ name: 'Tor', tag: 'div' }),
+      'components/tor/tor.html':
+        '<strong>Einlass</strong><h3>{{ name() }}</h3>@if (zu()) {<em>zu</em>}<button type="button" etToggletip="Ab 17 Uhr" [etToggletipOpen]="true" placement="bottom">Zeiten</button>',
+      'components/tor/tor.css':
+        ':host { display: block; position: relative; height: 500px; padding: 100px 0 0 160px; background: rgb(225, 232, 240); font-size: 18px; } strong { position: absolute; top: -20px; left: 24px; padding: 10px 16px; background: rgb(20, 40, 90); color: white; } h3 { margin: 0; } button:hover { background: rgb(255, 236, 170); }',
+      'components/tor/tor.component.ts':
+        'export class Tor { public name = input.required<string>(); public zu = input(false); }',
+    },
+  },
+};
+
+/** How far below its trigger each hint of the value tables stands, in px of the drawing. */
+const belowTriggersIn = () =>
+  [...document.querySelectorAll('[data-frame-box]')].flatMap((frame) => {
+    const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
+    const boxesOf = (query) =>
+      [...frame.querySelectorAll(`[data-design-host]:not([inert]) ${query}`)]
+        .filter((one) => one.checkVisibility())
+        .map((one) => one.getBoundingClientRect());
+    const triggers = boxesOf('[data-use-table] [data-use-cell] button');
+    const panes = boxesOf('.et-overlay-runtime-pane');
+
+    return triggers.length && panes.length === triggers.length
+      ? triggers.map(({ bottom }, at) => Math.round((panes[at].top - bottom) / scale))
+      : [];
+  });
+
+for (const [name, { part, files }] of Object.entries(ROOMY))
+  test(`${name}: at the first opening each hint stands clear of its own trigger`, { timeout: 300_000 }, async (t) => {
+    const { canvas, pick, shot } = await openProduct(t, files);
+    const read = () =>
+      canvas()
+        .evaluate(belowTriggersIn)
+        .catch(() => []);
+    await canvas().evaluate(standsStill);
+    await pick(part);
+    await waitFor(async () => (await read()).length > 1, 'the table with what is open in it', 60_000);
+    await canvas().evaluate(standsStill);
+    await shot(`own-hint-clear-${name}`);
+    const gaps = await read();
+    assert.ok(gaps.length > 1 && gaps.every((gap) => gap >= 4 && gap <= 16), JSON.stringify(gaps));
+  });
+
 const nestedIn = (inner) =>
   [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
     const edge = frame.getBoundingClientRect();
