@@ -140,6 +140,8 @@ for (const { id, files, title, kind, dir, chip, drawn } of CASES)
       await agent.open('drawn');
       await waitFor(() => agent.wasAsked(LOOK), 'the agent looks at its variants', 45_000);
       await page.waitForTimeout(LOOK_HOLD);
+      const isAnswered = await page.evaluate(() => window.markAnswer.some((row) => row.isAnswered));
+      assert.ok(!isAnswered, 'the answer does not come ahead of its variants');
       if (shotDir) {
         await mkdir(shotDir, { recursive: true });
         await page.screenshot({ path: join(shotDir, `mark-answer-${id}-${kind}.png`) });
