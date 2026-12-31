@@ -175,20 +175,25 @@ export const sectionBoxesOf = (
   { section, frames }: { section: string; frames: readonly CanvasFrame[] },
   {
     view,
-    sectionTops,
-    sectionBottoms,
+    sectionBoxes,
     offsetOf,
-  }: { view: View; offsetOf: (frame: CanvasFrame) => number } & Required<
-    Pick<CanvasMeasure, 'sectionTops' | 'sectionBottoms'>
-  >,
+  }: { view: View; offsetOf: (frame: CanvasFrame) => number } & Required<Pick<CanvasMeasure, 'sectionBoxes'>>,
 ) =>
   frames.flatMap((frame) => {
-    const top = sectionTops[frame.id]?.[section];
-    const bottom = sectionBottoms[frame.id]?.[section];
-    if (top === undefined || bottom === undefined) return [];
+    const box = sectionBoxes[frame.id]?.[section];
+    if (!box) return [];
+    const across = (column: number) => view.left + view.tx + (frame.x + column) * view.scale;
     const onScreen = (row: number) => view.top + view.ty + (frame.y + row - offsetOf(frame)) * view.scale;
 
-    return [{ frameId: frame.id, ...screenSpanOf(frame, view), top: onScreen(top), bottom: onScreen(bottom) }];
+    return [
+      {
+        frameId: frame.id,
+        left: across(box.left),
+        right: across(box.right),
+        top: onScreen(box.top),
+        bottom: onScreen(box.bottom),
+      },
+    ];
   });
 
 const screenSpanOf = (frame: CanvasFrame, { left, tx, scale }: View) => ({

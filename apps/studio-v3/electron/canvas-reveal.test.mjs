@@ -258,11 +258,11 @@ test('a section taller than its screen scrolls to the span asked for, and its bo
     { section: 'regal', frames: [phone] },
     {
       view: { left: 0, top: 0, tx: 0, ty: 10, scale: 0.5 },
-      sectionTops: { 'page:phone': { regal: 0 } },
-      sectionBottoms: { 'page:phone': { regal: 3000 } },
+      sectionBoxes: { 'page:phone': { regal: { left: 100, right: 300, top: 0, bottom: 3000 } } },
       offsetOf: ({ id }) => scrolls[id],
     },
   );
+  assert.deepEqual([box.left, box.right], [(phone.x + 100) * 0.5, (phone.x + 300) * 0.5]);
   assert.deepEqual([box.top, box.bottom], [10 + (50 - 1500) * 0.5, 10 + (50 + 1500) * 0.5]);
 });
 

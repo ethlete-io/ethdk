@@ -257,7 +257,7 @@ const splitMeasureOf = (measure: CanvasMeasure, hasNext: boolean) => {
   const partOf = (isNext: boolean): CanvasMeasure => ({
     heights: measure.heights && splitRecordOf(measure.heights, isNext),
     sectionTops: splitRecordOf(measure.sectionTops, isNext),
-    ...(isNext && measure.sectionBottoms && { sectionBottoms: splitRecordOf(measure.sectionBottoms, true) }),
+    ...(isNext && measure.sectionBoxes && { sectionBoxes: splitRecordOf(measure.sectionBoxes, true) }),
     reach: measure.reach && (isNext || !hasNext) ? splitRecordOf(measure.reach, isNext) : null,
     pinned: splitRecordOf(measure.pinned, isNext),
     sections: splitRecordOf(measure.sections, isNext),
@@ -269,6 +269,8 @@ const splitMeasureOf = (measure: CanvasMeasure, hasNext: boolean) => {
 };
 
 const FRAME_BORDER_TOP = 1;
+
+const frameStyleOf = (element: HTMLElement) => getComputedStyle(element.parentElement?.parentElement ?? element);
 
 type ScreenView = { tx: number; ty: number; scale: number; w: number; h: number };
 
@@ -1827,8 +1829,8 @@ export class CanvasFramesComponent {
             ...this.shownHeights(),
           ])
         : null,
-      sectionTops: this.sectionEdges('top'),
-      ...(this.content().next && { sectionBottoms: this.sectionEdges('bottom') }),
+      sectionTops: this.sectionTops(),
+      ...(this.content().next && { sectionBoxes: this.sectionBoxes() }),
       reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(
         this.pageSites().map(({ site, element }) => [
@@ -1899,19 +1901,49 @@ export class CanvasFramesComponent {
     );
   }
 
-  private sectionEdges(edge: 'top' | 'bottom') {
+  private sectionTops() {
     return Object.fromEntries(
       this.pageSites().map(({ site, element }) => {
-        const top = element.getBoundingClientRect().top;
-        const border =
-          parseFloat(getComputedStyle(element.parentElement?.parentElement ?? element).borderTopWidth) || 0;
+        const { top } = element.getBoundingClientRect();
+        const border = parseFloat(frameStyleOf(element).borderTopWidth) || 0;
 
         return [
           element.dataset['frameId'] ?? '',
           Object.fromEntries(
-            Object.entries(edge === 'top' ? site.sectionDom.sectionTopsOf() : site.sectionDom.sectionBottomsOf()).map(
-              ([id, value]) => [id, sectionTopInFrameOf({ section: value, site: top, scale: this.scale, border })],
-            ),
+            Object.entries(site.sectionDom.sectionTopsOf()).map(([id, value]) => [
+              id,
+              sectionTopInFrameOf({ section: value, site: top, scale: this.scale, border }),
+            ]),
+          ),
+        ];
+      }),
+    );
+  }
+
+  private sectionBoxes() {
+    return Object.fromEntries(
+      this.pageSites().map(({ site, element }) => {
+        const { left, top } = element.getBoundingClientRect();
+        const { borderLeftWidth, borderTopWidth } = frameStyleOf(element);
+        const acrossOf = (x: number) => (x - left) / this.scale + (parseFloat(borderLeftWidth) || 0);
+        const downOf = (y: number) => (y - top) / this.scale + (parseFloat(borderTopWidth) || 0);
+
+        return [
+          element.dataset['frameId'] ?? '',
+          Object.fromEntries(
+            site.sectionDom.sectionEntriesOf().map(([id, section]) => {
+              const box = section.getBoundingClientRect();
+
+              return [
+                id,
+                {
+                  left: acrossOf(box.left),
+                  right: acrossOf(box.right),
+                  top: downOf(box.top),
+                  bottom: downOf(box.bottom),
+                },
+              ];
+            }),
           ),
         ];
       }),

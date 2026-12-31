@@ -27,6 +27,8 @@ export type SectionRect = CanvasRect & { frameId: string };
 /** The box of a section in the units of its frame, before any scroll; a pinned one does not move when the frame scrolls. */
 export type WorkRect = SectionRect & { sectionId: string; isPinned: boolean };
 
+export type SectionBox = { left: number; right: number; top: number; bottom: number };
+
 export type CanvasMeasure = {
   /** The key of the content the canvas shows. */
   key?: string;
@@ -36,8 +38,8 @@ export type CanvasMeasure = {
   next?: { key: string; measure: CanvasMeasure };
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
-  /** Per frame of the content prepared unseen, where its sections end. */
-  sectionBottoms?: Record<string, Record<string, number>>;
+  /** Per frame of the content prepared unseen, the boxes of its sections from the frame's top left corner. */
+  sectionBoxes?: Record<string, Record<string, SectionBox>>;
   /** Per frame that scrolls, where its sections stand; null when only the zoom changed. */
   reach: Record<string, Record<string, SectionReach>> | null;
   /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
@@ -574,18 +576,30 @@ const drawnOf = (value: unknown): SdkDrawn | null => {
   return width === null || !path ? null : { key, settings, place: { path, width, ...(height && { height }) } };
 };
 
+const sectionBoxOf = (value: unknown): SectionBox | null => {
+  const box = plainOf(value);
+  if (!box) return null;
+  const left = extentOf(box['left']);
+  const right = extentOf(box['right']);
+  const top = extentOf(box['top']);
+  const bottom = extentOf(box['bottom']);
+  if (left === null || right === null || top === null || bottom === null) return null;
+
+  return { left, right, top, bottom };
+};
+
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
   const heights = nullableOf(measure['heights'], (item) => recordOf(item, sizeOf));
   const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, extentOf));
-  const sectionBottoms = recordOf(measure['sectionBottoms'] ?? {}, (item) => recordOf(item, extentOf));
+  const sectionBoxes = recordOf(measure['sectionBoxes'] ?? {}, (item) => recordOf(item, sectionBoxOf));
   const reach = nullableOf(measure['reach'], (item) => recordOf(item, (frame) => recordOf(frame, reachOf)));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   const sections = recordOf(measure['sections'], sectionsReadOf);
   if (heights === undefined || reach === undefined) return null;
   const errors = measure['errors'] === undefined ? null : recordOf(measure['errors'], frameErrorOf);
-  if (!sectionTops || !sectionBottoms || !pinned || !sections || (measure['errors'] !== undefined && !errors))
+  if (!sectionTops || !sectionBoxes || !pinned || !sections || (measure['errors'] !== undefined && !errors))
     return null;
   const drawn = measure['drawn'] === undefined ? null : recordOf(measure['drawn'], drawnOf);
   if (measure['drawn'] !== undefined && !drawn) return null;
@@ -602,7 +616,7 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   return {
     heights,
     sectionTops,
-    ...(measure['sectionBottoms'] !== undefined && { sectionBottoms }),
+    ...(measure['sectionBoxes'] !== undefined && { sectionBoxes }),
     reach,
     pinned,
     sections,

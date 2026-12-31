@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
-import { partVariantsRowIn } from './fixtures/explorer-rows.mjs';
+import { markSectionIn, pageRowIn, partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, chooseProduct, openProduct } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf, workOf } from './fixtures/step-buttons.mjs';
@@ -441,5 +441,98 @@ for (const one of PICKS) {
       assert.ok(seen.isWhole, `${name}: the section is in sight on the page`);
       assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
     }
+  });
+}
+
+const BESIDE = {
+  lagerleitstand: { id: 'einzelheit', name: 'Einzelheit', words: ['Auftrag {{', 'Bestellung {{'], css: '' },
+  tischlerei: {
+    id: 'anfrage',
+    name: 'Anfrage',
+    words: ['Deine Anfrage', 'Schreib uns'],
+    css: '[data-section="anfrage"] { box-sizing: border-box; width: 30%; margin-left: 70%; }',
+  },
+};
+
+for (const one of PICKS) {
+  test(`${one.name}: a step from another page leads sideways to its section`, { timeout: 240_000 }, async (t) => {
+    const { id, name, words, css } = BESIDE[one.name];
+    const files = Object.fromEntries(
+      Object.entries(await filesOf(t, one, { named: true })).filter(([file]) => !file.includes('-round-1/')),
+    );
+    const path = `elements/${id}/${id}.html`;
+    const changed = files[path].replace(...words);
+    assert.notEqual(changed, files[path]);
+    files['pages/start/page.css'] = `${files['pages/start/page.css'] ?? ''}\n${css}`;
+    files['pages/team/page.json'] = JSON.stringify({ free: true, split: true, name: 'Team' });
+    files['pages/team/content.html'] = '<section data-section="leute" data-name="Leute"><h1>Leute</h1></section>';
+    const wish = 'Bitte den Bereich anders nennen.';
+    const agent = await toldAgent([{ when: wish, files: { [path]: changed }, say: 'Fertig.' }]);
+    t.after(agent.clear);
+    const { page, product, canvas } = await openProduct(t, files);
+    const shot = async (of, step) => {
+      if (!SHOTS || !step.startsWith('beside-')) return;
+      await mkdir(SHOTS, { recursive: true });
+      await of.screenshot({ path: join(SHOTS, `undo-side-${one.name}-${step.slice(7)}.png`) });
+    };
+    const { undo, redo, read, settled, sectionSeen } = studioOn(page, shot);
+    const desktop = canvas().locator('[data-frame-box="page:desktop"]');
+    const showsTeam = async () => (await desktop.getByRole('heading', { name: 'Leute', exact: true }).count()) === 1;
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(wish);
+    await input.press('Enter');
+    await waitFor(async () => (await readFile(join(product, path), 'utf8')) === changed, 'the section changed');
+    await waitFor(workOf(page).isFree, 'the agent finished');
+    await settled('changed');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await settled('fitted');
+    while ((await read()).view[0] < 1.4) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+    await settled('zoomed');
+    const toLeftEdge = () =>
+      page.evaluate(() => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const { x, y } = view.layout().frames.find((frame) => frame.id === 'page:desktop');
+        view.viewMovedByHand();
+        view.viewMoved = true;
+        view.tx.set(24 - x * view.scale());
+        view.ty.set(24 - y * view.scale());
+      });
+    const leave = async () => {
+      await pageRowIn(page, 'Team').click();
+      await waitFor(showsTeam, 'the other page shows');
+      await settled('other page');
+    };
+    const go = async (button, step, text) => {
+      await button.click();
+      await waitFor(async () => (await readFile(join(product, path), 'utf8')) === text, `${step} written`);
+      await waitFor(async () => !(await showsTeam()), `${step} opens the page`);
+
+      return settled(`beside-${step}`);
+    };
+
+    for (const [step, button, text] of [
+      ['undo', undo, files[path]],
+      ['redo', redo, changed],
+    ]) {
+      await toLeftEdge();
+      const left = await settled('left edge');
+      assert.ok(left.view[0] >= 1.4, `${step}: the page stands close`);
+      assert.equal((await sectionSeen(id)).isSeen, false, `${step}: the section is out of sight before`);
+      await leave();
+      const after = await go(button, step, text);
+      assert.ok((await sectionSeen(id)).isSeen, `${step}: the section is in sight`);
+      assert.equal(after.view[0], left.view[0], `${step}: the zoom stays`);
+    }
+
+    const kept = await settled('in sight');
+    await leave();
+    assert.deepEqual((await go(undo, 'in-sight', files[path])).view, kept.view, 'a section in sight moves nothing');
+
+    await toLeftEdge();
+    await settled('left edge');
+    assert.equal((await sectionSeen(id)).isSeen, false);
+    await markSectionIn(page, name);
+    await settled('row');
+    assert.ok((await sectionSeen(id)).isSeen, 'a click on its row leads to the section');
   });
 }

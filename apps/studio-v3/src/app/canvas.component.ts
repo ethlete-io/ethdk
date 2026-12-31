@@ -2598,7 +2598,7 @@ export class CanvasComponent {
     const needsWidth = asked?.readable && start.scale < LABEL_MIN_ZOOM && this.widthScale(layoutAt) > start.scale;
     const place = needsWidth ? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }) : start;
     const layout = layoutAt(place.scale);
-    const { sectionTops, sectionBottoms = {}, pinned } = measure;
+    const { sectionTops, sectionBoxes = {}, pinned } = measure;
     const reach = measure.reach ?? {};
     const plan = revealPlanOf(layout, {
       request: reveal,
@@ -2652,8 +2652,7 @@ export class CanvasComponent {
     const scrolls = sectionScrollsOf(layout.frames, { section, span, device, reach, pinned, offsetOf: storedOf });
     const boxes = sectionBoxesOf(plan, {
       view,
-      sectionTops,
-      sectionBottoms,
+      sectionBoxes,
       offsetOf: (frame) => (pinned[frame.id]?.includes(section) ? 0 : (scrolls[frame.id] ?? storedOf(frame))),
     });
     if (!boxes.length) return null;
