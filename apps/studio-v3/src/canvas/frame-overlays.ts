@@ -90,6 +90,24 @@ const isBeyondTheWindow = (origin: Element) => {
   return right <= 0 || bottom <= 0 || left >= clientWidth || top >= clientHeight;
 };
 
+/** Above none: the SDK still takes an origin that only touches the edge of the window for hidden. */
+const ANY_SHARE = 1e-7;
+
+/** Calls `arrived` each time the window begins to show some of `origin`, wherever the canvas moves it. */
+const watchArrival = (origin: Element, arrived: () => void) => {
+  // Invariant: a named root. Without one, or with the document, the observer of a page on the canvas leaves the window out.
+  // eslint-disable-next-line ethlete/no-native-observers -- it lives as long as one wait of an overlay, not as a component
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some(({ intersectionRatio }) => intersectionRatio > 0)) arrived();
+    },
+    { root: origin.ownerDocument.documentElement, threshold: ANY_SHARE },
+  );
+  observer.observe(origin);
+
+  return observer;
+};
+
 /** On the canvas the window is no screen of the page: an overlay whose origin it leaves out waits unseen, still open. */
 const keepOpenBeyondTheWindow = (
   ref: OverlayRuntimeRef,
@@ -98,6 +116,18 @@ const keepOpenBeyondTheWindow = (
   const origin = originOf(ref.config.positionStrategy);
   if (!origin) return;
 
+  let arrival: IntersectionObserver | null = null;
+  const stopWaiting = () => {
+    arrival?.disconnect();
+    arrival = null;
+  };
+  // The SDK places every open overlay anew on a scroll of the window, but hears no move of the canvas.
+  const placeAnew = () => {
+    stopWaiting();
+    origin.ownerDocument.defaultView?.dispatchEvent(new Event('scroll'));
+  };
+  ref.afterClosed().subscribe(stopWaiting);
+
   const close = ref.close;
   ref.close = (result, source) => {
     const isLeftOut =
@@ -105,8 +135,13 @@ const keepOpenBeyondTheWindow = (
       origin.isConnected &&
       !box.hasAttribute('data-screen') &&
       isBeyondTheWindow(origin);
-    if (isLeftOut) renderer.setStyle(ref.elements.paneElement, { visibility: 'hidden' });
-    else close(result, source);
+    if (!isLeftOut) {
+      close(result, source);
+
+      return;
+    }
+    renderer.setStyle(ref.elements.paneElement, { visibility: 'hidden' });
+    arrival ??= watchArrival(origin, placeAnew);
   };
 };
 
