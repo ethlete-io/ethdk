@@ -10,10 +10,12 @@ import {
 } from '@angular/core';
 import { OverlayManager, provideOverlayManager } from '@ethlete/components';
 import {
+  AngularRenderer,
   injectBreakpointObserver,
   injectRenderer,
   OverlayRuntime,
   OverlayRuntimePositionStrategy,
+  OverlayRuntimeRef,
   provideBreakpointObserver,
   provideOverlayRuntime,
 } from '@ethlete/core';
@@ -81,8 +83,36 @@ type GrowsWithOpened = (origin: Element | null) => boolean;
 const originOf = (strategy: OverlayRuntimePositionStrategy | undefined) =>
   strategy?.kind === 'anchored' && strategy.referenceElement instanceof Element ? strategy.referenceElement : null;
 
+const isBeyondTheWindow = (origin: Element) => {
+  const { left, top, right, bottom } = origin.getBoundingClientRect();
+  const { clientWidth, clientHeight } = origin.ownerDocument.documentElement;
+
+  return right <= 0 || bottom <= 0 || left >= clientWidth || top >= clientHeight;
+};
+
+/** On the canvas the window is no screen of the page: an overlay whose origin it leaves out waits unseen, still open. */
+const keepOpenBeyondTheWindow = (
+  ref: OverlayRuntimeRef,
+  { box, renderer }: { box: HTMLElement; renderer: AngularRenderer },
+) => {
+  const origin = originOf(ref.config.positionStrategy);
+  if (!origin) return;
+
+  const close = ref.close;
+  ref.close = (result, source) => {
+    const isLeftOut =
+      source === 'reference-detached' &&
+      origin.isConnected &&
+      !box.hasAttribute('data-screen') &&
+      isBeyondTheWindow(origin);
+    if (isLeftOut) renderer.setStyle(ref.elements.paneElement, { visibility: 'hidden' });
+    else close(result, source);
+  };
+};
+
 const createFrameRuntime = (growsWithOpened: GrowsWithOpened): OverlayRuntime => {
   const runtime = OVERLAY_RUNTIME_PROVIDERS[0].useFactory();
+  const renderer = injectRenderer();
 
   return {
     ...runtime,
@@ -90,7 +120,12 @@ const createFrameRuntime = (growsWithOpened: GrowsWithOpened): OverlayRuntime =>
       const box = container && frameBoxOf(container);
 
       const placed = box ? { ...config, document: frameDocumentOf(container, box) } : { ...config, container };
-      if (!growsWithOpened(originOf(config.positionStrategy))) return runtime.mount(placed, onMount);
+      if (!growsWithOpened(originOf(config.positionStrategy))) {
+        const ref = runtime.mount(placed, onMount);
+        if (box) keepOpenBeyondTheWindow(ref as OverlayRuntimeRef, { box, renderer });
+
+        return ref;
+      }
 
       const ref = runtime.mount({ ...placed, positionStrategy: atItsOwnPlace(config.positionStrategy) }, onMount);
       const place = ref.updatePositionStrategy;
