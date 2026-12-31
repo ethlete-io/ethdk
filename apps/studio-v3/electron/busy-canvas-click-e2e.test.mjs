@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn, pageRowIn } from './fixtures/explorer-rows.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const BUSY_MS = 2_000;
+const HELD_MS = 3_000;
 const MOST_CAPTURES = 20;
 
 const PRODUCTS = [
@@ -12,12 +14,14 @@ const PRODUCTS = [
     files: SHOP,
     clicked: { words: 'Frisch geröstet', name: 'Regal' },
     other: { words: 'Sorten', name: 'Filter' },
+    component: 'Sorte',
   },
   {
     name: 'club',
     files: CLUB,
     clicked: { words: 'Kommt vorbei', name: 'Verein' },
     other: { words: 'Spieltag', name: 'Spieltag' },
+    component: 'Spiel',
   },
 ];
 
@@ -139,6 +143,74 @@ for (const { name, files, clicked } of PRODUCTS) {
         await context.waitFor({ state: 'detached', timeout: 10_000 });
         presses.push(await clickAfterCapture());
       }
+      assert.deepEqual(errors, []);
+    },
+  );
+}
+
+for (const { name, files, component } of PRODUCTS) {
+  test(
+    `the ${name}: a page still being drawn lands whole when Einpassen was the last thing asked`,
+    { timeout: 180_000 },
+    async (t) => {
+      const { page, canvas, errors, shot } = await openProduct(t, files);
+      const view = () =>
+        page.evaluate(() => {
+          const shown = window.ng.getComponent(document.querySelector('et-canvas'));
+
+          return { isPreparing: shown.isPreparing(), place: [shown.scale(), shown.tx(), shown.ty()] };
+        });
+      const stands = () =>
+        waitFor(
+          async () => {
+            const before = await view();
+            await page.waitForTimeout(500);
+            const after = await view();
+
+            return !after.isPreparing && JSON.stringify(before) === JSON.stringify(after) && after.place;
+          },
+          'the view stands',
+          30_000,
+        );
+      const fit = page.getByRole('button', { name: 'Einpassen' });
+      const openComponent = () => componentRowsIn(page, component).first().click();
+      const openPage = async () => {
+        await pageRowIn(page, 'Startseite').click();
+        await waitFor(async () => (await view()).isPreparing, 'the page is prepared', HELD_MS);
+      };
+      /** Where the page lands after `acts`, all of them done while the canvas is too busy to show it. */
+      const landingAfter = async (...acts) => {
+        await openComponent();
+        await stands();
+        await canvas().evaluate((ms) => {
+          setTimeout(() => {
+            const end = performance.now() + ms;
+            while (performance.now() < end);
+          });
+        }, HELD_MS);
+        await openPage();
+        for (const act of acts) await act();
+        assert.equal((await view()).isPreparing, true, 'all of it came before the page shows');
+
+        return stands();
+      };
+      // In a low window the whole page is smaller than the page at full width, which is how a page lands by itself.
+      await page.setViewportSize({ width: 1400, height: 520 });
+      await stands();
+      await fit.click();
+      const whole = await stands();
+      const byItself = await landingAfter();
+      assert.notDeepEqual(byItself, whole);
+
+      assert.deepEqual(await landingAfter(() => fit.click()), whole);
+      await shot(`fit-asked-${name}`);
+      const zoomIn = () => page.getByRole('button', { name: 'Vergrößern' }).click();
+      assert.deepEqual(await landingAfter(() => fit.click(), zoomIn), byItself, 'a move by hand ends the wish');
+      assert.deepEqual(
+        await landingAfter(() => fit.click(), openComponent, openPage),
+        byItself,
+        'another choice ends the wish',
+      );
       assert.deepEqual(errors, []);
     },
   );

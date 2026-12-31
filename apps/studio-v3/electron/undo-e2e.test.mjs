@@ -142,11 +142,25 @@ const studioOf = async (t, one) => {
     );
   };
   const pageFrame = () => canvas().locator('[data-frame-box="page:desktop"]').first();
+  /** The frame of a page is there before the page shows: until then a picture holds the view that is left. */
+  const pageShows = async () => {
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+
+          return view.step() === 'startseite' && !view.isPreparing();
+        }),
+      'the page shows',
+      30_000,
+    );
+    await pageFrame().waitFor();
+  };
   /** The page alone: a foundation puts the variants of a section away, which would change the fitted scale. */
   const looks = async () => {
     await row('Schrift').first().click();
     await row('Startseite').first().click();
-    await pageFrame().waitFor();
+    await pageShows();
     await page.getByRole('button', { name: 'Einpassen' }).click();
 
     return pictureOf(pageFrame());

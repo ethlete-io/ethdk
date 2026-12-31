@@ -318,6 +318,7 @@ type LiveView = {
   layoutAt: ReturnType<CanvasComponent['layoutAt']>;
   step: ReturnType<CanvasComponent['step']>;
   fitKey: ReturnType<CanvasComponent['fitKey']>;
+  isWhole: boolean;
   focusRow: ReturnType<CanvasComponent['focusRow']>;
   newRound: ReturnType<CanvasComponent['newRound']>;
   reveal: ReturnType<CanvasComponent['reveal']>;
@@ -939,11 +940,26 @@ export class CanvasComponent {
   private sentKey: string | null = null;
   private sentNextScale: number | null = null;
   /** What the swap brought into view, until the shell has taken it over. */
-  private swapped: { reveal: NextReveal | null } | null = null;
+  private swapped: { reveal: NextReveal | null; isWhole: boolean } | null = null;
+  private wholeAskedOn = computed(() => ({
+    fitKey: this.fitKey(),
+    reveal: this.reveal(),
+    rounds: this.newRound(),
+  }));
+  /** Whether the view being prepared shall stand whole once it lands; another choice or a step of undo ends it. */
+  private isWholeAsked = linkedSignal<ReturnType<CanvasComponent['wholeAskedOn']>, boolean>({
+    source: this.wholeAskedOn,
+    computation: ({ fitKey, reveal, rounds }, previous) =>
+      !!previous?.value &&
+      fitKey === previous.source.fitKey &&
+      reveal === previous.source.reveal &&
+      !(rounds?.isStep && rounds.key !== previous.source.rounds?.key),
+  });
   private live = computed(() => ({
     layoutAt: this.layoutAt(),
     step: this.step(),
     fitKey: this.fitKey(),
+    isWhole: this.isWholeAsked(),
     focusRow: this.focusRow(),
     newRound: this.newRound(),
     reveal: this.reveal(),
@@ -1560,7 +1576,10 @@ export class CanvasComponent {
         const { swapped } = this;
         if (swapped) {
           this.swapped = null;
-          if (!this.restoreView()) this.fit('width');
+          if (swapped.isWhole) {
+            this.restoredKey = target && zoomKeyOf(target);
+            this.placeFit('all', null);
+          } else if (!this.restoreView()) this.fit('width');
           this.leftView = null;
           if (swapped.reveal) this.takeRevealed(swapped.reveal);
           this.fittedKey.set(key);
@@ -1879,15 +1898,11 @@ export class CanvasComponent {
   }
 
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.held.focusRow()) {
-    if (mode === 'all') this.viewMovedByHand();
-    this.stepViews = null;
-    // The open prototype widens the viewport: with a held width its end would keep a fit made for that width.
-    if (this.prototype()) this.heldWidth = null;
-    const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });
-    this.scale.set(scale);
-    this.tx.set(tx);
-    if (row) this.placeRow(row, ty);
-    else this.ty.set(ty);
+    if (mode === 'all') {
+      this.viewMovedByHand();
+      this.isWholeAsked.set(this.isPreparing() && this.fitKey() !== this.held.fitKey());
+    }
+    this.placeFit(mode, focusId);
   }
 
   /** Pans to the frames of `device` when their top is out of view; the zoom stays. */
@@ -2489,6 +2504,17 @@ export class CanvasComponent {
     return (this.canvasFrame() ?? this.viewport()).nativeElement.getBoundingClientRect();
   }
 
+  private placeFit(mode: 'all' | 'width', focusId: string | null) {
+    this.stepViews = null;
+    // The open prototype widens the viewport: with a held width its end would keep a fit made for that width.
+    if (this.prototype()) this.heldWidth = null;
+    const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });
+    this.scale.set(scale);
+    this.tx.set(tx);
+    if (row) this.placeRow(row, ty);
+    else this.ty.set(ty);
+  }
+
   private fitOf(layoutAt: LiveView['layoutAt'], { mode, focusId }: { mode: 'all' | 'width'; focusId: string | null }) {
     const element = this.viewport().nativeElement;
     if (!layoutAt(1).frames.length || !element.clientWidth) {
@@ -2566,11 +2592,13 @@ export class CanvasComponent {
   }
 
   private nextViewOf(live: LiveView): { view: CanvasView; reveal: NextReveal | null } {
-    const { layoutAt, focusRow, viewTarget, step } = live;
+    const { layoutAt, focusRow, viewTarget, step, isWhole } = live;
     const isSameView = this.isSameView(live);
     const start = isSameView
       ? { scale: this.scale(), tx: this.tx(), ty: this.ty() }
-      : (this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }));
+      : isWhole
+        ? this.fitOf(layoutAt, { mode: 'all', focusId: null })
+        : (this.savedViewOf(live) ?? this.fitOf(layoutAt, { mode: 'width', focusId: focusRow }));
     const kept = scrollsOfScope(this.scrollStore(), canvasScopeOf(viewTarget, step));
     const measure = this.nextMeasure()?.measure;
     const stand = standScrollsOf(layoutAt(start.scale).frames, {
@@ -2582,7 +2610,7 @@ export class CanvasComponent {
     const stored = { ...kept, ...stand };
     const isStepped = !!live.reveal && 'section' in live.reveal && !!live.reveal.stepped;
     const left = isStepped ? this.leftViewOf(live) : null;
-    const reveal = isSameView ? null : this.nextRevealOf(live, { start: left ?? start, stored });
+    const reveal = isSameView || isWhole ? null : this.nextRevealOf(live, { start: left ?? start, stored });
     const { scale, tx, ty } = reveal?.at ?? start;
     const { frames } = layoutAt(scale);
     const scrolls = { ...stored, ...reveal?.scrolls };
@@ -2706,7 +2734,10 @@ export class CanvasComponent {
     const swap = this.swapping();
     if (!swap) return;
     const left = this.shown();
-    this.swapped = this.isSameView(swap.live) ? null : { reveal: swap.reveal };
+    // Asked again here: Einpassen may have been pressed, or taken back, after the canvas was told to show the view.
+    const isWhole = this.isWholeAsked() && swap.live.fitKey === this.fitKey();
+    this.swapped = this.isSameView(swap.live) ? null : { reveal: isWhole ? null : swap.reveal, isWhole };
+    if (isWhole) this.isWholeAsked.set(false);
     this.shown.set(swap.live);
     this.late.set(swap.late);
     this.shownKey.set(swap.key);
@@ -3175,6 +3206,7 @@ export class CanvasComponent {
   }
 
   private viewMovedByHand() {
+    this.isWholeAsked.set(false);
     this.stepViews = null;
     this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
