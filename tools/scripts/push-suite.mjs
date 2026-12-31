@@ -247,30 +247,12 @@ export const reexecCommand = (exportDir, repo, { only, range, maxLoad }, env = p
 });
 
 /**
- * The remote machines the steps try before tank: none while tank is free, else rack and then mac. `on` (flag `--on` or
- * env `PUSH_SUITE_MACHINE`) names the one machine to try instead.
+ * The machine for all steps and why: the one `on` (flag `--on` or env `PUSH_SUITE_MACHINE`) names, else tank while it
+ * is free, else rack. Never mac unasked: the tools step needs Linux.
  */
-export const pushSuiteRemotes = ({ on, tankIsFree }) => {
-  if (on === 'tank' || (on === undefined && tankIsFree())) return [];
-  return on ? [on] : ['rack', 'mac'];
-};
-
-/**
- * The verdict of the first remote that is usable (it answers, its run shell works, its disks have room) and gives one,
- * or undefined when none does and the steps run on tank.
- */
-export const runOnRemotes = async ({ remotes, health, runOn, log }) => {
-  for (const machine of remotes) {
-    const verdict = health(machine);
-    if (!verdict.usable) {
-      log(`push-suite: ${machine} ${verdict.reason}, skipping it`);
-      continue;
-    }
-    const status = await runOn(machine);
-    if (status !== undefined) return status;
-  }
-  if (remotes.length) log('push-suite: no remote machine gave a verdict, running on tank');
-  return undefined;
+export const pushSuiteMachine = ({ on, tankIsFree }) => {
+  if (on) return { machine: on, why: 'named by hand' };
+  return tankIsFree() ? { machine: 'tank', why: 'tank is free' } : { machine: 'rack', why: 'tank is busy' };
 };
 
 /** The suite line for a remote checkout: it carries the planned projects, since a shallow checkout has no range base. */
@@ -516,39 +498,40 @@ export const pushSuite = async (
     const { machineHealth, tankHasFreeSlot } = await import('./heavy-route.mjs');
     const { holderLine, readHolder, takeHeavyLock } = await import('./heavy-run-lock.mjs');
     const limit = loadLimitOf(maxLoad);
-    const remotes = pushSuiteRemotes({
+    const { machine, why } = pushSuiteMachine({
       on,
       tankIsFree: () =>
         !heavyRunHeld(readHolder()) && tankHasFreeSlot() && (loadProbe.load ?? oneMinuteLoad)() <= limit,
     });
-    let line;
-    if (remotes.length) {
+    const logRun = (where, reason) =>
+      log(`push-suite: running ${chosen.join(', ')} of ${sha.slice(0, 12)} on ${where}: ${reason}`);
+    let tankReason = why;
+    if (machine !== 'tank') {
       const { files, error: diffError } = changed();
       if (diffError !== undefined) return finish(`blocked git diff ${range} failed: ${diffError.trim()}`);
-      line = remoteSuiteLine({ chosen, lintProjects: lintedProjects(files), coverageLibs: coverageLibs(files) });
-    }
-    const script = process.env['PUSH_SUITE_REMOTE_RUN'] ?? join(import.meta.dirname, 'remote-run.mjs');
-    const remoteStatus = await runOnRemotes({
-      remotes,
-      health: (machine) => machineHealth(machine),
-      log,
-      runOn: async (machine) => {
-        log(`push-suite: running ${chosen.join(', ')} of ${sha.slice(0, 12)} on ${machine}`);
+      const health = machineHealth(machine);
+      if (health.usable) {
+        logRun(machine, why);
+        const line = remoteSuiteLine({
+          chosen,
+          lintProjects: lintedProjects(files),
+          coverageLibs: coverageLibs(files),
+        });
+        const script = process.env['PUSH_SUITE_REMOTE_RUN'] ?? join(import.meta.dirname, 'remote-run.mjs');
         const startedAt = performance.now();
         const { code, output } = await runRemote(remoteRunArgv(sha, line, script, machine), root);
         const status = remoteVerdict(code, output);
-        if (status === undefined) {
-          log(`push-suite: ${machine} run ended without a verdict (exit ${code})`);
-          return undefined;
+        if (status !== undefined) {
+          log(
+            `push-suite: ${machine} run ${status === 0 ? 'ok' : 'failed'} in ${seconds(performance.now() - startedAt)}`,
+          );
+          if (status !== 0) release();
+          return status;
         }
-        log(
-          `push-suite: ${machine} run ${status === 0 ? 'ok' : 'failed'} in ${seconds(performance.now() - startedAt)}`,
-        );
-        if (status !== 0) release();
-        return status;
-      },
-    });
-    if (remoteStatus !== undefined) return remoteStatus;
+        tankReason = `${machine} run ended without a verdict (exit ${code})`;
+      } else tankReason = `${machine} ${health.reason}`;
+    }
+    logRun('tank', tankReason);
     const lock = await takeHeavyLock('push-suite', { log });
     if (!lock.ok) return finish(`blocked ${holderLine(lock.holder)}`);
     heavyLock = lock;

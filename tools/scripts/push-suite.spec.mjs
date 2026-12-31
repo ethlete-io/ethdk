@@ -14,12 +14,11 @@ import {
   otherTestProcessesOf,
   parseArgs,
   pushSuite,
-  pushSuiteRemotes,
+  pushSuiteMachine,
   remoteSuiteLine,
   remoteVerdict,
   reexecCommand,
   remoteRunArgv,
-  runOnRemotes,
   runStepUnderLoad,
   sampleMaxLoad,
   waitForLowLoad,
@@ -44,41 +43,13 @@ test('reads the machine and the planned projects a remote checkout runs without 
   );
 });
 
-test('tries no remote while tank is free, rack and then mac while it is not, and only the machine --on names', () => {
-  const remotes = (on, tankFree) => pushSuiteRemotes({ on, tankIsFree: () => tankFree });
+test('all steps run on tank while it is free, on rack while it is not, and on mac only when named by hand', () => {
+  const machineOf = (on, tankFree) => pushSuiteMachine({ on, tankIsFree: () => tankFree });
 
-  assert.deepEqual(remotes(undefined, true), []);
-  assert.deepEqual(remotes(undefined, false), ['rack', 'mac']);
-  assert.deepEqual(remotes('rack', true), ['rack']);
-  assert.deepEqual(remotes('mac', true), ['mac']);
-  assert.deepEqual(remotes('tank', false), []);
-});
-
-test('an unusable rack or a rack run without a verdict moves on to mac before tank', async () => {
-  const pass = async (rackUp, verdicts) => {
-    const lines = [];
-    const ran = [];
-    const status = await runOnRemotes({
-      remotes: ['rack', 'mac'],
-      health: (machine) =>
-        machine === 'mac' || rackUp ? { usable: true } : { usable: false, reason: 'has 3.0 GB free on C:' },
-      runOn: async (machine) => (ran.push(machine), verdicts[machine]),
-      log: (line) => lines.push(line),
-    });
-    return { status, ran, lines };
-  };
-
-  assert.deepEqual(await pass(false, { mac: 0 }), {
-    status: 0,
-    ran: ['mac'],
-    lines: ['push-suite: rack has 3.0 GB free on C:, skipping it'],
-  });
-  assert.deepEqual((await pass(true, { rack: undefined, mac: 1 })).ran, ['rack', 'mac']);
-  assert.deepEqual(await pass(true, {}), {
-    status: undefined,
-    ran: ['rack', 'mac'],
-    lines: ['push-suite: no remote machine gave a verdict, running on tank'],
-  });
+  assert.deepEqual(machineOf(undefined, true), { machine: 'tank', why: 'tank is free' });
+  assert.deepEqual(machineOf(undefined, false), { machine: 'rack', why: 'tank is busy' });
+  for (const on of ['tank', 'rack', 'mac'])
+    for (const free of [true, false]) assert.deepEqual(machineOf(on, free), { machine: on, why: 'named by hand' });
 });
 
 test('mac runs the suite natively, without the Linux container or the rack yarn cache', () => {
@@ -519,13 +490,13 @@ const rackFixture = () => {
   return repo;
 };
 
-const runOnFakeRack = ({ out, code, sshExit = 0, machine = 'rack', lockHolder, macDown = false, rackRun }) => {
+const runOnFakeRack = ({ out, code, sshExit = 0, machine = 'rack', on, lockHolder, tankFreesUp = false }) => {
   const repo = rackFixture();
   const dir = mkdtempSync(join(tmpdir(), 'push-suite-rack-'));
   const ssh = join(dir, 'fake-ssh');
   writeFileSync(
     ssh,
-    `#!/bin/sh\ncat >/dev/null\ncase "$5" in *@*) code=${sshExit} ;; *) code=${macDown ? 255 : 0} ;; esac\necho heavy-probe-ok\nexit $code\n`,
+    `#!/bin/sh\ncat >/dev/null\n${tankFreesUp ? `rm -f '${join(dir, 'heavy.lock')}'\n` : ''}case "$5" in *@*) code=${sshExit} ;; *) code=0 ;; esac\necho heavy-probe-ok\nexit $code\n`,
     { mode: 0o755 },
   );
   const fake = join(dir, 'remote-run.mjs');
@@ -536,7 +507,7 @@ const argv = process.argv.slice(2);
 const host = argv[argv.indexOf('--host') + 1];
 writeFileSync(${JSON.stringify(join(dir, 'argv.json'))}, JSON.stringify(argv));
 appendFileSync(${JSON.stringify(join(dir, 'hosts'))}, host + '\\n');
-const { out, code } = host === 'rack' && ${JSON.stringify(rackRun ?? null)} || ${JSON.stringify({ out, code })};
+const { out, code } = ${JSON.stringify({ out, code })};
 console.log(out);
 process.exit(code);
 `,
@@ -546,7 +517,13 @@ process.exit(code);
   try {
     const run = spawnSync(
       process.execPath,
-      [join(import.meta.dirname, 'push-suite.mjs'), '--only', 'lint,coverage', 'HEAD~3..HEAD'],
+      [
+        join(import.meta.dirname, 'push-suite.mjs'),
+        '--only',
+        'lint,coverage',
+        ...(on ? ['--on', on] : []),
+        'HEAD~3..HEAD',
+      ],
       {
         encoding: 'utf8',
         env: gitEnv({
@@ -619,13 +596,15 @@ test('a red suite on rack blocks the push like a red local run', () => {
 
 test('a rack run without a verdict and an unreachable rack both fall back to tank', () => {
   const broken = runOnFakeRack({ out: 'ssh: connect to host rack: No route to host', code: 255 });
-  assert.match(broken.output, /rack run ended without a verdict \(exit 255\)/);
-  assert.match(broken.output, /no remote machine gave a verdict, running on tank/);
+  assert.match(
+    broken.output,
+    /running lint, coverage of [0-9a-f]{12} on tank: rack run ended without a verdict \(exit 255\)/,
+  );
   assert.match(broken.output, /push-suite: exported/);
 
   const down = runOnFakeRack({ out: 'unused', code: 0, sshExit: 255 });
   assert.equal(down.argv, undefined);
-  assert.match(down.output, /rack does not answer, skipping it/);
+  assert.match(down.output, /running lint, coverage of [0-9a-f]{12} on tank: rack does not answer/);
   assert.match(down.output, /push-suite: exported/);
 });
 
@@ -639,26 +618,33 @@ test('without --on the suite goes to rack instead of waiting while another heavy
 
   assert.equal(run.status, 0, run.output);
   assert.equal(run.argv[4], run.sha);
+  assert.match(run.output, /running lint, coverage of [0-9a-f]{12} on rack: tank is busy/);
   assert.doesNotMatch(run.output, /heavy run lock held/);
 });
 
-test('while tank is busy an unusable rack or a rack run without a verdict sends the suite to mac', () => {
-  const ok = { out: 'push-suite: planned lint (demo), coverage (core)\npush-suite: ok 0123abcd', code: 0 };
-  const down = runOnFakeRack({ ...ok, sshExit: 255, machine: '', lockHolder: process.pid });
-  assert.equal(down.status, 0, down.output);
-  assert.deepEqual(down.hosts, ['mac']);
-  assert.deepEqual(down.argv.slice(0, 7), ['--host', 'mac', '--ref', down.sha, '--slot', 'push-suite', '--']);
-  assert.match(down.output, /rack does not answer, skipping it/);
-  assert.match(down.output, /push-suite: mac run ok/);
+test('while tank is busy an unusable rack or a rack run without a verdict leaves the suite on tank, never on mac', () => {
+  const busy = { machine: '', lockHolder: process.pid, tankFreesUp: true };
+  const down = runOnFakeRack({ ...busy, out: 'unused', code: 0, sshExit: 255 });
+  assert.deepEqual(down.hosts, []);
+  assert.match(down.output, /running lint, coverage of [0-9a-f]{12} on tank: rack does not answer/);
+  assert.match(down.output, /push-suite: exported/);
 
-  const broken = runOnFakeRack({
-    ...ok,
+  const broken = runOnFakeRack({ ...busy, out: 'wsl: exit 127', code: 199 });
+  assert.deepEqual(broken.hosts, ['rack']);
+  assert.match(broken.output, /on tank: rack run ended without a verdict \(exit 199\)/);
+  assert.match(broken.output, /push-suite: exported/);
+});
+
+test('--on mac named by hand runs the suite on mac', () => {
+  const run = runOnFakeRack({
+    out: 'push-suite: planned lint (demo), coverage (core)\npush-suite: ok 0123abcd',
+    code: 0,
     machine: '',
-    lockHolder: process.pid,
-    rackRun: { out: 'wsl: exit 127', code: 199 },
+    on: 'mac',
   });
-  assert.equal(broken.status, 0, broken.output);
-  assert.deepEqual(broken.hosts, ['rack', 'mac']);
-  assert.match(broken.output, /rack run ended without a verdict \(exit 199\)/);
-  assert.doesNotMatch(broken.output, /push-suite: exported/);
+
+  assert.equal(run.status, 0, run.output);
+  assert.deepEqual(run.hosts, ['mac']);
+  assert.deepEqual(run.argv.slice(0, 7), ['--host', 'mac', '--ref', run.sha, '--slot', 'push-suite', '--']);
+  assert.match(run.output, /running lint, coverage of [0-9a-f]{12} on mac: named by hand/);
 });
