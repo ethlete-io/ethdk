@@ -200,6 +200,56 @@ for (const [product, { name, part, row, html, changed }] of Object.entries(LEAVI
     assert.ok((await open('changed')).ids.includes(row), 'the row that differs now is back');
   });
 
+const NAMED = {
+  shop: {
+    ...{ name: 'Carousel', part: 'carousel', isWide: true },
+    html: '<et-carousel style="width: 900px"><div etCarouselItem><p>Huila</p></div><div etCarouselItem><p>Nyeri</p></div></et-carousel>',
+  },
+  tischlerei: {
+    ...{ name: 'Form field', part: 'form-field', isWide: true },
+    html: PRODUCTS.tischlerei.html.replace('180px', '700px'),
+  },
+  lagerleitstand: {
+    ...{ name: 'Form field', part: 'form-field', isWide: false },
+    html: NARROW,
+  },
+};
+
+const namesIn = () =>
+  [...document.querySelectorAll('[data-design-host]:not([inert]) [data-use-title][data-use-also]')]
+    .filter((one) => one.checkVisibility())
+    .map((title) => {
+      const drawing = title.closest('[data-drawing]');
+      const { paddingLeft, paddingRight } = getComputedStyle(drawing);
+
+      return {
+        names: parseFloat(getComputedStyle(title, '::after').width),
+        drawing: drawing.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+      };
+    });
+
+const openedAgain = async (t, { product, name, part, html, step }) => {
+  const app = await openProduct(t, pageOf(html));
+  const { open, close } = viewOf(app, { product, name });
+  await open(`${step}-first`);
+  const answers = () => [...app.output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
+  await waitFor(() => answers().some((answer) => answer.part.endsWith(part) && answer.rows), 'the answer', 90_000);
+  await app.page.waitForTimeout(1000);
+  await close();
+  await open(step);
+
+  return app.canvas();
+};
+
+for (const [product, { name, part, isWide, html }] of Object.entries(NAMED))
+  test(`${product}: the names of the rows left out use the width of the drawing of ${name}`, async (t) => {
+    const canvas = await openedAgain(t, { product, name, part, html, step: 'named' });
+    const [seen] = await canvas.evaluate(namesIn);
+    assert.ok(seen, 'the row at rest names others');
+    assert.ok(Math.abs(seen.names - seen.drawing) <= 1, JSON.stringify(seen));
+    assert.equal(seen.drawing > 240, isWide, `the names alone make no drawing wide: ${seen.drawing}`);
+  });
+
 const TOGETHER = {
   tischlerei: {
     ...{ name: 'Select', part: 'select' },

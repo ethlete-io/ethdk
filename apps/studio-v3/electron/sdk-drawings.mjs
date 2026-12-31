@@ -687,7 +687,7 @@ export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
   });
 };
 
-/** The room for the names added to a title. The rules below keep it out of the width of the uses. */
+/** The least room for the names added to a title. The rules below keep it out of the width of the uses. */
 const NAMES_WIDTH = 240;
 
 const TITLE_SIZE = `var(${TITLE_SIZE_PROPERTY}, ${TITLE_SIZE_MIN}px)`;
@@ -724,7 +724,7 @@ table ~ [data-use-row] { margin-top: 24px; }
 [data-drawing-ground]::after { content: '' !important; display: block !important; position: absolute !important; inset: var(--studio-ground-inset) !important; z-index: -1 !important; box-sizing: border-box !important; width: auto !important; height: auto !important; margin: 0 !important; border: 0 !important; background: var(--studio-ground) !important; pointer-events: none; }
 [data-name-look] { background-image: var(--studio-name-veil, none) !important; opacity: var(--studio-name-opacity) !important; -webkit-text-fill-color: var(--studio-name-ink) !important; }
 [data-name-look][data-use-also]::after { background-image: inherit; }
-[data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; margin-inline-end: -${NAMES_WIDTH}px; white-space: pre-line; overflow-wrap: anywhere; }
+[data-use-title][data-use-also]::after { content: attr(data-use-also); display: block; width: ${NAMES_WIDTH}px; min-width: 100%; margin-inline-end: -${NAMES_WIDTH}px; white-space: pre-line; overflow-wrap: anywhere; }
 [data-drawing][data-use-also]::before { content: attr(data-use-also); display: block; width: 0; min-width: 100%; margin-bottom: 16px; font-size: ${TITLE_SIZE}; white-space: pre-line; overflow-wrap: anywhere; opacity: 0.7; }
 [data-drawing][data-note-look]::before { background-image: var(--studio-note-veil, none); opacity: var(--studio-note-opacity); -webkit-text-fill-color: var(--studio-note-ink); }
 `;
