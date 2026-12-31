@@ -50,6 +50,16 @@ if (isShellEntry)
     canvasWork: (place) => ipcRenderer.invoke('canvas:work', place),
     showStudio: () => ipcRenderer.invoke('window:show'),
     showBrowserStates: () => ipcRenderer.invoke('canvas:browser-states'),
+    fault: {
+      onKey: (listener) => {
+        const handler = () => listener();
+        ipcRenderer.on('fault:key', handler);
+        return () => ipcRenderer.removeListener('fault:key', handler);
+      },
+      press: (where) => ipcRenderer.invoke('fault:press', where),
+      keep: (id, text) => ipcRenderer.invoke('fault:keep', id, text),
+      drop: (id) => ipcRenderer.invoke('fault:drop', id),
+    },
     answerNamedStates: (answer) => ipcRenderer.invoke('canvas:named-states', answer),
     onEvent: (listener) => {
       const handler = (_event, event) => listener(event);

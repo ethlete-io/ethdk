@@ -159,6 +159,7 @@ export function registerStudioIpc({
   const isCurrent = (at) => !run.closed && at === run.generation;
 
   const recorder = runRecorderFromEnv();
+  onStep = () => undefined,
   const recordedKinds = new Set(['text', 'status', 'thinking', 'thinking-end']);
   const emit = (event) => {
     if (event.type === 'noted') watch.windowOutdated(event.key);
@@ -168,6 +169,7 @@ export function registerStudioIpc({
         const session = chat.liveSession(event.key);
         const productId = session?.productId ?? session?.written;
         if (productId) recorder.snapshot('after-turn', productFolderOf(productId));
+    if (!recordedKinds.has(event.type)) onStep(event);
       }
     }
     if (!window.isDestroyed())
@@ -1978,7 +1980,12 @@ export function registerStudioIpc({
     'view:remember',
     'chat:let-place-go',
   ]);
-  for (const [channel, bare] of Object.entries(queued)) {
+  for (const [channel, handle] of Object.entries(queued)) {
+    const bare = (event, ...args) => {
+      onStep({ did: channel, with: args[0] });
+
+      return handle(event, ...args);
+    };
     const handler = duringSwitch.has(channel)
       ? bare
       : async (event, ...sent) => {

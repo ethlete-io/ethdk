@@ -74,6 +74,7 @@ import { injectPrototypeWindow } from './prototype-window';
 import { CommentEvent, CanvasComponent, MenuAsk, OpenedPrototype, ViewTarget } from './canvas.component';
 import { ComponentPlace, PieceMark } from './canvas-messages';
 import { isMenuKey, Jump, jumpsAfter, jumpsWithStart } from './component-jump';
+import { FaultBagComponent } from './fault-bag.component';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   FrameOutline,
@@ -351,6 +352,9 @@ const OPEN_WORDS = 'das Geöffnete';
           >
             Agent-Einstellungen
           </button>
+          @if (bridge.available && !chat()) {
+            <et-fault-bag [where]="faultPlace()" class="self-center" size="xs" />
+          }
           @if (agentOpen()) {
             <et-radio-group [value]="agentCli()" (valueChange)="setAgentCli($event)" aria-label="Agent" size="sm">
               <et-radio value="claude">Claude Code</et-radio>
@@ -611,6 +615,9 @@ const OPEN_WORDS = 'das Geöffnete';
                 Prototyp
               </button>
             }
+            @if (bridge.available) {
+              <et-fault-bag [where]="faultPlace()" />
+            }
           </div>
         </div>
         <div class="relative flex min-h-0 flex-1">
@@ -724,6 +731,7 @@ const OPEN_WORDS = 'das Geöffnete';
     ICON_IMPORTS,
     TOOLTIP_IMPORTS,
     ComponentInputsPanelComponent,
+    FaultBagComponent,
     FORM_FIELD_IMPORTS,
     INPUT_IMPORTS,
     MENU_IMPORTS,
@@ -2037,6 +2045,23 @@ export class StudioShellComponent {
   });
 
   protected pieceMoves$ = new Subject<{ chat: Chat; move: PieceMove }>();
+
+  protected faultPlace = computed(() => () => {
+    const chat = this.chat();
+    const canvas = this.canvas();
+
+    return {
+      productId: chat?.productId ?? null,
+      step: this.step(),
+      page: chat?.pageId ?? null,
+      mark: this.canvasMark(),
+      board: this.shownBoard(),
+      component: this.aloneComponent()?.id ?? this.aloneSdkRow()?.value ?? null,
+      prototype: this.openedWindow() ? 'window' : !!canvas?.prototype(),
+      view: canvas ? { scale: canvas.scale(), tx: canvas.tx(), ty: canvas.ty() } : null,
+      frameErrors: canvas?.frameErrors() ?? [],
+    };
+  });
 
   constructor() {
     this.pieceMoves$

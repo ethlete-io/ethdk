@@ -33,6 +33,7 @@ import { browserStatesOf } from './browser-states.mjs';
 import { canvasWorkOf } from './canvas-work.mjs';
 import { canvasLoadsEnded } from './canvas-loads.mjs';
 import { PROTOTYPE_WINDOW_ARGUMENT, prototypeWindowOf } from './prototype-window.mjs';
+import { faultBagIn } from './fault-bag-window.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -204,7 +205,16 @@ async function openWindow(url) {
     Promise.all([studioCanvas.browserStates(), prototypeWindow.canvas()?.browserStates()]).then(() => undefined),
   );
   const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
+  const faults = faultBagIn({
+    app,
+    ipcMain,
+    window: studioWindow,
+    showStudio,
+    projectOf: () => project,
+    appRoot: workspaceRoot,
+  });
   const stopStudio = registerStudioIpc({
+    onStep: faults.onStep,
     ipcMain,
     dialog,
     app,
@@ -231,7 +241,7 @@ async function openWindow(url) {
   stopAgents = () => {
     roundRender.stop();
 
-    return stopStudio();
+    return Promise.all([stopStudio(), faults.settled()]);
   };
   // The hidden render window would keep the app alive after the last visible window closes ('window-all-closed').
   studioWindow.once('closed', () => roundRender.stop());

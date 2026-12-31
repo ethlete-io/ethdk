@@ -707,6 +707,9 @@ export type StatesAsked = { type: 'states-asked'; id: number; asked: AskedStates
 /** A drawing of `component`, or of the page itself without one, that names a browser state nothing in it can have. */
 export type MissingState = { component: string | null; words: string };
 
+/** Where the person is at the moment a fault is reported. */
+export type FaultPlace = { productId: string | null } & Record<string, unknown>;
+
 export type StudioEvent =
   | StatesAsked
   | SdkLeaving
@@ -845,6 +848,12 @@ export type StudioApi = {
   answerBeside: (request: { key: string; productId: string; set: QuestionSet; answers: Answers }) => Promise<void>;
   agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
   setAgentSettings: (settings: AgentSettings, shownKey: string | null) => Promise<AgentSettings>;
+  fault: {
+    onKey: (listener: () => void) => () => void;
+    press: (where: FaultPlace) => Promise<string>;
+    keep: (id: string, text: string) => Promise<void>;
+    drop: (id: string) => Promise<void>;
+  };
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;

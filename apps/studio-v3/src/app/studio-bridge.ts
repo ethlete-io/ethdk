@@ -74,6 +74,7 @@ class StudioBridge {
   public readonly available = this.api !== null;
   public readonly canvasUrl = this.api?.canvasUrl ?? 'canvas.html';
   public readonly prototypeWindow = this.api?.prototypeWindow ?? null;
+  public readonly fault = this.api?.fault;
 
   private events$: Observable<StudioEvent> = this.api
     ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
