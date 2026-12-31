@@ -450,7 +450,7 @@ const BESIDE = {
     id: 'anfrage',
     name: 'Anfrage',
     words: ['Deine Anfrage', 'Schreib uns'],
-    css: '[data-section="anfrage"] { box-sizing: border-box; width: 30%; margin-left: 70%; }',
+    css: '@media (min-width: 1000px) { [data-section="anfrage"] { box-sizing: border-box; width: 30%; margin-left: 70%; } }',
   },
 };
 
@@ -534,5 +534,100 @@ for (const one of PICKS) {
     await markSectionIn(page, name);
     await settled('row');
     assert.ok((await sectionSeen(id)).isSeen, 'a click on its row leads to the section');
+  });
+}
+
+for (const one of PICKS) {
+  test(`${one.name}: a step stays with the copy of the page that was in view`, { timeout: 400_000 }, async (t) => {
+    const { id, words, css } = BESIDE[one.name];
+    const files = Object.fromEntries(
+      Object.entries(await filesOf(t, one, { named: true })).filter(([file]) => !file.includes('-round-1/')),
+    );
+    const path = `elements/${id}/${id}.html`;
+    const changed = files[path].replace(...words);
+    assert.notEqual(changed, files[path]);
+    files['pages/start/page.css'] = `${files['pages/start/page.css'] ?? ''}\n${css}`;
+    files['pages/team/page.json'] = JSON.stringify({ free: true, split: true, name: 'Team' });
+    files['pages/team/content.html'] = '<section data-section="leute" data-name="Leute"><h1>Leute</h1></section>';
+    const wish = 'Bitte den Bereich anders nennen.';
+    const agent = await toldAgent([{ when: wish, files: { [path]: changed }, say: 'Fertig.' }]);
+    t.after(agent.clear);
+    const { page, product, canvas } = await openProduct(t, files);
+    const shot = async (of, step) => {
+      if (!SHOTS || !step.startsWith('beside-')) return;
+      await mkdir(SHOTS, { recursive: true });
+      await of.screenshot({ path: join(SHOTS, `undo-copy-${one.name}-${step.slice(7)}.png`) });
+    };
+    const { undo, redo, read, settled, sectionSeen } = studioOn(page, shot);
+    const desktop = canvas().locator('[data-frame-box="page:desktop"]');
+    const showsTeam = async () => (await desktop.getByRole('heading', { name: 'Leute', exact: true }).count()) === 1;
+    const input = page.getByLabel('Nachricht an den Agent');
+    await input.fill(wish);
+    await input.press('Enter');
+    await waitFor(async () => (await readFile(join(product, path), 'utf8')) === changed, 'the section changed');
+    await waitFor(workOf(page).isFree, 'the agent finished');
+    await settled('changed');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await settled('fitted');
+    while ((await read()).view[0] < 2.4) await page.getByRole('button', { name: 'Vergrößern', exact: true }).click();
+    await settled('zoomed');
+    const leave = async () => {
+      await pageRowIn(page, 'Team').click();
+      await waitFor(showsTeam, 'the other page shows');
+      await settled('other page');
+    };
+    const choose = (name) => page.getByRole('radio', { name, exact: true }).click();
+    const standAt = async (device, section) => {
+      const box = section && (await sectionSeen(section)).boxes.find((of) => of.device === device);
+      await page.evaluate(
+        ([shown, top]) => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+          const { x, y } = view.layout().frames.find((frame) => frame.id === `page:${shown}`);
+          view.viewMovedByHand();
+          view.viewMoved = true;
+          view.tx.set(24 - x * view.scale());
+          view.ty.update((ty) => (top === null ? 24 - y * view.scale() : ty + 60 - top));
+        },
+        [device, box ? box.top : null],
+      );
+
+      return settled(`at ${device}`);
+    };
+    const versions = [files[path], changed];
+    let at = 1;
+    const press = {
+      button: () => [undo, redo][at].click(),
+      keys: () => page.keyboard.press(at ? 'Control+Shift+z' : 'Control+z'),
+    };
+    const stepBy = async (way, name) => {
+      at = 1 - at;
+      await press[way]();
+      await waitFor(async () => (await readFile(join(product, path), 'utf8')) === versions[at], `${name} written`);
+      await waitFor(async () => !(await showsTeam()), `${name} shows the page`);
+
+      return settled(`beside-${name}`);
+    };
+
+    for (const [chosen, stood] of [
+      ['Desktop', 'phone'],
+      ['Mobil', 'desktop'],
+    ])
+      for (const way of ['button', 'keys'])
+        for (const isAway of [true, false]) {
+          const name = `${stood}-${way}-${isAway ? 'away' : 'open'}`;
+          await choose(chosen);
+          const left = await standAt(stood);
+          assert.equal((await sectionSeen(id)).isSeen, false, `${name}: the section is out of sight before`);
+          if (isAway) await leave();
+          const after = await stepBy(way, name);
+          assert.deepEqual((await sectionSeen(id)).devices, [stood], `${name}: the section shows in the copy left`);
+          assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
+        }
+
+    await choose('Desktop');
+    const kept = await standAt('phone', id);
+    assert.deepEqual((await sectionSeen(id)).devices, ['phone']);
+    await leave();
+    assert.deepEqual((await stepBy('button', 'in-sight')).view, kept.view, 'a section in sight moves nothing');
   });
 }

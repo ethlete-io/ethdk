@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { openedScrollKeyOf } from '../src/app/canvas-layout.ts';
 import {
   deviceBoxesOf,
+  framesInViewOrAll,
   heightsOfPage,
   pageHeightsWith,
   pageMeasureWith,
@@ -116,6 +117,19 @@ test('only the boxes on frames of the shown device count, unless none of them sh
   assert.deepEqual(boxesOn('desktop', [phone, desktop, other]), [desktop]);
   assert.deepEqual(boxesOn('phone', [phone, desktop, other]), [phone]);
   assert.deepEqual(boxesOn('desktop', [phone, other]), [phone]);
+});
+
+test('the frames in view go first, whatever their number, and all of them where none is in view', () => {
+  const frames = [...PAGES, frame('page:wide', 'desktop', { x: 1600, w: 2000 })];
+  const seenAt = (tx, scale = 1, ty = 0) =>
+    framesInViewOrAll(frames, { view: { tx, ty, scale }, size: { width: 800, height: 600 } }).map(({ id }) => id);
+
+  assert.deepEqual(seenAt(0), ['page:desktop']);
+  assert.deepEqual(seenAt(-900), ['page:phone']);
+  assert.deepEqual(seenAt(-1700), ['page:wide']);
+  assert.deepEqual(seenAt(-790), ['page:desktop', 'page:phone']);
+  assert.deepEqual(seenAt(0, 0.2), ['page:desktop', 'page:phone', 'page:wide']);
+  assert.deepEqual(seenAt(0, 1, 5000), ['page:desktop', 'page:phone', 'page:wide']);
 });
 
 const measureOf = (heights, sectionTops, reach = null) => ({ heights, sectionTops, reach, pinned: {} });
