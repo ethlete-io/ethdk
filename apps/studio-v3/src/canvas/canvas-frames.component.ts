@@ -615,6 +615,7 @@ export class CanvasFramesComponent {
   private scale = 1;
   /** Above zero while a new view waits for its paint. */
   private paintRun = 0;
+  private unsentMeasure: CanvasMeasure | null = null;
   private offsetY = 0;
   private edgeCuts = new WeakMap<HTMLElement, string | null>();
   private scrolledDown = new WeakSet<HTMLElement>();
@@ -1758,7 +1759,10 @@ export class CanvasFramesComponent {
     this.outlined?.(outline, mark ?? undefined);
   }
 
-  /** Studio changes to the view a measure names, so a measure sent before the paint would put Studio ahead of the frames. */
+  /**
+   * Studio changes to the view a measure names, so a measure sent before the paint would put Studio ahead of the frames.
+   * It is taken before the paint: after it, states forced meanwhile restyle the whole canvas and would hold the names.
+   */
   private answerAfterPaint() {
     const run = ++this.paintRun;
     requestAnimationFrame(() => {
@@ -1767,9 +1771,11 @@ export class CanvasFramesComponent {
         port1.close();
         if (run !== this.paintRun) return;
         this.paintRun = 0;
+        const measure = this.unsentMeasure;
+        this.unsentMeasure = null;
         // Before the measure: with it Studio changes to the view, and a right click on it asks the outline.
         this.sendOutlines({ isAloneOnly: true });
-        this.sendMeasure({ includeHeights: true });
+        if (measure) this.measured?.(measure);
       };
       port2.postMessage(null);
     });
@@ -1780,7 +1786,8 @@ export class CanvasFramesComponent {
     if (this.takeOver.isOn()) return;
     // The found place goes out first: Studio takes the next view over as soon as a measure names it finished.
     if (this.content().next?.soughtPlaces) this.sendOutlines();
-    if (!this.paintRun) this.measured?.(this.measureOf(options));
+    if (this.paintRun) this.unsentMeasure = this.measureOf({ includeHeights: true });
+    else this.measured?.(this.measureOf(options));
   }
 
   private measureOf(options: { includeHeights?: boolean; includeReach?: boolean } = {}): CanvasMeasure {
