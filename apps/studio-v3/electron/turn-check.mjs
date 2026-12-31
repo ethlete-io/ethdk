@@ -192,6 +192,7 @@ export const turnAfterOf = ({
   onProductMade = async () => undefined,
   namedStates = async () => [],
   pagesDrawnBesides = () => [],
+  refusedPickOf = () => null,
 }) => {
   const { emitStart, checkSizes, checkSplits, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPage } =
     watch;
@@ -314,8 +315,11 @@ export const turnAfterOf = ({
     const readerPages = areSetsChanged
       ? state.pages.filter(({ id, openRounds }) => openRounds.length && !drawnBesides.includes(id)).map(({ id }) => id)
       : [];
+    const refusedPick = refusedPickOf(key, session.productId);
+    const pickPages =
+      refusedPick && state.pages.some(({ id }) => id === refusedPick.pageId) ? [refusedPick.pageId] : [];
     const hidden = await Promise.all(
-      [...new Set([...state.directPages, ...newPages, ...readerPages])]
+      [...new Set([...state.directPages, ...newPages, ...readerPages, ...pickPages])]
         .filter((pageId) => pageId !== state.pageId)
         .map((pageId) => startStateOf(folder, { pageId })),
     );
@@ -326,7 +330,7 @@ export const turnAfterOf = ({
     }).catch(() => []);
     const own = [
       state,
-      ...hidden.filter(({ pageId }) => state.directPages.includes(pageId) || newPages.includes(pageId)),
+      ...hidden.filter(({ pageId }) => [...state.directPages, ...newPages, ...pickPages].includes(pageId)),
     ];
     await checkSizes(session.productId, own);
     const isUncut = await checkSplits(session.productId, own);
@@ -344,7 +348,10 @@ export const turnAfterOf = ({
         const isOwn = newPages.includes(one.pageId);
         const ofSets = areSetsChanged ? findingsOfSets(open, isSetChanged) : [];
 
-        return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding));
+        const isOfPick = ({ round, variantId }) =>
+          pickPages.includes(one.pageId) && round === `layout:${refusedPick.round}` && variantId === refusedPick.id;
+
+        return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding) || isOfPick(finding));
       }),
     ];
     // Also the released ones: as a refusal, an alternative the agent gave up would go back to it.

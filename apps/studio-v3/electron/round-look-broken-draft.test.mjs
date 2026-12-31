@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +9,19 @@ import { adoptOption } from './adopt.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { alternativeOf, CASES } from './fixtures/further-studio.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
-import { AGAIN, FAILED_B, FAILS, MEANWHILE, PLACES, studioWith, until } from './fixtures/look-studio.mjs';
+import {
+  AGAIN,
+  FAILED_B,
+  FAILS,
+  htmlOf,
+  LOOK,
+  MEANWHILE,
+  PLACES,
+  ROUND,
+  studioWith,
+  until,
+  WISH,
+} from './fixtures/look-studio.mjs';
 
 const UNREADABLE = [
   ['json', '{ "name": "Weg b", ', 'b'],
@@ -190,3 +202,34 @@ for (const one of CASES)
       assert.deepEqual(studio.errorLines(), []);
     });
   }
+
+const UNCUT = 'nicht in Bausteine zerlegen';
+
+for (const one of CASES)
+  test(`${one.id}: a draft whose answer to the look cannot be cut is offered as it was before`, async (t) => {
+    const path = `${ROUND}/b.html`;
+    const uncut = (text) => ({ [path]: htmlOf(`${text} { offen`) });
+    const studio = await studioWith(t, one, {
+      render: () => [],
+      files: uncut('Eins'),
+      script: [
+        { when: UNCUT, say: 'Gut.', files: { [path]: htmlOf('Zwei') } },
+        { when: LOOK, say: 'Kräftiger.', files: uncut('Drei') },
+      ],
+    });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length, 'the look');
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the look');
+
+    assert.equal((await studio.turns()).filter((turn) => turn.includes(UNCUT)).length, 1);
+    assert.equal(await readFile(join(studio.product, path), 'utf8'), htmlOf('Zwei'));
+    assert.deepEqual(
+      studio.variants().map(({ id, inWork }) => [id, inWork]),
+      [
+        ['a', false],
+        ['b', false],
+      ],
+    );
+    await studio.pick('b');
+    assert.ok(studio.picked());
+  });

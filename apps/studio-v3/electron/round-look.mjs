@@ -683,6 +683,10 @@ export function chatLooksOf({
     if (next.type === 'settled' || (next.type === 'refused' && !mayAsk(variant))) {
       variant.done = true;
       const isDrawn = await restoreBest(look, id, content);
+      if (isDrawn && isRefused) {
+        const back = await startStateOf(look.folder, { pageId: look.pageId });
+        await watch.checkSplits(look.session.productId, [back]);
+      }
       if (!isLive(look)) return null;
       if (isDrawn || next.error) told(look, look.pageId, shown, isDrawn ? null : next.error);
       await dropUndrawn(look, id);

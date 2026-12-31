@@ -445,6 +445,7 @@ export function registerStudioIpc({
       ),
     namedStates: drawingStatesOf({ ipcMain, emit }),
     pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
+    refusedPickOf: (key, productId) => repairs.pickOf(key, productId),
   });
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   /** Per product the state kept last; `isFollowed`: the running turn only follows up on it; `isOutside`: nothing came after this edit from outside, so the next one joins it. */

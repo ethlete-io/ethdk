@@ -7,7 +7,7 @@ export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie Ã
 /**
  * The one repair turn after a pick Studio refused (see `PickRefusal`): `refused` tells the person and gives the finding to `ask`,
  * `turnEnded` makes the same pick again with `pickAgain` once its chat has no open turn, within the `check` that ends last on the product, also one of another chat. After `changed`, a change
- * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `picked` forgets the repair.
+ * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `picked` forgets the repair.
  */
 export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isLeftToLater }) {
   const open = new Map();
@@ -52,6 +52,11 @@ export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isLeftToLater }
       const repair = open.get(key);
       const reason = repair && (await pickErrorOf(repair.folder, repair.pick));
       if (reason && open.get(key) === repair) await askFor(repair.request, reason);
+    },
+    pickOf: (key, productId) => {
+      const repair = open.get(key);
+
+      return repair?.request.productId === productId ? repair.pick : null;
     },
     picked: (key) => open.delete(key),
     clear: () => open.clear(),

@@ -150,6 +150,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
         .layoutRounds.at(-1)
         .variants.some(({ inWork }) => inWork),
     open: (name) => writeFile(join(dir, name), ''),
+    close: (name) => rm(join(dir, name)),
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
     chats: async () => (await lines()).filter(({ kind, end }) => kind === 'chat' && !end),
@@ -164,6 +165,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
 };
 
 const BROKEN = '<main data-section="kopf" data-name="Kopf"><p>{ offen</p></main>\n';
+const UNLIKE = '<section data-section="wege" data-name="Wege"><h2>Wege</h2><ul><li>Hin</li><li>Her</li></ul></section>';
 const isRepair = (text) => text.includes('nicht in Bausteine zerlegen');
 
 const breakVariant = async (studio) => {
@@ -219,6 +221,42 @@ for (const one of CASES) {
     await until(() => studio.noted().length, 'the pick made again');
     await delay(500);
     assert.deepEqual(studio.noted(), ['Seite gewählt.']);
+    assert.equal((await studio.sent()).filter(isRepair).length, 1);
+  });
+
+  test(`${one.id}: a pick refused while the agent works is repaired and made again after the person opened another page`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.open('names');
+    const dir = join(studio.folder, 'pages/team/layouts-round-1');
+    await mkdir(dir, { recursive: true });
+    for (const id of ['a', 'b']) {
+      await writeFile(join(dir, `${id}.html`), id === 'a' ? one.further : UNLIKE);
+      await writeFile(join(dir, `${id}.css`), 'p { margin: 0; }');
+      await writeFile(
+        join(dir, `${id}.json`),
+        JSON.stringify({ name: `Weg ${id}`, why: 'Weil.', recommended: id === 'a', page: { name: 'Team' } }),
+      );
+    }
+    await studio.pick(1);
+    await until(async () => (await studio.sent()).length, 'the agent hears of the start page');
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the start page');
+    await studio.call('page:show', { pageId: 'team' });
+    const startOf = () => studio.events.findLast(({ type }) => type === 'start');
+    await until(() => startOf().pageId === 'team' && startOf().layoutRounds.length, 'the round of the other page');
+    await studio.close('chat');
+    await writeFile(join(dir, 'a.html'), one.further.replace('</h1>', '</h1><p>{{ fehlt }}</p>'));
+    const answered = studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+    await until(async () => (await studio.sent()).some((text) => text.includes('Wie weit')), 'the agent is at work');
+    await studio.pick(1, { id: 'a', pageId: 'team', text: 'Team gewählt.' });
+    assert.equal(linesOf(studio, REPAIR_TEXT), 1);
+    await studio.call('page:show', { pageId: 'start' });
+    await studio.repair({ to: join(dir, 'a.html'), html: one.further });
+    await studio.open('chat');
+    await answered;
+    await until(() => studio.noted().includes('Team gewählt.'), 'the pick made again');
+    await delay(500);
+    assert.deepEqual(studio.noted(), ['Seite gewählt.', 'Team gewählt.']);
     assert.equal((await studio.sent()).filter(isRepair).length, 1);
   });
 
