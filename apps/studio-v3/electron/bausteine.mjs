@@ -3,7 +3,6 @@ import { basename, dirname, join } from 'node:path';
 import {
   BindingType,
   LiteralArray,
-  parseTemplate,
   R3TargetBinder,
   SelectorMatcher,
   TmplAstRecursiveVisitor,
@@ -11,11 +10,11 @@ import {
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
 import { inputTablesOf, placedBaseOf } from './input-tables.mjs';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
-import { onceByContent } from './by-content.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, importPathOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
@@ -120,8 +119,6 @@ const checkedWithPage = (folder, bausteine, { markups }) => {
   return checked;
 };
 
-const levelNodesOf = onceByContent((markup, file) => parseTemplate(markup, file).nodes);
-
 /** The templates that lead to a place of `baustein`, the page first; null when no element there places the next one. */
 const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
   if (!isPageId(page) || path[0]?.file !== pageFilesOf(page).html) return null;
@@ -131,7 +128,7 @@ const levelsAt = (folder, baustein, { place: { page, path }, bausteine }) => {
     const placed = next ? bausteine.find((one) => `${one.path}.html` === next.file) : baustein;
     const markup = textOf(join(folder, file));
     if (!placed || markup === null) return null;
-    const nodes = levelNodesOf(markup, file);
+    const nodes = parsedOnce(markup, file).nodes;
     if (!elementAt(nodes, offset)?.attributes.some(({ name }) => name === placed.attribute)) return null;
     const own = join(folder, file.replace(/\.html$/u, ''));
     levels.push({ markup, nodes, offset, sourceFile: `${own}.component.ts`, styleFile: `${own}.css` });
@@ -190,7 +187,7 @@ const ownDrawingIn = (folder, baustein, { place, bausteine, key = baustein.id, o
   });
   const [first, ...others] = own.templates;
   const aroundCss = isMeasured ? AROUND_CSS : USE_CSS;
-  const rows = [...rowInputsIn(parseTemplate(own.templates.at(-1), `${id}.html`).nodes).entries()];
+  const rows = [...rowInputsIn(parsedOnce(own.templates.at(-1), `${id}.html`).nodes).entries()];
   const row = rows.find(([element]) => element.attributes.some(({ name }) => name === 'data-drawing'))?.[1];
 
   return {
@@ -696,7 +693,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
   const templateOf = (file) => {
     if (!templates.has(file)) {
       const markup = readFileSync(join(folder, file), 'utf8');
-      const nodes = parseTemplate(markup, file).nodes;
+      const nodes = parsedOnce(markup, file).nodes;
       const source = textOf(join(folder, file.replace(/\.html$/u, '.component.ts')));
       templates.set(file, { markup, nodes, aliases: source ? inputAliasesOf(source) : new Map() });
     }
@@ -862,7 +859,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     );
   };
   const file = pageFilesOf(pageId).html;
-  walk(file, { markup: html, nodes: nodes ?? parseTemplate(html, file).nodes }, '', null, [], [], 1, {
+  walk(file, { markup: html, nodes: nodes ?? parsedOnce(html, file).nodes }, '', null, [], [], 1, {
     values: new Map(),
     around: [],
     openers: [],
@@ -921,7 +918,7 @@ export const givenOn = (element, html) => {
 /** Every element of a template, also those in its blocks. */
 export const elementsIn = (html) => {
   const found = [];
-  const { nodes } = parseTemplate(html, 'baustein.html', {
+  const { nodes } = parsedOnce(html, 'baustein.html', {
     preserveWhitespaces: true,
     alwaysAttemptHtmlToR3AstConversion: true,
   });

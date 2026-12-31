@@ -301,6 +301,10 @@ export function designSourceOf({
   ].join('\n');
 }
 
+const designSourceOnce = onceByContent(({ dataSets, ...options }) =>
+  designSourceOf({ ...options, dataSets: { ids: dataSets.ids, read: new Set(dataSets.read) } }),
+);
+
 /** A free variant's component source re-headed for the page folder that adopts it (`page.html`, `page.css`, the page's class and selector), its class body kept; `null` when `html` does not parse or `source` holds no class. */
 export function adoptedFreePageSourceOf({ names, html, source }) {
   const read = templateImportsOf(html, 'page.html');
@@ -396,14 +400,14 @@ export function scaffoldDesignComponent(
       // The member is written all the same: template HMR draws the new loop with this class, which would throw without it.
       const stubbed = missing.filter(({ member, id }) => /^[a-z][a-z0-9-]*$/u.test(id) && dataMemberOf(id) === member);
       const stubIds = stubbed.map(({ id }) => id);
-      const dataSets = { ids: [...ids, ...stubIds], read: new Set([...reads.sets, ...stubIds]) };
+      const dataSets = { ids: [...ids, ...stubIds], read: [...reads.sets, ...stubIds] };
       const failed = missing.length
         ? {
             error: missing.map((one) => missingSetErrorOf({ ...one, place: setPlaceOf(one.id) })).join('. '),
             missingSets: missing.map(({ id }) => ({ id, place: setPlaceOf(id) })),
           }
         : {};
-      const next = designSourceOf({
+      const next = designSourceOnce({
         ...designClassOf(names),
         ...(selector ? { selector, isBaustein: true } : {}),
         bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({

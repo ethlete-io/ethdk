@@ -9,7 +9,6 @@ import {
   Interpolation,
   LiteralPrimitive,
   ParenthesizedExpression,
-  parseTemplate,
   PrefixNot,
   PropertyRead,
   RecursiveAstVisitor,
@@ -19,6 +18,7 @@ import {
   TmplAstRecursiveVisitor,
   tmplAstVisitAll,
 } from '@angular/compiler';
+import { parsedOnce } from './parsed-once.mjs';
 
 const COMPONENT = /^studio-component-(.+)$/u;
 const FREE_CONDITION = 'string | number | boolean | object | null';
@@ -172,7 +172,7 @@ const readsIn = (html, names, childTypeOf) => {
         if (block.empty) tmplAstVisitAll(this, block.empty.children);
       }
     })(),
-    parseTemplate(html, 'baustein.html', { preserveWhitespaces: true }).nodes,
+    parsedOnce(html, 'baustein.html', { preserveWhitespaces: true }).nodes,
   );
 
   return { reads, events };
@@ -182,7 +182,7 @@ const isText = (value) => typeof value === 'string' && !value.includes('\uE000')
 const isBoolean = (value) => typeof value === 'boolean';
 const isComparison = ({ expression } = {}) => {
   if (!expression) return false;
-  const [node] = parseTemplate(`@if (${expression}) {}`, 'wert.html').nodes ?? [];
+  const [node] = parsedOnce(`@if (${expression}) {}`, 'wert.html').nodes ?? [];
   const ast = node?.branches?.[0].expression?.ast;
 
   return ast instanceof PrefixNot || (ast instanceof Binary && COMPARISONS.has(ast.operation));

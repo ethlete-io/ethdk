@@ -1,4 +1,3 @@
-import { parseTemplate } from '@angular/compiler';
 import { existsSync, readdirSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -47,6 +46,7 @@ import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
 import { variantFilesOf } from './variant-page-files.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 
 export const readJson = (path) =>
   readFile(path, 'utf8').then(
@@ -208,7 +208,7 @@ const freeDesignComponentOf = async (
   html,
   names,
   root,
-  { split = false, body = null, inRound = false, files: given = {}, parsed = parseTemplate(html, `${id}.html`) } = {},
+  { split = false, body = null, inRound = false, files: given = {}, parsed = parsedOnce(html, `${id}.html`) } = {},
 ) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
   const { designRefusalsOf, loadsForeignPicture } = await import('./design-refusals.mjs');
@@ -653,7 +653,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     );
     if (!page) continue;
     const drawnHtml = generated?.html ?? html;
-    const parsedTemplate = drawnHtml === null ? undefined : parseTemplate(drawnHtml, files.html);
+    const parsedTemplate = drawnHtml === null ? undefined : parsedOnce(drawnHtml, files.html);
     if (drawnHtml !== null) {
       const { freePageNamesOf } = await import('./design-component.mjs');
       const component = await freeDesignComponentOf(

@@ -1,12 +1,7 @@
-import {
-  DomElementSchemaRegistry,
-  parseTemplate,
-  TmplAstElement,
-  TmplAstRecursiveVisitor,
-  tmplAstVisitAll,
-} from '@angular/compiler';
+import { DomElementSchemaRegistry, TmplAstElement, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { labelOf } from '../src/app/component-inputs.ts';
 import { inputValuesAt } from './baustein-input-fields.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 import {
   BROWSER_COLUMNS,
   isControlState,
@@ -100,13 +95,13 @@ const shapeOf = (base, { inputs, at, id }) => {
 
 /** A drawing the agent made, if it holds the component once, as it is at rest; `when` is the state of the browser it names. */
 const authoredOf = ({ html }, attribute) => {
-  const [top] = parseTemplate(html, 'drawing.html').nodes;
+  const [top] = parsedOnce(html, 'drawing.html').nodes;
   if (!(top instanceof TmplAstElement)) return null;
   const [own, ...others] = elementsWith([top], attribute);
   if (!own || others.length) return null;
   const whens = elementsWith([top], 'data-when').map((holder) => ({ holder, when: attributeOf(holder, 'data-when') }));
   const markup = without(html, [attributeOf(top, 'data-drawing'), ...whens.map(({ when }) => when)]);
-  const [element] = elementsWith(parseTemplate(markup, 'drawing.html').nodes, attribute);
+  const [element] = elementsWith(parsedOnce(markup, 'drawing.html').nodes, attribute);
 
   return {
     element,
@@ -148,7 +143,7 @@ export const placedBaseOf = (own, width) => {
   const levels = own.levels ?? [];
   const last = levels.at(-1) ?? own;
   const [marked] = elementsWith(
-    parseTemplate(last.html, 'drawing.html', { preserveWhitespaces: true }).nodes,
+    parsedOnce(last.html, 'drawing.html', { preserveWhitespaces: true }).nodes,
     'data-drawing',
   );
   if (!marked) return null;
@@ -156,10 +151,10 @@ export const placedBaseOf = (own, width) => {
   const html = without(last.html, [attributeOf(marked, 'data-drawing')]);
   const cut = last.html.length - html.length;
   const markup = html.slice(start.offset, end.offset - cut);
-  const [element] = parseTemplate(markup, 'drawing.html').nodes;
+  const [element] = parsedOnce(markup, 'drawing.html').nodes;
   const placedAs = (tag, table) =>
     `${html.slice(0, start.offset)}<${tag} data-drawing${width ? '' : ' data-drawing-unmeasured'}>\n${table}\n</${tag}>${html.slice(end.offset - cut)}`;
-  const holder = parseTemplate(placedAs('div', ''), 'drawing.html').errors ? 'span' : 'div';
+  const holder = parsedOnce(placedAs('div', ''), 'drawing.html').errors ? 'span' : 'div';
   const drawingWith = (table) => {
     const text = placedAs(holder, table);
 
@@ -174,7 +169,7 @@ export const placedBaseOf = (own, width) => {
 const looksShownBy = (drawn, attribute, lookOf) =>
   new Set(
     drawn.flatMap(({ html }) => {
-      const [top] = parseTemplate(html, 'drawing.html').nodes;
+      const [top] = parsedOnce(html, 'drawing.html').nodes;
       const whens = elementsWith([top], 'data-when');
       if (whens.length > 1) return [];
       const when = whens[0] && STATES_AT_END.exec(attributeOf(whens[0], 'data-when').value.trim())?.[0];

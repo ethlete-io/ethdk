@@ -1,7 +1,6 @@
 import {
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
-  parseTemplate,
   R3TargetBinder,
   RecursiveAstVisitor,
   SelectorMatcher,
@@ -14,13 +13,14 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { furtherClassOf, memberNamesOf, missingMembersOf } from './further-class.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 import { renderedOf } from './rendered-markup.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, frameOnlyCssOf, replacedCssOf } from './replaced-css.mjs';
 
 const BLOCK_PARTS = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
 
 const nodesOf = (html, file) => {
-  const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: true });
+  const { nodes, errors } = parsedOnce(html, file, { preserveWhitespaces: true });
   if (errors?.length) throw new Error(`${file}: ${errors.map(String).join('\n')}`);
 
   return nodes;

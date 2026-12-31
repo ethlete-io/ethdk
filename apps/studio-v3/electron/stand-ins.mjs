@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import {
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
-  parseTemplate,
   PropertyRead,
   SafePropertyRead,
   TmplAstRecursiveVisitor,
@@ -11,6 +10,7 @@ import {
 } from '@angular/compiler';
 import ts from 'typescript';
 import { classOf } from './split-class.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 
 export const HELD = 'studioHeld';
 export const UNMET = 'studioUnmet';
@@ -21,7 +21,7 @@ const NOTHING = [undefined, null, ''];
 
 export const standInMarkOf = (name, isKnown) => `$any({ studioEmpty: '${name}', isKnown: ${isKnown} })`;
 
-const nodesOf = (html) => parseTemplate(html, '', { preserveWhitespaces: true }).nodes;
+const nodesOf = (html) => parsedOnce(html, '', { preserveWhitespaces: true }).nodes;
 const writtenOf = (value) => JSON.stringify(value).replaceAll('&', '\\u0026').replaceAll('<', '\\u003c');
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 

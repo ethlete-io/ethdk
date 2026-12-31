@@ -9,7 +9,6 @@ import {
   LiteralArray,
   LiteralMap,
   LiteralPrimitive,
-  parseTemplate,
   PropertyRead,
   SafePropertyRead,
   TemplateLiteral,
@@ -21,12 +20,13 @@ import {
 } from '@angular/compiler';
 import ts from 'typescript';
 import { classOf } from './split-class.mjs';
+import { parsedOnce } from './parsed-once.mjs';
 
 const FILE = 'baustein.html';
 const escaped = (text) =>
   String(text).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
 const nodesOf = (html) => {
-  const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
+  const { nodes, errors } = parsedOnce(html, FILE, { preserveWhitespaces: true });
 
   return errors?.length ? null : nodes;
 };
