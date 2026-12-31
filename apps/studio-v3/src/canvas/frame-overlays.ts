@@ -76,7 +76,12 @@ const atItsOwnPlace = <T extends OverlayRuntimePositionStrategy | undefined>(str
       }
     : strategy;
 
-const createFrameRuntime = (growsWithOpened: () => boolean): OverlayRuntime => {
+type GrowsWithOpened = (origin: Element | null) => boolean;
+
+const originOf = (strategy: OverlayRuntimePositionStrategy | undefined) =>
+  strategy?.kind === 'anchored' && strategy.referenceElement instanceof Element ? strategy.referenceElement : null;
+
+const createFrameRuntime = (growsWithOpened: GrowsWithOpened): OverlayRuntime => {
   const runtime = OVERLAY_RUNTIME_PROVIDERS[0].useFactory();
 
   return {
@@ -85,7 +90,7 @@ const createFrameRuntime = (growsWithOpened: () => boolean): OverlayRuntime => {
       const box = container && frameBoxOf(container);
 
       const placed = box ? { ...config, document: frameDocumentOf(container, box) } : { ...config, container };
-      if (!growsWithOpened()) return runtime.mount(placed, onMount);
+      if (!growsWithOpened(originOf(config.positionStrategy))) return runtime.mount(placed, onMount);
 
       const ref = runtime.mount({ ...placed, positionStrategy: atItsOwnPlace(config.positionStrategy) }, onMount);
       const place = ref.updatePositionStrategy;
@@ -96,8 +101,8 @@ const createFrameRuntime = (growsWithOpened: () => boolean): OverlayRuntime => {
   };
 };
 
-/** `growsWithOpened`: the frame makes room for what opens in it, so the window sets an overlay no limit. */
-export const createFrameOverlays = (host: Element, { growsWithOpened }: { growsWithOpened: () => boolean }) => {
+/** `growsWithOpened`: the frame makes room for what opens at `origin`, so the window sets an overlay no limit. */
+export const createFrameOverlays = (host: Element, { growsWithOpened }: { growsWithOpened: GrowsWithOpened }) => {
   const studioBreakpoints = injectBreakpointObserver();
   let opening: BreakpointObserver | null = null;
   const breakpointsOfOpening: BreakpointObserver = {

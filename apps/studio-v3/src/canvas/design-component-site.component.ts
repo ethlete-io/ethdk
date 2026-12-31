@@ -140,7 +140,7 @@ import {
 } from './sdk-use-rows';
 import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
-import { isValueTable, layGroundUnder } from './table-ground';
+import { isInValueTable, isValueTable, layGroundUnder } from './table-ground';
 import { keepNamesReadable$, namesOnGroundOf } from './table-names';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
@@ -232,6 +232,8 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
 const rowsTextOf = (sets: readonly Pick<ProductDataSet, 'id' | 'rows'>[]) =>
   JSON.stringify(Object.fromEntries(sets.map(({ id, rows }) => [id, rows])));
 const rowsOfText = (text: string): StudioData => Object.assign(Object.create(null), JSON.parse(text));
+
+const originOf = ({ origin }: { origin?: unknown }) => (origin instanceof Event ? origin.target : origin);
 
 @Component({
   selector: 'et-design-component-site',
@@ -556,7 +558,8 @@ export class DesignComponentSiteComponent {
   });
   private isSdkDrawing = computed(() => !!this.page()?.drawingOf?.startsWith('sdk-'));
   public readonly overlays = createFrameOverlays(this.elementRef.nativeElement, {
-    growsWithOpened: () => this.isSdkDrawing(),
+    growsWithOpened: (origin) =>
+      this.isSdkDrawing() || (!!this.page()?.drawingOf && !!origin && isInValueTable(origin)),
   });
   private hasRoomForOpened = signal(false);
   private stopRoomWatch: (() => void) | null = null;
@@ -1680,17 +1683,25 @@ export class DesignComponentSiteComponent {
   private watchOpened(target: HTMLElement | null) {
     this.stopRoomWatch?.();
     this.stopRoomWatch = null;
-    if (!target || !this.isSdkDrawing()) {
+    if (!target || !(this.isSdkDrawing() || (this.page()?.drawingOf && isValueTable(target)))) {
       this.hasRoomForOpened.set(false);
 
       return;
     }
-    const overlays = this.overlays.openOverlays();
+    const host = this.host().nativeElement;
+    const isBeside = (origin: unknown) =>
+      origin instanceof Element && host.contains(origin) && !target.contains(origin);
+    const all = this.overlays.openOverlays();
+    const overlays = all.filter(({ config }) => !isBeside(originOf(config)));
+    for (const one of all) {
+      const pane = one.elements?.paneElement;
+      if (pane) this.renderer.setCssProperty(pane, 'display', overlays.includes(one) ? null : 'none');
+    }
     const panes = overlays.flatMap(({ elements }) => elements?.paneElement ?? []);
     const makeRoom = () => {
       const opened = overlays.flatMap(({ elements, config }): Opened[] => {
         const pane = elements?.paneElement;
-        const origin = config.origin instanceof Event ? config.origin.target : config.origin;
+        const origin = originOf(config);
 
         return pane?.dataset['overlayPlacement'] && origin instanceof Element && target.contains(origin)
           ? [{ pane, origin }]

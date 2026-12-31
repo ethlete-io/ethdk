@@ -39,6 +39,11 @@ const groundAround = (element: HTMLElement) => {
   return layers.join(', ');
 };
 
+/** Whether `element` stands in a use of a table of values Studio wrote. */
+export const isInValueTable = (element: Element) =>
+  // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this table, no template of its own holds it
+  !!element.closest('[data-use-cell], [data-use-row]');
+
 /** Whether `drawing` holds a table of values Studio wrote. */
 export const isValueTable = (drawing: HTMLElement) =>
   // eslint-disable-next-line ethlete/no-dom-query -- Studio wrote this table, no template of its own holds it
