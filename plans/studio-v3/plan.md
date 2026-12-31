@@ -1669,3 +1669,45 @@ Decided by Tom (30.12. 08:2x):
 
 - After an undo the view stays on the page at the undone section: in sight, nothing moves; out of sight, the view goes to it there, never to the reopened round. Replaces the agent's proposal at H57 point 6 (B2033).
 - An offered wish (card or chip) goes to the agent without the place that is open; what the person types keeps its place (f90ba9cf81, B2034).
+
+## Test 18 (Tom, 31.12. 13:51, a new product from zero)
+
+- H142, a question set that is answered (his shot: a chat in which only the typed message has a box): "vllt sollten meine antworten auch
+  als blaue box kommen". Replaces "Answered question block: one line, no repeated user bubble" (16.12., Q1): question and answer run together as one
+  grey text today, so his own words read like the agent's. Goal: the question stays the agent's text, each answer stands
+  in the box of the person's messages, also a picked option and also after a restart; a pick in the canvas stays an event line.
+- H143, the question for pictures after he chose 42 files: "muss nun noch mit bildern weiter drücken... weis nicht vllt besser wenn
+  wir auto senden...? mhm weiß nicht...". Two "Dateien" and two filled buttons stand there, and what he chose is listed at the message
+  field, away from the question. Tom, Q1 ok
+  (31.12.): nothing is sent by itself. Before a choice the question shows "Bilder auswählen" (filled) and "Ohne Bilder weiter"; after
+  it a row of small previews, "Mit 42 Bildern weiter" (filled), "Weitere hinzufügen" and "Entfernen". The choice no longer stands at
+  the message field then, and "Senden" is not filled as long as nothing is typed.
+- H144, an open question ("Wie stellst du es dir vor?"): "hier war das auch komisch mit so einem doppel input einmal der optional text udn
+  darunter mein normales textfeld und co...". Tom, Q2 ok (31.12.): an open question has no field of its own, the message field
+  answers it (placeholder "In deinen Worten", pictures may go along), and the question carries "Überspringen". Questions with
+  options stay as they are: a small field only at "Eigene Antwort". In the same shot the agent's sentence ends with the question and the
+  question stands again below it: the sentence before a question no longer repeats it (technical, no question).
+- H145, the steps under a drawing variant: "korrekt so?" (122 s and 14k tokens on top, the steps below add up to 91 s and 10.1k). The
+  sum on top is right, the list is not whole: a step without a name of its own ("Arbeitet …", here about 30 s of looking at the chosen
+  pictures) is left out when it ends (`closeStep`, agent-status.mjs). Goal: every step stands in the list with a name, looking at pictures
+  too, and the steps add up to the sum; equal steps in a row are one line. Also seen: each of the three drawers opens some 30 to 40 pictures
+  one after the other, about 25 s before it thinks about the page (perf candidate, not decided).
+- H146, while a page is drawn: "beim bauen flasht immmer kurz ne fehler meldung auf in graumen text anstelle vom design ein paar ms". Goal: while a
+  variant is drawn its last good state stays; no message of Studio takes its place. Suspect: a half-written file (the error or loading text of
+  design-component-site.component.ts); not measured. In the same shots the first frame grows upwards and pushes the round title out of view.
+- H147, BLOCKS the test: "Licht im Raum" and "Von Szene zu Szene" ended as "abgebrochen" after 283 s and 321 s and their pages were deleted, "Poster öffnen
+  sich" carries the same error. Cause for "Licht im Raum" (transcript, rebuilt file, Studio's own parser): its list repeated fields that its entry already
+  has; Studio refused with the first error only ("Feld "titel" steht schon am Eintrag"), the agent took them out of "fields", and the
+  second check found the next error of the same list ("Bildfeld "szene" fehlt in "fields""). MAX_REFUSAL_REPAIRS was used up, so the page was
+  deleted. Goal: a repeated declaration is no error, one refusal names all errors of the data at once, and a drawn page is not thrown away
+  for an error the agent was never told.
+  Tom (31.12. 14:08): "jep alles failed. hier kann ich nicht weiter testen." The test is paused until the repair is in and Studio runs again.
+- H148, after all drafts of the start page failed the chat ends with a red box "Die Entwürfe der Startseite sind nicht gelungen." over an
+  empty canvas: no reason, no next step. Typing "Zeichne die Startseite noch einmal." does start a new round (layout-fan-out-failed-end.test.mjs),
+  but nothing says so. Goal: the box offers "Noch einmal zeichnen", which starts the same round again with the answers and pictures kept, and says in
+  one plain sentence that these are kept; the same for a later page and for alternatives of a section when nothing of them came out.
+  Tom (31.12. 14:1x), on hearing that the three drawn pages were deleted: "studio hat die entwürfe gelöscht???" So a drawn page that Studio
+  refuses is not deleted (today: `rm` of the round folder in layout-fan-out.mjs): its files stay until the person starts over or picks, and
+  "Noch einmal zeichnen" lets the agent repair them first instead of drawing from zero. Replaces "none of its files stays" (0bf29535a2).
+  Tom (31.12. 14:16): "du ignorierst unsere grundsätze". Principle 6: a slip in the data is no gate. After its one repair the page stands and shows
+  what can be read; no counting of refusals, no further repair rounds. This replaces "one more repair" in H147's repair.
