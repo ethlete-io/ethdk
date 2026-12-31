@@ -599,7 +599,9 @@ for (const id of ['kaffee-shop', 'lagerleitstand'])
       assert.match(lines, /Eine Seite ist fertig: „Entwurf 3“\./u);
       assert.match(lines, /„Entwurf 1“ und „Entwurf 2“ sind nicht dabei, weil die Entwürfe nicht gelungen sind\./u);
       assert.equal(await page.locator('[data-chip="r1:a:desktop"]').count(), 0, 'the failed page is gone');
-      assert.doesNotMatch(lines, /Fehler|trotzdem|Nimm eine andere/u);
+      const seen = [page.locator('et-chat-panel'), page.locator('et-canvas'), canvas.locator('body')];
+      const announced = (await Promise.all(seen.map((part) => part.innerText()))).join('\n');
+      assert.doesNotMatch(announced, /Fehler|trotzdem|Nimm eine andere/u);
       const turns = await readFile(process.env['FAKE_AGENT_TURN_LOG'], 'utf8');
       assert.match(turns, FAULTS.a.shown, 'the agent gets the finding for its repair');
     },
