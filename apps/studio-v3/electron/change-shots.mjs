@@ -340,7 +340,7 @@ export const changeShotsOf = async ({
       (rows &&
         steadyRowsOf([before, await pageShotOf({ state, device, pageNow, renderBitmaps, id: PAGE_AGAIN })], after));
     if (!changed) {
-      findings.push(...after.findings.filter(({ kind }) => kind === 'press-missing'));
+      findings.push(...after.findings.filter(({ kind }) => ['press-missing', 'still-drawing'].includes(kind)));
       unchanged.push(device);
       continue;
     }

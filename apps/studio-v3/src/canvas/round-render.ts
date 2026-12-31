@@ -34,6 +34,7 @@ type RenderedFindingKind =
   | 'only-mismatch'
   | 'only-undeclared'
   | 'press-missing'
+  | 'still-drawing'
   | 'section-space'
   | 'not-drawn';
 
@@ -573,6 +574,16 @@ const onlyOfPresences = (frames: readonly Presence[]): RenderedOnly | null =>
       }
     : null;
 
+const stillDrawingOf = (device: FrameDevice): RenderedFinding => ({
+  device,
+  kind: 'still-drawing',
+  sectionId: null,
+  element: 'Seite',
+  selector: '',
+  text: null,
+  numbers: {},
+});
+
 const pressMissingOf = (box: HTMLElement, device: FrameDevice): RenderedFinding[] => {
   const missing = box.querySelector<HTMLElement>('[data-press-missing]')?.dataset['pressMissing'];
 
@@ -652,11 +663,16 @@ const freePagesReady = (win: Window) => {
   });
 };
 
-const settled = (win: Window) =>
+/** A page that is drawn again keeps `data-ready`: only `isRedrawing` tells that what a press opened is not back yet. */
+const settledOf = (
+  win: Window,
+  { isRedrawing, end = Date.now() + FREE_PAGE_WAIT_MS }: { isRedrawing: () => boolean; end?: number },
+): Promise<void> =>
   freePagesReady(win)
     .then(() => win.document.fonts.ready)
     .then(() => imagesSettled(win))
-    .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
+    .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)))
+    .then(() => (isRedrawing() && Date.now() < end ? settledOf(win, { isRedrawing, end }) : undefined));
 
 const SCREEN_SUFFIX = ':screen';
 const SCREEN_GAP = 160;
@@ -877,10 +893,20 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         .filter(({ id }) => !isScreenFrame(id))
         .map(({ id, device }) => ({ box: boxOf(id), device: device ?? 'desktop' })),
     );
+  /** One render waits only once in vain for a page that is drawn again: more waits run into the render timeout, which reports nothing. */
+  const redrawWaitOf = () => {
+    let isInVain = false;
+    const isRedrawing = () => !isInVain && bridge.unsettled().length > 0;
+    const settled = () => settledOf(win, { isRedrawing }).then(() => void (isInVain ||= isRedrawing()));
+
+    return { isRedrawing, settled };
+  };
   const render = (input: RoundRenderInput) => {
+    const { isRedrawing, settled } = redrawWaitOf();
+    bridge.freeDesign();
     bridge.setContent(contentOf(input, framesOf(input, {})));
 
-    return settled(win)
+    return settled()
       .then(() => {
         // Waiting for such a page again would run into the render timeout, which reports nothing.
         if (notDrawnIn(framesOf(input, {}))) return {} as Record<string, number>;
@@ -889,7 +915,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         );
         bridge.setContent(contentOf(input, framesOf(input, heights)));
 
-        return settled(win).then(() => heights);
+        return settled().then(() => heights);
       })
       .then((heights) => {
         const measured = framesOf(input, heights).filter(({ id, device }) => device === 'phone' && !isScreenFrame(id));
@@ -898,10 +924,17 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         return (
           brokenBackgroundsOf(win, boxes)
             // Ordering: a frame can mount again while the backgrounds load, and an image that still loads counts as fine.
-            .then((brokenBackgrounds) => imagesSettled(win).then(() => ({ heights, brokenBackgrounds })))
+            .then((brokenBackgrounds) =>
+              imagesSettled(win)
+                .then(() => (isRedrawing() ? settled() : undefined))
+                .then(() => ({ heights, brokenBackgrounds })),
+            )
         );
       })
       .then(({ heights, brokenBackgrounds }) => {
+        // Ordering: the pictures are taken after this returns; a page drawn again until then has closed what its presses opened.
+        if (input.screen || input.device) bridge.holdDesign();
+        const redrawn = bridge.unsettled();
         const frames = framesOf(input, heights);
         const presences = frames.flatMap(({ id, device }) => {
           const box = boxOf(id);
@@ -956,6 +989,9 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
 
                   return box ? pressMissingOf(box, device ?? 'desktop') : [];
                 }),
+                ...frames.flatMap(({ id, device }) =>
+                  redrawn.includes(id) && !isScreenFrame(id) ? [stillDrawingOf(device ?? 'desktop')] : [],
+                ),
                 ...sectionSpaceOf(
                   frames.flatMap(({ id, device }) => {
                     const box = isScreenFrame(id) ? null : boxOf(id);
@@ -970,6 +1006,8 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   };
   let giveUpSdkPart = () => undefined as void;
   const renderSdkPart = (input: SdkPartRenderInput) => {
+    const { settled } = redrawWaitOf();
+    bridge.freeDesign();
     let isGivenUp = false;
     const givenUp = new Promise<never>((_, reject) => {
       giveUpSdkPart = () => {
@@ -1007,7 +1045,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       const frames = layout?.frames ?? [];
       bridge.setContent({ ...contentOf({ state, round: 0, variantId: '' }, frames), comparesDrawings: true });
 
-      return settled(win)
+      return settled()
         .then(() => framesAtRest(win))
         .then(unlessGivenUp)
         .then(() => frames);

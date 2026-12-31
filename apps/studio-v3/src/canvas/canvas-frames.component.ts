@@ -839,6 +839,8 @@ export class CanvasFramesComponent {
       return this.shownFrames().flatMap(({ key, frame }) => (keys.has(key) ? [frame.id] : []));
     },
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
+    holdDesign: () => this.designFrames.hold(),
+    freeDesign: () => this.designFrames.free(),
     onStatesMarked: (callback) => this.designFrames.watchStates(callback),
     onStatesChecked: (callback) => {
       this.statesChecked = callback;

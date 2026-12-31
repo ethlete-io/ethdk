@@ -96,6 +96,9 @@ export type CanvasBridge = {
   unsettled(): string[];
   /** Calls `callback` synchronously each time `unsettled()` changes, before the changed frame runs any design code. */
   onUnsettled(callback: () => void): () => void;
+  /** Every frame stays as it is drawn now, also when its design files change, until `freeDesign`. */
+  holdDesign(): void;
+  freeDesign(): void;
   /** Calls `callback` with the design files an edit changed, after the canvas recorded the change. */
   onDesignChange(callback: (paths: string[]) => void): () => void;
   /** Calls `callback` each time a drawing marked elements for a state of the browser. */

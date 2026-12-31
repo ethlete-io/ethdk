@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { access, copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,6 +39,48 @@ const PRODUCTS = [
     opener: `<button id="oeffner" type="button" (click)="mehr.hidden = false">Los</button><div #mehr hidden><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 0.4)"></div><div style="position: fixed; inset: 40% 10% auto">${inhalt}</div></div>`,
   },
 ];
+
+/**
+ * Runs in the window that draws for the agent: the files of variant a change again while its page is prepared (phone)
+ * and between its measure and its picture (desktop), each time until what the press opened is gone or 3 s have passed.
+ */
+const changeWhileDrawn = () => {
+  const { render } = window.studioRoundRender;
+  const isOpen = () => !!document.querySelector('.inhalt')?.checkVisibility();
+  const changed = async () => {
+    const wasOpen = isOpen();
+    await window.changeVariant();
+    const end = Date.now() + 3_000;
+    while (isOpen() && Date.now() < end) await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    return { wasOpen, stayed: isOpen() };
+  };
+  window.studioRoundRender.render = async (input) => {
+    if (!input.variantId?.endsWith('-1-a')) return render(input);
+    if (input.device === 'phone') {
+      const { fonts } = document;
+      Object.defineProperty(fonts, 'ready', {
+        configurable: true,
+        get: () => {
+          if (!isOpen()) return Promise.resolve(fonts);
+          delete fonts.ready;
+
+          return changed().then((seen) => {
+            window.changedBefore = seen;
+
+            return fonts;
+          });
+        },
+      });
+
+      return render(input);
+    }
+    const result = await render(input);
+    if (input.device === 'desktop') window.changedAfter = await changed();
+
+    return result;
+  };
+};
 
 const openedIn = async (path) => {
   const { data, height } = PNG.sync.read(await readFile(path));
@@ -110,6 +152,22 @@ for (const { one, section, component, opener, over = false } of PRODUCTS)
           },
         },
       ]);
+      const drawing = await waitFor(
+        async () =>
+          studio.page
+            .context()
+            .browser()
+            .contexts()
+            .flatMap((context) => context.pages())
+            .find((page) => page.url().endsWith('/canvas.html')),
+        'the window that draws for the agent',
+      );
+      let changes = 0;
+      await drawing.exposeFunction('changeVariant', () =>
+        writeFile(join(studio.product, round, 'a.html'), `${html}${opener}<!-- ${++changes} -->`),
+      );
+      await drawing.waitForFunction(() => !!window.studioRoundRender);
+      await drawing.evaluate(changeWhileDrawn);
       await studio.say(WISH);
       const looks = async () =>
         (await readFile(log, 'utf8'))
@@ -134,6 +192,8 @@ for (const { one, section, component, opener, over = false } of PRODUCTS)
         assert.ok(seen[0].count > 3000, `${device} shows the opened content: ${seen[0].count}`);
         assert.equal(seen[0].height, SCREEN[device], `${device} is one screen high`);
       }
+      assert.deepEqual(await drawing.evaluate(() => window.changedAfter), { wasOpen: true, stayed: true });
+      assert.equal((await drawing.evaluate(() => window.changedBefore)).wasOpen, true);
       assert.doesNotMatch(partOf('a'), /data-press/u);
       assert.match(partOf('b'), /Desktop, .*data-press.*nicht zu sehen.*„fort“/u);
       assert.match(partOf('b'), /Mobil, .*data-press.*nicht zu sehen.*„fort“/u);

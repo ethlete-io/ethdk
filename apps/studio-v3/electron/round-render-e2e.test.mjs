@@ -456,6 +456,26 @@ test(
     );
     assert.equal(cleanResult.frames.length, 2);
 
+    const heldModules = [];
+    const isPageModule = (url) => url.pathname.includes('zwei-spalten') && url.searchParams.has('t');
+    await renderPage.route(isPageModule, (route) => void heldModules.push(route));
+    const posterSource = posterFile.replace(/html$/u, 'component.ts');
+    await writeFile(posterSource, `${await readFile(posterSource, 'utf8')}\n// neu\n`);
+    await waitFor(() => heldModules.length > 0, 'the changed page is drawn again', 30_000);
+    const redrawn = await renderPage.evaluate(
+      (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
+      await startStateOf(folder, { pageId: 'start' }),
+    );
+    await Promise.all(heldModules.map((route) => route.continue()));
+    await renderPage.unroute(isPageModule);
+    assert.deepEqual(
+      renderedFindingLinesOf(redrawn.findings.filter(({ kind }) => kind === 'still-drawing')),
+      ['Desktop', 'Mobil'].map(
+        (device) =>
+          `${device}, Abschnitt „Seite“, Seite: wird auch nach 10 s noch neu gezeichnet: das Bild zeigt sie, wie sie gerade steht`,
+      ),
+    );
+
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('et-select').first().click();
     await page
