@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { makeRoomFor } from '../src/canvas/sdk-use-place.ts';
+import { firstOriginOf, isLaidOut, laidOutOf, makeRoomFor } from '../src/canvas/sdk-use-place.ts';
 
 const renderer = {
   setCssProperties: (element, styles) => {
@@ -90,6 +90,7 @@ const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0, hidde
   Object.defineProperty(drawing, 'offsetWidth', { value: 1000 });
   rows.forEach((one, at) => {
     one.getBoundingClientRect = () => rowBox(at);
+    one.getClientRects = () => (at === hidden ? [] : [rowBox(at)]);
     one.querySelector('i').getBoundingClientRect = () => useBox(at);
     const child = one.querySelector('u');
     if (child) child.getBoundingClientRect = () => boxOf({ ...useBox(at), height: tall });
@@ -168,4 +169,69 @@ test('a workshop whose use holds a taller child: what opens above its lower edge
   });
   makeRoom();
   for (const room of rooms()) assert.doesNotMatch(room, /margin-bottom/u);
+});
+
+test('a club whose use has no width but is laid out gets the room of its pane', (t) => {
+  const { makeRoom, rooms } = drawingOf(t, {
+    ...DRAWINGS['a joinery whose fields stand beside each other under wide panes'],
+    use: { width: 0, height: 50 },
+    pane: { left: 0, top: 0, width: 120, height: 40 },
+  });
+  makeRoom();
+  for (const room of rooms()) assert.match(room, /padding-right: 120px/u);
+});
+
+test('an element is laid out by its box, not by its width', () => {
+  assert.ok(isLaidOut({ getClientRects: () => [boxOf({ left: 0, top: 0, width: 0, height: 0 })] }));
+  assert.ok(!isLaidOut({ getClientRects: () => [] }));
+});
+
+test('what opens from a pane comes from the origin of the outermost one, and one that holds its own origin ends there', (t) => {
+  const { window } = new JSDOM('<button></button><aside><i></i></aside><nav><b></b></nav>');
+  const own = globalThis.Element;
+  globalThis.Element = window.Element;
+  t.after(() => (globalThis.Element = own));
+  const [button, outer, inner, inOuter, inInner] = ['button', 'aside', 'nav', 'i', 'b'].map((one) =>
+    window.document.querySelector(one),
+  );
+  const nested = [
+    { pane: outer, origin: button },
+    { pane: inner, origin: inOuter },
+  ];
+  assert.equal(firstOriginOf(nested[1], nested), button);
+  const held = [{ pane: outer, origin: inOuter }];
+  assert.equal(firstOriginOf(held[0], held), inOuter);
+  const crossed = [
+    { pane: outer, origin: inInner },
+    { pane: inner, origin: inOuter },
+  ];
+  assert.ok([inInner, inOuter].includes(firstOriginOf(crossed[0], crossed)));
+});
+
+test('a shop whose menu is open in a hidden row too: neither that menu nor its submenu counts', (t) => {
+  const { window } = new JSDOM(
+    '<main><button></button><button></button></main><aside><i></i></aside><nav></nav><aside><i></i></aside><nav></nav>',
+  );
+  const own = globalThis.Element;
+  globalThis.Element = window.Element;
+  t.after(() => (globalThis.Element = own));
+  const all = (query) => [...window.document.querySelectorAll(query)];
+  const [shown, hidden] = all('button');
+  shown.getClientRects = () => [boxOf({ left: 0, top: 0, width: 80, height: 20 })];
+  hidden.getClientRects = () => [];
+  const [menu, hiddenMenu] = all('aside');
+  const [submenu, hiddenSubmenu] = all('nav');
+  const [entry, hiddenEntry] = all('i');
+  // Invariant: the entry has a box, as in the window, where the menu of a hidden row is still laid out.
+  hiddenEntry.getClientRects = () => [boxOf({ left: 0, top: 0, width: 80, height: 20 })];
+  const open = [
+    { pane: menu, origin: shown },
+    { pane: submenu, origin: entry },
+    { pane: hiddenMenu, origin: hidden },
+    { pane: hiddenSubmenu, origin: hiddenEntry },
+  ];
+  assert.deepEqual(laidOutOf(open, window.document.querySelector('main')), [
+    { pane: menu, origin: shown },
+    { pane: submenu, origin: shown },
+  ]);
 });

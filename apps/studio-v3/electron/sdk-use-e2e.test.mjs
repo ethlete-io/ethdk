@@ -202,6 +202,13 @@ for (const [name, { label, entries }] of Object.entries(MENUS))
     assert.equal(drawn.length, 1);
     assert.deepEqual(await canvas().locator('.et-menu [et-menu-item]').allInnerTexts(), entries);
     assert.equal(titles.length, 2, 'closed and open');
+    assert.equal(
+      await canvas()
+        .locator('[data-design-host]:not([inert]) .et-overlay-runtime-pane')
+        .evaluateAll((all) => all.filter((one) => one.checkVisibility()).length),
+      1,
+      'nothing of a row that is not laid out is painted',
+    );
     assert.deepEqual(
       titles.filter((title) => touches(panes[0], title)),
       [],
@@ -222,4 +229,32 @@ for (const [name, { label, entries }] of Object.entries(MENUS))
       assert.equal(await canvas().locator('.et-menu').count(), 1, `the menu stays open after a click at ${x}, ${y}`);
     }
     await shot(`${name}-menu-clicked`);
+  });
+
+for (const [name, heading] of Object.entries({ tischlerei: 'Noch keine Anfrage', lagerleitstand: 'Tor 4 ist frei' }))
+  test(`${name}: what is open at a row that is not laid out is not painted`, async (t) => {
+    const { page, canvas, pick, shot } = await openProduct(
+      t,
+      BODY(
+        `<et-empty-state heading="${heading}" etToggletip="Seit heute" [etToggletipOpen]="true" style="width: 260px" />`,
+      ),
+    );
+    const read = () =>
+      canvas()
+        .evaluate(() => {
+          const live = (query) => [...document.querySelectorAll(`[data-design-host]:not([inert]) ${query}`)];
+          const seen = (query) => live(query).filter((one) => one.checkVisibility()).length;
+          const uses = '[data-use-row]';
+
+          return { rows: seen(uses), hidden: live(uses).length - seen(uses), panes: seen('.et-overlay-runtime-pane') };
+        })
+        .catch(() => ({ rows: 0 }));
+    await pick('Empty state');
+    await waitFor(async () => (await read()).rows, 'the drawing');
+    await canvasFitted(page);
+    await page.waitForTimeout(3000);
+    await shot(`${name}-opened-hidden`);
+    const { rows, hidden, panes } = await read();
+    assert.ok(hidden, `${rows} rows, none hidden`);
+    assert.equal(panes, rows);
   });

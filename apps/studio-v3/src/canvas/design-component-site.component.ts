@@ -129,7 +129,7 @@ import { runtimeErrorText$ } from './runtime-error-text';
 import { elementsAtPath } from './source-place';
 import { InputValue } from '../app/component-inputs';
 import { leaveOut } from './sdk-use-left';
-import { makeRoomFor, Opened, openedBoxesOf, placeUses } from './sdk-use-place';
+import { firstOriginOf, laidOutOf, makeRoomFor, Opened, openedBoxesOf, placeUses } from './sdk-use-place';
 import {
   layOutValueTables,
   PAIR_ROWS,
@@ -1700,34 +1700,23 @@ export class DesignComponentSiteComponent {
     const host = this.host().nativeElement;
     const isBeside = (origin: unknown) =>
       origin instanceof Element && host.contains(origin) && !target.contains(origin);
-    const all = this.overlays.openOverlays();
-    const aroundOf = ({ config }: (typeof all)[number]) => {
-      const origin = originOf(config);
-
-      return origin instanceof Element ? all.find(({ elements }) => elements?.paneElement.contains(origin)) : undefined;
-    };
-    const firstOriginOf = (one: (typeof all)[number]): unknown => {
-      const around = aroundOf(one);
-
-      return around ? firstOriginOf(around) : originOf(one.config);
-    };
-    const overlays = all.filter((one) => !isBeside(firstOriginOf(one)));
-    for (const one of all) {
-      const pane = one.elements?.paneElement;
-      if (pane) this.renderer.setCssProperty(pane, 'display', overlays.includes(one) ? null : 'none');
-    }
-    const panes = overlays.flatMap(({ elements }) => elements?.paneElement ?? []);
+    const all = this.overlays
+      .openOverlays()
+      .map(({ elements, config }) => ({ pane: elements?.paneElement ?? null, origin: originOf(config) }));
+    const panes = all.flatMap((one) => (one.pane && !isBeside(firstOriginOf(one, all)) ? [one.pane] : []));
     const makeRoom = () => {
-      const opened = overlays.flatMap((one): Opened[] => {
-        const pane = one.elements?.paneElement;
-        const origin = firstOriginOf(one);
-
-        return pane?.dataset['overlayPlacement'] && origin instanceof Element && target.contains(origin)
+      const seen = laidOutOf(all, target).filter(({ origin }) => !isBeside(origin));
+      for (const { pane } of all) {
+        const display = seen.some((one) => one.pane === pane) ? '' : 'none';
+        if (pane && pane.style.display !== display) this.renderer.setCssProperty(pane, 'display', display || null);
+      }
+      const opened = seen.flatMap(({ pane, origin }): Opened[] =>
+        pane?.dataset['overlayPlacement'] && origin instanceof Element && target.contains(origin)
           ? [{ pane, origin }]
-          : [];
-      });
+          : [],
+      );
       makeRoomFor(target, { opened, renderer: this.renderer });
-      this.hasRoomForOpened.set(!!opened.length && opened.length === overlays.length);
+      this.hasRoomForOpened.set(!!opened.length && opened.length === seen.length);
       this.openedInRoom = this.framedDrawing() && !this.valueTable() && this.hasRoomForOpened() ? opened : [];
     };
     makeRoom();
@@ -1747,7 +1736,9 @@ export class DesignComponentSiteComponent {
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility watches one element, an overlay moves without a new size
     const moves = new MutationObserver(() => moved$.next());
     for (const pane of panes) moves.observe(pane, { attributeFilter: ['style', 'data-overlay-placement'] });
-    const stopSizes = observeBorderBoxes(panes, () => moved$.next());
+    // Invariant: the origins too. A pane whose origin has no box is not painted, so only the origin tells when its row is laid out.
+    const origins = all.flatMap(({ origin }) => (origin instanceof Element && target.contains(origin) ? [origin] : []));
+    const stopSizes = observeBorderBoxes([...panes, ...origins], () => moved$.next());
     this.stopRoomWatch = () => {
       moves.disconnect();
       stopSizes();

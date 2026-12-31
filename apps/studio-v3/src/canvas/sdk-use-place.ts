@@ -66,6 +66,30 @@ export const placeUses = (drawing: HTMLElement, { width, renderer }: { width: nu
 export type Opened = { pane: HTMLElement; origin: Element };
 type Box = Record<(typeof SIDES)[number], number>;
 
+/** Whether `element` has a box at all, also one without a width. */
+export const isLaidOut = (element: Element) => element.getClientRects().length > 0;
+
+type Opening = { pane: HTMLElement | null; origin: unknown };
+
+/** Where `one` of `all` that is open comes from: its origin, or that of the pane around it. */
+export const firstOriginOf = (one: Opening, all: readonly Opening[]): unknown => {
+  const passed = new Set<Opening>();
+  let first = one;
+  while (!passed.has(first)) {
+    passed.add(first);
+    const { origin } = first;
+    first = (origin instanceof Element && all.find(({ pane }) => pane?.contains(origin))) || first;
+  }
+
+  return first.origin;
+};
+
+/** What is open in `all` with the place it first comes from, less what comes from an element of `drawing` that is not laid out. */
+export const laidOutOf = (all: readonly Opening[], drawing: HTMLElement): Opening[] =>
+  all
+    .map((one) => ({ pane: one.pane, origin: firstOriginOf(one, all) }))
+    .filter(({ origin }) => !(origin instanceof Element && drawing.contains(origin) && !isLaidOut(origin)));
+
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const TITLE_GAP = 8;
 
@@ -129,7 +153,7 @@ export const makeRoomFor = (
   for (const one of opened) boxAtOrigin(one, scale);
   for (const row of drawing.querySelectorAll<HTMLElement>('[data-use-row], [data-use-cell]')) {
     // Invariant: a row that is not laid out has no box, and neither has its origin. What opens from there would seem to stand beyond it on each call, and its room would grow without end.
-    if (!row.getBoundingClientRect().width) continue;
+    if (!isLaidOut(row)) continue;
     const inRow = opened.filter(({ origin }) => row.contains(origin));
     const title = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     if (title) {

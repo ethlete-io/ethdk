@@ -590,6 +590,7 @@ const nestedIn = (inner) =>
       height: frame.offsetHeight,
       isTable: !!frame.querySelector('[data-use-table]'),
       around: seen.length - nested.length,
+      stray: panes.filter((one) => one.checkVisibility() && !seen.includes(one)).length,
       nested: nested.length,
       atTheirTrigger: triggers.filter((one) => nested.filter((pane) => isAt(boxOf(one), boxOf(pane))).length === 1)
         .length,
@@ -637,8 +638,9 @@ for (const [name, { part, inner, sdkRow, files }] of Object.entries(NESTED))
           'the room of each row stays',
         );
         if (row === part) assert.deepEqual(new Set(frames.map(({ isTable }) => isTable)), new Set([true, false]));
-        for (const { frame, height, isTable, names, around, nested, atTheirTrigger, covered, cut } of frames) {
+        for (const { frame, height, isTable, names, around, stray, nested, atTheirTrigger, covered, cut } of frames) {
           assert.ok(names || !isTable, `${frame} names its rows`);
+          assert.equal(stray, 0, `${frame} paints nothing of a row that is not laid out`);
           assert.deepEqual(
             { nested, atTheirTrigger, covered, cut },
             { nested: around, atTheirTrigger: around, covered: 0, cut: 0 },
