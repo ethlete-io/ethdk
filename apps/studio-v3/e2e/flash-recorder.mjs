@@ -117,6 +117,28 @@ const lookForBareFrames = () => {
     return changed / Math.max(1, styled);
   };
 
+  /** The styled values per element of two different pages, only over the kinds of element (tag and classes) both have; null without any. */
+  const styledAlike = (...looks) => {
+    const [one, other] = looks.map(({ elements, values }) => {
+      const kinds = new Map();
+      for (const element of elements) {
+        const kind = `${element.localName} ${element.getAttribute('class') ?? ''}`;
+        kinds.set(kind, [...(kinds.get(kind) ?? []), values.get(element).filter(({ isOwn }) => isOwn).length]);
+      }
+
+      return kinds;
+    });
+    const both = [...one.keys()].filter((kind) => other.has(kind));
+    const mean = (counts) => counts.reduce((sum, count) => sum + count, 0) / counts.length;
+
+    return both.length ? [one, other].map((kinds) => mean(both.map((kind) => mean(kinds.get(kind))))) : null;
+  };
+  const isPlainer = (state, than) => {
+    const alike = styledAlike(state, than);
+
+    return !!alike && alike[0] < alike[1] * LOST;
+  };
+
   /** The first few values that differ, as "element property: bare -> styled". */
   const differencesOf = (bare, styled) =>
     bare.elements
@@ -267,7 +289,7 @@ const lookForBareFrames = () => {
     const left = changedBetween(open.before, state);
     if (left !== null) return left <= open.changed / 3;
 
-    return state.styled * LOST > open.styled;
+    return isPlainer(open.look, state);
   };
 
   /** Judges one painted frame against the page before it, and a page that came bare against itself later on. */
@@ -282,7 +304,7 @@ const lookForBareFrames = () => {
       const changed = site.ref && changedBetween(site.ref, state);
       const isBare = changed
         ? changed >= CHANGED || !isMarked
-        : changed === null && !!site.ref && state.styled < site.ref.styled * LOST;
+        : changed === null && !!site.ref && isPlainer(state, site.ref);
       if (isBare) site.open = openAt(site, { at, state, isMarked, sheets, changed: changed ?? 1, isNew: false });
       else if (changed === null) site.open = openAt(site, { at, state, isMarked, sheets, changed, isNew: true });
       if (!isBare) site.ref = state.fresh;

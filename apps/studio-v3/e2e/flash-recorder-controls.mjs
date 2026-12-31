@@ -97,6 +97,38 @@ const takeAway = (canvas, what, frames) =>
     [what, frames],
   );
 
+/** Empties every style of the page in the frame its rebuilt state with `text` is first seen, for `frames` painted frames. */
+const bareWhenRebuilt = (canvas, text, frames) =>
+  canvas.evaluate(
+    ([text, frames]) =>
+      new Promise((done) => {
+        const isSeen = () =>
+          [...document.querySelectorAll('[data-design-host] h1')].some(
+            (one) =>
+              one.textContent.includes(text) &&
+              one.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+          );
+        const step = (now) => {
+          if (!isSeen()) return requestAnimationFrame(step);
+          const styles = [...document.querySelectorAll('style')].filter(
+            (style) =>
+              style.dataset.viteDevId?.endsWith('design-tailwind.css') || style.textContent.includes('_ngcontent-'),
+          );
+          const texts = styles.map((style) => style.textContent);
+          styles.forEach((style) => (style.textContent = ''));
+          let left = frames;
+          const back = (then) => {
+            if (--left) return requestAnimationFrame(back);
+            styles.forEach((style, at) => (style.textContent = texts[at]));
+            done({ ms: Math.round((then - now) * 10) / 10, styles: styles.length });
+          };
+          requestAnimationFrame(back);
+        };
+        requestAnimationFrame(step);
+      }),
+    [text, frames],
+  );
+
 try {
   for (const [name, files] of Object.entries(PRODUCTS)) {
     console.log(`product ${name}`);
@@ -133,6 +165,29 @@ try {
       act: () => writeFile(join(product, HTML), html.replace('</h1>', ' heute</h1><p>Neu</p>')),
     });
     if (!(await canvas.getByText('heute').count())) throw new Error('the page change was not drawn');
+    const plain = Array.from({ length: 60 }, (_, at) => `<p>Zeile ${at}</p>`).join('');
+    await control('a plainer state of the page, then the one before', {
+      log,
+      wanted: 0,
+      waitMs: 6000,
+      act: async () => {
+        await writeFile(join(product, HTML), html.replace('</h1>', ` plain</h1>${plain}`));
+        await waitFor(() => canvas.getByText('Zeile 59').count(), 'the plainer state');
+        await sleep(600);
+        await writeFile(join(product, HTML), html);
+      },
+    });
+    await control('rebuilt without its styles, 3 frames', {
+      log,
+      wanted: 3,
+      pages: 2,
+      act: async () => {
+        const seen = bareWhenRebuilt(canvas, 'morgen', 3);
+        await writeFile(join(product, HTML), html.replace('</h1>', ' morgen</h1>'));
+
+        return seen;
+      },
+    });
     await control('mark off, 1 frame', { log, wanted: 1, act: () => takeAway(canvas, 'mark', 1) });
     await control('mark off, 3 frames', { log, wanted: 3, act: () => takeAway(canvas, 'mark', 3) });
     await control('style sheet empty, 1 frame', { log, wanted: 1, pages: 2, act: () => takeAway(canvas, 'sheet', 1) });
