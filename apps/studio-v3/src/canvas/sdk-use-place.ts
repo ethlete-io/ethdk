@@ -138,7 +138,7 @@ export const openedBoxesOf = (drawing: HTMLElement, opened: readonly Opened[]) =
   return opened.map((one) => boxAtOrigin(one, scale));
 };
 
-/** Gives each row and cell of a drawing the room of what opens beyond it, less what the margin of its use leaves free there, and has the opened panes follow when that moves a row. */
+/** Gives each row and cell of a drawing the room of what its use draws or opens beyond it, less what the margin of its use leaves free there, and has the opened panes follow when that moves a row. */
 export const makeRoomFor = (
   drawing: HTMLElement,
   { opened, renderer }: { opened: readonly Opened[]; renderer: AngularRenderer },
@@ -158,26 +158,33 @@ export const makeRoomFor = (
     const ownTitle = row.querySelector<HTMLElement>(':scope > [data-use-title]');
     // Invariant: one of the two holds the room above a use, its title or, while that is not laid out, the row.
     const title = ownTitle && isLaidOut(ownTitle) ? ownTitle : null;
+    const { use } = usesIn(row);
+    const drawnNow = () =>
+      use ? [drawnEdgesOf(use, { clip: EVERYWHERE, scale, isDrawnOnly: false, hasShadows: false })] : [];
     if (title) {
       if (row.style.paddingTop || row.style.marginTop) setRoom(row, { 'padding-top': null, 'margin-top': null });
-      const above = inRow.filter((one) => boxAtOrigin(one, scale).top < one.origin.getBoundingClientRect().top);
-      const { room, next } = roomAbove(title, { boxes: above.map((one) => boxAtOrigin(one, scale)), scale });
+      const useTop = use?.getBoundingClientRect().top ?? 0;
+      const above = [
+        ...inRow
+          .filter((one) => boxAtOrigin(one, scale).top < one.origin.getBoundingClientRect().top)
+          .map((one) => boxAtOrigin(one, scale)),
+        ...drawnNow().filter(({ top }) => top < useTop),
+      ];
+      const { room, next } = roomAbove(title, { boxes: above, scale });
       if (above.length && Math.abs(next - room) >= 1) setRoom(title, { 'margin-bottom': `${next}px` });
       else if (!above.length && title.style.marginBottom) setRoom(title, { 'margin-bottom': null });
     }
     const own = row.getBoundingClientRect();
-    const { use } = usesIn(row);
-    const drawn =
-      use && inRow.length
-        ? drawnEdgesOf(use, { clip: EVERYWHERE, scale, isDrawnOnly: false, hasShadows: false })
-        : null;
+    const [drawn] = drawnNow();
     const style = getComputedStyle(row);
     const boxes = inRow.map((one) => boxAtOrigin(one, scale));
     for (const side of SIDES) {
       if (title && side === 'top') continue;
       const sign = side === 'top' || side === 'left' ? -1 : 1;
       const room = parseFloat(style.getPropertyValue(`padding-${side}`));
-      const beyond = Math.max(...boxes.map((box) => (sign * (box[side] - own[side])) / scale + room));
+      const beyond = Math.max(
+        ...[...boxes, ...(drawn ? [drawn] : [])].map((box) => (sign * (box[side] - own[side])) / scale + room),
+      );
       const next = Math.ceil(Math.max(0, beyond) - 0.01);
       if (Math.abs(next - room) >= 1) setRoom(row, { [`padding-${side}`]: next ? `${next}px` : null });
       if (side === 'left' || side === 'right') continue;

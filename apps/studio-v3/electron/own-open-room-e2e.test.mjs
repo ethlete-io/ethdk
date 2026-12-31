@@ -605,7 +605,7 @@ const ROOMY = {
   },
 };
 
-/** How far below its trigger each hint of the value tables stands, in px of the drawing. */
+/** How far below its trigger each hint of the value tables stands, in px of the drawing; a text for a table whose hints do not match its triggers. */
 const belowTriggersIn = () =>
   [...document.querySelectorAll('[data-frame-box]')].flatMap((frame) => {
     const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
@@ -615,10 +615,11 @@ const belowTriggersIn = () =>
         .map((one) => one.getBoundingClientRect());
     const triggers = boxesOf('[data-use-table] [data-use-cell] button');
     const panes = boxesOf('.et-overlay-runtime-pane');
+    if (!boxesOf('[data-use-table]').length) return [];
 
     return triggers.length && panes.length === triggers.length
       ? triggers.map(({ bottom }, at) => Math.round((panes[at].top - bottom) / scale))
-      : [];
+      : [`${panes.length} open at ${triggers.length} triggers`];
   });
 
 for (const [name, { part, files }] of Object.entries(ROOMY))
@@ -630,12 +631,76 @@ for (const [name, { part, files }] of Object.entries(ROOMY))
         .catch(() => []);
     await canvas().evaluate(standsStill);
     await pick(part);
-    await waitFor(async () => (await read()).length > 1, 'the table with what is open in it', 60_000);
+    const isMatched = (gaps) => gaps.length > 1 && gaps.every(Number.isFinite);
+    await waitFor(async () => isMatched(await read()), 'the table with what is open in it', 60_000).catch(
+      () => undefined,
+    );
     await canvas().evaluate(standsStill);
     await shot(`own-hint-clear-${name}`);
     const gaps = await read();
-    assert.ok(gaps.length > 1 && gaps.every((gap) => gap >= 4 && gap <= 16), JSON.stringify(gaps));
+    assert.ok(isMatched(gaps) && gaps.every((gap) => gap >= 4 && gap <= 16), JSON.stringify(gaps));
   });
+
+const STICKING = {
+  shop: {
+    part: 'Dose',
+    files: {
+      ...SHOP,
+      'elements/regal/regal.html':
+        '<h2>Dosen</h2><p studio-component-dose sorte="Huila"></p><p studio-component-dose sorte="Nyeri" [neu]="true"></p><button et-button type="button">Kaufen<i style="position: absolute; bottom: 60%; left: 4px; padding: 6px; background: rgb(122, 74, 33); color: white">Neu</i></button>',
+      'components/dose/dose.json': JSON.stringify({ name: 'Dose', tag: 'p' }),
+      'components/dose/dose.html':
+        '<img alt="" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2790%27 height=%2744%27%3E%3Crect width=%2790%27 height=%2744%27 fill=%27brown%27/%3E%3C/svg%3E">{{ sorte() }}@if (neu()) {<em>neu</em>}',
+      'components/dose/dose.css':
+        ':host { position: relative; margin: 0; padding: 24px; border: 2px solid rgb(122, 74, 33); font-size: 22px; } :host:hover { background: rgb(255, 236, 170); } img { position: absolute; bottom: 100%; left: 0; }',
+      'components/dose/dose.component.ts':
+        'export class Dose { public sorte = input.required<string>(); public neu = input(false); }',
+    },
+  },
+  club: ROOMY.club,
+};
+
+const namesUnderUsesIn = () =>
+  [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
+    const boxesOf = (query) =>
+      [...frame.querySelectorAll(query)]
+        .filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+        .map((one) => ({ text: one.textContent.trim(), box: one.getBoundingClientRect() }));
+    const drawn = '[data-design-host]:not([inert])';
+    const names = boxesOf(`${drawn} :is([data-use-title], [data-use-cell-title], [data-use-table] th)`);
+    const uses = `${drawn} :is([data-use-row], [data-use-cell]) > :not([data-use-title])`;
+    const painted = boxesOf(`${uses}, :is(${uses}) *, ${drawn} .et-overlay-runtime-pane`);
+    const isOver = ({ box: one }, { box: other }) =>
+      Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
+      Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
+
+    return {
+      names: names.filter(({ text }) => text).length,
+      covered: names.filter((name) => name.text && painted.some((one) => isOver(one, name))).map(({ text }) => text),
+    };
+  });
+
+for (const [name, { part, files }] of Object.entries(STICKING))
+  for (const row of [part, ...(name === 'shop' ? ['Button'] : [])])
+    test(
+      `${name}: a child that stands out above its use leaves each name of ${row} free`,
+      { timeout: 300_000 },
+      async (t) => {
+        const { canvas, pick, shot } = await openProduct(t, files);
+        const read = () =>
+          canvas()
+            .evaluate(namesUnderUsesIn)
+            .catch(() => []);
+        await pick(row);
+        await waitFor(async () => (await read()).some(({ names }) => names > 1), 'the names of the rows', 60_000);
+        await canvas().evaluate(standsStill);
+        await shot(`row-name-${name}-${row}`);
+        assert.deepEqual(
+          (await read()).flatMap(({ covered }) => covered),
+          [],
+        );
+      },
+    );
 
 const nestedIn = (inner) =>
   [...document.querySelectorAll('[data-frame-box]')].map((frame) => {
