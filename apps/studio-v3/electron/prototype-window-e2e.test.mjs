@@ -68,9 +68,9 @@ const pageAgent = async (t) => {
     FAKE_AGENT_NAMES: '{"names":{},"same":[]}',
   });
   t.after(() => (process.env = previous));
-  t.after(() => rm(dir, { recursive: true, force: true }));
 
   return {
+    clear: () => rm(dir, { recursive: true, force: true }),
     prepare: (design) => {
       process.env.FAKE_AGENT_PROJECT = join(design, '../..');
     },
@@ -500,7 +500,9 @@ for (const [name, { files, start, section }] of Object.entries(PRODUCTS)) {
 
   test(`${name}: a page still to come is asked for and reached from the window`, { timeout: 420_000 }, async (t) => {
     const agent = await pageAgent(t);
-    const app = await openPrototype(t, withMissingPage(files), { prepare: agent.prepare });
+    const app = await openPrototype(t, withMissingPage(files), { prepare: agent.prepare }).finally(() =>
+      t.after(agent.clear),
+    );
     const { page, canvas, pick, inspect, toggle, main, openWindow, errors } = app;
     const button = (name) => page.getByRole('button', { name, exact: true });
     const isVariantShown = async (id) =>
