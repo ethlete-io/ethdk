@@ -8,6 +8,12 @@ const renderer = {
     for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, value);
   },
 };
+/** The part of the browser's matrix that Studio reads, jsdom has none. */
+globalThis.DOMMatrix = class {
+  constructor(text) {
+    [this.e = 0, this.f = 0] = (text.match(/-?[\d.]+(?=px)/gu) ?? []).map(Number);
+  }
+};
 const px = (element, name) => parseFloat(element.style.getPropertyValue(name)) || 0;
 const boxOf = ({ left, top, width, height }) => ({
   left,
@@ -19,7 +25,7 @@ const boxOf = ({ left, top, width, height }) => ({
 });
 
 /** Uses that stand `across` or below each other, each with a pane that follows its use only on a scroll of the window. */
-const drawingOf = (t, { across, count, title = 0, use, pane }) => {
+const drawingOf = (t, { across, count, title = 0, use, pane, entering = 0 }) => {
   const row = title ? '<div data-use-row><p data-use-title></p><i></i></div>' : '<div data-use-cell><i></i></div>';
   const { window } = new JSDOM(`<main>${row.repeat(count)}</main>${'<aside></aside>'.repeat(count)}`);
   const { document } = window;
@@ -28,6 +34,14 @@ const drawingOf = (t, { across, count, title = 0, use, pane }) => {
     globalThis[name] = window[name];
     t.after(() => (globalThis[name] = own));
   }
+  const ownStyle = globalThis.getComputedStyle;
+  const moving = (one) => (one === panes[0] ? entering : 0);
+  globalThis.getComputedStyle = (one) =>
+    panes.includes(one)
+      ? {
+          transform: `translate3d(${placed[panes.indexOf(one)].left}px, ${placed[panes.indexOf(one)].top + moving(one)}px, 0)`,
+        }
+      : ownStyle(one);
   const drawing = document.querySelector('main');
   const rows = [...drawing.children];
   const panes = [...document.querySelectorAll('aside')];
@@ -73,7 +87,9 @@ const drawingOf = (t, { across, count, title = 0, use, pane }) => {
       one.firstElementChild.getBoundingClientRect = () =>
         boxOf({ left: rowBox(at).left, top: rowBox(at).top, width: use.width, height: title });
   });
-  panes.forEach((one, at) => (one.getBoundingClientRect = () => placed[at]));
+  panes.forEach(
+    (one, at) => (one.getBoundingClientRect = () => boxOf({ ...placed[at], top: placed[at].top + moving(one) })),
+  );
   const opened = panes.map((one, at) => ({ pane: one, origin: rows[at].querySelector('i') }));
 
   return {
@@ -103,6 +119,17 @@ const DRAWINGS = {
 for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
   test(`${name}: each use gets the room of its own pane at once, however many stand before it`, (t) => {
     const { makeRoom, rooms } = drawingOf(t, options);
+    makeRoom();
+    const first = rooms();
+    assert.match(first[0], side);
+    assert.deepEqual(first, Array(options.count).fill(first[0]));
+    makeRoom();
+    assert.deepEqual(rooms(), first);
+  });
+
+for (const [name, { side, ...options }] of Object.entries(DRAWINGS))
+  test(`${name}: a pane read while it still moves in leaves its use the same room as the others`, (t) => {
+    const { makeRoom, rooms } = drawingOf(t, { ...options, entering: 4 });
     makeRoom();
     const first = rooms();
     assert.match(first[0], side);

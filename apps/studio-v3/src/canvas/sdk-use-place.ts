@@ -68,6 +68,14 @@ type Box = Record<(typeof SIDES)[number], number>;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const TITLE_GAP = 8;
 
+/** Invariant: the inline transform is where a pane ends up. Its box is elsewhere while its enter animation runs, and an offset read then would be kept. */
+const movingBy = (pane: HTMLElement) => {
+  const drawn = new DOMMatrix(getComputedStyle(pane).transform);
+  const placed = new DOMMatrix(pane.style.transform);
+
+  return { x: drawn.e - placed.e, y: drawn.f - placed.f };
+};
+
 const fromOrigins = new WeakMap<HTMLElement, { at: string; offsets: Box }>();
 
 /** Where a pane stands at its origin, also while it has not followed the last move of its origin yet. */
@@ -82,7 +90,10 @@ const boxAtOrigin = ({ pane, origin }: Opened, scale: number): Box => {
     bottom: sideOf('bottom'),
     left: sideOf('left'),
   });
-  const offsets = known?.at === at ? known.offsets : boxOf((side) => (now[side] - own[side]) / scale);
+  const moving = movingBy(pane);
+  const offsetOf = (side: (typeof SIDES)[number]) =>
+    (now[side] - own[side]) / scale - (side === 'top' || side === 'bottom' ? moving.y : moving.x);
+  const offsets = known?.at === at ? known.offsets : boxOf(offsetOf);
   fromOrigins.set(pane, { at, offsets });
 
   return boxOf((side) => own[side] + offsets[side] * scale);
