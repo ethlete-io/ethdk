@@ -10,7 +10,7 @@ import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { lookErrorForAgentOf } from './page-look.mjs';
 import { DATA_DIR, ENTRIES_DIR } from './data-sets.mjs';
 import { brokenReadersOf, findingsOfSets } from './set-readers.mjs';
-import { errorsOfAlternativesOf, NOT_DRAWN } from './round-check.mjs';
+import { errorsOfAlternativesOf, isFailure, NOT_DRAWN } from './round-check.mjs';
 
 const REFUSED_FILE_NAMES = [
   [/^start\/colors-round-/u, 'neue Vorschläge für die Farben'],
@@ -194,8 +194,16 @@ export const turnAfterOf = ({
   pagesDrawnBesides = () => [],
   refusedPickOf = () => null,
 }) => {
-  const { emitStart, checkSizes, checkSplits, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPage } =
-    watch;
+  const {
+    emitStart,
+    checkSizes,
+    checkSplits,
+    allRoundFindingsOf,
+    openRoundFindingsOf,
+    releaseRoundFindings,
+    watchProduct,
+    shownPage,
+  } = watch;
   const { send, record, queueQuestions, showQuestions } = chat;
   /** Starts the drawing of the page round this session planned, if it planned one. */
   const startPlanned = async (key, session) => {
@@ -225,6 +233,15 @@ export const turnAfterOf = ({
     if (!set.whileDrawing || chat.liveSession(session.key) !== session || session.isStopping) return;
     session.questions = text;
     if (!isRepair) showQuestions(session, set);
+  };
+  /** Tells which drafts of the `failed` findings are still left out on the pages of `states`. */
+  const tellLeftOut = async (key, session, failed, states) => {
+    const folder = productFolderOf(session.productId);
+    const now = await Promise.all(states.map(({ pageId }) => startStateOf(folder, { pageId })));
+    if (session.generation !== run.generation) return;
+    const open = new Set(now.flatMap((state) => allRoundFindingsOf(folder, state)).map((finding) => finding.key));
+    const names = failed.filter((finding) => open.has(finding.key)).map(({ variant }) => variant);
+    for (const name of new Set(names)) emit({ key, type: 'error', text: failedLineOf([name]) });
   };
   const afterTurn = async (key, session, bound, isEnded = () => false) => {
     const active = () => chat.liveSession(key) === session;
@@ -374,14 +391,20 @@ export const turnAfterOf = ({
       findings,
       roundFindings: [...new Map(roundFindings.map((finding) => [finding.key, finding])).values()],
     });
-    for (const text of new Set(giveUp)) emit({ key, type: 'error', text });
+    const failed = roundFindings.filter((finding) => released.includes(finding.key) && isFailure(finding));
+    const failedLines = failed.map(({ variant }) => failedLineOf([variant]));
+    for (const text of new Set(giveUp)) if (!failedLines.includes(text)) emit({ key, type: 'error', text });
     if (released.length) {
       releaseRoundFindings(session.productId, released);
       await emitStart(key, session.productId);
-      if (isEnded()) return;
     }
     if (!message) {
-      if (!(await startPlanned(key, session))) await looks?.run(key, session);
+      try {
+        if (!isEnded() && !(await startPlanned(key, session))) await looks?.run(key, session);
+      } finally {
+        // After the look: it can put back the version of a draft that stood before.
+        if (failed.length) await tellLeftOut(key, session, failed, [state, ...hidden]);
+      }
       return;
     }
     await send(key, session.productId, message, {

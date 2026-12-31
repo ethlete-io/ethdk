@@ -204,8 +204,9 @@ for (const one of CASES)
   }
 
 const UNCUT = 'nicht in Bausteine zerlegen';
+const errorLinesOf = ({ events }) => events.filter(({ type }) => type === 'error').map(({ text }) => text);
 
-for (const one of CASES)
+for (const one of CASES) {
   test(`${one.id}: a draft whose answer to the look cannot be cut is offered as it was before`, async (t) => {
     const path = `${ROUND}/b.html`;
     const uncut = (text) => ({ [path]: htmlOf(`${text} { offen`) });
@@ -230,6 +231,35 @@ for (const one of CASES)
         ['b', false],
       ],
     );
+    assert.deepEqual(errorLinesOf(studio), []);
     await studio.pick('b');
     assert.ok(studio.picked());
   });
+
+  test(`${one.id}: a draft that cannot be cut before or after its repair stays out, the chat names it once`, async (t) => {
+    const path = `${ROUND}/b.html`;
+    const uncut = (text) => ({ [path]: htmlOf(`${text} { offen`) });
+    const studio = await studioWith(t, one, {
+      render: () => [],
+      files: uncut('Eins'),
+      script: [
+        { when: UNCUT, say: 'Gut.', files: uncut('Zwei') },
+        { when: LOOK, say: 'Passt.' },
+      ],
+    });
+    const isIdle = () => studio.events.findLast(({ type }) => type === 'busy')?.busy === false;
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length && isIdle(), 'the end of the look');
+
+    assert.deepEqual(
+      studio.variants().map(({ id }) => id),
+      ['a'],
+    );
+    assert.deepEqual(errorLinesOf(studio), [FAILED_B]);
+
+    await studio.say(MEANWHILE);
+    await until(async () => (await studio.turns()).some((turn) => turn.includes(MEANWHILE)), 'the next message');
+    await until(isIdle, 'the end of the next turn');
+    assert.deepEqual(errorLinesOf(studio), [FAILED_B]);
+  });
+}
