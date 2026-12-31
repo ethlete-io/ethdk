@@ -18,7 +18,26 @@ const stateOf = (video) =>
     fault: error?.message,
   }));
 
-const pictureOf = (video) => video.screenshot({ timeout: 5_000 }).catch(() => null);
+const watched = (video) => {
+  const seen = {};
+  const pictureOf = () =>
+    video.screenshot({ timeout: 5_000 }).then(
+      (png) => (seen.picture = png),
+      (error) => {
+        seen.shotError = error.message;
+
+        return null;
+      },
+    );
+  const sight = async () =>
+    JSON.stringify({
+      ...(await stateOf(video)),
+      middle: seen.picture && middleOf(seen.picture),
+      shotError: seen.shotError,
+    });
+
+  return { pictureOf, sight };
+};
 
 const middleOf = (png) => {
   const { width, height, data } = PNG.sync.read(png);
@@ -27,39 +46,41 @@ const middleOf = (png) => {
   return [...data.subarray(at, at + 3)];
 };
 
-const showsFirstPicture = async (video) => {
-  const png = await pictureOf(video);
+const showsFirstPicture = async (pictureOf) => {
+  const png = await pictureOf();
 
   return !!png && middleOf(png).every((value, channel) => Math.abs(value - FIRST_PICTURE[channel]) <= NEAR);
 };
 
-const waitForVideo = (video, isTrue, what) =>
+const waitForVideo = (sight, isTrue, what) =>
   waitFor(isTrue, what, 20_000).catch(async (error) => {
-    throw new Error(`${error.message}: ${JSON.stringify(await stateOf(video))}`);
+    throw new Error(`${error.message}: ${await sight()}`);
   });
 
 /** Waits until `video` is loaded and shows its first picture, then makes sure that it stays there. */
 export const seenResting = async (video, what) => {
   await video.waitFor({ timeout: 60_000 });
-  await waitForVideo(video, async () => (await stateOf(video)).readyState >= 2, `${what} is loaded`);
-  await waitForVideo(video, () => showsFirstPicture(video), `${what} shows its first picture`);
+  const { pictureOf, sight } = watched(video);
+  await waitForVideo(sight, async () => (await stateOf(video)).readyState >= 2, `${what} is loaded`);
+  await waitForVideo(sight, () => showsFirstPicture(pictureOf), `${what} shows its first picture`);
   await video.page().waitForTimeout(RESTS_FOR_MS);
   const { paused, currentTime } = await stateOf(video);
   assert.deepEqual({ paused, currentTime }, { paused: true, currentTime: 0 }, `${what} rests`);
-  assert.ok(await showsFirstPicture(video), `${what} still shows its first picture`);
+  if (!(await showsFirstPicture(pictureOf))) assert.fail(`${what} still shows its first picture: ${await sight()}`);
 };
 
 /** Waits until the drawn pixels of `video` change, so a person sees it move. */
 export const seenMoving = async (video, what) => {
   await video.waitFor({ timeout: 60_000 });
-  let last = await pictureOf(video);
+  const { pictureOf, sight } = watched(video);
+  let last = await pictureOf();
   const hasMoved = async () => {
     const before = last;
-    last = await pictureOf(video);
+    last = await pictureOf();
 
     return before && last && !last.equals(before);
   };
-  await waitForVideo(video, hasMoved, `${what} moves`);
+  await waitForVideo(sight, hasMoved, `${what} moves`);
   const { muted, loop } = await stateOf(video);
   assert.deepEqual({ muted, loop }, { muted: true, loop: true }, `${what} is silent and loops`);
 };

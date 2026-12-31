@@ -17,12 +17,13 @@ const { values: args } = parseArgs({
     record: { type: 'string' },
     pages: { type: 'string' },
     steps: { type: 'string' },
+    'flash-log': { type: 'string' },
   },
 });
 
 if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent)) {
   console.error(
-    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>] [--pages <n>] [--steps <file.json>]',
+    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>] [--pages <n>] [--steps <file.json>] [--flash-log <file>]',
   );
   process.exit(2);
 }
@@ -61,6 +62,7 @@ const clock = (ms) => `${(ms / 1000).toFixed(1)}s`;
 let stopReason = null;
 let app = null;
 let browser = null;
+let flashes = null;
 
 const stop = (reason) => {
   stopReason ??= reason;
@@ -373,6 +375,10 @@ try {
     'Studio window',
   );
   await page.setViewportSize({ width: 1440, height: 900 });
+  if (args['flash-log']) {
+    const { recordFlashes } = await import('./flash-recorder.mjs');
+    flashes = await recordFlashes({ page, project, file: resolve(args['flash-log']) });
+  }
   await page.evaluate(() => {
     window.__run = { start: null, questions: null, errors: [], busy: false, ended: 0, key: null, product: null };
     window.studioV3.onEvent((event) => {
@@ -603,6 +609,7 @@ try {
 } catch (error) {
   stop(error instanceof UiError ? `ui: ${error.message}` : `script error: ${error.message}`);
 } finally {
+  await flashes?.stop().catch((error) => console.error(error.message));
   await browser?.close().catch(() => undefined);
   if (app) await stopApp(app).catch((error) => console.error(error.message));
   const runDirs = await readdir(record).catch(() => []);
