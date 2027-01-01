@@ -2,8 +2,10 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const pageOf = (html) => ({
@@ -97,4 +99,33 @@ for (const [name, { html, row }] of Object.entries(PRODUCTS))
     assert.equal(firsts.length, 1, 'the drawings get their states in the same pass, before they are shown');
     assert.ok(mostOften <= 2, `a drawing that changed late is forced ${mostOften} times`);
     assert.ok(sized <= frames * 2, `the titles of ${frames} drawings are sized ${sized} times`);
+
+    await canvas().evaluate(() => {
+      window.atRest = [];
+      const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+        get() {
+          const width = get.call(this);
+          const rests = this.closest('[data-kept]');
+          if (rests && width) window.atRest.push(rests.dataset.frameKey);
+
+          return width;
+        },
+      });
+    });
+    await pageRowIn(page, 'Startseite').first().click();
+    await page.waitForTimeout(3000);
+    await canvas().evaluate(() => window.atRest.splice(0));
+    for (const turn of ['first', 'second']) {
+      await openPrototype({ page, canvas: canvas() });
+      assert.equal(await canvas().locator('[data-kept][data-frame-key*="drawing-"]').count(), frames, 'all rest');
+      await leavePrototype({ page, canvas: canvas() });
+      await page.waitForTimeout(1000);
+      const atRest = await canvas().evaluate(() => window.atRest.splice(0));
+      assert.deepEqual(
+        [...new Set(atRest)],
+        [],
+        `the ${turn} switch lays out drawings at rest, ${atRest.length} reads`,
+      );
+    }
   });

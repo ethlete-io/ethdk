@@ -530,6 +530,8 @@ export class DesignComponentSiteComponent {
     equal: (a, b) => a?.width === b?.width && a?.height === b?.height,
   });
   private stopAloneWatch: (() => void) | null = null;
+  private watchAlone: (() => void) | null = null;
+  private isMeasureDue = false;
   private measureAlone: (() => void) | null = null;
   private measureTable: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -755,6 +757,7 @@ export class DesignComponentSiteComponent {
         this.frameCss();
         this.hostStyle();
         this.groundChanges();
+        if (this.isKept()) return;
         const box = this.aloneBox();
         const host = this.host().nativeElement;
         const framed = this.framedDrawing();
@@ -1246,6 +1249,8 @@ export class DesignComponentSiteComponent {
   }
 
   private wake() {
+    // Order: a new watch answers after the layout of this frame, once for the size the canvas has by then.
+    if (this.isMeasureDue) this.watchAlone?.();
     if (this.stopRouting) return;
     this.takeErrors();
     const view = this.ref?.injector.get(ChangeDetectorRef);
@@ -1621,6 +1626,7 @@ export class DesignComponentSiteComponent {
     if (isWaiting && this.shownAlone) {
       this.stopAloneWatch?.();
       this.measureAlone = null;
+      this.watchAlone = null;
       this.notDrawn$.next(null);
 
       return;
@@ -1690,10 +1696,17 @@ export class DesignComponentSiteComponent {
     this.measureTable = responsiveTable ? measure : null;
     measure();
     const parts = aloneBoxPartsOf(host, target);
-    this.stopAloneWatch = observeBorderBoxes(
-      responsiveTable ? [...parts, host.ownerDocument.documentElement] : parts,
-      measure,
-    );
+    const watched = responsiveTable ? [...parts, host.ownerDocument.documentElement] : parts;
+    this.watchAlone = () => {
+      this.stopAloneWatch?.();
+      this.isMeasureDue = false;
+      this.stopAloneWatch = observeBorderBoxes(watched, () => {
+        // Invariant: a page at rest is hidden, so each read in it lays it out by itself, and its cells count as not shown.
+        if (this.isKept()) this.isMeasureDue = true;
+        else measure();
+      });
+    };
+    this.watchAlone();
     this.forceMoved();
   }
 
@@ -1891,6 +1904,7 @@ export class DesignComponentSiteComponent {
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
+    this.watchAlone = null;
     this.measureAlone = null;
     this.measureTable = null;
     if (!this.kept) {
