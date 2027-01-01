@@ -416,10 +416,15 @@ const PLACED = {
   shop: {
     files: {
       'pages/start/page.html':
-        '<main data-section="regal" data-name="Regal"><div class="raster"><article studio-component-angebot text="Huila"></article><i>frei</i></div><div><a studio-component-marke href="#regal" text="Neu"></a></div></main>',
+        '<main data-section="regal" data-name="Regal"><div class="raster"><article studio-component-angebot text="Huila"></article><i>frei</i></div><div><a studio-component-marke href="#regal" text="Neu"></a></div><ul><li studio-component-plakat text="Ernte"></li><li>Sorten</li></ul></main>',
       'pages/start/page.css':
-        '.raster { display: grid; grid-template-columns: 420px 1fr; gap: 20px; } main { padding: 24px; }',
+        '.raster { display: grid; grid-template-columns: 420px 1fr; gap: 20px; } main { padding: 24px; } ul { display: flex; height: 260px; margin: 0; padding: 0; list-style: none; } li { flex: 1; }',
       'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('plakat', {
+        tag: 'li',
+        html: '<b>{{ text() }}</b>',
+        css: ':host { position: relative; } b { position: absolute; inset: 0; background: white; }',
+      }),
       ...placedPartOf('angebot', {
         tag: 'article',
         css: ':host { display: block; padding: 20px; background: white; }',
@@ -430,38 +435,48 @@ const PLACED = {
       }),
     },
     widths: { angebot: 420 },
+    heights: { plakat: 260 },
     own: 'marke',
   },
   verein: {
     files: {
       'pages/start/page.html':
-        '<section data-section="tafel" data-name="Tafel"><div class="zeile"><b>Heute</b><button studio-component-meldung type="button" text="Training"></button></div><div class="zeile"><span studio-component-stand text="2 zu 1"></span></div></section>',
+        '<section data-section="tafel" data-name="Tafel"><div class="zeile"><b>Heute</b><button studio-component-meldung type="button" text="Training"></button></div><div class="zeile"><span studio-component-stand text="2 zu 1"></span></div><div class="platz"><div studio-component-plan text="Halle"></div></div></section>',
       'pages/start/page.css':
-        '.zeile { display: flex; width: 700px; } b { flex: 0 0 150px; } .zeile > button { flex: 1; margin-left: 50px; }',
+        '.zeile { display: flex; width: 700px; } b { flex: 0 0 150px; } .zeile > button { flex: 1; margin-left: 50px; } .platz { position: relative; width: 320px; aspect-ratio: 2; } .platz > div { position: absolute; inset: 0; }',
       'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('plan', {
+        tag: 'div',
+        html: '<p><i>{{ text() }}</i></p>',
+        css: 'p { height: 100%; margin: 0; } i { display: block; height: 100%; overflow: hidden; background: gold; contain: size; }',
+      }),
       ...placedPartOf('meldung', { tag: 'button', css: ':host { padding: 12px 30px; background: gold; }' }),
       ...placedPartOf('stand', { tag: 'span', css: ':host { display: flex; padding: 8px; background: gold; }' }),
     },
     widths: { meldung: 500 },
+    heights: { plan: 160 },
     own: 'stand',
   },
 };
 
-for (const [name, { files, widths, own }] of Object.entries(PLACED))
+for (const [name, { files, widths, heights, own }] of Object.entries(PLACED))
   test(
-    `${name}: a component is in each cell as wide as its place on the page makes it, or as it is itself`,
+    `${name}: a component is in each cell as wide and high as its place on the page makes it, or as it is itself`,
     { timeout: 300_000 },
     async (t) => {
       const { canvas, pick, shot } = await openProduct(t, files);
       const usesIn = (frame, id) =>
         canvas()
           .locator(`[data-frame-id="${frame}"][data-ready] [studio-component-${id}]`)
-          .evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => one.offsetWidth));
+          .evaluateAll((all) =>
+            all.filter((one) => one.checkVisibility()).map((one) => [one.offsetWidth, one.offsetHeight]),
+          );
       const onPage = {};
-      for (const id of [...Object.keys(widths), own])
+      for (const id of [...Object.keys(widths), ...Object.keys(heights), own])
         await waitFor(async () => ([onPage[id]] = await usesIn('page:desktop', id))[0], `${id} on the page`, 60_000);
-      for (const [id, width] of Object.entries(widths)) assert.equal(onPage[id], width);
-      for (const [id, width] of Object.entries(onPage)) {
+      for (const [id, width] of Object.entries(widths)) assert.equal(onPage[id][0], width);
+      for (const [id, height] of Object.entries(heights)) assert.equal(onPage[id][1], height);
+      for (const [id, size] of Object.entries(onPage)) {
         await pick(id);
         let last = null;
         await waitFor(
@@ -469,13 +484,15 @@ for (const [name, { files, widths, own }] of Object.entries(PLACED))
             last = await canvas()
               .locator(`[data-frame-box*="${id}-use-inputs-"] [data-ready]`)
               .locator(`[studio-component-${id}]`)
-              .evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => one.offsetWidth));
+              .evaluateAll((all) =>
+                all.filter((one) => one.checkVisibility()).map((one) => [one.offsetWidth, one.offsetHeight]),
+              );
 
-            return last.length > 1 && last.every((one) => Math.abs(one - width) <= 1);
+            return last.length > 1 && last.every((one) => one.every((side, at) => Math.abs(side - size[at]) <= 1));
           },
           `${id} in its cells`,
           30_000,
-        ).catch(() => assert.fail(`${id}: ${last} instead of ${width}`));
+        ).catch(() => assert.fail(`${id}: ${last.join(' ')} instead of ${size}`));
         await shot(`input-tables-width-${name}-${id}`);
       }
       const measured = await canvas()

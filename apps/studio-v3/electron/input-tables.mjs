@@ -30,12 +30,13 @@ const pointerColumnsIn = (source) =>
   });
 const NONE = { tables: [], repeated: [], held: null };
 const KEPT_IN_PLACE = `[data-drawing] { align-self: start !important; }
-[data-use] { position: relative !important; inset: auto !important; }
+[data-use]:not([data-drawing-room='place'] *) { position: relative !important; inset: auto !important; }
 [data-drawing-aside] { position: absolute !important; }
 [data-drawing-layout="grid"] [data-use-cell] { display: grid; }
 [data-drawing-layout="table"] [data-use-cell] { display: table; border-collapse: var(--studio-place-collapse); border-spacing: var(--studio-place-spacing); }
 [data-drawing-width] [data-use-cell] { width: var(--studio-place-width) !important; }
 [data-drawing-width="use"] [data-use] { box-sizing: border-box !important; width: var(--studio-place-width) !important; }
+[data-drawing-height] [data-use] { box-sizing: border-box !important; height: var(--studio-place-height) !important; }
 `;
 
 const elementsWith = (nodes, attribute) => {

@@ -17,7 +17,7 @@ const LONGEST_NAME = 48;
 const OPENED = new Set(['details', 'dialog']);
 
 export const USE_CSS = `
-[data-drawing-around] {
+[data-drawing-around]:not([data-drawing-room='place']) {
   position: static !important;
 }
 [data-drawing] {

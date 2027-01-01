@@ -48,17 +48,25 @@ const UNPLACED = {
   'transition-property': 'none',
 };
 
-/** The height the page gives `target` when something in it has none without that; null when all of it stands by itself. */
-const givenHeightOf = (target: HTMLElement, renderer: AngularRenderer) => {
-  const height = target.offsetHeight;
-  const shown = [target, ...target.querySelectorAll<HTMLElement>('*')].filter((one) => one.offsetHeight > 0);
-  const unplaced = Object.entries({ ...UNPLACED, width: `${target.offsetWidth}px` });
-  const written = unplaced.map(([name]) => [name, target.style.getPropertyValue(name)] as const);
-  for (const [name, value] of unplaced) renderer.setCssProperty(target, name, value);
-  const isLost = shown.some((one) => one.offsetHeight === 0);
-  for (const [name, value] of written) renderer.setCssProperty(target, name, value || null);
+/** The height the page gives each of `targets` when something in it has none without that; null when all of it stands by itself. */
+const givenHeightsOf = (targets: readonly HTMLElement[], renderer: AngularRenderer) => {
+  const read = targets.map((target) => ({
+    target,
+    height: target.offsetHeight,
+    unplaced: Object.entries({ ...UNPLACED, width: `${target.offsetWidth}px` }),
+    shown: [target, ...target.querySelectorAll<HTMLElement>('*')].filter((one) => one.offsetHeight > 0),
+  }));
+  const written = read.map(({ target, unplaced }) =>
+    unplaced.map(([name]) => [name, target.style.getPropertyValue(name)] as const),
+  );
+  for (const { target, unplaced } of read)
+    for (const [name, value] of unplaced) renderer.setCssProperty(target, name, value);
+  const heights = read.map(({ height, shown }) => (shown.some((one) => one.offsetHeight === 0) ? height : null));
+  read.forEach(({ target }, at) => {
+    for (const [name, value] of written[at] ?? []) renderer.setCssProperty(target, name, value || null);
+  });
 
-  return isLost ? height : null;
+  return heights;
 };
 
 /** Where the page under `host`, drawn whole, first shows the component that `attribute` places, and how wide it is there, and how high when only the page says so; null when it shows none. */
@@ -70,7 +78,7 @@ export const drawingPlaceIn = (
   const path = target && pathTo(target);
   const width = target && host.offsetWidth ? widthOf(host, target) : 0;
 
-  const height = target && givenHeightOf(target, renderer);
+  const [height] = target ? givenHeightsOf([target], renderer) : [];
 
   return path && width > 0 ? { path, width, ...(height && { height }) } : null;
 };
@@ -88,6 +96,8 @@ const LEFT_OUT_ATTRIBUTE = 'data-drawing-left-out';
 const WIDTH_ATTRIBUTE = 'data-drawing-width';
 const LAYOUT_ATTRIBUTE = 'data-drawing-layout';
 const ASIDE_ATTRIBUTE = 'data-drawing-aside';
+const HEIGHT_ATTRIBUTE = 'data-drawing-height';
+const HEIGHT_PROPERTY = '--studio-place-height';
 const WIDTH_PROPERTY = '--studio-place-width';
 const USES = '[data-use-cell] > [data-use]';
 
@@ -189,6 +199,21 @@ const sizedByContentIn = (uses: readonly HTMLElement[], renderer: AngularRendere
   return found;
 };
 
+/** The height the page gives each use that has none by itself; call it while they stand in their place on the page. */
+const placeHeightsOf = (
+  uses: readonly HTMLElement[],
+  { host, renderer }: { host: HTMLElement; renderer: AngularRenderer },
+) => {
+  const around = [...host.querySelectorAll<HTMLElement>('[data-drawing-around]')]
+    .filter((one) => uses.some((use) => one.contains(use)))
+    .map((one) => ({ one, room: one.getAttribute(ROOM_ATTRIBUTE) }));
+  for (const { one } of around) renderer.setAttribute(one, ROOM_ATTRIBUTE, 'place');
+  const heights = givenHeightsOf(uses, renderer);
+  for (const { one, room } of around) renderer.setAttribute(one, ROOM_ATTRIBUTE, room);
+
+  return heights;
+};
+
 /** What the page makes of each use where its table stands. The uses themselves stand there while they are measured, all at once: every rule of the page reaches them, and no table of a neighbour widens their place. */
 const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedUse[]; renderer: AngularRenderer }) => {
   const page = [...host.children].find((one): one is HTMLElement =>
@@ -206,11 +231,11 @@ const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedU
   });
   // Order: before the measurement. `tableCss` makes the page as wide as its content, which is the table no more.
   renderer.setCssProperty(page, 'width', '100%');
-  const places = placed.map(readPlaceOf);
-  const sizedByContent = sizedByContentIn(
-    placed.map(({ use }) => use),
-    renderer,
-  );
+  const uses = placed.map(({ use }) => use);
+  const widths = placed.map(readPlaceOf);
+  const sizedByContent = sizedByContentIn(uses, renderer);
+  const heights = placeHeightsOf(uses, { host, renderer });
+  const places = widths.map((place, at) => ({ ...place, height: heights[at] ?? null }));
   renderer.setCssProperty(page, 'width', pageWidth || null);
   for (const { drawing, use, cell, next, scrolled } of homes) {
     renderer.removeAttribute(drawing, ASIDE_ATTRIBUTE);
@@ -222,13 +247,19 @@ const readPlacesIn = (host: HTMLElement, { placed, renderer }: { placed: PlacedU
   return { places, sizedByContent };
 };
 
-const keepPlaceIn = (place: ReturnType<typeof readPlaceOf>, renderer: AngularRenderer) => {
-  const { drawing, use, width, layout, borderCollapse, borderSpacing } = place;
+type Place = ReturnType<typeof readPlaceOf> & { height: number | null };
+
+const keepPlaceIn = (place: Place, renderer: AngularRenderer) => {
+  const { drawing, use, width, height, layout, borderCollapse, borderSpacing } = place;
   const missing = () => width - use.offsetWidth;
   if (layout) renderer.setAttribute(drawing, LAYOUT_ATTRIBUTE, layout);
   if (layout === 'table') {
     renderer.setCssProperty(drawing, '--studio-place-collapse', borderCollapse);
     renderer.setCssProperty(drawing, '--studio-place-spacing', borderSpacing);
+  }
+  if (height) {
+    renderer.setCssProperty(drawing, HEIGHT_PROPERTY, `${height}px`);
+    renderer.setAttribute(drawing, HEIGHT_ATTRIBUTE, '');
   }
   if (!width || Math.abs(missing()) <= 1) return;
   renderer.setCssProperty(drawing, WIDTH_PROPERTY, `${width}px`);
@@ -286,7 +317,7 @@ const measuredIn = new WeakMap<HTMLElement, Measured>();
 
 const placedUsesOf = (drawings: readonly HTMLElement[]) =>
   drawings.flatMap((drawing) => {
-    const use = [...drawing.querySelectorAll<HTMLElement>(USES)].find((one) => one.offsetWidth);
+    const use = [...drawing.querySelectorAll<HTMLElement>(USES)].find((one) => one.getClientRects().length);
 
     return use ? [{ drawing, use }] : [];
   });
@@ -301,7 +332,7 @@ const isStillMeasured = (host: HTMLElement, { drawings, css }: { drawings: reado
   return last.key === placeKeyOf(host, { ...last, css });
 };
 
-/** Lays the components in the tables Studio put in the place of a use out as that place does, and as wide; one that is as wide by itself keeps its own width. Measures only what can have changed; `css` is what else styles the page. Answers whether drawings moved in the DOM for it. */
+/** Lays the components in the tables Studio put in the place of a use out as that place does, and as wide; one that is as wide by itself keeps its own width, one whose content makes its height that height. Measures only what can have changed; `css` is what else styles the page. Answers whether drawings moved in the DOM for it. */
 export const keepWidthIn = (host: HTMLElement, { renderer, css }: { renderer: AngularRenderer; css: string }) => {
   const drawings = [...host.querySelectorAll<HTMLElement>('[data-drawing-unmeasured]')];
   if (!drawings.length || isStillMeasured(host, { drawings, css })) return false;
@@ -312,6 +343,7 @@ export const keepWidthIn = (host: HTMLElement, { renderer, css }: { renderer: An
   for (const drawing of drawings) {
     renderer.removeAttribute(drawing, WIDTH_ATTRIBUTE);
     renderer.removeAttribute(drawing, LAYOUT_ATTRIBUTE);
+    renderer.removeAttribute(drawing, HEIGHT_ATTRIBUTE);
   }
   const placed = placedUsesOf(drawings);
   const { places, sizedByContent } = readPlacesIn(host, { placed, renderer });
