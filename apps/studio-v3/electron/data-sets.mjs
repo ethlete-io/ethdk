@@ -38,7 +38,6 @@ const heldFieldsOf = (fields, rows) => {
   return { ...fields, ...Object.fromEntries(undeclared.map((key) => [key, key])) };
 };
 
-/** Whether the rows of a list without entries name themselves by an `id` that is no field of it. */
 const isRowNamed = (rows, fields) =>
   !Object.hasOwn(fields, 'id') && rows.some((row) => isRecord(row) && Object.hasOwn(row, 'id'));
 

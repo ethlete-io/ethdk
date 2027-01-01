@@ -6,7 +6,6 @@ import ts from 'typescript';
 
 const MODULES = fileURLToPath(new URL('../../../../node_modules', import.meta.url));
 
-/** Compiles the generated files as Angular does and renders the page class of `file` to HTML. */
 export const renderedOf = async (product, file, outName = 'out') => {
   const out = join(product, outName);
   const options = {

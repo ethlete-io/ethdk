@@ -204,7 +204,7 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
   return [...lines];
 };
 
-/** A line for each Baustein the template `html` places that is not one of `bausteine`. @param {string} html @param {string} file @param {{ attribute: string; tag: string | null }[]} bausteine */
+/** @param {string} html @param {string} file @param {{ attribute: string; tag: string | null }[]} bausteine */
 export const missingBausteineIn = (html, file, bausteine) => bausteinRefusalsOf(nodesOf(html, file) ?? [], bausteine);
 
 /** Whether the template `html` loads a picture from the web. @param {string} html @param {string} file */
