@@ -63,7 +63,9 @@ for (const one of PICKS) {
       ['back', () => way.last()],
     ]) {
       const left = await leave();
-      const after = await step(button(), `shot-${name}`);
+      await step(button(), name);
+      await waitFor(async () => (await sectionSeen(section)).isWhole, `${name} leads to the section`, 30_000);
+      const after = await settled(`shot-${name}`);
       const seen = await sectionSeen(section);
       t.diagnostic(JSON.stringify({ name, left: left.view, after: after.view, seen }));
       assert.ok(seen.isWhole, `${name}: the section is in sight on the page`);
@@ -124,6 +126,7 @@ for (const one of PICKS) {
       await button.click();
       await waitFor(async () => (await readFile(join(product, path), 'utf8')) === text, `${step} written`);
       await waitFor(async () => !(await showsTeam()), `${step} opens the page`);
+      await waitFor(() => (button === undo ? redo : undo).isEnabled(), `${step} is done`);
 
       return settled(`beside-${step}`);
     };
@@ -137,7 +140,9 @@ for (const one of PICKS) {
       assert.ok(left.view[0] >= 1.4, `${step}: the page stands close`);
       assert.equal((await sectionSeen(id)).isSeen, false, `${step}: the section is out of sight before`);
       await leave();
-      const after = await go(button, step, text);
+      await go(button, step, text);
+      await waitFor(async () => (await sectionSeen(id)).isSeen, `${step} leads to the section`, 10_000);
+      const after = await settled(`beside-${step}`);
       assert.ok((await sectionSeen(id)).isSeen, `${step}: the section is in sight`);
       assert.equal(after.view[0], left.view[0], `${step}: the zoom stays`);
     }
@@ -235,11 +240,14 @@ for (const one of PICKS) {
       button: () => [undo, redo][at].click(),
       keys: () => page.keyboard.press(at ? 'Control+Shift+z' : 'Control+z'),
     };
-    const stepBy = async (way, name) => {
+    const stepBy = async (way, name, { movesFrom } = {}) => {
       at = 1 - at;
       await press[way]();
       await waitFor(async () => (await readFile(join(product, path), 'utf8')) === versions[at], `${name} written`);
+      await waitFor(() => [redo, undo][at].isEnabled(), `${name} is done`);
       await waitFor(async () => !(await showsTeam()), `${name} shows the page`);
+      if (movesFrom)
+        await waitFor(async () => (await read()).view[2] !== movesFrom.view[2], `${name} moves the view`, 10_000);
 
       return settled(`beside-${name}`);
     };
@@ -256,7 +264,7 @@ for (const one of PICKS) {
             const left = await standAt(stood, { isStrip });
             assert.equal((await sectionSeen(id)).isSeen, false, `${name}: the section is out of sight before`);
             if (isAway) await leave();
-            const after = await stepBy(way, name);
+            const after = await stepBy(way, name, { movesFrom: left });
             assert.deepEqual((await sectionSeen(id)).devices, [stood], `${name}: the section shows in the copy left`);
             assert.equal(after.view[0], left.view[0], `${name}: the zoom stays`);
           }
