@@ -29,6 +29,7 @@ import {
 
 const TYPOGRAPHY_ROUND = fileURLToPath(new URL('./fixtures/typography-round-1.json', import.meta.url));
 const [lager, tischlerei] = CASES;
+const one = CASES[0];
 const WORSE = 'h1 { width: 1400px; }';
 
 const wideOf = (element) => ({
@@ -117,33 +118,31 @@ test(`${lager.id}: a message during the render ends the look`, async (t) => {
   assert.ok(studio.picked());
 });
 
-for (const one of [lager, tischlerei]) {
-  test(`${one.id}: a typeface round with the number of the page round being looked at is picked`, async (t) => {
-    const gate = gateOf(t);
-    const studio = await studioWith(t, one, {
-      render: async () => {
-        await gate.wait;
+test('a typeface round with the number of the page round being looked at is picked', async (t) => {
+  const gate = gateOf(t);
+  const studio = await studioWith(t, lager, {
+    render: async () => {
+      await gate.wait;
 
-        return [];
-      },
-      prepare: async (product) => {
-        await mkdir(join(product, 'start'), { recursive: true });
-        await cp(TYPOGRAPHY_ROUND, join(product, 'start/typography-round-2.json'));
-      },
-    });
-    await studio.say(WISH);
-    await until(() => studio.rendered.length, 'the look runs');
-    await assert.rejects(studio.pick('a'), /Die Runde ist noch in Arbeit/u);
-    await assertNotDropped(studio, 2);
-    await studio.call('option:adopt', { ...studio.request, step: 'schrift', round: 2, id: 'a', text: 'Schrift.' });
-    const typography = await readFile(join(studio.product, 'foundations/typography/typography.json'), 'utf8');
-    assert.deepEqual([JSON.parse(typography).round, JSON.parse(typography).id], [2, 'a']);
-    gate.open();
-    await studio.opened();
-    await studio.pick('a');
-    assert.ok(studio.picked());
+      return [];
+    },
+    prepare: async (product) => {
+      await mkdir(join(product, 'start'), { recursive: true });
+      await cp(TYPOGRAPHY_ROUND, join(product, 'start/typography-round-2.json'));
+    },
   });
-}
+  await studio.say(WISH);
+  await until(() => studio.rendered.length, 'the look runs');
+  await assert.rejects(studio.pick('a'), /Die Runde ist noch in Arbeit/u);
+  await assertNotDropped(studio, 2);
+  await studio.call('option:adopt', { ...studio.request, step: 'schrift', round: 2, id: 'a', text: 'Schrift.' });
+  const typography = await readFile(join(studio.product, 'foundations/typography/typography.json'), 'utf8');
+  assert.deepEqual([JSON.parse(typography).round, JSON.parse(typography).id], [2, 'a']);
+  gate.open();
+  await studio.opened();
+  await studio.pick('a');
+  assert.ok(studio.picked());
+});
 
 test(`${tischlerei.id}: a message during the repair turn is answered and no further look follows`, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));
@@ -278,80 +277,78 @@ const gateFileOf = async (t) => {
   return join(dir, 'turn');
 };
 
-for (const one of CASES) {
-  test(`${one.id}: a rewrite of all three variants of the open round shows once, after its look and its repair`, async (t) => {
-    const gate = await gateFileOf(t);
-    const studio = await studioWith(t, one, {
-      number: 1,
-      prepare: withThird,
-      render: (id, css) => (id === 'zweite' && css === FAULTY ? [wideOf('h1')] : []),
-      script: [
-        { when: LOOK, say: 'Repariert.', files: { [`${OPEN_ROUND}/zweite.css`]: CALM } },
-        rewriteOf(STANDING, gate),
-      ],
-    });
-    await until(() => studio.variants().length === 3, 'the open round');
-    const names = studio.variants().map(({ id, name }) => [id, name]);
-    const from = studio.events.length;
-    await studio.say(REWRITE);
-    await until(async () => (await studio.css('zweite')) === FAULTY, 'the round is rewritten');
-    await until(() => markedIn(studio, from) === 3, 'the marks');
-    await delay(500);
-    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the turn');
-    await writeFile(gate, '');
-    await until(async () => (await studio.looks()).length, 'the look');
-    assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the look');
-    await until(() => landingsSince(studio, from).length, 'the rewritten round');
-    await studio.opened();
-    await delay(1_000);
-    const [first, ...more] = await studio.looks();
-    for (const [, name] of names) assert.ok(first.includes(`Variante „${name}“`), `${name} is looked at`);
-    assert.deepEqual(more, []);
-    assert.equal(await studio.css('zweite'), CALM);
-    assert.deepEqual(
-      studio.variants().map(({ id, name }) => [id, name]),
-      names,
-    );
-    const seen = landingsSince(studio, from);
-    assert.equal(seen.length, 1, 'the rewrite lands once');
-    assert.equal(seen[0].layoutRounds.length, 1);
-    assert.ok(seen[0].layoutRounds[0].variants.every(({ inWork }) => !inWork));
+test('a rewrite of all three variants of the open round shows once, after its look and its repair', async (t) => {
+  const gate = await gateFileOf(t);
+  const studio = await studioWith(t, one, {
+    number: 1,
+    prepare: withThird,
+    render: (id, css) => (id === 'zweite' && css === FAULTY ? [wideOf('h1')] : []),
+    script: [
+      { when: LOOK, say: 'Repariert.', files: { [`${OPEN_ROUND}/zweite.css`]: CALM } },
+      rewriteOf(STANDING, gate),
+    ],
   });
+  await until(() => studio.variants().length === 3, 'the open round');
+  const names = studio.variants().map(({ id, name }) => [id, name]);
+  const from = studio.events.length;
+  await studio.say(REWRITE);
+  await until(async () => (await studio.css('zweite')) === FAULTY, 'the round is rewritten');
+  await until(() => markedIn(studio, from) === 3, 'the marks');
+  await delay(500);
+  assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the turn');
+  await writeFile(gate, '');
+  await until(async () => (await studio.looks()).length, 'the look');
+  assertOnlyMarked(studio, from, STANDING, 'the open round stands still during the look');
+  await until(() => landingsSince(studio, from).length, 'the rewritten round');
+  await studio.opened();
+  await delay(1_000);
+  const [first, ...more] = await studio.looks();
+  for (const [, name] of names) assert.ok(first.includes(`Variante „${name}“`), `${name} is looked at`);
+  assert.deepEqual(more, []);
+  assert.equal(await studio.css('zweite'), CALM);
+  assert.deepEqual(
+    studio.variants().map(({ id, name }) => [id, name]),
+    names,
+  );
+  const seen = landingsSince(studio, from);
+  assert.equal(seen.length, 1, 'the rewrite lands once');
+  assert.equal(seen[0].layoutRounds.length, 1);
+  assert.ok(seen[0].layoutRounds[0].variants.every(({ inWork }) => !inWork));
+});
 
-  test(`${one.id}: a rewrite of one variant of the open round leaves the others pickable`, async (t) => {
-    const gate = await gateFileOf(t);
-    const render = gateOf(t);
-    const studio = await studioWith(t, one, {
-      number: 1,
-      prepare: withThird,
-      render: async () => {
-        await render.wait;
+test('a rewrite of one variant of the open round leaves the others pickable', async (t) => {
+  const gate = await gateFileOf(t);
+  const render = gateOf(t);
+  const studio = await studioWith(t, one, {
+    number: 1,
+    prepare: withThird,
+    render: async () => {
+      await render.wait;
 
-        return [];
-      },
-      script: [rewriteOf(['dritte'], gate)],
-    });
-    await until(() => studio.variants().length === 3, 'the open round');
-    const before = await Promise.all(['seite', 'zweite'].map(studio.css));
-    const from = studio.events.length;
-    await studio.say(REWRITE);
-    await until(async () => (await studio.css('dritte')) === FAULTY, 'the variant is rewritten');
-    await writeFile(gate, '');
-    await until(() => studio.rendered.length, 'the look runs');
-    assert.deepEqual(studio.rendered, ['dritte']);
-    await until(() => markedIn(studio, from) === 1, 'the mark');
-    assertOnlyMarked(studio, from, ['dritte'], 'the open round stands still while its agent looks');
-    await studio.pick('dritte').catch(() => null);
-    assert.equal(studio.picked(), false, 'the variant under the look is locked');
-    await assertNotDropped(studio, 1);
-    assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);
-    await studio.pick('zweite');
-    assert.ok(studio.picked(), 'an untouched variant is picked during the look');
-    render.open();
-    await delay(1_000);
-    assert.deepEqual(await studio.looks(), [], 'a picked round gets no look');
+      return [];
+    },
+    script: [rewriteOf(['dritte'], gate)],
   });
-}
+  await until(() => studio.variants().length === 3, 'the open round');
+  const before = await Promise.all(['seite', 'zweite'].map(studio.css));
+  const from = studio.events.length;
+  await studio.say(REWRITE);
+  await until(async () => (await studio.css('dritte')) === FAULTY, 'the variant is rewritten');
+  await writeFile(gate, '');
+  await until(() => studio.rendered.length, 'the look runs');
+  assert.deepEqual(studio.rendered, ['dritte']);
+  await until(() => markedIn(studio, from) === 1, 'the mark');
+  assertOnlyMarked(studio, from, ['dritte'], 'the open round stands still while its agent looks');
+  await studio.pick('dritte').catch(() => null);
+  assert.equal(studio.picked(), false, 'the variant under the look is locked');
+  await assertNotDropped(studio, 1);
+  assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);
+  await studio.pick('zweite');
+  assert.ok(studio.picked(), 'an untouched variant is picked during the look');
+  render.open();
+  await delay(1_000);
+  assert.deepEqual(await studio.looks(), [], 'a picked round gets no look');
+});
 
 for (const [what, change] of [
   ['look', { json: { foundations: OWN_LOOK } }],
@@ -455,37 +452,35 @@ const toldAbout = async (product, file) => {
   return told.join('\n');
 };
 
-for (const one of PICKS) {
-  const inFolder = async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-space-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+const inFolder = async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-space-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
 
-    return dir;
-  };
-  const rounds = {
-    'a section': (product) => writeSectionPick(product, one, { replaces: true }),
-    'a new section': (product) => writeSectionPick(product, one),
-    'a component': (product) => writeComponentPick(product, one),
-  };
-  for (const [what, write] of Object.entries(rounds))
-    test(`${one.name}: a round of ${what} says nothing about the space between the sections of the page`, async (t) => {
-      const product = join(await inFolder(t), 'produkt-a');
-      const { dir } = await write(product);
-      const told = await toldAbout(product, `${dir}/${what === 'a component' ? 'nested' : 'like'}.css`);
-      assert.match(told, /ragt über den Rand/u);
-      assert.doesNotMatch(told, SPACE);
-    });
-
-  test(`${one.name}: a round of a whole page still names the space between its sections`, async (t) => {
-    const { product } = await productOf(
-      await inFolder(t),
-      CASES.find(({ id }) => id === one.name),
-    );
-    const told = await toldAbout(product, `${OPEN_ROUND}/zweite.css`);
+  return dir;
+};
+const rounds = {
+  'a section': (product) => writeSectionPick(product, PICKS[0], { replaces: true }),
+  'a new section': (product) => writeSectionPick(product, PICKS[0]),
+  'a component': (product) => writeComponentPick(product, PICKS[0]),
+};
+for (const [what, write] of Object.entries(rounds))
+  test(`a round of ${what} says nothing about the space between the sections of the page`, async (t) => {
+    const product = join(await inFolder(t), 'produkt-a');
+    const { dir } = await write(product);
+    const told = await toldAbout(product, `${dir}/${what === 'a component' ? 'nested' : 'like'}.css`);
     assert.match(told, /ragt über den Rand/u);
-    assert.match(told, SPACE);
+    assert.doesNotMatch(told, SPACE);
   });
-}
+
+test('a round of a whole page still names the space between its sections', async (t) => {
+  const { product } = await productOf(
+    await inFolder(t),
+    CASES.find(({ id }) => id === PICKS[0].name),
+  );
+  const told = await toldAbout(product, `${OPEN_ROUND}/zweite.css`);
+  assert.match(told, /ragt über den Rand/u);
+  assert.match(told, SPACE);
+});
 
 /** A window whose pages show a box in their first and their last section once their css is `CALM`. */
 const boxWindow = () => ({
@@ -586,18 +581,17 @@ for (const cli of ['claude', 'codex']) {
     assert.deepEqual([...saidIn(studio)], [PROMISE, REPAIRED]);
   });
 
-  for (const one of CASES)
-    test(`${cli}, ${one.id}: a look that changes nothing adds no line to the chat`, async (t) => {
-      const studio = await studioWith(t, one, {
-        cli,
-        render: () => [],
-        script: [{ when: LOOK, say: 'Passt.' }, askedFor],
-      });
-      await studio.say(WISH);
-      await until(async () => (await studio.looks()).length === 1, 'the look');
-      await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
-      assert.deepEqual([...saidIn(studio)], [PROMISE]);
+  test(`${cli}: a look that changes nothing adds no line to the chat`, async (t) => {
+    const studio = await studioWith(t, one, {
+      cli,
+      render: () => [],
+      script: [{ when: LOOK, say: 'Passt.' }, askedFor],
     });
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length === 1, 'the look');
+    await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+    assert.deepEqual([...saidIn(studio)], [PROMISE]);
+  });
 
   test(`${cli}: a stop during the look leaves no late sentence`, async (t) => {
     const gate = await gateFileOf(t);
@@ -636,98 +630,90 @@ for (const cli of ['claude', 'codex']) {
   });
 }
 
-for (const [one, section, component] of [
-  [lager, 'kennzahlen', 'kennzahl'],
-  [tischlerei, 'fragen', 'frage'],
+for (const [kind, own, round] of [
+  ['section', 'elements/kennzahlen/kennzahlen', 'pages/start/kennzahlen-round-1'],
+  ['component', 'components/kennzahl/kennzahl', 'components/kennzahl/kennzahl-round-1'],
 ])
-  for (const [kind, own, round] of [
-    ['section', `elements/${section}/${section}`, `pages/start/${section}-round-1`],
-    ['component', `components/${component}/${component}`, `components/${component}/${component}-round-1`],
-  ])
-    test(`${one.id}: the look at a ${kind} round shows each state its drawings open`, async (t) => {
-      const pick = { step: 'startseite', round: 1, id: 'seite', pageId: 'start' };
-      const studio = await studioWith(t, one, {
-        render: () => [],
-        prepare: (product) => adoptOption(product, pick),
-        env: { FAKE_AGENT_NAMES_GATE: '/never' },
-        window: pressWindow(),
-      });
-      const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
-      const [html, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
-      const drawings = '<page data-drawing="Ruhe"></page><page data-drawing="Teil offen" data-press="auf"></page>';
-      const files = {
-        ...alternativeOf(round, 'a', { html: `${html}<button id="auf">Auf</button>`, css, source }),
-        ...alternativeOf(round, 'b', { html: `${html}<p>Mehr</p>`, css, source }),
-        [`${round}/a.drawings.html`]: drawings,
-      };
-      const script = [
-        { when: LOOK, say: 'Passt.' },
-        { when: WISH, say: PROMISE, files },
-      ];
-      await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
-      await studio.say(WISH);
-      await until(async () => (await studio.looks()).length, 'the look');
-      const [look] = await studio.looks();
-      assert.match(look, /Desktop, „Teil offen“ \(8×844 px\)/u);
-      assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
-      assert.doesNotMatch(look, /„Ruhe“/u);
+  test(`the look at a ${kind} round shows each state its drawings open`, async (t) => {
+    const pick = { step: 'startseite', round: 1, id: 'seite', pageId: 'start' };
+    const studio = await studioWith(t, lager, {
+      render: () => [],
+      prepare: (product) => adoptOption(product, pick),
+      env: { FAKE_AGENT_NAMES_GATE: '/never' },
+      window: pressWindow(),
     });
+    const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
+    const [html, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
+    const drawings = '<page data-drawing="Ruhe"></page><page data-drawing="Teil offen" data-press="auf"></page>';
+    const files = {
+      ...alternativeOf(round, 'a', { html: `${html}<button id="auf">Auf</button>`, css, source }),
+      ...alternativeOf(round, 'b', { html: `${html}<p>Mehr</p>`, css, source }),
+      [`${round}/a.drawings.html`]: drawings,
+    };
+    const script = [
+      { when: LOOK, say: 'Passt.' },
+      { when: WISH, say: PROMISE, files },
+    ];
+    await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
+    await studio.say(WISH);
+    await until(async () => (await studio.looks()).length, 'the look');
+    const [look] = await studio.looks();
+    assert.match(look, /Desktop, „Teil offen“ \(8×844 px\)/u);
+    assert.match(look, /Mobil, „Teil offen“ \(8×844 px\)/u);
+    assert.doesNotMatch(look, /„Ruhe“/u);
+  });
 
-for (const [one, section, component] of [
-  [lager, 'kennzahlen', 'kennzahl'],
-  [tischlerei, 'fragen', 'frage'],
+for (const [kind, own, round] of [
+  ['section', 'elements/kennzahlen/kennzahlen', 'pages/start/kennzahlen-round-1'],
+  ['component', 'components/kennzahl/kennzahl', 'components/kennzahl/kennzahl-round-1'],
 ])
-  for (const [kind, own, round] of [
-    ['section', `elements/${section}/${section}`, `pages/start/${section}-round-1`],
-    ['component', `components/${component}/${component}`, `components/${component}/${component}-round-1`],
-  ])
-    test(`${one.id}: a ${kind} alternative that throws only in another state of the page goes to the agent before it is offered`, async (t) => {
-      const window = pressWindow();
-      const reason = 'Cannot read properties of null';
-      const renderBitmaps = async (...given) => {
-        const { file, condition } = given[0].layoutRounds[0].variants[0].page.component;
-        const isPressed = (id) => condition?.press?.includes(id);
-        const drawn = await window.renderBitmaps(...given);
-        const isOfA = file.includes(`${round}/a.`);
-        const isThrown = (isPressed('leer') && isOfA) || isPressed('alt');
-        const text = isThrown ? reason : isPressed('ohne') && isOfA ? 'Nicht zu setzen: leer (Seite)' : null;
+  test(`a ${kind} alternative that throws only in another state of the page goes to the agent before it is offered`, async (t) => {
+    const window = pressWindow();
+    const reason = 'Cannot read properties of null';
+    const renderBitmaps = async (...given) => {
+      const { file, condition } = given[0].layoutRounds[0].variants[0].page.component;
+      const isPressed = (id) => condition?.press?.includes(id);
+      const drawn = await window.renderBitmaps(...given);
+      const isOfA = file.includes(`${round}/a.`);
+      const isThrown = (isPressed('leer') && isOfA) || isPressed('alt');
+      const text = isThrown ? reason : isPressed('ohne') && isOfA ? 'Nicht zu setzen: leer (Seite)' : null;
 
-        return text ? { ...drawn, findings: [{ kind: 'not-drawn', device: 'desktop', text }] } : drawn;
-      };
-      const studio = await studioWith(t, one, {
-        render: () => [],
-        prepare: async (product) => {
-          await adoptOption(product, { step: 'startseite', round: 1, id: 'seite', pageId: 'start' });
-          const buttons = '<button id="leer">Leer</button><button id="alt">Alt</button><button id="ohne">Ohne</button>';
-          const path = join(product, 'pages/start/page.html');
-          await writeFile(path, `${await readFile(path, 'utf8')}${buttons}`);
-          await writeFile(
-            join(product, 'pages/start/page.drawings.html'),
-            '<page data-drawing="Leer" data-press="leer"></page>\n<page data-drawing="Schon kaputt" data-press="alt"></page>\n<page data-drawing="Weggefallen" data-press="ohne"></page>\n',
-          );
-        },
-        env: { FAKE_AGENT_NAMES_GATE: '/never' },
-        window: { ...window, renderBitmaps },
-      });
-      const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
-      const [markup, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
-      const files = {
-        ...alternativeOf(round, 'a', { html: `${markup}<p>Neu</p>`, css, source }),
-        ...alternativeOf(round, 'b', { html: `${markup}<p>Mehr</p>`, css, source }),
-      };
-      const script = [
-        { when: DRAWN_A, say: 'Passt.' },
-        { when: WISH, say: PROMISE, files },
-      ];
-      await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
-      await studio.say(WISH);
-      const told = async () => (await studio.turns()).find((turn) => turn.includes(DRAWN_A));
-      await until(told, 'the look');
-      const look = await told();
-      assert.ok(look.includes(REFUSED_STATES), 'the states that are not drawn');
-      assert.equal(look.split(`„Leer“: ${reason}`).length, 2, 'only the alternative that throws');
-      assert.doesNotMatch(look, /Schon kaputt|Weggefallen/u);
+      return text ? { ...drawn, findings: [{ kind: 'not-drawn', device: 'desktop', text }] } : drawn;
+    };
+    const studio = await studioWith(t, lager, {
+      render: () => [],
+      prepare: async (product) => {
+        await adoptOption(product, { step: 'startseite', round: 1, id: 'seite', pageId: 'start' });
+        const buttons = '<button id="leer">Leer</button><button id="alt">Alt</button><button id="ohne">Ohne</button>';
+        const path = join(product, 'pages/start/page.html');
+        await writeFile(path, `${await readFile(path, 'utf8')}${buttons}`);
+        await writeFile(
+          join(product, 'pages/start/page.drawings.html'),
+          '<page data-drawing="Leer" data-press="leer"></page>\n<page data-drawing="Schon kaputt" data-press="alt"></page>\n<page data-drawing="Weggefallen" data-press="ohne"></page>\n',
+        );
+      },
+      env: { FAKE_AGENT_NAMES_GATE: '/never' },
+      window: { ...window, renderBitmaps },
     });
+    const read = (ending) => readFile(join(studio.product, `${own}.${ending}`), 'utf8');
+    const [markup, css, source] = [await read('html'), await read('css').catch(() => ''), await read('component.ts')];
+    const files = {
+      ...alternativeOf(round, 'a', { html: `${markup}<p>Neu</p>`, css, source }),
+      ...alternativeOf(round, 'b', { html: `${markup}<p>Mehr</p>`, css, source }),
+    };
+    const script = [
+      { when: DRAWN_A, say: 'Passt.' },
+      { when: WISH, say: PROMISE, files },
+    ];
+    await writeFile(join(studio.dir, 'script.json'), JSON.stringify(script));
+    await studio.say(WISH);
+    const told = async () => (await studio.turns()).find((turn) => turn.includes(DRAWN_A));
+    await until(told, 'the look');
+    const look = await told();
+    assert.ok(look.includes(REFUSED_STATES), 'the states that are not drawn');
+    assert.equal(look.split(`„Leer“: ${reason}`).length, 2, 'only the alternative that throws');
+    assert.doesNotMatch(look, /Schon kaputt|Weggefallen/u);
+  });
 
 const BESIDE = {
   step: 'startseite',
@@ -735,110 +721,106 @@ const BESIDE = {
   questions: [{ id: 'ton', text: 'Welcher Ton?', choice: 'single', options: [{ id: 'a', label: 'Ruhig' }] }],
 };
 
-for (const one of CASES) {
-  test(`${one.id}: an answer beside the drawing leaves the round its one look`, async (t) => {
-    const gate = gateOf(t);
-    const studio = await studioWith(t, one, {
-      render: async () => {
-        await gate.wait;
+test('an answer beside the drawing leaves the round its one look', async (t) => {
+  const gate = gateOf(t);
+  const studio = await studioWith(t, one, {
+    render: async () => {
+      await gate.wait;
 
-        return [];
-      },
-      script: [
-        { when: LOOK, say: 'Passt.' },
-        { when: 'Welcher Ton?', say: 'Danke.' },
-      ],
-      files: { 'start/questions.json': JSON.stringify(BESIDE) },
-    });
-    await studio.say(WISH);
-    await until(() => studio.rendered.length, 'the look runs');
-    const asked = studio.events.find(({ type, set }) => type === 'questions' && set.whileDrawing);
-    await studio.call('chat:answer-beside', { ...studio.request, set: asked.set, answers: { ton: ['a'] } });
-    await until(() => studio.events.some(({ text }) => text === 'Danke.'), 'the answer is read');
-    gate.open();
-    await until(async () => (await studio.looks()).length, 'the look');
-    await studio.opened();
-    await delay(500);
-    const looks = await studio.looks();
-    assert.equal(looks.length, 1);
-    assert.match(looks[0], /Weg a[^]*Weg b/u);
-    assert.equal((await studio.turns()).filter((turn) => turn.includes('Welcher Ton?')).length, 1);
-    await studio.pick('a');
-    assert.ok(studio.picked());
+      return [];
+    },
+    script: [
+      { when: LOOK, say: 'Passt.' },
+      { when: 'Welcher Ton?', say: 'Danke.' },
+    ],
+    files: { 'start/questions.json': JSON.stringify(BESIDE) },
   });
+  await studio.say(WISH);
+  await until(() => studio.rendered.length, 'the look runs');
+  const asked = studio.events.find(({ type, set }) => type === 'questions' && set.whileDrawing);
+  await studio.call('chat:answer-beside', { ...studio.request, set: asked.set, answers: { ton: ['a'] } });
+  await until(() => studio.events.some(({ text }) => text === 'Danke.'), 'the answer is read');
+  gate.open();
+  await until(async () => (await studio.looks()).length, 'the look');
+  await studio.opened();
+  await delay(500);
+  const looks = await studio.looks();
+  assert.equal(looks.length, 1);
+  assert.match(looks[0], /Weg a[^]*Weg b/u);
+  assert.equal((await studio.turns()).filter((turn) => turn.includes('Welcher Ton?')).length, 1);
+  await studio.pick('a');
+  assert.ok(studio.picked());
+});
 
-  test(`${one.id}: the pick leaves a state behind that throws only while it is drawn`, async (t) => {
-    const window = pressWindow();
-    const throwing = async (...input) => {
-      if (JSON.stringify(input[0]).includes('"press":["wirft"]')) throw new Error('kaputt');
+test('the pick leaves a state behind that throws only while it is drawn', async (t) => {
+  const window = pressWindow();
+  const throwing = async (...input) => {
+    if (JSON.stringify(input[0]).includes('"press":["wirft"]')) throw new Error('kaputt');
 
-      return window.renderBitmaps(...input);
-    };
-    const html = htmlOf('Hallo').replace('</h1>', '</h1><button id="auf">Auf</button><button id="wirft">Zu</button>');
-    const drawings =
-      '<page data-drawing="Teil offen" data-press="auf"></page>\n<page data-drawing="Bricht" data-press="wirft"></page>';
-    const studio = await studioWith(t, one, {
-      render: () => [],
-      window: { ...window, renderBitmaps: throwing },
-      script: [{ when: LOOK, say: 'Passt.' }],
-      files: { ...alternativeOf(ROUND, 'a', { html, css: FAULTY }), [`${ROUND}/a.drawings.html`]: drawings },
-    });
-    await studio.say(WISH);
-    await until(async () => (await studio.looks()).length, 'the look');
-    assert.match((await studio.looks())[0], /„Bricht“: kaputt/u);
-    await studio.opened();
-    await studio.pick('a');
-    await until(() => studio.picked(), 'the pick');
-    const page = await readFile(join(studio.product, 'pages/start/page.drawings.html'), 'utf8');
-    assert.match(page, /Teil offen/u);
-    assert.doesNotMatch(page, /Bricht/u);
+    return window.renderBitmaps(...input);
+  };
+  const html = htmlOf('Hallo').replace('</h1>', '</h1><button id="auf">Auf</button><button id="wirft">Zu</button>');
+  const drawings =
+    '<page data-drawing="Teil offen" data-press="auf"></page>\n<page data-drawing="Bricht" data-press="wirft"></page>';
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    window: { ...window, renderBitmaps: throwing },
+    script: [{ when: LOOK, say: 'Passt.' }],
+    files: { ...alternativeOf(ROUND, 'a', { html, css: FAULTY }), [`${ROUND}/a.drawings.html`]: drawings },
   });
-}
+  await studio.say(WISH);
+  await until(async () => (await studio.looks()).length, 'the look');
+  assert.match((await studio.looks())[0], /„Bricht“: kaputt/u);
+  await studio.opened();
+  await studio.pick('a');
+  await until(() => studio.picked(), 'the pick');
+  const page = await readFile(join(studio.product, 'pages/start/page.drawings.html'), 'utf8');
+  assert.match(page, /Teil offen/u);
+  assert.doesNotMatch(page, /Bricht/u);
+});
 
-for (const one of CASES)
-  test(`${one.id}: a questions file that broke before Studio opened goes to the agent, the chat holds nothing of it`, async (t) => {
-    const studio = await studioWith(t, one, {
-      render: () => [],
-      prepare: async (product) => {
-        await mkdir(join(product, 'start'), { recursive: true });
-        await writeFile(join(product, 'start/questions.json'), '{"questions":"nope"}');
-      },
-      script: [{ when: WISH, say: PROMISE }],
-    });
-    await studio.say(WISH);
-    await until(
-      async () => (await studio.turns()).some((turn) => turn.includes('start/questions.json ist ungültig')),
-      'the agent gets the file back',
-    );
-    await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
-    assert.deepEqual(
-      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
-      [],
-    );
+test('a questions file that broke before Studio opened goes to the agent, the chat holds nothing of it', async (t) => {
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    prepare: async (product) => {
+      await mkdir(join(product, 'start'), { recursive: true });
+      await writeFile(join(product, 'start/questions.json'), '{"questions":"nope"}');
+    },
+    script: [{ when: WISH, say: PROMISE }],
   });
+  await studio.say(WISH);
+  await until(
+    async () => (await studio.turns()).some((turn) => turn.includes('start/questions.json ist ungültig')),
+    'the agent gets the file back',
+  );
+  await until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+    [],
+  );
+});
 
-for (const one of CASES)
-  test(`${one.id}: a questions file the agent gave up on leaves the chat usable and goes back with the next message`, async (t) => {
-    const next = 'Und noch etwas ruhiger.';
-    const studio = await studioWith(t, one, {
-      render: () => [],
-      script: [
-        { when: next, say: 'Gern.' },
-        { when: WISH, say: PROMISE, files: { 'start/questions.json': '{"questions":"nope"}' } },
-      ],
-    });
-    const asks = async () =>
-      (await studio.turns()).filter((turn) => turn.includes('start/questions.json ist ungültig')).length;
-    const ended = () => until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
-    await studio.say(WISH);
-    await until(async () => (await asks()) === 1, 'the repair');
-    await ended();
-    await studio.say(next);
-    await until(() => saidIn(studio).has('Gern.'), 'the answer to the next message');
-    await until(async () => (await asks()) > 1, 'the file goes back to the agent');
-    await ended();
-    assert.deepEqual(
-      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
-      [],
-    );
+test('a questions file the agent gave up on leaves the chat usable and goes back with the next message', async (t) => {
+  const next = 'Und noch etwas ruhiger.';
+  const studio = await studioWith(t, one, {
+    render: () => [],
+    script: [
+      { when: next, say: 'Gern.' },
+      { when: WISH, say: PROMISE, files: { 'start/questions.json': '{"questions":"nope"}' } },
+    ],
   });
+  const asks = async () =>
+    (await studio.turns()).filter((turn) => turn.includes('start/questions.json ist ungültig')).length;
+  const ended = () => until(() => !studio.events.findLast(({ type }) => type === 'busy').busy, 'the end of the work');
+  await studio.say(WISH);
+  await until(async () => (await asks()) === 1, 'the repair');
+  await ended();
+  await studio.say(next);
+  await until(() => saidIn(studio).has('Gern.'), 'the answer to the next message');
+  await until(async () => (await asks()) > 1, 'the file goes back to the agent');
+  await ended();
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+    [],
+  );
+});

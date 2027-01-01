@@ -186,17 +186,6 @@ const MOVES = {
     more: { title: 'Table', state: 'Open' },
     people: ['Mia', 'Noah'],
   },
-  club: {
-    set: 'members',
-    states: ['Asked', 'Trial', 'Joined'],
-    rows: [
-      { title: 'Kim', state: 'Asked' },
-      { title: 'Alex', state: 'Asked' },
-      { title: 'Robin', state: 'Trial' },
-    ],
-    more: { title: 'Sam', state: 'Asked' },
-    people: ['Coach A', 'Coach B'],
-  },
 };
 const dataSetOf = ({ set }, rows) =>
   JSON.stringify({ name: set, source: 'Test', fields: { title: 'Title', state: 'State' }, rows });

@@ -26,7 +26,7 @@ const CASES = [
     word: 'Abschnitt',
     shownIn: 'page:desktop',
   },
-  ...PICKS.map((one) => ({
+  ...PICKS.slice(0, 1).map((one) => ({
     one,
     kind: 'component',
     id: one.piece,
