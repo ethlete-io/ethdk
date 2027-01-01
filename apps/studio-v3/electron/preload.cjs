@@ -57,6 +57,8 @@ if (isShellEntry)
         return () => ipcRenderer.removeListener('fault:key', handler);
       },
       press: (where) => ipcRenderer.invoke('fault:press', where),
+      record: (id, text) => ipcRenderer.invoke('fault:record', id, text),
+      stop: (where) => ipcRenderer.invoke('fault:stop', where),
       keep: (id, text) => ipcRenderer.invoke('fault:keep', id, text),
       drop: (id) => ipcRenderer.invoke('fault:drop', id),
     },

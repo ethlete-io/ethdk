@@ -24,16 +24,42 @@ const copyFolder = async (from, to, failed) => {
 export const faultBagOf = ({ root }) => {
   const open = new Map();
   const working = new Set();
+  const dirOf = (id) => join(root, id);
+  const idOf = (at) => at.replaceAll(/[:.]/gu, '-');
+  const saverOf = (dir, fault) => {
+    const writes = queueOf();
+
+    return () => writes.run(() => writeAtomic(join(dir, 'fault.json'), `${JSON.stringify(fault, null, 2)}\n`));
+  };
 
   return {
-    /** Resolves with the id once the folder is there and the `pictures` are taken; `product` is copied after that. */
-    press: async ({ facts, pictures, product }) => {
+    dirOf,
+    /** Writes a folder that holds `facts` already, for a later `press` with its id. */
+    begin: async (facts) => {
       const at = new Date().toISOString();
-      const id = at.replaceAll(/[:.]/gu, '-');
-      const dir = join(root, id);
-      const fault = { text: '', at, missing: product ? { product: 'not copied yet' } : {} };
-      const writes = queueOf();
-      const save = () => writes.run(() => writeAtomic(join(dir, 'fault.json'), `${JSON.stringify(fault, null, 2)}\n`));
+      const id = idOf(at);
+      const fault = { ...facts, at, missing: {} };
+      const save = saverOf(dirOf(id), fault);
+      open.set(id, { dir: dirOf(id), fault, save, whole: Promise.resolve() });
+      await mkdir(dirOf(id), { recursive: true });
+      await save();
+
+      return id;
+    },
+    lose: async (id, name, why) => {
+      const { fault, save } = open.get(id);
+      fault.missing[name] = why;
+      await save();
+    },
+    /** Resolves with the id once the folder is there and the `pictures` are taken; `product` is copied after that. */
+    press: async ({ facts, pictures = {}, product }, { id: begun } = {}) => {
+      const at = new Date().toISOString();
+      const id = begun ?? idOf(at);
+      const dir = dirOf(id);
+      const held = open.get(begun)?.fault;
+      const missing = { ...held?.missing, ...(product && { product: 'not copied yet' }) };
+      const fault = { ...held, text: held?.text ?? '', at, missing };
+      const save = saverOf(dir, fault);
       const part = (name, work) => work().catch((error) => (fault.missing[name] = error.message));
 
       const read = Object.entries(facts).map(([name, fact]) => part(name, async () => (fault[name] = await fact())));

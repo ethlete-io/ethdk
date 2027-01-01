@@ -851,6 +851,8 @@ export type StudioApi = {
   fault: {
     onKey: (listener: () => void) => () => void;
     press: (where: FaultPlace) => Promise<string>;
+    record: (id: string, text: string) => Promise<void>;
+    stop: (where: FaultPlace) => Promise<string>;
     keep: (id: string, text: string) => Promise<void>;
     drop: (id: string) => Promise<void>;
   };

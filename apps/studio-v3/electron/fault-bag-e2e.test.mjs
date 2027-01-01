@@ -1,8 +1,9 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { besideWork, PRODUCTS } from './fixtures/beside-work.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
@@ -23,6 +24,22 @@ const faultKey = (inspect, windowUrl) =>
     })()`,
   );
 
+const traceOf = async (file) => {
+  const { traceEvents } = JSON.parse(gunzipSync(await readFile(file)).toString('utf8'));
+
+  return {
+    started: traceEvents.some((event) => event.name === 'TracingStartedInBrowser'),
+    longestTask: Math.max(...traceEvents.filter((event) => event.name === 'RunTask').map((event) => event.dur ?? 0)),
+    sampled: new Set(
+      traceEvents
+        .filter((event) => event.name === 'ProfileChunk')
+        .flatMap((event) => event.args.data.cpuProfile?.nodes ?? [])
+        .map((node) => node.callFrame.functionName),
+    ),
+    screenshots: traceEvents.filter((event) => event.name === 'Screenshot').length,
+  };
+};
+
 for (const product of PRODUCTS) {
   test(`${product.name}: a fault is kept while the agent draws`, { timeout: 300_000 }, async (t) => {
     const inspect = await freePort();
@@ -42,7 +59,14 @@ for (const product of PRODUCTS) {
         'the whole fault',
         20_000,
       );
-    const button = page.locator('et-fault-bag button');
+    const button = page.locator('et-fault-bag button[aria-label]');
+    const shoot = async (name) => {
+      if (!shotDir) return;
+      await mkdir(shotDir, { recursive: true });
+      await page.getByText('Festgehalten', { exact: true }).waitFor({ state: 'hidden' });
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: join(shotDir, `fault-record-${product.name}-${name}.png`) });
+    };
     const field = page.getByLabel('Was ist passiert?');
     const focused = () =>
       waitFor(() => field.evaluate((input) => input === document.activeElement), 'the field has the focus', 10_000);
@@ -102,5 +126,83 @@ for (const product of PRODUCTS) {
     const second = await faultOf((await folders())[1]);
     assert.deepEqual([second.text, second.where.prototype, second.missing], ['', 'window', {}]);
     assert.ok((await readFile(join(root, (await folders())[1], 'prototype.png'))).length > 1_000, 'its picture');
+
+    const record = async (words) => {
+      await button.click();
+      await focused();
+      await field.fill(words);
+      await page.getByRole('button', { name: 'Aufnehmen', exact: true }).click();
+      await page.getByRole('button', { name: 'Aufnahme beenden', exact: true }).waitFor({ timeout: 10_000 });
+      await waitFor(async () => !(await field.count()), 'the field is closed while it records', 10_000);
+    };
+    await shoot('rest');
+    await button.click();
+    await focused();
+    await shoot('field');
+    await field.press('Escape');
+    await waitFor(async () => !(await field.count()), 'closed again', 10_000);
+
+    await record('Es ruckelt');
+    await waitFor(async () => (await folders()).length === 3, 'the sentence is on disk while it records', 10_000);
+    const early = JSON.parse(await readFile(join(root, (await folders())[2], 'fault.json'), 'utf8'));
+    assert.equal(early.text, 'Es ruckelt');
+    await shoot('recording');
+    await page.evaluate(() => {
+      setTimeout(function deliberatelySlow() {
+        const end = performance.now() + 300;
+        while (performance.now() < end);
+      });
+    });
+    await page.waitForTimeout(Number(process.env['STUDIO_RECORD_MS'] ?? 1000));
+    const stoppedAt = Date.now();
+    await faultKey(inspect);
+    await focused();
+    t.diagnostic(`stop to open field: ${Date.now() - stoppedAt} ms`);
+    assert.equal(await field.inputValue(), 'Es ruckelt');
+    await shoot('stopped');
+    await page.keyboard.press('Enter');
+    await saved();
+
+    const third = (await folders())[2];
+    const recorded = await waitFor(
+      async () => {
+        const read = JSON.parse(await readFile(join(root, third, 'fault.json'), 'utf8'));
+
+        return read.trace?.file && !read.missing.product && read;
+      },
+      'the trace is saved',
+      60_000,
+    );
+    assert.deepEqual([recorded.text, recorded.where.productId, recorded.missing], ['Es ruckelt', 'produkt-a', {}]);
+    assert.ok(recorded.trace.start < recorded.trace.end);
+    assert.ok((await readFile(join(root, third, 'window.png'))).length > 10_000, 'the picture of the stop');
+    const trace = await traceOf(join(root, third, recorded.trace.file));
+    assert.ok(trace.started, 'DevTools finds the page');
+    assert.ok(trace.longestTask >= 250_000, 'the slow task');
+    assert.ok(trace.sampled.has('deliberatelySlow'), 'the JS samples');
+    const size = (await stat(join(root, third, recorded.trace.file))).size;
+    t.diagnostic(`trace: ${size} bytes, ${trace.screenshots} screenshots`);
+    if (shotDir) await copyFile(join(root, third, recorded.trace.file), join(shotDir, `${product.name}-trace.json.gz`));
+
+    await record('Weg damit');
+    await button.click();
+    await focused();
+    await field.press('Escape');
+    await waitFor(async () => (await folders()).length === 3, 'Escape drops the sentence and the trace', 60_000);
+
+    await record('Beim Beenden');
+    const fourth = (await folders()).at(-1);
+    await inMain(inspect, `require('electron').app.quit()`).catch(() => undefined);
+    const quit = await waitFor(
+      async () => {
+        const read = JSON.parse(await readFile(join(root, fourth, 'fault.json'), 'utf8'));
+
+        return (read.trace?.file || read.missing.trace) && read;
+      },
+      'quitting saves the recording',
+      20_000,
+    );
+    assert.deepEqual([quit.text, quit.missing], ['Beim Beenden', {}]);
+    assert.ok((await traceOf(join(root, fourth, quit.trace.file))).started);
   });
 }
