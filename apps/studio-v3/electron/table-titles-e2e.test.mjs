@@ -4,6 +4,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const tablesIn = (canvas) =>
@@ -177,6 +178,54 @@ test('tischlerei: the titles of an SDK component at full size stay as they are',
   await shot('table-titles-button');
   assertReadable(tables);
 });
+
+/** The title size each table has, and the one the rule gives: 14 px on the screen with the drawing in the canvas, from 12 px on. */
+const titleSizesIn = (canvas) =>
+  canvas().evaluate(() =>
+    [...document.querySelectorAll('[data-frame-box] [data-design-host]:not([inert]) [data-drawing]')]
+      .filter((drawing) => drawing.checkVisibility() && drawing.querySelector('[data-use-column], [data-use-row]'))
+      .map((drawing) => {
+        const has = drawing.style.getPropertyValue('--studio-table-title-size');
+        drawing.style.removeProperty('--studio-table-title-size');
+        const room = Math.max(320, drawing.ownerDocument.documentElement.clientWidth - 2 * 72);
+        const size = Math.round((14 * drawing.offsetWidth) / room);
+        if (has) drawing.style.setProperty('--studio-table-title-size', has);
+
+        return { has, rule: size > 12 ? `${size}px` : '' };
+      }),
+  );
+
+test(
+  'a wide table of an SDK component has the title size of the rule, on first open and after the prototype',
+  { timeout: 300_000 },
+  async (t) => {
+    const {
+      page: window,
+      canvas,
+      pick,
+      shot,
+    } = await openProduct(
+      t,
+      page(
+        '<main data-section="tore" data-name="Tore" style="padding: 24px"><div style="display: grid; grid-template-columns: 1fr 1fr"><p>Tor 4 ist frei</p><et-form-field style="width: 180px"><et-select aria-label="Zone" placeholder="Zone"><et-select-option value="nord">Nord</et-select-option></et-select></et-form-field></div></main>',
+      ),
+    );
+    await pick('Form field');
+    await settledTables(canvas, (tables) => tables.some(({ texts }) => texts.includes('Primary')));
+    await shot('table-titles-form-field');
+    const opened = await titleSizesIn(canvas);
+    assert.deepEqual(
+      opened.map(({ has }) => has),
+      opened.map(({ rule }) => rule),
+      'on first open',
+    );
+    await openPrototype({ page: window, canvas: canvas() });
+    await leavePrototype({ page: window, canvas: canvas() });
+    await settledTables(canvas, (tables) => tables.some(({ texts }) => texts.includes('Primary')));
+    await shot('table-titles-form-field-after');
+    assert.deepEqual(await titleSizesIn(canvas), opened, 'after the prototype');
+  },
+);
 
 const REAL = process.env['STUDIO_REAL_PRODUCT'];
 

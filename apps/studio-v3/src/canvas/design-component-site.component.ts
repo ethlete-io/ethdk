@@ -135,6 +135,7 @@ import {
   PAIR_ROWS,
   pairRowsIn,
   pairsIn,
+  sizeTitles,
   stackableValueTablesIn,
   USE_TRIED_ATTRIBUTE,
 } from './sdk-use-rows';
@@ -1652,6 +1653,8 @@ export class DesignComponentSiteComponent {
     this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
+    // Order: after the uses have their place. Before it a drawing is as wide as its page, and its titles would be sized for that.
+    if (target && drawingOf) sizeTitles(target, this.renderer);
     this.watchOpened(target);
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();

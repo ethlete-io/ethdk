@@ -1,7 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- Studio wrote this markup, no template of its own holds it */
 import { AngularRenderer } from '@ethlete/core';
 import { LeavingRows } from '../app/studio-state';
-import { sizeTitles } from './sdk-use-rows';
 
 const LEFT_ATTRIBUTE = 'data-use-left';
 const ALSO_ATTRIBUTE = 'data-use-also';
@@ -34,7 +33,6 @@ export const leaveOut = (
     return title && names ? [`${title} = ${names}`] : [];
   });
   setNames(drawing, [...notes, ...(leaving?.notes ?? [])].join('\n'));
-  sizeTitles(drawing, renderer);
 };
 
 /** Has the title of each row use the width of the row, also the room the row has at its sides for what opens there. */
