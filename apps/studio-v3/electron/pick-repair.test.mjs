@@ -420,6 +420,28 @@ for (const one of CASES) {
     assert.equal(linesOf(studio, REPAIR_TEXT), 1);
   });
 
+  test(`${one.id}: a stop does not start the repair of a pick again that the agent already failed`, async (t) => {
+    const studio = await studioWith(t, one);
+    await breakVariant(studio);
+    await studio.repair({});
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+    await until(() => studio.gaveUp(), 'the end of the turn checks');
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the repair is over');
+    for (const messageId of ['eins', 'zwei']) {
+      await studio.close('chat');
+      void studio.call('chat:send', { text: `Nachricht ${messageId}`, step: 'startseite', messageId });
+      await until(async () => (await studio.sent()).some((text) => text.includes(messageId)), 'the agent is at work');
+      assert.equal((await studio.call('chat:stop', { messageId })).isStopped, true);
+      await studio.open('chat');
+      await delay(1000);
+      assert.equal((await studio.sent()).filter(isRepair).length, 1, `after the stop of ${messageId}`);
+    }
+    const told = studio.events.filter(({ type, text }) => type === 'error' && /ist nicht dabei/u.test(text));
+    assert.equal(told.length, 1);
+  });
+
   test(`${one.id}: a repaired pick waits for the person once they wrote something else meanwhile`, async (t) => {
     const studio = await studioWith(t, one);
     const repaired = await breakVariant(studio);

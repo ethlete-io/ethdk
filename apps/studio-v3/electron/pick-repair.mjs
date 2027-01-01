@@ -7,12 +7,13 @@ export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie Ã
 /**
  * The one repair turn after a pick Studio refused (see `PickRefusal`): `refused` tells the person and gives the finding to `ask`,
  * `turnEnded` makes the same pick again with `pickAgain` once its chat has no open turn, within the `check` that ends last on the product, also one of another chat. After `changed`, a change
- * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back. `pickOf` gives the pick a chat still waits for. `isInRepair` tells whether the repair of a pick runs or is about to: its chat has a turn and did not give the fault up. `picked` forgets the repair.
+ * the person made to the product meanwhile, it only tells them that it can be picked. `stopped` asks again after a stop of its chat took the question back, and forgets the repair when the `check` of the stopped chat gave its fault up. `pickOf` gives the pick a chat still waits for. `isInRepair` tells whether the repair of a pick runs or is about to: its chat has a turn and did not give the fault up. `picked` forgets the repair.
  */
 export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, isGivenUp, isLeftToLater }) {
   const open = new Map();
-  const askFor = ({ key, productId, pageId, round, id }, reason, options) =>
-    ask(key, productId, splitFindingOf({ pageId, round, variant: { id, name: id }, reason }), options);
+  const findingOf = ({ pageId, round, id }, reason) =>
+    splitFindingOf({ pageId, round, variant: { id, name: id }, reason });
+  const askFor = (request, reason, options) => ask(request.key, request.productId, findingOf(request, reason), options);
 
   return {
     refused: async ({ folder, reason, at, ...request }, place) => {
@@ -56,10 +57,12 @@ export function pickRepairsOf({ say, ask, pickAgain, isTurnOpen, isTurnComing, i
         else await pickAgain(repair.request, check);
       }
     },
-    stopped: async (key) => {
+    stopped: async (key, check) => {
       const repair = open.get(key);
       const reason = repair && (await pickErrorOf(repair.folder, repair.pick));
-      if (reason && open.get(key) === repair) await askFor(repair.request, reason);
+      if (!reason || open.get(key) !== repair) return;
+      if (check?.isGivenUp(findingOf(repair.request, reason).key)) open.delete(key);
+      else await askFor(repair.request, reason);
     },
     pickOf: (key, productId) => {
       const repair = open.get(key);

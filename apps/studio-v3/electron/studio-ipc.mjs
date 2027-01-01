@@ -1433,6 +1433,8 @@ export function registerStudioIpc({
         (session) => session.key !== key && (session.openTurns.open || session.busyHeld || session.turnChecks.size),
       );
       if (isBesideOther) return { isStopped: false, isRefused: true };
+      // The stop drops the session, and with it the check that knows what was given up.
+      const check = chat.liveSession(key)?.check;
       const { messages = [], ...result } = await chat.stopMessage(key, {
         messageId,
         drop: dropTurn,
@@ -1440,7 +1442,7 @@ export function registerStudioIpc({
       });
       if (!result.isStopped) return result;
       await watch.refresh(key, productId);
-      await repairs.stopped(key);
+      await repairs.stopped(key, check);
       const [beside] = sessionsOn(productId);
       if (beside && leftToLaterTurn.has(productFolderOf(productId))) workEnded(beside);
 
