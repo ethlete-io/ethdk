@@ -151,7 +151,7 @@ test(`the pick of a further page's round writes its content in sections and comp
 });
 
 test('a newer round replaces the further page and what only it reached; what another page uses stays', async (t) => {
-  const { round, read, has, ids, state, pick, write } = await productOf(t, id);
+  const { round, read, has, ids, state, pick, write } = await productOf(t, 'tischlerei');
   const startIds = { elements: await ids('elements'), components: await ids('components') };
   const start = await read('pages/start/page.html');
   const markups = await Promise.all(startIds.elements.map((one) => read(`elements/${one}/${one}.html`)));

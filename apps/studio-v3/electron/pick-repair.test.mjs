@@ -181,10 +181,10 @@ const writeFurtherPage = async (studio, one) => {
 const linesOf = (studio, line) => studio.said().filter((text) => text === line).length;
 
 const one = {
-  id: 'lagerleitstand',
-  component: 'kennzahl',
-  section: 'kennzahlen',
-  further: '<main><section data-section="team" data-name="Team"><h1>Schicht</h1><p>Früh und spät</p></section></main>',
+  id: 'tischlerei',
+  component: 'frage',
+  section: 'fragen',
+  further: '<section data-section="team" data-name="Team"><h1>Werkstatt</h1><p>Sechs Leute</p></section>',
 };
 
 test('a refused pick is made again by itself once the agent repaired the variant', async (t) => {

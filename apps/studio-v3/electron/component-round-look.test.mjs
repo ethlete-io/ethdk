@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
-import { PICK, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
+import { PICK, PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { hostLookOf } from './split-host-look.mjs';
 
@@ -114,7 +114,7 @@ test('a round without a class file has the look of the component', async (t) => 
 
 test('a round without a host class keeps each look a place can name', async (t) => {
   const look = { input: 'aussehen', looks: [{ classes: CURRENT }, { word: 'aussehen-2', classes: DRAWN }] };
-  const { preview, pick } = await opened(t, PICK, {
+  const { preview, pick } = await opened(t, PICKS[1], {
     current: `'[class]': \`aussehen() === 'aussehen-2' ? '${DRAWN}' : '${CURRENT}'\``,
     input: " public readonly aussehen = input<'aussehen-2'>();",
     source: `export class Neu ${members}\n`,

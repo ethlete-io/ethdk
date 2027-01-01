@@ -167,7 +167,7 @@ for (const [id, stays] of [
   ['b', false],
 ])
   test(`a section pick leaves a component that an open component round places; its pick of ${id} ${stays ? 'keeps' : 'removes'} it`, async (t) => {
-    const { folder, read, pick, places } = await opened(t, { name, other, pageId: 'start' });
+    const { folder, read, pick, places } = await opened(t, { name: other, other: name, pageId: 'start' });
     const content = await read('pages/zweite/content.html');
     const elements = [...new Set([...places, ...placesOf(content)].map((one) => one.id))];
     const inside = new Map(

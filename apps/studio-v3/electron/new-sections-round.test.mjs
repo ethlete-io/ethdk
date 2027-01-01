@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, dropSection, moveSection, settleNewSections } from './adopt.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
-import { PICK, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -27,12 +27,13 @@ const idsIn = (html) => [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, i
 
 const changeOf = (id) => ({ id, text: `${id}.` });
 
+const [PICK, OTHER_PICK] = PICKS;
 const { name } = PICK;
-const opened = async (t, sectionsOf) => {
+const opened = async (t, sectionsOf, pick = PICK) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-new-sections-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const product = join(root, '.ethlete', 'design', 'produkt-a');
-  const { dir } = await writeSectionPick(product, PICK);
+  const { dir } = await writeSectionPick(product, pick);
   await rm(join(product, dir), { recursive: true });
   const ids = async () => (await startStateOf(product)).page.sections.map(({ id }) => id);
   const before = await ids();
@@ -144,11 +145,15 @@ test(`${name}: a proposal follows its section when that one was moved or replace
   assert.deepEqual(await ids(), [first, second, fourth, 'neu', third, ...rest]);
 });
 
-test(`${name}: a later round ends the older ones only, what was left out stays known`, async (t) => {
-  const { product, before, dir, open, take } = await opened(t, ([first, second]) => ({
-    a: { id: 'neu-a', after: first },
-    b: { id: 'neu-b', after: second },
-  }));
+test(`${OTHER_PICK.name}: a later round ends the older ones only, what was left out stays known`, async (t) => {
+  const { product, before, dir, open, take } = await opened(
+    t,
+    ([first, second]) => ({
+      a: { id: 'neu-a', after: first },
+      b: { id: 'neu-b', after: second },
+    }),
+    OTHER_PICK,
+  );
   const [first, second, third] = before;
   const changes = async () => JSON.parse(await readFile(join(product, 'pages/start/changes.json'), 'utf8'));
   const later = dir.replace(/1$/u, '2');

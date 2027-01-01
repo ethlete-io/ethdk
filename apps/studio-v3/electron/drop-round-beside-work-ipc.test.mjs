@@ -2,8 +2,10 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drawing, KINDS, pickStart } from './fixtures/drop-round-studio.mjs';
-import { CASE, until } from './fixtures/names-turn-studio.mjs';
+import { CASES, until } from './fixtures/names-turn-studio.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+
+const CASE = CASES[1];
 
 for (const [drawn, dropped] of [
   ['start page', 'foundation'],

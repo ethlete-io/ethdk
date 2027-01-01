@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 
 /** What a message to the agent says about renamed parts: old key to key now. */
 const renamesIn = (text) => new Map([...text.matchAll(/^- (\S+)\/ → (\S+)\/$/gmu)].map(([, from, to]) => [from, to]));
@@ -12,6 +12,8 @@ const inputsIn = (text) =>
   new Map(
     [...text.matchAll(/^- (components\/[^.:\s]+): (\S+) → (\S+)$/gmu)].map(([, at, from, to]) => [`${at}.${from}`, to]),
   );
+
+const CASE = CASES[1];
 
 test('a wish on a component from before the names reaches it as it is called now', async (t) => {
   const studio = await studioWith(t, CASE);

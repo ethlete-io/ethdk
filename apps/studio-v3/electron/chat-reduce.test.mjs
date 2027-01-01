@@ -296,8 +296,12 @@ test('a comment is handled with its message or the answer to its question, and o
   assert.deepEqual(handled([message, { kind: 'user', id: 'n', text: 'x' }, answer], state(['a', 'n'], false)), []);
 });
 
-const name = 'lagerleitstand';
-const rounds = { layoutRounds: [{ number: 1 }, { number: 2 }], adoptedUpTo: { startseite: 1 } };
+const name = 'tischlerei';
+const rounds = {
+  layoutRounds: [{ number: 1 }, { number: 2 }],
+  sectionRounds: [{ section: 'fragen', number: 1 }],
+  adoptedUpTo: { startseite: 1 },
+};
 
 const state = (more) => ({ ...start('startseite'), ...more });
 const stepping = (on) => ({ type: 'stepping', stepping: on });
