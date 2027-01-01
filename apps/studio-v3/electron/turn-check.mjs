@@ -153,6 +153,7 @@ export function turnCheckOf({
   const unreadable = fix.flatMap(({ refusal }) => (refusal ? [refusal] : []));
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
+  const picked = rounds.find(({ isPicked }) => isPicked);
   const message = [
     unreadable.length
       ? `Studio kann diese Dateien nicht lesen:\n${unreadable.map(lookErrorForAgentOf).join('\n')}\nKorrigiere sie.`
@@ -161,7 +162,7 @@ export function turnCheckOf({
       ? `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${sdk.map(({ rule, text }) => `- ${rule}: ${text}`).join('\n')}\nKorrigiere die Dateien.`
       : '',
     rounds.length
-      ? `Studio zeigt diese Runden erst, wenn ihre Prüfung durch ist:\n${rounds.map(({ text }) => `- ${text}`).join('\n')}\nKorrigiere die Runden-Dateien.`
+      ? `Studio zeigt diese Runden erst, wenn ihre Prüfung durch ist:\n${rounds.map(({ text }) => `- ${text}`).join('\n')}\nKorrigiere die Runden-Dateien.${picked ? ` Die Person hat die Variante „${picked.variant}“ gewählt. Ändere ihr Aussehen nicht.` : ''}`
       : '',
   ]
     .filter(Boolean)
@@ -182,8 +183,13 @@ export function turnCheckOf({
 
 /** The repair message for the one round finding a refused pick brings. */
 export const pickMessageOf = (finding) =>
-  turnCheckOf({ tracker: checkTrackerOf(), questionErrors: [], refusals: [], findings: [], roundFindings: [finding] })
-    .message;
+  turnCheckOf({
+    tracker: checkTrackerOf(),
+    questionErrors: [],
+    refusals: [],
+    findings: [],
+    roundFindings: [{ ...finding, isPicked: true }],
+  }).message;
 
 export const turnAfterOf = ({
   run,
@@ -373,17 +379,22 @@ export const turnAfterOf = ({
     const isNamedBetter = (error) => broken.some(({ line }) => error.endsWith(`: ${line}`));
     const brokenReaders = broken.map(({ file, line }) => `${file}: ${line}`);
     const toCheck = { readsClasses: areSetsChanged, withUntold: true };
+    const isOfPick = ({ pageId }, { round, variantId }) =>
+      refusedPick?.pageId === (pageId ?? START_PAGE_ID) &&
+      round === `layout:${refusedPick.round}` &&
+      variantId === refusedPick.id;
+    const openOf = (one) =>
+      withoutPickInRepair(session.productId, one, openRoundFindingsOf(session.productId, one, toCheck)).map(
+        (finding) => (finding.blocksPick && isOfPick(one, finding) ? { ...finding, isPicked: true } : finding),
+      );
     const roundFindings = [
-      ...withoutPickInRepair(session.productId, state, openRoundFindingsOf(session.productId, state, toCheck)),
+      ...openOf(state),
       ...hidden.flatMap((one) => {
-        const open = withoutPickInRepair(session.productId, one, openRoundFindingsOf(session.productId, one, toCheck));
+        const open = openOf(one);
         const isOwn = newPages.includes(one.pageId);
         const ofSets = areSetsChanged ? findingsOfSets(open, isSetChanged) : [];
 
-        const isOfPick = ({ round, variantId }) =>
-          pickPages.includes(one.pageId) && round === `layout:${refusedPick.round}` && variantId === refusedPick.id;
-
-        return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding) || isOfPick(finding));
+        return open.filter((finding) => finding.direct || isOwn || ofSets.includes(finding) || isOfPick(one, finding));
       }),
     ];
     // Also the released ones: as a refusal, an alternative the agent gave up would go back to it.

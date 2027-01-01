@@ -221,6 +221,24 @@ for (const one of CASES) {
     assert.equal((await studio.sent()).filter(isRepair).length, 1);
   });
 
+  for (const when of ['rests', 'works'])
+    test(`${one.id}: the repair of a pick refused while the agent ${when} says that the person chose the look`, async (t) => {
+      const studio = await studioWith(t, one);
+      const repaired = await breakVariant(studio);
+      await studio.repair(repaired);
+      await studio.open('names');
+      if (when === 'works') {
+        void studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+        await until(async () => (await studio.sent()).length, 'the agent is at work');
+      }
+      await studio.pick(1);
+      await studio.open('chat');
+      await until(() => studio.noted().length, 'the pick made again');
+      const repairs = (await studio.sent()).filter(isRepair);
+      assert.equal(repairs.length, 1);
+      assert.match(repairs[0], /Die Person hat die Variante „[^“]+“ gewählt\. Ändere ihr Aussehen nicht\./u);
+    });
+
   test(`${one.id}: a pick refused while the agent works costs one repair and is made again after it`, async (t) => {
     const studio = await studioWith(t, one);
     const repaired = await breakVariant(studio);
