@@ -853,6 +853,19 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   return [...cells, ...rows];
 };
 
+const USE_LAYERS = 'studio-use-layers';
+
+/** A layer for each use: Chromium draws curves and text with other edges where its raster tiles cut a shared one. */
+// Order: before the first draw. A layer inside a use (a backdrop filter) is not drawn again when `rowsOnPixels` moves
+// it by a part of a pixel; only below `will-change: transform` does that part never reach the picture.
+const usesOnLayers = (win: Window) => {
+  if (win.document.getElementById(USE_LAYERS)) return;
+  const style = win.document.createElement('style');
+  style.id = USE_LAYERS;
+  style.textContent = `:is(${DRAWN_ROWS}, ${DRAWN_CELLS}) > :not([data-use-title]) { will-change: transform !important; }`;
+  win.document.head.append(style);
+};
+
 /** Puts every row and cell on a whole pixel: the same picture half a pixel lower is drawn with other edges. */
 const rowsOnPixels = (win: Window) => {
   for (const row of win.document.querySelectorAll<HTMLElement>(DRAWN_ROWS)) {
@@ -864,9 +877,6 @@ const rowsOnPixels = (win: Window) => {
     const { height } = use.getBoundingClientRect();
     const padding = parseFloat(getComputedStyle(use).paddingBottom);
     use.style.paddingBottom = `${padding + Math.ceil(height) - height}px`;
-    // A layer of its own: Chromium draws curves and text with other edges where its raster tiles cut a shared one.
-    for (const drawn of use.querySelectorAll<HTMLElement>(':scope > :not([data-use-title])'))
-      drawn.style.willChange = 'opacity';
   }
   const cells = [...win.document.querySelectorAll<HTMLElement>('table:has([data-use-line]) :is(td, th)')];
   const sizes = cells.map((cell) => cell.getBoundingClientRect());
@@ -1013,6 +1023,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   let giveUpSdkPart = () => undefined as void;
   const renderSdkPart = (input: SdkPartRenderInput) => {
     const { settled } = redrawWaitOf();
+    usesOnLayers(win);
     bridge.freeDesign();
     let isGivenUp = false;
     const givenUp = new Promise<never>((_, reject) => {

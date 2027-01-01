@@ -43,6 +43,21 @@ for (const [name, { html, hasLabel, equal }] of Object.entries(PRODUCTS))
     for (const row of equal) assert.ok(rows.includes(row), `${row} looks like the row at rest`);
   });
 
+const glassOf = (html) =>
+  `<div style="padding: 0.3px 0; backdrop-filter: blur(12px); background: rgb(120 120 120 / 20%)">${html}</div>`;
+
+for (const [name, { html }] of Object.entries(PRODUCTS))
+  test(`${name}: a part that stands on glass gets an answer too`, async (t) => {
+    const { output } = await openProduct(t, pageOf(glassOf(html)));
+    const answers = () => [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
+    await waitFor(() => answers().length >= 2, 'the answers', 90_000);
+    for (const { part, rows } of answers()) {
+      assert.ok(rows, `${part} has a steady picture`);
+      assert.ok(Object.values(rows).flat().length, `${part} has rows that look like the one at rest`);
+      assert.ok(!Object.values(rows).flat().includes(':focus-visible'), 'the focus is seen');
+    }
+  });
+
 const GRIDS = {
   tischlerei: {
     equal: ['stretchContents=true'],
