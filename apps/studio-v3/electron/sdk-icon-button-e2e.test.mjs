@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { openPrototype } from './fixtures/prototype.mjs';
 import { sdkTagsPromptOf } from './sdk-parts-prompt.mjs';
@@ -174,8 +174,7 @@ const sidesOf = (hosts) =>
 
 for (const [id, { part, html }] of Object.entries(SLOTTED))
   test(`an icon of ${id} stands in the icon place of the SDK part around it`, { timeout: 240_000 }, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-icon-slot-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = await studioDirOf(t, 'studio-icon-slot-');
     const section = `<section data-section="probe" data-name="Probe"><h2>Probe</h2><div class="zeile">${html(`<studio-icon name="${ICONS[id]}" />`)}</div></section>`;
     const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id, section) });
     await page.setViewportSize({ width: 1600, height: 1000 });
