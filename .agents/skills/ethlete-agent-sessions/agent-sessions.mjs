@@ -540,6 +540,9 @@ const ownScopePreloadWords = () => {
   const option = `--import=data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
   return [`--setenv=NODE_OPTIONS=${[process.env['NODE_OPTIONS'], option].filter(Boolean).join(' ')}`];
 };
+// Each percentage is of the physical memory, the swap one too. Without OOMPolicy=continue systemd stops the whole agent
+// when the kernel kills one of its jobs at the cap.
+const AGENT_SCOPE_LIMITS = ['MemoryHigh=50%', 'MemoryMax=60%', 'MemorySwapMax=2%', 'OOMPolicy=continue'];
 const agentScopeWords = (session) =>
   userScopesWork()
     ? [
@@ -551,6 +554,7 @@ const agentScopeWords = (session) =>
         `--unit=agent-${session.replace(/[^A-Za-z0-9_-]/g, '-')}-${Date.now()}`,
         '-p',
         'ManagedOOMPreference=avoid',
+        ...AGENT_SCOPE_LIMITS.flatMap((limit) => ['-p', limit]),
         ...ownScopePreloadWords(),
         '--',
       ]

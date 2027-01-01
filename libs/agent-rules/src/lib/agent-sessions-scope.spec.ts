@@ -141,6 +141,8 @@ describe('agent-sessions', () => {
         expect(words.slice(0, 4)).toEqual(['--user', '--scope', '--quiet', '--collect']);
         expect(words[4]).toMatch(new RegExp(`^--unit=agent-claude-scope-${process.pid}-[^/]+$`));
         expect(words.slice(5, 7)).toEqual(['-p', 'ManagedOOMPreference=avoid']);
+        const memoryWords = ['MemoryHigh=50%', 'MemoryMax=60%', 'MemorySwapMax=2%', 'OOMPolicy=continue'];
+        expect(words.slice(7, 15)).toEqual(memoryWords.flatMap((word) => ['-p', word]));
         expect(words.slice(-4)).toEqual(['--', 'sh', '-c', 'node -e 0']);
         expect(readFileSync(preloaded, 'utf8')).toBe('loaded\n');
       } finally {
