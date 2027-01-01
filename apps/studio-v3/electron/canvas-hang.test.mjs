@@ -26,7 +26,6 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-/** How far the last edit of `source` came: each copy of it under `dir`, what the builder serves of it, and how often `canvas` took its class in and what it shows. */
 const editFactsOf = async ({ dir, source, page, canvas, label }) => {
   const name = basename(source);
   const edit = (text) =>
