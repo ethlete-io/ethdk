@@ -82,6 +82,7 @@ for (const id of Object.keys(FIXTURES))
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
     const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+    await waitFor(canvas, 'the canvas', 60_000);
     for (const device of ['desktop', 'phone']) {
       const frame = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready]`);
       await waitFor(
@@ -180,6 +181,7 @@ for (const [id, { part, html }] of Object.entries(SLOTTED))
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
     const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+    await waitFor(canvas, 'the canvas', 60_000);
     const wanted = [...section.matchAll(/data-probe="(\w+)"/gu)].map(([, side]) => side);
     const seen = {};
     for (const device of ['desktop', 'phone']) {
@@ -262,17 +264,32 @@ test('an icon stays whole and centred on the text of an SDK part', { timeout: 24
 <et-chip>${icon} Holztisch</et-chip>
 <et-chip>Holztisch ${icon}</et-chip>
 <et-chip removable>${icon} Holztisch</et-chip>
+<et-form-field><et-label>Suche</et-label><studio-icon etInputPrefix name="phone" /><input etInput /></et-form-field>
 <div etMenu><button et-button type="button" etMenuTrigger>Mehr</button><ng-template etMenuSurface><et-menu><a et-menu-item href="#">${icon} Anrufen</a><a et-menu-item href="#">Anrufen ${icon}</a></et-menu></ng-template></div></div></section>`;
   const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, 'tischlerei', section) });
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  await waitFor(canvas, 'the canvas', 60_000);
   for (const device of ['desktop', 'phone']) {
     const chips = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready] et-chip`);
     await waitFor(async () => (await chips().count()) === 3, `${device} chips`, 60_000);
   }
   await page.waitForTimeout(1500);
   const chips = await inTextOf(canvas().locator('[data-frame-id="page:desktop"] et-chip'));
+  const prefixGap = await canvas()
+    .locator('[data-frame-id="page:desktop"] et-form-field')
+    .evaluate((field) => {
+      const icon = field.querySelector('studio-icon').getBoundingClientRect();
+      const input = field.querySelector('input').getBoundingClientRect();
+      const scale = field.getBoundingClientRect().width / field.offsetWidth;
+
+      return Math.round((input.left - icon.right) / scale);
+    });
+  if (shotDir)
+    await canvas()
+      .locator('[data-frame-id="page:desktop"] et-form-field')
+      .screenshot({ path: join(shotDir, 'text-field.png') });
   const desktop = await openPrototype({ page, canvas: canvas() });
   const trigger = await desktop.locator('button[etmenutrigger]').boundingBox();
   await page.mouse.click(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2);
@@ -287,6 +304,7 @@ test('an icon stays whole and centred on the text of an SDK part', { timeout: 24
   const items = await inTextOf(canvas().locator('et-menu a'));
   t.diagnostic(`chips ${JSON.stringify(chips)}`);
   t.diagnostic(`menu ${JSON.stringify(items)}`);
+  t.diagnostic(`prefix gap ${prefixGap}`);
 
   for (const { size, y, cut } of [...chips, ...items]) {
     assert.ok(size > 0, 'no icon');
@@ -298,4 +316,5 @@ test('an icon stays whole and centred on the text of an SDK part', { timeout: 24
     [16, 16],
     'the menu icon size of the SDK',
   );
+  assert.equal(prefixGap, 8, 'the prefix icon has the gap of a text');
 });

@@ -99,7 +99,7 @@ control registers itself into it via DI - no manual wiring. The shell also draws
 
 An affix takes a text glyph or an [`[etIcon]`](/components/icon#inside-sdk-components-the-size-is-already-set) -
 the shell sizes a directly-projected icon via `--et-form-field-affix-icon-size` (`16px`), so no
-size class is needed.
+size class is needed. A prefix without an `svg` or icon element counts as text and sits closer to the value.
 
 ### One suffix stack
 

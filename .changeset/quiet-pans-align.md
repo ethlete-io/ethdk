@@ -2,4 +2,4 @@
 '@ethlete/components': patch
 ---
 
-An icon written in the text of an `et-chip` or a menu item is no longer cut or raised, and any icon element in a menu item now takes `--et-menu-item-icon-size`.
+Icons in chip and menu item text are no longer cut or raised, and a non-`svg` icon counts as an icon in menu items and form field prefixes.

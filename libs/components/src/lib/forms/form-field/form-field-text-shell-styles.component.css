@@ -90,7 +90,7 @@
         --_et-form-field-label-color-active: var(--et-tone-text);
       }
 
-      &:not(:has(> .et-form-field-shell > .et-form-field-control-frame > .et-form-field-prefix svg)) {
+      &:not(:has(> .et-form-field-shell > .et-form-field-control-frame > .et-form-field-prefix :is(.et-icon, svg))) {
         --_et-form-field-prefix-gap: calc(var(--et-spacing, 0.4rem) * 1);
       }
 
