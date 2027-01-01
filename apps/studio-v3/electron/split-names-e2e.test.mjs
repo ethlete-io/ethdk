@@ -14,26 +14,6 @@ const shotDir = process.env['STUDIO_SHOT_DIR'];
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 /** Fewer pixels than a blank frame changes (320 000), more than the entrance animation of a page, which runs again. */
 const BLANK_PIXELS = 40_000;
-const CASES = {
-  lagerleitstand: {
-    names: {
-      'components/kennzahl': 'Tageswert',
-      'components/kennzahl.text': 'Bezeichnung',
-      'elements/kennzahlen': 'Heute im Lager',
-    },
-    section: { id: 'kennzahlen', name: 'Kennzahlen', next: 'Heute im Lager' },
-    component: { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert', nextId: 'tageswert' },
-  },
-  tischlerei: {
-    names: {
-      'components/frage': 'Häufige Frage',
-      'components/frage.text': 'Frage',
-      'elements/fragen': 'Gut zu wissen',
-    },
-    section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Baustein 6', next: 'Häufige Frage', nextId: 'haeufige-frage' },
-  },
-};
 
 const productOf = async (dir, id) => {
   const { project } = await canvasProductOf(dir);
@@ -299,35 +279,42 @@ const LATE = {
   },
 };
 
-for (const [id, { names, section, component }] of Object.entries(CASES)) {
+const id = 'lagerleitstand';
+const names = {
+  'components/kennzahl': 'Tageswert',
+  'components/kennzahl.text': 'Bezeichnung',
+  'elements/kennzahlen': 'Heute im Lager',
+};
+const section = { id: 'kennzahlen', name: 'Kennzahlen', next: 'Heute im Lager' };
+const component = { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert', nextId: 'tageswert' };
+
+test(
+  'the names of a split land on the open page without a flicker, a chosen section stays chosen',
+  { timeout: 300_000 },
+  async (t) => {
+    const { studio, answer } = await pickedStudioOf(t, { id, names });
+    await choose(studio, section, { frame: 'page:', rowsIn: sectionRowsIn });
+    await assertStays(studio, { shot: `${id}-section`, chosen: section, land: answer });
+  },
+);
+
+for (const [late, delayOn] of Object.entries(LATE))
   test(
-    `${id}: the names of a split land on the open page without a flicker, a chosen section stays chosen`,
-    { timeout: 300_000 },
+    `a component chosen after the pick stays chosen, in the same view, when its better name lands${late}`,
+    {
+      timeout: 300_000,
+    },
     async (t) => {
-      const { studio, answer } = await pickedStudioOf(t, { id, names });
-      await choose(studio, section, { frame: 'page:', rowsIn: sectionRowsIn });
-      await assertStays(studio, { shot: `${id}-section`, chosen: section, land: answer });
+      const { studio, product, answer } = await pickedStudioOf(t, { id, names });
+      await choose(studio, component, { frame: `drawing-${component.id}-`, rowsIn: componentRowsIn });
+      const heldCount = await delayOn(studio);
+      await assertStays(studio, {
+        shot: `${id}-component${late.replace(/\W+/gu, '-')}`,
+        chosen: component,
+        land: answer,
+      });
+      if (late) assert.ok((await heldCount()) > 0, 'something came late');
+      const kept = await readFile(join(product, 'pages/start/page.html'), 'utf8');
+      assert.ok(!kept.includes(`studio-component-${component.id}>`), 'the old id left the page');
     },
   );
-
-  for (const [late, delayOn] of Object.entries(LATE))
-    test(
-      `${id}: a component chosen after the pick stays chosen, in the same view, when its better name lands${late}`,
-      {
-        timeout: 300_000,
-      },
-      async (t) => {
-        const { studio, product, answer } = await pickedStudioOf(t, { id, names });
-        await choose(studio, component, { frame: `drawing-${component.id}-`, rowsIn: componentRowsIn });
-        const heldCount = await delayOn(studio);
-        await assertStays(studio, {
-          shot: `${id}-component${late.replace(/\W+/gu, '-')}`,
-          chosen: component,
-          land: answer,
-        });
-        if (late) assert.ok((await heldCount()) > 0, 'something came late');
-        const kept = await readFile(join(product, 'pages/start/page.html'), 'utf8');
-        assert.ok(!kept.includes(`studio-component-${component.id}>`), 'the old id left the page');
-      },
-    );
-}

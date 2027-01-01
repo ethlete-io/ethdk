@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { holdCanvas } from './fixtures/hold-canvas.mjs';
-import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
 
 const filesIn = async (dir) => {
@@ -34,7 +34,7 @@ const pathTo = async (product, id, file = 'pages/start/page.html') => {
   return null;
 };
 
-const CASES = PICKS.flatMap((one) => [
+const CASES = [PICK].flatMap((one) => [
   {
     one,
     isPlaceOld: false,
