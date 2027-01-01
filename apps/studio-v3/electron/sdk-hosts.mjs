@@ -220,7 +220,7 @@ export function sdkIconOf(element) {
   const children = projectedOf(element.children);
   const at = children.findIndex((child) => child instanceof TmplAstElement && child.name === 'studio-icon');
   const icon = children[at];
-  if (!icon || icon.attributes.some(({ name }) => name === 'ngProjectAs')) return null;
+  if (!icon || icon.attributes.some((/** @type {{ name: string }} */ { name }) => name === 'ngProjectAs')) return null;
   const isTrailing =
     classes.some(({ slots }) => slots.includes('*')) &&
     children.slice(0, at).some((child) => !(child instanceof TmplAstText) || child.value.trim());
