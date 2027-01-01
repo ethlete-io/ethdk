@@ -32,3 +32,23 @@ test('waitFor tries a check that throws before it returns a promise again', asyn
   assert.equal(await waitFor(check, 'the third try', 5_000), 'painted');
   assert.equal(tries, 3);
 });
+
+test('waitFor ends with its message when a check never answers', { timeout: 10_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const ended = assert.rejects(
+    waitFor(() => new Promise(() => undefined), 'the held step', 5_000),
+    /^Error: timed out: the held step$/u,
+  );
+  t.mock.timers.tick(60_000);
+
+  await ended;
+});
+
+test('waitFor takes an answer that comes a little after its limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const late = () => new Promise((resolve) => setTimeout(resolve, 20_000, 'painted'));
+  const answer = waitFor(late, 'the late step', 5_000);
+  t.mock.timers.tick(20_000);
+
+  assert.equal(await answer, 'painted');
+});

@@ -12,10 +12,22 @@ import { pageTreesIn } from './explorer-rows.mjs';
 const headless = fileURLToPath(new URL('../headless.mjs', import.meta.url));
 const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', import.meta.url));
 
+const LATE_ANSWER_MS = 30_000;
+
+const answerBy = async (check, end) => {
+  let timer;
+  const noAnswer = new Promise((resolve) => {
+    timer = setTimeout(resolve, end - Date.now(), null);
+  });
+  const answer = (async () => check())().catch(() => null);
+
+  return Promise.race([answer, noAnswer]).finally(() => clearTimeout(timer));
+};
+
 export const waitFor = async (check, what, ms = 90_000, failureOf = () => undefined) => {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await (async () => check())().catch(() => null);
+    const value = await answerBy(check, end + LATE_ANSWER_MS);
     if (value) return value;
     const failure = failureOf();
     if (failure) throw failure;
