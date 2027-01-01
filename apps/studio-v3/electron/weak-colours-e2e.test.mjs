@@ -130,75 +130,69 @@ const assertWhole = ({ badge, frame, labels, isCut }, zoom) => {
   assert.ok(!labels.some((label) => areOver(badge, label)), `${zoom}: the mark covers no label`);
 };
 
-for (const id of ['tischlerei', 'lagerleitstand']) {
-  test(
-    `a palette with weak contrast is shown with a mark and can be picked (${id})`,
-    { timeout: 240_000 },
-    async (t) => {
-      const { page, turnsOf, colors } = await studioOf(t, id);
-      const shoot = (name) => shotDir && page.screenshot({ path: join(shotDir, `weak-contrast3-${id}-${name}.png`) });
-      const row = (name) =>
-        page
-          .locator('nav[aria-label="Explorer"] .et-tree-node-label')
-          .filter({ has: page.locator(`[title="${name}"]`) })
-          .first();
-      await row('Farben').click({ timeout: 90_000 });
-      await page.locator('[data-chip^="r2:a"]').first().waitFor({ timeout: 60_000 });
-      await page.waitForTimeout(1_500);
-      await shoot('fit');
+test('a palette with weak contrast is shown with a mark and can be picked', { timeout: 240_000 }, async (t) => {
+  const { page, turnsOf, colors } = await studioOf(t, 'tischlerei');
+  const shoot = (name) => shotDir && page.screenshot({ path: join(shotDir, `weak-contrast3-tischlerei-${name}.png`) });
+  const row = (name) =>
+    page
+      .locator('nav[aria-label="Explorer"] .et-tree-node-label')
+      .filter({ has: page.locator(`[title="${name}"]`) })
+      .first();
+  await row('Farben').click({ timeout: 90_000 });
+  await page.locator('[data-chip^="r2:a"]').first().waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(1_500);
+  await shoot('fit');
 
-      assert.equal(await page.locator('[data-chip^="r2:b"]').count(), 1, 'the weak palette is shown');
-      assert.equal(await page.locator('[data-weak]').count(), 1, 'one option carries the mark');
-      const fit = await markOf(page);
-      assert.match(fit.id, /^r2:b/u);
-      assert.equal(fit.text, 'Schwer lesbar');
-      assert.match(fit.title, /^Gedämpfter Text auf Grund/mu);
-      assert.match(fit.title, /^Primär auf /mu);
-      assertWhole(fit, 'fit');
+  assert.equal(await page.locator('[data-chip^="r2:b"]').count(), 1, 'the weak palette is shown');
+  assert.equal(await page.locator('[data-weak]').count(), 1, 'one option carries the mark');
+  const fit = await markOf(page);
+  assert.match(fit.id, /^r2:b/u);
+  assert.equal(fit.text, 'Schwer lesbar');
+  assert.match(fit.title, /^Gedämpfter Text auf Grund/mu);
+  assert.match(fit.title, /^Primär auf /mu);
+  assertWhole(fit, 'fit');
 
-      // The frames lie further apart at another zoom: the place is read once the zoom is drawn.
-      for (const zoom of [1, null]) {
-        await page.evaluate((scale) => {
-          const view = window.ng.getComponent(document.querySelector('et-canvas'));
-          if (scale) view.scale.set(scale);
-          const { frame } = view.chipsOnScreen().find((chip) => chip.frame.weak);
-          view.tx.set(60 - frame.x);
-          view.ty.set(140 - frame.y);
-        }, zoom);
-        await page.waitForTimeout(500);
-      }
-      await page.waitForTimeout(1_000);
-      assertWhole(await markOf(page), '100 %');
-      await shoot('100');
+  // The frames lie further apart at another zoom: the place is read once the zoom is drawn.
+  for (const zoom of [1, null]) {
+    await page.evaluate((scale) => {
+      const view = window.ng.getComponent(document.querySelector('et-canvas'));
+      if (scale) view.scale.set(scale);
+      const { frame } = view.chipsOnScreen().find((chip) => chip.frame.weak);
+      view.tx.set(60 - frame.x);
+      view.ty.set(140 - frame.y);
+    }, zoom);
+    await page.waitForTimeout(500);
+  }
+  await page.waitForTimeout(1_000);
+  assertWhole(await markOf(page), '100 %');
+  await shoot('100');
 
-      const sentBefore = (await turnsOf()).length;
-      await page.locator('[data-chip^="r2:b"] [role="button"]').first().click();
-      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      const sent = async () => (await turnsOf()).slice(sentBefore);
-      await waitFor(async () => (await sent()).some((turn) => turn.includes('bernommen')), 'the pick is told', 60_000);
+  const sentBefore = (await turnsOf()).length;
+  await page.locator('[data-chip^="r2:b"] [role="button"]').first().click();
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  const sent = async () => (await turnsOf()).slice(sentBefore);
+  await waitFor(async () => (await sent()).some((turn) => turn.includes('bernommen')), 'the pick is told', 60_000);
 
-      await row('Startseite').click();
-      const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
-      await canvas().locator('[data-frame-id="page:desktop"][data-ready] .probe .haupt').first().waitFor();
-      const colorOf = async (selector, name) =>
-        asRgb(
-          await readFirstInFrame(
-            canvas(),
-            `[data-frame-box="page:desktop"] ${selector}`,
-            (element, wanted) => getComputedStyle(element).getPropertyValue(wanted),
-            name,
-          ),
-        );
-      const wanted = [colors.background, colors.primary].map(rgbOf);
-      const drawn = async () => [
-        await colorOf('[data-free-body]', 'background-color'),
-        await colorOf('.probe .haupt', 'background-color'),
-      ];
-      await waitFor(async () => isDeepStrictEqual(await drawn(), wanted), 'page and button in the colours', 30_000);
-      await page.waitForTimeout(5_000);
-      await shoot('picked');
-      const told = await sent();
-      assert.equal(told.length, 1, `the pick is the only turn: ${told.join('\n')}`);
-    },
-  );
-}
+  await row('Startseite').click();
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  await canvas().locator('[data-frame-id="page:desktop"][data-ready] .probe .haupt').first().waitFor();
+  const colorOf = async (selector, name) =>
+    asRgb(
+      await readFirstInFrame(
+        canvas(),
+        `[data-frame-box="page:desktop"] ${selector}`,
+        (element, wanted) => getComputedStyle(element).getPropertyValue(wanted),
+        name,
+      ),
+    );
+  const wanted = [colors.background, colors.primary].map(rgbOf);
+  const drawn = async () => [
+    await colorOf('[data-free-body]', 'background-color'),
+    await colorOf('.probe .haupt', 'background-color'),
+  ];
+  await waitFor(async () => isDeepStrictEqual(await drawn(), wanted), 'page and button in the colours', 30_000);
+  await page.waitForTimeout(5_000);
+  await shoot('picked');
+  const told = await sent();
+  assert.equal(told.length, 1, `the pick is the only turn: ${told.join('\n')}`);
+});

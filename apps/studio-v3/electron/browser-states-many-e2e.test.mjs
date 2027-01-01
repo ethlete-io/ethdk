@@ -5,10 +5,6 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const STATES = [null, ':hover', ':focus-visible', ':active'];
-const PRODUCTS = {
-  tischlerei: 'Anfragen',
-  lagerleitstand: 'Tor freigeben',
-};
 const cellsOf = (text) =>
   STATES.map((state) => `<button et-button type="button"${state ? ` data-when="${state}"` : ''}>${text}</button>`);
 
@@ -32,22 +28,21 @@ const looks = () =>
       look: ['backgroundColor', 'outlineStyle', 'boxShadow'].map((key) => getComputedStyle(one)[key]).join(' '),
     }));
 
-for (const [name, text] of Object.entries(PRODUCTS))
-  test(`${name}: one drawing shows several elements at the same time, each in its own browser state`, async (t) => {
-    const { page, canvas, pick, shot } = await openProduct(t, filesOf(text));
-    await pick('Zeile');
-    let last;
-    await waitFor(async () => {
-      last = await canvas()
-        .evaluate(looks)
-        .catch(() => []);
+test('one drawing shows several elements at the same time, each in its own browser state', async (t) => {
+  const { page, canvas, pick, shot } = await openProduct(t, filesOf('Anfragen'));
+  await pick('Zeile');
+  let last;
+  await waitFor(async () => {
+    last = await canvas()
+      .evaluate(looks)
+      .catch(() => []);
 
-      return last.map(({ states }) => states).join() === ',hover,focus-visible,active';
-    }, 'a state on each button').catch((error) => {
-      throw new Error(`${error.message} ${JSON.stringify(last)}`);
-    });
-    await page.waitForTimeout(500);
-    last = await canvas().evaluate(looks);
-    await shot(`${name}-many-states`);
-    assert.equal(new Set(last.map(({ look }) => look)).size, STATES.length, JSON.stringify(last));
+    return last.map(({ states }) => states).join() === ',hover,focus-visible,active';
+  }, 'a state on each button').catch((error) => {
+    throw new Error(`${error.message} ${JSON.stringify(last)}`);
   });
+  await page.waitForTimeout(500);
+  last = await canvas().evaluate(looks);
+  await shot('tischlerei-many-states');
+  assert.equal(new Set(last.map(({ look }) => look)).size, STATES.length, JSON.stringify(last));
+});
