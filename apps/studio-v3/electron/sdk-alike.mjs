@@ -213,7 +213,7 @@ export const mergedPairsOf = (pairs, looks) => {
   return kept.map(({ pair }) => pair);
 };
 
-/** Tells of the `own` of a row or cell of `part` whether its state stands elsewhere: what reacts is plain content of the use, or belongs to another part that has one of the `views`. */
+/** Tells of the `own` of a row or cell of `part` whether its state stands elsewhere: what reacts is plain content of the use, or belongs to another part that has one of the `views` and shows the state there. */
 export const heldElsewhereOf = (part, views) => {
   const idsOn = (element) => {
     const own = element.attributes.filter((name) => name.startsWith(OWN_ATTRIBUTE));
@@ -224,11 +224,11 @@ export const heldElsewhereOf = (part, views) => {
     ];
   };
 
-  return ({ heldBy }) => {
+  return ({ heldBy }, state) => {
     if (!heldBy) return false;
     const ids = heldBy.flatMap(idsOn);
 
-    return !ids.length || ids.some((id) => id !== part.id && views.some((view) => view.id === id));
+    return !ids.length || ids.some((id) => id !== part.id && views.some((view) => view.id === id && view.states.has(state)));
   };
 };
 
@@ -260,7 +260,7 @@ export const statesLeavingOf = (drawings, shots, isElsewhere) => {
         section.own &&
         !homes.has(stateOf(section)) &&
         isRestOfState(section) &&
-        !isElsewhere(section.own) &&
+        !isElsewhere(section.own, stateOf(section)) &&
         isSeen(shot, section)
       )
         homes.set(stateOf(section), section);
@@ -269,7 +269,7 @@ export const statesLeavingOf = (drawings, shots, isElsewhere) => {
 
     return (
       !!section.own &&
-      (isElsewhere(section.own) || (!!home && home !== section && home.own.change === section.own.change))
+      (isElsewhere(section.own, stateOf(section)) || (!!home && home !== section && home.own.change === section.own.change))
     );
   };
 
@@ -682,6 +682,13 @@ export const sdkAlikeOf = ({
   let frames = 0;
   const heldKey = (folder, part) => `${folder}|${part.id}`;
 
+  const browserStatesIn = (folder, drawings) =>
+    new Set(
+      drawings
+        .flatMap((drawing) => Object.values(titlesOf(folder, drawing)).flatMap((titles) => [...titles.keys()]))
+        .filter((id) => browserIds.has(id)),
+    );
+
   /** The picture of every drawing, null when two pictures do not agree on all rows or `isReady` ends it between them. */
   const steadyShotsOf = async (folder, { part, page, state }, isReady = () => true) => {
     const shots = [];
@@ -699,9 +706,11 @@ export const sdkAlikeOf = ({
     const { part } = one;
     const shots = await steadyShotsOf(folder, one);
     if (!shots) return null;
-    const views = one.viewed.filter(
-      ({ drawings }) => !drawings || drawings.some((drawing) => rowCountOf(folder, drawing)),
-    );
+    const views = one.viewed.map(({ id, attribute, drawings = [] }) => ({
+      id,
+      attribute,
+      states: browserStatesIn(folder, drawings),
+    }));
     if (part.isOwn) {
       const leaving = leavingOwnOf(folder, part, shots, views);
 

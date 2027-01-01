@@ -906,7 +906,14 @@ for (const [name, uses] of Object.entries(USES)) {
   });
 }
 
-const VIEWS = [{ id: 'scrollable' }, { id: 'button' }, { id: 'own:sorte', attribute: 'studio-component-sorte' }];
+const ALL_STATES = new Set([':hover', ':focus-visible', ':hover:active']);
+const VIEWS = [
+  { id: 'scrollable', states: ALL_STATES },
+  { id: 'button', states: ALL_STATES },
+  { id: 'own:sorte', attribute: 'studio-component-sorte', states: ALL_STATES },
+  { id: 'own:spiel', attribute: 'studio-component-spiel', states: new Set() },
+  { id: 'own:gast', attribute: 'studio-component-gast', states: new Set([':focus-visible']) },
+];
 const at = (tag, ...attributes) => ({ tag, attributes });
 
 /** Two drawings of one component: its states once, and each value of an input in every state. */
@@ -941,6 +948,15 @@ const HELD = {
   'a button with a view of its own': { heldBy: [at('button', 'et-button')], isGone: true },
   'what a component of the product draws': { heldBy: [at('b'), at('li', 'studio-component-sorte')], isGone: true },
   'a component of the product without a view': { heldBy: [at('b'), at('li', 'studio-component-preis')], isGone: false },
+  'a component whose view shows no states': { heldBy: [at('b'), at('li', 'studio-component-spiel')], isGone: false },
+  'a component whose view shows only another state': {
+    heldBy: [at('b'), at('li', 'studio-component-gast')],
+    isGone: false,
+  },
+  'a button inside a component whose view shows no states': {
+    heldBy: [at('button', 'et-button'), at('li', 'studio-component-spiel')],
+    isGone: true,
+  },
   'a part without a view': { heldBy: [at('input'), at('et-segmented-button')], isGone: false },
   'another use of the same part': { heldBy: [at('et-scrollable')], isGone: false },
 };
