@@ -78,15 +78,15 @@ const assertNew = async ({ read, ids, folder }, { element, component, split }) =
 {
   const product = CASE;
 
-  const { name, element, component } = product;
+  const { element, component } = product;
 
-  test(`${name}: a whole-page pick over a split page leaves no old Baustein and settles every old section round`, async (t) => {
+  test(`a whole-page pick over a split page leaves no old Baustein and settles every old section round`, async (t) => {
     const made = await productOf(t, product);
     await made.pick();
     await assertNew(made, product);
   });
 
-  test(`${name}: a Baustein another page reaches stays, with the ones inside it`, async (t) => {
+  test(`a Baustein another page reaches stays, with the ones inside it`, async (t) => {
     const made = await productOf(t, product, {
       'pages/zweite/page.html': `<main><div studio-component-${component}></div></main>`,
     });
@@ -94,7 +94,7 @@ const assertNew = async ({ read, ids, folder }, { element, component, split }) =
     assert.deepEqual([await made.ids('elements'), await made.ids('components')], [[element], [component]]);
   });
 
-  test(`${name}: a page Studio generates from the start page keeps no Baustein of the old one`, async (t) => {
+  test(`a page Studio generates from the start page keeps no Baustein of the old one`, async (t) => {
     const place = `<section studio-element-${element} data-section="${element}" data-name="Alt"></section>`;
     const { pick, read, ids } = await productOf(t, product, {
       'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
@@ -107,7 +107,7 @@ const assertNew = async ({ read, ids, folder }, { element, component, split }) =
     assert.match(await read(`elements/${element}/${element}.html`), /Zweite Runde/u);
   });
 
-  test(`${name}: a pick that stops half way is the whole old page before the journal and the whole new one after recovery`, async (t) => {
+  test(`a pick that stops half way is the whole old page before the journal and the whole new one after recovery`, async (t) => {
     const made = await productOf(t, product);
     const failingAt = async (pattern) => {
       const restore = useTextWriter((path, text) => {
