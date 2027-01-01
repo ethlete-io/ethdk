@@ -50,6 +50,7 @@ export const treeOf = (html) => {
     expression: html.slice(ast.sourceSpan.start, ast.sourceSpan.end).trim(),
     names: namesOf(ast),
   });
+  const textAroundOf = ({ strings, expressions }) => ({ strings, parts: expressions.map(expressionOf) });
   const classStateOf = (ast) => {
     if (!(ast instanceof Interpolation) || ast.expressions.length !== 1 || ast.strings.some(Boolean)) return;
     const literalOf = (one) => {
@@ -104,6 +105,7 @@ export const treeOf = (html) => {
               ...expressionOf(one.value ?? one.handler),
               expression: /=\s*(["'])([\s\S]*)\1\s*$/u.exec(source)?.[2] ?? '',
               ...(one.value && one.type === BindingType.TwoWay ? { isTwoWay: true } : {}),
+              ...(one.value?.ast instanceof Interpolation ? { textAround: textAroundOf(one.value.ast) } : {}),
             },
             event: !one.value,
           };

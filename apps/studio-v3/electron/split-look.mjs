@@ -188,6 +188,13 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
 
       return value.expression === place.value.expression ? env : null;
     }
+    if (value.textAround) {
+      const { strings, parts } = value.textAround;
+      const given = place?.value?.textAround;
+      if (JSON.stringify(given?.strings) !== JSON.stringify(strings)) return null;
+
+      return parts.reduce((now, part, index) => head(part, given.parts[index], scope, now), env);
+    }
     const pipe = /\s*\|\s*assetUrl\s*$/u;
     const isAsset = pipe.test(value.expression);
     const slot = read({ expression: value.expression.replace(pipe, '') });

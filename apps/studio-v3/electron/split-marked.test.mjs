@@ -39,3 +39,81 @@ test('a marked tag that is an SDK component itself stays', () => {
   assert.deepEqual(components, []);
   assert.match(refused[0].reason, /^Taste: a component cannot stand on this tag$/u);
 });
+
+const cardWith = (button) =>
+  cut(
+    `@for (one of werkzeuge(); track one.id) {<article data-component="Fach" class="fach"><h3>{{ one.name }}</h3>${button}</article>}`,
+  );
+const readAround = ({ components, refused, elements }) => {
+  assert.deepEqual(refused, []);
+  assert.deepEqual(
+    components.map(({ name }) => name),
+    ['Fach'],
+  );
+
+  return { inside: components[0].html, place: elements[0].html };
+};
+
+test('a property of the tag itself beside an SDK directive is an input of the component', () => {
+  const { inside, place } = readAround(
+    cardWith(`<button etButton type="button" [id]="'platz-' + one.id" [title]="one.ort">Leihen</button>`),
+  );
+  assert.match(inside, /<button etButton type="button" \[id\]="kennung\(\)" \[title\]="ort\(\)">/u);
+  assert.match(place, /\[kennung\]="'platz-' \+ one\.id" \[ort\]="one\.ort"/u);
+});
+
+test('an attribute with text around its values keeps the text, each value is an input', () => {
+  for (const tag of ['button etButton', 'button']) {
+    const { inside, place } = readAround(
+      cardWith(`<${tag} type="button" id="platz-{{ one.id }}" title="{{ one.ort }}, {{ one.regal }}">Leihen</button>`),
+    );
+    assert.ok(inside.includes('id="platz-{{ kennung() }}" title="{{ ort() }}, {{ regal() }}"'), inside);
+    assert.match(place, /\[kennung\]="one\.id" \[ort\]="one\.ort" \[regal\]="one\.regal"/u);
+  }
+});
+
+test('an SDK input and a name that no tag knows are no property of the tag', () => {
+  const { inside } = readAround(cardWith(`<button etButton [pressed]="one.aktiv">Leihen</button>`));
+  assert.match(inside, /\[pressed\]="pressed\(\)"/u);
+  for (const given of ['[unbekannt]="one.ort"', 'unbekannt="{{ one.ort }}"']) {
+    const { components, refused } = cardWith(`<button etButton ${given}>Leihen</button>`);
+    assert.deepEqual(components, []);
+    assert.match(refused[0].reason, /^button \[?unbekannt\]?$/u);
+  }
+});
+
+test('an SDK input that is also named like a property of the tag stays an SDK input', () => {
+  const place = (given) =>
+    `<article data-component="Fach" class="fach"><h3>{{ name() }}</h3><button etButton${given}>Leihen</button></article>`;
+  const { components, refused, elements } = cut(place(' [disabled]="verliehen()"') + place(''));
+  assert.deepEqual(refused, []);
+  assert.match(components[0].html, /\[disabled\]="disabledwert\(\)"/u);
+  assert.match(elements[0].html, /\[disabledwert\]="verliehen\(\)"/u);
+});
+
+test('a component with text around a value is used again, as it is and with a further difference', () => {
+  const buttonOf = (row, more) =>
+    `<button etButton${more} type="button" id="platz-{{ ${row}.id }}" title="{{ ${row}.ort }}">Leihen</button>`;
+  const first = cardWith(buttonOf('one', ''));
+  const again = (more) =>
+    splitComponentsOf(
+      {
+        html: pageOf(
+          `@for (two of geraete(); track two.id) {<article data-component="Fach" class="fach"><h3>{{ two.name }}</h3>${buttonOf('two', more)}</article>}`,
+        ),
+        css: '.fach { padding: 1rem }',
+      },
+      { known: first.components },
+    );
+  assert.deepEqual(
+    again('').reused.map(({ id }) => id),
+    ['fach'],
+  );
+  const wider = again(' [pressed]="two.verliehen"');
+  assert.deepEqual(wider.refused, []);
+  assert.deepEqual(wider.components, []);
+  assert.match(
+    wider.elements[0].html,
+    /studio-component-fach [^>]*\[kennung\]="two\.id" \[ort\]="two\.ort" \[pressed\]="two\.verliehen"/u,
+  );
+});

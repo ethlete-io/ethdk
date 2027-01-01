@@ -1,3 +1,4 @@
+import { DomElementSchemaRegistry } from '@angular/compiler';
 import { UNSET } from './sdk-hosts.mjs';
 import { flaggedOf, readsMoreOf } from './named-states.mjs';
 import { isFixedRows } from './split-core.mjs';
@@ -253,6 +254,11 @@ export const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componen
   };
   const valueOf = (value, isRow) => {
     if (!value || isStatic(value)) return value;
+    if (value.textAround) {
+      const { strings, parts } = value.textAround;
+
+      return { ...value, textAround: { strings, parts: parts.map((part) => valueOf(part, isRow)) } };
+    }
     if (value.isTwoWay)
       return !isRow && types.get(value.expression) === 'model'
         ? { expression: symbolOf(value.expression), names: new Set(), isTwoWay: true }
@@ -582,6 +588,24 @@ export const mergerOf = (
       return `${text}${slotOf(spread(at, own), hint, scope, 'value').read}${after}`;
     });
   };
+  const withTextAround = (name, values, at, scope) => {
+    const all = values.map((value) => value?.textAround);
+    if (!all.every(Boolean) || !same(all.map(({ strings }) => strings)))
+      throw new Refused(`${name} with other text in one place`);
+    const [{ strings, parts }] = all;
+    const text = parts.map((part, index) => {
+      const own = all.map((one) => one.parts[index]);
+      const read =
+        same(own) && isOwn(part, scope)
+          ? part.expression
+          : (mixedOf(own, at, scope) ??
+            slotOf(spread(at, own), lastNameOf(part.expression) ?? name, scope, 'value').read);
+
+      return `{{ ${read} }}${escaped(strings[index + 1])}`;
+    });
+
+    return ` ${name}="${escaped(strings[0])}${text.join('')}"`;
+  };
   /** A handler as an output: it sends the names known inside, and the page around the component does every write. */
   const emitOf = (values, hint, at, scope) => {
     const isInner = (name) => scope.has(name);
@@ -841,7 +865,9 @@ export const mergerOf = (
 
         return ` [${name}]="${slotOf(spread(at, own), studioInput, scope, 'studio').read}"`;
       }
-      if (all.every(({ defaults }) => defaults?.has(name))) {
+      const isSdkInput = all.every(({ defaults }) => defaults?.has(name));
+      const hasTextAround = values.some((value) => value?.textAround);
+      if (isSdkInput && !hasTextAround) {
         const mixed = mixedOf(values, at, scope);
         if (mixed) return ` [${name}]="${mixed.replaceAll('"', '&quot;')}"`;
         const own = values.map((value, index) => {
@@ -857,9 +883,12 @@ export const mergerOf = (
       if (
         !isEvent &&
         !isTwoWay &&
-        ((isStudio && !takesBindings) || name.startsWith('#') || (first.isHost && !isDomBinding(name)))
+        ((isStudio && !takesBindings) ||
+          name.startsWith('#') ||
+          (first.isHost && !isSdkInput && !all.every((node) => isDomBinding(node, name))))
       )
         throw new Refused(`${first.tag} ${name}`);
+      if (hasTextAround) return withTextAround(name, values, at, scope);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);
@@ -1006,8 +1035,15 @@ export const keptNamesOf = (old, { html, slots, inner }) => {
   return new Map([...kept].map(([name, own]) => [name, own.replace('eintrag.', '')]));
 };
 
+const DOM = new DomElementSchemaRegistry();
 /** Writes to the tag itself, never to an input of an SDK part that stands on it. */
-const isDomBinding = (name) => /^\[(?:attr|style)\./u.test(name);
+const isDomBinding = ({ tag, isTemplate, defaults }, name) => {
+  if (/^\[(?:attr|style)\./u.test(name)) return true;
+  const property = /^\[?([\w-]+)\]?$/u.exec(name)?.[1];
+  if (!property || isTemplate || !defaults) return false;
+
+  return DOM.hasProperty(tag, DOM.getMappedPropName(property), []);
+};
 
 export const oneLook = (places, { known = null, strict = false } = {}) => {
   try {
