@@ -541,10 +541,10 @@ div:where([data-free-body]) {
   [data-design-host] studio-media > studio-media-label {
     position: absolute;
     z-index: 10;
-    top: 8px;
-    right: 8px;
+    top: calc(var(--studio-label-top) + 8px);
+    right: calc(100% - var(--studio-label-left) - var(--studio-label-width) + 8px);
     width: max-content;
-    max-width: calc(100% - 16px);
+    max-width: calc(var(--studio-label-width) - 16px);
     box-sizing: border-box;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -561,18 +561,18 @@ div:where([data-free-body]) {
 
   [data-design-host] studio-media > studio-media-label[data-slot^='bottom'] {
     top: auto;
-    bottom: 8px;
+    bottom: calc(100% - var(--studio-label-top) - var(--studio-label-height) + 8px);
   }
 
   [data-design-host] studio-media > studio-media-label[data-slot$='left'] {
     right: auto;
-    left: 8px;
+    left: calc(var(--studio-label-left) + 8px);
   }
 
   [data-design-host] studio-media > studio-media-label[data-slot='center'] {
-    top: 50%;
+    top: calc(var(--studio-label-top) + var(--studio-label-height) / 2);
     right: auto;
-    left: 50%;
+    left: calc(var(--studio-label-left) + var(--studio-label-width) / 2);
     translate: -50% -50%;
   }
 

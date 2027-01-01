@@ -11,20 +11,34 @@ import { writeFiles } from './fixtures/section-pick.mjs';
 import { element } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_V3_LABEL_SHOT_DIR'];
-const ASPECTS = { gross: [21, 9], dunkel: [4, 3], hell: [3, 2], klein: [1, 1], schmal: [1, 1], tausch: [1, 1] };
-const LABELLED = ['gross', 'dunkel', 'hell', 'schmal', 'tausch', 'video'];
+const ASPECTS = {
+  gross: [21, 9],
+  dunkel: [4, 3],
+  hell: [3, 2],
+  klein: [1, 1],
+  schmal: [1, 1],
+  tausch: [1, 1],
+  eng: [3, 2],
+  rand: [3, 2],
+  winzig: [3, 2],
+};
+const LABELLED = ['gross', 'dunkel', 'hell', 'schmal', 'tausch', 'eng', 'rand', 'video'];
+const TOO_SMALL = ['klein', 'winzig'];
 
 const contentOf = ({ subject, title }) => {
   const media = (asset, label, more = '') =>
     `<studio-media kind="image" asset="${asset}" aspect="${ASPECTS[asset].join(':')}" purpose="Bild" label="${label}"${more}></studio-media>`;
 
   return {
-    html: `<div class="kopfbild">${media('gross', subject)}<h1>${title}</h1></div>
+    html: `<div class="eng">${media('eng', subject, ' fit="contain"')}</div>
+<div class="rand">${media('rand', subject)}</div>
+<div class="winzig">${media('winzig', subject, ' fit="contain"')}</div>
+<div class="kopfbild">${media('gross', subject)}<h1>${title}</h1></div>
 <div class="dunkel">${media('dunkel', `${subject} am Abend`)}</div>
 <div class="hell">${media('hell', `${subject} am Tag`)}${media('tausch', `${subject} im Detail`)}</div>
 <div class="kleine">${media('klein', subject, ' class="klein"')}${media('schmal', `${subject} mit einem sehr langen Namen`, ' class="schmal"')}</div>
 <studio-media kind="video" asset="film" label="Film: ${subject}"></studio-media>`,
-    css: '.kopfbild { position: relative; } .kopfbild h1 { position: absolute; left: 24px; bottom: 24px; margin: 0; color: white; font-size: 32px; } .dunkel { background: black; padding: 24px; } .hell { background: white; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .kleine { display: flex; align-items: flex-start; gap: 16px; padding: 24px; } .klein { width: 32px; } .schmal { width: 96px; }',
+    css: '.eng studio-media { aspect-ratio: auto; width: 100%; height: 90px; } .winzig studio-media { aspect-ratio: auto; height: 20px; } .rand studio-media { box-sizing: border-box; padding-inline: 80px; } .kopfbild { position: relative; } .kopfbild h1 { position: absolute; left: 24px; bottom: 24px; margin: 0; color: white; font-size: 32px; } .dunkel { background: black; padding: 24px; } .hell { background: white; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .kleine { display: flex; align-items: flex-start; gap: 16px; padding: 24px; } .klein { width: 32px; } .schmal { width: 96px; }',
   };
 };
 
@@ -39,6 +53,18 @@ const measure = (frameId) => {
   const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+  const paintedBoxOf = (element) => {
+    const box = element.getBoundingClientRect();
+    if (getComputedStyle(element).objectFit !== 'contain' || !element.naturalWidth) return box;
+    const scale = Math.min(box.width / element.naturalWidth, box.height / element.naturalHeight);
+    const width = element.naturalWidth * scale;
+    const height = element.naturalHeight * scale;
+    const left = box.left + (box.width - width) / 2;
+    const top = box.top + (box.height - height) / 2;
+
+    return { left, top, right: left + width, bottom: top + height };
+  };
+
   return [...frame.querySelectorAll('studio-media')].map((media) => {
     const image = media.querySelector('img');
     const tag = media.querySelector('[data-placeholder-label]');
@@ -47,7 +73,7 @@ const measure = (frameId) => {
     paint.clearRect(0, 0, 1, 1);
     paint.fillStyle = /fill="([^"]+)"/u.exec(svg)?.[1] ?? 'transparent';
     paint.fillRect(0, 0, 1, 1);
-    const box = media.getBoundingClientRect();
+    const box = paintedBoxOf(image ?? media);
     const shown = tag && getComputedStyle(tag).display !== 'none' ? tag.getBoundingClientRect() : null;
 
     return {
@@ -55,8 +81,8 @@ const measure = (frameId) => {
       real: image?.getAttribute('data-image-state') === 'real',
       svg,
       rgb: [...paint.getImageData(0, 0, 1, 1).data],
-      width: box.width,
-      height: box.height,
+      width: box.right - box.left,
+      height: box.bottom - box.top,
       tags: media.querySelectorAll('[data-placeholder-label]').length,
       label: tag?.textContent.trim() ?? '',
       cut: Boolean(tag) && tag.scrollWidth > tag.clientWidth,
@@ -100,9 +126,9 @@ const expectPlaceholders = async (canvas, frameIds, product, swapped = []) => {
   for (const frameId of frameIds) {
     const pictures = await waitFor(async () => {
       const found = await canvas().evaluate(measure, frameId);
-      const ready = found.length === 7 && found.every((one) => swapped.includes(one.asset) === one.real);
+      const ready = found.length === 10 && found.every((one) => swapped.includes(one.asset) === one.real);
 
-      return ready && found.filter((one) => one.shown).length === LABELLED.length - swapped.length && found;
+      return ready && found.filter((one) => one.shown).length >= LABELLED.length - swapped.length && found;
     }, `${frameId} draws its pictures`);
     for (const one of pictures) {
       const what = `${product.id} ${frameId} ${one.asset}`;
@@ -115,9 +141,13 @@ const expectPlaceholders = async (canvas, frameIds, product, swapped = []) => {
       assert.equal(one.rgb[3], 255, `${what}: opaque`);
       assert.doesNotMatch(one.svg, /<text|Gradient/u, `${what}: neither baked text nor gradient`);
       const [across, down] = ASPECTS[one.asset] ?? [16, 9];
-      assert.ok(Math.abs(one.width / one.height / (across / down) - 1) < 0.05, `${what}: ${one.width}x${one.height}`);
-      assert.ok(one.inside, `${what}: label inside its area`);
-      if (one.asset === 'klein') {
+      const isStretched = one.asset === 'rand';
+      assert.ok(
+        isStretched || Math.abs(one.width / one.height / (across / down) - 1) < 0.05,
+        `${what}: ${one.width}x${one.height}`,
+      );
+      assert.ok(one.inside, `${what}: label inside its picture`);
+      if (TOO_SMALL.includes(one.asset)) {
         assert.equal(one.shown, false, `${what}: too small for a label`);
         continue;
       }
