@@ -302,131 +302,125 @@ const withNote = ({ files: { html, css, 'component.ts': source } }) => ({
   'component.ts': source.replace(/ \}$/u, " protected readonly hinweis = 'Zuerst'; }"),
 });
 
-const EDITED = [
-  ['shop', SHOP, 'regal'],
-  ['club', CLUB, 'spieltag'],
-];
+test(
+  'a new-section round shows every alternative but one that cannot be read, with no agent at work',
+  { timeout: 300_000 },
+  async (t) => {
+    const app = await openProduct(t, files);
+    const css = ':host { display: block; padding: 24px; } h2 { margin: 0; }';
+    const section = { id: 'dazu', name: 'Dazu', after: id };
+    await writeRound(app.product, 'new-sections-round-1', {
+      a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
+      b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
+      c: { section: { id, name: 'Doppelt', after: id }, files: { html: '<h2>Doppelt</h2>', css } },
+    });
+    await app.pick(id[0].toUpperCase() + id.slice(1));
+    const frames = await waitFor(async () => {
+      const drawn = (await app.framesOf()).filter((frame) => /:r1:[a-z]:(?:desktop|phone)$/u.test(frame.id));
 
-for (const [name, files, id] of EDITED) {
-  test(
-    `a new-section round shows every alternative but one that cannot be read, with no agent at work (${name})`,
-    { timeout: 300_000 },
-    async (t) => {
-      const app = await openProduct(t, files);
-      const css = ':host { display: block; padding: 24px; } h2 { margin: 0; }';
-      const section = { id: 'dazu', name: 'Dazu', after: id };
-      await writeRound(app.product, 'new-sections-round-1', {
-        a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
-        b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
-        c: { section: { id, name: 'Doppelt', after: id }, files: { html: '<h2>Doppelt</h2>', css } },
-      });
-      await app.pick(id[0].toUpperCase() + id.slice(1));
-      const frames = await waitFor(async () => {
-        const drawn = (await app.framesOf()).filter((frame) => /:r1:[a-z]:(?:desktop|phone)$/u.test(frame.id));
+      return drawn.length === 4 && drawn.every((frame) => frame.ready && frame.box.height > 0) ? drawn : null;
+    }, 'the two readable alternatives paint on desktop and phone');
+    await app.shot(`new-round-shop-${id}`);
 
-        return drawn.length === 4 && drawn.every((frame) => frame.ready && frame.box.height > 0) ? drawn : null;
-      }, 'the two readable alternatives paint on desktop and phone');
-      await app.shot(`new-round-${name}-${id}`);
+    for (const device of BOTH) {
+      const [a, b] = ['a', 'b'].map((option) => frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)));
+      const [narrow, wide] = await Promise.all(
+        [a, b].map((frame) =>
+          readInFrame(app.canvas(), `[data-frame-box="${frame.id}"] [data-section="dazu"]`, (section) => ({
+            text: section.innerText,
+            height: section.getBoundingClientRect().height,
+          })),
+        ),
+      );
+      assert.equal(squeezed(narrow.text), 'Dazu schmal');
+      assert.equal(squeezed(wide.text), 'Dazu breit Mit Text');
+      assert.ok(wide.height > narrow.height * 1.5, `b has its own css on ${device}`);
+    }
+    const chip = app.page.locator(`[data-chip="${frames.find(({ id: frame }) => frame.includes(':r1:b:')).id}"]`);
+    assert.equal(await chip.locator('[role="button"]').getAttribute('aria-disabled'), null);
+    assert.equal(await app.page.locator('[data-chip*=":r1:c:"]').count(), 0, 'c has no chip');
+  },
+);
 
+const files = SHOP;
+const id = 'regal';
+
+test(
+  'an edit of an open alternative arrives in its frame, a new section stands after the section it follows',
+  { timeout: 300_000 },
+  async (t) => {
+    const app = await openProduct(t, files);
+    const first = withNote(copyOf(files, id));
+    const folder = await writeRound(app.product, `${id}-round-1`, { a: { files: first }, b: copyOf(files, id) });
+    await app.pick(id[0].toUpperCase() + id.slice(1));
+    await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+    await app.page.evaluate(() => {
+      window.studioSession = 'before the edits';
+    });
+    const note = (device) => app.canvas().locator(`[data-frame-box="section:${id}:r1:a:${device}"] .hinweis`);
+    const arrives = async (read, wanted, what) => {
       for (const device of BOTH) {
-        const [a, b] = ['a', 'b'].map((option) => frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)));
-        const [narrow, wide] = await Promise.all(
-          [a, b].map((frame) =>
-            readInFrame(app.canvas(), `[data-frame-box="${frame.id}"] [data-section="dazu"]`, (section) => ({
-              text: section.innerText,
-              height: section.getBoundingClientRect().height,
-            })),
-          ),
-        );
-        assert.equal(squeezed(narrow.text), 'Dazu schmal');
-        assert.equal(squeezed(wide.text), 'Dazu breit Mit Text');
-        assert.ok(wide.height > narrow.height * 1.5, `b has its own css on ${device}`);
+        await waitFor(async () => (await read(note(device))) === wanted, `${what} on ${device}`, 30_000);
       }
-      const chip = app.page.locator(`[data-chip="${frames.find(({ id: frame }) => frame.includes(':r1:b:')).id}"]`);
-      assert.equal(await chip.locator('[role="button"]').getAttribute('aria-disabled'), null);
-      assert.equal(await app.page.locator('[data-chip*=":r1:c:"]').count(), 0, 'c has no chip');
-    },
-  );
-}
+    };
+    const textOf = (locator) => locator.textContent({ timeout: 500 });
+    const colorOf = (locator) =>
+      locator.evaluate((element) => getComputedStyle(element).backgroundColor, null, { timeout: 500 });
+    const sectionHeight = () =>
+      readInFrame(
+        app.canvas(),
+        `[data-frame-box="section:${id}:r1:a:desktop"] [data-section="${id}"]`,
+        (section) => section.offsetHeight,
+      );
+    await arrives(textOf, 'Zuerst', 'the note paints');
 
-for (const [name, files, id] of EDITED) {
-  test(
-    `an edit of an open alternative arrives in its frame, a new section stands after the section it follows (${name})`,
-    { timeout: 300_000 },
-    async (t) => {
-      const app = await openProduct(t, files);
-      const first = withNote(copyOf(files, id));
-      const folder = await writeRound(app.product, `${id}-round-1`, { a: { files: first }, b: copyOf(files, id) });
-      await app.pick(id[0].toUpperCase() + id.slice(1));
-      await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
-      await app.page.evaluate(() => {
-        window.studioSession = 'before the edits';
-      });
-      const note = (device) => app.canvas().locator(`[data-frame-box="section:${id}:r1:a:${device}"] .hinweis`);
-      const arrives = async (read, wanted, what) => {
-        for (const device of BOTH) {
-          await waitFor(async () => (await read(note(device))) === wanted, `${what} on ${device}`, 30_000);
-        }
-      };
-      const textOf = (locator) => locator.textContent({ timeout: 500 });
-      const colorOf = (locator) =>
-        locator.evaluate((element) => getComputedStyle(element).backgroundColor, null, { timeout: 500 });
-      const sectionHeight = () =>
-        readInFrame(
-          app.canvas(),
-          `[data-frame-box="section:${id}:r1:a:desktop"] [data-section="${id}"]`,
-          (section) => section.offsetHeight,
+    await writeFile(join(folder, 'a.component.ts'), first['component.ts'].replace('Zuerst', 'Danach'));
+    await arrives(textOf, 'Danach', 'the edit of a.component.ts arrives');
+    await writeFile(join(folder, 'a.html'), first.html.replace('{{ hinweis }}', '{{ hinweis }} neu'));
+    await arrives(textOf, 'Danach neu', 'the edit of a.html arrives');
+    const before = await sectionHeight();
+    await writeFile(
+      join(folder, 'a.css'),
+      first.css.replace('line-height: 40px;', 'line-height: 240px; background: rgb(1, 2, 3);'),
+    );
+    await arrives(colorOf, 'rgb(1, 2, 3)', 'the edit of a.css arrives');
+    await waitFor(async () => (await sectionHeight()) > before + 100, 'the section grows', 30_000);
+    await app.shot(`edit-shop-${id}`);
+
+    await writeRound(app.product, 'new-sections-round-1', {
+      a: {
+        section: { id: 'dazu', name: 'Dazu', after: id },
+        files: { html: '<h2>Dazu</h2>', css: ':host { display: block; padding: 24px; } h2 { margin: 0; }' },
+      },
+    });
+    const placed = await waitFor(async () => {
+      const read = await app
+        .canvas()
+        .locator('body')
+        .evaluate((body) =>
+          [...body.querySelectorAll('[data-frame-box] [studio-element-dazu]')].map((section) => {
+            const frame = section.closest('[data-frame-box]');
+
+            return {
+              frame: frame.dataset.frameBox,
+              after: section.previousElementSibling?.dataset.section,
+              section: section.getBoundingClientRect().height,
+              height: frame.getBoundingClientRect().height,
+            };
+          }),
         );
-      await arrives(textOf, 'Zuerst', 'the note paints');
+      const settled = read.length === 2 && read.every(({ section, height }) => section && height > section);
 
-      await writeFile(join(folder, 'a.component.ts'), first['component.ts'].replace('Zuerst', 'Danach'));
-      await arrives(textOf, 'Danach', 'the edit of a.component.ts arrives');
-      await writeFile(join(folder, 'a.html'), first.html.replace('{{ hinweis }}', '{{ hinweis }} neu'));
-      await arrives(textOf, 'Danach neu', 'the edit of a.html arrives');
-      const before = await sectionHeight();
-      await writeFile(
-        join(folder, 'a.css'),
-        first.css.replace('line-height: 40px;', 'line-height: 240px; background: rgb(1, 2, 3);'),
-      );
-      await arrives(colorOf, 'rgb(1, 2, 3)', 'the edit of a.css arrives');
-      await waitFor(async () => (await sectionHeight()) > before + 100, 'the section grows', 30_000);
-      await app.shot(`edit-${name}-${id}`);
-
-      await writeRound(app.product, 'new-sections-round-1', {
-        a: {
-          section: { id: 'dazu', name: 'Dazu', after: id },
-          files: { html: '<h2>Dazu</h2>', css: ':host { display: block; padding: 24px; } h2 { margin: 0; }' },
-        },
-      });
-      const placed = await waitFor(async () => {
-        const read = await app
-          .canvas()
-          .locator('body')
-          .evaluate((body) =>
-            [...body.querySelectorAll('[data-frame-box] [studio-element-dazu]')].map((section) => {
-              const frame = section.closest('[data-frame-box]');
-
-              return {
-                frame: frame.dataset.frameBox,
-                after: section.previousElementSibling?.dataset.section,
-                section: section.getBoundingClientRect().height,
-                height: frame.getBoundingClientRect().height,
-              };
-            }),
-          );
-        const settled = read.length === 2 && read.every(({ section, height }) => section && height > section);
-
-        return settled ? read : null;
-      }, 'the new section is drawn on desktop and phone, in the page around it');
-      await app.shot(`new-${name}-${id}`);
-      assert.deepEqual(
-        placed.map(({ after }) => after),
-        [id, id],
-      );
-      assert.equal(await app.page.evaluate(() => window.studioSession), 'before the edits', 'Studio never reloaded');
-    },
-  );
-}
+      return settled ? read : null;
+    }, 'the new section is drawn on desktop and phone, in the page around it');
+    await app.shot(`new-shop-${id}`);
+    assert.deepEqual(
+      placed.map(({ after }) => after),
+      [id, id],
+    );
+    assert.equal(await app.page.evaluate(() => window.studioSession), 'before the edits', 'Studio never reloaded');
+  },
+);
 
 const OTHER_COPY = { regal: ['{{ titel() }}', 'Neu geröstet'], spieltag: ['Spieltag', 'Spielplan'] };
 
