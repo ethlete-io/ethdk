@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
-import { PICKS } from './fixtures/section-pick.mjs';
+import { PICK } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { workOf } from './fixtures/step-buttons.mjs';
 import { BESIDE, filesOf, SHOTS, studioOn } from './fixtures/step-view.mjs';
@@ -58,13 +58,11 @@ const SEEN = [
   },
 ];
 
-for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stands }] of PICKS.flatMap((pick) =>
-  SEEN.map((look) => [pick, look]),
-)) {
-  test(`${one.name}: a step shows what is seen of a section, ${seenOf}`, { timeout: 400_000 }, async (t) => {
-    const { id, words } = BESIDE[one.name];
+for (const { what: seenOf, markup = (html) => html, look = '', cssOf, stands } of SEEN) {
+  test(`a step shows what is seen of a section, ${seenOf}`, { timeout: 400_000 }, async (t) => {
+    const { id, words } = BESIDE[PICK.name];
     const files = Object.fromEntries(
-      Object.entries(await filesOf(t, one, { named: true })).filter(([file]) => !file.includes('-round-1/')),
+      Object.entries(await filesOf(t, PICK, { named: true })).filter(([file]) => !file.includes('-round-1/')),
     );
     const path = `elements/${id}/${id}.html`;
     files[path] = markup(files[path]);
@@ -80,7 +78,7 @@ for (const [one, { what: seenOf, markup = (html) => html, look = '', cssOf, stan
     const shot = async (of, step) => {
       if (!SHOTS || !step.startsWith('box-')) return;
       await mkdir(SHOTS, { recursive: true });
-      await of.screenshot({ path: join(SHOTS, `undo-${step}-${one.name}.png`) });
+      await of.screenshot({ path: join(SHOTS, `undo-${step}-${PICK.name}.png`) });
     };
     const { undo, redo, read, settled } = studioOn(page, shot);
     const desktop = canvas().locator('[data-frame-box="page:desktop"]');

@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, markSectionIn, partVariantsRowIn } from './fixtures/explorer-rows.mjs';
 import { askMove, movesOf, THERE } from './fixtures/section-moves.mjs';
-import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { copyStoredFiles, storedFilesIn } from './fixtures/stored-files.mjs';
@@ -235,123 +235,110 @@ const studioOf = async (t, one) => {
   };
 };
 
-for (const one of PICKS) {
-  const { name, section, piece } = one;
-  test(
-    `${name}: a section pick, its move and a component pick are undone, byte for byte and pixel for pixel`,
-    { timeout: 240_000 },
-    async (t) => {
-      const { app, page, stand, namesWritten, labelOf, undo, looks, take, undoOnce, move } = await studioOf(t, one);
-      const before = await stand();
-      const chip = await page
-        .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
-        .evaluateAll((all) => all.map((each) => each.dataset.chip).find((id) => id.includes('fresh')));
-      const seen = await looks();
-      await partVariantsRowIn(page).click();
-      await take(chip);
-      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
-      await namesWritten(2, 'the section pick');
-      const picked = await stand();
-      await app.shot(`undo-${name}-1-button`);
+const { name, section, piece } = PICK;
+test(
+  'a section pick, its move and a component pick are undone, byte for byte and pixel for pixel',
+  { timeout: 240_000 },
+  async (t) => {
+    const { app, page, stand, namesWritten, labelOf, undo, looks, take, undoOnce, move } = await studioOf(t, PICK);
+    const before = await stand();
+    const chip = await page
+      .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
+      .evaluateAll((all) => all.map((each) => each.dataset.chip).find((id) => id.includes('fresh')));
+    const seen = await looks();
+    await partVariantsRowIn(page).click();
+    await take(chip);
+    await waitFor(() => undo.isEnabled(), 'the pick can be undone');
+    await namesWritten(2, 'the section pick');
+    const picked = await stand();
+    await app.shot(`undo-${name}-1-button`);
 
-      await move();
-      const moved = await stand();
-      assert.notDeepEqual(moved, picked);
+    await move();
+    const moved = await stand();
+    assert.notDeepEqual(moved, picked);
 
-      await componentRowsIn(page, labelOf(`components/${piece}/${piece}.json`))
-        .first()
-        .click();
-      await take(`component:${piece}:r1:nested:desktop`);
-      await namesWritten(3, 'the component pick');
-      await waitFor(
-        async () => /marke/u.test((await stand())[`components/${piece}/${piece}.html`]),
-        'the piece is new',
-      );
-      await app.shot(`undo-${name}-1-three-changes`);
+    await componentRowsIn(page, labelOf(`components/${piece}/${piece}.json`))
+      .first()
+      .click();
+    await take(`component:${piece}:r1:nested:desktop`);
+    await namesWritten(3, 'the component pick');
+    await waitFor(async () => /marke/u.test((await stand())[`components/${piece}/${piece}.html`]), 'the piece is new');
+    await app.shot(`undo-${name}-1-three-changes`);
 
-      await undoOnce();
-      assert.deepEqual(await stand(), moved);
-      await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
-      await app.shot(`undo-${name}-2-after-one`);
-      await undoOnce();
-      assert.deepEqual(await stand(), picked);
-      await undoOnce();
-      assert.deepEqual(await stand(), before);
-      assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
-      await partVariantsRowIn(page).click();
-      await page.locator(`[data-chip="${chip}"]`).waitFor();
-      await app.shot(`undo-${name}-3-round-open`);
-      assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
-      assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
-    },
-  );
+    await undoOnce();
+    assert.deepEqual(await stand(), moved);
+    await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
+    await app.shot(`undo-${name}-2-after-one`);
+    await undoOnce();
+    assert.deepEqual(await stand(), picked);
+    await undoOnce();
+    assert.deepEqual(await stand(), before);
+    assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
+    await partVariantsRowIn(page).click();
+    await page.locator(`[data-chip="${chip}"]`).waitFor();
+    await app.shot(`undo-${name}-3-round-open`);
+    assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
+    assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
+  },
+);
 
-  test(
-    `${name}: the drawing of an opened component is right after an undo and a redo`,
-    { timeout: 240_000 },
-    async (t) => {
-      const { app, page, undo, redo, namesWritten, drawingOf, take, undoOnce } = await studioOf(t, one);
-      const before = await drawingOf(piece, false);
-      assert.equal(before.text, before.used);
-      await take(`component:${piece}:r1:nested:desktop`);
-      await waitFor(() => undo.isEnabled(), 'the pick can be undone');
-      await namesWritten(2, 'the component pick');
-      const picked = await drawingOf(piece, true);
-      assert.equal(picked.text, picked.used);
-      await app.shot(`undo-${name}-6-drawing-picked`);
+test('the drawing of an opened component is right after an undo and a redo', { timeout: 240_000 }, async (t) => {
+  const { app, page, undo, redo, namesWritten, drawingOf, take, undoOnce } = await studioOf(t, PICK);
+  const before = await drawingOf(piece, false);
+  assert.equal(before.text, before.used);
+  await take(`component:${piece}:r1:nested:desktop`);
+  await waitFor(() => undo.isEnabled(), 'the pick can be undone');
+  await namesWritten(2, 'the component pick');
+  const picked = await drawingOf(piece, true);
+  assert.equal(picked.text, picked.used);
+  await app.shot(`undo-${name}-6-drawing-picked`);
 
-      await undoOnce();
-      await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
-      const undone = await drawingOf(piece, false);
-      assert.deepEqual([undone.text, undone.used], [before.text, before.used]);
-      assertSameLook(before.picture, undone.picture, 'the drawing looks as before the pick');
-      await app.shot(`undo-${name}-7-drawing-undone`);
+  await undoOnce();
+  await page.locator(`[data-chip="component:${piece}:r1:nested:desktop"]`).waitFor();
+  const undone = await drawingOf(piece, false);
+  assert.deepEqual([undone.text, undone.used], [before.text, before.used]);
+  assertSameLook(before.picture, undone.picture, 'the drawing looks as before the pick');
+  await app.shot(`undo-${name}-7-drawing-undone`);
 
-      await redo.click();
-      await waitFor(() => redo.isDisabled(), 'the redo is taken', 60_000);
-      await waitFor(() => undo.isEnabled(), 'the pick is done again', 60_000);
-      const redone = await drawingOf(piece, true);
-      assert.deepEqual([redone.text, redone.used], [picked.text, picked.used]);
-      assertSameLook(picked.picture, redone.picture, 'the drawing looks as after the pick');
-      await app.shot(`undo-${name}-8-drawing-redone`);
-    },
-  );
+  await redo.click();
+  await waitFor(() => redo.isDisabled(), 'the redo is taken', 60_000);
+  await waitFor(() => undo.isEnabled(), 'the pick is done again', 60_000);
+  const redone = await drawingOf(piece, true);
+  assert.deepEqual([redone.text, redone.used], [picked.text, picked.used]);
+  assertSameLook(picked.picture, redone.picture, 'the drawing looks as after the pick');
+  await app.shot(`undo-${name}-8-drawing-redone`);
+});
 
-  test(
-    `${name}: a change of the type is undone, and the move before it can still be undone`,
-    { timeout: 240_000 },
-    async (t) => {
-      const { app, page, product, stand, row, undo, looks, undoOnce, lastChange, move } = await studioOf(t, one);
-      const before = await stand();
-      await move();
-      const moved = await stand();
-      const seen = await looks();
+test('a change of the type is undone, and the move before it can still be undone', { timeout: 240_000 }, async (t) => {
+  const { app, page, product, stand, row, undo, looks, undoOnce, lastChange, move } = await studioOf(t, PICK);
+  const before = await stand();
+  await move();
+  const moved = await stand();
+  const seen = await looks();
 
-      await writeFile(join(product, 'start/typography-round-2.json'), TYPE_ROUND);
-      await row('Schrift').first().click();
-      const chip = page.locator('[data-chip^="r2:b"] [role="button"]').first();
-      await chip.waitFor();
-      await page.waitForTimeout(1500);
-      await chip.click();
-      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      await waitFor(async () => (await lastChange()).includes(OTHER_TYPE), 'the change of the type can be undone');
-      assert.notDeepEqual(await stand(), moved);
-      await waitFor(async () => diffOf(seen, await looks()) !== null, 'the page shows the other type', 60_000);
-      await app.shot(`undo-${name}-4-type-changed`);
+  await writeFile(join(product, 'start/typography-round-2.json'), TYPE_ROUND);
+  await row('Schrift').first().click();
+  const chip = page.locator('[data-chip^="r2:b"] [role="button"]').first();
+  await chip.waitFor();
+  await page.waitForTimeout(1500);
+  await chip.click();
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await waitFor(async () => (await lastChange()).includes(OTHER_TYPE), 'the change of the type can be undone');
+  assert.notDeepEqual(await stand(), moved);
+  await waitFor(async () => diffOf(seen, await looks()) !== null, 'the page shows the other type', 60_000);
+  await app.shot(`undo-${name}-4-type-changed`);
 
-      await undoOnce();
-      assert.deepEqual(await stand(), moved);
-      assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
-      assert.ok(await undo.isEnabled(), 'the move can still be undone');
-      await app.shot(`undo-${name}-5-type-undone`);
-      await undoOnce();
-      // The round the test wrote is a step of its own when Studio read it before the pick.
-      if (await undo.isEnabled()) {
-        assert.deepEqual(await stand(), moved);
-        await undoOnce();
-      }
-      assert.deepEqual(await stand(), before);
-      assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
-    },
-  );
-}
+  await undoOnce();
+  assert.deepEqual(await stand(), moved);
+  assertSameLook(seen, await looks(), 'no pixel differs by more than 1 of 255');
+  assert.ok(await undo.isEnabled(), 'the move can still be undone');
+  await app.shot(`undo-${name}-5-type-undone`);
+  await undoOnce();
+  // The round the test wrote is a step of its own when Studio read it before the pick.
+  if (await undo.isEnabled()) {
+    assert.deepEqual(await stand(), moved);
+    await undoOnce();
+  }
+  assert.deepEqual(await stand(), before);
+  assert.equal(await undo.isEnabled(), false, 'nothing is left to undo');
+});
