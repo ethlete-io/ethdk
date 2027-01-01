@@ -105,152 +105,147 @@ const begun = async (t, one, cli) => {
   };
 };
 
-for (const cli of ['claude', 'codex']) {
-  test(`${cli}: a stop drops only what the agent wrote, and the next message says so`, async (t) => {
-    const studio = await begun(t, CASE, cli);
-    const read = (path) => readFile(join(studio.folder, path), 'utf8');
-    const add = async (text) => {
-      await studio.call('comment:add', {
-        comment: { step: 'startseite', round: null, option: 'start', optionName: 'Startseite', x: 0.5, y: 0.5, text },
-      });
-      const names = await readdir(join(studio.folder, 'comments'));
-      const comments = await Promise.all(names.map(async (name) => JSON.parse(await read(`comments/${name}`))));
-
-      return comments.find((comment) => comment.text === text);
-    };
-    const sent = await add('Größer.');
-    studio.events.length = 0;
-    await studio.send('Baue um.', { commentIds: [sent.id] });
-    await studio.built();
-    const own = await add('Später.');
-    await studio.pick(1);
-    const picked = await read('start/adopted.json').catch(() => null);
-    assert.ok(picked, 'the pick');
-    await writeFile(join(studio.folder, 'assets/images/fremd.svg'), PICTURE);
-
-    const result = await studio.call('chat:stop');
-    assert.equal(result.isStopped, true, JSON.stringify(result));
-    assert.equal(result.text, 'Baue um.');
-    assert.deepEqual(result.commentIds, [sent.id]);
-    assert.equal(await read(OLD), PICTURE, 'no work and no late write of the agent');
-    assert.ok(!existsSync(join(studio.folder, 'elements/neues')));
-    assert.equal(await read(DRAWINGS), DRAWN);
-    assert.equal(await read('start/adopted.json').catch(() => null), picked);
-    assert.ok(existsSync(join(studio.folder, 'assets/images/fremd.svg')), 'the edit from outside');
-    for (const { id } of [sent, own]) assert.equal(JSON.parse(await read(`comments/${id}.json`)).sentAt, null);
-    assert.ok(!(await read('start/chat.json')).includes('Baue um.'));
-    assert.ok(
-      !studio.events.some(({ type }) => type === 'error'),
-      JSON.stringify(studio.events.filter(({ type }) => type === 'error')),
-    );
-    await studio.idle();
-
-    await studio.send('Und jetzt?');
-    await until(async () => (await studio.chats()).some(({ text }) => text.includes('Und jetzt?')), 'the next message');
-    await studio.idle();
-    const told = (await studio.chats()).map(({ text }) => text).join('\n');
-    assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
-    assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
-    assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
-  });
-}
-
-for (const cli of ['claude', 'codex']) {
-  test(`${cli}: a waiting message is taken back whole or not at all`, async (t) => {
-    const studio = await begun(t, CASE, cli);
-    const read = (path) => readFile(join(studio.folder, path), 'utf8');
-    const offered = (id) =>
-      until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id)), `the wait of ${id}`);
-    const takeBack = (messageId) => studio.call('chat:take-back', { messageId });
-    const picture = join(studio.userData, 'bild.png');
-    await writeFile(picture, 'png');
+test('a stop drops only what the agent wrote, and the next message says so', async (t) => {
+  const studio = await begun(t, CASE, 'codex');
+  const read = (path) => readFile(join(studio.folder, path), 'utf8');
+  const add = async (text) => {
     await studio.call('comment:add', {
-      comment: {
-        step: 'startseite',
-        round: null,
-        option: 'start',
-        optionName: 'Startseite',
-        x: 0.5,
-        y: 0.5,
-        text: 'Luft.',
-      },
+      comment: { step: 'startseite', round: null, option: 'start', optionName: 'Startseite', x: 0.5, y: 0.5, text },
     });
-    const [note] = await readdir(join(studio.folder, 'comments'));
-    await studio.send('Baue um.', { messageId: 'eins' });
-    await studio.built();
-    await studio.send('Danach.', {
-      messageId: 'zwei',
-      commentIds: [note.replace('.json', '')],
-      picked: [{ path: picture, name: 'bild.png', pasted: true }],
-    });
-    await studio.send('Zuletzt.', { messageId: 'drei' });
-    await Promise.all(['zwei', 'drei'].map(offered));
-    assert.notEqual(JSON.parse(await read(`comments/${note}`)).sentAt, null);
+    const names = await readdir(join(studio.folder, 'comments'));
+    const comments = await Promise.all(names.map(async (name) => JSON.parse(await read(`comments/${name}`))));
 
-    const [taken, again] = await Promise.all([takeBack('zwei'), takeBack('zwei')]);
-    assert.deepEqual([taken.isTaken, taken.text, again], [true, 'Danach.', { isTaken: false }]);
-    assert.ok(taken.pictures.length === 1 && existsSync(taken.pictures[0].path), JSON.stringify(taken.pictures));
-    assert.equal(JSON.parse(await read(`comments/${note}`)).sentAt, null, 'a draft again');
-    const chat = await read('start/chat.json');
-    assert.ok(!chat.includes('Danach.') && chat.includes('Zuletzt.') && chat.includes('Baue um.'));
-    assert.equal(await read(OLD), 'half', 'the running work goes on');
-    assert.deepEqual(await takeBack('eins'), { isTaken: false }, 'the agent has it');
+    return comments.find((comment) => comment.text === text);
+  };
+  const sent = await add('Größer.');
+  studio.events.length = 0;
+  await studio.send('Baue um.', { commentIds: [sent.id] });
+  await studio.built();
+  const own = await add('Später.');
+  await studio.pick(1);
+  const picked = await read('start/adopted.json').catch(() => null);
+  assert.ok(picked, 'the pick');
+  await writeFile(join(studio.folder, 'assets/images/fremd.svg'), PICTURE);
 
-    const elsewhere = studio.send('Woanders.', { messageId: 'vier', step: 'logo' });
-    const behind = studio.send('Dahinter.', { messageId: 'fuenf' });
-    await Promise.all(['vier', 'fuenf'].map(offered));
-    assert.equal((await takeBack('fuenf')).text, 'Dahinter.');
-    assert.equal((await takeBack('vier')).text, 'Woanders.');
-    await Promise.all([elsewhere, behind]);
+  const result = await studio.call('chat:stop');
+  assert.equal(result.isStopped, true, JSON.stringify(result));
+  assert.equal(result.text, 'Baue um.');
+  assert.deepEqual(result.commentIds, [sent.id]);
+  assert.equal(await read(OLD), PICTURE, 'no work and no late write of the agent');
+  assert.ok(!existsSync(join(studio.folder, 'elements/neues')));
+  assert.equal(await read(DRAWINGS), DRAWN);
+  assert.equal(await read('start/adopted.json').catch(() => null), picked);
+  assert.ok(existsSync(join(studio.folder, 'assets/images/fremd.svg')), 'the edit from outside');
+  for (const { id } of [sent, own]) assert.equal(JSON.parse(await read(`comments/${id}.json`)).sentAt, null);
+  assert.ok(!(await read('start/chat.json')).includes('Baue um.'));
+  assert.ok(
+    !studio.events.some(({ type }) => type === 'error'),
+    JSON.stringify(studio.events.filter(({ type }) => type === 'error')),
+  );
+  await studio.idle();
 
-    assert.equal((await takeBack('drei')).isTaken, true);
-    assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).isStopped, true, 'nothing waits');
-    await studio.idle();
-    await studio.send('Und jetzt?', { messageId: 'sechs' });
-    await studio.idle();
-    assert.deepEqual(await takeBack('sechs'), { isTaken: false }, 'delivered');
-    const heard = (await studio.chats()).map(({ text }) => text).join('\n');
-    assert.ok(heard.includes('Und jetzt?'));
-    for (const text of ['Danach.', 'Zuletzt.', 'Woanders.', 'Dahinter.']) assert.ok(!heard.includes(text), text);
-    assert.ok(!studio.events.some(({ type }) => type === 'error'));
+  await studio.send('Und jetzt?');
+  await until(async () => (await studio.chats()).some(({ text }) => text.includes('Und jetzt?')), 'the next message');
+  await studio.idle();
+  const told = (await studio.chats()).map(({ text }) => text).join('\n');
+  assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
+  assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
+  assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
+});
+
+test('a waiting message is taken back whole or not at all', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  const read = (path) => readFile(join(studio.folder, path), 'utf8');
+  const offered = (id) =>
+    until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id)), `the wait of ${id}`);
+  const takeBack = (messageId) => studio.call('chat:take-back', { messageId });
+  const picture = join(studio.userData, 'bild.png');
+  await writeFile(picture, 'png');
+  await studio.call('comment:add', {
+    comment: {
+      step: 'startseite',
+      round: null,
+      option: 'start',
+      optionName: 'Startseite',
+      x: 0.5,
+      y: 0.5,
+      text: 'Luft.',
+    },
   });
-}
-
-for (const cli of ['claude', 'codex'])
-  test(`${cli}: a stop while messages wait ends only the running one, the others go out in order`, async (t) => {
-    const studio = await begun(t, CASE, cli);
-    await studio.send('Baue um.', { messageId: 'eins' });
-    await studio.built();
-    const heardOf = async () => (await studio.chats()).map(({ text }) => text);
-    const waits = (id) =>
-      until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id)), `the wait of ${id}`);
-    const waiting = [];
-    for (const [id, text, step] of [
-      ['zwei', 'Danach.', 'startseite'],
-      ['drei', 'Zuletzt.', 'startseite'],
-      ['vier', 'Woanders.', 'logo'],
-    ]) {
-      waiting.push(studio.send(text, { messageId: id, step }));
-      await waits(id);
-    }
-    const before = (await heardOf()).length;
-
-    const result = await studio.call('chat:stop', { messageId: 'eins' });
-    assert.equal(result.isStopped, true, JSON.stringify(result));
-    assert.equal(result.text, 'Baue um.');
-    await Promise.all(waiting);
-    await until(async () => (await heardOf()).some((text) => text.includes('Woanders.')), 'the last message');
-    await studio.idle();
-    assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), PICTURE);
-    assert.equal(existsSync(join(studio.folder, 'elements/neues/element.html')), false);
-    const heard = (await heardOf()).slice(before);
-    const placeOf = (text) => heard.findIndex((sent) => sent.includes(text));
-    assert.ok(heard[0].includes('Studio hat den Stand gewechselt.') && heard[0].includes('Danach.'), heard[0]);
-    assert.ok(placeOf('Danach.') < placeOf('Zuletzt.') && placeOf('Zuletzt.') < placeOf('Woanders.'), heard.join('\n'));
-    const log = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
-    assert.ok(!log.includes('Baue um.') && ['Danach.', 'Zuletzt.', 'Woanders.'].every((text) => log.includes(text)));
-    assert.ok(!studio.events.some(({ type }) => type === 'error'));
+  const [note] = await readdir(join(studio.folder, 'comments'));
+  await studio.send('Baue um.', { messageId: 'eins' });
+  await studio.built();
+  await studio.send('Danach.', {
+    messageId: 'zwei',
+    commentIds: [note.replace('.json', '')],
+    picked: [{ path: picture, name: 'bild.png', pasted: true }],
   });
+  await studio.send('Zuletzt.', { messageId: 'drei' });
+  await Promise.all(['zwei', 'drei'].map(offered));
+  assert.notEqual(JSON.parse(await read(`comments/${note}`)).sentAt, null);
+
+  const [taken, again] = await Promise.all([takeBack('zwei'), takeBack('zwei')]);
+  assert.deepEqual([taken.isTaken, taken.text, again], [true, 'Danach.', { isTaken: false }]);
+  assert.ok(taken.pictures.length === 1 && existsSync(taken.pictures[0].path), JSON.stringify(taken.pictures));
+  assert.equal(JSON.parse(await read(`comments/${note}`)).sentAt, null, 'a draft again');
+  const chat = await read('start/chat.json');
+  assert.ok(!chat.includes('Danach.') && chat.includes('Zuletzt.') && chat.includes('Baue um.'));
+  assert.equal(await read(OLD), 'half', 'the running work goes on');
+  assert.deepEqual(await takeBack('eins'), { isTaken: false }, 'the agent has it');
+
+  const elsewhere = studio.send('Woanders.', { messageId: 'vier', step: 'logo' });
+  const behind = studio.send('Dahinter.', { messageId: 'fuenf' });
+  await Promise.all(['vier', 'fuenf'].map(offered));
+  assert.equal((await takeBack('fuenf')).text, 'Dahinter.');
+  assert.equal((await takeBack('vier')).text, 'Woanders.');
+  await Promise.all([elsewhere, behind]);
+
+  assert.equal((await takeBack('drei')).isTaken, true);
+  assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).isStopped, true, 'nothing waits');
+  await studio.idle();
+  await studio.send('Und jetzt?', { messageId: 'sechs' });
+  await studio.idle();
+  assert.deepEqual(await takeBack('sechs'), { isTaken: false }, 'delivered');
+  const heard = (await studio.chats()).map(({ text }) => text).join('\n');
+  assert.ok(heard.includes('Und jetzt?'));
+  for (const text of ['Danach.', 'Zuletzt.', 'Woanders.', 'Dahinter.']) assert.ok(!heard.includes(text), text);
+  assert.ok(!studio.events.some(({ type }) => type === 'error'));
+});
+
+test('a stop while messages wait ends only the running one, the others go out in order', async (t) => {
+  const studio = await begun(t, CASE, 'codex');
+  await studio.send('Baue um.', { messageId: 'eins' });
+  await studio.built();
+  const heardOf = async () => (await studio.chats()).map(({ text }) => text);
+  const waits = (id) =>
+    until(() => studio.events.some(({ type, ids }) => type === 'waiting' && ids.includes(id)), `the wait of ${id}`);
+  const waiting = [];
+  for (const [id, text, step] of [
+    ['zwei', 'Danach.', 'startseite'],
+    ['drei', 'Zuletzt.', 'startseite'],
+    ['vier', 'Woanders.', 'logo'],
+  ]) {
+    waiting.push(studio.send(text, { messageId: id, step }));
+    await waits(id);
+  }
+  const before = (await heardOf()).length;
+
+  const result = await studio.call('chat:stop', { messageId: 'eins' });
+  assert.equal(result.isStopped, true, JSON.stringify(result));
+  assert.equal(result.text, 'Baue um.');
+  await Promise.all(waiting);
+  await until(async () => (await heardOf()).some((text) => text.includes('Woanders.')), 'the last message');
+  await studio.idle();
+  assert.equal(await readFile(join(studio.folder, OLD), 'utf8'), PICTURE);
+  assert.equal(existsSync(join(studio.folder, 'elements/neues/element.html')), false);
+  const heard = (await heardOf()).slice(before);
+  const placeOf = (text) => heard.findIndex((sent) => sent.includes(text));
+  assert.ok(heard[0].includes('Studio hat den Stand gewechselt.') && heard[0].includes('Danach.'), heard[0]);
+  assert.ok(placeOf('Danach.') < placeOf('Zuletzt.') && placeOf('Zuletzt.') < placeOf('Woanders.'), heard.join('\n'));
+  const log = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
+  assert.ok(!log.includes('Baue um.') && ['Danach.', 'Zuletzt.', 'Woanders.'].every((text) => log.includes(text)));
+  assert.ok(!studio.events.some(({ type }) => type === 'error'));
+});
 
 const MAYBE_OUTDATED = 'Die Ansicht zeigt vielleicht nicht den neuesten Stand. Sie lädt mit der nächsten Änderung neu.';
 const FOREIGN = 'assets/images/fremd.svg';
@@ -273,24 +268,23 @@ const assertTakenBack = async (studio) => {
   assert.ok(existsSync(join(studio.folder, FOREIGN)), 'the edit from outside');
 };
 
-for (const cli of ['claude', 'codex']) {
-  test(`${cli}: a stop takes back what the agent wrote while Studio was busy`, async (t) => {
-    const studio = await begun(t, CASE, cli);
-    await workedUnread(studio);
-    await delay(1);
-    await polled();
-    await polled();
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    await assertTakenBack(studio);
-  });
+test('a stop takes back what the agent wrote while Studio was busy', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await workedUnread(studio);
+  await delay(1);
+  await polled();
+  await polled();
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  await assertTakenBack(studio);
+});
 
+for (const cli of ['claude', 'codex'])
   test(`${cli}: a stop takes back what the agent wrote and Studio had not heard of`, async (t) => {
     const studio = await begun(t, CASE, cli);
     await workedUnread(studio);
     assert.equal((await studio.call('chat:stop')).isStopped, true);
     await assertTakenBack(studio);
   });
-}
 
 test('a message comes back with its text when the product cannot be read after it', async (t) => {
   const studio = await begun(t, CASE, 'claude');

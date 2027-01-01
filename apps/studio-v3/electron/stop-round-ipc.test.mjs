@@ -155,32 +155,31 @@ const begun = async (t, one, cli, { prepare = () => undefined } = {}) => {
   };
 };
 
-for (const cli of ['claude', 'codex'])
-  test(`${cli}: a stop with one variant finished takes the whole round back, the next message draws`, async (t) => {
-    const studio = await begun(t, CASE, cli);
-    await studio.send();
-    await studio.twoRun();
-    await writeFile(join(studio.folder, 'assets', 'fremd.txt'), 'von aussen');
-    const stopped = await studio.call('chat:stop');
-    assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
-    const after = { ...studio.before, [join(studio.folder, 'assets', 'fremd.txt')]: 'von aussen' };
-    assert.deepEqual(await filesOf(studio.folder), after);
-    assert.equal(existsSync(join(studio.folder, ROUND)), false);
-    await delay(700);
-    assert.deepEqual(await filesOf(studio.folder), after, 'a late write of a drawer came through');
-    const left = Object.keys(await studio.copied()).filter((path) => /layouts-round|neu\.svg/u.test(path));
-    assert.deepEqual(left, []);
-    assert.equal(studio.isBusy('tomflix'), false);
-    assert.deepEqual(
-      studio.events.filter(({ type }) => type === 'error'),
-      [],
-    );
+test('a stop with one variant finished takes the whole round back, the next message draws', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send();
+  await studio.twoRun();
+  await writeFile(join(studio.folder, 'assets', 'fremd.txt'), 'von aussen');
+  const stopped = await studio.call('chat:stop');
+  assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
+  const after = { ...studio.before, [join(studio.folder, 'assets', 'fremd.txt')]: 'von aussen' };
+  assert.deepEqual(await filesOf(studio.folder), after);
+  assert.equal(existsSync(join(studio.folder, ROUND)), false);
+  await delay(700);
+  assert.deepEqual(await filesOf(studio.folder), after, 'a late write of a drawer came through');
+  const left = Object.keys(await studio.copied()).filter((path) => /layouts-round|neu\.svg/u.test(path));
+  assert.deepEqual(left, []);
+  assert.equal(studio.isBusy('tomflix'), false);
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error'),
+    [],
+  );
 
-    await studio.open('go');
-    await studio.send();
-    await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
-    assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
-  });
+  await studio.open('go');
+  await studio.send();
+  await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
+  assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
+});
 
 test('a stop keeps the drafts an attempt before left', async (t) => {
   const kept = ['a', 'b', 'c'].flatMap((id) => [

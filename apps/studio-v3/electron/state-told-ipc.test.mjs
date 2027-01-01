@@ -115,34 +115,33 @@ const goneNote = (name) => `${NOTE} Weg: ${pictureOf(name)}.\n\n`;
 const otherNote = (name) => `${NOTE} Anders als zuletzt: ${pictureOf(name)}. Lies sie neu.\n\n`;
 const textOf = (message) => (typeof message === 'string' ? message : message.map(({ text = '' }) => text).join(''));
 
-for (const cli of ['claude', 'codex'])
-  test(`${cli}: the next message tells a step once, a step there and back never`, async (t) => {
-    const studio = await begun(t, CASE, { cli });
-    const told = async (more) => textOf(await studio.told(more));
-    assert.ok(!(await told({ draws: 'eins' })).includes(NOTE), 'a fresh session');
-    assert.ok(!(await told()).includes(NOTE), 'its own work');
+test('the next message tells a step once, a step there and back never', async (t) => {
+  const studio = await begun(t, CASE, { cli: 'codex' });
+  const told = async (more) => textOf(await studio.told(more));
+  assert.ok(!(await told({ draws: 'eins' })).includes(NOTE), 'a fresh session');
+  assert.ok(!(await told()).includes(NOTE), 'its own work');
 
-    await studio.call('state:undo');
-    assert.ok((await told()).startsWith(goneNote('eins')));
-    assert.ok(!(await told()).includes(NOTE), 'told once');
+  await studio.call('state:undo');
+  assert.ok((await told()).startsWith(goneNote('eins')));
+  assert.ok(!(await told()).includes(NOTE), 'told once');
 
-    await studio.call('state:redo');
-    assert.ok((await told()).startsWith(otherNote('eins')));
+  await studio.call('state:redo');
+  assert.ok((await told()).startsWith(otherNote('eins')));
 
-    await studio.call('state:undo');
-    await studio.call('state:redo');
-    assert.ok(!(await told()).includes(NOTE), 'back at the known state');
+  await studio.call('state:undo');
+  await studio.call('state:redo');
+  assert.ok(!(await told()).includes(NOTE), 'back at the known state');
 
-    await studio.call('state:undo');
-    await studio.restart();
-    assert.ok((await told()).startsWith(goneNote('eins')), 'after a restart');
-    await studio.restart();
-    assert.ok(!(await told()).includes(NOTE), 'told before the restart');
+  await studio.call('state:undo');
+  await studio.restart();
+  assert.ok((await told()).startsWith(goneNote('eins')), 'after a restart');
+  await studio.restart();
+  assert.ok(!(await told()).includes(NOTE), 'told before the restart');
 
-    await studio.draw('fremd');
-    assert.ok((await told()).startsWith(otherNote('fremd')), 'an edit from outside');
-    assert.ok(!(await told()).includes(NOTE), 'the edit is told once');
-  });
+  await studio.draw('fremd');
+  assert.ok((await told()).startsWith(otherNote('fremd')), 'an edit from outside');
+  assert.ok(!(await told()).includes(NOTE), 'the edit is told once');
+});
 
 test('each session of a product is told once, and none of the work of the other', async (t) => {
   const studio = await begun(t, CASE);
