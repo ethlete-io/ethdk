@@ -68,6 +68,15 @@ for (const product of PRODUCTS) {
       await page.screenshot({ path: join(shotDir, `fault-record-${product.name}-${name}.png`) });
     };
     const field = page.getByLabel('Was ist passiert?');
+    const bubble = () =>
+      page.locator('.et-toggletip__surface').evaluate((surface) => {
+        const { left, right } = surface.getBoundingClientRect();
+
+        return {
+          field: Math.round(surface.querySelector('et-form-field').getBoundingClientRect().width),
+          isInWindow: left >= 0 && right <= innerWidth && surface.scrollWidth <= surface.clientWidth,
+        };
+      });
     const focused = () =>
       waitFor(() => field.evaluate((input) => input === document.activeElement), 'the field has the focus', 10_000);
     const saved = () => page.getByText('Festgehalten', { exact: true }).waitFor({ timeout: 10_000 });
@@ -138,6 +147,8 @@ for (const product of PRODUCTS) {
     await shoot('rest');
     await button.click();
     await focused();
+    const beside = await bubble();
+    assert.ok(beside.isInWindow, 'the bubble with the button stays inside the window');
     await shoot('field');
     await field.press('Escape');
     await waitFor(async () => !(await field.count()), 'closed again', 10_000);
@@ -153,12 +164,23 @@ for (const product of PRODUCTS) {
         while (performance.now() < end);
       });
     });
+    await inMain(
+      inspect,
+      `require('electron').BrowserWindow.getAllWindows()
+        .find((one) => one.isVisible() && one.webContents.getURL() === 'about:blank')
+        .webContents.executeJavaScript(\`new Promise((done) => setTimeout(function slowInPrototypeWindow() {
+          const end = performance.now() + 300;
+          while (performance.now() < end);
+          done();
+        }))\`)`,
+    );
     await page.waitForTimeout(Number(process.env['STUDIO_RECORD_MS'] ?? 1000));
     const stoppedAt = Date.now();
     await faultKey(inspect);
     await focused();
     t.diagnostic(`stop to open field: ${Date.now() - stoppedAt} ms`);
     assert.equal(await field.inputValue(), 'Es ruckelt');
+    assert.equal(beside.field, (await bubble()).field, 'the field is as wide beside the button as alone');
     await shoot('stopped');
     await page.keyboard.press('Enter');
     await saved();
@@ -180,6 +202,7 @@ for (const product of PRODUCTS) {
     assert.ok(trace.started, 'DevTools finds the page');
     assert.ok(trace.longestTask >= 250_000, 'the slow task');
     assert.ok(trace.sampled.has('deliberatelySlow'), 'the JS samples');
+    assert.ok(trace.sampled.has('slowInPrototypeWindow'), 'the JS samples of the prototype window');
     const size = (await stat(join(root, third, recorded.trace.file))).size;
     t.diagnostic(`trace: ${size} bytes, ${trace.screenshots} screenshots`);
     if (shotDir) await copyFile(join(root, third, recorded.trace.file), join(shotDir, `${product.name}-trace.json.gz`));

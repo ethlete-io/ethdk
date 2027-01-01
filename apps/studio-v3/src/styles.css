@@ -20,6 +20,12 @@ html {
   }
 }
 
+@layer components {
+  .et-toggletip {
+    --et-floating-tip-max-width: calc(100vw - 24px);
+  }
+}
+
 body {
   margin: 0;
   background-color: var(--et-surface-background);

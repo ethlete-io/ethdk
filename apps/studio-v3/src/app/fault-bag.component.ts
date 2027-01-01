@@ -73,7 +73,7 @@ const injectFaultDraft = /* @__PURE__ */ toInjectFn(FAULT_DRAFT_DEF);
     ></span>
     <ng-template #field>
       <div class="flex items-end gap-2">
-        <et-form-field class="grow" size="sm">
+        <et-form-field class="min-w-59.5 grow" size="sm">
           <et-label>Was ist passiert?</et-label>
           <et-input
             [(value)]="draft.text"
