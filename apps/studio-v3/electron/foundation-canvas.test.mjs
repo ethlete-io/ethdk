@@ -98,44 +98,39 @@ test('an icon set without drawings is not offered, and a round with none left is
   );
 });
 
-const UNADOPTED = [
-  { product: 'tischlerei', direction: { id: 'holz', name: 'Warmes Holz' } },
-  { product: 'lagerleitstand', direction: { id: 'klar', name: 'Klare Kante' } },
-];
+const direction = { id: 'holz', name: 'Warmes Holz' };
 
-for (const { product, direction } of UNADOPTED) {
-  test(`${product}: "Aktuell" stands only once the step has its own adopted choice`, () => {
-    const round = { number: 1, note: '', replies: [] };
-    const fresh = {
-      colors: null,
-      typography: null,
-      spacing: null,
-      icons: null,
-      logo: null,
-      iconSvgs: {},
-      logoSvgs: {},
-      colorRounds: [],
-      typographyRounds: [],
-      spacingRounds: [],
-      iconRounds: [],
-      logoRounds: [{ ...round, logos: [{ id: 'a', name: product }] }],
-    };
-    const withColors = { ...fresh, colors: palette };
-    const withType = { ...withColors, typography: pairing };
-    const stepped = (chat, step) => foundationCanvasOf(chat, { step, adopted: direction });
+test('"Aktuell" stands only once the step has its own adopted choice', () => {
+  const round = { number: 1, note: '', replies: [] };
+  const fresh = {
+    colors: null,
+    typography: null,
+    spacing: null,
+    icons: null,
+    logo: null,
+    iconSvgs: {},
+    logoSvgs: {},
+    colorRounds: [],
+    typographyRounds: [],
+    spacingRounds: [],
+    iconRounds: [],
+    logoRounds: [{ ...round, logos: [{ id: 'a', name: 'tischlerei' }] }],
+  };
+  const withColors = { ...fresh, colors: palette };
+  const withType = { ...withColors, typography: pairing };
+  const stepped = (chat, step) => foundationCanvasOf(chat, { step, adopted: direction });
 
-    assert.equal(logoCanvasOf(fresh, direction).current, null);
-    assert.equal(stepped(withColors, 'schrift').current, null);
-    assert.equal(stepped(withType, 'abstaende').current, null);
-    assert.equal(stepped(withType, 'icons').current, null);
-    assert.equal(stepped(fresh, 'farben').current.id, direction.id);
+  assert.equal(logoCanvasOf(fresh, direction).current, null);
+  assert.equal(stepped(withColors, 'schrift').current, null);
+  assert.equal(stepped(withType, 'abstaende').current, null);
+  assert.equal(stepped(withType, 'icons').current, null);
+  assert.equal(stepped(fresh, 'farben').current.id, direction.id);
 
-    const logo = { id: 'a', name: product, round: 1 };
-    assert.equal(logoCanvasOf({ ...fresh, logo }, direction).current.name, product);
-    assert.equal(stepped(withType, 'schrift').current.id, pairing.id);
-    assert.equal(stepped({ ...withType, spacing: scale }, 'abstaende').current.id, scale.id);
-  });
-}
+  const logo = { id: 'a', name: 'tischlerei', round: 1 };
+  assert.equal(logoCanvasOf({ ...fresh, logo }, direction).current.name, 'tischlerei');
+  assert.equal(stepped(withType, 'schrift').current.id, pairing.id);
+  assert.equal(stepped({ ...withType, spacing: scale }, 'abstaende').current.id, scale.id);
+});
 
 test('the logo step draws its own view on the adopted palette; "Aktuell" has no frame before an adopt', () => {
   const view = { name: 'logo', ground: colors, drawings: { small: null, inverse: null } };

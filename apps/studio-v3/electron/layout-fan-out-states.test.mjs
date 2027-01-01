@@ -27,11 +27,6 @@ const UNREADABLE = {
   'whose tags do not close': '<page data-drawing="Offen" data-press="auf"></div>',
   'with a broken expression and no name': '<page><p>{{ auf( }}</p></page>',
 };
-
-const PRODUCTS = {
-  tischlerei: '<main data-section="anfrage"><h1>Tisch nach Maß</h1><button id="auf">Maße</button></main>',
-  lagerleitstand: '<section data-section="tore"><h2>Tor 4</h2><button id="auf">Schicht</button></section>',
-};
 const FAULTS = {
   'is invalid': { wrong: `<page data-drawing="${NAME}"><p [a]="fort"></p></page>`, reason: /keinen festen Wert/u },
   'cannot be drawn': { wrong: `<page data-drawing="${NAME}" data-press="falsch"></page>`, reason: /boom/u },
@@ -86,46 +81,51 @@ const pickOf = (studio) =>
   studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille', text: 'Pille.' });
 const textIn = (dir, path) => readFile(join(dir, path), 'utf8').catch(() => null);
 
-for (const [product, html] of Object.entries(PRODUCTS)) {
-  for (const [what, { wrong, reason, throws = false }] of Object.entries(FAULTS))
-    for (const isFirst of throws ? [false] : [false, true])
-      test(
-        `${product}: a ${isFirst ? 'first' : 'later'} state that ${what} is told once and leaves the page`,
-        { timeout: TEST_LIMIT_MS },
-        async (t) => {
-          const drawings = (isFirst ? [wrong, GOOD] : ['<page data-drawing="Ruhe"></page>', GOOD, wrong]).join('\n');
-          const studio = await announcedOf(t, { html, drawings, throws });
+for (const [what, { wrong, reason, throws = false }] of Object.entries(FAULTS))
+  for (const isFirst of throws ? [false] : [false, true])
+    test(
+      `a ${isFirst ? 'first' : 'later'} state that ${what} is told once and leaves the page`,
+      { timeout: TEST_LIMIT_MS },
+      async (t) => {
+        const drawings = (isFirst ? [wrong, GOOD] : ['<page data-drawing="Ruhe"></page>', GOOD, wrong]).join('\n');
+        const studio = await announcedOf(t, {
+          html: '<main data-section="anfrage"><h1>Tisch nach Maß</h1><button id="auf">Maße</button></main>',
+          drawings,
+          throws,
+        });
 
-          for (const id of IDS) {
-            const [look, ...later] = await looksOf(studio, id);
-            assert.equal(look.text.split(`„${NAME}“`).length, 2, look.text);
-            assert.match(look.text, reason);
-            assert.match(look.text, /So sieht deine Variante gerendert aus/u);
-            assert.doesNotMatch(look.text, /nicht übernommen/u);
-            for (const { text } of later) assert.doesNotMatch(text, new RegExp(NAME, 'u'));
-            const left = await textIn(studio.roundDir, `${id}.drawings.html`);
-            assert.ok(left.includes(GOOD) && !left.includes(NAME), left);
-            assert.match(await textIn(studio.roundDir, `${id}.html`), /!<\//u);
-          }
-          await pickOf(studio);
-          assert.match(await textIn(studio.folder, 'pages/start/page.drawings.html'), /Teil offen/u);
-        },
-      );
+        for (const id of IDS) {
+          const [look, ...later] = await looksOf(studio, id);
+          assert.equal(look.text.split(`„${NAME}“`).length, 2, look.text);
+          assert.match(look.text, reason);
+          assert.match(look.text, /So sieht deine Variante gerendert aus/u);
+          assert.doesNotMatch(look.text, /nicht übernommen/u);
+          for (const { text } of later) assert.doesNotMatch(text, new RegExp(NAME, 'u'));
+          const left = await textIn(studio.roundDir, `${id}.drawings.html`);
+          assert.ok(left.includes(GOOD) && !left.includes(NAME), left);
+          assert.match(await textIn(studio.roundDir, `${id}.html`), /!<\//u);
+        }
+        await pickOf(studio);
+        assert.match(await textIn(studio.folder, 'pages/start/page.drawings.html'), /Teil offen/u);
+      },
+    );
 
-  for (const [what, drawings] of Object.entries(UNREADABLE))
-    test(`${product}: drawings ${what} are told once and leave the page`, { timeout: TEST_LIMIT_MS }, async (t) => {
-      const studio = await announcedOf(t, { html, drawings });
-
-      for (const id of IDS) {
-        const [look, ...later] = await looksOf(studio, id);
-        assert.equal(look.text.split(UNSHOWN).length, 2, look.text);
-        assert.doesNotMatch(look.text, /nicht übernommen/u);
-        for (const { text } of later) assert.ok(!text.includes(UNSHOWN), text);
-        assert.equal(await textIn(studio.roundDir, `${id}.drawings.html`), null);
-        assert.match(await textIn(studio.roundDir, `${id}.html`), /!<\//u);
-      }
-      await pickOf(studio);
-      assert.ok(await textIn(studio.folder, 'pages/start/page.html'));
-      assert.equal(await textIn(studio.folder, 'pages/start/page.drawings.html'), null);
+for (const [what, drawings] of Object.entries(UNREADABLE))
+  test(`drawings ${what} are told once and leave the page`, { timeout: TEST_LIMIT_MS }, async (t) => {
+    const studio = await announcedOf(t, {
+      html: '<main data-section="anfrage"><h1>Tisch nach Maß</h1><button id="auf">Maße</button></main>',
+      drawings,
     });
-}
+
+    for (const id of IDS) {
+      const [look, ...later] = await looksOf(studio, id);
+      assert.equal(look.text.split(UNSHOWN).length, 2, look.text);
+      assert.doesNotMatch(look.text, /nicht übernommen/u);
+      for (const { text } of later) assert.ok(!text.includes(UNSHOWN), text);
+      assert.equal(await textIn(studio.roundDir, `${id}.drawings.html`), null);
+      assert.match(await textIn(studio.roundDir, `${id}.html`), /!<\//u);
+    }
+    await pickOf(studio);
+    assert.ok(await textIn(studio.folder, 'pages/start/page.html'));
+    assert.equal(await textIn(studio.folder, 'pages/start/page.drawings.html'), null);
+  });

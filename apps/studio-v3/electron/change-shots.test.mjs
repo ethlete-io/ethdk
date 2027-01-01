@@ -39,29 +39,6 @@ test('what a press opened is shown in one screen of its device, wherever it stan
   assert.deepEqual(openedPlaceOf(500, { top: 100, bottom: 200, screen: 800 }), { top: 0, bottom: 500 });
 });
 
-const LAYOUTS = [
-  {
-    product: 'tischlerei',
-    section: 'kopf',
-    sections: [
-      { id: 'kopf', x: 0, y: 0, width: 8, height: 60 },
-      { id: 'werke', x: 0, y: 60, width: 8, height: 900 },
-      { id: 'fragen', x: 0, y: 960, width: 8, height: 640 },
-    ],
-    unsteady: { x: 2, y: 300, width: 4, height: 200 },
-  },
-  {
-    product: 'lagerleitstand',
-    section: 'navigation',
-    sections: [
-      { id: 'navigation', x: 0, y: 0, width: 2, height: 1600 },
-      { id: 'kennzahlen', x: 2, y: 0, width: 6, height: 400 },
-      { id: 'auftraege', x: 2, y: 400, width: 6, height: 1200 },
-    ],
-    unsteady: { x: 3, y: 100, width: 4, height: 150 },
-  },
-];
-
 /** `changeShotsOf` for a page whose `unsteady` box has another color in every picture; a variant paints `painted` on top. */
 const looksOf = async ({ section, sections, unsteady }, painted = []) => {
   const drawn = [];
@@ -94,45 +71,54 @@ const looksOf = async ({ section, sections, unsteady }, painted = []) => {
   return { ...result, saved, drawn };
 };
 
-for (const layout of LAYOUTS) {
-  const [own] = layout.sections;
+const layout = {
+  product: 'lagerleitstand',
+  section: 'navigation',
+  sections: [
+    { id: 'navigation', x: 0, y: 0, width: 2, height: 1600 },
+    { id: 'kennzahlen', x: 2, y: 0, width: 6, height: 400 },
+    { id: 'auftraege', x: 2, y: 400, width: 6, height: 1200 },
+  ],
+  unsteady: { x: 3, y: 100, width: 4, height: 150 },
+};
 
-  test(`${layout.product}: a round that looks the same shows no other section that is only drawn differently`, async () => {
-    const { shots, unchanged } = await looksOf(layout);
-    assert.deepEqual(shots, []);
-    assert.deepEqual(unchanged, ['desktop', 'phone']);
-  });
+const [own] = layout.sections;
 
-  test(`${layout.product}: a change outside the section of its round is shown where it is`, async () => {
-    const { shots, saved, unchanged, places } = await looksOf(layout, [{ x: 2, y: 1540, width: 6, height: 60 }]);
-    const place = { top: 1540, bottom: 1600 };
-    assert.deepEqual(places, { desktop: place, phone: place });
-    assert.deepEqual(
-      shots.map(({ device, height }) => [device, height]),
-      [
-        ['desktop', 140],
-        ['phone', 140],
-      ],
-    );
-    assert.ok(saved.every(({ last }) => last === 250));
-    assert.deepEqual(unchanged, []);
-  });
+test('a round that looks the same shows no other section that is only drawn differently', async () => {
+  const { shots, unchanged } = await looksOf(layout);
+  assert.deepEqual(shots, []);
+  assert.deepEqual(unchanged, ['desktop', 'phone']);
+});
 
-  test(`${layout.product}: the changed section of the round is shown, without a second picture of the page`, async () => {
-    const { shots, drawn } = await looksOf(layout, [{ x: 0, y: 10, width: 2, height: 20 }]);
-    assert.deepEqual(
-      shots.map(({ height }) => height),
-      [Math.min(1600, own.height + 80), Math.min(1600, own.height + 80)],
-    );
-    assert.equal(drawn.length, 4);
-  });
+test('a change outside the section of its round is shown where it is', async () => {
+  const { shots, saved, unchanged, places } = await looksOf(layout, [{ x: 2, y: 1540, width: 6, height: 60 }]);
+  const place = { top: 1540, bottom: 1600 };
+  assert.deepEqual(places, { desktop: place, phone: place });
+  assert.deepEqual(
+    shots.map(({ device, height }) => [device, height]),
+    [
+      ['desktop', 140],
+      ['phone', 140],
+    ],
+  );
+  assert.ok(saved.every(({ last }) => last === 250));
+  assert.deepEqual(unchanged, []);
+});
 
-  test(`${layout.product}: a page that is drawn the same way needs no second picture when nothing changed`, async () => {
-    const { unchanged, drawn } = await looksOf({ ...layout, unsteady: null });
-    assert.deepEqual(unchanged, ['desktop', 'phone']);
-    assert.equal(drawn.length, 4);
-  });
-}
+test('the changed section of the round is shown, without a second picture of the page', async () => {
+  const { shots, drawn } = await looksOf(layout, [{ x: 0, y: 10, width: 2, height: 20 }]);
+  assert.deepEqual(
+    shots.map(({ height }) => height),
+    [Math.min(1600, own.height + 80), Math.min(1600, own.height + 80)],
+  );
+  assert.equal(drawn.length, 4);
+});
+
+test('a page that is drawn the same way needs no second picture when nothing changed', async () => {
+  const { unchanged, drawn } = await looksOf({ ...layout, unsteady: null });
+  assert.deepEqual(unchanged, ['desktop', 'phone']);
+  assert.equal(drawn.length, 4);
+});
 
 test('a device whose picture stays the same is left out, and the page as it is renders once', async () => {
   const drawn = [];

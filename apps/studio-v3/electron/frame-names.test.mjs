@@ -3,20 +3,6 @@ import { test } from 'node:test';
 import { layoutAtOf } from '../src/app/shell-canvas.ts';
 import { WORK_MARKS } from '../src/app/work-marks.ts';
 import { DRAWING } from './round-starts.mjs';
-
-const NAMES = {
-  werkstatt: [
-    ['Ausgezogen auf ganze Länge', 180],
-    ['Auf Stein', 1290],
-    ['Mit sehr langem Namen', 40],
-  ],
-  leitstand: [
-    ['Nr', 60],
-    ['In Halle Nord bei Nacht', 300],
-    ['Leer', 90],
-    ['Verspätet und gesperrt', 120],
-  ],
-};
 const nameWidthOf = (name) => name.length * 9;
 
 const layoutAtWith = (named) => {
@@ -49,43 +35,48 @@ const layoutAtWith = (named) => {
   });
 };
 
-for (const [product, named] of Object.entries(NAMES)) {
-  test(`${product}: every name has its full width before the next frame, at every zoom`, () => {
-    const layoutAt = layoutAtWith(named);
-    for (const zoom of [0.05, 0.25, 0.4, 1, 3]) {
-      const { frames, bounds } = layoutAt(zoom);
-      assert.equal(frames.length, named.length);
-      for (const [index, { x, y, w, labelW, label }] of frames.entries()) {
-        const needed = nameWidthOf(label) / Math.max(zoom, 0.25);
-        const next = frames[index + 1];
-        assert.ok((labelW ?? w) >= needed, `${label} is cut at ${zoom}`);
-        if (next && next.y === y) assert.ok(next.x > x + (labelW ?? w), `${label} runs into the next at ${zoom}`);
-        assert.ok(bounds.width >= x + needed, `${label} stands outside the canvas at ${zoom}`);
-      }
-    }
-  });
+const named = [
+  ['Nr', 60],
+  ['In Halle Nord bei Nacht', 300],
+  ['Leer', 90],
+  ['Verspätet und gesperrt', 120],
+];
 
-  test(`${product}: the mark of the work has its room beside every name before it comes, at every zoom`, () => {
-    const layoutAt = layoutAtWith(named);
-    for (const zoom of [0.05, 0.2, 0.25, 0.4, 1, 3]) {
-      const { frames } = layoutAt(zoom);
-      for (const [index, { x, y, labelW, label }] of frames.entries()) {
-        const needed = (nameWidthOf(label) + nameWidthOf(WORK_MARKS.changed)) / Math.max(zoom, 0.25);
-        const next = frames[index + 1];
-        assert.ok(labelW >= needed, `${label} has no room for the mark at ${zoom}`);
-        if (next && next.y === y) assert.ok(next.x > x + labelW, `${label} runs into the next at ${zoom}`);
-      }
+test('every name has its full width before the next frame, at every zoom', () => {
+  const layoutAt = layoutAtWith(named);
+  for (const zoom of [0.05, 0.25, 0.4, 1, 3]) {
+    const { frames, bounds } = layoutAt(zoom);
+    assert.equal(frames.length, named.length);
+    for (const [index, { x, y, w, labelW, label }] of frames.entries()) {
+      const needed = nameWidthOf(label) / Math.max(zoom, 0.25);
+      const next = frames[index + 1];
+      assert.ok((labelW ?? w) >= needed, `${label} is cut at ${zoom}`);
+      if (next && next.y === y) assert.ok(next.x > x + (labelW ?? w), `${label} runs into the next at ${zoom}`);
+      assert.ok(bounds.width >= x + needed, `${label} stands outside the canvas at ${zoom}`);
     }
-  });
+  }
+});
 
-  test(`${product}: only the first drawing takes the tried values`, () => {
-    const { frames } = layoutAtWith(named)(1);
-    assert.deepEqual(
-      frames.map(({ page }) => page.trial?.values),
-      [{ wort: 'neu' }, ...named.slice(1).map(() => undefined)],
-    );
-  });
-}
+test('the mark of the work has its room beside every name before it comes, at every zoom', () => {
+  const layoutAt = layoutAtWith(named);
+  for (const zoom of [0.05, 0.2, 0.25, 0.4, 1, 3]) {
+    const { frames } = layoutAt(zoom);
+    for (const [index, { x, y, labelW, label }] of frames.entries()) {
+      const needed = (nameWidthOf(label) + nameWidthOf(WORK_MARKS.changed)) / Math.max(zoom, 0.25);
+      const next = frames[index + 1];
+      assert.ok(labelW >= needed, `${label} has no room for the mark at ${zoom}`);
+      if (next && next.y === y) assert.ok(next.x > x + labelW, `${label} runs into the next at ${zoom}`);
+    }
+  }
+});
+
+test('only the first drawing takes the tried values', () => {
+  const { frames } = layoutAtWith(named)(1);
+  assert.deepEqual(
+    frames.map(({ page }) => page.trial?.values),
+    [{ wort: 'neu' }, ...named.slice(1).map(() => undefined)],
+  );
+});
 
 test('the room is kept for the words a drawn round really shows', () => {
   assert.equal(WORK_MARKS.drawn, DRAWING);

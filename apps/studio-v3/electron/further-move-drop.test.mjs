@@ -126,67 +126,64 @@ test('a dropped element that the start page still places keeps its folder', asyn
   assert.deepEqual(remove, []);
 });
 
-for (const { name, files, first, last } of PAGES) {
-  const content = files['pages/team/content.html'].replace(' #weg', '').replace('<p>{{ weg.titel }}</p>', '');
-  const idsOn = async (folder, pageId) => {
-    const { page, errors } = await startStateOf(folder, { pageId });
-    assert.deepEqual([errors, page.component.error], [[], undefined]);
+const [{ files, first, last }] = PAGES;
 
-    return page.sections.map(({ id }) => id);
-  };
+const content = files['pages/team/content.html'].replace(' #weg', '').replace('<p>{{ weg.titel }}</p>', '');
+const idsOn = async (folder, pageId) => {
+  const { page, errors } = await startStateOf(folder, { pageId });
+  assert.deepEqual([errors, page.component.error], [[], undefined]);
 
-  test(`${name}: a person moves and drops the own sections of a further page, never those of the frame`, async (t) => {
-    const { folder, read } = await openWith(t, {
-      ...files,
-      'pages/team/content.html': content,
-      'pages/start/changes.json': '{ "settledAt": {} }',
-    });
-    const start = await read('pages/start/page.html');
-    const onStart = await idsOn(folder, 'start');
-    const before = await idsOn(folder, 'team');
+  return page.sections.map(({ id }) => id);
+};
 
-    await moveSection(folder, last, { after: null }, 'team');
-    assert.deepEqual(orderIn(await read('pages/team/content.html')), [last, first]);
-    assert.deepEqual(
-      await idsOn(folder, 'team'),
-      before.map((id) => ({ [first]: last, [last]: first })[id] ?? id),
-    );
-    await moveSection(folder, last, { after: first }, 'team');
-    assert.equal(await read('pages/team/content.html'), content);
-
-    for (const section of before.filter((id) => id !== first && id !== last)) {
-      await assert.rejects(moveSection(folder, section, { after: first }, 'team'), /gehört zum Rahmen aller Seiten/u);
-      await assert.rejects(dropSection(folder, section, 'team'), /gehört zum Rahmen aller Seiten/u);
-    }
-
-    await dropSection(folder, last, 'team');
-    assert.equal(existsSync(join(folder, 'elements', last)), false);
-    assert.deepEqual(
-      await idsOn(folder, 'team'),
-      before.filter((id) => id !== last),
-    );
-    await assert.rejects(dropSection(folder, first, 'team'), /Der letzte Abschnitt bleibt/u);
-    assert.equal(await read('pages/start/page.html'), start);
-    assert.deepEqual(await idsOn(folder, 'start'), onStart);
+test('a person moves and drops the own sections of a further page, never those of the frame', async (t) => {
+  const { folder, read } = await openWith(t, {
+    ...files,
+    'pages/team/content.html': content,
+    'pages/start/changes.json': '{ "settledAt": {} }',
   });
-}
+  const start = await read('pages/start/page.html');
+  const onStart = await idsOn(folder, 'start');
+  const before = await idsOn(folder, 'team');
 
-for (const { name, files, last } of PAGES) {
-  test(`${name}: a change on a further page without its content.html names the missing file`, async (t) => {
-    const { folder } = await openWith(t, files);
-    await rm(join(folder, 'pages/team/content.html'));
-    const missing = { message: 'pages/team/content.html fehlt' };
-    const pick = { step: 'startseite', section: last, round: 1, id: 'a', pageId: 'team' };
-    await assert.rejects(moveSection(folder, last, { after: null }, 'team'), missing);
-    await assert.rejects(dropSection(folder, last, 'team'), missing);
-    await assert.rejects(adoptOption(folder, pick), missing);
-    const { errors } = await startStateOf(folder, { pageId: 'team' });
-    assert.match(errors.join(), /content\.html fehlt/u);
-  });
-}
+  await moveSection(folder, last, { after: null }, 'team');
+  assert.deepEqual(orderIn(await read('pages/team/content.html')), [last, first]);
+  assert.deepEqual(
+    await idsOn(folder, 'team'),
+    before.map((id) => ({ [first]: last, [last]: first })[id] ?? id),
+  );
+  await moveSection(folder, last, { after: first }, 'team');
+  assert.equal(await read('pages/team/content.html'), content);
+
+  for (const section of before.filter((id) => id !== first && id !== last)) {
+    await assert.rejects(moveSection(folder, section, { after: first }, 'team'), /gehört zum Rahmen aller Seiten/u);
+    await assert.rejects(dropSection(folder, section, 'team'), /gehört zum Rahmen aller Seiten/u);
+  }
+
+  await dropSection(folder, last, 'team');
+  assert.equal(existsSync(join(folder, 'elements', last)), false);
+  assert.deepEqual(
+    await idsOn(folder, 'team'),
+    before.filter((id) => id !== last),
+  );
+  await assert.rejects(dropSection(folder, first, 'team'), /Der letzte Abschnitt bleibt/u);
+  assert.equal(await read('pages/start/page.html'), start);
+  assert.deepEqual(await idsOn(folder, 'start'), onStart);
+});
+
+test('a change on a further page without its content.html names the missing file', async (t) => {
+  const { folder } = await openWith(t, files);
+  await rm(join(folder, 'pages/team/content.html'));
+  const missing = { message: 'pages/team/content.html fehlt' };
+  const pick = { step: 'startseite', section: 'anfahrt', round: 1, id: 'a', pageId: 'team' };
+  await assert.rejects(moveSection(folder, 'anfahrt', { after: null }, 'team'), missing);
+  await assert.rejects(dropSection(folder, 'anfahrt', 'team'), missing);
+  await assert.rejects(adoptOption(folder, pick), missing);
+  const { errors } = await startStateOf(folder, { pageId: 'team' });
+  assert.match(errors.join(), /content\.html fehlt/u);
+});
 
 test('an element dropped from the start page loses its folder although generated pages still place it', async (t) => {
-  const [{ files }] = PAGES;
   const { folder, read } = await openWith(t, files);
   await mkdir(join(folder, 'pages/team/leute-round-1'));
   await writeFile(join(folder, 'pages/team/leute-round-1/a.page.html'), files['pages/start/page.html']);

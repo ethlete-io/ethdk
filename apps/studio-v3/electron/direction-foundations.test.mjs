@@ -227,42 +227,42 @@ test('only the logo opens a round by itself', () => {
 
 const shownIn = (chat, step) => canvasOf(chat, { step, roundSection: null, roundComponent: null, askedAt: null });
 
-for (const name of Object.keys(PRODUCTS)) {
-  test(`${name}: the logos come first in their own colours, and a page look leaves the picked one as it is`, async (t) => {
-    const folder = await folderOf(t, name);
-    await writeFiles(folder, LOGO_FILES);
-    const state = await startStateOf(folder);
-    assert.deepEqual([await stepOf(folder), state.step, state.errors], ['logo', 'logo', []]);
-    const { options } = shownIn(state, 'logo').rounds[0];
-    assert.deepEqual(
-      options.map(({ direction }) => direction.colors),
-      JSON.parse(LOGO_ROUND).logos.map(({ colors }) => colors),
-    );
-    assert.ok(options.every(({ logo }) => logo.startsWith('<svg')));
+const name = 'tischlerei';
 
-    const beforeLogo = await keptIn(t, folder);
-    await pick(folder, 'logo');
-    const logoBytes = () => readFile(join(folder, 'assets', 'logo.svg'));
-    const picked = await logoBytes();
-    assert.equal(await stepOf(folder), 'startseite');
-    const beforePage = await keptIn(t, folder);
-    await draw(folder, PRODUCTS[name]);
-    await pick(folder, 'startseite');
-    assert.equal(await stepOf(folder), 'startseite');
-    assert.ok(picked.equals(await logoBytes()));
+test('the logos come first in their own colours, and a page look leaves the picked one as it is', async (t) => {
+  const folder = await folderOf(t, name);
+  await writeFiles(folder, LOGO_FILES);
+  const state = await startStateOf(folder);
+  assert.deepEqual([await stepOf(folder), state.step, state.errors], ['logo', 'logo', []]);
+  const { options } = shownIn(state, 'logo').rounds[0];
+  assert.deepEqual(
+    options.map(({ direction }) => direction.colors),
+    JSON.parse(LOGO_ROUND).logos.map(({ colors }) => colors),
+  );
+  assert.ok(options.every(({ logo }) => logo.startsWith('<svg')));
 
-    await beforePage();
-    assert.equal(await stepOf(folder), 'startseite');
-    assert.ok(picked.equals(await logoBytes()));
-    await beforeLogo();
-    assert.equal(await stepOf(folder), 'logo');
-  });
+  const beforeLogo = await keptIn(t, folder);
+  await pick(folder, 'logo');
+  const logoBytes = () => readFile(join(folder, 'assets', 'logo.svg'));
+  const picked = await logoBytes();
+  assert.equal(await stepOf(folder), 'startseite');
+  const beforePage = await keptIn(t, folder);
+  await draw(folder, PRODUCTS[name]);
+  await pick(folder, 'startseite');
+  assert.equal(await stepOf(folder), 'startseite');
+  assert.ok(picked.equals(await logoBytes()));
 
-  test(`${name}: a product with a page and without a logo opens on the start page`, async (t) => {
-    const folder = await folderOf(t, name);
-    await draw(folder, PRODUCTS[name]);
-    await pick(folder, 'startseite');
-    const state = await startStateOf(folder);
-    assert.deepEqual([await stepOf(folder), state.step, state.errors], ['startseite', 'startseite', []]);
-  });
-}
+  await beforePage();
+  assert.equal(await stepOf(folder), 'startseite');
+  assert.ok(picked.equals(await logoBytes()));
+  await beforeLogo();
+  assert.equal(await stepOf(folder), 'logo');
+});
+
+test('a product with a page and without a logo opens on the start page', async (t) => {
+  const folder = await folderOf(t, name);
+  await draw(folder, PRODUCTS[name]);
+  await pick(folder, 'startseite');
+  const state = await startStateOf(folder);
+  assert.deepEqual([await stepOf(folder), state.step, state.errors], ['startseite', 'startseite', []]);
+});

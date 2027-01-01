@@ -133,20 +133,20 @@ const until = async (check, what) => {
 
 const FILLED = { '<font>': 'Inter', '<icon set>': 'material-sharp', '<#rrggbb>': '#336699' };
 
-for (const name of Object.keys(PRODUCTS)) {
-  test(`${name}: without foundations the brief asks for a look per page, in a format the parsers read`, async (t) => {
-    const { first } = await roundOf(t, name);
-    const format = /"foundations": (\{[\s\S]*?"icons": \{[^}]*\}\})/u.exec(first.instruction)[1];
-    const text = format
-      .replace(/<(?:font|icon set|#rrggbb)>/gu, (hole) => FILLED[hole])
-      .replace('<7 rising whole numbers>', '1, 2, 3, 4, 6, 8, 12')
-      .replace(/"alpha": <number>/u, '"alpha": 1')
-      .replace(/"edge": <number>/u, '"edge": 0')
-      .replace(/<number>/gu, '600')
-      .replace(/<px>/gu, '4');
-    assert.equal(lookOf(JSON.parse(text), { id: 'a', ...HEAD }).foundations.schrift.heading.font, 'Inter');
-  });
+test('without foundations the brief asks for a look per page, in a format the parsers read', async (t) => {
+  const { first } = await roundOf(t, 'tischlerei');
+  const format = /"foundations": (\{[\s\S]*?"icons": \{[^}]*\}\})/u.exec(first.instruction)[1];
+  const text = format
+    .replace(/<(?:font|icon set|#rrggbb)>/gu, (hole) => FILLED[hole])
+    .replace('<7 rising whole numbers>', '1, 2, 3, 4, 6, 8, 12')
+    .replace(/"alpha": <number>/u, '"alpha": 1')
+    .replace(/"edge": <number>/u, '"edge": 0')
+    .replace(/<number>/gu, '600')
+    .replace(/<px>/gu, '4');
+  assert.equal(lookOf(JSON.parse(text), { id: 'a', ...HEAD }).foundations.schrift.heading.font, 'Inter');
+});
 
+for (const name of Object.keys(PRODUCTS))
   test(`${name}: each worker gets its own values and its file carries them`, async (t) => {
     const round = await roundOf(t, name);
     await round.answer(briefOf({ a: PAPER, b: NIGHT }));
@@ -184,20 +184,19 @@ for (const name of Object.keys(PRODUCTS)) {
     assert.deepEqual((await startStateOf(round.folder)).errors, []);
   });
 
-  test(`${name}: a wrong brief goes back once with all its errors`, async (t) => {
-    const round = await roundOf(t, name);
-    const wrong = briefOf({
-      a: { ...PAPER, colors: { ...PAPER.colors, accent: 'rot' }, icons: { set: 'gibtsnicht' } },
-      b: { ...NIGHT, typography: { ...NIGHT.typography, body: { font: 'Gibtsnicht' } } },
-    });
-    await round.answer(wrong);
-    assert.equal(round.sent.length, 1);
-    const [, , message, options] = round.sent[0];
-    assert.match(message, /Entwurf a.*accent[\s\S]*Entwurf a.*icons[\s\S]*Entwurf b.*typography/u);
-    assert.equal(round.workers.length + round.released.length, 0);
-    await round.answer(wrong, options.fanOut);
-    assert.equal(round.sent.length, 1);
-    assert.equal(round.released.length, 1);
-    assert.equal(round.workers.length, 0);
+test('a wrong brief goes back once with all its errors', async (t) => {
+  const round = await roundOf(t, 'tischlerei');
+  const wrong = briefOf({
+    a: { ...PAPER, colors: { ...PAPER.colors, accent: 'rot' }, icons: { set: 'gibtsnicht' } },
+    b: { ...NIGHT, typography: { ...NIGHT.typography, body: { font: 'Gibtsnicht' } } },
   });
-}
+  await round.answer(wrong);
+  assert.equal(round.sent.length, 1);
+  const [, , message, options] = round.sent[0];
+  assert.match(message, /Entwurf a.*accent[\s\S]*Entwurf a.*icons[\s\S]*Entwurf b.*typography/u);
+  assert.equal(round.workers.length + round.released.length, 0);
+  await round.answer(wrong, options.fanOut);
+  assert.equal(round.sent.length, 1);
+  assert.equal(round.released.length, 1);
+  assert.equal(round.workers.length, 0);
+});

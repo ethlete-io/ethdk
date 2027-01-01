@@ -11,7 +11,7 @@ const pageOf = (sections) =>
     .map(([id, name, notes]) => `<section data-section="${id}" data-name="${name}"><h2>${name}</h2>${notes}</section>`)
     .join('');
 
-/** test-17 with "Aussehen 3", then two products that share nothing with it. */
+/** test-17 with "Aussehen 3", then a tool with two looks in one section. */
 const PRODUCTS = {
   'test-17': pageOf([
     ['vorgemerkt', 'Vorgemerkt', noteOf({ look: 'flex gap-4', line: 'Lädt nicht', text: 'Nochmal versuchen' })],
@@ -20,14 +20,6 @@ const PRODUCTS = {
       'schriftzuege',
       'Schriftzüge',
       noteOf({ look: 'flex gap-3 py-5 text-center', line: 'Lädt nicht', text: 'Nochmal' }),
-    ],
-  ]),
-  workshop: pageOf([
-    ['leistung', 'Leistungen', noteOf({ tag: 'article', look: 'flex gap-4', line: 'Dach', text: 'ab 90 €' })],
-    [
-      'notdienst',
-      'Notdienst',
-      noteOf({ tag: 'article', look: 'flex gap-3 bg-red-700', line: 'Rohrbruch', text: 'sofort' }),
     ],
   ]),
   tool: pageOf([

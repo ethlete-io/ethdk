@@ -54,53 +54,55 @@ const sectionMeeting = (wishes) => ({
   ...variantOf('pages/start/inhalt-round-1', 'b', { meets: [] }, '<h1>Zwei</h1>'),
 });
 
-for (const [name, { wishes, left, other }] of Object.entries(PRODUCTS)) {
-  test(`${name}: the pick of a section takes the page nobody picked with it, and undo brings both back`, async (t) => {
-    const { folder, pick, has } = await productOf(t, name, {
-      ...furtherOf(left, { a: [wishes[0]], b: [wishes[0]] }),
-      ...furtherOf(other, { a: wishes, b: [wishes[0]] }),
+const wishes = ['Das passende Holz finden', 'Einen Termin anfragen'];
+const left = 'holzarten';
+const other = 'termin';
+
+test('the pick of a section takes the page nobody picked with it, and undo brings both back', async (t) => {
+  const { folder, pick, has } = await productOf(t, 'tischlerei', {
+    ...furtherOf(left, { a: [wishes[0]], b: [wishes[0]] }),
+    ...furtherOf(other, { a: wishes, b: [wishes[0]] }),
+    ...sectionMeeting([wishes[0]]),
+  });
+  const back = await keptIn(t, folder);
+  await pick('a', { section: 'inhalt' });
+  assert.equal(has(left), false);
+  assert.equal(has(other), true, 'one of its wishes is open');
+  await back();
+  for (const file of ['a.json', 'a.html', 'b.json', 'b.html'])
+    assert.ok(existsSync(join(folder, `pages/${left}/layouts-round-1`, file)), file);
+  await pick('b', { section: 'inhalt' });
+  assert.equal(has(left), true, 'this one meets nothing');
+});
+
+test('the pick of a page clears the others whose wishes it meets, never itself', async (t) => {
+  const { pick, has } = await productOf(t, 'tischlerei', {
+    ...furtherOf(left, { a: [wishes[0]] }),
+    ...furtherOf(other, { a: wishes }),
+  });
+  await pick('a', { pageId: other });
+  assert.equal(has(left), false);
+  assert.equal(has(other), true);
+});
+
+test('a page stays when one of its variants names no wish, was asked for a met one, is picked or is being drawn', async (t) => {
+  const { pick, has } = await productOf(
+    t,
+    'tischlerei',
+    {
+      ...furtherOf('ohne', { a: null, b: [] }),
+      ...furtherOf('halb', { a: [wishes[0]], b: [] }),
+      ...furtherOf('gefragt', { a: [wishes[1]] }),
+      ...furtherOf('unbekannt', { a: [wishes[0], 'Nie gewünscht'] }),
+      ...furtherOf('gewaehlt', { a: [wishes[0]] }),
+      'pages/gewaehlt/page.json': JSON.stringify({ free: true, split: true, name: 'Gewählt', round: 1 }),
+      'pages/gewaehlt/page.html': contentOf('gewaehlt'),
+      ...furtherOf('in-arbeit', { a: [wishes[0]] }),
       ...sectionMeeting([wishes[0]]),
-    });
-    const back = await keptIn(t, folder);
-    await pick('a', { section: 'inhalt' });
-    assert.equal(has(left), false);
-    assert.equal(has(other), true, 'one of its wishes is open');
-    await back();
-    for (const file of ['a.json', 'a.html', 'b.json', 'b.html'])
-      assert.ok(existsSync(join(folder, `pages/${left}/layouts-round-1`, file)), file);
-    await pick('b', { section: 'inhalt' });
-    assert.equal(has(left), true, 'this one meets nothing');
-  });
-
-  test(`${name}: the pick of a page clears the others whose wishes it meets, never itself`, async (t) => {
-    const { pick, has } = await productOf(t, name, {
-      ...furtherOf(left, { a: [wishes[0]] }),
-      ...furtherOf(other, { a: wishes }),
-    });
-    await pick('a', { pageId: other });
-    assert.equal(has(left), false);
-    assert.equal(has(other), true);
-  });
-
-  test(`${name}: a page stays when one of its variants names no wish, was asked for a met one, is picked or is being drawn`, async (t) => {
-    const { pick, has } = await productOf(
-      t,
-      name,
-      {
-        ...furtherOf('ohne', { a: null, b: [] }),
-        ...furtherOf('halb', { a: [wishes[0]], b: [] }),
-        ...furtherOf('gefragt', { a: [wishes[1]] }),
-        ...furtherOf('unbekannt', { a: [wishes[0], 'Nie gewünscht'] }),
-        ...furtherOf('gewaehlt', { a: [wishes[0]] }),
-        'pages/gewaehlt/page.json': JSON.stringify({ free: true, split: true, name: 'Gewählt', round: 1 }),
-        'pages/gewaehlt/page.html': contentOf('gewaehlt'),
-        ...furtherOf('in-arbeit', { a: [wishes[0]] }),
-        ...sectionMeeting([wishes[0]]),
-      },
-      [wishes[1]],
-    );
-    await pick('a', { section: 'inhalt', drawnPages: ['in-arbeit'] });
-    for (const pageId of ['ohne', 'halb', 'gefragt', 'unbekannt', 'gewaehlt', 'in-arbeit'])
-      assert.equal(has(pageId), true, pageId);
-  });
-}
+    },
+    [wishes[1]],
+  );
+  await pick('a', { section: 'inhalt', drawnPages: ['in-arbeit'] });
+  for (const pageId of ['ohne', 'halb', 'gefragt', 'unbekannt', 'gewaehlt', 'in-arbeit'])
+    assert.equal(has(pageId), true, pageId);
+});

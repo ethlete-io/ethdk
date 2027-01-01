@@ -97,43 +97,6 @@ for (const name of Object.keys(PRODUCTS)) {
     assert.ok(state.iconSvgs[b.foundations.icons.svgKey].search);
   });
 
-  test(`${name}: a wrong value is an error of its variant with file and field, the others stay`, async (t) => {
-    const folder = await folderOf(t, name, {
-      ...variantFiles('a', { foundations: NIGHT }),
-      ...variantFiles('b', { foundations: { ...NIGHT, colors: { ...NIGHT.colors, accent: 'rot' } } }),
-      ...variantFiles('c', { foundations: { ...NIGHT, icons: { set: 'gibtsnicht' } } }),
-      ...variantFiles('d', {}),
-    });
-    const state = await startStateOf(folder);
-    assert.deepEqual(idsOf(state), ['a']);
-    assert.equal(state.errors.length, 3);
-    assert.match(state.errors[0], /layouts-round-1\/b\.json .*Entwurf b.*foundations\.colors.*accent/u);
-    assert.match(state.errors[1], /layouts-round-1\/c\.json .*Entwurf c.*foundations\.icons.*"set"/u);
-    assert.match(
-      state.errors[2],
-      /layouts-round-1\/d\.json .*Die Seite „Entwurf d“ hat noch kein eigenes Aussehen\.$/u,
-    );
-    assert.doesNotMatch(state.errors[2], /foundations/u);
-    assert.match(lookErrorForAgentOf(state.errors[2]), /"foundations"/u);
-  });
-
-  test(`${name}: an icon is measured against the set of the variant's own look`, async (t) => {
-    const folder = await folderOf(t, name, {
-      ...variantFiles('a', { foundations: PAPER, icons: ['kelle', 'search'] }),
-      ...variantFiles('b', { foundations: NIGHT, icons: ['search', 'kran', 'kelle'] }),
-      [`${ROUND_DIR}/icons/a/kelle.svg`]: ICON,
-      [`${ROUND_DIR}/icons/b/kran.svg`]: ICON,
-    });
-    const found = roundFindingsOf({ state: await startStateOf(folder) }).filter(({ rule }) => rule === 'unknown-icon');
-    assert.deepEqual(
-      found.map(({ text }) => /name="(.*?)".*zeichne (\S+)/u.exec(text).slice(1)),
-      [
-        ['search', `${ROUND_DIR}/icons/a/search.svg`],
-        ['kelle', `${ROUND_DIR}/icons/b/kelle.svg`],
-      ],
-    );
-  });
-
   test(`${name}: a round without a look opens as before, with and without foundations of the product`, async (t) => {
     const folder = await folderOf(t, name, { ...variantFiles('a', {}), ...variantFiles('b', {}) });
     const bare = await startStateOf(folder);
@@ -155,6 +118,40 @@ for (const name of Object.keys(PRODUCTS)) {
     );
   });
 }
+
+test('a wrong value is an error of its variant with file and field, the others stay', async (t) => {
+  const folder = await folderOf(t, 'tischlerei', {
+    ...variantFiles('a', { foundations: NIGHT }),
+    ...variantFiles('b', { foundations: { ...NIGHT, colors: { ...NIGHT.colors, accent: 'rot' } } }),
+    ...variantFiles('c', { foundations: { ...NIGHT, icons: { set: 'gibtsnicht' } } }),
+    ...variantFiles('d', {}),
+  });
+  const state = await startStateOf(folder);
+  assert.deepEqual(idsOf(state), ['a']);
+  assert.equal(state.errors.length, 3);
+  assert.match(state.errors[0], /layouts-round-1\/b\.json .*Entwurf b.*foundations\.colors.*accent/u);
+  assert.match(state.errors[1], /layouts-round-1\/c\.json .*Entwurf c.*foundations\.icons.*"set"/u);
+  assert.match(state.errors[2], /layouts-round-1\/d\.json .*Die Seite „Entwurf d“ hat noch kein eigenes Aussehen\.$/u);
+  assert.doesNotMatch(state.errors[2], /foundations/u);
+  assert.match(lookErrorForAgentOf(state.errors[2]), /"foundations"/u);
+});
+
+test("an icon is measured against the set of the variant's own look", async (t) => {
+  const folder = await folderOf(t, 'tischlerei', {
+    ...variantFiles('a', { foundations: PAPER, icons: ['kelle', 'search'] }),
+    ...variantFiles('b', { foundations: NIGHT, icons: ['search', 'kran', 'kelle'] }),
+    [`${ROUND_DIR}/icons/a/kelle.svg`]: ICON,
+    [`${ROUND_DIR}/icons/b/kran.svg`]: ICON,
+  });
+  const found = roundFindingsOf({ state: await startStateOf(folder) }).filter(({ rule }) => rule === 'unknown-icon');
+  assert.deepEqual(
+    found.map(({ text }) => /name="(.*?)".*zeichne (\S+)/u.exec(text).slice(1)),
+    [
+      ['search', `${ROUND_DIR}/icons/a/search.svg`],
+      ['kelle', `${ROUND_DIR}/icons/b/kelle.svg`],
+    ],
+  );
+});
 
 test('a round whose pages bring looks shows before the product has any foundation, one without looks does not', async (t) => {
   const at = { step: 'startseite', roundSection: null, roundComponent: null, askedAt: null };

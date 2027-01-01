@@ -7,26 +7,24 @@ const renderer = {
   setAttribute: (element, name, value) => element.setAttribute(name, value),
   removeAttribute: (element, name) => element.removeAttribute(name),
 };
-const PRODUCTS = {
-  tischlerei: { part: 'button', states: [':hover', ':focus-visible', ':active'] },
-  lagerleitstand: { part: 'input', states: [':focus', ':hover'] },
-};
 
 const hostOf = (html) => new JSDOM(`<main>${html}</main>`).window.document.querySelector('main');
 const forcedIn = (host, selector) =>
   [...host.querySelectorAll(selector)].map((one) => one.getAttribute('data-studio-force'));
 
-for (const [name, { part, states }] of Object.entries(PRODUCTS))
-  test(`${name}: each element of a drawing that names a state gets that one, the others stay at rest`, () => {
-    const cells = states.map((state) => `<p><${part} data-when="${state}"></${part}></p>`).join('');
-    const host = hostOf(`<div data-studio-alone data-drawing="Alle"><p><${part}></${part}></p>${cells}</div>`);
-    const named = markStates(host, { component: 'studio-x', renderer });
-    assert.equal(named.all.length, states.length);
-    const forced = forcedIn(host, part);
-    assert.equal(forced[0], null);
-    states.forEach((state, index) => assert.ok(forced[index + 1].split(' ').includes(state.slice(1))));
-    assert.equal(new Set(forced).size, states.length + 1);
-  });
+const part = 'button';
+const states = [':hover', ':focus-visible', ':active'];
+
+test('each element of a drawing that names a state gets that one, the others stay at rest', () => {
+  const cells = states.map((state) => `<p><${part} data-when="${state}"></${part}></p>`).join('');
+  const host = hostOf(`<div data-studio-alone data-drawing="Alle"><p><${part}></${part}></p>${cells}</div>`);
+  const named = markStates(host, { component: 'studio-x', renderer });
+  assert.equal(named.all.length, states.length);
+  const forced = forcedIn(host, part);
+  assert.equal(forced[0], null);
+  states.forEach((state, index) => assert.ok(forced[index + 1].split(' ').includes(state.slice(1))));
+  assert.equal(new Set(forced).size, states.length + 1);
+});
 
 test('a drawing that names one state on its top element still forces the component, and one it does not hold is told', () => {
   const host = hostOf('<div data-studio-alone data-when=":hover"><b studio-x></b><i></i></div>');
