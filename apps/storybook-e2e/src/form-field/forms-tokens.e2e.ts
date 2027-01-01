@@ -39,3 +39,25 @@ test.describe('forms / spacing and radius tokens', () => {
     });
   }
 });
+
+test.describe('forms / overlay panel corner radius', () => {
+  for (const [name, radius, corners] of [
+    ['caps a pill field', '9999px', ['12px', '12px', '12px', '12px']],
+    ['caps each corner of a multi-value field', '9999px 8px 0 0', ['12px', '8px', '0px', '0px']],
+    ['keeps the radius of a slightly rounded field', '4px', ['4px', '4px', '4px', '4px']],
+  ] as const) {
+    test(`the select panel ${name}`, async ({ page }) => {
+      const root = await openStory(page, 'components-forms-select--default');
+      const field = root.locator('et-form-field').first();
+
+      await field.evaluate((el, value) => el.style.setProperty('--et-form-field-control-border-radius', value), radius);
+      await field.locator('.et-form-field-control-frame').click();
+
+      const panel = page.locator('.et-select-panel');
+
+      for (const [index, corner] of ['top-left', 'top-right', 'bottom-right', 'bottom-left'].entries()) {
+        await expect(panel).toHaveCSS(`border-${corner}-radius`, corners[index] as string);
+      }
+    });
+  }
+});

@@ -556,6 +556,10 @@ Form-field frames (including inputs, textareas, and select triggers) use `sm` or
 Checkboxes use `sm`, radio indicators and switch tracks and thumbs use `full`, and selection cards use `xl`.
 Component tokens such as `--et-form-field-control-border-radius` take precedence.
 
+The panels that open from a form field (select, cascader, date and color pickers) follow the field's radius up to
+`--et-overlay-panel-max-border-radius`, which defaults to `--et-radius-xl` (`12px` unset), so a pill field does not
+turn its panel into an oval. Each corner of a multi-value field radius is capped on its own.
+
 Chips and badges use `full` (`999px` unset), and cards use `lg` (`8px` unset).
 
 ```css

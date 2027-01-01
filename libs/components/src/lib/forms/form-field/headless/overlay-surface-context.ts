@@ -9,6 +9,25 @@ import {
 } from '@ethlete/core';
 import { FORM_FIELD_TOKEN } from './form-field.tokens';
 
+const PANEL_MAX_RADIUS = 'var(--et-overlay-panel-max-border-radius, var(--et-radius-xl, 12px))';
+
+const isOpenFunction = (value: string) => value.split('(').length > value.split(')').length;
+
+// `min()` takes one length, so each corner of a `border-radius` list is capped on its own. A single value
+// has to stay a single `min()`: the panels subtract their padding from it.
+const capRadius = (radius: string) =>
+  radius
+    .replace(/\/(?![^()]*\))/g, ' / ')
+    .trim()
+    .split(/\s+/)
+    .reduce<string[]>((values, word) => {
+      const previous = values.at(-1);
+
+      return previous && isOpenFunction(previous) ? [...values.slice(0, -1), `${previous} ${word}`] : [...values, word];
+    }, [])
+    .map((value) => (value === '/' ? value : `min(${value === '0' ? '0px' : value}, ${PANEL_MAX_RADIUS})`))
+    .join(' ');
+
 /**
  * The surface plumbing every overlay panel (`et-select-panel`, `et-cascader-panel`,
  * `et-date-picker-panel`) repeats: the pane is detached from its trigger's DOM, so the color
@@ -40,7 +59,9 @@ export const injectOverlaySurfaceContext = (options: {
     fieldStyle?.getPropertyValue('--et-form-field-control-border-radius') ||
     fieldStyle?.getPropertyValue('--_et-form-field-control-border-radius');
 
-  if (radius) injectRenderer().setCssProperties(injectHostElement(), { '--_et-overlay-surface-radius': radius });
+  if (radius) {
+    injectRenderer().setCssProperties(injectHostElement(), { '--_et-overlay-surface-radius': capRadius(radius) });
+  }
 
   injectAnimatedBlockSize({
     observe: [options.panelBody],
