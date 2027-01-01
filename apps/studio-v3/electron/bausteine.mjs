@@ -737,10 +737,12 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         part.inputFields[kind] ??= sdkInputFieldsOf(kind);
         const occurrence = { ...place, kind };
         const { key } = sdkUseOf(occurrence);
-        const seen = place.isInSdk ? [key] : [key, `outside:${key}`];
+        const own = markup.slice(start.offset, end.offset);
+        const build = `build:${kind}:${own.replace(/>[^<]+/gu, '>')}`;
+        const seen = place.isInSdk ? [key, build] : [key, `outside:${key}`, `outside:${build}`];
         const isNew = seen.some((one) => !sdkPreviews.has(one));
         for (const one of seen) sdkPreviews.add(one);
-        part.places.push(isNew ? { ...occurrence, markup: markup.slice(start.offset, end.offset) } : occurrence);
+        part.places.push(isNew ? { ...occurrence, markup: own } : occurrence);
         sdkParts.set(id, part);
       }
       stands = [...stands, ...parts.map(({ id }) => ({ kind: 'sdk', id }))];

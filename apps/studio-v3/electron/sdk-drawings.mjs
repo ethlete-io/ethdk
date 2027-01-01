@@ -88,7 +88,11 @@ const ownOpenerOf = ({ kind, openers = [] }, folder) =>
       return stand && sdkPartIdsOn(stand.element).has(partOf(kind));
     });
 
-const sampleOf = (kind, places, folder) => {
+/** What a use holds without its words: two uses of the same build look alike in every drawing. */
+const buildOf = ({ element, markupWith }) =>
+  `${element.name} ${markupWith('').replace(/<([\w-]+)[^>]*>|[^<>]+/gu, '<$1>')}`;
+
+function* samplesOf(kind, places, folder) {
   const samples = places
     .filter((place) => place.kind === kind && place.markup && !place.isInSdk && !ownOpenerOf(place, folder))
     .flatMap((place) => {
@@ -99,19 +103,16 @@ const sampleOf = (kind, places, folder) => {
       return content && (content.text || content.isBound || content.icons.length)
         ? [{ element, place, ...content }]
         : [];
-    })
-    .sort((a, b) => !!b.text - !!a.text || b.icons.length - a.icons.length);
-
-  return (
-    samples.find(({ text, isBound }) => text && !isBound) ??
-    samples
-      .values()
-      .map((sample) => sample.isBound && inFirstEntry(sample, folder))
-      .find(Boolean) ??
-    samples[0] ??
-    null
-  );
-};
+    });
+  yield* samples.filter(({ text, isBound }) => text && !isBound);
+  const unfilled = [];
+  for (const sample of samples.filter(({ text, isBound }) => !text || isBound)) {
+    const filled = sample.isBound && inFirstEntry(sample, folder);
+    if (filled) yield filled;
+    else unfilled.push(sample);
+  }
+  yield* unfilled;
+}
 
 const shownOf = (values) =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === undefined ? {} : { value }]));
@@ -545,9 +546,10 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
     return [{ name: nameOf(kind), kind, inputs: startsOf(kind), html: `<div data-drawing>${NOT_DRAWN}</div>\n` }];
   const starts = { ...startsOf(kind), ...use.given };
   const { inputs, flags, colours, mainKeys, mains } = inputsOf(kind, { tag: use.tag, themes, defaultTheme, starts });
-  const drawnWith = (title, lines, values = {}) => ({
+  const drawnWith = (title, shows, lines, values = {}) => ({
     name: titleOf(kind, { prefix, title }),
     kind,
+    shows,
     inputs: { ...starts, ...shownOf(values) },
     given: use.given,
     source: use.source,
@@ -585,13 +587,17 @@ const drawingsOfUse = (kind, { use, themes, defaultTheme, prefix }) => {
   const inPairs = paired.length ? [...mainKeys, colours[0]] : [];
 
   return [
-    drawnWith(flags.length ? 'States' : '', [...columnsOf(flags), ...openRows].map(rowOf)),
-    ...paired.map(({ key, title, values, rows }) => drawnWith(title, [tableOfUse(key, rows)], values)),
+    drawnWith(flags.length ? 'States' : '', { input: '', along: 'row' }, [...columnsOf(flags), ...openRows].map(rowOf)),
+    ...paired.map(({ key, title, values, rows }) =>
+      drawnWith(title, { input: key, along: 'drawing' }, [tableOfUse(key, rows)], values),
+    ),
     ...inputs.flatMap(([key, { values, open, theme }]) => {
       const choices = theme ? themes : open ? [] : (values ?? []);
       const rows = choices.map((value) => ({ title: wordsOf(value), values: { [key]: value } }));
 
-      return rows.length && !inPairs.includes(key) ? [drawnWith(wordsOf(key), [tableOfUse(key, rows)])] : [];
+      return rows.length && !inPairs.includes(key)
+        ? [drawnWith(wordsOf(key), { input: key, along: 'line' }, [tableOfUse(key, rows)])]
+        : [];
     }),
   ];
 };
@@ -630,9 +636,10 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
 
     return `<${element.name} ${attributes}>${markupWith(label)}</${element.name}>`;
   };
-  const drawingOf = (title, { columns, rows, values = {} }) => ({
+  const drawingOf = (title, { columns, rows, shows, values = {} }) => ({
     name: titleOf(kind, { prefix, title }),
     kind,
+    shows,
     inputs: { ...starts, ...shownOf(values) },
     source: reading?.source,
     html: [
@@ -651,8 +658,10 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
     ...states.map((key) => ({ title: wordsOf(key), values: { [key]: true } })),
   ];
   const main = mains.length
-    ? mains.map(({ title, values, rows }) => drawingOf(title, { columns, rows, values }))
-    : [drawingOf('', { columns, rows: colourRows })];
+    ? mains.map(({ key, title, values, rows }) =>
+        drawingOf(title, { columns, rows, values, shows: { input: key, along: 'drawing' } }),
+      )
+    : [drawingOf('', { columns, rows: colourRows, shows: { input: colours[0] ?? '', along: 'line' } })];
   const asColumns = (key, values) =>
     values.map((value) => ({
       id: valueIdOf(key, value),
@@ -664,29 +673,60 @@ const drawingsOfKind = (kind, { sample, themes, defaultTheme, prefix }) => {
     ...(themes.length ? colours.slice(1).map((key) => [key, themes]) : []),
     ...flags.filter((key) => !states.includes(key)).map((key) => [key, [false, true]]),
   ].map(([key, values]) =>
-    drawingOf(wordsOf(key), { columns: asColumns(key, values), rows: [{ id: REST_ROW, title: '', values: {} }] }),
+    drawingOf(wordsOf(key), {
+      columns: asColumns(key, values),
+      rows: [{ id: REST_ROW, title: '', values: {} }],
+      shows: { input: key, along: 'column' },
+    }),
   );
 
   return [...main, ...further];
 };
 
-export const sdkDrawingsOf = (places, themes, folder, defaultTheme) => {
-  const kinds = [...new Set(places.map(({ kind }) => kind))].sort();
-  const samples = kinds.map((kind) => sampleOf(kind, places, folder));
-  const prefix = kinds.length > 1;
+/** The distinct uses of a component in the order of the pages, each with a name that holds while its markup does. */
+function* usesOf(kind, places, folder, options) {
+  const seen = new Set();
+  const isNew = (key) => !seen.has(key) && !!seen.add(key);
+  for (const sample of samplesOf(kind, places, folder)) {
+    const key = buildOf(sample);
+    if (isNew(key)) yield { key, drawings: () => drawingsOfKind(kind, { ...options, sample }) };
+  }
+  if (seen.size) return;
+  for (const place of places
+    .filter((one) => one.kind === kind && one.markup && one.path)
+    .sort((a, b) => !!a.isInSdk - !!b.isInSdk)) {
+    const use = useOf(place, folder);
+    const key = use?.markupWith({}).replace(/>[^<]+/gu, '>');
+    if (use && isNew(key)) yield { key, drawings: () => drawingsOfUse(kind, { ...options, use }) };
+  }
+  if (!seen.size)
+    yield { key: '', drawings: () => drawingsOfUse(kind, { ...options, use: knownUseOf(kind, places, folder) }) };
+}
 
-  return kinds.flatMap((kind, index) => {
-    if (samples[index]) return drawingsOfKind(kind, { sample: samples[index], themes, defaultTheme, prefix });
-    const use = places
-      .filter((place) => place.kind === kind && place.markup && place.path)
-      .sort((a, b) => !!a.isInSdk - !!b.isInSdk)
-      .values()
-      .map((place) => useOf(place, folder))
-      .find(Boolean);
+const optionsOf = (places, themes, defaultTheme) => ({
+  themes,
+  defaultTheme,
+  prefix: new Set(places.map(({ kind }) => kind)).size > 1,
+});
 
-    return drawingsOfUse(kind, { use: use ?? knownUseOf(kind, places, folder), themes, defaultTheme, prefix });
+/** `pickOf` names the use for an input of a component; without one, or when that use is gone, its first use stands. */
+export const sdkDrawingsOf = (places, themes, folder, defaultTheme, pickOf = () => undefined) =>
+  [...new Set(places.map(({ kind }) => kind))].sort().flatMap((kind) => {
+    const uses = () => usesOf(kind, places, folder, optionsOf(places, themes, defaultTheme));
+    const [first] = uses().take(1);
+
+    return first.drawings().map((drawing) => {
+      const pick = pickOf(kind, drawing.shows?.input);
+      if (pick === undefined || pick === first.key) return drawing;
+
+      return (
+        uses()
+          .find(({ key }) => key === pick)
+          ?.drawings()
+          .find(({ name }) => name === drawing.name) ?? drawing
+      );
+    });
   });
-};
 
 /** The least room for the names added to a title. The rules below keep it out of the width of the uses. */
 const NAMES_WIDTH = 240;
@@ -747,45 +787,115 @@ const removeOthers = (dir, kept) => {
   for (const name of readdirSync(dir)) if (!kept.has(name)) rmSync(join(dir, name), { recursive: true });
 };
 
+const picks = new Map();
+const pickKeyOf = (folder, kind, input) => `${basename(folder)}|${kind}|${input}`;
+
+/** Takes the use `key` for the drawings of `input`, null for the first one. */
+export const pickUse = (folder, { kind, input }, key) => {
+  const at = pickKeyOf(folder, kind, input);
+  if (key === null) picks.delete(at);
+  else picks.set(at, key);
+};
+
+export const pickedUseOf = (folder, { kind, input }) => picks.get(pickKeyOf(folder, kind, input));
+
+const drawingSetOf = (folder) => {
+  const colorThemes = colorThemesIn(folder);
+
+  return {
+    themes: colorThemes.map(({ name }) => name),
+    defaultTheme: colorThemes.find(({ isDefault }) => isDefault)?.name,
+    bausteine: bausteineIn(folder, basename(folder)),
+  };
+};
+
+const writeDrawing = (folder, { partDir, id, drawn, bausteine }) => {
+  const { html, source, cssFor } = drawn;
+  const dir = join(folder, SDK_DRAWINGS_DIR, partDir, id);
+  mkdirSync(dir, { recursive: true });
+  writeChanged(join(dir, `${id}.html`), html);
+  writeChanged(join(dir, `${id}.css`), `${cssFor?.(relative(folder, dir)) ?? ''}${STYLE}`);
+  const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
+  const { error } = scaffoldDesignComponent(dir, ['sdk', partDir, id], {
+    root: folder,
+    files,
+    bausteine,
+    body: source ?? 'export class Leer {}\n',
+    isCheckedWithPage: !!source,
+  });
+
+  return {
+    file: join(dir, files.source),
+    error: error ?? missingBausteineIn(html, files.template, bausteine).join('\n'),
+  };
+};
+
+/** The names of the distinct uses of `kind` in `places`, the first one drawn without a pick. */
+export const useKeysOf = (folder, { kind, places }) => {
+  const { themes, defaultTheme } = drawingSetOf(folder);
+
+  return [...usesOf(kind, places, folder, optionsOf(places, themes, defaultTheme))].map(({ key }) => key);
+};
+
+/** Writes `drawings` of `part` once more with the use `key` under ids that end in `mark`; `remove` takes the files away. Null when one of them cannot be drawn with it. */
+export const drawWithUse = (folder, { part, places, drawings, key, mark }) => {
+  const { themes, defaultTheme, bausteine } = drawingSetOf(folder);
+  const partDir = part.id.replaceAll('/', '-');
+  const drawn = sdkDrawingsOf(places, themes, folder, defaultTheme, () => key);
+  const tried = drawings.map((drawing) => {
+    const id = `${drawing.id}-${mark}`;
+    const { file, error } = writeDrawing(folder, {
+      partDir,
+      id,
+      drawn: drawn.find(({ name }) => name === drawing.name),
+      bausteine,
+    });
+
+    return {
+      ...drawing,
+      id,
+      name: id,
+      file: join(dirname(dirname(drawing.file)), id, basename(file)),
+      ...(error && { error }),
+    };
+  });
+  const remove = () => {
+    for (const { id } of tried) rmSync(join(folder, SDK_DRAWINGS_DIR, partDir, id), { recursive: true, force: true });
+  };
+  if (!tried.some(({ error }) => error)) return { drawings: tried, remove };
+  remove();
+
+  return null;
+};
+
 /** Gives `parts`, the SDK parts of all pages of the product `folder`, their drawings and removes all others. `isPartial` keeps those: a page that could not be read may use them. */
 export const drawSdkPartsIn = (folder, parts, { isPartial = false } = {}) => {
   const all = join(folder, SDK_DRAWINGS_DIR);
   const keptParts = new Set();
-  const colorThemes = colorThemesIn(folder);
-  const themes = colorThemes.map(({ name }) => name);
-  const defaultTheme = colorThemes.find(({ isDefault }) => isDefault)?.name;
-  const bausteine = bausteineIn(folder, basename(folder));
+  const { themes, defaultTheme, bausteine } = drawingSetOf(folder);
   for (const [partId, same] of Map.groupBy(parts, ({ id }) => id)) {
     const drawn = sdkDrawingsOf(
       same.flatMap(({ places }) => places),
       themes,
       folder,
       defaultTheme,
+      (kind, input) => pickedUseOf(folder, { kind, input }),
     );
     const ids = drawingIdsOf(drawn.map(({ name }) => name));
     const partDir = partId.replaceAll('/', '-');
     if (!isPartial) removeOthers(join(all, partDir), new Set(ids));
     if (drawn.length) keptParts.add(partDir);
-    const drawings = drawn.map(({ name, html, kind, inputs, source, cssFor }, index) => {
+    const drawings = drawn.map((one, index) => {
+      const { name, kind, inputs, shows } = one;
       const id = ids[index];
-      const dir = join(folder, SDK_DRAWINGS_DIR, partDir, id);
-      mkdirSync(dir, { recursive: true });
-      writeChanged(join(dir, `${id}.html`), html);
-      writeChanged(join(dir, `${id}.css`), `${cssFor?.(relative(folder, dir)) ?? ''}${STYLE}`);
-      const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-      const { error } = scaffoldDesignComponent(dir, ['sdk', partDir, id], {
-        root: folder,
-        files,
-        bausteine,
-        body: source ?? 'export class Leer {}\n',
-        isCheckedWithPage: !!source,
-      });
-      const failed = error ?? missingBausteineIn(html, files.template, bausteine).join('\n');
+      const { file, error } = writeDrawing(folder, { partDir, id, drawn: one, bausteine });
 
-      return { id, name, file: join(dir, files.source), kind, inputs, ...(failed && { error: failed }) };
+      return { id, name, file, kind, inputs, shows, ...(error && { error }) };
     });
     if (!drawings.length) continue;
-    const inputStarts = Object.fromEntries(drawn.map(({ kind, given }) => [kind, { ...startsOf(kind), ...given }]));
+    const inputStarts = Object.fromEntries(
+      drawn.toReversed().map(({ kind, given }) => [kind, { ...startsOf(kind), ...given }]),
+    );
     for (const part of same) Object.assign(part, { drawings, inputStarts });
   }
   if (!isPartial) removeOthers(all, keptParts);

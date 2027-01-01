@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { standInListsOf } from './sdk-drawings.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
+import { startStateOf } from './product-state.mjs';
 import { roundRenderOf } from './round-render.mjs';
 import {
   alikeRowsOf,
@@ -736,3 +738,168 @@ for (const [name, { kind, hidden, opener, own, lists }] of Object.entries(PAIRED
     writeFileSync(join(dir, `${id}.css`), 'div { color: red }');
     assert.equal(alike.pairsOf(folder, part), null, 'a changed drawing has no pairs yet');
   });
+
+const PAGE = 'pages/start/page.html';
+const USES = {
+  tischlerei: {
+    part: 'button',
+    input: 'iconAlignment',
+    plain: '<button et-button type="button">Anfragen</button>',
+    telling: '<button et-button type="button"><i ngProjectAs="[etIcon]"></i>Merken</button>',
+    other: '<button et-button type="button">Merken <b>jetzt</b></button>',
+    isSeen: (cell) => cell.includes('<i '),
+  },
+  lagerleitstand: {
+    part: 'select',
+    input: 'filterMode',
+    plain: '<et-form-field><et-select aria-label="Tor" /></et-form-field>',
+    telling:
+      '<et-form-field><et-select aria-label="Halle"><et-select-option value="1">Nord</et-select-option></et-select></et-form-field>',
+    other: '<et-form-field><et-label>Rampe</et-label><et-select /></et-form-field>',
+    isSeen: (cell) => cell.includes('et-select-option'),
+  },
+};
+
+const useProductOf = async (t, { part: id, input, isSeen }, uses) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-uses-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const folder = join(root, '.ethlete', 'design', `produkt-${basename(root).toLowerCase()}`);
+  const write = (own) =>
+    writeFileSync(
+      join(folder, PAGE),
+      `<section data-section="probe" data-name="Probe">${own.map((use) => `<p>${use}</p>`).join('')}</section>`,
+    );
+  mkdirSync(join(folder, dirname(PAGE)), { recursive: true });
+  writeFileSync(join(folder, 'pages/start/page.json'), '{ "free": true, "split": true }');
+  writeFileSync(join(folder, 'pages/start/page.css'), '');
+  writeFileSync(join(folder, 'pages/start/page.component.ts'), 'export class Seite {}');
+  write(uses);
+  const read = async () => {
+    const state = await startStateOf(folder);
+    const part = state.pages.flatMap(({ page }) => page.sdkParts ?? []).find((one) => one.id.endsWith(id));
+
+    return { state: { pages: [{ page: { component: {}, sdkParts: [part] } }] }, part };
+  };
+  const htmlOf = (file) => readFileSync(file.replace('.component.ts', '.html'), 'utf8').split('@for (studioRow')[0];
+  const renderSdkPart = async (_state, _page, { drawings }) => ({
+    shots: drawings.map((drawing) => {
+      const html = htmlOf(drawing.file);
+      const sections = [
+        ...[...html.matchAll(/<div data-use-row="([^"]*)"/gu)].map(([, row]) => ({ id: row, look: row })),
+        ...html
+          .split('<tr data-use-line="')
+          .slice(1)
+          .flatMap((text) => {
+            const line = text.slice(0, text.indexOf('"'));
+
+            return text
+              .split('<td data-use-column="')
+              .slice(1)
+              .map((cell) => {
+                const column = cell.slice(0, cell.indexOf('"'));
+                const use = cell
+                  .slice(cell.indexOf('>'), cell.indexOf('</td>'))
+                  .replace(/<span data-use-cell-title>.*?<\/span>/u, '');
+                const look = isSeen(use) ? use : use.replace(new RegExp(` ${input}="[^"]*"`, 'gu'), '');
+
+                return { id: `${line} ${column}`, line, column, look };
+              });
+          }),
+      ];
+
+      return {
+        id: `drawing-${drawing.id}`,
+        width: 1,
+        hiddenRows: 0,
+        bitmap: Buffer.concat(sections.map(({ look }) => createHash('sha256').update(look).digest().subarray(0, 4))),
+        sections: sections.map(({ id, line, column }, y) => ({ id, line, column, x: 0, y, width: 1, height: 1 })),
+      };
+    }),
+  });
+  const htmlsOf = ({ drawings }) => Object.fromEntries(drawings.map((one) => [one.shows.input, htmlOf(one.file)]));
+  const leftTries = () =>
+    readdirSync(join(folder, SDK_DRAWINGS_DIR), { recursive: true }).filter((path) => path.includes('-try-'));
+
+  return { folder, write, read, renderSdkPart, htmlsOf, leftTries };
+};
+
+for (const [name, uses] of Object.entries(USES)) {
+  const { input, plain, telling, other, isSeen } = uses;
+
+  test(`${name}: an input without a look on the first use is drawn on the one that shows it, every other one stays`, async (t) => {
+    const { folder, read, write, renderSdkPart, htmlsOf, leftTries } = await useProductOf(t, uses, [
+      plain,
+      other,
+      telling,
+    ]);
+    const told = [];
+    const alike = sdkAlikeOf({ renderSdkPart, pauseMs: 0, onUses: (_folder, inputs) => told.push(inputs) });
+    const first = await read();
+    const before = htmlsOf(first.part);
+    assert.ok(!Object.values(before).some(isSeen));
+    await alike.warm(folder, first.state);
+    assert.deepEqual(
+      told.flat().map((one) => one.input),
+      [input],
+    );
+    assert.deepEqual(leftTries(), []);
+
+    const second = await read();
+    const after = htmlsOf(second.part);
+    assert.ok(isSeen(after[input]));
+    assert.deepEqual({ ...after, [input]: before[input] }, before);
+    await alike.warm(folder, second.state);
+    assert.equal(told.length, 1, 'the choice holds');
+
+    write([plain, other]);
+    assert.deepEqual(htmlsOf((await read()).part), before, 'the first use again when the chosen one is gone');
+  });
+
+  test(`${name}: an input that no use shows stays on the first one, until a use comes that shows it`, async (t) => {
+    const { folder, read, write, renderSdkPart, htmlsOf } = await useProductOf(t, uses, [plain, other]);
+    const told = [];
+    let renders = 0;
+    const alike = sdkAlikeOf({
+      renderSdkPart: (...given) => (renders++, renderSdkPart(...given)),
+      pauseMs: 0,
+      onUses: (_folder, inputs) => told.push(inputs),
+    });
+    const first = await read();
+    await alike.warm(folder, first.state);
+    assert.deepEqual(told, []);
+    const made = renders;
+    const again = await read();
+    await alike.warm(folder, again.state);
+    assert.equal(renders, made, 'no use is tried twice');
+    assert.deepEqual(htmlsOf(again.part), htmlsOf(first.part));
+
+    write([plain, other, telling]);
+    await alike.warm(folder, (await read()).state);
+    assert.equal(told.length, 1);
+  });
+
+  test(`${name}: a try leaves no file when Studio closes or another read comes in the middle`, async (t) => {
+    for (const end of ['close', 'switch', 'failure']) {
+      const { folder, read, renderSdkPart, leftTries } = await useProductOf(t, uses, [plain, telling]);
+      let tries = 0;
+      const { state } = await read();
+      const alike = sdkAlikeOf({
+        pauseMs: 0,
+        onUses: () => assert.fail('a run that ended chooses nothing'),
+        renderSdkPart: async (...given) => {
+          if (!given[2].drawings[0].id.includes('-try-')) return renderSdkPart(...given);
+          tries++;
+          assert.ok(leftTries().length);
+          if (end === 'close') alike.stop();
+          if (end === 'switch') void alike.warm(folder, { pages: [] });
+          if (end === 'failure') throw new Error('no picture');
+
+          return renderSdkPart(...given);
+        },
+      });
+      await alike.warm(folder, state);
+      assert.equal(tries, 1);
+      assert.deepEqual(leftTries(), []);
+    }
+  });
+}

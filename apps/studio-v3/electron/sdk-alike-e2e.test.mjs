@@ -316,3 +316,35 @@ for (const [product, { name, part, html }] of Object.entries(TOGETHER))
     await waitFor(async () => (await looks())[0] !== first, 'the tried value in the first drawing');
     assert.equal((await looks())[1], own, 'the row of the pair keeps its own values');
   });
+
+const TELLING = {
+  tischlerei: {
+    row: 'Button',
+    html: '<p><button et-button type="button">Anfragen</button></p><p><button et-button type="button" variant="outline"><i ngProjectAs="[etIcon]" style="display: block; width: 14px; height: 14px; background: currentColor"></i>Merken</button></p>',
+  },
+  lagerleitstand: {
+    row: 'Button',
+    html: '<p><a et-button href="#" size="lg">Tor 4 freigeben</a></p><p><a et-button href="#">Plan<i ngProjectAs="[etIcon]" style="display: block; width: 18px; height: 6px; background: currentColor"></i></a></p>',
+  },
+};
+
+for (const [product, { row, html }] of Object.entries(TELLING))
+  test(`${product}: an input without a look on the first use is shown on the one of the page that has it`, async (t) => {
+    const { output, pick, shot, page, canvas } = await openProduct(t, pageOf(html));
+    const filled = () =>
+      canvas()
+        .locator('[data-drawing]')
+        .evaluateAll((drawings) => drawings.map((one) => one.querySelectorAll('td i').length));
+    await pick(row);
+    await waitFor(async () => (await filled()).length, 'the first look');
+    await page.waitForTimeout(1000);
+    assert.ok((await filled()).every((count) => count === 0));
+    await shot(`${product}-uses-before`);
+    await waitFor(() => output().includes('sdk-uses '), 'the choice', 240_000);
+    await waitFor(async () => (await filled()).some((count) => count > 0), 'the use that shows the input');
+    assert.equal((await filled()).filter((count) => count > 0).length, 1, 'no other drawing changes');
+    await canvas()
+      .locator('[data-drawing]:has(td i)')
+      .evaluate((one) => one.scrollIntoView({ block: 'center' }));
+    await shot(`${product}-uses-after`);
+  });

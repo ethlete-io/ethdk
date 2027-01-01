@@ -129,11 +129,10 @@ const openWishesIn = (folder) => {
   }
 };
 
-const sdkAlikeLogged = (answer) =>
-  process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-alike ${JSON.stringify(answer)}`);
+const loggedAs = (name) => (answer) =>
+  process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`${name} ${JSON.stringify(answer)}`);
 
-const sdkPairsLogged = (answer) =>
-  process.env['STUDIO_V3_SDK_ALIKE_LOG'] && console.info(`sdk-pairs ${JSON.stringify(answer)}`);
+const sdkUsesLogged = loggedAs('sdk-uses');
 
 /** A finding of a change that stands in the page: it says what is missing there, never that the change is left out. */
 const asStanding = (finding) => ({
@@ -209,10 +208,14 @@ export function registerStudioIpc({
   const sdkAlike =
     renderSdkPart &&
     sdkAlikeOf({
-      renderSdkPart,
+      renderSdkPart: (...drawn) => renderSdkPart(...shownPaths().toShown(drawn)),
       isBusy: isRenderBusy,
-      onAnswer: sdkAlikeLogged,
-      onPairs: sdkPairsLogged,
+      onAnswer: loggedAs('sdk-alike'),
+      onPairs: loggedAs('sdk-pairs'),
+      onUses: (folder, inputs) => {
+        sdkUsesLogged(inputs);
+        for (const key of watch.keysOn(basename(folder))) void watch.refresh(key, basename(folder));
+      },
       onLeaving: (folder, parts) => emit({ type: 'sdk-leaving', productId: basename(folder), parts }),
     });
   const watch = productWatchOf({

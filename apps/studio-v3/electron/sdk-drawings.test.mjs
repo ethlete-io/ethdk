@@ -429,3 +429,25 @@ for (const [name, { sdk, shown, page, source, parts, renamed }] of Object.entrie
     writeFileSync(join(folder, 'pages/start/page.html'), plain['pages/start/page.html']);
     assert.deepEqual((await drawnOf()).texts, ['Noch ohne Teil'], 'plain again');
   });
+
+for (const [name, { kind, first, added }] of Object.entries({
+  tischlerei: {
+    kind: 'ButtonComponent',
+    first: '<button et-button type="button">Anfragen</button>',
+    added: '<button et-button type="button"><i></i>Merken</button>',
+  },
+  lagerleitstand: {
+    kind: 'BadgeComponent',
+    first: '<et-badge>Tor 4</et-badge>',
+    added: '<et-badge>Frei<i></i></et-badge>',
+  },
+}))
+  test(`${name}: a new use on a later page leaves every drawing as it is`, () => {
+    const drawn = (...uses) =>
+      sdkDrawingsOf(
+        uses.map((markup) => ({ kind, markup })),
+        [],
+      ).map(({ html }) => html);
+    assert.deepEqual(drawn(first, added), drawn(first));
+    assert.notDeepEqual(drawn(added), drawn(first));
+  });

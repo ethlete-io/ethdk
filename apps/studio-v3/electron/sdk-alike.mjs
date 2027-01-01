@@ -4,7 +4,17 @@ import { basename, dirname, join } from 'node:path';
 import { placeStandOf } from './drawing-places.mjs';
 import { COMPONENTS_DIR, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
-import { REST, REST_ROW, standInListsOf, valuesOfKind } from './sdk-drawings.mjs';
+import {
+  BROWSER_COLUMNS,
+  drawWithUse,
+  pickedUseOf,
+  pickUse,
+  REST,
+  REST_ROW,
+  standInListsOf,
+  useKeysOf,
+  valuesOfKind,
+} from './sdk-drawings.mjs';
 
 const filesUnder = (folder) =>
   existsSync(folder)
@@ -533,6 +543,44 @@ const areSameShots = (shots, others) =>
     );
   });
 
+const browserIds = new Set(BROWSER_COLUMNS.map(({ when }) => when));
+
+const VALUE_OF = {
+  drawing: (drawing) => drawing.id,
+  line: (_, { line }) => line,
+  column: (_, { column }) => column,
+  row: (_, { id, column }) => (column === undefined && !browserIds.has(id) ? id : undefined),
+};
+
+/** For each input of `part` that has drawings of its own their number of values and of different looks. */
+export const looksByInputOf = (part, shots) =>
+  [
+    ...Map.groupBy(
+      part.drawings.filter(({ shows }) => shows),
+      ({ kind, shows }) => `${kind} ${shows.input}`,
+    ).values(),
+  ].map((drawings) => {
+    const [{ kind, shows }] = drawings;
+    const values = new Map();
+    for (const drawing of drawings) {
+      const shot = shotOf(shots, drawing);
+      for (const section of shot?.sections ?? []) {
+        const value = VALUE_OF[shows.along](drawing, section);
+        if (value === undefined) continue;
+        const { id, line, column } = section;
+        const at = { drawing: [id, line, column], line: [column], column: [line], row: [] }[shows.along].join(' ');
+        if (!values.has(value)) values.set(value, new Map());
+        values.get(value).set(at, pixelsOf(shot, section));
+      }
+    }
+    const areAlike = (one, other) =>
+      one.size === other.size && [...one].every(([at, own]) => other.has(at) && looksLike(own, other.get(at)));
+    const looks = [];
+    for (const value of values.values()) if (!looks.some((look) => areAlike(look, value))) looks.push(value);
+
+    return { kind, input: shows.input, drawings, values: values.size, looks: looks.length };
+  });
+
 /** Compares the rows and columns of every SDK drawing and every table of an own component of a product with the one at rest, one component at a time behind all other work, and holds the answers in memory. `isBusy` tells of a render somebody waits for: none starts then, and one it stopped is made again later. */
 export const sdkAlikeOf = ({
   renderSdkPart,
@@ -540,35 +588,46 @@ export const sdkAlikeOf = ({
   onAnswer = () => undefined,
   onLeaving = () => undefined,
   onPairs = () => undefined,
+  onUses = () => undefined,
   pauseMs = 1500,
   batchPauseMs = Math.min(pauseMs, 200),
 }) => {
   const answers = new Map();
   const runs = new Map();
+  const firstUses = new Map();
   let last = Promise.resolve();
   let frames = 0;
   const heldKey = (folder, part) => `${folder}|${part.id}`;
 
-  /** The equal rows and the homes of the drawings, null when two pictures do not agree on all rows. */
-  const foundIn = async (folder, { part, page, state }) => {
+  /** The picture of every drawing, null when two pictures do not agree on all rows or `isReady` ends it between them. */
+  const steadyShotsOf = async (folder, { part, page, state }, isReady = () => true) => {
     const shots = [];
     for (let picture = 0; picture < 2; picture++) {
+      if (picture && !(await isReady())) return null;
       shots.push((await renderSdkPart(state, page, part)).shots);
       if (!hasAllRows(folder, part, shots[picture])) return null;
     }
 
-    if (!areSameShots(...shots)) return null;
+    return areSameShots(...shots) ? shots[0] : null;
+  };
+
+  /** The equal rows and the homes of the drawings, null without a steady picture. */
+  const foundIn = async (folder, one) => {
+    const { part } = one;
+    const shots = await steadyShotsOf(folder, one);
+    if (!shots) return null;
     if (part.isOwn) {
-      const leaving = leavingOwnOf(folder, part, shots[0]);
+      const leaving = leavingOwnOf(folder, part, shots);
 
       return { rows: Object.fromEntries(Object.entries(leaving).map(([id, { ids }]) => [id, ids])), leaving };
     }
     const isHome = (drawing) => titlesOf(folder, drawing).columns.get(REST_ROW) === REST;
 
     return {
-      rows: alikeRowsOf(part, shots[0]),
-      homes: homesOf(part, shots[0], isHome),
-      twins: twinsOf(part, shots[0]),
+      rows: alikeRowsOf(part, shots),
+      homes: homesOf(part, shots, isHome),
+      twins: twinsOf(part, shots),
+      byInput: looksByInputOf(part, shots),
     };
   };
 
@@ -592,6 +651,69 @@ export const sdkAlikeOf = ({
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;
+  };
+
+  /** The number of different looks the values of an input have on the use `key`, 0 when it cannot be drawn steadily, null when the run ended. */
+  const looksOnUse = async (folder, { part, page, state }, { places, drawings, key, isCurrent }) => {
+    const idle = async () => {
+      do await new Promise((resolve) => setTimeout(resolve, batchPauseMs));
+      while (isCurrent() && isBusy());
+
+      return isCurrent();
+    };
+    if (!(await idle())) return null;
+    const tried = drawWithUse(folder, { part, places, drawings, key, mark: `try-${frames++}` });
+    if (!tried) return 0;
+    const own = { ...part, drawings: tried.drawings };
+    const isThere = () => isCurrent() && own.drawings.every(({ file }) => existsSync(fileIn(folder, file)));
+    try {
+      const shots = await steadyShotsOf(folder, { part: own, page, state }, idle);
+      if (!isThere()) return null;
+
+      return shots ? looksByInputOf(own, shots)[0].looks : 0;
+    } catch (error) {
+      if (error.isGivenUp) throw error;
+
+      return isThere() ? 0 : null;
+    } finally {
+      tried.remove();
+    }
+  };
+
+  /** Gives each input whose values all look alike the use on which they differ most, the first of equal ones. Resolves with the inputs that got another use. */
+  const chooseUses = async (folder, one, { isCurrent }) => {
+    const { part, places } = one;
+    const chosen = [];
+    for (const group of answers.get(heldKey(folder, part))?.byInput ?? []) {
+      const { kind, input, drawings, values, looks } = group;
+      if (values < 2) continue;
+      const at = `${heldKey(folder, part)}|${kind}|${input}`;
+      const picked = pickedUseOf(folder, { kind, input });
+      if (looks > 1 && picked === undefined) continue;
+      const keys = useKeysOf(folder, { kind, places });
+      const [first] = keys;
+      const shown = keys.includes(picked) ? picked : first;
+      if (group.keys?.join() === keys.join() || (looks > 1 && (shown === first || firstUses.get(at) === first)))
+        continue;
+      group.tried ??= new Map([[shown, looks]]);
+      const { tried } = group;
+      for (const key of keys) {
+        if (!tried.has(key)) {
+          const found = await looksOnUse(folder, one, { places, drawings, key, isCurrent });
+          if (found === null) return [];
+          tried.set(key, found);
+        }
+        if (tried.get(key) === values) break;
+      }
+      const best = keys.reduce((most, key) => ((tried.get(key) ?? 0) > tried.get(most) ? key : most), first);
+      group.keys = keys;
+      firstUses.set(at, first);
+      if (best === shown) continue;
+      pickUse(folder, { kind, input }, best === first ? null : best);
+      chosen.push({ part: part.id, kind, input });
+    }
+
+    return chosen;
   };
 
   const looksOf = async (items, { trial, one, drawn, beforeBatch }) => {
@@ -709,7 +831,10 @@ export const sdkAlikeOf = ({
     const parts = new Map();
     for (const { page } of state.pages ?? [])
       for (const part of page?.component ? [...(page.sdkParts ?? []), ...ownPartsOf(page)] : [])
-        if (part.drawings && !parts.has(part.id)) parts.set(part.id, { part, page });
+        if (part.drawings) {
+          if (!parts.has(part.id)) parts.set(part.id, { part, page, places: [] });
+          parts.get(part.id).places.push(...(part.places ?? []));
+        }
     const shown = { ...state, pages: undefined };
     const all = [...parts.values()].map(({ part }) => part);
     tellLeaving(folder, all);
@@ -727,6 +852,18 @@ export const sdkAlikeOf = ({
           if (error.isGivenUp) due.push(one);
         }
       }
+      const chosen = [];
+      const unchosen = [...parts.values()].map((one) => ({ ...one, state: shown }));
+      for (const one of unchosen) {
+        if (!isCurrent()) break;
+        try {
+          chosen.push(...(await chooseUses(folder, one, { isCurrent })));
+        } catch (error) {
+          if (error.isGivenUp) unchosen.push(one);
+          else console.error(`Studio v3: the uses of ${one.part.id} cannot be compared: ${error.message}`);
+        }
+      }
+      if (chosen.length) return onUses(folder, chosen);
       const undrawn = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of undrawn) {
         if (!isCurrent()) return;
