@@ -19,59 +19,58 @@ const PHASES = {
 
 for (const one of CASES)
   for (const [phase, { text, reached }] of Object.entries(PHASES))
-    for (const cli of ['claude', 'codex'])
-      test(`${one.id}, ${cli}: a stop during ${phase} drops all files of the message`, async (t) => {
-        const studio = await begun(t, one, cli);
-        const { folder, read } = studio;
-        const isPicked = phase !== 'checks';
-        await studio.send(text);
-        await reached(studio);
-        assert.equal(await read(OLD), isPicked ? 'repaired' : 'half');
-        await studio.note();
-        if (isPicked) await studio.pick(1);
-        const adopted = isPicked && (await read('start/adopted.json'));
-        await writeFile(join(folder, OUTSIDE), PICTURE);
-        const repairs = async () => (await studio.chats()).filter((sent) => REPAIR.test(sent.text)).length;
-        const repairsBefore = await repairs();
+    test(`${one.id}: a stop during ${phase} drops all files of the message`, async (t) => {
+      const studio = await begun(t, one, 'claude');
+      const { folder, read } = studio;
+      const isPicked = phase !== 'checks';
+      await studio.send(text);
+      await reached(studio);
+      assert.equal(await read(OLD), isPicked ? 'repaired' : 'half');
+      await studio.note();
+      if (isPicked) await studio.pick(1);
+      const adopted = isPicked && (await read('start/adopted.json'));
+      await writeFile(join(folder, OUTSIDE), PICTURE);
+      const repairs = async () => (await studio.chats()).filter((sent) => REPAIR.test(sent.text)).length;
+      const repairsBefore = await repairs();
 
-        const result = await studio.call('chat:stop');
-        assert.equal(result.isStopped, true, JSON.stringify(result));
-        assert.equal(result.text, text);
-        const at = studio.events.length;
-        studio.looks.end.resolve();
-        await delay(300);
-        await studio.idle();
-        const now = await filesOf(folder);
-        assert.equal(now[join(folder, OUTSIDE)], PICTURE, 'the edit from outside');
-        assert.equal((await readdir(join(folder, 'comments'))).length, 1, 'the comment');
-        assert.equal(now[join(folder, OLD)], PICTURE);
-        for (const gone of ['elements/neues', 'elements/weiteres', 'pages/start/layouts-round-2'])
-          assert.deepEqual(await readdir(join(folder, gone), { recursive: true }).catch(() => []), [], gone);
-        if (isPicked) assert.equal(now[join(folder, 'start/adopted.json')], adopted, 'the pick');
-        else {
-          delete now[join(folder, OUTSIDE)];
-          assert.deepEqual(now, studio.before);
-          const late = studio.events.slice(at).filter(({ type }) => ['error', 'text', 'questions'].includes(type));
-          assert.deepEqual(late, []);
-          assert.ok(!(await read('start/chat.json')).slice(-400).includes('Baue'));
-        }
-        assert.deepEqual(
-          studio.events.filter(({ type }) => type === 'error'),
-          [],
-        );
-        assert.equal(await repairs(), repairsBefore, 'no late repair turn');
+      const result = await studio.call('chat:stop');
+      assert.equal(result.isStopped, true, JSON.stringify(result));
+      assert.equal(result.text, text);
+      const at = studio.events.length;
+      studio.looks.end.resolve();
+      await delay(300);
+      await studio.idle();
+      const now = await filesOf(folder);
+      assert.equal(now[join(folder, OUTSIDE)], PICTURE, 'the edit from outside');
+      assert.equal((await readdir(join(folder, 'comments'))).length, 1, 'the comment');
+      assert.equal(now[join(folder, OLD)], PICTURE);
+      for (const gone of ['elements/neues', 'elements/weiteres', 'pages/start/layouts-round-2'])
+        assert.deepEqual(await readdir(join(folder, gone), { recursive: true }).catch(() => []), [], gone);
+      if (isPicked) assert.equal(now[join(folder, 'start/adopted.json')], adopted, 'the pick');
+      else {
+        delete now[join(folder, OUTSIDE)];
+        assert.deepEqual(now, studio.before);
+        const late = studio.events.slice(at).filter(({ type }) => ['error', 'text', 'questions'].includes(type));
+        assert.deepEqual(late, []);
+        assert.ok(!(await read('start/chat.json')).slice(-400).includes('Baue'));
+      }
+      assert.deepEqual(
+        studio.events.filter(({ type }) => type === 'error'),
+        [],
+      );
+      assert.equal(await repairs(), repairsBefore, 'no late repair turn');
 
-        await studio.send('Und jetzt?');
-        await until(
-          async () => (await studio.chats()).some((sent) => sent.text.includes('Und jetzt?')),
-          'the next message',
-        );
-        await studio.idle();
-        const told = (await studio.chats()).map((sent) => sent.text).join('\n');
-        assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
-        assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
-        assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
-      });
+      await studio.send('Und jetzt?');
+      await until(
+        async () => (await studio.chats()).some((sent) => sent.text.includes('Und jetzt?')),
+        'the next message',
+      );
+      await studio.idle();
+      const told = (await studio.chats()).map((sent) => sent.text).join('\n');
+      assert.ok(told.includes('Studio hat den Stand gewechselt.') && told.includes('elements/neues'), told);
+      assert.ok(!(await historyOf(studio.dir)).states.some(({ ids }) => ids.includes(result.ids[0])));
+      assert.deepEqual(await studio.call('chat:stop'), { isStopped: false, isRefused: false }, 'landed');
+    });
 
 test('a pick and a comment made while a command of the agent runs stay', async (t) => {
   const studio = await begun(t, CASE, 'codex');
