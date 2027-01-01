@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
-import { dataSetOf, readDataSets, roundDataOf, writeDataRow } from './data-sets.mjs';
+import { dataSetOf, lackingFieldsOf, readDataSets, roundDataOf, writeDataRow } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { pickedSetsOf } from './round-sets.mjs';
@@ -92,6 +92,34 @@ test('a free page that repeats over a missing constructor data set still refresh
   const state = await startStateOf(folder);
   assert.match([...state.errors, ...(state.page.component?.refusals ?? [])].join('\n'), /data\/constructor\.json/u);
   assert.equal(Object.hasOwn(state.dataRows, 'constructor'), false);
+});
+
+test('a row name in a list without entries is taken as it is, never shown as a field, and stays through an edit', async () => {
+  const written = {
+    name: 'Kreis',
+    fields: { name: 'Name' },
+    rows: [
+      { id: 'anna', name: 'Anna' },
+      { id: 'bert', name: 'Bert' },
+    ],
+  };
+  const loop = '<ul>@for (one of kreis(); track one.id) {<li [attr.data-key]="one.id">{{ one.name }}</li>}</ul>';
+  const { dataSets, sets, errors } = roundDataOf(json({ sets: { kreis: written } }));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(dataSets[0].fields, written.fields);
+  assert.deepEqual(dataSets[0].rows, written.rows);
+  assert.deepEqual(sets.kreis.rows, written.rows);
+  assert.deepEqual(lackingFieldsOf(loop, dataSets), []);
+
+  const folder = product('row-names', { sections: [], data: { kreis: written } });
+  const rowsNow = async () => (await readDataSets(folder)).kreis.rows;
+  await writeDataRow(folder, { id: 'kreis', shown: written.rows, at: 0, fields: { name: 'Anne' } });
+  await writeDataRow(folder, { id: 'kreis', shown: await rowsNow(), at: null, fields: { name: 'Cem' } });
+  assert.deepEqual(await rowsNow(), [{ id: 'anna', name: 'Anne' }, written.rows[1], { id: 'kreis-1', name: 'Cem' }]);
+
+  const unknown = { ...written, rows: [{ id: 'anna', name: 'Anna', alter: '7' }] };
+  assert.throws(() => dataSetOf(json(unknown), 'kreis'), /^Error: rows: Zeile 1 hat das unbekannte Feld "alter"$/);
+  assert.match(lackingFieldsOf(loop, [dataSetOf(json({ ...written, rows: [{ name: 'A' }] }), 'kreis')])[0], /"id"/);
 });
 
 test('editing the rows of a data set updates every section that repeats over it', async () => {

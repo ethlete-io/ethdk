@@ -38,6 +38,12 @@ const heldFieldsOf = (fields, rows) => {
   return { ...fields, ...Object.fromEntries(undeclared.map((key) => [key, key])) };
 };
 
+/** Whether the rows of a list without entries name themselves by an `id` that is no field of it. */
+const isRowNamed = (rows, fields) =>
+  !Object.hasOwn(fields, 'id') && rows.some((row) => isRecord(row) && Object.hasOwn(row, 'id'));
+
+const withRowName = (fields) => ({ id: '', ...fields });
+
 /** The rows with a text for each of the `held` fields, or with `isSparse` for those each row names and its `id`; what cannot be read is named in `errors`, and the value `before` it stays. */
 const rowsOf = (rows, fields, { where = 'rows', images = [], errors, held = fields, before, isSparse = false }) => {
   if (!Array.isArray(rows)) {
@@ -167,16 +173,19 @@ const listOf = (data, id, errors) => {
   const held = heldFieldsOf(declared, written);
   const named = imagesOf(data?.images ?? [], errors);
   const images = entries ? named : heldImagesOf(named, { fields: declared, held, errors });
+  const isNamed = !entries && isRowNamed(written, declared);
   const rowFields = entries
     ? { id: 'Eintrag', ...declared, ...Object.fromEntries(images.map((key) => [key, key])) }
-    : declared;
+    : isNamed
+      ? withRowName(declared)
+      : declared;
   const rows = rowsOf(data?.rows, rowFields, {
     images,
     errors,
-    held: entries ? { id: '', ...held } : held,
+    held: entries || isNamed ? withRowName(held) : held,
     isSparse: !!entries,
   });
-  if (entries) delete held.id;
+  if (entries || isNamed) delete held.id;
   if (!entries && !Object.keys(held).length) {
     errors.push('"fields" braucht mindestens ein Feld');
 
@@ -395,7 +404,7 @@ const holdsAssetIds = (rows, field) => {
 /** What a loop of `dataReadsOf` reads that its set lacks, one text per field. */
 const lackingOf = ({ set: id, fields, imageFields, isRows }, { fields: known, images, rows = [] }) =>
   fields.flatMap((field) => {
-    if (!Object.hasOwn(known, field))
+    if (!Object.hasOwn(known, field) && !rows.some((row) => Object.hasOwn(row, field)))
       return isRows ? [`liest das Feld "${field}", ${DATA_DIR}/${id}.json hat es nicht`] : [];
 
     return imageFields.includes(field) && !images.includes(field) && !holdsAssetIds(rows, field)
@@ -478,11 +487,11 @@ export const recordOfKind = ({ fields, images, entries }) => ({
   ),
 });
 
-const freeEntryIdOf = (list, entries) => {
+const freeIdOf = (prefix, isTaken) => {
   let count = 1;
-  while (Object.hasOwn(entries, `${list.entries}-${count}`)) count++;
+  while (isTaken(`${prefix}-${count}`)) count++;
 
-  return `${list.entries}-${count}`;
+  return `${prefix}-${count}`;
 };
 
 const pickedOf = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[key]]));
@@ -490,7 +499,7 @@ const pickedOf = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[k
 /** The list and its entries with `row` at `index`, or without that row when `row` is undefined: a field of the entry changes at the entry, a field of the list in its row. */
 const editedListOf = (list, kind, { index, row }) => {
   if (!row) return { list: { ...list, rows: list.rows.toSpliced(index, 1) }, kind };
-  const id = list.rows[index]?.id ?? freeEntryIdOf(list, kind.entries);
+  const id = list.rows[index]?.id ?? freeIdOf(list.entries, (one) => Object.hasOwn(kind.entries, one));
   if (list.rows[index] && row.id !== id) {
     throw new Error(`Die id "${id}" steht fest: über sie finden die Listen den Eintrag`);
   }
@@ -524,9 +533,14 @@ export async function writeDataRow(folder, { id, shown, at, fields }) {
   if (at === null && set.rows.length >= MAX_ROWS) {
     throw refusalOf(`In „${list.name}“ passen höchstens ${MAX_ROWS} Zeilen.`);
   }
-  const changed = fields ? [{ ...set.rows[index], ...fields }] : [];
+  const isNamed = !list.entries && isRowNamed(set.rows, set.fields);
+  const newName = isNamed && at === null ? { id: freeIdOf(id, (one) => set.rows.some((row) => row.id === one)) } : {};
+  const changed = fields ? [{ ...newName, ...set.rows[index], ...fields }] : [];
   const rows = strictly((errors) =>
-    rowsOf(set.rows.toSpliced(index, 1, ...changed), set.fields, { images: set.images, errors }),
+    rowsOf(set.rows.toSpliced(index, 1, ...changed), isNamed ? withRowName(set.fields) : set.fields, {
+      images: set.images,
+      errors,
+    }),
   );
   if (!list.entries) {
     await writeProduct(folder, { next: { [file]: jsonTextOf(recordOfList({ ...list, rows })) } });
