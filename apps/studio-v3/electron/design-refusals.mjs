@@ -78,7 +78,9 @@ const nearestOf = (name, names) => {
 const sdkTagsOf = () => sdkClasses().flatMap(({ selector }) => selector.match(/(?<![[\w-])et-[\w-]+/gu) ?? []);
 
 const sdkAttributesOf = () => [
-  ...sdkClasses().flatMap(({ selector }) => [...selector.matchAll(/\[([\w-]+)/gu)].map((match) => match[1] ?? '')),
+  ...sdkClasses()
+    .flatMap(({ selector, slots }) => [selector, ...slots])
+    .flatMap((selector) => [...selector.matchAll(/\[([\w-]+)/gu)].map((match) => match[1] ?? '')),
   ...sdkClasses().flatMap(({ inputs }) => Object.keys(inputs)),
   ...STUDIO_SDK_LIKE,
 ];

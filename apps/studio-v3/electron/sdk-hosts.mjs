@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; movesColour?: boolean; creationOnly?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; slots: string[]; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; movesColour?: boolean; creationOnly?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -19,12 +19,14 @@ let listed = null;
 /** The public SDK components and directives with a selector, from the generated list. @returns {SdkClass[]} */
 export const sdkClasses = () => {
   if (listed) return listed;
-  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; hasLook?: boolean; inputs: SdkClass['inputs'] }> }> }} */
+  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; hasLook?: boolean; slots?: string[]; inputs: SdkClass['inputs'] }> }> }} */
   const { parts } = JSON.parse(readFileSync(SDK_LIST, 'utf8'));
   listed = Object.entries(parts).flatMap(([part, { classes }]) =>
     Object.entries(classes).flatMap(
-      ([name, { from = '@ethlete/components', selector, holdsContent = false, hasLook = false, inputs }]) =>
-        selector ? [{ name, from, selector, part, holdsContent, hasLook, inputs }] : [],
+      ([
+        name,
+        { from = '@ethlete/components', selector, holdsContent = false, hasLook = false, slots = [], inputs },
+      ]) => (selector ? [{ name, from, selector, part, holdsContent, hasLook, slots, inputs }] : []),
     ),
   );
 

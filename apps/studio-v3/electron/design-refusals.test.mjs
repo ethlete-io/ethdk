@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { dataSetsOf } from './data-sets.mjs';
 import { freePageOf } from './page.mjs';
@@ -91,4 +92,29 @@ test('an animation of its own that the html names in a utility or a style is ref
     'style="animation-delay: 200ms"',
   ])
     assert.deepEqual(linesOf(attributes), [], attributes);
+});
+
+const SDK_LIST = JSON.parse(readFileSync(new URL('sdk-input-list.json', import.meta.url), 'utf8'));
+const SLOT_NAMES = [
+  ...new Set(
+    Object.values(SDK_LIST.parts)
+      .flatMap(({ classes }) => Object.values(classes))
+      .flatMap(({ slots = [] }) => slots)
+      .flatMap((slot) => [...slot.matchAll(/\[(et[\w-]+)/gu)].map((match) => match[1])),
+  ),
+];
+
+test('every content slot of every SDK part is a known name', () => {
+  assert.ok(SLOT_NAMES.length > 1);
+  const html = SLOT_NAMES.map((name) => `<span ${name}>x</span>`).join('');
+  assert.deepEqual(refusalsOf(`<section data-section="a">${html}</section>`), []);
+});
+
+test('a misspelled content slot name is refused and names the slot', () => {
+  for (const name of SLOT_NAMES) {
+    const typo = `${name}x`;
+    const refusals = refusalsOf(`<section data-section="a"><span ${typo}>x</span></section>`);
+    assert.equal(refusals.length, 1, `${typo}: ${JSON.stringify(refusals)}`);
+    assert.match(refusals[0], new RegExp(`"${typo}" gibt es im SDK nicht, meinst du "`, 'u'));
+  }
 });
