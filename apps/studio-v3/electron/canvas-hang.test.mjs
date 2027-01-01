@@ -26,7 +26,7 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-/** How far the last edit of `source` came: each copy of it under `dir`, what the builder serves of it, and what `canvas` last imported and shows. */
+/** How far the last edit of `source` came: each copy of it under `dir`, what the builder serves of it, and how often `canvas` took its class in and what it shows. */
 const editFactsOf = async ({ dir, source, page, canvas, label }) => {
   const name = basename(source);
   const edit = (text) =>
@@ -52,11 +52,7 @@ const editFactsOf = async ({ dir, source, page, canvas, label }) => {
     .evaluate(
       ({ name, label }) => ({
         label: document.querySelector(label)?.textContent?.trim(),
-        now: Math.round(performance.now()),
-        imports: performance
-          .getEntriesByType('resource')
-          .filter((entry) => entry.name.includes(name))
-          .map((entry) => `${entry.name.split('/').at(-1)} at ${Math.round(entry.startTime)}`),
+        draws: Object.entries(globalThis.studioDraws ?? {}).filter(([file]) => file.endsWith(`/${name}`)),
       }),
       { name, label },
     )
