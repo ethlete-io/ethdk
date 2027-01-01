@@ -853,17 +853,14 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   return [...cells, ...rows];
 };
 
-const USE_LAYERS = 'studio-use-layers';
-
 /** A layer for each use: Chromium draws curves and text with other edges where its raster tiles cut a shared one. */
-// Order: before the first draw. A layer inside a use (a backdrop filter) is not drawn again when `rowsOnPixels` moves
-// it by a part of a pixel; only below `will-change: transform` does that part never reach the picture.
-const usesOnLayers = (win: Window) => {
-  if (win.document.getElementById(USE_LAYERS)) return;
-  const style = win.document.createElement('style');
-  style.id = USE_LAYERS;
-  style.textContent = `:is(${DRAWN_ROWS}, ${DRAWN_CELLS}) > :not([data-use-title]) { will-change: transform !important; }`;
-  win.document.head.append(style);
+const USE_LAYERS = `:is(${DRAWN_ROWS}, ${DRAWN_CELLS}) > :not([data-use-title]) { will-change: transform !important; }`;
+
+const useLayersOf = (win: Window) => {
+  const sheet = new (win as Window & typeof globalThis).CSSStyleSheet();
+  sheet.replaceSync(USE_LAYERS);
+
+  return sheet;
 };
 
 /** Puts every row and cell on a whole pixel: the same picture half a pixel lower is drawn with other edges. */
@@ -1021,9 +1018,12 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       });
   };
   let giveUpSdkPart = () => undefined as void;
+  let useLayers: CSSStyleSheet | null = null;
   const renderSdkPart = (input: SdkPartRenderInput) => {
     const { settled } = redrawWaitOf();
-    usesOnLayers(win);
+    // Order: before the first draw. A layer inside a use (a backdrop filter) is not drawn again when `rowsOnPixels` moves
+    // it by a part of a pixel; only below `will-change: transform` does that part never reach the picture.
+    if (!useLayers) win.document.adoptedStyleSheets.push((useLayers = useLayersOf(win)));
     bridge.freeDesign();
     let isGivenUp = false;
     const givenUp = new Promise<never>((_, reject) => {
