@@ -803,6 +803,8 @@ export type DrawingPlace = {
   page: string;
   device: 'desktop' | 'phone';
   width: number;
+  /** How wide each use on the page is that shows. */
+  widths?: number[];
   height?: number;
   path: SourcePlace[];
   stand?: string;

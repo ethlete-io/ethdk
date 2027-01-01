@@ -76,7 +76,7 @@ export const AROUND_CSS = `
 const isOwnRead = (ast) => ast instanceof PropertyRead && ast.receiver instanceof ImplicitReceiver;
 
 /** The nodes around the element that starts at `offset`, from the outermost to the element itself. */
-const wayTo = (nodes, offset) => {
+export const wayTo = (nodes, offset) => {
   const open = [];
   let way = null;
   const visitor = new (class extends CombinedRecursiveAstVisitor {

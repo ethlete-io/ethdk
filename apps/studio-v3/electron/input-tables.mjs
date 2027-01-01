@@ -39,7 +39,7 @@ const KEPT_IN_PLACE = `[data-drawing] { align-self: start !important; }
 [data-drawing-height] [data-use] { box-sizing: border-box !important; height: var(--studio-place-height) !important; }
 `;
 
-const elementsWith = (nodes, attribute) => {
+export const elementsWith = (nodes, attribute) => {
   const found = [];
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
@@ -54,7 +54,7 @@ const elementsWith = (nodes, attribute) => {
   return found;
 };
 
-const attributeOf = (element, name) => element.attributes.find((one) => one.name === name);
+export const attributeOf = (element, name) => element.attributes.find((one) => one.name === name);
 
 const without = (markup, attributes) =>
   attributes

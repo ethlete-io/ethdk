@@ -549,6 +549,53 @@ for (const [name, { files, widths, heights, own }] of Object.entries(PLACED))
     },
   );
 
+const drawnAlone = (id, tag) => {
+  const use = (text) => `<${tag} studio-component-${id} text="${text}"></${tag}>`;
+
+  return `<div data-drawing="Anders" style="width: 130px">${use('Ein anderer Text')}</div>\n<div data-drawing="Berührt" data-when="${tag}:hover" style="width: 90px">${use('Noch einer')}</div>\n`;
+};
+
+for (const [name, { files, widths, heights }] of Object.entries(PLACED))
+  test(
+    `${name}: a drawing of the agent shows the component as wide and high as its place on the page makes it`,
+    { timeout: 300_000 },
+    async (t) => {
+      const ids = [...Object.keys(widths), ...Object.keys(heights)];
+      const tagOf = (id) => JSON.parse(files[`components/${id}/${id}.json`]).tag;
+      const drawn = Object.fromEntries(
+        ids.map((id) => [`components/${id}/${id}.drawings.html`, drawnAlone(id, tagOf(id))]),
+      );
+      const { canvas, pick, shot } = await openProduct(t, { ...files, ...drawn });
+      for (const id of ids) {
+        await pick(id);
+        let last = null;
+        await waitFor(
+          async () => {
+            last = await canvas()
+              .locator(`[data-frame-box^="drawing-${id}-"] [data-ready]`)
+              .locator(`[studio-component-${id}]`)
+              .evaluateAll((all) =>
+                all
+                  .filter((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }))
+                  .map((one) => [one.offsetWidth, one.offsetHeight, one.textContent.trim()]),
+              );
+
+            return (
+              ['Ein anderer Text', 'Noch einer'].every((text) => last.some((one) => one[2] === text)) &&
+              last.every(
+                ([width, height]) =>
+                  width === (widths[id] ?? width) && height === (heights[id] ?? height) && width > 130,
+              )
+            );
+          },
+          `${id} at its place in each drawing`,
+          30_000,
+        ).catch(() => assert.fail(`${id}: ${JSON.stringify(last)}`));
+        await shot(`input-tables-drawn-${name}-${id}`);
+      }
+    },
+  );
+
 const switchOf = (id, css) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name: id, tag: 'button' }),
   [`components/${id}/${id}.html`]: '{{ text() }}@if (neu()) {<b>neu</b>}',

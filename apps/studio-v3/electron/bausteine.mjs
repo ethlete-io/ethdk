@@ -13,6 +13,7 @@ import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.m
 import { parsedOnce } from './parsed-once.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
+import { sizedByPlaceIn, withPlaceSize } from './authored-size.mjs';
 import { inputTablesOf, placedBaseOf } from './input-tables.mjs';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
@@ -401,8 +402,11 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
   const dir = join(baustein.dir, 'drawings');
   const { drawn, errors } = drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`));
   const isAuthored = drawn.length > 0;
-  const held = isAuthored || errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
-  const own = held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
+  const held = errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
+  const sizedByPlace =
+    isAuthored && baustein.kind === 'component' && uses.length > 0 ? sizedByPlaceIn(drawn, baustein.attribute) : [];
+  if (held) for (const one of sizedByPlace) one.html = withPlaceSize(one.html, { ...baustein, place: held.place });
+  const own = !isAuthored && held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
       ? held.drawn.map((one) => ({ ...one, isPlaceGone: true }))
@@ -471,7 +475,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
     })
     .find(Boolean);
 
-  const isPlaceOld = !!own && held.place.stand !== stand;
+  const isPlaceOld = (!!own || sizedByPlace.length > 0) && held?.place.stand !== stand;
   const drawings = drawn.map(
     ({ name, body, device, page, row, isTable, isRest, isTriedOnly, error: ownError }, index) => {
       const id = ids[index];
@@ -546,6 +550,8 @@ export const placeDrawingIn = (folders, component, place) => {
     throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
   if (place.height !== undefined && !(Number.isFinite(place.height) && place.height > 0))
     throw new Error('Die Höhe einer Zeichnung ist eine Zahl über 0.');
+  if (place.widths?.some((width) => !(Number.isFinite(width) && width > 0)))
+    throw new Error('Jede Breite einer Zeichnung ist eine Zahl über 0.');
   const [folder] = folders;
   const bausteine = bausteineIn(folder, basename(folder));
   const baustein = bausteine.find((one) => partIdOf(one) === component);

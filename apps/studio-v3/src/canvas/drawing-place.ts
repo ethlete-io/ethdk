@@ -80,7 +80,12 @@ export const drawingPlaceIn = (
 
   const [height] = target ? givenHeightsOf([target], renderer) : [];
 
-  return path && width > 0 ? { path, width, ...(height && { height }) } : null;
+  if (!path || width <= 0) return null;
+  const widths = [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)]
+    .filter((one) => one.offsetWidth > 0)
+    .map((one) => widthOf(host, one));
+
+  return { path, width, widths: [...new Set(widths)], ...(height && { height }) };
 };
 
 /** The width in px of the screen the drawing in `host` names as the one it is seen on; null for that of its device. */
