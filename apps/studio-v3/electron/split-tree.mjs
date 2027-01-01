@@ -3,7 +3,9 @@ import {
   createCssSelectorFromNode,
   Conditional,
   Interpolation,
+  Lexer,
   LiteralPrimitive,
+  Parser,
   parseTemplate,
   TemplateLiteral,
   ParsedEventType,
@@ -46,12 +48,36 @@ export const treeOf = (html) => {
   const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
   if (errors?.length) throw new Error(errors.map(String).join('\n'));
   const textAt = (span) => html.slice(span.start.offset ?? span.start, span.end.offset ?? span.end);
-  const expressionOf = (ast) => ({
-    expression: html.slice(ast.sourceSpan.start, ast.sourceSpan.end).trim(),
-    names: namesOf(ast),
+  const decodedLengthOf = (entity) => parseTemplate(entity, FILE, { preserveWhitespaces: true }).nodes[0].value.length;
+  // Angular counts offsets in the decoded text of a value: an entity or a CRLF is longer in `html`.
+  const rawOffsetOf = (start, offset) => {
+    const token = /&#?\w+;|\r\n|[\s\S]/gy;
+    token.lastIndex = start;
+    for (let left = offset; left > 0;) {
+      const [text] = token.exec(html);
+      left -= text.startsWith('&') && text.length > 1 ? decodedLengthOf(text) : 1;
+    }
+
+    return token.lastIndex || start;
+  };
+  const expressionOf = (ast, whole = ast) => {
+    const { start } = whole.sourceSpan;
+    const isAsWritten = html.startsWith(whole.source, start);
+    const at = (offset) => (isAsWritten ? offset : rawOffsetOf(start, offset - start));
+
+    return { expression: html.slice(at(ast.sourceSpan.start), at(ast.sourceSpan.end)).trim(), names: namesOf(ast) };
+  };
+  // Angular counts an entity of the text around the values as written and one inside a value as decoded.
+  const decodedOf = (value, span) =>
+    value?.ast instanceof Interpolation && !html.startsWith(value.source, value.sourceSpan.start)
+      ? new Parser(new Lexer()).parseInterpolation(value.source, span, value.sourceSpan.start)
+      : value;
+  const textAroundOf = (value) => ({
+    strings: value.ast.strings,
+    parts: value.ast.expressions.map((part) => expressionOf(part, value)),
   });
-  const textAroundOf = ({ strings, expressions }) => ({ strings, parts: expressions.map(expressionOf) });
-  const classStateOf = (ast) => {
+  const classStateOf = (whole) => {
+    const ast = whole?.ast;
     if (!(ast instanceof Interpolation) || ast.expressions.length !== 1 || ast.strings.some(Boolean)) return;
     const literalOf = (one) => {
       if (one instanceof TemplateLiteral && !one.expressions.length) return one.elements[0].text;
@@ -62,7 +88,7 @@ export const treeOf = (html) => {
     while (tail instanceof Conditional) {
       const value = literalOf(tail.trueExp);
       if (value === undefined) return;
-      choices.push({ read: expressionOf(tail.condition).expression, value });
+      choices.push({ read: expressionOf(tail.condition, whole).expression, value });
       tail = tail.falseExp;
     }
     const otherwise = literalOf(tail);
@@ -77,12 +103,13 @@ export const treeOf = (html) => {
     const text = (parts) => ({ ...base, kind: 'text', parts });
     if (node instanceof TmplAstText) return text([node.value.replace(/[ \t\n\r\f]+/gu, ' ')]);
     if (node instanceof TmplAstBoundText) {
-      const { strings, expressions } = node.value.ast ?? node.value;
+      const value = decodedOf(node.value, node.sourceSpan);
+      const { strings, expressions } = value.ast;
 
       return text(
         strings.flatMap((string, at) => [
           string.replace(/[ \t\n\r\f]+/gu, ' '),
-          ...(expressions[at] ? [expressionOf(expressions[at])] : []),
+          ...(expressions[at] ? [expressionOf(expressions[at], value)] : []),
         ]),
       );
     }
@@ -97,15 +124,17 @@ export const treeOf = (html) => {
           const source = textAt(one.sourceSpan);
           const name = /^[^=]+/u.exec(source)[0].trim();
 
+          const given = decodedOf(one.value, one.sourceSpan);
+
           return {
             name,
             source,
-            classState: name === 'class' ? classStateOf(one.value?.ast) : undefined,
+            classState: name === 'class' ? classStateOf(given) : undefined,
             value: {
               ...expressionOf(one.value ?? one.handler),
               expression: /=\s*(["'])([\s\S]*)\1\s*$/u.exec(source)?.[2] ?? '',
               ...(one.value && one.type === BindingType.TwoWay ? { isTwoWay: true } : {}),
-              ...(one.value?.ast instanceof Interpolation ? { textAround: textAroundOf(one.value.ast) } : {}),
+              ...(one.value?.ast instanceof Interpolation ? { textAround: textAroundOf(given) } : {}),
             },
             event: !one.value,
           };

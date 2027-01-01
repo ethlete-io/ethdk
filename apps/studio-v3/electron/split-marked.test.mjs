@@ -127,3 +127,22 @@ test('an SDK part with its own static attribute that differs per place stays', (
     assert.match(refused[0].reason, /^et-progress-bar aria-label$/u);
   }
 });
+
+test('a value written with entities is cut where it is written', () => {
+  const ITEM = 'one.art === &quot;saege&quot; &amp;&amp; one.frei';
+  const { inside, place } = readAround(
+    cardWith(`<b title="&amp; {{ ${ITEM} }} z">&amp; {{ one.regal &amp;&amp; one.ort }}</b>`),
+  );
+  assert.match(inside, /title="&amp; \{\{ \w+\(\) \}\} z">&amp; \{\{ \w+\(\) \}\}<\/b>/u);
+  assert.ok(place.includes(`="${ITEM}"`), place);
+  assert.ok(place.includes('="one.regal &amp;&amp; one.ort"'), place);
+});
+
+test('a value of the marked tag itself written with entities is cut where it is written', () => {
+  const { refused, elements } = cut(
+    `@for (one of werkzeuge(); track one.id) {<article data-component="Fach" class="fach" title="{{ one.ort &amp;&amp; one.regal }} z"><h3>{{ one.name }}</h3><p>{{ one.ort }}</p></article>}`,
+  );
+  assert.deepEqual(refused, []);
+  assert.ok(elements[0].html.includes('one.ort &amp;&amp; one.regal'), elements[0].html);
+  assert.doesNotMatch(elements[0].html, /&am(?!p;)/u);
+});
