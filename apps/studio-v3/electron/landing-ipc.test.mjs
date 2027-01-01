@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { copyWritten, inCopyQueue, shownProjectOf } from './shown-copy.mjs';
@@ -140,6 +141,21 @@ const studioWith = async (t, id, { files = null, isBeforePages = false } = {}) =
 
       return events.filter((event) => event.type === 'start' && shownIn(event) !== shownIn(shownBefore));
     },
+    /** The states sent, without one that only brings steps the window does not have yet: a read after the landing may overtake the `steps` event. */
+    landings: () => {
+      const landed = [];
+      let shown = null;
+      let offered = null;
+      for (const { type, steps, ...state } of events) {
+        if (type !== 'start' && type !== 'steps') continue;
+        const isOnlySteps = isDeepStrictEqual(state, shown) && !isDeepStrictEqual(steps, offered);
+        if (type === 'start' && !isOnlySteps) landed.push(state);
+        if (type === 'start') shown = state;
+        offered = steps;
+      }
+
+      return landed;
+    },
     /** Long enough for the watcher and its debounced state read. */
     write: async (path, text) => {
       await mkdir(join(path, '..'), { recursive: true });
@@ -167,7 +183,7 @@ const BROKEN = '<main data-section="neu" data-name="Neu"><h1>Neu</h1\n';
 const landsOnce = (studio) => {
   const at = studio.events.findIndex(({ type }) => type === 'start');
   const idle = studio.events.findIndex(({ type, busy }) => type === 'busy' && !busy);
-  assert.equal(studio.starts().length, 1, 'the change lands once');
+  assert.equal(studio.landings().length, 1, 'the change lands once');
   assert.ok(at < idle, 'it is there before the chat is free');
 };
 
