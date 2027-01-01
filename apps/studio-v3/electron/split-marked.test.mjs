@@ -117,3 +117,13 @@ test('a component with text around a value is used again, as it is and with a fu
     /studio-component-fach [^>]*\[kennung\]="two\.id" \[ort\]="two\.ort" \[pressed\]="two\.verliehen"/u,
   );
 });
+
+test('an SDK part with its own static attribute that differs per place stays', () => {
+  const place = (own) =>
+    `<article data-component="Fach" class="fach"><h3>Fach</h3><et-progress-bar${own}></et-progress-bar></article>`;
+  for (const other of [' aria-label="Lager"', '']) {
+    const { components, refused } = cut(place(' aria-label="Werkstatt"') + place(other));
+    assert.deepEqual(components, []);
+    assert.match(refused[0].reason, /^et-progress-bar aria-label$/u);
+  }
+});

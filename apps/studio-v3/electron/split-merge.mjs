@@ -885,7 +885,9 @@ export const mergerOf = (
         !isTwoWay &&
         ((isStudio && !takesBindings) ||
           name.startsWith('#') ||
-          (first.isHost && !isSdkInput && !all.every((node) => isDomBinding(node, name))))
+          (first.isHost &&
+            !isSdkInput &&
+            !(values.every((value) => value && !isStatic(value)) && all.every((node) => isDomBinding(node, name)))))
       )
         throw new Refused(`${first.tag} ${name}`);
       if (hasTextAround) return withTextAround(name, values, at, scope);
@@ -1036,7 +1038,6 @@ export const keptNamesOf = (old, { html, slots, inner }) => {
 };
 
 const DOM = new DomElementSchemaRegistry();
-/** Writes to the tag itself, never to an input of an SDK part that stands on it. */
 const isDomBinding = ({ tag, isTemplate, defaults }, name) => {
   if (/^\[(?:attr|style)\./u.test(name)) return true;
   const property = /^\[?([\w-]+)\]?$/u.exec(name)?.[1];
