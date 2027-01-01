@@ -20,6 +20,10 @@ Takes as content: anything, `et-hint`.
 - `pending`: `boolean`; default `false`. True while an async validator runs on the bound field (bound by signal forms); the field shows it as busy.
 - `compareWith`: `SelectionListCompareWith<never>`. Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`).
 - `keepUnrenderedValues`: `boolean`; default `false`. Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 - `color`: `ColorThemeInput`; not set by default.
 
 ## `et-checkbox-group-select-all`

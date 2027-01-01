@@ -37,6 +37,10 @@ Takes as content: `et-label`, anything, `et-hint`.
   - `maxHeight`: `number`. Scales the cropped image down to at most this many pixels high.
   - `type`: `string`. MIME type of the cropped file.
   - `quality`: `number`; default `0.92`. Encoder quality from 0 to 1 for lossy types.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 - `color`: `ColorThemeInput`; not set by default.
 
 ## `et-dropzone-crop`

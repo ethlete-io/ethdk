@@ -148,6 +148,24 @@ test('a static attribute the SDK part reads and that differs per place stays', (
   assert.match(refused[0].reason, /^a tabindex$/u);
 });
 
+test('the accessible name a form control takes as an SDK input is bound as that input', () => {
+  for (const tag of ['et-select', 'et-slider']) {
+    for (const name of ['aria-label', 'aria-labelledby']) {
+      const place = (own) => fachOf(`<${tag} ${name}="${own}"></${tag}>`);
+      const { components, refused } = cut(place('Ort') + place('Zeit'));
+      assert.deepEqual(refused, [], `${tag} ${name}`);
+      assert.match(components[0].html, new RegExp(`<${tag} \\[${name}\\]="\\w+\\(\\)">`, 'u'));
+    }
+  }
+});
+
+test('an id an SDK part reads from its element at creation and that differs per place stays', () => {
+  const place = (own) => fachOf(`<et-description id="${own}">Hilfe</et-description>`);
+  const { components, refused } = cut(place('hilfe-name') + place('hilfe-ort'));
+  assert.deepEqual(components, []);
+  assert.match(refused[0].reason, /^et-description id$/u);
+});
+
 test('a known component with a bound label is not used again where the SDK part reads a static one', () => {
   const bar = (given) => fachOf(`<et-progress-bar${given}></et-progress-bar>`);
   const first = cut(bar(' [attr.aria-label]="werkstatt()"') + bar(' [attr.aria-label]="lager()"'));

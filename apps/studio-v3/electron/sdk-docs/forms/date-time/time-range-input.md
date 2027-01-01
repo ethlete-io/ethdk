@@ -35,6 +35,10 @@ A form field for a start and end time with typed input and a picker.
 - `[(pickerOpen)]`: `boolean`; default `false`.
 - `startAriaLabel`: `string`; not set by default. Accessible name of the start field, which is the named widget - the group around both fields takes the projected `<et-label>` (or the control's own `aria-label`) instead.
 - `endAriaLabel`: `string`; not set by default. Accessible name of the end field.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etTimeRangeInput]`
 

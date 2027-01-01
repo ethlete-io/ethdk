@@ -97,9 +97,7 @@ const takesColorTheme = (type) =>
 
 const CREATION_HOOKS = new Set(['ngOnInit', 'ngAfterContentInit', 'ngAfterViewInit']);
 
-/** Whether `read` runs only while its class is created: straight in the constructor, a field or an init hook, or in an effect that destroys itself. */
-const isCreationRead = (read) => {
-  if (!ts.isCallExpression(read.parent) || read.parent.expression !== read) return false;
+const runsAtCreation = (read) => {
   for (let node = read.parent; node; node = node.parent) {
     if (ts.isConstructorDeclaration(node)) return true;
     if (ts.isMethodDeclaration(node)) return CREATION_HOOKS.has(node.name.getText());
@@ -117,6 +115,10 @@ const isCreationRead = (read) => {
 
   return false;
 };
+
+/** Whether `read` runs only while its class is created: straight in the constructor, a field or an init hook, or in an effect that destroys itself. */
+const isCreationRead = (read) =>
+  ts.isCallExpression(read.parent) && read.parent.expression === read && runsAtCreation(read);
 
 /** The declarations of the inputs that are read somewhere, but never after their class was created. */
 const creationInputsOf = (program, checker) => {
@@ -205,6 +207,30 @@ const decoratorInputOf = (checker, declaration, name) => {
 /** The class member of each listed input. */
 const memberOf = new WeakMap();
 
+const unwrapped = (expression) =>
+  ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression) || ts.isParenthesizedExpression(expression)
+    ? unwrapped(expression.expression)
+    : expression;
+
+const declarationOfName = (checker, node) => {
+  const symbol = checker.getSymbolAtLocation(node);
+  const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+
+  return target?.valueDeclaration;
+};
+
+const listedStringsOf = (checker, expression) => {
+  const value = unwrapped(expression);
+  if (ts.isStringLiteralLike(value)) return [value.text];
+  if (ts.isArrayLiteralExpression(value))
+    return value.elements.flatMap((element) =>
+      listedStringsOf(checker, ts.isSpreadElement(element) ? element.expression : element),
+    );
+  const constant = ts.isIdentifier(value) ? declarationOfName(checker, value)?.initializer : undefined;
+  if (constant) return listedStringsOf(checker, constant);
+  throw new Error(`${expression.getSourceFile().fileName}: cannot read the input names of ${expression.getText()}`);
+};
+
 const inputsOf = (checker, declaration) => {
   const inputs = Object.fromEntries(
     ownInputsOf(checker, declaration).map(({ name, input, member }) => {
@@ -219,13 +245,13 @@ const inputsOf = (checker, declaration) => {
     if (!ts.isObjectLiteralExpression(entry)) continue;
     const forwarded = propertyOf(entry, 'inputs');
     const directive = propertyOf(entry, 'directive');
-    if (!forwarded || !ts.isArrayLiteralExpression(forwarded) || !directive) continue;
+    if (!forwarded || !directive) continue;
     const target = classOfIdentifier(checker, directive);
     if (!target) throw new Error(`${declaration.name.text}: host directive ${directive.getText()} not found`);
     const known = inputsOf(checker, target);
 
-    for (const mapping of forwarded.elements.filter(ts.isStringLiteralLike)) {
-      const [inner, outer = inner] = mapping.text.split(':').map((part) => part.trim());
+    for (const mapping of listedStringsOf(checker, forwarded)) {
+      const [inner, outer = inner] = mapping.split(':').map((part) => part.trim());
       const input = known[inner] ?? decoratorInputOf(checker, target, inner);
       if (!input) throw new Error(`${declaration.name.text}: ${directive.getText()} has no input ${inner}`);
       inputs[outer] = input;
@@ -319,10 +345,50 @@ const functionOf = (checker, identifier) => {
   return isFunction && [LIB, CORE_LIB].some((lib) => file.startsWith(`${lib}/`)) ? declaration : null;
 };
 
-/**
- * The attributes a class reads from the DOM, where a bound value is not there yet: its `HostAttributeToken`s and
- * `getAttribute` calls, with those of its base classes, host directives and the functions it names.
- */
+const isInjectedHostRef = (checker, node) => {
+  const name = ts.isPropertyAccessExpression(node) ? node.name : node;
+  const initializer =
+    ts.isIdentifier(name) || ts.isPrivateIdentifier(name) ? declarationOfName(checker, name)?.initializer : undefined;
+  const value = initializer && unwrapped(initializer);
+
+  return Boolean(
+    value &&
+    ts.isCallExpression(value) &&
+    value.expression.getText() === 'inject' &&
+    value.arguments[0]?.getText() === 'ElementRef',
+  );
+};
+
+const isHostElement = (checker, node) => {
+  const value = unwrapped(node);
+  if (ts.isCallExpression(value)) return value.expression.getText() === 'injectHostElement';
+  if (ts.isPropertyAccessExpression(value) && value.name.text === 'nativeElement')
+    return isInjectedHostRef(checker, value.expression);
+  const name = ts.isPropertyAccessExpression(value) ? value.name : value;
+  if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return false;
+  const initializer = declarationOfName(checker, name)?.initializer;
+
+  return Boolean(initializer) && isHostElement(checker, initializer);
+};
+
+const isReadonlyProperty = (checker, access) =>
+  Boolean(
+    checker
+      .getSymbolAtLocation(access.name)
+      ?.declarations?.some((member) => ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Readonly),
+  );
+
+const reflectedAttributeOf = (checker, node) => {
+  if (!ts.isPropertyAccessExpression(node) || !isHostElement(checker, node.expression)) return undefined;
+  const { parent } = node;
+  const isCalled = ts.isCallExpression(parent) && parent.expression === node;
+  const isWritten =
+    ts.isBinaryExpression(parent) && parent.left === node && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  if (isCalled || isWritten || isReadonlyProperty(checker, node) || !runsAtCreation(node)) return undefined;
+
+  return node.name.text.replace(/^aria(?=[A-Z])/u, 'aria-').toLowerCase();
+};
+
 const staticAttributesOf = (checker, declaration) => {
   const names = new Set();
   const seen = new Set();
@@ -339,6 +405,8 @@ const staticAttributesOf = (checker, declaration) => {
       else if (ts.isNewExpression(node))
         throw new Error(`${node.getSourceFile().fileName}: HostAttributeToken without a literal name`);
     }
+    const reflected = reflectedAttributeOf(checker, node);
+    if (reflected) names.add(reflected);
     if (ts.isIdentifier(node)) follow(functionOf(checker, node));
     if (ts.isClassDeclaration(node)) {
       for (const clause of node.heritageClauses ?? [])

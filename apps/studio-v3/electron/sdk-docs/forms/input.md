@@ -16,6 +16,22 @@ Wraps a native input with configurable type, autocomplete and text alignment.
 - `autocomplete`: `string`; default `''`.
 - `textAlign`: `start`, `end`, `center`; default `start`.
 - `[(value)]`: `string`; default `''`.
+- `[(touched)]`: `boolean`; default `false`.
+- `[(mixed)]`: `boolean`; default `false`. View state for a bulk-edit field whose source values disagree.
+- `mixedLabel`: `string`; not set by default. Placeholder text shown while `mixed` is set - overrides the consumer placeholder.
+- `disabled`: `boolean`; default `false`.
+- `readonly`: `boolean`; default `false`.
+- `hidden`: `boolean`; default `false`.
+- `invalid`: `boolean`; default `false`.
+- `errors`: `readonly ValidationError.WithOptionalFieldTree[]`; default `[]`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
+- `required`: `boolean`; default `false`.
+- `name`: `string`; default `''`.
+- `maxLength`: `number`; not set by default. The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field.
+- `enforceMaxLength`: `boolean`; default `false`. Stops typing and pasting at `maxLength` through the native `maxlength` attribute.
+- `pending`: `boolean`; default `false`. True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
 
 ## `[etInput]`
 
@@ -59,6 +75,22 @@ A number input form control with optional stepper buttons.
 - `autocomplete`: `string`; default `''`.
 - `textAlign`: `start`, `end`, `center`; default `start`.
 - `[(value)]`: `number`; not set by default.
+- `[(touched)]`: `boolean`; default `false`.
+- `[(mixed)]`: `boolean`; default `false`. View state for a bulk-edit field whose source values disagree.
+- `mixedLabel`: `string`; not set by default. Placeholder text shown while `mixed` is set - overrides the consumer placeholder.
+- `disabled`: `boolean`; default `false`.
+- `readonly`: `boolean`; default `false`.
+- `hidden`: `boolean`; default `false`.
+- `invalid`: `boolean`; default `false`.
+- `errors`: `readonly ValidationError.WithOptionalFieldTree[]`; default `[]`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
+- `required`: `boolean`; default `false`.
+- `name`: `string`; default `''`.
+- `maxLength`: `number`; not set by default. The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field.
+- `enforceMaxLength`: `boolean`; default `false`. Stops typing and pasting at `maxLength` through the native `maxlength` attribute.
+- `pending`: `boolean`; default `false`. True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
 
 ## `[etNumberInput]`
 
@@ -103,6 +135,22 @@ A password input with a reveal toggle and a caps lock warning.
 - `autocomplete`: `string`; default `current-password`.
 - `[(value)]`: `string`; default `''`.
 - `[(revealed)]`: `boolean`; default `false`. Whether the value is currently shown as plain text.
+- `[(touched)]`: `boolean`; default `false`.
+- `[(mixed)]`: `boolean`; default `false`. View state for a bulk-edit field whose source values disagree.
+- `mixedLabel`: `string`; not set by default. Placeholder text shown while `mixed` is set - overrides the consumer placeholder.
+- `disabled`: `boolean`; default `false`.
+- `readonly`: `boolean`; default `false`.
+- `hidden`: `boolean`; default `false`.
+- `invalid`: `boolean`; default `false`.
+- `errors`: `readonly ValidationError.WithOptionalFieldTree[]`; default `[]`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
+- `required`: `boolean`; default `false`.
+- `name`: `string`; default `''`.
+- `maxLength`: `number`; not set by default. The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field.
+- `enforceMaxLength`: `boolean`; default `false`. Stops typing and pasting at `maxLength` through the native `maxlength` attribute.
+- `pending`: `boolean`; default `false`. True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
 
 ## `[etPasswordInput]`
 

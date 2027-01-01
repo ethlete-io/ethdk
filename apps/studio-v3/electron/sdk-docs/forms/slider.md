@@ -25,6 +25,8 @@ Takes as content: anything, `et-hint`.
 - `orientation`: `vertical`, `horizontal`; default `horizontal`. Axis the slider runs along.
 - `marks`: `SliderMarks`; default `false`. Tick stops: `true` for one per `step`, or an explicit list of (optionally labelled) values.
 - `snapToMarks`: `boolean`; default `false`. Snaps commits onto the marks instead of the `step` grid.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 - `color`: `ColorThemeInput`; not set by default.
 
 ## `[etRangeSlider]`
@@ -75,6 +77,10 @@ Takes as content: anything, `et-hint`.
 - `orientation`: `vertical`, `horizontal`; default `horizontal`. Axis the slider runs along.
 - `marks`: `SliderMarks`; default `false`. Tick stops: `true` for one per `step`, or an explicit list of (optionally labelled) values.
 - `snapToMarks`: `boolean`; default `false`. Snaps commits onto the marks instead of the `step` grid.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 - `color`: `ColorThemeInput`; not set by default.
 
 ## `[etSlider]`

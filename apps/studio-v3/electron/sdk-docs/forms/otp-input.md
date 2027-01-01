@@ -17,6 +17,10 @@ Takes as content: anything, `et-hint`.
 - `length`: `number`; default `6`. Number of characters/segments.
 - `charset`: `numeric`, `alphanumeric`; default `numeric`. Which characters are accepted - anything else is stripped (also from pastes).
 - `masked`: `boolean`; default `false`. Renders dots instead of the typed characters (PIN entry).
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 - `color`: `ColorThemeInput`; not set by default.
 
 ## `[etOtpInput]`

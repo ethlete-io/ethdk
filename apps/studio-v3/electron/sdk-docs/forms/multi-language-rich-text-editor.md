@@ -19,6 +19,10 @@ Edits a separate value for each language selected from the toolbar menu.
 - `name`: `string`; default `''`.
 - `languages`: `readonly MultiLanguageRichTextEditorLanguage[]`; required. The languages to offer, in switcher order.
 - `labels`: `Partial<RichTextEditorLabels>`; not set by default. Per-instance overrides of the editor's strings, merged over the injected label set.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etMultiLanguageRichTextEditor]`
 

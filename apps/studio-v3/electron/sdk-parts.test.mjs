@@ -74,6 +74,9 @@ test('the generated SDK input list holds the static attributes each part reads',
   assert.deepEqual(classes.ButtonComponent.staticAttributes, ['tabindex']);
   assert.ok(classes.SelectTriggerDirective.staticAttributes.includes('aria-label'));
   assert.ok(classes.CheckboxComponent.staticAttributes.includes('value'));
+  assert.deepEqual(classes.DescriptionComponent.staticAttributes, ['id']);
+  assert.ok(classes.SelectComponent.inputs['aria-label']);
+  assert.ok(classes.InputComponent.inputs.disabled, 'an input from a spread constant');
 });
 
 test('the generated SDK input list matches the SDK sources and holds the settings no kind names', async () => {

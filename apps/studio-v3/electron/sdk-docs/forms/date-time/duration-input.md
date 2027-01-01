@@ -20,6 +20,10 @@ A form field for a duration such as hours and minutes, typed in a compact format
 - `autocomplete`: `string`; default `off`.
 - `parseErrorMessage`: `string`; not set by default. Message the form field shows when typed text can't be parsed as a duration.
 - `durationFormat`: `string`; default `mm:ss`. The segment layout: `h`/`m`/`s`/`S` token runs plus separators.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etDurationInput]`
 

@@ -22,6 +22,10 @@ An input that turns typed text into removable tags.
 - `allowDuplicates`: `boolean`; default `false`.
 - `normalizeValue`: `(raw: string) => string`. Maps raw text to the stored tag - return `null` to reject.
 - `maxSelection`: `number`; not set by default. Maximum number of tags - further adds are ignored.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etTagInput]`
 

@@ -36,6 +36,10 @@ A select for hierarchical options: pick a value by drilling through levels in a 
 - `maxLength`: `number`; not set by default. The maximum number of values of a multi cascader, bound by signal forms from the schema's `maxLength()` and shown by `<et-counter />`.
 - `maxSelection`: `number`; not set by default. Maximum number of selected values (multi cascader) - further adds are ignored.
 - `pending`: `boolean`; default `false`. True while an async validator runs on the bound field (bound by signal forms); the field shows it as busy.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etCascader]`
 

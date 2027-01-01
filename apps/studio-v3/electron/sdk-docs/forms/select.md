@@ -54,6 +54,10 @@ Takes as content: `input[etSelectSearch]`, anything.
 - `pickOnly`: `boolean`; default `false`. Fire-and-forget picker mode: committing an option emits `pickOption` without ever writing `value`, so the field never displays a value of its own (no chips, no label, no clear) and can feed an external list without the set-then-clear dance.
 - `selectAll`: `boolean`; default `false`. Renders a tri-state "Select all" row above the options of a multi select.
 - `mirrorPanelWidth`: `boolean`; default `true`. Whether the panel mirrors the anchor's width.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etSelect]`
 

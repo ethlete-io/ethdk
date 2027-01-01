@@ -2690,6 +2690,22 @@
               "type": "boolean",
               "default": false,
               "doc": "True while an async validator runs on the bound field (bound by signal forms); the field shows it as busy."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
@@ -2804,7 +2820,8 @@
           "hasLook": true,
           "slots": ["*"],
           "doc": "The overlay-hosted panel surface: re-applies color/surface context (the pane is detached from the trigger's DOM), tracks whether focus is inside (gating the roving-focus moves), and animates its block size as columns load.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         },
         "CascaderSearchDirective": {
           "selector": "input[etCascaderSearch]",
@@ -2836,7 +2853,7 @@
           "selector": "[etCascaderTrigger]",
           "doc": "The combobox trigger that opens the cascader panel.",
           "inputs": {},
-          "staticAttributes": ["aria-label"]
+          "staticAttributes": ["aria-label", "id"]
         }
       },
       "variables": [
@@ -2869,7 +2886,23 @@
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
             "required": { "type": "boolean", "default": false },
-            "name": { "type": "string", "default": "" }
+            "name": { "type": "string", "default": "" },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["value"]
         },
@@ -3018,6 +3051,55 @@
               "twoWay": true,
               "default": false,
               "doc": "Whether the picker overlay is open."
+            },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
             }
           },
           "staticAttributes": [
@@ -3285,7 +3367,23 @@
               "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
-            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -3517,7 +3615,23 @@
               "default": null,
               "doc": "Accessible name of the start field, which is the named widget - the group around both fields takes the projected `<et-label>` (or the control's own `aria-label`) instead."
             },
-            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." }
+            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -3765,7 +3879,23 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
-            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -3999,7 +4129,23 @@
               "default": null,
               "doc": "Accessible name of the start field, which is the named widget - the group around both fields takes the projected `<et-label>` (or the control's own `aria-label`) instead."
             },
-            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." }
+            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -4179,6 +4325,22 @@
               "type": "string",
               "default": "mm:ss",
               "doc": "The segment layout: `h`/`m`/`s`/`S` token runs plus separators."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["value"]
@@ -4320,7 +4482,23 @@
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
             "maxTime": { "type": "Date", "default": null },
             "timeFilter": { "type": "(date: Date) => boolean", "default": null },
-            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false }
+            "pickerOpen": { "type": "boolean", "twoWay": true, "default": false },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -4469,7 +4647,23 @@
               "default": null,
               "doc": "Accessible name of the start field, which is the named widget - the group around both fields takes the projected `<et-label>` (or the control's own `aria-label`) instead."
             },
-            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." }
+            "endAriaLabel": { "type": "string", "default": null, "doc": "Accessible name of the end field." },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
         },
@@ -4568,7 +4762,8 @@
           "hasLook": true,
           "slots": ["*"],
           "doc": "Helper text shown under a form control inside `et-form-field`, wired to it for assistive tech.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         }
       },
       "variables": ["--et-description-font-size"]
@@ -4687,6 +4882,22 @@
                   "doc": "Encoder quality from 0 to 1 for lossy types."
                 }
               }
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
@@ -5187,7 +5398,56 @@
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "" },
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
-            "value": { "type": "string", "twoWay": true, "default": "" }
+            "value": { "type": "string", "twoWay": true, "default": "" },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            }
           },
           "staticAttributes": ["aria-describedby", "maxlength", "value"]
         },
@@ -5293,7 +5553,56 @@
             "placeholder": { "type": "string", "default": "" },
             "autocomplete": { "type": "string", "default": "" },
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
-            "value": { "type": "number", "twoWay": true, "default": null }
+            "value": { "type": "number", "twoWay": true, "default": null },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            }
           },
           "staticAttributes": ["aria-describedby", "maxlength", "value"]
         },
@@ -5409,6 +5718,55 @@
               "twoWay": true,
               "default": false,
               "doc": "Whether the value is currently shown as plain text."
+            },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
             }
           },
           "staticAttributes": ["aria-describedby", "maxlength", "value"]
@@ -5550,6 +5908,22 @@
               "type": "Partial<RichTextEditorLabels>",
               "default": null,
               "doc": "Per-instance overrides of the editor's strings, merged over the injected label set."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["value"]
@@ -5642,6 +6016,22 @@
               "type": "boolean",
               "default": false,
               "doc": "Renders dots instead of the typed characters (PIN entry)."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
@@ -5738,6 +6128,55 @@
               "type": "string[]",
               "default": "[]",
               "doc": "ISO codes listed on top of the country dropdown, case-insensitive."
+            },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
             }
           },
           "staticAttributes": ["aria-describedby", "maxlength", "value"]
@@ -5863,6 +6302,22 @@
               "doc": "Typed `number | undefined` because signal forms reserves `max` on value controls - a schema `max(...)` validator binds straight into this input."
             },
             "allowHalf": { "type": "boolean", "default": false },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
           "staticAttributes": ["value"]
@@ -5964,6 +6419,22 @@
               "type": "Partial<RichTextEditorLabels>",
               "default": null,
               "doc": "Per-instance overrides for the editor's strings, merged over the injected `RICH_TEXT_EDITOR_LABELS`."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["data-et-paste-style", "data-list", "style", "value"]
@@ -6378,6 +6849,22 @@
               "type": "boolean",
               "default": true,
               "doc": "Whether the panel mirrors the anchor's width."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["data-et-overlay-layer", "disabled", "tabindex", "value"]
@@ -6533,7 +7020,8 @@
         "SelectListboxDirective": {
           "selector": "[etSelectListbox]",
           "doc": "Registers a select's listbox and supplies its accessible name and multiselect state.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         },
         "SelectLoadingDirective": {
           "selector": "ng-template[etSelectLoading]",
@@ -6632,7 +7120,8 @@
           "inputs": {
             "query": { "type": "string", "twoWay": true, "default": "" },
             "autocomplete": { "type": "string", "default": "off" }
-          }
+          },
+          "staticAttributes": ["id"]
         },
         "SelectSurfaceDirective": {
           "selector": "ng-template[etSelectSurface]",
@@ -6643,7 +7132,7 @@
           "selector": "[etSelectTrigger]",
           "doc": "Connects a host element to the select's opening, keyboard and accessibility behavior.",
           "inputs": {},
-          "staticAttributes": ["aria-label"]
+          "staticAttributes": ["aria-label", "id"]
         },
         "SelectValueDirective": {
           "selector": "ng-template[etSelectValue]",
@@ -6825,6 +7314,22 @@
               "default": false,
               "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
             },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
           "staticAttributes": ["value"]
@@ -6950,6 +7455,22 @@
               "default": false,
               "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
             },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
           "staticAttributes": ["value"]
@@ -7042,6 +7563,22 @@
               "type": "boolean",
               "default": false,
               "doc": "Keeps selected values whose option is not rendered, e.g. on another page or filtered out by a search."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
@@ -7140,6 +7677,12 @@
               "type": "boolean",
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
@@ -7256,6 +7799,22 @@
               "type": "boolean",
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             },
             "color": { "type": "ColorThemeInput", "unset": true, "theme": "color" }
           },
@@ -7386,7 +7945,23 @@
             "invalid": { "type": "boolean", "default": false },
             "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
             "required": { "type": "boolean", "default": false },
-            "name": { "type": "string", "default": "" }
+            "name": { "type": "string", "default": "" },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            }
           },
           "staticAttributes": ["value"]
         },
@@ -7493,6 +8068,22 @@
               "type": "number",
               "unset": true,
               "doc": "Maximum number of tags - further adds are ignored."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            },
+            "hidden": { "type": "boolean", "default": false },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
             }
           },
           "staticAttributes": ["value"]
@@ -7593,7 +8184,56 @@
               "default": "vertical",
               "doc": "Only applied when `autosize` is off; an autosizing textarea is never manually resizable."
             },
-            "value": { "type": "string", "twoWay": true, "default": "" }
+            "value": { "type": "string", "twoWay": true, "default": "" },
+            "touched": { "type": "boolean", "twoWay": true, "default": false },
+            "mixed": {
+              "type": "boolean",
+              "twoWay": true,
+              "default": false,
+              "doc": "View state for a bulk-edit field whose source values disagree."
+            },
+            "mixedLabel": {
+              "type": "string",
+              "default": null,
+              "doc": "Placeholder text shown while `mixed` is set - overrides the consumer placeholder."
+            },
+            "disabled": { "type": "boolean", "default": false },
+            "readonly": { "type": "boolean", "default": false },
+            "hidden": { "type": "boolean", "default": false },
+            "invalid": { "type": "boolean", "default": false },
+            "errors": { "type": "readonly ValidationError.WithOptionalFieldTree[]", "default": "[]" },
+            "warnings": {
+              "type": "FieldWarningResult",
+              "default": null,
+              "doc": "Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead)."
+            },
+            "required": { "type": "boolean", "default": false },
+            "name": { "type": "string", "default": "" },
+            "maxLength": {
+              "type": "number",
+              "unset": true,
+              "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
+            },
+            "enforceMaxLength": {
+              "type": "boolean",
+              "default": false,
+              "doc": "Stops typing and pasting at `maxLength` through the native `maxlength` attribute."
+            },
+            "pending": {
+              "type": "boolean",
+              "default": false,
+              "doc": "True while an async validator is in flight for the bound field - bound automatically by signal forms because this input exists."
+            },
+            "aria-label": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied accessible name, forwarded onto the element that carries the control's role."
+            },
+            "aria-labelledby": {
+              "type": "string",
+              "default": null,
+              "doc": "Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role."
+            }
           },
           "staticAttributes": ["aria-describedby", "maxlength", "value"]
         },
@@ -8306,7 +8946,8 @@
           "hasLook": true,
           "slots": ["input[etMenuSearch]", "*"],
           "doc": "The default menu: an overlay list of actions, checkbox and radio items opened from a trigger.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         },
         "MenuContextTriggerDirective": {
           "selector": "[etMenuContextTrigger]",
@@ -8366,7 +9007,8 @@
           "hasLook": true,
           "slots": ["*"],
           "doc": "Renders a menu group heading and registers it as the accessible label of a selection group.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         },
         "MenuItemComponent": {
           "selector": "button[et-menu-item], a[et-menu-item]",
@@ -8414,7 +9056,8 @@
         "MenuPanelDirective": {
           "selector": "[etMenuPanel]",
           "doc": "The panel container of a menu that holds its items and handles keyboard navigation.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         },
         "MenuRadioGroupComponent": {
           "selector": "et-menu-radio-group",
@@ -8509,7 +9152,8 @@
         "MenuTriggerDirective": {
           "selector": "[etMenuTrigger]",
           "doc": "Opens its `[etMenu]` on click and gives the host the matching ARIA attributes.",
-          "inputs": {}
+          "inputs": {},
+          "staticAttributes": ["id"]
         }
       },
       "variables": [

@@ -17,6 +17,10 @@ A rich text editor with a toolbar for formatting, lists and links.
 - `tools`: `readonly RichTextEditorTool[]`; not set by default. Which formatting tools the toolbar renders, and in what order.
 - `autoformat`: `boolean`; default `true`. Markdown autoformat while typing: `- `, `1.
 - `labels`: `Partial<RichTextEditorLabels>`; not set by default. Per-instance overrides for the editor's strings, merged over the injected `RICH_TEXT_EDITOR_LABELS`.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etRichTextEditor]`
 

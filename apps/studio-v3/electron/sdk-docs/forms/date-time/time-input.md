@@ -30,6 +30,10 @@ A time-of-day form field with typed input and a picker.
 - `maxTime`: `Date`; not set by default.
 - `timeFilter`: `(date: Date) => boolean`; not set by default.
 - `[(pickerOpen)]`: `boolean`; default `false`.
+- `aria-label`: `string`; not set by default. Author-supplied accessible name, forwarded onto the element that carries the control's role.
+- `aria-labelledby`: `string`; not set by default. Author-supplied `aria-labelledby`, forwarded onto the element that carries the control's role.
+- `hidden`: `boolean`; default `false`.
+- `warnings`: `FieldWarningResult`; not set by default. Non-blocking advisories to show under the field, for a control that is not bound to a signal-forms field (which would carry them through `warn()` rules instead).
 
 ## `[etTimeInput]`
 
