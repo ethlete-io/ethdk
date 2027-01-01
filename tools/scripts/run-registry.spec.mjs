@@ -69,7 +69,7 @@ test('heavy.mjs registers its run on this machine and tees the output and the sl
   assert.equal(entry.machine, 'tank');
   assert.equal(entry.exitCode, 4);
   assert.match(entry.label, /^heavy sh -c echo unit-out/);
-  assert.match(readFileSync(entry.log, 'utf8'), /\[heavy\] slot 1\nunit-out\n/);
+  assert.match(readFileSync(entry.log, 'utf8'), /\[heavy\] slot 1\n(\[own-scope\] .*\n)?unit-out\n/);
 });
 
 test('push-suite runStep registers each step with a log of its output', async () => {

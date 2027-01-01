@@ -354,7 +354,7 @@ test('a rack job runs on tank when all rack slots are taken and tank is free', (
   assert.deepEqual(remoteCalls(), []);
   const [entry] = entries();
   assert.equal(entry.machine, 'tank');
-  assert.match(readFileSync(entry.log, 'utf8'), /\[heavy\] slot 1\nlint-ran-local/);
+  assert.match(readFileSync(entry.log, 'utf8'), /\[heavy\] slot 1\n(\[own-scope\] .*\n)?lint-ran-local/);
 });
 
 test('--on and HEAVY_ROUTE=off pick the machine by hand', () => {
