@@ -107,7 +107,7 @@ test('a refused round the agent repairs leaves no line in the chat', { timeout: 
 
   await waitFor(
     async () => JSON.parse(await readFile(join(start, 'layouts-round-1', 'seitenleiste.json'), 'utf8')).why,
-    'the agent fixed the file on its third turn',
+    'the agent fixed the file on the one ask',
   );
   await page.waitForTimeout(2000);
   if (shots) await page.screenshot({ path: join(shots, 'v3-b1920-chat.png') });
