@@ -8,6 +8,7 @@ import { dataSetOf, lackingFieldsOf, readDataSets, roundDataOf, writeDataRow } f
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { pickedSetsOf } from './round-sets.mjs';
+import { lackingInVariantOf } from './set-readers.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -120,6 +121,24 @@ test('a row name in a list without entries is taken as it is, never shown as a f
   const unknown = { ...written, rows: [{ id: 'anna', name: 'Anna', alter: '7' }] };
   assert.throws(() => dataSetOf(json(unknown), 'kreis'), /^Error: rows: Zeile 1 hat das unbekannte Feld "alter"$/);
   assert.match(lackingFieldsOf(loop, [dataSetOf(json({ ...written, rows: [{ name: 'A' }] }), 'kreis')])[0], /"id"/);
+});
+
+test('a class and the loop over what it hands on may read the row name of a list without entries', () => {
+  const folder = product('row-name-class', { sections: [] });
+  const source = `export class Page {
+    kreis = injectStudioRows('kreis');
+    shown = computed(() => this.kreis().filter((one) => one.id !== 'anna'));
+  }`;
+  writeFileSync(join(folder, 'page.component.ts'), source);
+  const html = '<ul>@for (one of shown(); track one.id) {<li>{{ one.name }}</li>}</ul>';
+  const found = (rows) => {
+    const { dataSets } = roundDataOf(json({ sets: { kreis: { name: 'Kreis', fields: { name: 'Name' }, rows } } }));
+
+    return lackingInVariantOf(folder, { file: 'page.html', html, sets: dataSets });
+  };
+
+  assert.deepEqual(found([{ id: 'anna', name: 'Anna' }]), []);
+  assert.deepEqual([...new Set(found([{ name: 'Anna' }]))], ['liest das Feld "id", data/kreis.json hat es nicht']);
 });
 
 test('editing the rows of a data set updates every section that repeats over it', async () => {

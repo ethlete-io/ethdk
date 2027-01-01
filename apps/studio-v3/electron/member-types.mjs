@@ -171,8 +171,8 @@ export function memberTypesOf(source) {
   return types;
 }
 
-const rowTextOf = ({ id, fields }) =>
-  `${JSON.stringify(id)}: { ${Object.keys(fields)
+const rowTextOf = ({ id, fields, rows = [] }) =>
+  `${JSON.stringify(id)}: { ${[...new Set([fields, ...rows].flatMap(Object.keys))]
     .map((field) => `readonly ${field}: string;`)
     .join(' ')} readonly __set?: ${JSON.stringify(id)} };`;
 
