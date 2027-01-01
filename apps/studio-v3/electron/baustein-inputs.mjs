@@ -12,6 +12,7 @@ import {
   PropertyRead,
   SafePropertyRead,
   TemplateLiteral,
+  ThisReceiver,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -68,6 +69,8 @@ export const placedInputScopeOf = ({ attributes, inputs }, aliases, scope) => {
   return values;
 };
 
+const isOwn = (receiver) => receiver instanceof ImplicitReceiver || receiver instanceof ThisReceiver;
+
 /** What an expression is with the values in `scope`: `{ value }`, or null where it reads anything else. */
 export const valueOf = (ast, scope = new Map()) => {
   if (ast instanceof ASTWithSource) return valueOf(ast.ast, scope);
@@ -104,11 +107,13 @@ export const valueOf = (ast, scope = new Map()) => {
   }
   if (ast instanceof Call && !ast.args.length && ast.receiver instanceof PropertyRead) {
     const { name, receiver } = ast.receiver;
+    if (isOwn(receiver)) return scope.get(inputCallOf(name), ast.receiver) ?? null;
+    const held = valueOf(ast.receiver, scope)?.value;
 
-    return receiver instanceof ImplicitReceiver ? (scope.get(inputCallOf(name), ast.receiver) ?? null) : null;
+    return typeof held === 'function' ? { value: held() } : null;
   }
   if (!(ast instanceof PropertyRead)) return null;
-  if (ast.receiver instanceof ImplicitReceiver) return scope.get(ast.name, ast) ?? null;
+  if (isOwn(ast.receiver)) return scope.get(ast.name, ast) ?? null;
   const from = valueOf(ast.receiver, scope);
 
   return from ? { value: from.value?.[ast.name] } : null;
@@ -197,6 +202,56 @@ const literalOf = (text) => {
   const expression = expressionOf(text);
 
   return expression ? valueOf(expression, new Map()) : null;
+};
+
+/** Each `signal` of a class as a function of its start value, which JSON writes as that value. */
+const signalsOf = (members) =>
+  members.flatMap(({ name, initializer }) => {
+    if (!initializer || !ts.isCallExpression(initializer) || initializer.expression.getText() !== 'signal') return [];
+    const found = literalOf(initializer.arguments[0]?.getText() ?? '');
+    if (!found) return [];
+    const start = () => found.value;
+    start.toJSON = start;
+
+    return [[name.getText(), { value: start }]];
+  });
+
+/** As `valueOf`, but an object keeps the fields that are known and leaves out the others. */
+const rowsValueOf = (ast, scope) => {
+  if (ast instanceof ASTWithSource) return rowsValueOf(ast.ast, scope);
+  if (ast instanceof LiteralArray) {
+    const items = ast.expressions.map((one) => rowsValueOf(one, scope));
+
+    return items.every(Boolean) ? { value: items.map(({ value }) => value) } : null;
+  }
+  if (!(ast instanceof LiteralMap)) return valueOf(ast, scope);
+  const fields = ast.values.flatMap((one, index) => {
+    const found = rowsValueOf(one, scope);
+
+    return found ? [[ast.keys[index].key, found.value]] : [];
+  });
+
+  return { value: Object.fromEntries(fields) };
+};
+
+/** The members of a class that are a literal, or a getter of one or of a value in `scope`, as `[name, { value }]`. */
+export const classValuesOf = (source, scope) => {
+  const file = ts.createSourceFile('baustein.ts', source, ts.ScriptTarget.Latest, true);
+  const members = classOf(file)?.members ?? [];
+  const own = new Map([...scope, ...signalsOf(members)]);
+
+  return members.flatMap((member) => {
+    const [only] = (ts.isGetAccessorDeclaration(member) && member.body?.statements) || [];
+    const written = ts.isPropertyDeclaration(member)
+      ? member.initializer
+      : only && ts.isReturnStatement(only) && only.expression;
+    const plain =
+      written && (ts.isAsExpression(written) || ts.isSatisfiesExpression(written)) ? written.expression : written;
+    const expression = plain && expressionOf(plain.getText());
+    const found = expression && rowsValueOf(expression, own);
+
+    return found ? [[member.name.getText(), found]] : [];
+  });
 };
 
 /** The name a plain property read such as `one.name` starts from, or null for any other expression. */

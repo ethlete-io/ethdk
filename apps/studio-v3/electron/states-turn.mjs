@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { drawingsOfText } from './drawings-file.mjs';
 import { operableIn, partFilesIn, placesIn } from './states-places.mjs';
+import { placeValuesIn } from './states-values.mjs';
 import { KINDS, statesAgainOf, statesPromptOf } from './states-prompt.mjs';
 import { jsonIn, quietSessionOf } from './split-names-turn.mjs';
 
@@ -29,9 +30,8 @@ export const askableOf = (folder, wanted) => {
 };
 
 /** The components of `wanted` (their kinds by `components/<id>`) in the product `folder` that stand there, with what the question for their states says about them. */
-const componentsOf = (folder, wanted) => {
-  const all = bausteineIn(folder, basename(folder));
-  const places = placesIn(partFilesIn(folder, isGeneratedPage), all);
+const componentsOf = (folder, files, all, wanted) => {
+  const places = placesIn(files, all);
 
   return all
     .filter(({ kind, id }) => kind === 'component' && wanted.has(`components/${id}`))
@@ -71,25 +71,33 @@ export function statesTurnOf(folder, wanted, { spawn, timeoutMs = STATES_TURN_TI
   const session = quietSessionOf({ spawn, timeoutMs });
   const answered = new Map();
   const from = performance.now();
-  const components = componentsOf(folder, wanted);
+  const files = partFilesIn(folder, isGeneratedPage);
+  const all = bausteineIn(folder, basename(folder));
+  const components = componentsOf(folder, files, all, wanted);
   const openOf = () =>
     components.flatMap(({ key, kinds }) =>
       kinds.filter((kind) => !answered.has(`${key} ${kind}`)).map((kind) => [key, kind]),
     );
-  const ask = async (prompt) => {
+  const ask = async (prompt, { withOwnPictures }) => {
     const states = jsonIn(await session.ask(prompt), isStates)?.states ?? {};
     for (const component of components)
       for (const kind of component.kinds) {
         const at = `${component.key} ${kind}`;
         const drawn = drawnIn(states[component.key]?.[kind], component);
-        if (drawn && !answered.has(at)) answered.set(at, drawn);
+        if (drawn && !answered.has(at))
+          answered.set(
+            at,
+            drawn.map(({ name, html }) => ({ name, html: withOwnPictures(html) })),
+          );
       }
   };
   const run = async () => {
     if (!components.length) return null;
     const sources = [...new Set(components.flatMap((one) => one.sources))].map((path) => textOf(join(folder, path)));
-    await ask(statesPromptOf(components, sources));
-    if (openOf().length) await ask(statesAgainOf(openOf()));
+    const placed = await placeValuesIn(folder, files, all);
+    const asked = components.map((one) => ({ ...one, values: placed.valuesAt(one.attribute) }));
+    await ask(statesPromptOf(asked, sources), placed);
+    if (openOf().length) await ask(statesAgainOf(openOf()), placed);
 
     return openOf().length
       ? `without ${openOf()

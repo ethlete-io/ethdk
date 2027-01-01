@@ -33,14 +33,17 @@ A component has one kind, both or none. Answer each kind for each component: wit
 A state stands at the component whose look changes, not again at one that only holds it. Draw only what looks different. Studio itself shows each value of an input that is a union or a boolean beside the states of the browser. When a component gets drawings and has none yet, the first one shows it as it usually stands.
 
 ${formatOf()}
-Every value is a literal. Give each drawing a short name in the language of the product's texts; a state of the browser has the name designers use for it there (in German "Hover", not "Überfahren").
+Every value is a literal and comes from the values at its place; a state changes only what differs, and what it shows empty is written empty. Give each drawing a short name in the language of the product's texts; a state of the browser has the name designers use for it there (in German "Hover", not "Überfahren").
 
 Answer with this JSON only, nothing before or after it, with every key below but a kind a component is not asked for:
 { "states": { "<key>": { "content": "<all drawings of this kind as markup, or none>", "use": "<all drawings of this kind as markup, or none>" } } }`;
 
 const blockOf = (title, text) => (text?.trim() ? `\n${title}:\n${text.trim().slice(0, SOURCE_LENGTH)}` : '');
 
-const componentTextOf = ({ key, kinds, name, html, css, source, uses, drawings }) =>
+const wholeLines = (text) =>
+  text.length > SOURCE_LENGTH ? text.slice(0, Math.max(0, text.lastIndexOf('\n', SOURCE_LENGTH))) : text;
+
+const componentTextOf = ({ key, kinds, name, html, css, source, uses, values, drawings }) =>
   [
     `\n\n## ${key}\nName: ${name}`,
     ...(kinds.length < KINDS.length ? [`\nAnswer for it only ${kinds.map((kind) => `"${kind}"`).join(', ')}.`] : []),
@@ -48,6 +51,7 @@ const componentTextOf = ({ key, kinds, name, html, css, source, uses, drawings }
     blockOf('CSS', css),
     blockOf('Class', source),
     ...uses.slice(0, USES).map((use) => blockOf('Placed as', use)),
+    blockOf('Values at its place', wholeLines(values.map((one) => JSON.stringify(one)).join('\n'))),
     blockOf('It has these drawings already, they stay. Leave out what they show', drawings),
   ].join('');
 
