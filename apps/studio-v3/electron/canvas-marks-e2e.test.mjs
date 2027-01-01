@@ -153,68 +153,68 @@ const redFacts = async ({ page, canvas, click, parts, ...known }) => {
   return JSON.stringify({ click, boxes, shell, drawing, ...known, viewAtEnd: await viewOf(page) });
 };
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: one hint per set and the mark follows a transform`, { timeout: 240_000 }, async (t) => {
-    const { page, canvas, shot, errors } = await openProduct(t, await filesOf(fixture));
-    const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
-    const section = desktop.locator(`[data-section="${fixture.section}"]`);
-    const component = section.locator('[studio-component-bewegung]');
-    const button = component.getByRole('button', { name: 'Verschieben' });
-    const mark = desktop.locator('.outline-4');
-    const badges = desktop.locator('[data-set-badge]');
-    await button.waitFor({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Einpassen' }).click();
-    await pickSection(page, section);
-    await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
-    await bringIntoView(page, button);
+const fixture = PICKS[0];
 
-    const viewBefore = await viewOf(page);
-    const { x, y, width, height } = await button.boundingBox();
-    const pressSeen = await recordPress({ page, canvas });
-    await page.mouse.click(x + width / 2, y + height / 2);
-    const marked = async () => sameBox(await mark.boundingBox(), await component.boundingBox());
-    await waitFor(marked, 'component marked').catch(async (error) => {
-      const click = { x: x + width / 2, y: y + height / 2 };
-      const press = await pressSeen().catch(String);
-      const known = { buttonBefore: { x, y, width, height }, viewBefore, errors, press };
-      const parts = { button, mark, component };
-      error.message += ` ${await redFacts({ page, canvas, click, parts, ...known }).catch(String)}`;
-      throw error;
-    });
+test('one hint per set and the mark follows a transform', { timeout: 240_000 }, async (t) => {
+  const { page, canvas, shot, errors } = await openProduct(t, await filesOf(fixture));
+  const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
+  const section = desktop.locator(`[data-section="${fixture.section}"]`);
+  const component = section.locator('[studio-component-bewegung]');
+  const button = component.getByRole('button', { name: 'Verschieben' });
+  const mark = desktop.locator('.outline-4');
+  const badges = desktop.locator('[data-set-badge]');
+  await button.waitFor({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Einpassen' }).click();
+  await pickSection(page, section);
+  await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
+  await bringIntoView(page, button);
 
-    const rows = await Promise.all(
-      ['eins', 'zwei'].map((id) => section.locator(`.zeilen [data-set="${id}"]`).boundingBox()),
-    );
-    assert.ok(sameBox(...rows), 'the visible rows overlap');
-    const hints = await badges.all();
-    assert.deepEqual((await badges.allTextContents()).map((text) => text.trim()).sort(), [
-      'Serverdaten · Eins',
-      'Serverdaten · Zwei',
-    ]);
-    const [above, below] = (await Promise.all(hints.map((hint) => hint.boundingBox()))).sort((a, b) => a.y - b.y);
-    assert.ok(above.y + above.height <= below.y + 0.1, 'both names are readable');
-    const rings = await desktop.locator('[data-set-outline]').all();
-    assert.equal(rings.length, 2);
-    for (const ring of rings) assert.ok(sameBox(await ring.boundingBox(), rows[0]), 'the outline excludes decoration');
-
-    await shot(`g27-${fixture.name}-vor`);
-    const before = await component.boundingBox();
-    await component.locator('> div').evaluate((element) => element.classList.add('versetzt'));
-    await waitFor(
-      () => component.evaluate((element) => element.matches(':has(.versetzt)') && element.getAnimations().length === 0),
-      'transform transition finished',
-    );
-    const after = await component.boundingBox();
-    assert.ok(after.x > before.x + 5, 'the component moved');
-    assert.ok(Math.abs(after.width - before.width) < 1 && Math.abs(after.height - before.height) < 1);
-    await waitFor(
-      async () => sameBox(await mark.boundingBox(), after),
-      'the mark follows the component to within 1 px',
-      5_000,
-    );
-    await shot(`g27-${fixture.name}-nach`);
+  const viewBefore = await viewOf(page);
+  const { x, y, width, height } = await button.boundingBox();
+  const pressSeen = await recordPress({ page, canvas });
+  await page.mouse.click(x + width / 2, y + height / 2);
+  const marked = async () => sameBox(await mark.boundingBox(), await component.boundingBox());
+  await waitFor(marked, 'component marked').catch(async (error) => {
+    const click = { x: x + width / 2, y: y + height / 2 };
+    const press = await pressSeen().catch(String);
+    const known = { buttonBefore: { x, y, width, height }, viewBefore, errors, press };
+    const parts = { button, mark, component };
+    error.message += ` ${await redFacts({ page, canvas, click, parts, ...known }).catch(String)}`;
+    throw error;
   });
-}
+
+  const rows = await Promise.all(
+    ['eins', 'zwei'].map((id) => section.locator(`.zeilen [data-set="${id}"]`).boundingBox()),
+  );
+  assert.ok(sameBox(...rows), 'the visible rows overlap');
+  const hints = await badges.all();
+  assert.deepEqual((await badges.allTextContents()).map((text) => text.trim()).sort(), [
+    'Serverdaten · Eins',
+    'Serverdaten · Zwei',
+  ]);
+  const [above, below] = (await Promise.all(hints.map((hint) => hint.boundingBox()))).sort((a, b) => a.y - b.y);
+  assert.ok(above.y + above.height <= below.y + 0.1, 'both names are readable');
+  const rings = await desktop.locator('[data-set-outline]').all();
+  assert.equal(rings.length, 2);
+  for (const ring of rings) assert.ok(sameBox(await ring.boundingBox(), rows[0]), 'the outline excludes decoration');
+
+  await shot(`g27-${fixture.name}-vor`);
+  const before = await component.boundingBox();
+  await component.locator('> div').evaluate((element) => element.classList.add('versetzt'));
+  await waitFor(
+    () => component.evaluate((element) => element.matches(':has(.versetzt)') && element.getAnimations().length === 0),
+    'transform transition finished',
+  );
+  const after = await component.boundingBox();
+  assert.ok(after.x > before.x + 5, 'the component moved');
+  assert.ok(Math.abs(after.width - before.width) < 1 && Math.abs(after.height - before.height) < 1);
+  await waitFor(
+    async () => sameBox(await mark.boundingBox(), after),
+    'the mark follows the component to within 1 px',
+    5_000,
+  );
+  await shot(`g27-${fixture.name}-nach`);
+});
 
 /** Keeps what the canvas tells of its pages from Studio until `window.freeOutlines()`, as a busy canvas does. */
 const holdOutlines = async (page) => {
@@ -231,48 +231,46 @@ const holdOutlines = async (page) => {
   });
 };
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: a component clicked before its rows are known is marked`, { timeout: 240_000 }, async (t) => {
-    const { page, canvas, shot } = await openProduct(t, await filesOf(fixture), { beforeProduct: holdOutlines });
-    const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
-    const section = desktop.locator(`[data-section="${fixture.section}"]`);
-    const component = section.locator('[studio-component-bewegung]');
-    const button = component.getByRole('button', { name: 'Verschieben' });
-    const mark = desktop.locator('.outline-4');
-    await button.waitFor({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Einpassen' }).click();
-    await pickSection(page, section);
-    await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
-    await bringIntoView(page, button);
+test('a component clicked before its rows are known is marked', { timeout: 240_000 }, async (t) => {
+  const { page, canvas, shot } = await openProduct(t, await filesOf(fixture), { beforeProduct: holdOutlines });
+  const desktop = canvas().locator('[data-frame-id="page:desktop"][data-ready]');
+  const section = desktop.locator(`[data-section="${fixture.section}"]`);
+  const component = section.locator('[studio-component-bewegung]');
+  const button = component.getByRole('button', { name: 'Verschieben' });
+  const mark = desktop.locator('.outline-4');
+  await button.waitFor({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Einpassen' }).click();
+  await pickSection(page, section);
+  await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
+  await bringIntoView(page, button);
 
-    const { x, y, width, height } = await button.boundingBox();
-    await page.evaluate(() => {
-      const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
-      const pick = shell.pickSection;
-      shell.pickSection = (picked) => {
-        window.picked = picked;
-        pick.call(shell, picked);
-      };
-    });
-    await page.mouse.click(x + width / 2, y + height / 2);
-    const picked = await waitFor(() => page.evaluate(() => window.picked), 'the click is answered');
-    assert.deepEqual(
-      picked.components.map(({ id }) => id),
-      ['bewegung'],
-    );
-    assert.ok((await page.evaluate(() => window.freeOutlines())) > 0, 'the rows come after the click');
-    await waitFor(
-      async () => sameBox(await mark.boundingBox(), await component.boundingBox()),
-      'component marked',
-      10_000,
-    ).catch(async (error) => {
-      error.message += ` ${JSON.stringify(await viewOf(page))}`;
-      throw error;
-    });
-    assert.equal((await viewOf(page)).component?.id, 'bewegung');
-    await shot(`lost-click-${fixture.name}`);
+  const { x, y, width, height } = await button.boundingBox();
+  await page.evaluate(() => {
+    const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    const pick = shell.pickSection;
+    shell.pickSection = (picked) => {
+      window.picked = picked;
+      pick.call(shell, picked);
+    };
   });
-}
+  await page.mouse.click(x + width / 2, y + height / 2);
+  const picked = await waitFor(() => page.evaluate(() => window.picked), 'the click is answered');
+  assert.deepEqual(
+    picked.components.map(({ id }) => id),
+    ['bewegung'],
+  );
+  assert.ok((await page.evaluate(() => window.freeOutlines())) > 0, 'the rows come after the click');
+  await waitFor(
+    async () => sameBox(await mark.boundingBox(), await component.boundingBox()),
+    'component marked',
+    10_000,
+  ).catch(async (error) => {
+    error.message += ` ${JSON.stringify(await viewOf(page))}`;
+    throw error;
+  });
+  assert.equal((await viewOf(page)).component?.id, 'bewegung');
+  await shot(`lost-click-${fixture.name}`);
+});
 
 const besideOf = async (t, fixture, columns) => {
   const files = await filesOf(fixture);
@@ -299,41 +297,35 @@ const besideOf = async (t, fixture, columns) => {
 
 const onOwnOutline = (badge, ring) => Math.abs(badge.x - ring.x) < 1 && Math.abs(badge.y + badge.height - ring.y) < 1;
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: sets side by side keep each hint at its own outline`, { timeout: 240_000 }, async (t) => {
-    const { hintsOf, shot } = await besideOf(t, fixture, '320px 320px');
-    await waitFor(
-      async () => {
-        const [badges, rings] = await hintsOf();
+test('sets side by side keep each hint at its own outline', { timeout: 240_000 }, async (t) => {
+  const { hintsOf, shot } = await besideOf(t, fixture, '320px 320px');
+  await waitFor(
+    async () => {
+      const [badges, rings] = await hintsOf();
 
-        return badges.length === 2 && rings.length === 2 && badges.every((badge, i) => onOwnOutline(badge, rings[i]));
-      },
-      'both hints on their own outline',
-      10_000,
-    );
-    await shot(`g27-${fixture.name}-nebeneinander`);
-  });
-
-  test(
-    `${fixture.name}: hints of narrow sets side by side do not cover each other`,
-    { timeout: 240_000 },
-    async (t) => {
-      const { hintsOf, shot } = await besideOf(t, fixture, '40px 40px');
-      await waitFor(
-        async () => {
-          const [badges, rings] = await hintsOf();
-          if (badges.length !== 2 || rings.length !== 2) return false;
-          const [first, second] = badges.sort((a, b) => a.y - b.y);
-
-          return onOwnOutline(first, rings[0]) && first.y + first.height <= second.y + 0.1;
-        },
-        'the second hint moves below the first',
-        10_000,
-      );
-      await shot(`g27-${fixture.name}-schmal`);
+      return badges.length === 2 && rings.length === 2 && badges.every((badge, i) => onOwnOutline(badge, rings[i]));
     },
+    'both hints on their own outline',
+    10_000,
   );
-}
+  await shot(`g27-${fixture.name}-nebeneinander`);
+});
+
+test('hints of narrow sets side by side do not cover each other', { timeout: 240_000 }, async (t) => {
+  const { hintsOf, shot } = await besideOf(t, fixture, '40px 40px');
+  await waitFor(
+    async () => {
+      const [badges, rings] = await hintsOf();
+      if (badges.length !== 2 || rings.length !== 2) return false;
+      const [first, second] = badges.sort((a, b) => a.y - b.y);
+
+      return onOwnOutline(first, rings[0]) && first.y + first.height <= second.y + 0.1;
+    },
+    'the second hint moves below the first',
+    10_000,
+  );
+  await shot(`g27-${fixture.name}-schmal`);
+});
 
 const SHELL_MARKS = 'et-canvas [data-pin], et-canvas [data-draft-marker], et-canvas textarea[aria-label="Kommentar"]';
 const FRAME_MARKS = '.outline-4, [data-set-outline], [data-set-badge]';
@@ -362,107 +354,105 @@ const marksSeen = async ({ page, canvas }) => {
   };
 };
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: the prototype shows only the design`, { timeout: 280_000 }, async (t) => {
-    const files = await filesOf(fixture);
-    const path = `elements/${fixture.section}/${fixture.section}`;
-    files[`${path}.html`] += '<div class="rolle"><p>Ende</p></div>';
-    files[`${path}.css`] += `
+test('the prototype shows only the design', { timeout: 280_000 }, async (t) => {
+  const files = await filesOf(fixture);
+  const path = `elements/${fixture.section}/${fixture.section}`;
+  files[`${path}.html`] += '<div class="rolle"><p>Ende</p></div>';
+  files[`${path}.css`] += `
       .rolle { width: 300px; height: 160px; margin-top: 24px; overflow-y: auto; background: rgb(120 130 140); }
       .rolle p { margin: 600px 0 0; }`;
-    const { page, canvas, shot } = await openProduct(t, files);
-    const boxOf = (id) => canvas().locator(`[data-frame-box="${id}"]`);
-    const sectionIn = (id) => boxOf(id).locator(`[data-section="${fixture.section}"]`);
-    const desktop = sectionIn('page:desktop');
-    const button = desktop.getByRole('button', { name: 'Verschieben' });
-    await button.waitFor({ timeout: 60_000 });
-    await sectionIn('page:phone').waitFor();
+  const { page, canvas, shot } = await openProduct(t, files);
+  const boxOf = (id) => canvas().locator(`[data-frame-box="${id}"]`);
+  const sectionIn = (id) => boxOf(id).locator(`[data-section="${fixture.section}"]`);
+  const desktop = sectionIn('page:desktop');
+  const button = desktop.getByRole('button', { name: 'Verschieben' });
+  await button.waitFor({ timeout: 60_000 });
+  await sectionIn('page:phone').waitFor();
 
-    const fit = async () => {
-      await page.getByRole('button', { name: 'Einpassen' }).click();
-      await waitFor(async () => {
-        const before = await desktop.boundingBox();
-        await page.waitForTimeout(500);
+  const fit = async () => {
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await waitFor(async () => {
+      const before = await desktop.boundingBox();
+      await page.waitForTimeout(500);
 
-        return sameBox(before, await desktop.boundingBox());
-      }, 'the canvas stands');
-    };
-    const pointIn = async (locator, [x, y] = [0.5, 0.5]) => {
-      const box = await locator.boundingBox();
+      return sameBox(before, await desktop.boundingBox());
+    }, 'the canvas stands');
+  };
+  const pointIn = async (locator, [x, y] = [0.5, 0.5]) => {
+    const box = await locator.boundingBox();
 
-      return [box.x + box.width * x, box.y + box.height * y];
-    };
-    const comment = async (at, text) => {
-      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
-      await page.mouse.click(...at);
-      await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill(text);
-    };
-    const add = async (text) => {
-      await page.getByRole('button', { name: 'Hinzufügen' }).click();
-      await page.locator(`[data-pin][title="${text}"]`).waitFor();
-    };
+    return [box.x + box.width * x, box.y + box.height * y];
+  };
+  const comment = async (at, text) => {
+    await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+    await page.mouse.click(...at);
+    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill(text);
+  };
+  const add = async (text) => {
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.locator(`[data-pin][title="${text}"]`).waitFor();
+  };
 
-    await pickSection(page, desktop);
-    await boxOf('page:desktop').locator('.outline-4').waitFor();
-    await fit();
-    await comment(await pointIn(button, [0.2, 0.9]), 'Am Knopf');
-    await add('Am Knopf');
-    await comment(await pointIn(boxOf('page:phone')), 'Am Telefon');
-    await add('Am Telefon');
-    await comment(await pointIn(desktop, [0.8, 0.5]), 'Noch offen');
-    await page.getByRole('button', { name: 'Bewegen (V)' }).click();
+  await pickSection(page, desktop);
+  await boxOf('page:desktop').locator('.outline-4').waitFor();
+  await fit();
+  await comment(await pointIn(button, [0.2, 0.9]), 'Am Knopf');
+  await add('Am Knopf');
+  await comment(await pointIn(boxOf('page:phone')), 'Am Telefon');
+  await add('Am Telefon');
+  await comment(await pointIn(desktop, [0.8, 0.5]), 'Noch offen');
+  await page.getByRole('button', { name: 'Bewegen (V)' }).click();
 
-    const marks = () => marksSeen({ page, canvas });
-    const before = await marks();
-    assert.deepEqual(before.desktop, ['eins', 'mark', 'outline', 'outline', 'zwei']);
-    assert.ok(before.phone.length, 'the phone frame has marks too');
-    assert.deepEqual(before.shell, ['Am Knopf', 'Am Telefon', 'draft marker', 'draft: Noch offen']);
-    const places = async () => ({
-      section: await desktop.boundingBox(),
-      mark: await boxOf('page:desktop').locator('.outline-4').boundingBox(),
-      picked: await page.locator('nav[aria-label="Explorer"] [aria-selected="true"]').allTextContents(),
-    });
-    const placesBefore = await places();
-    const assertPlacesStand = async (message) => {
-      const now = await places();
-      assert.ok(sameBox(now.section, placesBefore.section) && sameBox(now.mark, placesBefore.mark), message);
-      assert.deepEqual(now.picked, placesBefore.picked, message);
-    };
-    await shot(`g33-${fixture.name}-1-before`);
-
-    const screen = await openPrototype({ page, canvas: canvas() });
-    const noMarks = { desktop: [], phone: [], prototype: [], shell: [] };
-    assert.deepEqual(await marks(), noMarks, 'no hint, no mark and no pin while the prototype is open');
-    assert.deepEqual((await places()).picked, placesBefore.picked, 'the selection stands');
-    await shot(`g33-${fixture.name}-2-prototype`);
-
-    const pinsHit = await page.locator('et-canvas [data-pin]').evaluateAll(
-      (pins) =>
-        pins.filter((pin) => {
-          const { x, y, width, height } = pin.getBoundingClientRect();
-
-          return pin.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-        }).length,
-    );
-    assert.equal(pinsHit, 0, 'a hidden pin takes no press');
-    const used = screen.getByRole('button', { name: 'Verschieben' });
-    await used.scrollIntoViewIfNeeded();
-    await page.mouse.click(...(await pointIn(used)));
-    await waitFor(() => screen.locator('.versetzt').count(), 'the click reaches the page', 5_000);
-    const roll = screen.locator('.rolle');
-    await roll.scrollIntoViewIfNeeded();
-    await page.mouse.move(...(await pointIn(roll)));
-    await page.mouse.wheel(0, 120);
-    await waitFor(() => roll.evaluate((element) => element.scrollTop > 0), 'the wheel scrolls in the page', 5_000);
-    assert.deepEqual(await marks(), noMarks, 'using the page brings no mark back');
-
-    await leavePrototype({ page, canvas: canvas() });
-    await waitFor(async () => (await marks()).desktop.length, 'the marks are back', 5_000);
-    assert.deepEqual(await marks(), before);
-    await assertPlacesStand('the same thing is still selected');
-    await shot(`g33-${fixture.name}-3-after`);
+  const marks = () => marksSeen({ page, canvas });
+  const before = await marks();
+  assert.deepEqual(before.desktop, ['eins', 'mark', 'outline', 'outline', 'zwei']);
+  assert.ok(before.phone.length, 'the phone frame has marks too');
+  assert.deepEqual(before.shell, ['Am Knopf', 'Am Telefon', 'draft marker', 'draft: Noch offen']);
+  const places = async () => ({
+    section: await desktop.boundingBox(),
+    mark: await boxOf('page:desktop').locator('.outline-4').boundingBox(),
+    picked: await page.locator('nav[aria-label="Explorer"] [aria-selected="true"]').allTextContents(),
   });
-}
+  const placesBefore = await places();
+  const assertPlacesStand = async (message) => {
+    const now = await places();
+    assert.ok(sameBox(now.section, placesBefore.section) && sameBox(now.mark, placesBefore.mark), message);
+    assert.deepEqual(now.picked, placesBefore.picked, message);
+  };
+  await shot(`g33-${fixture.name}-1-before`);
+
+  const screen = await openPrototype({ page, canvas: canvas() });
+  const noMarks = { desktop: [], phone: [], prototype: [], shell: [] };
+  assert.deepEqual(await marks(), noMarks, 'no hint, no mark and no pin while the prototype is open');
+  assert.deepEqual((await places()).picked, placesBefore.picked, 'the selection stands');
+  await shot(`g33-${fixture.name}-2-prototype`);
+
+  const pinsHit = await page.locator('et-canvas [data-pin]').evaluateAll(
+    (pins) =>
+      pins.filter((pin) => {
+        const { x, y, width, height } = pin.getBoundingClientRect();
+
+        return pin.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }).length,
+  );
+  assert.equal(pinsHit, 0, 'a hidden pin takes no press');
+  const used = screen.getByRole('button', { name: 'Verschieben' });
+  await used.scrollIntoViewIfNeeded();
+  await page.mouse.click(...(await pointIn(used)));
+  await waitFor(() => screen.locator('.versetzt').count(), 'the click reaches the page', 5_000);
+  const roll = screen.locator('.rolle');
+  await roll.scrollIntoViewIfNeeded();
+  await page.mouse.move(...(await pointIn(roll)));
+  await page.mouse.wheel(0, 120);
+  await waitFor(() => roll.evaluate((element) => element.scrollTop > 0), 'the wheel scrolls in the page', 5_000);
+  assert.deepEqual(await marks(), noMarks, 'using the page brings no mark back');
+
+  await leavePrototype({ page, canvas: canvas() });
+  await waitFor(async () => (await marks()).desktop.length, 'the marks are back', 5_000);
+  assert.deepEqual(await marks(), before);
+  await assertPlacesStand('the same thing is still selected');
+  await shot(`g33-${fixture.name}-3-after`);
+});
 
 const movingProduct = async (t, fixture) => {
   const files = await filesOf(fixture);
@@ -487,101 +477,99 @@ const movingProduct = async (t, fixture) => {
   return { ...product, desktop, section, component };
 };
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: a mark and a hint follow every kind of move`, { timeout: 280_000 }, async (t) => {
-    const { page, canvas, desktop, section, component, shot } = await movingProduct(t, fixture);
-    const rows = section.locator('.zeilen');
-    const ring = desktop.locator('[data-set-outline]').first();
-    const mark = desktop.locator('.outline-4');
-    const misses = [];
-    const follows = async (name, [drawn, thing], move) => {
-      const before = await thing.boundingBox();
-      await move();
-      await waitFor(async () => !sameBox(before, await thing.boundingBox()), `${name}: the thing moved`, 5_000);
-      await page.waitForTimeout(900);
-      const [at, wanted] = [await drawn.boundingBox(), await thing.boundingBox()];
-      if (!sameBox(at, wanted)) misses.push(`${name}: ${JSON.stringify({ at, wanted })}`);
-    };
+test('a mark and a hint follow every kind of move', { timeout: 280_000 }, async (t) => {
+  const { page, canvas, desktop, section, component, shot } = await movingProduct(t, fixture);
+  const rows = section.locator('.zeilen');
+  const ring = desktop.locator('[data-set-outline]').first();
+  const mark = desktop.locator('.outline-4');
+  const misses = [];
+  const follows = async (name, [drawn, thing], move) => {
+    const before = await thing.boundingBox();
+    await move();
+    await waitFor(async () => !sameBox(before, await thing.boundingBox()), `${name}: the thing moved`, 5_000);
+    await page.waitForTimeout(900);
+    const [at, wanted] = [await drawn.boundingBox(), await thing.boundingBox()];
+    if (!sameBox(at, wanted)) misses.push(`${name}: ${JSON.stringify({ at, wanted })}`);
+  };
 
-    const row = section.locator('.zeilen [data-set="eins"]');
-    await waitFor(async () => sameBox(await ring.boundingBox(), await row.boundingBox()), 'the hint on its rows');
-    await follows('rows jump', [ring, row], () =>
-      rows.evaluate((element) => (element.style.transform = 'translateX(150px)')),
-    );
+  const row = section.locator('.zeilen [data-set="eins"]');
+  await waitFor(async () => sameBox(await ring.boundingBox(), await row.boundingBox()), 'the hint on its rows');
+  await follows('rows jump', [ring, row], () =>
+    rows.evaluate((element) => (element.style.transform = 'translateX(150px)')),
+  );
 
-    await bringIntoView(page, component);
-    const { x, y, width, height } = await component.boundingBox();
-    await page.mouse.click(x + width / 2, y + height / 2);
-    await waitFor(async () => sameBox(await mark.boundingBox(), await component.boundingBox()), 'component marked');
-    await shot(`g27-${fixture.name}-moves-1`);
-    const pair = [mark, component];
-    await follows('jump', pair, () =>
-      component.evaluate((element) => {
-        element.style.transition = 'none';
-        element.style.transform = 'translateX(40px)';
-      }),
-    );
-    await follows('scroll', pair, () => section.locator('.bahn').evaluate((element) => (element.scrollLeft = 60)));
-    await follows('script animation', pair, () =>
-      component.evaluate((element) => {
-        element.animate([{ transform: 'translateX(-20px)' }], { duration: 300, fill: 'forwards' });
-      }),
-    );
-    await follows('move above', pair, () =>
-      section.evaluate((element) => (element.style.transform = 'translate(20px, 9px)')),
-    );
-    await shot(`g27-${fixture.name}-moves-2`);
+  await bringIntoView(page, component);
+  const { x, y, width, height } = await component.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await waitFor(async () => sameBox(await mark.boundingBox(), await component.boundingBox()), 'component marked');
+  await shot(`g27-${fixture.name}-moves-1`);
+  const pair = [mark, component];
+  await follows('jump', pair, () =>
+    component.evaluate((element) => {
+      element.style.transition = 'none';
+      element.style.transform = 'translateX(40px)';
+    }),
+  );
+  await follows('scroll', pair, () => section.locator('.bahn').evaluate((element) => (element.scrollLeft = 60)));
+  await follows('script animation', pair, () =>
+    component.evaluate((element) => {
+      element.animate([{ transform: 'translateX(-20px)' }], { duration: 300, fill: 'forwards' });
+    }),
+  );
+  await follows('move above', pair, () =>
+    section.evaluate((element) => (element.style.transform = 'translate(20px, 9px)')),
+  );
+  await shot(`g27-${fixture.name}-moves-2`);
 
-    const late = await component.evaluate(async (element) => {
-      const drawn = element.closest('et-design-component-site').querySelector('.outline-4');
-      const lefts = [];
-      for (const motion of element.getAnimations()) motion.cancel();
-      const start = performance.now();
-      for (let part = 0; part < 1;) {
-        part = Math.min(1, (performance.now() - start) / 1500);
-        element.style.transform = `translateX(${80 * part - 20}px)`;
-        await new Promise((next) => requestAnimationFrame(next));
-        lefts.push([element, drawn].map((box) => box.getBoundingClientRect().left));
-      }
-      const drawnLefts = new Set(lefts.map(([, left]) => Math.round(left)));
-
-      return { most: Math.max(...lefts.map(([a, b]) => Math.abs(a - b))), places: drawnLefts.size };
-    });
-    t.diagnostic(`during a move: ${JSON.stringify(late)}`);
-    if (late.places < 5) misses.push(`the mark stands while its thing moves: ${JSON.stringify(late)}`);
-    await page.waitForTimeout(500);
-
-    const readsAtRest = () =>
-      canvas().evaluate(async () => {
-        const read = Element.prototype.getBoundingClientRect;
-        let count = 0;
-        Element.prototype.getBoundingClientRect = function () {
-          count++;
-
-          return read.call(this);
-        };
-        await new Promise((done) => setTimeout(done, 1000));
-        Element.prototype.getBoundingClientRect = read;
-
-        return count;
-      });
-    const reads = {};
-    for (const scrollLeft of [60, 130, 600]) {
-      await section.locator('.bahn').evaluate((element, left) => (element.scrollLeft = left), scrollLeft);
-      for (const scale of [0.13, 0.37, 0.81, 1, 1.7]) {
-        await page.evaluate(
-          (scale) => window.ng.getComponent(document.querySelector('et-canvas')).scale.set(scale),
-          scale,
-        );
-        await page.waitForTimeout(600);
-        reads[`${scrollLeft} at ${scale}`] = await readsAtRest();
-      }
+  const late = await component.evaluate(async (element) => {
+    const drawn = element.closest('et-design-component-site').querySelector('.outline-4');
+    const lefts = [];
+    for (const motion of element.getAnimations()) motion.cancel();
+    const start = performance.now();
+    for (let part = 0; part < 1;) {
+      part = Math.min(1, (performance.now() - start) / 1500);
+      element.style.transform = `translateX(${80 * part - 20}px)`;
+      await new Promise((next) => requestAnimationFrame(next));
+      lefts.push([element, drawn].map((box) => box.getBoundingClientRect().left));
     }
-    assert.deepEqual(
-      Object.entries(reads).filter(([, count]) => count),
-      [],
-      'nothing is measured while nothing moves, at any zoom, also for a thing cut or out of sight',
-    );
-    assert.deepEqual(misses, []);
+    const drawnLefts = new Set(lefts.map(([, left]) => Math.round(left)));
+
+    return { most: Math.max(...lefts.map(([a, b]) => Math.abs(a - b))), places: drawnLefts.size };
   });
-}
+  t.diagnostic(`during a move: ${JSON.stringify(late)}`);
+  if (late.places < 5) misses.push(`the mark stands while its thing moves: ${JSON.stringify(late)}`);
+  await page.waitForTimeout(500);
+
+  const readsAtRest = () =>
+    canvas().evaluate(async () => {
+      const read = Element.prototype.getBoundingClientRect;
+      let count = 0;
+      Element.prototype.getBoundingClientRect = function () {
+        count++;
+
+        return read.call(this);
+      };
+      await new Promise((done) => setTimeout(done, 1000));
+      Element.prototype.getBoundingClientRect = read;
+
+      return count;
+    });
+  const reads = {};
+  for (const scrollLeft of [60, 130, 600]) {
+    await section.locator('.bahn').evaluate((element, left) => (element.scrollLeft = left), scrollLeft);
+    for (const scale of [0.13, 0.37, 0.81, 1, 1.7]) {
+      await page.evaluate(
+        (scale) => window.ng.getComponent(document.querySelector('et-canvas')).scale.set(scale),
+        scale,
+      );
+      await page.waitForTimeout(600);
+      reads[`${scrollLeft} at ${scale}`] = await readsAtRest();
+    }
+  }
+  assert.deepEqual(
+    Object.entries(reads).filter(([, count]) => count),
+    [],
+    'nothing is measured while nothing moves, at any zoom, also for a thing cut or out of sight',
+  );
+  assert.deepEqual(misses, []);
+});

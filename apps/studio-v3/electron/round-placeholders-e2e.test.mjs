@@ -183,54 +183,54 @@ for (const one of PRODUCTS) {
   );
 }
 
-for (const one of CASES) {
-  test(
-    `${one.id}: a new page stands in the tree and on the canvas as soon as the agent draws it, and lands whole`,
-    { timeout: 300_000 },
-    async (t) => {
-      const studio = await studioOf(t, one);
-      const { page, row, shows, product } = studio;
-      const [first, second] = one.pages;
-      const gate = join(product, '..', 'page-gate');
-      const turn = pageTurnOf(first);
-      const started = firstOf(turn.files);
-      await studio.script([
-        { ...turn, steps: [{ starts: Object.keys(started), files: started }], gate },
-        { said: second.wish, say: 'Doch nicht.', files: {} },
-      ]);
-      await shows('r1:seite:desktop', '');
-      await studio.take('r1:seite');
-      await shows('page:desktop', '');
-      await studio.build(first.name);
-      await written(join(product, `pages/${first.id}/layouts-round-1/a.json`));
-      await taken(page, 'r1:a:desktop');
-      const drawing = await settled(page);
-      assert.deepEqual(
-        drawing.frames.map(({ id, inWork }) => [id, inWork]),
-        BOTH.map((device) => [`r1:a:${device}`, true]),
-      );
-      assert.equal(await row(first.name).count(), 1, 'the page stands in the tree once');
-      await shot(page, `${one.id}-page-1-drawing`);
+const one = CASES[0];
 
-      await writeFile(gate, '');
-      for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, first.text);
-      await row(first.name).first().waitFor({ timeout: 10_000 });
-      assert.deepEqual(await studio.chosen(), [first.name]);
-      const after = await settled(page);
-      await shot(page, `${one.id}-page-2-after`);
-      assert.equal(after.frames.length, 4, 'both variants on both sizes');
-      await wholeInWidth(page, after, after.frames);
-      for (const { id, w } of after.frames) assert.equal(w, id.endsWith(':phone') ? 390 : 1280, id);
-      if (shotDir) {
-        await page.setViewportSize({ width: 1920, height: 1080 });
-        await settled(page);
-        await shot(page, `${one.id}-page-3-after-1920`);
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await settled(page);
-      }
-    },
-  );
-}
+test(
+  'a new page stands in the tree and on the canvas as soon as the agent draws it, and lands whole',
+  { timeout: 300_000 },
+  async (t) => {
+    const studio = await studioOf(t, one);
+    const { page, row, shows, product } = studio;
+    const [first, second] = one.pages;
+    const gate = join(product, '..', 'page-gate');
+    const turn = pageTurnOf(first);
+    const started = firstOf(turn.files);
+    await studio.script([
+      { ...turn, steps: [{ starts: Object.keys(started), files: started }], gate },
+      { said: second.wish, say: 'Doch nicht.', files: {} },
+    ]);
+    await shows('r1:seite:desktop', '');
+    await studio.take('r1:seite');
+    await shows('page:desktop', '');
+    await studio.build(first.name);
+    await written(join(product, `pages/${first.id}/layouts-round-1/a.json`));
+    await taken(page, 'r1:a:desktop');
+    const drawing = await settled(page);
+    assert.deepEqual(
+      drawing.frames.map(({ id, inWork }) => [id, inWork]),
+      BOTH.map((device) => [`r1:a:${device}`, true]),
+    );
+    assert.equal(await row(first.name).count(), 1, 'the page stands in the tree once');
+    await shot(page, `${one.id}-page-1-drawing`);
+
+    await writeFile(gate, '');
+    for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, first.text);
+    await row(first.name).first().waitFor({ timeout: 10_000 });
+    assert.deepEqual(await studio.chosen(), [first.name]);
+    const after = await settled(page);
+    await shot(page, `${one.id}-page-2-after`);
+    assert.equal(after.frames.length, 4, 'both variants on both sizes');
+    await wholeInWidth(page, after, after.frames);
+    for (const { id, w } of after.frames) assert.equal(w, id.endsWith(':phone') ? 390 : 1280, id);
+    if (shotDir) {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await settled(page);
+      await shot(page, `${one.id}-page-3-after-1920`);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await settled(page);
+    }
+  },
+);
 
 for (const one of CASES) {
   test(

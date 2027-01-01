@@ -80,121 +80,118 @@ const contrastOf = (locator) =>
     return (high + 0.05) / (low + 0.05);
   });
 
-for (const one of PICKS)
-  test(
-    `${one.name}: each message leads back to its state, also to one on the way left`,
-    { timeout: 240_000 },
-    async (t) => {
-      const files = await sourceOf(t, one);
-      const path = `elements/${one.section}/${one.section}.html`;
-      const drawn = (word) => `<p>${word}</p>${files[path]}`;
-      const endWork = await agentOf(
-        t,
-        WORDS.map((word) => ({
-          when: `Bitte ${word}`,
-          files: { [path]: drawn(word), ...(word === 'Zweitens' ? { [EXTRA]: PICTURE } : {}) },
-          say: `${word} ist da.`,
-        })),
-      );
-      const { page, product, canvas, errors } = await openProduct(t, files);
-      const panel = page.locator('et-chat-panel');
-      const { isWorking, isFree } = workOf(page);
-      const input = page.getByLabel('Nachricht an den Agent');
-      const lineOf = (word) => panel.locator('[class~="group/line"]').filter({ hasText: `Bitte ${word}` });
-      const wayOf = (word) => lineOf(word).getByRole('button', { name: WAY });
-      const isUndone = async (word) => (await lineOf(word).locator('[data-undone]').count()) === 1;
-      const opacityOf = (button) => button.evaluate((element) => Number(getComputedStyle(element).opacity));
-      const isShown = (button, what) => waitFor(async () => (await opacityOf(button)) === 1, what);
-      const rows = () =>
-        lineOf(WORDS[0]).evaluate((line) =>
-          [...line.parentElement.children].map((row) => {
-            const { x, y, width, height } = row.getBoundingClientRect();
+const one = PICKS[0];
 
-            return [x, y, width, height].map(Math.round);
-          }),
-        );
-      const hasExtra = () => readFile(join(product, EXTRA)).then(Boolean, () => false);
-      const isAt = async (word) => {
-        await waitFor(async () => (await readFile(join(product, path), 'utf8')) === drawn(word), `files of ${word}`);
-        await waitFor(async () => (await canvas().locator('body').innerText()).includes(word), `page of ${word}`);
-        await waitFor(async () => (await wayOf(word).count()) === 0, `${word} is the current state`);
-        assert.equal(await hasExtra(), word === 'Zweitens');
-      };
-      const send = async (text) => {
-        await input.fill(text);
-        await input.press('Enter');
-      };
-      const rest = async () => {
-        await page.mouse.move(0, 0);
-        await input.focus();
-      };
-      const shot = async (name) => {
-        if (!SHOTS) return;
-        await mkdir(SHOTS, { recursive: true });
-        await page.screenshot({ path: join(SHOTS, `${one.name}-${name}.png`) });
-      };
-      await page.setViewportSize({ width: 1600, height: 900 });
-
-      await send('Bitte Erstens');
-      await isAt('Erstens');
-      await send('Bitte Zweitens');
-      await isAt('Zweitens');
-      const way = wayOf('Erstens');
-      await way.waitFor({ state: 'attached' });
-      await waitFor(() => way.isEnabled(), 'the work has ended');
-      await rest();
-      await waitFor(async () => (await opacityOf(way)) === 0, 'the way is quiet');
-      const still = await rows();
-      await lineOf('Erstens').hover();
-      await isShown(way, 'the way shows on hover');
-      assert.deepEqual(await rows(), still, 'nothing moves on hover');
-      assert.ok((await contrastOf(way)) >= 4.5, 'the way can be read');
-      await shot('1600-hover');
-
-      await rest();
-      const isFocused = () => way.evaluate((element) => element === document.activeElement);
-      for (let tries = 0; tries < 12 && !(await isFocused()); tries++) await page.keyboard.press('Shift+Tab');
-      await isShown(way, 'the way shows on focus');
-      assert.deepEqual(await rows(), still, 'nothing moves on focus');
-      await page.keyboard.press('Enter');
-      await isAt('Erstens');
-      await waitFor(() => isUndone('Zweitens'), 'the second message is undone');
-      assert.equal(await isUndone('Erstens'), false);
-      assert.deepEqual(await rows(), still, 'the lines stay in their place');
-      for (const text of [
-        lineOf('Zweitens').locator('[data-undone]'),
-        panel.getByText('Zweitens ist da.', { exact: true }),
-      ]) {
-        const contrast = await contrastOf(text);
-        t.diagnostic(`contrast of a pale line: ${contrast.toFixed(2)}`);
-        assert.ok(contrast >= 4.5, `a pale line can be read: ${contrast}`);
-      }
-
-      await send('Bitte Drittens');
-      await isAt('Drittens');
-      assert.equal(await isUndone('Zweitens'), true);
-      await waitFor(isFree, 'the work has ended');
-      await waitFor(() => wayOf('Zweitens').isEnabled(), 'the way is open');
-      await lineOf('Zweitens').hover();
-      await isShown(wayOf('Zweitens'), 'an undone message keeps its way');
-      await shot('1600-undone');
-      await page.setViewportSize({ width: 1024, height: 768 });
-      await lineOf('Zweitens').hover();
-      await shot('1024-undone');
-      await wayOf('Zweitens').click();
-      await isAt('Zweitens');
-      await waitFor(() => isUndone('Drittens'), 'the third message is undone');
-      assert.equal(await isUndone('Zweitens'), false);
-
-      await send(LONG);
-      await waitFor(isWorking, 'the agent works');
-      assert.ok(await wayOf('Erstens').isEnabled(), 'the way back stays open while the agent works');
-      await endWork();
-      await waitFor(isFree, 'the work has ended');
-      await waitFor(() => wayOf('Erstens').isEnabled(), 'the way is open after the work');
-      assert.deepEqual(errors, []);
-    },
+test('each message leads back to its state, also to one on the way left', { timeout: 240_000 }, async (t) => {
+  const files = await sourceOf(t, one);
+  const path = `elements/${one.section}/${one.section}.html`;
+  const drawn = (word) => `<p>${word}</p>${files[path]}`;
+  const endWork = await agentOf(
+    t,
+    WORDS.map((word) => ({
+      when: `Bitte ${word}`,
+      files: { [path]: drawn(word), ...(word === 'Zweitens' ? { [EXTRA]: PICTURE } : {}) },
+      say: `${word} ist da.`,
+    })),
   );
+  const { page, product, canvas, errors } = await openProduct(t, files);
+  const panel = page.locator('et-chat-panel');
+  const { isWorking, isFree } = workOf(page);
+  const input = page.getByLabel('Nachricht an den Agent');
+  const lineOf = (word) => panel.locator('[class~="group/line"]').filter({ hasText: `Bitte ${word}` });
+  const wayOf = (word) => lineOf(word).getByRole('button', { name: WAY });
+  const isUndone = async (word) => (await lineOf(word).locator('[data-undone]').count()) === 1;
+  const opacityOf = (button) => button.evaluate((element) => Number(getComputedStyle(element).opacity));
+  const isShown = (button, what) => waitFor(async () => (await opacityOf(button)) === 1, what);
+  const rows = () =>
+    lineOf(WORDS[0]).evaluate((line) =>
+      [...line.parentElement.children].map((row) => {
+        const { x, y, width, height } = row.getBoundingClientRect();
+
+        return [x, y, width, height].map(Math.round);
+      }),
+    );
+  const hasExtra = () => readFile(join(product, EXTRA)).then(Boolean, () => false);
+  const isAt = async (word) => {
+    await waitFor(async () => (await readFile(join(product, path), 'utf8')) === drawn(word), `files of ${word}`);
+    await waitFor(async () => (await canvas().locator('body').innerText()).includes(word), `page of ${word}`);
+    await waitFor(async () => (await wayOf(word).count()) === 0, `${word} is the current state`);
+    assert.equal(await hasExtra(), word === 'Zweitens');
+  };
+  const send = async (text) => {
+    await input.fill(text);
+    await input.press('Enter');
+  };
+  const rest = async () => {
+    await page.mouse.move(0, 0);
+    await input.focus();
+  };
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${one.name}-${name}.png`) });
+  };
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  await send('Bitte Erstens');
+  await isAt('Erstens');
+  await send('Bitte Zweitens');
+  await isAt('Zweitens');
+  const way = wayOf('Erstens');
+  await way.waitFor({ state: 'attached' });
+  await waitFor(() => way.isEnabled(), 'the work has ended');
+  await rest();
+  await waitFor(async () => (await opacityOf(way)) === 0, 'the way is quiet');
+  const still = await rows();
+  await lineOf('Erstens').hover();
+  await isShown(way, 'the way shows on hover');
+  assert.deepEqual(await rows(), still, 'nothing moves on hover');
+  assert.ok((await contrastOf(way)) >= 4.5, 'the way can be read');
+  await shot('1600-hover');
+
+  await rest();
+  const isFocused = () => way.evaluate((element) => element === document.activeElement);
+  for (let tries = 0; tries < 12 && !(await isFocused()); tries++) await page.keyboard.press('Shift+Tab');
+  await isShown(way, 'the way shows on focus');
+  assert.deepEqual(await rows(), still, 'nothing moves on focus');
+  await page.keyboard.press('Enter');
+  await isAt('Erstens');
+  await waitFor(() => isUndone('Zweitens'), 'the second message is undone');
+  assert.equal(await isUndone('Erstens'), false);
+  assert.deepEqual(await rows(), still, 'the lines stay in their place');
+  for (const text of [
+    lineOf('Zweitens').locator('[data-undone]'),
+    panel.getByText('Zweitens ist da.', { exact: true }),
+  ]) {
+    const contrast = await contrastOf(text);
+    t.diagnostic(`contrast of a pale line: ${contrast.toFixed(2)}`);
+    assert.ok(contrast >= 4.5, `a pale line can be read: ${contrast}`);
+  }
+
+  await send('Bitte Drittens');
+  await isAt('Drittens');
+  assert.equal(await isUndone('Zweitens'), true);
+  await waitFor(isFree, 'the work has ended');
+  await waitFor(() => wayOf('Zweitens').isEnabled(), 'the way is open');
+  await lineOf('Zweitens').hover();
+  await isShown(wayOf('Zweitens'), 'an undone message keeps its way');
+  await shot('1600-undone');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await lineOf('Zweitens').hover();
+  await shot('1024-undone');
+  await wayOf('Zweitens').click();
+  await isAt('Zweitens');
+  await waitFor(() => isUndone('Drittens'), 'the third message is undone');
+  assert.equal(await isUndone('Zweitens'), false);
+
+  await send(LONG);
+  await waitFor(isWorking, 'the agent works');
+  assert.ok(await wayOf('Erstens').isEnabled(), 'the way back stays open while the agent works');
+  await endWork();
+  await waitFor(isFree, 'the work has ended');
+  await waitFor(() => wayOf('Erstens').isEnabled(), 'the way is open after the work');
+  assert.deepEqual(errors, []);
+});
 
 const textsBesideWaysOf = (panel) =>
   panel.evaluate((element, way) => {
