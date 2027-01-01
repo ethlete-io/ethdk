@@ -44,7 +44,7 @@ Später (Tom 31.12.), kein Auftrag; jeder Punkt beginnt mit einer eigenen Runde 
 
 - Bearbeiten von Hand Schritt für Schritt ausbauen, bis es sich wie ein Design-Programm anfühlt, auf einer echten Webseite.
 - Abstände mit zwei Reglern direkt einstellen.
-- Editor für Bewegungen, im Bearbeiten, für Seiten und Komponenten: nur die gewählte Bewegung läuft, und nur auf Abspielen; eine Änderung gilt überall, Studio markiert die Stellen; Werte rasten an den Grundlagen ein, freie bleiben möglich; ein Schalter zeigt die Fassung für reduzierte Bewegung.
+- Editor für Bewegungen, im Bearbeiten, für Seiten und Komponenten: nur die gewählte Bewegung läuft, und nur auf Abspielen; eine Änderung gilt überall, Studio markiert die Stellen; Werte rasten an den Grundlagen ein, freie bleiben möglich; ein Schalter zeigt die Fassung für reduzierte Bewegung. Dazu gehört, dass der Agent seine Bewegungen selbst ansieht und was zusammengehört sich zusammen bewegt (Test 19, H171, Tom 1.1.: „super sloppy anim hier, aber ist vielleicht auch erst was wenn wir die Motion-Werkzeuge haben“; dort wächst die Fläche 0,5 s lang, ihr Inhalt springt beim Klick sofort um): Werte im Editor allein beheben das nicht.
 - Studio bekommt sein eigenes Aussehen, in Studio entworfen („studio ist ein programm, keine website“).
 - Fertiges Design an eine App übergeben, erst wenn alles andere läuft.
 - Mit einem vorhandenen Figma-Design oder einer Website starten.
