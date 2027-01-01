@@ -38,7 +38,7 @@ process.stdin.on('data', (chunk) => {
     turnCount += 1;
     const target = join(${JSON.stringify(start)}, 'layouts-round-1');
     cpSync(fixture('tomflix-free-round'), target, { recursive: true });
-    if (turnCount <= 2) {
+    if (turnCount <= 1) {
       const variant = JSON.parse(readFileSync(fixture('tomflix-free-round/seitenleiste.json'), 'utf8'));
       delete variant.why;
       writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify(variant));
