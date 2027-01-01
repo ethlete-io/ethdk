@@ -105,27 +105,29 @@ export const enterOwnScope = (
 
 export const parseOwnScopeArgs = (argv) => {
   const split = argv.indexOf('--');
-  if (split < 1 || split === argv.length - 1) return undefined;
-  const flags = argv.slice(1, split);
+  const flags = argv.slice(1, split === -1 ? undefined : split);
   const valueOf = (flag) => (flags.includes(flag) ? flags[flags.indexOf(flag) + 1] : undefined);
+  const pid = Number(valueOf('--pid')) || undefined;
+  if (pid ? split !== -1 : split < 1 || split === argv.length - 1) return undefined;
   const name = argv[0];
   const base = OWN_SCOPE_LIMITS[name];
   const memoryMax = valueOf('--memory-max') ?? base?.memoryMax;
   const memoryHigh = valueOf('--memory-high') ?? base?.memoryHigh ?? memoryMax;
   if (!memoryMax) return undefined;
-  return { name, limits: { memoryHigh, memoryMax }, command: argv.slice(split + 1) };
+  return { name, limits: { memoryHigh, memoryMax }, ...(pid ? { pid } : { command: argv.slice(split + 1) }) };
 };
 
 const main = () => {
   const parsed = parseOwnScopeArgs(process.argv.slice(2));
   if (!parsed) {
     console.error(
-      `usage: own-scope.mjs <${Object.keys(OWN_SCOPE_LIMITS).join('|')}|name --memory-max <size>> [--memory-high <size>] -- <command> [args...]`,
+      `usage: own-scope.mjs <${Object.keys(OWN_SCOPE_LIMITS).join('|')}|name --memory-max <size>> [--memory-high <size>] (-- <command> [args...] | --pid <pid>)`,
     );
     process.exit(2);
   }
-  const { name, limits, command } = parsed;
-  const entered = enterOwnScope(name, { limits });
+  const { name, limits, command, pid } = parsed;
+  const entered = enterOwnScope(name, { limits, pid });
+  if (pid) return;
   if (entered.ok) console.error(`[own-scope] ${name} runs in ${entered.unit}`);
   const child = spawn(command[0], command.slice(1), { stdio: 'inherit' });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));

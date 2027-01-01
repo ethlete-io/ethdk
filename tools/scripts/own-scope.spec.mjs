@@ -90,6 +90,12 @@ test('the command line takes the job limits or explicit ones', () => {
     memoryHigh: '256M',
     memoryMax: '256M',
   });
+  assert.deepEqual(parseOwnScopeArgs(['hog', '--memory-max', '256M', '--pid', '42']), {
+    name: 'hog',
+    limits: { memoryHigh: '256M', memoryMax: '256M' },
+    pid: 42,
+  });
+  assert.equal(parseOwnScopeArgs(['hog', '--memory-max', '256M']), undefined);
   assert.equal(parseOwnScopeArgs(['hog', '--', 'node']), undefined);
   assert.equal(parseOwnScopeArgs(['studio-e2e']), undefined);
 });

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { gitSpawn } from './git-test-env.mjs';
+import { OWN_SCOPE_ENV } from './own-scope.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 const script = new URL('./heavy.mjs', import.meta.url).pathname;
@@ -97,6 +98,42 @@ test('exit code passes through', { timeout: 30_000 }, async () => {
   const { start } = setup();
   assert.equal(await start('exit 7').done, 7);
   assert.equal(await start('exit 0').done, 0);
+});
+
+const userScopes =
+  process.platform === 'linux' && spawnSync('systemctl', ['--user', 'show', '-p', 'Version']).status === 0;
+
+const scopedRun = (...command) => {
+  const { dir } = setup();
+  return spawnSync(process.execPath, [script, 'run', '--on', 'tank', '--', ...command], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      HEAVY_LOCK_PREFIX: join(dir, 'lock'),
+      RUN_REGISTRY_DIR: join(dir, 'runs'),
+      ETHLETE_OWN_SCOPE_MEMORY_MAX: '256M',
+      [OWN_SCOPE_ENV]: '',
+    },
+  });
+};
+
+test('a tank job past its cap dies in its own scope and heavy.mjs reports it', { skip: !userScopes }, () => {
+  const hog = `console.log(require('node:fs').readFileSync('/proc/self/cgroup', 'utf8').trim());
+const keep = []; for (let mb = 0; mb < 768; mb += 16) keep.push(Buffer.alloc(16 * 1024 * 1024, 1)); console.log('not killed');`;
+  const result = scopedRun(process.execPath, '-e', hog);
+  assert.match(result.stdout, /\/heavy-\d+\.scope$/m);
+  assert.doesNotMatch(result.stdout, /not killed/);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 137);
+  assert.match(result.stderr, /killed, its memory cap is 256M/);
+});
+
+test('a job inside a tank job that has its own limits gets its own scope', { skip: !userScopes }, () => {
+  const ownScope = new URL('./own-scope.mjs', import.meta.url).pathname;
+  const readMax = 'cat /proc/self/cgroup "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max"';
+  const inner = `${process.execPath} ${ownScope} inner --memory-max 512M -- sh -c '${readMax}'`;
+  const { stdout } = scopedRun('sh', '-c', `${readMax}; ${inner}`);
+  assert.match(stdout, /\/heavy-\d+\.scope\n268435456\n.*\/inner-\d+\.scope\n536870912\n/);
 });
 
 test('a malformed --fetch or unknown own option exits 2', { timeout: 30_000 }, async () => {

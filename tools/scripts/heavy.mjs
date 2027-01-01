@@ -24,6 +24,7 @@ import {
   visualRendersOnRack,
   VISUAL_RACK_PORTS,
 } from './heavy-route.mjs';
+import { devJobLimits } from './own-scope-preload.mjs';
 import { wakeForRun } from './rack-wake.mjs';
 import { NO_VERDICT_EXIT } from './remote-run.mjs';
 import { localMachine, registerRun, teeRun } from './run-registry.mjs';
@@ -33,6 +34,7 @@ const prefix = process.env.HEAVY_LOCK_PREFIX ?? '/tmp/fifagg-heavy';
 const slotCount = Number(process.env.HEAVY_SLOTS ?? MACHINES.tank.slots);
 const pollMs = Number(process.env.HEAVY_POLL_MS ?? 500);
 const remoteRunScript = process.env.HEAVY_REMOTE_RUN ?? join(dirname(fileURLToPath(import.meta.url)), 'remote-run.mjs');
+const ownScopeScript = join(dirname(fileURLToPath(import.meta.url)), 'own-scope.mjs');
 const busyExit = 200;
 const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const signalNumber = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
@@ -99,10 +101,21 @@ const forward = (signal) => {
   wakeWait();
 };
 
+// The scope takes the job's own shell, not this process, so a job killed at its cap still ends as a finished run.
+// The job does not get ETHLETE_OWN_SCOPE: an nx, vitest or e2e inside it then opens its own scope with its own limits.
+const enterJobScope = () => {
+  const { memoryHigh, memoryMax } = devJobLimits();
+  return [process.execPath, ownScopeScript, memoryHigh, memoryMax];
+};
+
 const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart }) => {
   const info = JSON.stringify({ cwd: process.cwd(), command: label, startedAt: Date.now() });
   const script =
-    'printf \'{"pid":%s,%s\' "$$" "${HEAVY_INFO#\\{}" > "$1"; printf \'[heavy] %s\\n\' "$2" >> "$3"; printf x >&3; exec 3>&-; shift 3; exec "$@"';
+    'printf \'{"pid":%s,%s\' "$$" "${HEAVY_INFO#\\{}" > "$1"; printf \'[heavy] %s\\n\' "$2" >> "$3"; printf x >&3; exec 3>&-; shift 3; ' +
+    (machine === 'tank'
+      ? '"$1" "$2" heavy --memory-high "$3" --memory-max "$4" --pid "$$" </dev/null >&2; shift 4; '
+      : '') +
+    'exec "$@"';
   return teeRun(run, argv, {
     wrap: (command) => [
       'flock',
@@ -117,6 +130,7 @@ const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart 
       `${slotFile(machine, n)}.info`,
       slotName(machine, n),
       run.log,
+      ...(machine === 'tank' ? enterJobScope() : []),
       ...command,
     ],
     env: { ...env, HEAVY_INFO: info },
@@ -325,6 +339,10 @@ const run = async (command, wanted, remoteOpts) => {
         }
         if (code === busyExit && interrupted) return stopped();
         if (code !== busyExit) {
+          if (code === 128 + signalNumber.SIGKILL && attempt.machine === 'tank' && !interrupted)
+            console.error(
+              `heavy: the job was killed, its memory cap is ${devJobLimits().memoryMax} (ETHLETE_OWN_SCOPE_MEMORY_MAX sets it)`,
+            );
           entry.finish(code);
           return code;
         }
