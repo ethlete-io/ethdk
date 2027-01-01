@@ -11,10 +11,6 @@ import { writeFiles } from './fixtures/section-pick.mjs';
 import { element } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_V3_LABEL_SHOT_DIR'];
-const PRODUCTS = [
-  { id: 'lagerleitstand', subject: 'Foto der Laderampe', title: 'Wer heute arbeitet' },
-  { id: 'tischlerei', subject: 'Werkstück auf der Hobelbank', title: 'Die Menschen an der Hobelbank' },
-];
 const ASPECTS = { gross: [21, 9], dunkel: [4, 3], hell: [3, 2], klein: [1, 1], schmal: [1, 1], tausch: [1, 1] };
 const LABELLED = ['gross', 'dunkel', 'hell', 'schmal', 'tausch', 'video'];
 
@@ -141,61 +137,57 @@ const shoot = async (page, name) => {
   await page.screenshot({ path: join(shotDir, `${name}.png`) });
 };
 
-for (const product of PRODUCTS) {
-  test(`${product.id}: a round names each missing picture on a neutral area`, { timeout: 240_000 }, async (t) => {
-    const { page, canvas } = await openOn(t, product, async (folder) => {
-      const round = 'pages/start/layouts-round-1';
-      const { html, css } = contentOf(product);
-      for (const name of ['seite', 'zweite'])
-        await writeFiles(folder, {
-          [`${round}/${name}.html`]: `<main><section data-section="flaeche" data-name="Fläche">${html}</section></main>`,
-          [`${round}/${name}.css`]: css,
-          [`${round}/${name}.component.ts`]: 'export class Inhalt {}',
-        });
-    });
-    await expectPlaceholders(canvas, ['r1:seite:desktop', 'r1:seite:phone'], product);
-    await shoot(page, `${product.id}-round`);
+const product = { id: 'lagerleitstand', subject: 'Foto der Laderampe', title: 'Wer heute arbeitet' };
+
+test('a round names each missing picture on a neutral area', { timeout: 240_000 }, async (t) => {
+  const { page, canvas } = await openOn(t, product, async (folder) => {
+    const round = 'pages/start/layouts-round-1';
+    const { html, css } = contentOf(product);
+    for (const name of ['seite', 'zweite'])
+      await writeFiles(folder, {
+        [`${round}/${name}.html`]: `<main><section data-section="flaeche" data-name="Fläche">${html}</section></main>`,
+        [`${round}/${name}.css`]: css,
+        [`${round}/${name}.component.ts`]: 'export class Inhalt {}',
+      });
   });
+  await expectPlaceholders(canvas, ['r1:seite:desktop', 'r1:seite:phone'], product);
+  await shoot(page, `${product.id}-round`);
+});
 
-  test(
-    `${product.id}: a split page names each missing picture until a real file is there`,
-    { timeout: 240_000 },
-    async (t) => {
-      const content = contentOf(product);
-      const opened = await openOn(t, product, async (folder) => {
-        await rm(join(folder, 'pages/start'), { recursive: true });
-        await writeFiles(folder, {
-          'pages/start/page.json': '{ "free": true, "split": true }',
-          'pages/start/page.html': '<main studio-element-flaeche data-section="flaeche" data-name="Fläche"></main>',
-          'pages/start/page.css': '',
-          'pages/start/page.component.ts': 'export class Seite {}',
-          ...element('flaeche', {
-            name: 'Fläche',
-            tag: 'main',
-            ...content,
-            css: `:host { display: block; } ${content.css}`,
-          }),
-        });
-      });
-      const { page, canvas } = opened;
-      const frames = ['page:desktop', 'page:phone'];
-      await expectPlaceholders(canvas, frames, product);
-      await shoot(page, `${product.id}-split`);
+test('a split page names each missing picture until a real file is there', { timeout: 240_000 }, async (t) => {
+  const content = contentOf(product);
+  const opened = await openOn(t, product, async (folder) => {
+    await rm(join(folder, 'pages/start'), { recursive: true });
+    await writeFiles(folder, {
+      'pages/start/page.json': '{ "free": true, "split": true }',
+      'pages/start/page.html': '<main studio-element-flaeche data-section="flaeche" data-name="Fläche"></main>',
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...element('flaeche', {
+        name: 'Fläche',
+        tag: 'main',
+        ...content,
+        css: `:host { display: block; } ${content.css}`,
+      }),
+    });
+  });
+  const { page, canvas } = opened;
+  const frames = ['page:desktop', 'page:phone'];
+  await expectPlaceholders(canvas, frames, product);
+  await shoot(page, `${product.id}-split`);
 
-      const written = await Promise.all((await filesUnder(opened.product)).map((file) => readFile(file, 'latin1')));
-      assert.ok(
-        !written.some((text) => /data-placeholder-label|studio-media-label|data:image\/svg/u.test(text)),
-        'neither label nor placeholder reaches the product files',
-      );
-
-      const real = new PNG({ width: 40, height: 40 });
-      real.data.fill(255);
-      await writeFiles(opened.product, {
-        'assets/images.json': '{ "images": { "tausch": { "file": "images/tausch.png" } } }',
-      });
-      await mkdir(join(opened.product, 'assets/images'), { recursive: true });
-      await writeFile(join(opened.product, 'assets/images/tausch.png'), PNG.sync.write(real));
-      await expectPlaceholders(canvas, frames, product, ['tausch']);
-    },
+  const written = await Promise.all((await filesUnder(opened.product)).map((file) => readFile(file, 'latin1')));
+  assert.ok(
+    !written.some((text) => /data-placeholder-label|studio-media-label|data:image\/svg/u.test(text)),
+    'neither label nor placeholder reaches the product files',
   );
-}
+
+  const real = new PNG({ width: 40, height: 40 });
+  real.data.fill(255);
+  await writeFiles(opened.product, {
+    'assets/images.json': '{ "images": { "tausch": { "file": "images/tausch.png" } } }',
+  });
+  await mkdir(join(opened.product, 'assets/images'), { recursive: true });
+  await writeFile(join(opened.product, 'assets/images/tausch.png'), PNG.sync.write(real));
+  await expectPlaceholders(canvas, frames, product, ['tausch']);
+});

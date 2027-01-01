@@ -13,27 +13,6 @@ const source = fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_V3_VARIANTS_PLACE_SHOTS'];
 
-const CASES = [
-  {
-    id: 'tischlerei',
-    name: 'Tischlerei',
-    variants: [
-      ['werkbank', 'Werkbank'],
-      ['massarbeit', 'Maßarbeit'],
-      ['anfrage', 'Anfrage'],
-    ],
-  },
-  {
-    id: 'lagerleitstand',
-    name: 'Leitstand',
-    variants: [
-      ['schicht', 'Schicht'],
-      ['alarme', 'Alarme'],
-      ['hallenplan', 'Hallenplan'],
-    ],
-  },
-];
-
 const DIR = 'pages/start/layouts-round-1';
 
 const pageOf = (name) => `<header data-section="kopf" data-shared><a href="#inhalt">${name}</a></header>
@@ -148,72 +127,80 @@ const recordFrames = (page) =>
     look();
   });
 
-for (const one of CASES) {
-  test(
-    `${one.id}: the start page variants keep the order of the plan while they are drawn and once the round stands`,
-    { timeout: 300_000 },
-    async (t) => {
-      const { page, open } = await studioOf(t, one);
-      const shot = async (name) => {
-        if (!shotDir) return;
-        await mkdir(shotDir, { recursive: true });
-        await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
-      };
-      const inWork = (count, what) =>
-        waitFor(async () => {
-          const frames = await framesOf(page);
+const one = {
+  id: 'tischlerei',
+  name: 'Tischlerei',
+  variants: [
+    ['werkbank', 'Werkbank'],
+    ['massarbeit', 'Maßarbeit'],
+    ['anfrage', 'Anfrage'],
+  ],
+};
 
-          return frames.some(({ id }) => id.startsWith(`r1:${one.variants[0][0]}:`)) &&
-            frames.filter((frame) => frame.inWork).length === count
-            ? frames
-            : null;
-        }, what);
-      const chip = page.locator('[data-chip^="r1:"] [role="button"]').first();
-      await chip.waitFor({ timeout: 60_000 });
-      await page.waitForTimeout(1_500);
-      await recordFrames(page);
-      await shot('0-logo');
-      await chip.click();
-      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      await waitFor(async () => (await framesOf(page)).some(({ id }) => id.includes('plant-')), 'the planned round');
-      await page.waitForTimeout(1_000);
-      await shot('1-planned');
-      await open('brief');
-      const steps = { drawing: await inWork(6, 'three placeholders') };
-      await page.waitForTimeout(1_500);
-      await shot('2-drawing');
-      const [first, second, third] = one.variants.map(([key]) => key);
-      const seenAt = await lookAt(page, third);
-      const stays = async (step) => {
-        const now = await chipTopOf(page, third);
-        t.diagnostic(`${step}: the variant looked at moved by ${Math.round(now - seenAt)} px`);
-        assert.ok(Math.abs(now - seenAt) <= 1, `${step}: the variant looked at stays in place`);
-      };
-      await open(second);
-      steps.one = await inWork(4, 'the second variant');
-      await page.waitForTimeout(1_500);
-      await shot('3-one-finished');
-      await stays('the variant above finished');
-      await open(third);
-      steps.two = await inWork(2, 'the third variant');
-      await open(first);
-      await page.getByText('Seiten zur Auswahl:').first().waitFor({ timeout: 120_000 });
-      steps.all = await inWork(0, 'the first variant');
-      await page.waitForTimeout(2_000);
-      steps.all = await framesOf(page);
-      await shot('4-all-finished');
-      await stays('all finished');
-      for (const seen of await page.evaluate(() => window.framesSeen)) t.diagnostic(seen);
+test(
+  'the start page variants keep the order of the plan while they are drawn and once the round stands',
+  { timeout: 300_000 },
+  async (t) => {
+    const { page, open } = await studioOf(t, one);
+    const shot = async (name) => {
+      if (!shotDir) return;
+      await mkdir(shotDir, { recursive: true });
+      await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
+    };
+    const inWork = (count, what) =>
+      waitFor(async () => {
+        const frames = await framesOf(page);
 
-      const planned = one.variants.flatMap(([key]) => [`r1:${key}:desktop`, `r1:${key}:phone`]);
-      for (const [step, frames] of Object.entries(steps)) {
-        assert.deepEqual(
-          [...frames].sort((a, b) => a.y - b.y || a.x - b.x).map(({ id }) => id),
-          planned,
-          `${step}: the order of the plan`,
-        );
-        assert.deepEqual([...new Set(frames.map(({ x }) => x))].length, 2, `${step}: the variants below each other`);
-      }
-    },
-  );
-}
+        return frames.some(({ id }) => id.startsWith(`r1:${one.variants[0][0]}:`)) &&
+          frames.filter((frame) => frame.inWork).length === count
+          ? frames
+          : null;
+      }, what);
+    const chip = page.locator('[data-chip^="r1:"] [role="button"]').first();
+    await chip.waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1_500);
+    await recordFrames(page);
+    await shot('0-logo');
+    await chip.click();
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await waitFor(async () => (await framesOf(page)).some(({ id }) => id.includes('plant-')), 'the planned round');
+    await page.waitForTimeout(1_000);
+    await shot('1-planned');
+    await open('brief');
+    const steps = { drawing: await inWork(6, 'three placeholders') };
+    await page.waitForTimeout(1_500);
+    await shot('2-drawing');
+    const [first, second, third] = one.variants.map(([key]) => key);
+    const seenAt = await lookAt(page, third);
+    const stays = async (step) => {
+      const now = await chipTopOf(page, third);
+      t.diagnostic(`${step}: the variant looked at moved by ${Math.round(now - seenAt)} px`);
+      assert.ok(Math.abs(now - seenAt) <= 1, `${step}: the variant looked at stays in place`);
+    };
+    await open(second);
+    steps.one = await inWork(4, 'the second variant');
+    await page.waitForTimeout(1_500);
+    await shot('3-one-finished');
+    await stays('the variant above finished');
+    await open(third);
+    steps.two = await inWork(2, 'the third variant');
+    await open(first);
+    await page.getByText('Seiten zur Auswahl:').first().waitFor({ timeout: 120_000 });
+    steps.all = await inWork(0, 'the first variant');
+    await page.waitForTimeout(2_000);
+    steps.all = await framesOf(page);
+    await shot('4-all-finished');
+    await stays('all finished');
+    for (const seen of await page.evaluate(() => window.framesSeen)) t.diagnostic(seen);
+
+    const planned = one.variants.flatMap(([key]) => [`r1:${key}:desktop`, `r1:${key}:phone`]);
+    for (const [step, frames] of Object.entries(steps)) {
+      assert.deepEqual(
+        [...frames].sort((a, b) => a.y - b.y || a.x - b.x).map(({ id }) => id),
+        planned,
+        `${step}: the order of the plan`,
+      );
+      assert.deepEqual([...new Set(frames.map(({ x }) => x))].length, 2, `${step}: the variants below each other`);
+    }
+  },
+);

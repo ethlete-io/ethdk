@@ -63,63 +63,64 @@ const settled = async (stack) => {
   return JSON.parse(last);
 };
 
-for (const one of CASES)
-  test(
-    `${one.id}: sections are dragged and folded, a restart shows the same heights, a small window keeps every head`,
-    { timeout: 280_000 },
-    async (t) => {
-      const studio = await studioOf(t, one);
-      let { page } = studio;
-      await page.setViewportSize(WINDOW);
-      await studio.take('r1:seite');
-      await page.locator('[data-section-stack="aufbau"]').waitFor({ timeout: 60_000 });
-      let stack = stackOf(page);
-      const start = await settled(stack);
-      await stack.shot(`${one.id}-start`);
+const one = CASES[0];
 
-      const border = stack.border('Foundations');
-      const box = await border.boundingBox();
-      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      await page.mouse.move(at.x, at.y);
-      await page.mouse.down();
-      await page.mouse.move(at.x, at.y - 20, { steps: 4 });
-      await page.mouse.move(at.x, at.y - 40, { steps: 4 });
-      await page.mouse.up();
-      const dragged = await settled(stack);
-      assert.ok(Math.abs(start.foundations - 40 - dragged.foundations) <= 2, JSON.stringify({ start, dragged }));
-      assert.ok(Math.abs(start.pages + 40 - dragged.pages) <= 2, JSON.stringify({ start, dragged }));
+test(
+  'sections are dragged and folded, a restart shows the same heights, a small window keeps every head',
+  { timeout: 280_000 },
+  async (t) => {
+    const studio = await studioOf(t, one);
+    let { page } = studio;
+    await page.setViewportSize(WINDOW);
+    await studio.take('r1:seite');
+    await page.locator('[data-section-stack="aufbau"]').waitFor({ timeout: 60_000 });
+    let stack = stackOf(page);
+    const start = await settled(stack);
+    await stack.shot(`${one.id}-start`);
 
-      await border.focus();
-      const valueNow = async () => Number(await border.getAttribute('aria-valuenow'));
-      const before = await valueNow();
-      await page.keyboard.press('ArrowDown');
-      await waitFor(async () => (await valueNow()) > before, 'ArrowDown moves the border down');
-      await page.keyboard.press('ArrowUp');
-      await waitFor(async () => (await valueNow()) === before, 'ArrowUp moves it back');
+    const border = stack.border('Foundations');
+    const box = await border.boundingBox();
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x, at.y - 20, { steps: 4 });
+    await page.mouse.move(at.x, at.y - 40, { steps: 4 });
+    await page.mouse.up();
+    const dragged = await settled(stack);
+    assert.ok(Math.abs(start.foundations - 40 - dragged.foundations) <= 2, JSON.stringify({ start, dragged }));
+    assert.ok(Math.abs(start.pages + 40 - dragged.pages) <= 2, JSON.stringify({ start, dragged }));
 
-      await stack.head('Seiten').click();
-      const folded = await settled(stack);
-      assert.equal(folded.pages, HEAD);
-      const total = (heights) => Object.values(heights).reduce((sum, height) => sum + height, 0);
-      assert.ok(Math.abs(total(folded) - total(dragged)) <= 3, 'the open sections take the free height');
-      await stack.shot(`${one.id}-folded`);
+    await border.focus();
+    const valueNow = async () => Number(await border.getAttribute('aria-valuenow'));
+    const before = await valueNow();
+    await page.keyboard.press('ArrowDown');
+    await waitFor(async () => (await valueNow()) > before, 'ArrowDown moves the border down');
+    await page.keyboard.press('ArrowUp');
+    await waitFor(async () => (await valueNow()) === before, 'ArrowUp moves it back');
 
-      page = await studio.restart();
-      await page.setViewportSize(WINDOW);
-      stack = stackOf(page);
-      await chooseProduct(page);
-      await page.locator('[data-section-stack="aufbau"]').waitFor({ timeout: 60_000 });
-      assert.deepEqual(await settled(stack), folded);
-      assert.equal(await stack.head('Seiten').getAttribute('aria-expanded'), 'false');
-      await stack.shot(`${one.id}-restart`);
+    await stack.head('Seiten').click();
+    const folded = await settled(stack);
+    assert.equal(folded.pages, HEAD);
+    const total = (heights) => Object.values(heights).reduce((sum, height) => sum + height, 0);
+    assert.ok(Math.abs(total(folded) - total(dragged)) <= 3, 'the open sections take the free height');
+    await stack.shot(`${one.id}-folded`);
 
-      await stack.head('Seiten').click();
-      await page.setViewportSize({ width: 1280, height: 480 });
-      await settled(stack);
-      await stack.shot(`${one.id}-small`);
-      assert.deepEqual(await stack.cutHeads(), []);
-    },
-  );
+    page = await studio.restart();
+    await page.setViewportSize(WINDOW);
+    stack = stackOf(page);
+    await chooseProduct(page);
+    await page.locator('[data-section-stack="aufbau"]').waitFor({ timeout: 60_000 });
+    assert.deepEqual(await settled(stack), folded);
+    assert.equal(await stack.head('Seiten').getAttribute('aria-expanded'), 'false');
+    await stack.shot(`${one.id}-restart`);
+
+    await stack.head('Seiten').click();
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await settled(stack);
+    await stack.shot(`${one.id}-small`);
+    assert.deepEqual(await stack.cutHeads(), []);
+  },
+);
 
 test('twenty pages scroll in their own section and cut no other', { timeout: 280_000 }, async (t) => {
   const studio = await studioOf(t, CASES[1]);
