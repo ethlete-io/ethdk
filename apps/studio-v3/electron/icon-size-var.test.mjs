@@ -8,14 +8,16 @@ const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.u
 const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
 const sizesOf = async (rowCss) => {
-  const iconRule = /studio-icon \{[^}]*\}/u.exec(canvasCss)?.[0] ?? '';
   const browser = await chromium.launch(quietBrowser);
   try {
     const page = await browser.newPage();
     await page.setContent(
-      `<style>body { font-size: 20px } ${iconRule} ${rowCss}</style>` +
-        '<nav class="reihe"><studio-icon id="in-row"></studio-icon></nav>' +
-        '<p><studio-icon id="alone"></studio-icon></p>',
+      `<!doctype html><style>${canvasCss.replaceAll(/^@(?:import|source)[^;]*;$/gmu, '')}</style>` +
+        `<style>main { font-size: 20px } ${rowCss}</style>` +
+        '<div data-design-host data-free-root><main data-free-body>' +
+        '<nav class="reihe"><studio-icon id="in-row" data-free-el></studio-icon></nav>' +
+        '<p><studio-icon id="alone" data-free-el></studio-icon></p>' +
+        '</main></div>',
     );
 
     return await page.evaluate(() =>
