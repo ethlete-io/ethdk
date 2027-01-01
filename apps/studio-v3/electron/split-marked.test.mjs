@@ -146,3 +146,12 @@ test('a value of the marked tag itself written with entities is cut where it is 
   assert.ok(elements[0].html.includes('one.ort &amp;&amp; one.regal'), elements[0].html);
   assert.doesNotMatch(elements[0].html, /&am(?!p;)/u);
 });
+
+test('double quotes in a value between single quotes stay inside the attribute of the component', () => {
+  const { inside } = readAround(
+    cardWith(
+      `@for (two of one.faecher; track two.id) {<b title='{{ two.name + "x" + stand() }} z'>{{ two.name }}</b>}`,
+    ),
+  );
+  assert.match(inside, /title="\{\{ two\.name \+ &quot;x&quot; \+ \w+\(\) \}\} z"/u);
+});

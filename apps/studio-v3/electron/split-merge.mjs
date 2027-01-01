@@ -601,7 +601,7 @@ export const mergerOf = (
           : (mixedOf(own, at, scope) ??
             slotOf(spread(at, own), lastNameOf(part.expression) ?? name, scope, 'value').read);
 
-      return `{{ ${read} }}${escaped(strings[index + 1])}`;
+      return `{{ ${read.replaceAll('"', '&quot;')} }}${escaped(strings[index + 1])}`;
     });
 
     return ` ${name}="${escaped(strings[0])}${text.join('')}"`;
