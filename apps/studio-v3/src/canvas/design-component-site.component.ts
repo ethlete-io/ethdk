@@ -142,6 +142,7 @@ import { sdkSettingsOf } from './sdk-settings';
 import { sourcePlaceTextOf } from './source-mark';
 import { isValueTable, layGroundUnder } from './table-ground';
 import { keepNamesReadable$, namesOnGroundOf } from './table-names';
+import { FONT_LOADS } from './new-fonts';
 
 /** Only for a change that never reaches the window: its page is then drawn as the window has it. */
 const STANDING_WAIT = 3000;
@@ -532,6 +533,7 @@ export class DesignComponentSiteComponent {
   private stopAloneWatch: (() => void) | null = null;
   private watchAlone: (() => void) | null = null;
   private isMeasureDue = false;
+  private areFontsDue = false;
   private measureAlone: (() => void) | null = null;
   private measureTable: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
@@ -1003,7 +1005,10 @@ export class DesignComponentSiteComponent {
       untracked(() => (isKept ? this.rest() : this.wake()));
     });
     merge(
-      fromEvent(document.fonts, 'loadingdone'),
+      inject(FONT_LOADS).pipe(
+        tap((hasNew) => (this.areFontsDue ||= hasNew)),
+        filter(() => this.areFontsDue),
+      ),
       fromEvent(this.elementRef.nativeElement, 'load', { capture: true }),
       // The alone marks change `visibility` themselves: reacting to that transition would never end.
       merge(
@@ -1707,6 +1712,8 @@ export class DesignComponentSiteComponent {
       });
     };
     this.watchAlone();
+    // Order: after the reads above, which lay the drawing out and so start the load of a font it still lacks.
+    this.areFontsDue = host.ownerDocument.fonts.status === 'loading';
     this.forceMoved();
   }
 

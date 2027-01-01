@@ -46,7 +46,7 @@ for (const [name, { html, row }] of Object.entries(PRODUCTS))
     await page.waitForTimeout(1500);
     await inMain(inspect, COUNT_FORCINGS);
     await canvas().evaluate(() => {
-      const counts = (window.counts = { looked: 0, rests: 0, wide: 0, passes: 0, sized: 0, forced: [] });
+      const counts = (window.counts = { looked: 0, rests: 0, wide: 0, passes: 0, sized: 0, forced: [], alone: [] });
       new MutationObserver((changes) => {
         if (document.querySelector('[data-frame-box^="drawing-"]')) return;
         for (const { target } of changes) counts.forced.push(target.closest('[data-frame-id]')?.dataset.frameId);
@@ -74,6 +74,7 @@ for (const [name, { html, row }] of Object.entries(PRODUCTS))
       const { takeOwnWidth } = prototype;
       prototype.takeOwnWidth = function (...args) {
         counts.passes++;
+        counts.alone.push(this.frameKey());
         takeOwnWidth.apply(this, args);
       };
     });
@@ -99,6 +100,17 @@ for (const [name, { html, row }] of Object.entries(PRODUCTS))
     assert.equal(firsts.length, 1, 'the drawings get their states in the same pass, before they are shown');
     assert.ok(mostOften <= 2, `a drawing that changed late is forced ${mostOften} times`);
     assert.ok(sized <= frames * 2, `the titles of ${frames} drawings are sized ${sized} times`);
+
+    for (const turn of ['first', 'second']) {
+      await canvas().evaluate(() => window.counts.alone.splice(0));
+      await openPrototype({ page, canvas: canvas() });
+      await leavePrototype({ page, canvas: canvas() });
+      await page.waitForTimeout(1000);
+      const alone = await canvas().evaluate(() => window.counts.alone.splice(0));
+      assert.ok(alone.length, 'the prototype is shown alone, so the count works');
+      const again = alone.filter((key) => key.includes('drawing-'));
+      assert.deepEqual(again, [], `the ${turn} switch shows drawings again that did not change`);
+    }
 
     await canvas().evaluate(() => {
       window.atRest = [];
