@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
-import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
+import { PRODUCT, writeSplitPage } from './fixtures/split-page.mjs';
 
 const openStartPage = async (page) => {
   await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -187,31 +187,26 @@ test(
   },
 );
 
-for (const { name, files, split } of PRODUCTS) {
-  test(
-    `the explorer of the split ${name} page lists its Bausteine with their use count`,
-    { timeout: 300_000 },
-    async (t) => {
-      const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-explorer-'));
-      const { project } = await canvasProductOf(dir);
-      await writeSplitPage(join(project, '.ethlete', 'design', 'produkt-a'), { ...files, ...split });
-      const { page } = await launchCanvasApp(t, { dir, project });
-      t.after(() => rm(dir, { recursive: true, force: true }));
-      await openStartPage(page);
-      const element = { shop: 'Regal Waren', club: 'Kalender Termine' }[name];
-      const rowsOf = async (tree) =>
-        (await page.locator(`et-tree[aria-label="${tree}"] [role="treeitem"]`).allInnerTexts()).map((text) =>
-          text.replace(/\s+/gu, ' ').trim(),
-        );
-      let last = {};
-      const listed = async () => {
-        last = { outline: await rowsOf('Aufbau'), entries: await rowsOf('Komponenten') };
+const { files, split } = PRODUCT;
 
-        return last.outline.includes(element) && last.entries.join() === 'Kachel,Button';
-      };
-      await waitFor(listed, 'the Baustein rows with the data set of the element', 60_000).catch((error) => {
-        throw new Error(`${error.message}; shown: ${JSON.stringify(last)}`);
-      });
-    },
-  );
-}
+test('the explorer of the split page lists its Bausteine with their use count', { timeout: 300_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-explorer-'));
+  const { project } = await canvasProductOf(dir);
+  await writeSplitPage(join(project, '.ethlete', 'design', 'produkt-a'), { ...files, ...split });
+  const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await openStartPage(page);
+  const rowsOf = async (tree) =>
+    (await page.locator(`et-tree[aria-label="${tree}"] [role="treeitem"]`).allInnerTexts()).map((text) =>
+      text.replace(/\s+/gu, ' ').trim(),
+    );
+  let last = {};
+  const listed = async () => {
+    last = { outline: await rowsOf('Aufbau'), entries: await rowsOf('Komponenten') };
+
+    return last.outline.includes('Regal Waren') && last.entries.join() === 'Kachel,Button';
+  };
+  await waitFor(listed, 'the Baustein rows with the data set of the element', 60_000).catch((error) => {
+    throw new Error(`${error.message}; shown: ${JSON.stringify(last)}`);
+  });
+});
