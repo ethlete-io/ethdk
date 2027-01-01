@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -24,6 +24,45 @@ const waitFor = async (check, what, ms = 90_000) => {
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+};
+
+/** How far the last edit of `source` came: each copy of it under `dir`, what the builder serves of it, and what `canvas` last imported and shows. */
+const editFactsOf = async ({ dir, source, page, canvas, label }) => {
+  const name = basename(source);
+  const edit = (text) =>
+    `${/Etikett \d+/u.exec(text)?.[0] ?? 'no label'}, ${/for \(;;\)/u.test(text) ? 'endless' : 'no'} loop`;
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => entry.isFile() && entry.name === name)
+    .map((entry) => join(entry.parentPath, name));
+  const facts = await Promise.all(
+    files.map(async (file) => {
+      const served = await page
+        .evaluate(async (url) => {
+          const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+
+          return { status: response.status, text: await response.text() };
+        }, `/@fs${file}`)
+        .catch((error) => ({ status: error.message, text: '' }));
+
+      return `${relative(dir, file)}: file ${edit(await readFile(file, 'utf8'))}; builder ${served.status} ${edit(served.text)}`;
+    }),
+  );
+  const shown = await canvas
+    .evaluate(
+      ({ name, label }) => ({
+        label: document.querySelector(label)?.textContent?.trim(),
+        now: Math.round(performance.now()),
+        imports: performance
+          .getEntriesByType('resource')
+          .filter((entry) => entry.name.includes(name))
+          .map((entry) => `${entry.name.split('/').at(-1)} at ${Math.round(entry.startTime)}`),
+      }),
+      { name, label },
+    )
+    .catch((error) => error.message);
+
+  return [...facts, `canvas ${JSON.stringify(shown)}`].join('\n');
 };
 
 const productOf = async (dir) => {
@@ -126,7 +165,10 @@ test(
         ])),
       'the edited variant hangs the canvas',
       30_000,
-    );
+    ).catch(async (error) => {
+      const label = '[data-design-host="r1:variante-b:desktop"] .etikett';
+      throw new Error(`${error.message}\n${await editFactsOf({ dir, source: ts, page, canvas: first, label })}`);
+    });
     const shellAnswer = await Promise.race([
       page.evaluate(() => document.querySelectorAll('iframe[title="Canvas"]').length),
       new Promise((resolve) => setTimeout(() => resolve('no answer'), 1_000)),
