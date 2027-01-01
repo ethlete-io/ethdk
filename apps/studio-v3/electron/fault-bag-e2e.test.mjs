@@ -46,7 +46,7 @@ for (const product of PRODUCTS) {
     const field = page.getByLabel('Was ist passiert?');
     const focused = () =>
       waitFor(() => field.evaluate((input) => input === document.activeElement), 'the field has the focus', 10_000);
-    const saved = () => page.getByText('Festgehalten').waitFor({ timeout: 10_000 });
+    const saved = () => page.getByText('Festgehalten', { exact: true }).waitFor({ timeout: 10_000 });
 
     await button.click();
     await focused();
