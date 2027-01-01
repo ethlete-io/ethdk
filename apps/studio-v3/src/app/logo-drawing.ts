@@ -39,7 +39,6 @@ const readabilityOf = (inks: readonly Ink[], ground: Rgb) =>
   inks.reduce((sum, { color, alpha }) => sum + Math.log(contrast(mix(ground, [color, alpha]), ground)), 0) /
   (inks.length || 1);
 
-/** Which of a logo's two drawings reads on a ground of any of `grounds`: the main one unless it fails on one and the inverse one is better on each. */
 export const logoDrawingFor = <T extends string | null>({ main, inverse }: { main: T; inverse: string | null }) => {
   if (!main || !inverse) return () => main;
   const [mainInks, inverseInks] = [inksOf(main), inksOf(inverse)];
