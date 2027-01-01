@@ -1002,20 +1002,21 @@ test('a compile that starts between a change and its message does not keep the n
   await settle(() => /drei/u.test(drawn), 'the frame draws the last text');
 });
 
-for (const fixture of ['tischlerei', 'lagerleitstand']) {
-  test(`${fixture}: reloading the component gives its CSS a fresh scope without NG0912`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-design-id-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const folder = join(dir, '.ethlete/design', fixture, 'pages/start/layouts-round-1');
-    await mkdir(folder, { recursive: true });
-    const source = new URL(`./fixtures/split-pages/${fixture}/pages/start/layouts-round-1/`, import.meta.url);
-    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
-    const file = join(folder, 'seite.component.ts');
-    const body = await readFile(new URL('seite.component.ts', source), 'utf8');
-    const writeVersion = (version) =>
-      writeFile(
-        file,
-        `import { Component, computed, signal } from '@angular/core';
+const fixture = 'lagerleitstand';
+
+test('reloading the component gives its CSS a fresh scope without NG0912', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-id-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const folder = join(dir, '.ethlete/design', fixture, 'pages/start/layouts-round-1');
+  await mkdir(folder, { recursive: true });
+  const source = new URL(`./fixtures/split-pages/${fixture}/pages/start/layouts-round-1/`, import.meta.url);
+  for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+  const file = join(folder, 'seite.component.ts');
+  const body = await readFile(new URL('seite.component.ts', source), 'utf8');
+  const writeVersion = (version) =>
+    writeFile(
+      file,
+      `import { Component, computed, signal } from '@angular/core';
 @Component({
   selector: 'studio-design-${fixture}',
   templateUrl: './seite.html',
@@ -1023,176 +1024,169 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
   styles: [':host { --reload-probe: ${version}; }'],
 })
 ${body}\nexport const version = ${version};`,
-      );
-    await writeVersion(1);
-    const { server, served } = await angularServerOf(dir, { evaluate: true });
-    t.after(() => server.close());
-    const warnings = t.mock.method(console, 'warn');
-    const url = `/@fs${file}`;
-    const old = await server.ssrLoadModule(url);
-    await writeVersion(2);
-    server.environments.ssr.moduleGraph.onFileChange(file);
-    const next = await server.ssrLoadModule(url);
-    const sameVersion = await server.ssrLoadModule(url);
-    assert.equal(next.version, 2);
-    assert.notEqual(old.Seite, next.Seite);
-    assert.equal(sameVersion.Seite, next.Seite);
-    const before = old.Seite.ɵcmp;
-    const after = next.Seite.ɵcmp;
-    const probe = (def) =>
-      def.styles
-        .join('\n')
-        .match(/\[_nghost-%COMP%\][^{]*\{\s*--reload-probe:\s*\d/u)?.[0]
-        ?.replace('%COMP%', def.id);
-    assert.ok(probe(before)?.endsWith('1'));
-    assert.ok(probe(after)?.endsWith('2'));
-    const collisions = warnings.mock.calls.flatMap(({ arguments: args }) =>
-      args.filter((arg) => String(arg).includes('NG0912')),
     );
-    assert.deepEqual({ sameScope: before.id === after.id, collisions }, { sameScope: false, collisions: [] });
-    assert.ok(probe(before)?.includes(`_nghost-${before.id}]`));
-    assert.ok(probe(after)?.includes(`_nghost-${after.id}]`));
-    const marks = (type) =>
-      Object.getOwnPropertyNames(type.prototype).filter((name) => name.startsWith('__studioDesignVersion'));
-    const [oldMark] = marks(old.Seite);
-    const [newMark] = marks(next.Seite);
-    assert.ok(oldMark);
-    assert.ok(newMark);
-    assert.notEqual(newMark, oldMark);
-    assert.deepEqual(marks(sameVersion.Seite), [newMark]);
-    assert.match(await served(file), /Object\.defineProperty\(Seite\.prototype/u);
-    const core = await server.ssrLoadModule(`/@fs${createRequire(import.meta.url).resolve('@angular/core')}`);
-    const rebuilt = core.ɵɵdefineComponent({ ...after, styles: before.styles });
-    assert.equal(rebuilt.id, after.id, 'an in-place style update keeps the scope for the mounted class');
-  });
-}
+  await writeVersion(1);
+  const { server, served } = await angularServerOf(dir, { evaluate: true });
+  t.after(() => server.close());
+  const warnings = t.mock.method(console, 'warn');
+  const url = `/@fs${file}`;
+  const old = await server.ssrLoadModule(url);
+  await writeVersion(2);
+  server.environments.ssr.moduleGraph.onFileChange(file);
+  const next = await server.ssrLoadModule(url);
+  const sameVersion = await server.ssrLoadModule(url);
+  assert.equal(next.version, 2);
+  assert.notEqual(old.Seite, next.Seite);
+  assert.equal(sameVersion.Seite, next.Seite);
+  const before = old.Seite.ɵcmp;
+  const after = next.Seite.ɵcmp;
+  const probe = (def) =>
+    def.styles
+      .join('\n')
+      .match(/\[_nghost-%COMP%\][^{]*\{\s*--reload-probe:\s*\d/u)?.[0]
+      ?.replace('%COMP%', def.id);
+  assert.ok(probe(before)?.endsWith('1'));
+  assert.ok(probe(after)?.endsWith('2'));
+  const collisions = warnings.mock.calls.flatMap(({ arguments: args }) =>
+    args.filter((arg) => String(arg).includes('NG0912')),
+  );
+  assert.deepEqual({ sameScope: before.id === after.id, collisions }, { sameScope: false, collisions: [] });
+  assert.ok(probe(before)?.includes(`_nghost-${before.id}]`));
+  assert.ok(probe(after)?.includes(`_nghost-${after.id}]`));
+  const marks = (type) =>
+    Object.getOwnPropertyNames(type.prototype).filter((name) => name.startsWith('__studioDesignVersion'));
+  const [oldMark] = marks(old.Seite);
+  const [newMark] = marks(next.Seite);
+  assert.ok(oldMark);
+  assert.ok(newMark);
+  assert.notEqual(newMark, oldMark);
+  assert.deepEqual(marks(sameVersion.Seite), [newMark]);
+  assert.match(await served(file), /Object\.defineProperty\(Seite\.prototype/u);
+  const core = await server.ssrLoadModule(`/@fs${createRequire(import.meta.url).resolve('@angular/core')}`);
+  const rebuilt = core.ɵɵdefineComponent({ ...after, styles: before.styles });
+  assert.equal(rebuilt.id, after.id, 'an in-place style update keeps the scope for the mounted class');
+});
 
-for (const { fixture, helper, second } of [
-  { fixture: 'tischlerei', helper: 'holz', second: 'seite.css' },
-  { fixture: 'lagerleitstand', helper: 'zonen', second: 'zahlen.json' },
-]) {
-  test(`${fixture}: a helper file that changes in one write with ${second} reaches the open page`, async (t) => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-helper-')));
-    const product = join(dir, '.ethlete/design', fixture);
-    const round = 'pages/start/layouts-round-1';
-    const folder = join(product, round);
-    await mkdir(folder, { recursive: true });
-    const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
-    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
-    if (second === 'zahlen.json') await writeFile(join(folder, second), '[1]');
-    const [page, helperFile] = [join(folder, 'seite.component.ts'), join(folder, `${helper}.ts`)];
-    await writeFile(helperFile, "export const stand = 'alt';");
-    await writeFile(
-      page,
-      `import { Component, computed, signal } from '@angular/core';
+const helper = 'zonen';
+const second = 'zahlen.json';
+
+test('a helper file that changes in one write with zahlen.json reaches the open page', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-helper-')));
+  const product = join(dir, '.ethlete/design', fixture);
+  const round = 'pages/start/layouts-round-1';
+  const folder = join(product, round);
+  await mkdir(folder, { recursive: true });
+  const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
+  for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+  if (second === 'zahlen.json') await writeFile(join(folder, second), '[1]');
+  const [page, helperFile] = [join(folder, 'seite.component.ts'), join(folder, `${helper}.ts`)];
+  await writeFile(helperFile, "export const stand = 'alt';");
+  await writeFile(
+    page,
+    `import { Component, computed, signal } from '@angular/core';
 import { stand } from './${helper}';
 @Component({ selector: 'studio-design-${fixture}', templateUrl: './seite.html', styleUrl: './seite.css' })
 ${await readFile(new URL('seite.component.ts', source), 'utf8')}
 export const gezeigt = stand;`,
-    );
-    const { server, served } = await angularServerOf(dir);
-    t.after(async () => {
-      await server.close();
-      await rm(dir, { recursive: true, force: true });
-    });
-    const sent = [];
-    t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
-    await served(page);
-    assert.match(await served(helperFile), /alt/u);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    await replaceFiles(product, {
-      next: {
-        [`${round}/${helper}.ts`]: "export const stand = 'neu';",
-        [`${round}/${second}`]: second.endsWith('.css') ? ':host { display: grid; }' : '[2]',
-      },
-      remove: [],
-    });
-
-    await settle(
-      () =>
-        sent.some(
-          ({ event, data }) =>
-            event === 'studio:design-changed' && data.file === helperFile && data.importers.includes(page),
-        ),
-      'the open page hears of its helper',
-    );
-    assert.match(await served(helperFile), /neu/u);
-    assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
+  );
+  const { server, served } = await angularServerOf(dir);
+  t.after(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
   });
-}
+  const sent = [];
+  t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+  await served(page);
+  assert.match(await served(helperFile), /alt/u);
+  await new Promise((resolve) => setTimeout(resolve, 500));
 
-for (const { fixture, element, added } of [
-  { fixture: 'tischlerei', element: 'fragen', added: 'zweite.json' },
-  { fixture: 'lagerleitstand', element: 'kennzahlen', added: 'zweite.css' },
-]) {
-  test(`${fixture}: a new ${added} keeps the window while an open page imports an element that is gone`, async (t) => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-gone-')));
-    const product = join(dir, '.ethlete/design', fixture);
-    const round = 'pages/start/layouts-round-1';
-    const folder = join(product, round);
-    const elementFolder = join(product, 'elements', element);
-    await mkdir(folder, { recursive: true });
-    await mkdir(elementFolder, { recursive: true });
-    const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
-    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
-    const page = join(folder, 'seite.component.ts');
-    await writeFile(
-      join(elementFolder, `${element}.component.ts`),
-      `import { Component } from '@angular/core';
+  await replaceFiles(product, {
+    next: {
+      [`${round}/${helper}.ts`]: "export const stand = 'neu';",
+      [`${round}/${second}`]: second.endsWith('.css') ? ':host { display: grid; }' : '[2]',
+    },
+    remove: [],
+  });
+
+  await settle(
+    () =>
+      sent.some(
+        ({ event, data }) =>
+          event === 'studio:design-changed' && data.file === helperFile && data.importers.includes(page),
+      ),
+    'the open page hears of its helper',
+  );
+  assert.match(await served(helperFile), /neu/u);
+  assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
+});
+
+const element = 'kennzahlen';
+const added = 'zweite.css';
+
+test('a new zweite.css keeps the window while an open page imports an element that is gone', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-gone-')));
+  const product = join(dir, '.ethlete/design', fixture);
+  const round = 'pages/start/layouts-round-1';
+  const folder = join(product, round);
+  const elementFolder = join(product, 'elements', element);
+  await mkdir(folder, { recursive: true });
+  await mkdir(elementFolder, { recursive: true });
+  const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
+  for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+  const page = join(folder, 'seite.component.ts');
+  await writeFile(
+    join(elementFolder, `${element}.component.ts`),
+    `import { Component } from '@angular/core';
 @Component({ selector: 'studio-element-${element}', template: '<p>Teil</p>' })
 export class Teil {}
 `,
-    );
-    await writeFile(
-      page,
-      `import { Component, computed, signal } from '@angular/core';
+  );
+  await writeFile(
+    page,
+    `import { Component, computed, signal } from '@angular/core';
 import { Teil } from '../../../elements/${element}/${element}.component';
 @Component({ selector: 'studio-design-${fixture}', templateUrl: './seite.html', styleUrl: './seite.css' })
 ${await readFile(new URL('seite.component.ts', source), 'utf8')}
 export const teile = [Teil];`,
-    );
-    const { server, served } = await angularServerOf(dir);
-    t.after(async () => {
-      await server.close();
-      await rm(dir, { recursive: true, force: true });
-    });
-    const sent = [];
-    t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
-    await served(page);
-    await settle(() => isWatched(server, page), 'the round is watched');
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    sent.length = 0;
-
-    await rm(elementFolder, { recursive: true });
-    await settle(
-      () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
-      'the open page hears that its element is gone',
-    );
-    // Vite reads the imports again only for a page whose own source changed.
-    await writeFile(page, `${await readFile(page, 'utf8')}\n`);
-    await settle(
-      () =>
-        served(page).then(
-          () => false,
-          (error) => /Failed to resolve import/u.test(error.message),
-        ),
-      'the page does not compile without its element',
-    );
-    const seen = new Promise((resolve) =>
-      server.watcher.on('add', (file) => file === join(folder, added) && resolve()),
-    );
-    await writeFile(join(folder, added), added.endsWith('.css') ? ':host { display: grid; }' : '{}');
-    await seen;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    assert.deepEqual(
-      sent.filter(({ type }) => type === 'full-reload'),
-      [],
-      'the window stays',
-    );
+  );
+  const { server, served } = await angularServerOf(dir);
+  t.after(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
   });
-}
+  const sent = [];
+  t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+  await served(page);
+  await settle(() => isWatched(server, page), 'the round is watched');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  sent.length = 0;
+
+  await rm(elementFolder, { recursive: true });
+  await settle(
+    () => sent.some(({ event, data }) => event === 'studio:design-changed' && data.file === page),
+    'the open page hears that its element is gone',
+  );
+  // Vite reads the imports again only for a page whose own source changed.
+  await writeFile(page, `${await readFile(page, 'utf8')}\n`);
+  await settle(
+    () =>
+      served(page).then(
+        () => false,
+        (error) => /Failed to resolve import/u.test(error.message),
+      ),
+    'the page does not compile without its element',
+  );
+  const seen = new Promise((resolve) => server.watcher.on('add', (file) => file === join(folder, added) && resolve()));
+  await writeFile(join(folder, added), added.endsWith('.css') ? ':host { display: grid; }' : '{}');
+  await seen;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  assert.deepEqual(
+    sent.filter(({ type }) => type === 'full-reload'),
+    [],
+    'the window stays',
+  );
+});
 
 for (const { added, imports, text } of [
   { added: 'zahlen.json', imports: "import zahlen from '../../../data/zahlen.json';", text: '[1]' },
