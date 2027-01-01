@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { placeStandOf } from './drawing-places.mjs';
 import { COMPONENTS_DIR, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
+import { sdkPartIdsDrawnOn } from './sdk-hosts.mjs';
 import {
   BROWSER_COLUMNS,
   drawWithUse,
@@ -50,6 +51,7 @@ const markupOf = (folder, drawing) =>
 
 /** What the id of an own component starts with among the parts, so it is never taken for one of the SDK. */
 const OWN_PART = 'own:';
+const OWN_ATTRIBUTE = 'studio-component-';
 
 const rowCountOf = (folder, drawing) =>
   markupOf(folder, drawing).split(/<div data-use-row=|<td data-use-column=/u).length - 1;
@@ -211,8 +213,27 @@ export const mergedPairsOf = (pairs, looks) => {
   return kept.map(({ pair }) => pair);
 };
 
-/** By drawing the states of the browser that leave it, whole rows and columns as `ids` and single `cells`: one that only something the component holds is in, and one that changes the component as it does at rest in a drawing that shows it. */
-export const statesLeavingOf = (drawings, shots) => {
+/** Tells of the `own` of a row or cell of `part` whether its state stands elsewhere: what reacts is plain content of the use, or belongs to another part that has one of the `views`. */
+export const heldElsewhereOf = (part, views) => {
+  const idsOn = (element) => {
+    const own = element.attributes.filter((name) => name.startsWith(OWN_ATTRIBUTE));
+
+    return [
+      ...own.map((name) => views.find(({ attribute }) => attribute === name)?.id ?? name),
+      ...sdkPartIdsDrawnOn(element),
+    ];
+  };
+
+  return ({ heldBy }) => {
+    if (!heldBy) return false;
+    const ids = heldBy.flatMap(idsOn);
+
+    return !ids.length || ids.some((id) => id !== part.id && views.some((view) => view.id === id));
+  };
+};
+
+/** By drawing the states of the browser that leave it, whole rows and columns as `ids` and single `cells`: one that `isElsewhere`, and one that changes the component as it does at rest in a drawing that shows it. */
+export const statesLeavingOf = (drawings, shots, isElsewhere) => {
   const found = drawings.map((drawing) => ({ drawing, shot: shotOf(shots, drawing) }));
   const stateOf = ({ id, line, column }) => [column, line, id].find((one) => browserIds.has(one));
   const isRestOfState = ({ line, column }) => column === undefined || line === REST_ROW || column === REST_ROW;
@@ -235,13 +256,20 @@ export const statesLeavingOf = (drawings, shots) => {
   });
   for (const { shot } of byHome)
     for (const section of shot?.sections ?? [])
-      if (section.own && !homes.has(stateOf(section)) && isRestOfState(section) && isSeen(shot, section))
+      if (
+        section.own &&
+        !homes.has(stateOf(section)) &&
+        isRestOfState(section) &&
+        !isElsewhere(section.own) &&
+        isSeen(shot, section)
+      )
         homes.set(stateOf(section), section);
   const isLeaving = (section) => {
     const home = homes.get(stateOf(section));
 
     return (
-      !!section.own && (section.own.isHeld || (!!home && home !== section && home.own.change === section.own.change))
+      !!section.own &&
+      (isElsewhere(section.own) || (!!home && home !== section && home.own.change === section.own.change))
     );
   };
 
@@ -464,8 +492,8 @@ export const leavingOf = (folder, part, { rows, homes, twins = {}, pairs = {}, s
 };
 
 /** The rows and columns of the tables of an own component that look like another one in every cell, in the shape of `leavingOf`. The look at rest comes first, so it stays and carries the names; a whole table leaves for one with the same rows. */
-export const leavingOwnOf = (folder, part, shots) => {
-  const states = statesLeavingOf(part.drawings, shots);
+export const leavingOwnOf = (folder, part, shots, views = []) => {
+  const states = statesLeavingOf(part.drawings, shots, heldElsewhereOf(part, views));
   const tables = part.drawings
     .toSorted((one, other) => Number(!!other.isRest) - Number(!!one.isRest))
     .map((drawing) => ({
@@ -671,8 +699,11 @@ export const sdkAlikeOf = ({
     const { part } = one;
     const shots = await steadyShotsOf(folder, one);
     if (!shots) return null;
+    const views = one.viewed.filter(
+      ({ drawings }) => !drawings || drawings.some((drawing) => rowCountOf(folder, drawing)),
+    );
     if (part.isOwn) {
-      const leaving = leavingOwnOf(folder, part, shots);
+      const leaving = leavingOwnOf(folder, part, shots, views);
 
       return { rows: Object.fromEntries(Object.entries(leaving).map(([id, { ids }]) => [id, ids])), leaving };
     }
@@ -681,7 +712,7 @@ export const sdkAlikeOf = ({
     const states = Object.assign(
       {},
       ...[...Map.groupBy(part.drawings, ({ kind }) => kind).values()].map((drawings) =>
-        statesLeavingOf(drawings, shots),
+        statesLeavingOf(drawings, shots, heldElsewhereOf(part, views)),
       ),
     );
     const alike = alikeRowsOf(part, shots);
@@ -908,8 +939,16 @@ export const sdkAlikeOf = ({
         }
     const shown = { ...state, pages: undefined };
     const all = [...parts.values()].map(({ part }) => part);
+    const components = (state.pages ?? []).flatMap(({ page }) =>
+      (page?.components ?? []).map(({ id }) => ({ id: `${OWN_PART}${id}`, attribute: `${OWN_ATTRIBUTE}${id}` })),
+    );
     tellLeaving(folder, all);
-    const due = [...parts.values()].map((one) => ({ ...one, state: shown, isLastTry: false }));
+    const due = [...parts.values()].map((one) => ({
+      ...one,
+      viewed: [...all, ...components],
+      state: shown,
+      isLastTry: false,
+    }));
     last = last.then(async () => {
       for (const one of due) {
         do await new Promise((resolve) => setTimeout(resolve, pauseMs));

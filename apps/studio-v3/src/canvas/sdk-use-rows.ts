@@ -74,7 +74,7 @@ export const operatedIn = (row: Element) => {
   return inside.find((one) => !one.hasAttribute(SOURCE_PLACE_ATTRIBUTE)) ?? inside[0] ?? null;
 };
 
-const isAt = (element: Element, place: string) => {
+export const isAt = (element: Element, place: string) => {
   try {
     return element.matches(place);
   } catch {

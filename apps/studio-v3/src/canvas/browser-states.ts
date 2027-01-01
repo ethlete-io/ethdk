@@ -145,6 +145,9 @@ export const markStates = (
   return named ? { words: named.words, element: named.element, all } : null;
 };
 
+export const forcedStatesOf = (element: Element) =>
+  (element.getAttribute(FORCED_ATTRIBUTE) ?? '').split(' ').filter(Boolean);
+
 /** The element under `row` that is in the states asked for; those around it only follow. */
 export const deepestForcedIn = (row: HTMLElement) =>
   [row, ...row.querySelectorAll('*')].filter((one) => one.getAttribute(FORCED_ATTRIBUTE)).at(-1) ?? null;

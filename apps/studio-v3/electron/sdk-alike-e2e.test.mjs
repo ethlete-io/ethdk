@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 
@@ -46,64 +46,95 @@ for (const [name, { html, hasLabel, equal }] of Object.entries(PRODUCTS))
 const STATES = [':hover', ':focus-visible', ':hover:active'];
 const REACTS =
   '.ziel { padding: 8px; background: #eee; } .ziel:hover { background: #fc6; } .ziel:active { background: #c60; }';
-const USES_BUTTON = '<b>{{ name() }}</b> <button et-button type="button">Mehr</button>';
+const USES_BUTTON = '<button et-button type="button">Mehr</button>';
+const SORTE = 'components/sorte/sorte';
+const SPIEL = 'components/spiel/spiel';
+const PADDED = ':host { display: block; padding: 8px; background: rgb(240, 243, 250); }';
+const shopWith = (css) => ({
+  ...SHOP,
+  [`${SORTE}.html`]: `<b>{{ name() }}</b><span>{{ preis() }} Euro</span>@if (knapp()) {<i>Fast weg</i>}${USES_BUTTON}`,
+  [`${SORTE}.css`]: `${PADDED} ${css}`,
+  [`${SORTE}.component.ts`]:
+    'export class Sorte { public name = input.required<string>(); public preis = input.required<number>(); public knapp = input(false); }',
+});
+const clubWith = (css) => ({
+  ...CLUB,
+  [`${SPIEL}.html`]: `<b>Gegen {{ gast() }}</b>@if (heim()) {<span>Heimspiel</span>}${USES_BUTTON}`,
+  [`${SPIEL}.css`]: `${PADDED} ${css}`,
+});
 
-/** `gone` and `kept` are the components whose view shows no state of the browser, and those that show at least the one under the pointer. */
+/** `gone` and `kept` are the components whose view shows no state of the browser, and those that show at least the one under the pointer, each with the title of its row. */
 const REACTING = {
-  tischlerei: {
-    gone: ['scrollable'],
-    kept: [],
+  'tischlerei: a part with links, and one whose single buttons have no view of their own': {
+    gone: { scrollable: 'Scrollable' },
+    kept: { 'forms/selection-list/segmented-button-group': 'Segmented button group' },
     files: {
       ...pageOf(
-        '<et-scrollable><a class="ziel" href="#a">Eiche</a><a class="ziel" href="#b">Buche</a></et-scrollable>',
+        '<et-scrollable><a class="ziel" href="#a">Eiche</a><a class="ziel" href="#b">Buche</a></et-scrollable><et-segmented-button-group value="a" aria-label="Holz"><et-segmented-button value="a">Eiche</et-segmented-button><et-segmented-button value="b">Buche</et-segmented-button></et-segmented-button-group>',
       ),
       'pages/start/page.css': REACTS,
     },
   },
-  'shop with a look of its own': {
-    gone: [],
-    kept: ['own:sorte'],
-    files: {
-      ...SHOP,
-      'components/sorte/sorte.html': USES_BUTTON,
-      'components/sorte/sorte.css': ':host { display: block; padding: 8px; } :host(:hover) { background: #fea; }',
-    },
+  'shop: a component that only uses a button': {
+    gone: { 'own:sorte': 'Sorte' },
+    kept: { button: 'Button' },
+    files: shopWith(''),
   },
-  shop: {
-    gone: ['own:sorte'],
-    kept: ['button'],
-    files: {
-      ...SHOP,
-      'components/sorte/sorte.html': USES_BUTTON,
-      'components/sorte/sorte.css': ':host { display: block; padding: 8px; }',
-    },
+  'club: a component that only uses a button': {
+    gone: { 'own:spiel': 'Spiel' },
+    kept: { button: 'Button' },
+    files: clubWith(''),
+  },
+  'shop: a component that changes itself around a button': {
+    gone: {},
+    kept: { 'own:sorte': 'Sorte' },
+    files: shopWith(':host(:hover) { background: #fea; }'),
+  },
+  'club: a component that under the pointer changes only the button it uses': {
+    gone: {},
+    kept: { 'own:spiel': 'Spiel' },
+    files: clubWith(':host(:hover) button { background: #fea; }'),
   },
 };
 
+const statesShownIn = () => [
+  ...new Set(
+    [...document.querySelectorAll('[data-drawing] :is([data-use-row], td[data-use-column])')]
+      .filter((one) =>
+        [...one.querySelectorAll('[data-use]')].some((use) =>
+          use.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        ),
+      )
+      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn),
+  ),
+];
+
 for (const [name, { gone, kept, files }] of Object.entries(REACTING))
-  test(`${name}: a component shows the states of the browser only when it changes itself`, async (t) => {
-    const { output } = await openProduct(t, files);
-    const answers = () =>
-      Object.fromEntries(
-        [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => [
-          JSON.parse(json).part,
-          JSON.parse(json).rows,
-        ]),
+  test(`${name}: the states of the browser stand where something reacts`, async (t) => {
+    const { output, pick, canvas, shot } = await openProduct(t, files);
+    const answered = () => [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json).part);
+    const all = { ...gone, ...kept };
+    await waitFor(() => Object.keys(all).every((part) => answered().includes(part)), 'the answers', 90_000);
+    for (const [part, title] of Object.entries(all)) {
+      await pick(title);
+      let shown = [];
+      let before;
+      await waitFor(
+        async () => {
+          before = JSON.stringify(shown);
+          shown = await canvas().evaluate(statesShownIn);
+          await canvas().waitForTimeout(1500);
+
+          return shown.includes('rest') && JSON.stringify(shown) === before;
+        },
+        `the view of ${part} at rest`,
+        60_000,
       );
-    await waitFor(() => [...gone, ...kept].every((part) => answers()[part]), 'the answers', 90_000).catch(
-      () => undefined,
-    );
-    if (process.env['STUDIO_SHOT_DIR']) console.log(name, JSON.stringify(answers()));
-    for (const part of gone) {
-      const rows = Object.values(answers()[part] ?? {}).flat();
-      for (const state of STATES) assert.ok(rows.includes(state), `${part} leaves ${state} to what it holds`);
+      await shot(`${name.split(':')[0]}-${title}`);
+      const states = shown.filter((id) => STATES.includes(id));
+      if (part in gone) assert.deepEqual(states, [], `${part} leaves the states to what it holds`);
+      else assert.ok(states.includes(':hover'), `${part} shows its look under the pointer`);
     }
-    for (const part of kept)
-      assert.ok(
-        Object.values(answers()[part] ?? { none: [':hover'] }).some((ids) => !ids.includes(':hover')) ||
-          !Object.keys(answers()[part]).length,
-        `${part} keeps its own look under the pointer`,
-      );
   });
 
 const glassOf = (html) =>

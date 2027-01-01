@@ -186,6 +186,27 @@ export function sdkPartIdsOn(node) {
   return new Set([...sdkClassesOn(node)].map(({ part }) => part));
 }
 
+/** @type {SelectorMatcher<SdkClass> | null} */
+let drawnMatcher = null;
+
+/** The parts of the SDK components, and of the directives with a look, on an element of a document, which holds its attribute names in lower case. @param {{ tag: string; attributes: string[] }} element */
+export const sdkPartIdsDrawnOn = ({ tag, attributes }) => {
+  if (!drawnMatcher) {
+    drawnMatcher = new SelectorMatcher();
+    for (const sdkClass of sdkClasses())
+      if (sdkClass.hasLook || sdkClass.name.endsWith('Component'))
+        drawnMatcher.addSelectables(CssSelector.parse(sdkClass.selector.toLowerCase()), sdkClass);
+  }
+  const element = new CssSelector();
+  element.setElement(tag);
+  for (const name of attributes) element.addAttribute(name, '');
+  /** @type {Set<string>} */
+  const parts = new Set();
+  drawnMatcher.match(element, (_, { part }) => parts.add(part));
+
+  return [...parts];
+};
+
 /** @param {Iterable<SdkClass>} classes */
 const inputsOf = (classes) => {
   /** @type {Map<string, SdkClass['inputs'][string][]>} */

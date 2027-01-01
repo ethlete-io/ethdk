@@ -13,6 +13,7 @@ import {
   homesOf,
   leavingOf,
   leavingOwnOf,
+  heldElsewhereOf,
   statesLeavingOf,
   mergedPairsOf,
   pairsToTry,
@@ -905,6 +906,9 @@ for (const [name, uses] of Object.entries(USES)) {
   });
 }
 
+const VIEWS = [{ id: 'scrollable' }, { id: 'button' }, { id: 'own:sorte', attribute: 'studio-component-sorte' }];
+const at = (tag, ...attributes) => ({ tag, attributes });
+
 /** Two drawings of one component: its states once, and each value of an input in every state. */
 const statesOf = (own) => {
   const states = { id: 'states', name: 'States' };
@@ -927,15 +931,27 @@ const statesOf = (own) => {
       ),
       shotWith('states', [{ id: 'rest' }, { id: ':hover', own: own.rest }]),
     ],
+    heldElsewhereOf({ id: 'scrollable' }, VIEWS),
   );
 };
-const changed = (change) => ({ change, isHeld: false });
+const changed = (change) => ({ change });
 
-test('a state that only something inside is in leaves every drawing', () => {
-  const held = { change: '', isHeld: true };
-  const own = { rest: held, rot: { ':hover': held }, blau: { ':hover': held } };
-  assert.deepEqual(statesOf(own), { farbe: { ids: [':hover'], cells: [] }, states: { ids: [':hover'], cells: [] } });
-});
+const HELD = {
+  'a link of the page': { heldBy: [at('a', 'class', 'href')], isGone: true },
+  'a button with a view of its own': { heldBy: [at('button', 'et-button')], isGone: true },
+  'what a component of the product draws': { heldBy: [at('b'), at('li', 'studio-component-sorte')], isGone: true },
+  'a component of the product without a view': { heldBy: [at('b'), at('li', 'studio-component-preis')], isGone: false },
+  'a part without a view': { heldBy: [at('input'), at('et-segmented-button')], isGone: false },
+  'another use of the same part': { heldBy: [at('et-scrollable')], isGone: false },
+};
+
+for (const [name, { heldBy, isGone }] of Object.entries(HELD))
+  test(`${name}: its states leave what holds it only when they stand elsewhere`, () => {
+    const ownOf = (change) => ({ ':hover': { change, heldBy } });
+    const own = { rest: ownOf('grund')[':hover'], rot: ownOf('rand'), blau: ownOf('schrift') };
+    const all = { ids: [':hover'], cells: [] };
+    assert.deepEqual(statesOf(own), isGone ? { farbe: all, states: all } : {});
+  });
 
 test('a state stands beside a value only where it changes the component in another way', () => {
   const same = { rest: changed('rand'), rot: { ':hover': changed('rand') }, blau: { ':hover': changed('rand') } };

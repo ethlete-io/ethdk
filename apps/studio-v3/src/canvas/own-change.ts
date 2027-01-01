@@ -1,10 +1,14 @@
 /* eslint-disable ethlete/no-dom-query -- a use holds the agent's own markup; no Angular query sees it */
 import { ɵgetLContext as getLContext } from '@angular/core';
-import { deepestForcedIn, WHEN_ATTRIBUTE } from './browser-states.ts';
-import { USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
+import { deepestForcedIn, forcedStatesOf, WHEN_ATTRIBUTE } from './browser-states.ts';
+import { isAt, USE_WHEN_ATTRIBUTE } from './sdk-use-rows.ts';
+import { placesWithRule } from './state-rules.ts';
 
-/** `change` is what the state changes on the elements of the component itself, empty for nothing. `isHeld` when only something the component holds is in the state and changes. */
-export type OwnChange = { change: string; isHeld: boolean };
+/** An element by its tag and the names of its attributes. */
+export type HeldElement = { tag: string; attributes: string[] };
+
+/** `change` is what the state changes on the elements of the component itself, else on what it holds. `heldBy` only when the component itself does not react: the element in the state and the components it belongs to, from the inside out. */
+export type OwnChange = { change: string; heldBy?: HeldElement[] };
 
 const HOST = 0;
 const TYPE = 1;
@@ -43,7 +47,9 @@ const isOwnOf = (use: Element, element: Element) => {
   return false;
 };
 
-const ownElementsOf = (use: Element) => [use, ...use.querySelectorAll('*')].filter((one) => isOwnOf(use, one));
+const allOf = (use: Element) => [use, ...use.querySelectorAll('*')];
+
+const ownElementsOf = (use: Element) => allOf(use).filter((one) => isOwnOf(use, one));
 
 const changesOf = (rest: CSSStyleDeclaration, now: CSSStyleDeclaration) =>
   [...now].flatMap((name) => {
@@ -94,6 +100,23 @@ const restOf = (slot: HTMLElement) => {
   return useIn([...(cells ?? [])].find(({ dataset }) => dataset['useColumn'] === column)?.querySelector(SLOT_IN_CELL));
 };
 
+const heldElementOf = (element: Element): HeldElement => ({
+  tag: element.localName,
+  attributes: element.getAttributeNames(),
+});
+
+/** `inState` and the components it belongs to in `use`, from the inside out. */
+const heldByIn = (use: Element, inState: Element) => {
+  const held = [inState];
+  for (let host = drawnBy(inState)?.host; host instanceof Element && host !== use && use.contains(host);) {
+    if (held.includes(host)) break;
+    held.push(host);
+    host = drawnBy(host)?.host;
+  }
+
+  return held;
+};
+
 /** Tells for the rows and cells of a drawing that are shown in a state of the browser what of the component itself changes; null for any other. */
 export const ownChangesIn = () => {
   const known = new Map<Element, Element[]>();
@@ -103,14 +126,32 @@ export const ownChangesIn = () => {
 
     return own;
   };
+  const places = new Map<string, readonly string[]>();
+  const hasRuleFor = (element: Element, state: string) => {
+    const known = places.get(state) ?? placesWithRule(element.ownerDocument, state);
+    places.set(state, known);
+
+    return known.some((place) => isAt(element, place));
+  };
+  const isReacting = (element: Element) => forcedStatesOf(element).some((state) => hasRuleFor(element, state));
 
   return (slot: HTMLElement): OwnChange | null => {
     const use = whenOf(slot) ? useIn(slot) : null;
     const rest = use && restOf(slot);
     const inState = use && deepestForcedIn(slot);
     if (!use || !rest || !inState) return null;
-    const change = changeBetween(elementsOf(rest), elementsOf(use));
+    const own = elementsOf(use);
+    const change = changeBetween(elementsOf(rest), own);
+    if (change) return { change };
+    const [all, allAtRest] = [allOf(use), allOf(rest)];
+    if (own.includes(inState) || own.some(isReacting)) return { change: changeBetween(allAtRest, all) };
+    const heldBy = heldByIn(use, inState);
+    const outermost = heldBy.at(-1) ?? inState;
+    const outermostAtRest = allAtRest[all.indexOf(outermost)];
 
-    return { change, isHeld: !change && use !== inState && use.contains(inState) && !isOwnOf(use, inState) };
+    return {
+      change: outermostAtRest ? changeBetween(allOf(outermostAtRest), allOf(outermost)) : '',
+      heldBy: heldBy.map(heldElementOf),
+    };
   };
 };
