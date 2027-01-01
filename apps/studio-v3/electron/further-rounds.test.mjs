@@ -270,6 +270,7 @@ test('a proposal of a further page keeps its place when the frame section it fol
 });
 
 test("a round of the frame's header itself still belongs to the start page", async (t) => {
+  const [, { files }] = PAGES;
   const { folder } = await openWith(t, files);
   const round = (page) => ({
     ...alternative(`pages/${page}/kopf-round-1`, 'a', '<b>Eins</b><a data-page="team">Team</a>'),
