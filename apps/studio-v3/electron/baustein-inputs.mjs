@@ -69,6 +69,8 @@ export const placedInputScopeOf = ({ attributes, inputs }, aliases, scope) => {
   return values;
 };
 
+/** The only functions `valueOf` may call: any other one is a method of a value, which has no receiver here. */
+const signalStarts = new WeakSet();
 const isOwn = (receiver) => receiver instanceof ImplicitReceiver || receiver instanceof ThisReceiver;
 
 /** What an expression is with the values in `scope`: `{ value }`, or null where it reads anything else. */
@@ -110,7 +112,7 @@ export const valueOf = (ast, scope = new Map()) => {
     if (isOwn(receiver)) return scope.get(inputCallOf(name), ast.receiver) ?? null;
     const held = valueOf(ast.receiver, scope)?.value;
 
-    return typeof held === 'function' ? { value: held() } : null;
+    return signalStarts.has(held) ? { value: held() } : null;
   }
   if (!(ast instanceof PropertyRead)) return null;
   if (isOwn(ast.receiver)) return scope.get(ast.name, ast) ?? null;
@@ -212,6 +214,7 @@ const signalsOf = (members) =>
     if (!found) return [];
     const start = () => found.value;
     start.toJSON = start;
+    signalStarts.add(start);
 
     return [[name.getText(), { value: start }]];
   });

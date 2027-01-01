@@ -247,3 +247,10 @@ test('a row, a list item and an option that a block repeats stay in their block 
     for (const block of blocks) assert.ok(found.includes(block), `${name}: ${block} in ${found}`);
   }
 });
+
+test('a block over the result of a method call is read without calling the method', async (t) => {
+  const { component } = await splitOf(t, {
+    'components/karte/karte.html': `@for (one of ['a', 'b'].slice(); track one) {<i>{{ one }}</i>}`,
+  });
+  assert.equal((await component()).error, undefined);
+});
