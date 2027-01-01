@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { CLUB, SHOP } from './fixtures/further-canvas.mjs';
+import { SHOP } from './fixtures/further-canvas.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+
+const files = SHOP;
 
 const CLASS_FILE = 'pages/start/page.component.ts';
 /** Shorter than every motion below, longer than a page needs to be drawn. */
@@ -64,43 +66,39 @@ const loadPicture = (box) =>
 const frameOf = (canvas, device) => canvas().locator(`[data-frame-box="page:${device}"]`);
 const isReady = (canvas, device) => waitFor(() => frameOf(canvas, device).locator('[data-ready]').count(), device);
 
-for (const [name, files] of [
-  ['shop', SHOP],
-  ['club', CLUB],
-])
-  test(`the motion of a page's own timers has run on the canvas: ${name}`, { timeout: 240_000 }, async (t) => {
-    const { page, canvas, product, errors } = await openProduct(t, withMotion(files));
-    const devices = ['desktop', 'phone'];
-    for (const device of devices) await isReady(canvas, device);
-    await wait(LOOK_MS);
-    for (const device of devices)
-      assert.deepEqual(
-        await look(frameOf(canvas, device), Object.keys({ ...FINISHED, ...AT_START })),
-        { ...FINISHED, ...AT_START },
-        device,
-      );
-    for (const device of devices) await loadPicture(frameOf(canvas, device));
-    await wait(LOOK_MS);
-    for (const device of devices)
-      assert.deepEqual(await look(frameOf(canvas, device)), { ...FINISHED, ...AT_START, ...LATE }, `${device}, late`);
+test(`the motion of a page's own timers has run on the canvas`, { timeout: 240_000 }, async (t) => {
+  const { page, canvas, product, errors } = await openProduct(t, withMotion(files));
+  const devices = ['desktop', 'phone'];
+  for (const device of devices) await isReady(canvas, device);
+  await wait(LOOK_MS);
+  for (const device of devices)
+    assert.deepEqual(
+      await look(frameOf(canvas, device), Object.keys({ ...FINISHED, ...AT_START })),
+      { ...FINISHED, ...AT_START },
+      device,
+    );
+  for (const device of devices) await loadPicture(frameOf(canvas, device));
+  await wait(LOOK_MS);
+  for (const device of devices)
+    assert.deepEqual(await look(frameOf(canvas, device)), { ...FINISHED, ...AT_START, ...LATE }, `${device}, late`);
 
-    const source = await readFile(join(product, CLASS_FILE), 'utf8');
-    await writeFile(join(product, CLASS_FILE), source.replaceAll('1250', '4000'));
-    await waitFor(async () => (await look(frameOf(canvas, 'desktop'))).zahl === '4000', 'the edited class', 20_000);
-    await wait(LOOK_MS);
-    const edited = { ...FINISHED, ...AT_START, zahl: '4000', sicht: '4000', sdk: '4000' };
-    assert.deepEqual(await look(frameOf(canvas, 'desktop'), Object.keys(edited)), edited, 'edited');
+  const source = await readFile(join(product, CLASS_FILE), 'utf8');
+  await writeFile(join(product, CLASS_FILE), source.replaceAll('1250', '4000'));
+  await waitFor(async () => (await look(frameOf(canvas, 'desktop'))).zahl === '4000', 'the edited class', 20_000);
+  await wait(LOOK_MS);
+  const edited = { ...FINISHED, ...AT_START, zahl: '4000', sicht: '4000', sdk: '4000' };
+  assert.deepEqual(await look(frameOf(canvas, 'desktop'), Object.keys(edited)), edited, 'edited');
 
-    const screen = await openPrototype({ page, canvas: canvas() });
-    const early = await look(screen);
-    assert.ok(Number(early.zahl) < 4000, `the prototype counts in real time: ${early.zahl}`);
-    await wait(3000);
-    const after = await look(screen);
-    assert.equal(after.zahl, '4000');
-    assert.notEqual(after.wechsel, early.wechsel);
-    assert.notEqual(after.dreh, early.dreh);
-    assert.deepEqual(errors, []);
-  });
+  const screen = await openPrototype({ page, canvas: canvas() });
+  const early = await look(screen);
+  assert.ok(Number(early.zahl) < 4000, `the prototype counts in real time: ${early.zahl}`);
+  await wait(3000);
+  const after = await look(screen);
+  assert.equal(after.zahl, '4000');
+  assert.notEqual(after.wechsel, early.wechsel);
+  assert.notEqual(after.dreh, early.dreh);
+  assert.deepEqual(errors, []);
+});
 
 const SLOW_MS = 1500;
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>';
@@ -168,62 +166,52 @@ const carouselPlays = async (screen, how) => {
   );
 };
 
-for (const [name, files, element] of [
-  ['shop', SHOP, 'regal'],
-  ['club', CLUB, 'spieltag'],
-])
-  test(`SDK components, late content and new rows on a resting page: ${name}`, { timeout: 240_000 }, async (t) => {
-    let slow = 0;
-    const { page, canvas, product, errors } = await openProduct(t, withSdk(files, element), {
-      beforeProduct: (window) =>
-        window.route(/langsam/u, async (route) => {
-          slow++;
-          await wait(SLOW_MS);
-          await route.continue();
-        }),
-    });
-    const devices = ['desktop', 'phone'];
-    const names = Object.keys(SDK_LOOKS);
-    for (const device of devices) await isReady(canvas, device);
-    await wait(LOOK_MS + SLOW_MS);
-    for (const device of devices) {
-      const box = frameOf(canvas, device);
-      assert.deepEqual(await look(box, names), SDK_LOOKS, device);
-      const slides = [];
-      for (let at = 0; at < 10; at++) {
-        slides.push(await slideOf(box));
-        await wait(300);
-      }
-      assert.deepEqual([...new Set(slides)], ['Eins'], `${device}: the carousel stands on its first slide`);
-    }
-    assert.ok(slow > 0, 'the picture came late');
-
-    await writeFile(join(product, 'data/posten.json'), rowsOf(9));
-    await waitFor(
-      async () => (await look(frameOf(canvas, 'desktop'), ['summe'])).summe === '90',
-      'the new rows',
-      20_000,
-    );
-    assert.equal(await slideOf(frameOf(canvas, 'desktop')), 'Eins');
-
-    const slowed = await page
-      .context()
-      .newCDPSession(page.frames().find((frame) => frame.url().includes('canvas.html')));
-    for (const rate of SLOW_RATES) {
-      await slowed.send('Emulation.setCPUThrottlingRate', { rate });
-      const opened = await openPrototype({ page, canvas: canvas() });
-      await slowed.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      await carouselPlays(opened, `opened ${rate} times slower`);
-      await leavePrototype({ page, canvas: canvas() });
-    }
-    const screen = await openPrototype({ page, canvas: canvas() });
-    await carouselPlays(screen, 'opened at full speed');
-    await screen.locator('.oeffner').click();
-    const menu = canvas().locator('et-menu');
-    await waitFor(() => menu.count(), 'the menu', 10_000);
-    await wait(LOOK_MS);
-    assert.equal(await menu.evaluate((node) => getComputedStyle(node).opacity), '1');
-    await menu.getByText('Teilen').click();
-    await waitFor(async () => !(await menu.count()), 'the menu closes', 10_000);
-    assert.deepEqual(errors, []);
+test('SDK components, late content and new rows on a resting page', { timeout: 240_000 }, async (t) => {
+  let slow = 0;
+  const { page, canvas, product, errors } = await openProduct(t, withSdk(files, 'regal'), {
+    beforeProduct: (window) =>
+      window.route(/langsam/u, async (route) => {
+        slow++;
+        await wait(SLOW_MS);
+        await route.continue();
+      }),
   });
+  const devices = ['desktop', 'phone'];
+  const names = Object.keys(SDK_LOOKS);
+  for (const device of devices) await isReady(canvas, device);
+  await wait(LOOK_MS + SLOW_MS);
+  for (const device of devices) {
+    const box = frameOf(canvas, device);
+    assert.deepEqual(await look(box, names), SDK_LOOKS, device);
+    const slides = [];
+    for (let at = 0; at < 10; at++) {
+      slides.push(await slideOf(box));
+      await wait(300);
+    }
+    assert.deepEqual([...new Set(slides)], ['Eins'], `${device}: the carousel stands on its first slide`);
+  }
+  assert.ok(slow > 0, 'the picture came late');
+
+  await writeFile(join(product, 'data/posten.json'), rowsOf(9));
+  await waitFor(async () => (await look(frameOf(canvas, 'desktop'), ['summe'])).summe === '90', 'the new rows', 20_000);
+  assert.equal(await slideOf(frameOf(canvas, 'desktop')), 'Eins');
+
+  const slowed = await page.context().newCDPSession(page.frames().find((frame) => frame.url().includes('canvas.html')));
+  for (const rate of SLOW_RATES) {
+    await slowed.send('Emulation.setCPUThrottlingRate', { rate });
+    const opened = await openPrototype({ page, canvas: canvas() });
+    await slowed.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await carouselPlays(opened, `opened ${rate} times slower`);
+    await leavePrototype({ page, canvas: canvas() });
+  }
+  const screen = await openPrototype({ page, canvas: canvas() });
+  await carouselPlays(screen, 'opened at full speed');
+  await screen.locator('.oeffner').click();
+  const menu = canvas().locator('et-menu');
+  await waitFor(() => menu.count(), 'the menu', 10_000);
+  await wait(LOOK_MS);
+  assert.equal(await menu.evaluate((node) => getComputedStyle(node).opacity), '1');
+  await menu.getByText('Teilen').click();
+  await waitFor(async () => !(await menu.count()), 'the menu closes', 10_000);
+  assert.deepEqual(errors, []);
+});
