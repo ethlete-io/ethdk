@@ -214,16 +214,17 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     await placed(await box.getAttribute('data-frame-box'), { scale: 0.5 });
     const pressed = box.locator('#unten');
     const isOn = async (locator, what, target = pressed) => {
-      const own = await target.evaluate((element) => element.getBoundingClientRect().toJSON());
+      let seen, own;
       await waitFor(
         async () => {
-          const seen = await locator();
+          seen = await locator();
+          own = await target.evaluate((element) => element.getBoundingClientRect().toJSON());
 
           return !!seen && ['x', 'y', 'width', 'height'].every((side) => Math.abs(seen[side] - own[side]) < 2);
         },
         what,
         15_000,
-      ).catch(async () => assert.fail(`${what}: ${JSON.stringify([await locator(), own])}`));
+      ).catch(() => assert.fail(`${what}: ${JSON.stringify([seen, own])}`));
     };
     const context = async () => (await page.getByText(/^Im Kontext:/u).allInnerTexts()).map(squeezed).join();
 
@@ -242,6 +243,16 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
       'the click takes it into the context',
       15_000,
     ).catch(async () => assert.fail(`the context after the click: ${await context()}`));
+    await waitFor(
+      () =>
+        box.evaluate((frame) => {
+          const section = frame.querySelector('[data-section="tief"]');
+
+          return Math.abs(section.getBoundingClientRect().top - frame.getBoundingClientRect().top) < 2;
+        }),
+      'the page jumps to the section of the click',
+      15_000,
+    );
     await isOn(
       () =>
         box.evaluate((frame) => {
