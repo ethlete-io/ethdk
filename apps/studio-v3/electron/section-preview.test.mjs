@@ -85,30 +85,7 @@ const productOf = async (t, { section, files, alternative }, { after = false } =
   return { product, round: join(product, round), read };
 };
 
-const page = {
-  name: 'shop',
-  section: 'suche',
-  files: {
-    'pages/start/page.html': `<section studio-element-suche #feld data-section="suche" data-name="Suche" [titel]="titel()"></section>
-<section studio-element-regal data-section="regal" data-name="Regal"></section><p>{{ stand() }}</p>`,
-    'pages/start/page.css': '',
-    'pages/start/page.component.ts': `export class Seite { private readonly geheim = signal('privat'); protected readonly titel = signal(''); private readonly suche = viewChild(DesignProduktAElementSuche);
-  constructor() { this.titel.set('aus dem Konstruktor'); }
-  protected stand() { return this.geheim() + ' ' + this.suche()?.begriff(); } }`,
-    'elements/suche/suche.json': '{ "name": "Suche", "page": "start", "tag": "section" }',
-    'elements/suche/suche.css': ':host { display: grid; }',
-    'elements/suche/suche.html': '<h1>ALT {{ titel() }}</h1>',
-    'elements/suche/suche.component.ts':
-      "export class Suche { public titel = input.required<string>(); public begriff = signal('alt'); }",
-    'elements/regal/regal.json': '{ "name": "Regal", "page": "start", "tag": "section" }',
-    'elements/regal/regal.html': '<h2>Regal</h2>',
-  },
-  alternative: {
-    html: '<h1>NEU {{ titel() }}</h1>',
-    source: "export class A { public begriff = signal('neu'); }",
-  },
-  shown: [/NEU aus dem Konstruktor/u, /<h2[^>]*>Regal/u, /privat neu/u],
-};
+const [page] = PAGES;
 
 test(`a copy of the section never shares its css scope with the page's own`, async (t) => {
   const html = page.files[`elements/${page.section}/${page.section}.html`];

@@ -21,7 +21,7 @@ const id = 'regal';
 const piece = 'sorte';
 
 test(
-  'a click on the row of a component or of new sections brings its variants into view ()',
+  'a click on the row of a component or of new sections brings its variants into view',
   { timeout: 300_000 },
   async (t) => {
     const app = await openProduct(t, files);

@@ -7,36 +7,35 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
-import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, openProduct } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const WISH = 'Ergänze die Zeile.';
 const LINE = 'Direkt ergänzt';
-const [HALL] = PICKS;
 const CASES = [
   {
-    one: HALL,
+    one: PICK,
     kind: 'section',
-    id: HALL.section,
+    id: PICK.section,
     alternative: 'fresh',
     recommended: 'like',
     rowsIn: sectionRowsIn,
     word: 'Abschnitt',
     shownIn: 'page:desktop',
   },
-  ...PICKS.slice(0, 1).map((one) => ({
-    one,
+  {
+    one: PICK,
     kind: 'component',
-    id: one.piece,
+    id: PICK.piece,
     alternative: 'nested',
     recommended: 'nested',
     broken: ['itself', 'silent'],
     rowsIn: componentRowsIn,
     word: 'Komponente',
-    shownIn: `drawing-${one.piece}-`,
-  })),
+    shownIn: `drawing-${PICK.piece}-`,
+  },
 ];
 
 const textsIn = async (dir, wanted) =>

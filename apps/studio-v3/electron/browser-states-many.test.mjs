@@ -13,7 +13,7 @@ const forcedIn = (host, selector) =>
   [...host.querySelectorAll(selector)].map((one) => one.getAttribute('data-studio-force'));
 
 const part = 'button';
-const states = [':hover', ':focus-visible', ':active'];
+const states = [':hover', ':focus', ':focus-visible', ':active'];
 
 test('each element of a drawing that names a state gets that one, the others stay at rest', () => {
   const cells = states.map((state) => `<p><${part} data-when="${state}"></${part}></p>`).join('');

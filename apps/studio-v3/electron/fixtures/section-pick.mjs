@@ -9,11 +9,7 @@ import { namedSplitOf } from './named-split.mjs';
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'split-pages');
 /** `section` has pieces the page repeats, `piece` is one of them. */
 export const PICK = { name: 'lagerleitstand', section: 'kennzahlen', piece: 'kennzahl' };
-/** Two unlike products. */
-export const PICKS = [
-  PICK,
-  { name: 'tischlerei', section: 'fragen', piece: 'frage' },
-];
+export const PICKS = [PICK, { name: 'tischlerei', section: 'fragen', piece: 'frage' }];
 const WIDE_LOOK = '.neu-marke { display: block; padding: 4px; color: rgb(200 30 30); }';
 const NEW_LOOK = `:host { display: block; }
 .stufen { display: grid; gap: 12px; padding: 16px; }

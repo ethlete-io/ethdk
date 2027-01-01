@@ -34,18 +34,18 @@ const pathTo = async (product, id, file = 'pages/start/page.html') => {
   return null;
 };
 
-const CASES = [PICK].flatMap((one) => [
+const CASES = [
   {
-    one,
+    one: PICK,
     isPlaceOld: false,
     title: 'a click made while an edit of the component is drawn is answered, the view never waits',
   },
   {
-    one,
+    one: PICK,
     isPlaceOld: true,
     title: 'a click made while the place of the drawing is measured anew is answered once the view stands',
   },
-]);
+];
 
 for (const { one, isPlaceOld, title } of CASES)
   test(`${one.name}: ${title}`, { timeout: 280_000 }, async (t) => {

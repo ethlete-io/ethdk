@@ -62,8 +62,8 @@ const filesOf = async (component) => {
 
 const [, product] = SPACING_PAGES;
 const original = spacingPageOf(product);
-const afterIn = (ids, { delta, moveAt } = product) => ids[delta < 0 ? moveAt - 2 : moveAt + 1] ?? null;
-test(`splitting keeps the whole pair rule in the compiled page scope`, async () => {
+const afterIn = (ids, { delta, moveAt }) => ids[delta < 0 ? moveAt - 2 : moveAt + 1] ?? null;
+test('splitting keeps the whole pair rule in the compiled page scope', async () => {
   const recorded = (ending) =>
     read(
       new URL(`./fixtures/split-pages/${product.name}/pages/start/layouts-round-1/seite.${ending}`, import.meta.url),
@@ -74,7 +74,7 @@ test(`splitting keeps the whole pair rule in the compiled page scope`, async () 
   assert.doesNotMatch(files[`elements/${original.right}/${original.right}.css`], /--pair-offset/u);
 });
 
-test(`the one distance of the page holds with each section at every place`, async (t) => {
+test('the one distance of the page holds with each section at every place', async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'studio-section-spacing-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const { ids, html } = original;
@@ -99,11 +99,14 @@ test(`the one distance of the page holds with each section at every place`, asyn
     }
 });
 
-for (const pageId of ['start', 'weiter']) {
+for (const { pageId, one } of [
+  { pageId: 'start', one: product },
+  { pageId: 'weiter', one: SPACING_PAGES[0] },
+]) {
   test(`${pageId}: both previews and file operations use the page's paired spacing`, async (t) => {
     const folder = await mkdtemp(join(tmpdir(), 'studio-section-spacing-'));
     t.after(() => rm(folder, { recursive: true, force: true }));
-    const page = pageId === 'start' ? original : spacingPageOf(product, 'weiter-');
+    const page = pageId === 'start' ? original : spacingPageOf(one, 'weiter-');
     const { ids, left, right } = page;
     const round = (id) => `pages/${id}/layouts-round-1`;
     const pick = (request) => adoptOption(folder, { step: 'startseite', pageId, round: 1, id: 'a', ...request });
@@ -147,15 +150,15 @@ for (const pageId of ['start', 'weiter']) {
     await pick({ section: right });
     await current(ids, [right]);
 
-    const { moveAt, delta } = product;
+    const { moveAt, delta } = one;
     const to = moveAt + delta;
     const moved = ids.with(moveAt, ids[to]).with(to, ids[moveAt]);
     const beforeMove = await keptIn(t, folder);
-    await moveSection(folder, ids[moveAt], { after: afterIn(ids) }, pageId, change('hin', pageId));
+    await moveSection(folder, ids[moveAt], { after: afterIn(ids, one) }, pageId, change('hin', pageId));
     await current(moved, []);
     await beforeMove();
     await current(ids, [right]);
-    await moveSection(folder, ids[moveAt], { after: afterIn(ids) }, pageId);
+    await moveSection(folder, ids[moveAt], { after: afterIn(ids, one) }, pageId);
     await current(moved, []);
     await moveSection(folder, ids[moveAt], { after: ids[moveAt - 1] ?? null }, pageId);
     await current(ids, [right]);

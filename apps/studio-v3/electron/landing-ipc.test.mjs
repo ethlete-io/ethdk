@@ -140,14 +140,18 @@ const studioWith = async (t, id, { files = null, isBeforePages = false } = {}) =
 
       return events.filter((event) => event.type === 'start' && shownIn(event) !== shownIn(shownBefore));
     },
-    /** The states sent, without one that only brings steps the window does not have yet: a read after the landing may overtake the `steps` event. */
+    /** The states sent, without one that only brings forward the steps of the next `steps` event: a read after the landing may overtake it. */
     landings: () => {
       const landed = [];
       let shown = null;
       let offered = null;
-      for (const { type, steps, ...state } of events) {
+      for (const [index, { type, steps, ...state }] of events.entries()) {
         if (type !== 'start' && type !== 'steps') continue;
-        const isOnlySteps = isDeepStrictEqual(state, shown) && !isDeepStrictEqual(steps, offered);
+        const told = events.slice(index + 1).find((event) => event.type === 'steps');
+        const isOnlySteps =
+          isDeepStrictEqual(state, shown) &&
+          !isDeepStrictEqual(steps, offered) &&
+          isDeepStrictEqual(steps, told?.steps);
         if (type === 'start' && !isOnlySteps) landed.push(state);
         if (type === 'start') shown = state;
         offered = steps;
