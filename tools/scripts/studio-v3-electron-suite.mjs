@@ -24,6 +24,11 @@ const STARTS_ELECTRON = /_electron\b|headless\.mjs|startXvfb|\.bin\/electron/;
 /** `--test-timeout` fails a test but leaves its file running while a child is open; this ends the file by name. */
 export const FILE_DEADLINE = `--import=${pathToFileURL(join(root, 'tools/scripts/test-file-deadline.mjs'))}`;
 
+/** The usual output, then one `file-seconds "<file>": <wall seconds>,` line for each test file. */
+export const REPORTERS = ['spec', pathToFileURL(join(root, 'tools/scripts/test-file-seconds.mjs')).href].flatMap(
+  (reporter) => [`--test-reporter=${reporter}`, '--test-reporter-destination=stdout'],
+);
+
 const NAMED_SCRIPT = /(['"`])([^'"`\s]+\.mjs)\1/g;
 
 const startsElectron = (file, read, seen = new Set()) => {
@@ -90,9 +95,9 @@ export const partOfSuite = ({ unit, electron }, part, seconds = measuredSeconds)
 
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>
   [
-    split.unit.length ? ['node', FILE_DEADLINE, '--test', ...split.unit] : undefined,
+    split.unit.length ? ['node', FILE_DEADLINE, '--test', ...REPORTERS, ...split.unit] : undefined,
     split.electron.length
-      ? ['node', FILE_DEADLINE, '--test', `--test-concurrency=${concurrency}`, ...split.electron]
+      ? ['node', FILE_DEADLINE, '--test', ...REPORTERS, `--test-concurrency=${concurrency}`, ...split.electron]
       : undefined,
   ].filter(Boolean);
 

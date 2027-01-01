@@ -18,6 +18,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import {
   FILE_DEADLINE,
+  REPORTERS,
   electronConcurrency,
   parsePart,
   partOfSuite,
@@ -50,8 +51,18 @@ test('files that start Electron are split from unit files and run with a concurr
   assert.deepEqual(split.electron, ['a.test.mjs', 'b.test.mjs', 'd.test.mjs', 'e.test.mjs']);
   assert.deepEqual(split.unit, ['c.test.mjs']);
   assert.deepEqual(suiteCommands(split, electronConcurrency(12, undefined)), [
-    ['node', FILE_DEADLINE, '--test', 'c.test.mjs'],
-    ['node', FILE_DEADLINE, '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs', 'e.test.mjs'],
+    ['node', FILE_DEADLINE, '--test', ...REPORTERS, 'c.test.mjs'],
+    [
+      'node',
+      FILE_DEADLINE,
+      '--test',
+      ...REPORTERS,
+      '--test-concurrency=6',
+      'a.test.mjs',
+      'b.test.mjs',
+      'd.test.mjs',
+      'e.test.mjs',
+    ],
   ]);
 });
 
@@ -208,6 +219,37 @@ test('waits', async () => {
     for (const pid of running()) process.kill(pid, 'SIGKILL');
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('each file gets a line with its wall seconds at the end, also a red one and one ended by its deadline', () => {
+  const dir = tempDir('suite-seconds-');
+  const write = (name, source) => {
+    writeFileSync(join(dir, name), `import { before, test } from 'node:test';\n${source}`);
+    return join(dir, name);
+  };
+  const wait = 'new Promise((resolve) => setTimeout(resolve, 1100))';
+  const files = [
+    write('slow.test.mjs', `await ${wait};\nbefore(() => ${wait});\ntest('fine', () => undefined);\n`),
+    write('red.test.mjs', "test('red', () => { throw new Error('red'); });\n"),
+    write('stuck.test.mjs', "test('stuck', () => { setInterval(() => undefined, 1000); });\n"),
+  ];
+  const [[bin, ...args]] = suiteCommands({ unit: [], electron: files }, 3);
+  const result = spawnSync(bin, args, {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined, TEST_FILE_DEADLINE_MS: '5000' },
+    timeout: 30_000,
+  });
+  const output = result.stdout + result.stderr;
+  const seconds = Object.fromEntries(
+    [...result.stdout.matchAll(/^file-seconds "(.+)": (\d+),$/gmu)].map(([, name, value]) => [name, Number(value)]),
+  );
+
+  assert.equal(result.status, 1, output);
+  assert.match(output, /ℹ duration_ms/u);
+  assert.deepEqual(Object.keys(seconds), ['red.test.mjs', 'slow.test.mjs', 'stuck.test.mjs'], output);
+  assert.ok(seconds['slow.test.mjs'] >= 3, output);
+  assert.ok(seconds['stuck.test.mjs'] >= 5, output);
 });
 
 const suiteUrl = pathToFileURL(join(import.meta.dirname, 'studio-v3-electron-suite.mjs')).href;
