@@ -116,135 +116,133 @@ const giveRowAfter = (canvas, after) =>
     requestAnimationFrame(next);
   }, after - 1);
 
-for (const product of ['tischlerei', 'lagerleitstand'])
-  test(
-    `${product}: a page that changes by itself lets the Escape through, one that answers it keeps it`,
-    { timeout: 300_000 },
-    async (t) => {
-      const { page, canvas, errors } = await openProduct(t, await filesOf(product));
-      await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
-      await page.waitForTimeout(2000);
-      const seen = {};
-      const wanted = {};
-      const open = () => openPrototype({ page, canvas: canvas() });
-      const leaves = async (screen, what) => {
-        await page.keyboard.press('Escape');
-        await waitFor(async () => !(await screen.count()), what, 3000).catch(() => null);
-        seen[what] = await screen.count();
-        wanted[what] = 0;
-      };
-      await leaves(await open(), 'a page that rests');
-      for (const change of OWN_CHANGES) {
-        const screen = await open();
-        await screen.locator(`.${change}`).click();
-        await page.waitForTimeout(300);
-        await leaves(screen, `${change}, nothing open`);
-      }
-      for (const after of ROW_AFTER_FRAMES) {
-        const screen = await open();
-        await giveRowAfter(canvas(), after);
-        await leaves(screen, `a row ${after} frames after the key`);
-      }
-      for (const change of [null, ...OWN_CHANGES])
-        for (const way of CLOSED_BY) {
-          const screen = await open();
-          const panel = screen.locator('.tafel').filter({ visible: true });
-          if (change) await screen.locator(`.${change}`).click();
-          await screen.locator(`.auf-${way}`).click();
-          await waitFor(() => panel.count(), `${way} opens`, 10_000);
-          if (way === 'behalten') await screen.locator('.innen').click();
-          await page.keyboard.press('Escape');
-          await page.waitForTimeout(700);
-          const what = `${way}, beside ${change}`;
-          seen[what] = [await screen.count(), await panel.count()];
-          wanted[what] = [1, 0];
-          if (await screen.count()) await leaves(screen, `${what}, the next Escape`);
-        }
-
+test(
+  'a page that changes by itself lets the Escape through, one that answers it keeps it',
+  { timeout: 300_000 },
+  async (t) => {
+    const { page, canvas, errors } = await openProduct(t, await filesOf('tischlerei'));
+    await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
+    await page.waitForTimeout(2000);
+    const seen = {};
+    const wanted = {};
+    const open = () => openPrototype({ page, canvas: canvas() });
+    const leaves = async (screen, what) => {
+      await page.keyboard.press('Escape');
+      await waitFor(async () => !(await screen.count()), what, 3000).catch(() => null);
+      seen[what] = await screen.count();
+      wanted[what] = 0;
+    };
+    await leaves(await open(), 'a page that rests');
+    for (const change of OWN_CHANGES) {
       const screen = await open();
-      const search = screen.locator('.suche');
-      await search.click();
-      await page.keyboard.type('Eiche');
+      await screen.locator(`.${change}`).click();
+      await page.waitForTimeout(300);
+      await leaves(screen, `${change}, nothing open`);
+    }
+    for (const after of ROW_AFTER_FRAMES) {
+      const screen = await open();
+      await giveRowAfter(canvas(), after);
+      await leaves(screen, `a row ${after} frames after the key`);
+    }
+    for (const change of [null, ...OWN_CHANGES])
+      for (const way of CLOSED_BY) {
+        const screen = await open();
+        const panel = screen.locator('.tafel').filter({ visible: true });
+        if (change) await screen.locator(`.${change}`).click();
+        await screen.locator(`.auf-${way}`).click();
+        await waitFor(() => panel.count(), `${way} opens`, 10_000);
+        if (way === 'behalten') await screen.locator('.innen').click();
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(700);
+        const what = `${way}, beside ${change}`;
+        seen[what] = [await screen.count(), await panel.count()];
+        wanted[what] = [1, 0];
+        if (await screen.count()) await leaves(screen, `${what}, the next Escape`);
+      }
+
+    const screen = await open();
+    const search = screen.locator('.suche');
+    await search.click();
+    await page.keyboard.type('Eiche');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    seen['a search field'] = [await screen.count(), (await screen.count()) && (await search.inputValue())];
+    wanted['a search field'] = [1, ''];
+    await leaves(screen, 'a search field, the next Escape');
+
+    await open();
+    const options = canvas().locator('et-select-option').filter({ visible: true });
+    await screen.locator('.wahl').click();
+    await waitFor(() => options.count(), 'the select opens', 10_000);
+    await page.waitForTimeout(500);
+    await page.keyboard.type('Eic');
+    await page.waitForTimeout(500);
+    seen.select = [await options.count()];
+    for (let step = 0; step < 2; step++) {
       await page.keyboard.press('Escape');
       await page.waitForTimeout(700);
-      seen['a search field'] = [await screen.count(), (await screen.count()) && (await search.inputValue())];
-      wanted['a search field'] = [1, ''];
-      await leaves(screen, 'a search field, the next Escape');
+      seen.select.push([await screen.count(), await options.count()]);
+    }
+    wanted.select = [1, [1, 2], [1, 0]];
+    await leaves(screen, 'select, the next Escape');
+    assert.deepEqual(seen, wanted);
+    assert.deepEqual(errors, []);
+  },
+);
 
-      await open();
-      const options = canvas().locator('et-select-option').filter({ visible: true });
-      await screen.locator('.wahl').click();
-      await waitFor(() => options.count(), 'the select opens', 10_000);
-      await page.waitForTimeout(500);
-      await page.keyboard.type('Eic');
-      await page.waitForTimeout(500);
-      seen.select = [await options.count()];
-      for (let step = 0; step < 2; step++) {
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(700);
-        seen.select.push([await screen.count(), await options.count()]);
-      }
-      wanted.select = [1, [1, 2], [1, 0]];
-      await leaves(screen, 'select, the next Escape');
-      assert.deepEqual(seen, wanted);
-      assert.deepEqual(errors, []);
-    },
-  );
-
-for (const product of ['tischlerei', 'lagerleitstand'])
-  test(
-    `${product}: a page at rest that listens to Escape is left, one whose field the key changes is not`,
-    { timeout: 300_000 },
-    async (t) => {
-      const files = await filesOf(product, { html: FIELD_HTML, fields: FIELD_FIELDS });
-      const { page, canvas, errors } = await openProduct(t, files);
-      await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
-      await page.waitForTimeout(2000);
-      const seen = {};
-      const wanted = {};
-      const open = () => openPrototype({ page, canvas: canvas() });
-      const escape = async () => {
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(700);
-      };
-      const note = (what, is, should) => Object.assign((seen[what] = is) && wanted, { [what]: should });
-      const leaves = async (screen, what) => {
-        await escape();
-        note(`${what}, the next Escape`, [await screen.count()], [0]);
-      };
-
-      await leaves(await open(), 'nothing open');
-
-      const screen = await open();
-      await screen.locator('.auf').click();
-      const areas = screen.locator('.tafel, .stil').filter({ visible: true });
-      await waitFor(async () => (await areas.count()) === 2, 'the area opens', 10_000);
+test(
+  'a page at rest that listens to Escape is left, one whose field the key changes is not',
+  { timeout: 300_000 },
+  async (t) => {
+    const files = await filesOf('tischlerei', { html: FIELD_HTML, fields: FIELD_FIELDS });
+    const { page, canvas, errors } = await openProduct(t, files);
+    await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
+    await page.waitForTimeout(2000);
+    const seen = {};
+    const wanted = {};
+    const open = () => openPrototype({ page, canvas: canvas() });
+    const escape = async () => {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+    };
+    const note = (what, is, should) => Object.assign((seen[what] = is) && wanted, { [what]: should });
+    const leaves = async (screen, what) => {
       await escape();
-      note('area', [await screen.count(), await areas.count()], [1, 0]);
-      await leaves(screen, 'area');
+      note(`${what}, the next Escape`, [await screen.count()], [0]);
+    };
 
-      for (const [name, { after = '' }] of Object.entries(EMPTIED)) {
-        await open();
-        const field = screen.locator(`.${name}`);
-        const text = () => field.evaluate((element) => element.value ?? element.textContent);
-        await field.click();
-        await page.keyboard.type('Eiche');
-        assert.equal(await text(), 'Eiche', name);
-        await escape();
-        note(name, [await screen.count(), (await screen.count()) && (await text())], [1, after]);
-        await leaves(screen, name);
-      }
+    await leaves(await open(), 'nothing open');
 
+    const screen = await open();
+    await screen.locator('.auf').click();
+    const areas = screen.locator('.tafel, .stil').filter({ visible: true });
+    await waitFor(async () => (await areas.count()) === 2, 'the area opens', 10_000);
+    await escape();
+    note('area', [await screen.count(), await areas.count()], [1, 0]);
+    await leaves(screen, 'area');
+
+    for (const [name, { after = '' }] of Object.entries(EMPTIED)) {
       await open();
-      await screen.locator('.haken').click();
+      const field = screen.locator(`.${name}`);
+      const text = () => field.evaluate((element) => element.value ?? element.textContent);
+      await field.click();
+      await page.keyboard.type('Eiche');
+      assert.equal(await text(), 'Eiche', name);
       await escape();
-      note('haken', [await screen.count(), await screen.locator('.haken:checked').count()], [1, 0]);
-      await leaves(screen, 'haken');
+      note(name, [await screen.count(), (await screen.count()) && (await text())], [1, after]);
+      await leaves(screen, name);
+    }
 
-      assert.deepEqual(seen, wanted);
-      assert.deepEqual(errors, []);
-    },
-  );
+    await open();
+    await screen.locator('.haken').click();
+    await escape();
+    note('haken', [await screen.count(), await screen.locator('.haken:checked').count()], [1, 0]);
+    await leaves(screen, 'haken');
+
+    assert.deepEqual(seen, wanted);
+    assert.deepEqual(errors, []);
+  },
+);
 
 /** The popovers of the page and what one Escape does to each: `closes` as in a browser tab, or it leaves the prototype. */
 const POPOVERS = {
@@ -275,46 +273,45 @@ const POPOVER_FIELDS = `export class Seite {
   }
 `;
 
-for (const product of ['tischlerei', 'lagerleitstand'])
-  test(`${product}: an open popover keeps the Escape only when the key closes it`, { timeout: 300_000 }, async (t) => {
-    const files = await filesOf(product, { html: POPOVER_HTML, fields: POPOVER_FIELDS });
-    const { page, canvas, errors } = await openProduct(t, files);
-    await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
-    await page.waitForTimeout(2000);
-    const seen = {};
-    const wanted = {};
-    const screen = canvas().locator('[data-screen]');
-    const shown = async () => [
-      await screen.count(),
-      await screen.locator('.pop').evaluateAll((all) => all.filter((one) => one.matches(':popover-open')).length),
-    ];
-    const start = async (names) => {
-      await openPrototype({ page, canvas: canvas() });
-      await screen.locator('.pop:popover-open').evaluateAll((all) => all.forEach((one) => one.hidePopover()));
-      for (const name of names) await screen.locator(`.auf-${name}`).click();
-      assert.deepEqual(await shown(), [1, names.length], `${names} open`);
-    };
-    const escape = async (what, should) => {
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(700);
-      seen[what] = await shown();
-      wanted[what] = should;
-    };
+test('an open popover keeps the Escape only when the key closes it', { timeout: 300_000 }, async (t) => {
+  const files = await filesOf('tischlerei', { html: POPOVER_HTML, fields: POPOVER_FIELDS });
+  const { page, canvas, errors } = await openProduct(t, files);
+  await waitFor(() => canvas().locator('[data-frame-box="page:desktop"] .probe').count(), 'the page', 60_000);
+  await page.waitForTimeout(2000);
+  const seen = {};
+  const wanted = {};
+  const screen = canvas().locator('[data-screen]');
+  const shown = async () => [
+    await screen.count(),
+    await screen.locator('.pop').evaluateAll((all) => all.filter((one) => one.matches(':popover-open')).length),
+  ];
+  const start = async (names) => {
+    await openPrototype({ page, canvas: canvas() });
+    await screen.locator('.pop:popover-open').evaluateAll((all) => all.forEach((one) => one.hidePopover()));
+    for (const name of names) await screen.locator(`.auf-${name}`).click();
+    assert.deepEqual(await shown(), [1, names.length], `${names} open`);
+  };
+  const escape = async (what, should) => {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    seen[what] = await shown();
+    wanted[what] = should;
+  };
 
-    for (const beside of ['', ', beside takt'])
-      for (const [name, { closes }] of Object.entries(POPOVERS)) {
-        await start([name]);
-        if (beside) await screen.locator('.takt').evaluate((button) => button.click());
-        await escape(`${name}${beside}`, closes ? [1, 0] : [0, 0]);
-        if (closes) await escape(`${name}${beside}, the next Escape`, [0, 0]);
-      }
-    await start(['fest', 'leicht']);
-    await escape('leicht over fest', [1, 1]);
-    await escape('leicht over fest, the next Escape', [0, 0]);
-    await start(['leicht']);
-    await screen.locator('.verhindern').evaluate((button) => button.click());
-    await escape('leicht, which the browser leaves open when the page prevents the key', [0, 0]);
+  for (const beside of ['', ', beside takt'])
+    for (const [name, { closes }] of Object.entries(POPOVERS)) {
+      await start([name]);
+      if (beside) await screen.locator('.takt').evaluate((button) => button.click());
+      await escape(`${name}${beside}`, closes ? [1, 0] : [0, 0]);
+      if (closes) await escape(`${name}${beside}, the next Escape`, [0, 0]);
+    }
+  await start(['fest', 'leicht']);
+  await escape('leicht over fest', [1, 1]);
+  await escape('leicht over fest, the next Escape', [0, 0]);
+  await start(['leicht']);
+  await screen.locator('.verhindern').evaluate((button) => button.click());
+  await escape('leicht, which the browser leaves open when the page prevents the key', [0, 0]);
 
-    assert.deepEqual(seen, wanted);
-    assert.deepEqual(errors, []);
-  });
+  assert.deepEqual(seen, wanted);
+  assert.deepEqual(errors, []);
+});

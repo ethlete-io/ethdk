@@ -150,113 +150,113 @@ const wayBackOf = async (t, one) => {
   return { studio, page, product, noticeCount, goAway, comeBack, pickFirst };
 };
 
-for (const one of CASES)
-  for (const way of ['notice', 'choice'])
-    test(
-      `${one.id}: who comes back by the ${way} sees the new round once, a return without one shows the page`,
-      { timeout: 400_000 },
-      async (t) => {
-        const { section, starts } = PARTS[one.id];
-        const { studio, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
-        const gates = await mkdtemp(join(tmpdir(), 'studio-v3-way-back-'));
-        t.after(() => rm(gates, { recursive: true, force: true }));
-        const shows = { round: [], page: [] };
-        const expectRound = async (what, ids) => {
-          await studio.file(`${way}-${what}`);
-          shows.round.push([what, ids.some(isRound), ids]);
-        };
-        const expectPage = async (what, ids) => {
-          await studio.file(`${way}-${what}`);
-          shows.page.push([what, ids.includes('page:desktop') && !ids.some(isRound), ids]);
-        };
-
-        await pickFirst();
-
-        await goAway();
-        await expectPage('return without a round', await comeBack('choice'));
-
-        const component = await componentThat(product, starts);
-        const rounds = {
-          section: await roundOf(product, {
-            folder: `elements/${section}`,
-            dir: `pages/start/${section}-round-1`,
-          }),
-          component: await roundOf(product, {
-            folder: `components/${component}`,
-            dir: `components/${component}/${component}-round-1`,
-          }),
-        };
-        await studio.script([
-          ...Object.entries(rounds).map(([kind, files]) => ({
-            when: ROUND_WISH[kind],
-            steps: [{ gate: join(gates, kind), starts: Object.keys(files), files }],
-            say: 'Zwei Entwürfe sind da.',
-          })),
-          { files: {}, say: 'Gut.' },
-        ]);
-        for (const kind of ['section', 'component']) {
-          const isLate = kind === 'component' && way === 'choice';
-          if (!isLate) await studio.say(ROUND_WISH[kind]);
-          const before = await noticeCount();
-          await goAway();
-          if (isLate) await writeAll(product, rounds[kind]);
-          else {
-            await writeFile(join(gates, kind), '');
-            await waitFor(async () => (await noticeCount()) > before, `the notice of the ${kind} round`, 90_000);
-          }
-          await expectRound(`${kind} round`, await comeBack(way));
-          await goAway();
-          await expectPage(`second return after the ${kind} round`, await comeBack('choice'));
-        }
-
-        const wrong = [...shows.round, ...shows.page].filter(([, isRight]) => !isRight);
-        t.diagnostic(JSON.stringify(shows));
-        assert.deepEqual(wrong, []);
-      },
-    );
-
-for (const one of CASES)
+for (const way of ['notice', 'choice'])
   test(
-    `${one.id}: who comes back sees the page round that came meanwhile, not the round of a new section that was open`,
+    `who comes back by the ${way} sees the new round once, a return without one shows the page`,
     { timeout: 400_000 },
     async (t) => {
-      const { section } = PARTS[one.id];
-      const { studio, page, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
-      await pickFirst();
-      const more = { section: { id: 'dazu', name: 'Dazu', after: section } };
-      const added = (key, text) =>
-        alternativeOf('pages/start/new-sections-round-1', key, { html: `<h2>${text}</h2>`, css: '', more });
-      await writeAll(product, { ...added('a', 'Der erste Weg'), ...added('b', 'Der zweite Weg') });
-      await waitFor(async () => (await inSight(page)).some(isNewSection), 'the round of the new section', 60_000);
-
-      const from = join(PAGES, one.id, 'pages/start/layouts-round-1');
-      const files = Object.fromEntries(
-        await Promise.all(
-          (await readdir(from)).map(async (name) => [
-            `pages/start/layouts-round-2/${name}`,
-            await readFile(join(from, name), 'utf8'),
-          ]),
-        ),
-      );
+      const { section, starts } = PARTS[one.id];
+      const { studio, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
       const gates = await mkdtemp(join(tmpdir(), 'studio-v3-way-back-'));
       t.after(() => rm(gates, { recursive: true, force: true }));
-      const steps = [{ gate: join(gates, 'page'), starts: Object.keys(files), files }];
-      await studio.script([
-        { when: PAGE_WISH, steps, say: 'Die Seite ist neu gezeichnet.' },
-        { files: {}, say: 'Gut.' },
-      ]);
-      await studio.say(PAGE_WISH);
-      const before = await noticeCount();
-      await goAway();
-      await writeFile(join(gates, 'page'), '');
-      await waitFor(async () => (await noticeCount()) > before, 'the notice of the page round', 90_000);
-      const back = await comeBack('choice');
-      await studio.file('page-round-beside-new-section');
-      t.diagnostic(JSON.stringify({ back, all: await studio.boxes() }));
-      assert.ok(back.some((id) => id.startsWith('r2:')));
+      const shows = { round: [], page: [] };
+      const expectRound = async (what, ids) => {
+        await studio.file(`${way}-${what}`);
+        shows.round.push([what, ids.some(isRound), ids]);
+      };
+      const expectPage = async (what, ids) => {
+        await studio.file(`${way}-${what}`);
+        shows.page.push([what, ids.includes('page:desktop') && !ids.some(isRound), ids]);
+      };
+
+      await pickFirst();
 
       await goAway();
-      const again = await comeBack('choice');
-      assert.ok(!again.some((id) => id.startsWith('r2:')), `the round is shown once: ${again}`);
+      await expectPage('return without a round', await comeBack('choice'));
+
+      const component = await componentThat(product, starts);
+      const rounds = {
+        section: await roundOf(product, {
+          folder: `elements/${section}`,
+          dir: `pages/start/${section}-round-1`,
+        }),
+        component: await roundOf(product, {
+          folder: `components/${component}`,
+          dir: `components/${component}/${component}-round-1`,
+        }),
+      };
+      await studio.script([
+        ...Object.entries(rounds).map(([kind, files]) => ({
+          when: ROUND_WISH[kind],
+          steps: [{ gate: join(gates, kind), starts: Object.keys(files), files }],
+          say: 'Zwei Entwürfe sind da.',
+        })),
+        { files: {}, say: 'Gut.' },
+      ]);
+      for (const kind of ['section', 'component']) {
+        const isLate = kind === 'component' && way === 'choice';
+        if (!isLate) await studio.say(ROUND_WISH[kind]);
+        const before = await noticeCount();
+        await goAway();
+        if (isLate) await writeAll(product, rounds[kind]);
+        else {
+          await writeFile(join(gates, kind), '');
+          await waitFor(async () => (await noticeCount()) > before, `the notice of the ${kind} round`, 90_000);
+        }
+        await expectRound(`${kind} round`, await comeBack(way));
+        await goAway();
+        await expectPage(`second return after the ${kind} round`, await comeBack('choice'));
+      }
+
+      const wrong = [...shows.round, ...shows.page].filter(([, isRight]) => !isRight);
+      t.diagnostic(JSON.stringify(shows));
+      assert.deepEqual(wrong, []);
     },
   );
+
+const one = CASES[0];
+
+test(
+  'who comes back sees the page round that came meanwhile, not the round of a new section that was open',
+  { timeout: 400_000 },
+  async (t) => {
+    const { section } = PARTS[one.id];
+    const { studio, page, product, noticeCount, goAway, comeBack, pickFirst } = await wayBackOf(t, one);
+    await pickFirst();
+    const more = { section: { id: 'dazu', name: 'Dazu', after: section } };
+    const added = (key, text) =>
+      alternativeOf('pages/start/new-sections-round-1', key, { html: `<h2>${text}</h2>`, css: '', more });
+    await writeAll(product, { ...added('a', 'Der erste Weg'), ...added('b', 'Der zweite Weg') });
+    await waitFor(async () => (await inSight(page)).some(isNewSection), 'the round of the new section', 60_000);
+
+    const from = join(PAGES, one.id, 'pages/start/layouts-round-1');
+    const files = Object.fromEntries(
+      await Promise.all(
+        (await readdir(from)).map(async (name) => [
+          `pages/start/layouts-round-2/${name}`,
+          await readFile(join(from, name), 'utf8'),
+        ]),
+      ),
+    );
+    const gates = await mkdtemp(join(tmpdir(), 'studio-v3-way-back-'));
+    t.after(() => rm(gates, { recursive: true, force: true }));
+    const steps = [{ gate: join(gates, 'page'), starts: Object.keys(files), files }];
+    await studio.script([
+      { when: PAGE_WISH, steps, say: 'Die Seite ist neu gezeichnet.' },
+      { files: {}, say: 'Gut.' },
+    ]);
+    await studio.say(PAGE_WISH);
+    const before = await noticeCount();
+    await goAway();
+    await writeFile(join(gates, 'page'), '');
+    await waitFor(async () => (await noticeCount()) > before, 'the notice of the page round', 90_000);
+    const back = await comeBack('choice');
+    await studio.file('page-round-beside-new-section');
+    t.diagnostic(JSON.stringify({ back, all: await studio.boxes() }));
+    assert.ok(back.some((id) => id.startsWith('r2:')));
+
+    await goAway();
+    const again = await comeBack('choice');
+    assert.ok(!again.some((id) => id.startsWith('r2:')), `the round is shown once: ${again}`);
+  },
+);

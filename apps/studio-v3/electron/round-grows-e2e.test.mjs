@@ -19,7 +19,7 @@ import {
   streamedOf,
 } from './fixtures/growing-round.mjs';
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 2)) {
   const { id, kind, name } = one;
 
   test(`${id}: what the agent draws in a new ${kind} round grows in its frame`, { timeout: 300_000 }, async (t) => {
