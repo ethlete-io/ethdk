@@ -12,8 +12,8 @@ type Layer = readonly Paint[];
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 const ANY_COLOR: Layer = [WHITE, BLACK].map((color) => ({ color, alpha: 1 }));
-const PICTURES = new Set(['img', 'video', 'canvas', 'svg', 'iframe']);
-const COLORS = /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/gu;
+export const PICTURES = new Set(['img', 'video', 'canvas', 'svg', 'iframe']);
+export const COLORS = /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/gu;
 
 const paints = new Map<string, Paint>();
 let pixel: CanvasRenderingContext2D | null = null;

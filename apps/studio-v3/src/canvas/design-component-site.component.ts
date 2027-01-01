@@ -97,10 +97,11 @@ import {
   aloneBoxOf,
   aloneBoxPartsOf,
   drawingBoxOf,
-  groundsOfDrawing,
+  EVEN_GROUND_ATTRIBUTE,
   groundsBeyondPageOf,
   isSameBox,
   showBausteinAlone,
+  shownUseIn,
   tableUseSizeOf,
 } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
@@ -112,6 +113,7 @@ import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls'
 import { drawCountOf, errorTextOf, injectDesignFrames } from './design-frames';
 import { provideFrameErrors } from './frame-errors';
 import { DesignCompileError, importDesign$ } from './design-import';
+import { evenGroundOf } from './alone-ground';
 import { injectGroundChanges } from './logo-ground';
 import { MarkedComponent } from '../app/canvas-messages';
 import { SoughtPlaces } from '../app/used-places';
@@ -764,8 +766,13 @@ export class DesignComponentSiteComponent {
         const box = this.aloneBox();
         const host = this.host().nativeElement;
         const framed = this.framedDrawing();
+        const use = framed && shownUseIn(framed.drawing, framed.attribute);
         this.grounds.set(
-          !box ? [] : framed ? groundsOfDrawing(host, { ...framed, box }) : groundsBeyondPageOf(host, box),
+          !box
+            ? []
+            : use
+              ? [{ inset: '0', 'background-color': evenGroundOf(host, use) }]
+              : groundsBeyondPageOf(host, box),
         );
         const table = this.valueTable();
         if (box && table) layGroundUnder(table, { host, box, renderer: this.renderer });
@@ -1649,6 +1656,7 @@ export class DesignComponentSiteComponent {
     const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
     const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;
     this.framedDrawing.set(framed);
+    if (framed) this.renderer.setAttribute(host, EVEN_GROUND_ATTRIBUTE, '');
     const table = target && drawingOf && isValueTable(target) ? target : null;
     this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });

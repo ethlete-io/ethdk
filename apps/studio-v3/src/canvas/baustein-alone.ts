@@ -11,6 +11,8 @@ export type AloneTarget = string | readonly (readonly SourcePlace[])[];
 const PATH_ATTRIBUTE = 'data-studio-alone-path';
 const TARGET_ATTRIBUTE = 'data-studio-alone';
 const SEEK_ATTRIBUTE = 'data-studio-alone-seek';
+/** On a page of which only a component shows, on one even ground. */
+export const EVEN_GROUND_ATTRIBUTE = 'data-studio-even-ground';
 
 /** `clip` cuts the whole px of the box back to the edges of what it holds. */
 export type AloneBox = { left: number; top: number; width: number; height: number; clip?: string };
@@ -75,6 +77,7 @@ export const showBausteinAlone = (
   host: HTMLElement,
   { alone, renderer, place }: { alone: AloneTarget; renderer: AngularRenderer; place?: HTMLElement | null },
 ) => {
+  renderer.removeAttribute(host, EVEN_GROUND_ATTRIBUTE);
   if (!host.querySelector(`[${TARGET_ATTRIBUTE}]`)) renderer.setAttribute(host, SEEK_ATTRIBUTE, '');
   for (const name of [PATH_ATTRIBUTE, TARGET_ATTRIBUTE]) {
     for (const element of [host, ...host.querySelectorAll<HTMLElement>(`[${name}]`)]) {
@@ -240,7 +243,6 @@ export const aloneBoxOf = (
 };
 
 const DRAWING_MARGIN = 24;
-const PLACE_ATTRIBUTE = 'data-drawing-place';
 export const EVERYWHERE: Edges = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
 
 const usesIn = (drawing: HTMLElement, attribute: string) =>
@@ -308,39 +310,6 @@ export const tableUseSizeOf = (
   const box = use?.closest('[data-use-cell]') && drawingBoxOf(host, { drawing: use, attribute, origin: use });
 
   return box ? { width: box.width, height: box.height } : null;
-};
-
-/** The backgrounds of `drawing` and of the page under `host` that fill the width of the screen, or of the place it was measured at, continued to all sides of `box`, the lowest first. */
-export const groundsOfDrawing = (
-  host: HTMLElement,
-  { drawing, attribute, box }: { drawing: HTMLElement; attribute: string; box: AloneBox },
-): Record<string, string>[] => {
-  const page = host.getBoundingClientRect();
-  const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
-  const [use] = usesIn(drawing, attribute);
-  if (!scale || !use) return [];
-
-  const place = use.closest<HTMLElement>(`[${PLACE_ATTRIBUTE}]`);
-
-  return [host, ...ancestorsIn(host, use).reverse()]
-    .filter((element) => element.offsetWidth >= (place?.contains(element) ? place : host).offsetWidth)
-    .map((element) => {
-      const rect = element.getBoundingClientRect();
-      const x = (rect.left - page.left) / scale - box.left;
-      const y = (rect.top - page.top) / scale - box.top;
-      const [left, top] = [Math.max(0, x), Math.max(0, y)];
-      const right = Math.max(0, box.width - x - element.offsetWidth);
-      const bottom = Math.max(0, box.height - y - element.offsetHeight);
-
-      return {
-        left: `${x - left}px`,
-        top: `${y - top}px`,
-        width: `${element.offsetWidth}px`,
-        height: `${element.offsetHeight}px`,
-        'border-width': `${top}px ${right}px ${bottom}px ${left}px`,
-        ...backgroundOf(element),
-      };
-    });
 };
 
 /** The backgrounds of the page under `host`, continued to where `box` reaches beyond the page's sides, the lowest first; none while it stays within them. */

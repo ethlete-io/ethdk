@@ -169,6 +169,17 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   visibility: hidden !important;
 }
 
+/* Hidden, not without a background: the even ground is read from what these elements would paint. */
+[data-studio-even-ground][data-studio-even-ground],
+[data-studio-even-ground][data-studio-even-ground] [data-studio-alone-path] {
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+:where([data-studio-even-ground]) :where([data-drawing], .et-overlay-runtime-root) {
+  visibility: visible;
+}
+
 /* A transition of `visibility` would still read as hidden while the places of a part are looked through. */
 [data-studio-alone-seek] * {
   transition: none !important;

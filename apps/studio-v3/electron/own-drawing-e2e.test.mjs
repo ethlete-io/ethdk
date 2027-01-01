@@ -1,6 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
@@ -461,3 +462,173 @@ for (const { name, id, row, files } of ASKED)
       assert.deepEqual(alone, whole);
     },
   );
+
+const PICTURE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cpath fill='%23fff' d='M0 0h40v80H0z'/%3E%3Cpath fill='%23115' d='M40 0h40v80H40z'/%3E%3C/svg%3E")`;
+const BARE = ':host { display: block; padding: 10px; }';
+
+const groundProductOf = ({ name, page, uses, css, device }) => ({
+  name,
+  uses,
+  files: {
+    'pages/start/page.html': '<main studio-element-flaeche data-section="flaeche" data-name="Fläche"></main>',
+    'pages/start/page.css': page,
+    'pages/start/page.component.ts': 'export class Seite {}',
+    ...part('elements', 'flaeche', {
+      name: 'Fläche',
+      page: 'start',
+      tag: 'main',
+      html: uses
+        .map(
+          ({ around, id, tag = 'div' }) =>
+            `<div data-only="${device}">${around(`<${tag} studio-component-${id}></${tag}>`)}</div>`,
+        )
+        .join(''),
+      css,
+      source: 'export class Flaeche {}',
+    }),
+    ...Object.assign(
+      {},
+      ...uses.map(({ id, row, tag = 'div', own = BARE }) =>
+        part('components', id, {
+          name: row,
+          tag,
+          html: `<b>${row} heute</b>`,
+          css: own,
+          source: `export class ${row} {}`,
+        }),
+      ),
+    ),
+  },
+});
+
+/** `ground` is the one colour around the component alone; without it any even colour its text reads on. */
+const ON_GROUNDS = [
+  {
+    name: 'repair shop',
+    page: 'body { background: rgb(20, 24, 32); color: rgb(245, 245, 245); font-family: Arial, sans-serif; }',
+    css: `.leiste { margin: 40px; padding: 8px; display: flex; border: 3px solid rgb(250, 200, 0); border-radius: 28px; background: rgb(255 255 255 / 20%); box-shadow: 0 0 20px red; backdrop-filter: blur(6px); }
+      .buehne { position: relative; padding: 60px; } .buehne img { position: absolute; inset: 0; width: 100%; height: 100%; } .buehne div { position: relative; }`,
+    uses: [
+      {
+        id: 'termin',
+        row: 'Termin',
+        around: (use) => `<div class="leiste">${use}<p>Nachbar</p></div>`,
+        ground: [67, 70, 77],
+      },
+      { id: 'hinweis', row: 'Hinweis', around: (use) => use, ground: [20, 24, 32] },
+      {
+        id: 'angebot',
+        row: 'Angebot',
+        around: (use) => `<div class="buehne"><img alt="" src="${PICTURE.slice(5, -2)}">${use}</div>`,
+      },
+      {
+        id: 'marke',
+        row: 'Marke',
+        around: (use) => `<div class="leiste">${use}</div>`,
+        own: ':host { display: block; padding: 10px; background: rgb(0, 90, 60); border-radius: 12px; }',
+        ground: [67, 70, 77],
+      },
+    ],
+  },
+  {
+    name: 'choir',
+    page: 'body { background: rgb(250, 244, 230); color: rgb(60, 20, 20); font-family: Georgia, serif; }',
+    css: `ul { margin: 20px 10px; padding: 12px; list-style: none; border-radius: 40px 0; outline: 4px dashed rgb(0, 0, 200); background: rgb(200, 220, 200); }
+      figure { margin: 0; padding: 50px 20px; background: ${PICTURE}; color: rgb(255, 255, 255); }`,
+    uses: [
+      { id: 'probe', row: 'Probe', tag: 'li', around: (use) => `<ul>${use}</ul>`, ground: [200, 220, 200] },
+      { id: 'ort', row: 'Ort', tag: 'p', around: (use) => use, ground: [250, 244, 230] },
+      { id: 'konzert', row: 'Konzert', around: (use) => `<figure>${use}</figure>` },
+      {
+        id: 'spende',
+        row: 'Spende',
+        tag: 'li',
+        around: (use) => `<ul>${use}</ul>`,
+        own: ':host { display: block; padding: 14px; background: rgb(120, 0, 40); color: rgb(255, 255, 255); }',
+        ground: [200, 220, 200],
+      },
+    ],
+  },
+];
+
+const luminanceOf = (rgb) =>
+  rgb
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at], 0);
+
+const contrastOf = (a, b) => {
+  const [dark, light] = [luminanceOf(a), luminanceOf(b)].sort((x, y) => x - y);
+
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** The colours in the margin around the use of `id` alone, and the colour of its text. */
+const groundAlone = async ({ canvas, page }, id) => {
+  const box = canvas().locator(`[data-frame-box^="drawing-${id}-"]`).first();
+  const use = box.locator(`[studio-component-${id}]:visible`).first();
+  if (!(await use.count())) return null;
+  const [frame, inner] = [await box.boundingBox(), await use.boundingBox()];
+  if (!frame || !inner) return null;
+  const ink = (await use.evaluate((one) => getComputedStyle(one).color)).match(/\d+/gu).slice(0, 3).map(Number);
+  const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: frame }));
+  const colors = new Map();
+  for (let y = 3; y < height - 3; y++)
+    for (let x = 3; x < width - 3; x++) {
+      const [atX, atY] = [x + frame.x, y + frame.y];
+      const isInUse =
+        atX > inner.x - 3 && atX < inner.x + inner.width + 3 && atY > inner.y - 3 && atY < inner.y + inner.height + 3;
+      if (isInUse) continue;
+      const rgb = [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+      colors.set(rgb.join(), rgb);
+    }
+
+  return {
+    ink,
+    colors: [...colors.values()],
+    isWhole: inner.x > frame.x && inner.x + inner.width < frame.x + frame.width,
+  };
+};
+
+const isNear = (a, b) => a.every((value, at) => Math.abs(value - b[at]) <= 2);
+
+for (const device of ['desktop', 'phone'])
+  for (const product of ON_GROUNDS) {
+    const { name, uses, files } = groundProductOf({ ...product, device });
+    test(
+      `${name}: a ${device} component alone stands whole on one even ground, without a piece of what surrounds it`,
+      { timeout: 300_000 },
+      async (t) => {
+        const studio = await openProduct(t, files);
+        const wrong = [];
+        for (const { id, row, ground } of uses) {
+          await studio.pick(row);
+          let last = null;
+          const isGood = () =>
+            !!last?.isWhole &&
+            last.colors.length > 0 &&
+            last.colors.every((one) => isNear(one, ground ?? last.colors[0])) &&
+            contrastOf(last.ink, last.colors[0]) >= (ground ? 1 : 4.4);
+          await waitFor(
+            async () => {
+              last = await groundAlone(studio, id);
+
+              return isGood();
+            },
+            `${id} on its ground`,
+            15_000,
+          ).catch(() => undefined);
+          await studio.shot(`alone-ground-${name.replace(' ', '-')}-${id}-${device}`);
+          if (!isGood())
+            wrong.push({
+              id,
+              device,
+              ink: last?.ink,
+              isWhole: last?.isWhole,
+              colors: last?.colors.slice(0, 6),
+            });
+        }
+        assert.deepEqual(wrong, []);
+      },
+    );
+  }
