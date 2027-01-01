@@ -81,3 +81,8 @@ test('praise says what the next design holds, and a new round joins the praised 
   }
   assert.match(instructionsOf(true, 'startseite'), /one when it asks for one or joins praised parts/u);
 });
+
+test('the chat line of a direct change names its section once: Studio writes it, the name does not', () => {
+  assert.match(text, /shows the line\s+`<name of the section>: <name>\.`/u);
+  assert.match(text, /`name` says only what changed[^.]*never names the section/u);
+});
