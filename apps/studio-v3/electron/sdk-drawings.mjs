@@ -14,6 +14,7 @@ import { basename, dirname, join, posix, relative } from 'node:path';
 import { TITLE_SIZE_MIN, TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { bausteineIn } from './bausteine.mjs';
 import { scaffoldDesignComponent } from './design-component.mjs';
+import { missingBausteineIn } from './design-refusals.mjs';
 import { drawingIdsOf } from './drawings-file.mjs';
 import { AROUND_CSS } from './own-drawing.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
@@ -775,10 +776,13 @@ export const drawSdkPartsIn = (folder, parts, { isPartial = false } = {}) => {
       const { error } = scaffoldDesignComponent(dir, ['sdk', partDir, id], {
         root: folder,
         files,
-        ...(source && { body: source, bausteine, isCheckedWithPage: true }),
+        bausteine,
+        body: source ?? 'export class Leer {}\n',
+        isCheckedWithPage: !!source,
       });
+      const failed = error ?? missingBausteineIn(html, files.template, bausteine).join('\n');
 
-      return { id, name, file: join(dir, files.source), kind, inputs, ...(error && { error }) };
+      return { id, name, file: join(dir, files.source), kind, inputs, ...(failed && { error: failed }) };
     });
     if (!drawings.length) continue;
     const inputStarts = Object.fromEntries(drawn.map(({ kind, given }) => [kind, { ...startsOf(kind), ...given }]));

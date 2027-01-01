@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderedOf } from './fixtures/rendered-design.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 import { isGeneratedDrawing } from './page-files.mjs';
+import { startStateOf } from './product-state.mjs';
 import { drawSdkPartsIn, sdkDrawingsOf } from './sdk-drawings.mjs';
 
 const withoutPairRows = (html) => {
@@ -344,4 +348,101 @@ for (const [name, { kind, markup, crossed, own }] of Object.entries({
       drawings.find((drawing) => drawing.name === title)?.html.includes('data-use-line="color=warnung"');
     for (const title of crossed) assert.equal(colouredIn(title), true, title);
     for (const title of own) assert.equal(colouredIn(title), false, title);
+  });
+
+const partFiles = (id, { html, source = 'export class Teil {}', name = id, tag = 'span' }) => ({
+  [`components/${id}/${id}.json`]: JSON.stringify({ name, tag }),
+  [`components/${id}/${id}.css`]: '',
+  [`components/${id}/${id}.html`]: html,
+  [`components/${id}/${id}.component.ts`]: source,
+});
+const PICTURE = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const FILLED = {
+  tischlerei: {
+    sdk: 'button',
+    shown: 'Anfragen',
+    page: '<button et-button type="button"><span studio-component-teil wort="Anfragen"></span></button>',
+    source: 'export class Seite {}',
+    parts: {
+      teil: {
+        html: '<i studio-component-bild></i><b>{{ wort() }}</b>',
+        source: "export class Teil { public wort = input(''); }",
+      },
+      bild: { html: `<img src="${PICTURE}" alt="">`, tag: 'i' },
+    },
+    renamed: 'aufruf',
+  },
+  lagerleitstand: {
+    sdk: 'badge',
+    shown: 'Tor 4',
+    page: '<et-badge><span studio-component-teil></span></et-badge>',
+    source: 'export class Seite {}',
+    parts: {
+      teil: {
+        html: `<img src="${PICTURE}" alt="">@for (tor of tore; track tor.nr) {Tor {{ tor.nr }}}`,
+        source: 'export class Teil { protected readonly tore = [{ nr: 4 }]; }',
+      },
+    },
+    renamed: 'tornummer',
+  },
+};
+
+for (const [name, { sdk, shown, page, source, parts, renamed }] of Object.entries(FILLED))
+  test(`${name}: a drawing shows the components the page puts into an SDK component, also renamed, undone and removed`, async (t) => {
+    const folder = join(mkdtempSync(join(tmpdir(), 'sdk-drawings-')), '.ethlete', 'design', 'produkt-a');
+    t.after(() => rmSync(join(folder, '..', '..', '..'), { recursive: true }));
+    const plain = {
+      'pages/start/page.html': `<section data-section="probe" data-name="Probe">${page.replace(/<span studio.*<\/span>/u, 'Noch ohne Teil')}</section>`,
+      'pages/start/page.css': '',
+      'pages/start/page.component.ts': source,
+    };
+    await writeSplitPage(folder, plain);
+    let turn = 0;
+    const drawnOf = async () => {
+      const state = await startStateOf(folder);
+      const { drawings } = state.page.sdkParts.find(({ id }) => id === sdk);
+      const [{ file, error }] = drawings;
+      if (error) return { error };
+      const written = readFileSync(file, 'utf8');
+      // Node cannot load the SDK packages, which ship bundler-only entry points: their elements stay plain around the content.
+      writeFileSync(
+        file,
+        written.replace(/^import .* from '@ethlete.*\n/gmu, '').replace(/\b[A-Z_]+_IMPORTS(?:, )?/gu, ''),
+      );
+      const { document } = new JSDOM(await renderedOf(folder, file, `out-${turn++}`)).window;
+      const cells = [...document.querySelectorAll('td > :not([data-use-cell-title]), [data-use-row] > :last-child')];
+      assert.ok(cells.length);
+
+      return {
+        texts: [...new Set(cells.map((cell) => cell.textContent.trim()))],
+        hasPictures: cells.every((cell) => cell.querySelector('img')),
+      };
+    };
+    const put = (id, entry) => {
+      const files = { ...partFiles(id, entry), 'pages/start/page.html': filledPage(id) };
+      for (const [path, text] of Object.entries(files)) {
+        mkdirSync(join(folder, dirname(path)), { recursive: true });
+        writeFileSync(join(folder, path), text);
+      }
+    };
+    const filledPage = (id) =>
+      `<section data-section="probe" data-name="Probe">${page.replace('studio-component-teil', `studio-component-${id}`)}</section>`;
+    const take = (id) => rmSync(join(folder, 'components', id), { recursive: true });
+
+    assert.deepEqual((await drawnOf()).texts, ['Noch ohne Teil']);
+    const { teil, ...nested } = parts;
+    for (const [id, entry] of Object.entries(nested)) put(id, entry);
+    put('teil', teil);
+    const filled = { texts: [shown], hasPictures: true };
+    assert.deepEqual(await drawnOf(), filled, 'after the split');
+    put(renamed, teil);
+    take('teil');
+    assert.deepEqual(await drawnOf(), filled, 'renamed');
+    put('teil', teil);
+    take(renamed);
+    assert.deepEqual(await drawnOf(), filled, 'undone');
+    take('teil');
+    assert.match((await drawnOf()).error, /studio-component-teil/u);
+    writeFileSync(join(folder, 'pages/start/page.html'), plain['pages/start/page.html']);
+    assert.deepEqual((await drawnOf()).texts, ['Noch ohne Teil'], 'plain again');
   });
