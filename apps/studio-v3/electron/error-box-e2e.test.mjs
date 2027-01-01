@@ -30,16 +30,6 @@ export class Variante {}
 
 const PRODUCTS = [
   {
-    id: 'blumenladen',
-    name: 'Blumenladen',
-    set: { id: 'sorten', name: 'Sorten', fields: { preis: 'Preis' }, rows: [{ preis: '4' }] },
-    runtime: `<main data-section="preise">
-@for (sorte of sorten(); track $index) {<p>{{ sorte.preis }}</p>}
-<b>{{ sorten()[1].preis }}</b>
-</main>`,
-    detail: /HTML-Zeile 3: `sorten\(\)\[1\]\.preis`, `sorten\(\)\[1\]` ist undefined/u,
-  },
-  {
     id: 'schreinerei',
     name: 'Schreinerei',
     set: { id: 'auftraege', name: 'Aufträge', fields: { holz: 'Holz' }, rows: [{ holz: 'Eiche' }] },

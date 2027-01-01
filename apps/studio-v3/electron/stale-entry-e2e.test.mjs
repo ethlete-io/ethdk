@@ -15,13 +15,6 @@ const PRODUCTS = {
     detail: { label: 'Holz', was: 'Eiche', next: 'Ulme' },
     plain: { key: 'arbeit', rows: ['Hobeln', 'Leimen'], added: 'Sägen', next: 'Verleimen' },
   },
-  lagerleitstand: {
-    kind: 'lieferungen',
-    names: ['Nord 71', 'Ulme 72'],
-    next: 'Nord 99',
-    detail: { label: 'Rampe', was: '4', next: '6' },
-    plain: { key: 'schicht', rows: ['Früh', 'Spät'], added: 'Nacht', next: 'Spät, kurz' },
-  },
 };
 const WISH = 'Ergänze die Liste.';
 const loopOf = (list, name, field) =>

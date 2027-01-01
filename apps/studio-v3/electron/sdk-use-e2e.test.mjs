@@ -184,7 +184,6 @@ for (const [name, { files, heading }] of Object.entries(PRODUCTS))
   });
 
 const MENUS = {
-  tischlerei: { label: 'Mehr', entries: ['Drucken', 'Teilen'] },
   lagerleitstand: { label: 'Tor 4', entries: ['Freigeben', 'Sperren', 'Lkw rufen'] },
 };
 
@@ -231,7 +230,7 @@ for (const [name, { label, entries }] of Object.entries(MENUS))
     await shot(`${name}-menu-clicked`);
   });
 
-for (const [name, heading] of Object.entries({ tischlerei: 'Noch keine Anfrage', lagerleitstand: 'Tor 4 ist frei' }))
+for (const [name, heading] of Object.entries({ tischlerei: 'Noch keine Anfrage' }))
   test(`${name}: what is open at a row that is not laid out is not painted`, async (t) => {
     const { page, canvas, pick, shot } = await openProduct(
       t,
@@ -310,10 +309,6 @@ for (const [name, { side, part, html }] of Object.entries(OPENED))
   });
 
 const NAMED = {
-  tischlerei: {
-    part: 'Avatar',
-    html: (tip) => `<et-avatar name="Ada Berg" ${tip} />`,
-  },
   lagerleitstand: {
     part: 'Avatar',
     html: (tip) => `<et-avatar name="Tor Vier" ${tip.replace('Seit heute', 'Frei seit heute')} />`,

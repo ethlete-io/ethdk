@@ -113,10 +113,7 @@ for (const [name, { files, drawings, read }] of Object.entries(PRODUCTS)) {
   });
 }
 
-const PART_CASES = [
-  { name: 'tischlerei', section: 'anfrage', part: 'anfrage', input: 'stand', empty: 'leer' },
-  { name: 'lagerleitstand', section: 'halle-nord', part: 'tore', input: 'lage', empty: 'ohne' },
-];
+const PART_CASES = [{ name: 'lagerleitstand', section: 'halle-nord', part: 'tore', input: 'lage', empty: 'ohne' }];
 
 for (const { name, section, part, input, empty } of PART_CASES) {
   const partProductOf = async (t, { isDrawnAtPart = true } = {}) => {

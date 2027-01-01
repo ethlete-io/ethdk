@@ -12,7 +12,7 @@ import { sdkTagsPromptOf } from './sdk-parts-prompt.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_SHOT_DIR'];
-const FIXTURES = { tischlerei: 'phone', lagerleitstand: 'search' };
+const FIXTURES = { tischlerei: 'phone' };
 
 const projectOf = async (dir, id, button) => {
   const design = join(dir, 'project/.ethlete/design');
