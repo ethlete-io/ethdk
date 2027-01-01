@@ -117,7 +117,9 @@ const shownCellsIn = (table: HTMLTableElement) =>
   [...table.rows].flatMap((row) =>
     [...row.cells].filter(
       (cell) =>
-        cell.matches('td[data-use-column]:not([data-use-left], [data-use-idle], :has(> [data-use-idle]))') &&
+        cell.matches(
+          'td[data-use-column]:not([data-use-left], [data-use-idle], :has(> :is([data-use-idle], [data-use-left])))',
+        ) &&
         cell.offsetWidth > 0 &&
         cell.lastElementChild?.checkVisibility(),
     ),

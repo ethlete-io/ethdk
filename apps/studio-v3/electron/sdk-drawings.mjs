@@ -744,22 +744,22 @@ export const tableCss = ({
 :where([data-drawing]) td { white-space: nowrap; }
 [data-use-table] { border-spacing: 24px; margin: -24px; }
 [data-use-table] td { vertical-align: top; white-space: inherit; }
-[data-use-table] > tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle]))):not([data-use-line]) { display: none; }
+[data-use-table] > tr:not(:has(> th:not([data-use-column="rest"], [data-use-idle], [data-use-left]))):not([data-use-line]) { display: none; }
 [data-use-cell-title] { display: none; }
 table[data-use-stacked] { display: grid; width: max-content; gap: 24px; margin: 0; }
 [data-use-stacked] > tbody { display: grid; gap: 24px; }
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr:not([data-use-line]),
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr > th,
-:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:has(> [data-use-idle]) { display: none; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:has(> :is([data-use-idle], [data-use-left])) { display: none; }
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr[data-use-line]:not([data-use-left]) { display: grid; justify-items: start; gap: 24px; }
-:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:not([data-use-left], [data-use-idle], :has(> [data-use-idle])) { display: block; }
+:is([data-use-stacked], [data-use-stacked] > tbody) > tr > td:not([data-use-left], [data-use-idle], :has(> :is([data-use-idle], [data-use-left]))) { display: block; }
 :is([data-use-stacked], [data-use-stacked] > tbody) > tr > td > [data-use-cell-title] { display: block; width: 0; min-width: 100%; margin-bottom: 8px; font-size: ${TITLE_SIZE}; white-space: normal; overflow-wrap: anywhere; opacity: 0.7; }
 [data-use-row], [data-use-cell] { display: flow-root; box-sizing: content-box; width: max-content; }
 [data-use-row]:not([data-use-left]) ~ [data-use-row] { margin-top: 24px; }
 table ~ [data-use-row] { margin-top: 24px; }
 [data-use-title] { margin-bottom: 8px; font-size: ${TITLE_SIZE}; opacity: 0.7; }
 [data-use-idle], [data-use-row]:first-child:not(:has(~ [data-use-row]:not([data-use-idle]))) > [data-use-title]:not([data-use-also]) { display: none; }
-[data-use-left] { display: none; }
+[data-use-left] { display: none !important; }
 [data-drawing]:is([data-use-also], :has([data-use-also])) { box-sizing: content-box; min-width: ${NAMES_WIDTH}px; }
 [data-drawing-ground] { position: relative; isolation: isolate; }
 [data-drawing-ground]::after { content: '' !important; display: block !important; position: absolute !important; inset: var(--studio-ground-inset) !important; z-index: -1 !important; box-sizing: border-box !important; width: auto !important; height: auto !important; margin: 0 !important; border: 0 !important; background: var(--studio-ground) !important; pointer-events: none; }

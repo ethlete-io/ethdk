@@ -21,6 +21,12 @@ export const leaveOut = (
     if (ids.has(useRow ?? useColumn ?? useLine ?? '')) renderer.setAttribute(one, LEFT_ATTRIBUTE, '');
     else renderer.removeAttribute(one, LEFT_ATTRIBUTE);
   }
+  const cells = new Set(leaving?.cells);
+  for (const use of drawing.querySelectorAll<HTMLElement>('[data-use-line] > td > :not([data-use-cell-title])')) {
+    const line = use.closest<HTMLElement>('[data-use-line]')?.dataset['useLine'];
+    if (cells.has(`${line} ${use.parentElement?.dataset['useColumn']}`)) renderer.setAttribute(use, LEFT_ATTRIBUTE, '');
+    else renderer.removeAttribute(use, LEFT_ATTRIBUTE);
+  }
   const setNames = (element: HTMLElement | null, names?: string) => {
     if (element && names) renderer.setAttribute(element, ALSO_ATTRIBUTE, names);
     else if (element) renderer.removeAttribute(element, ALSO_ATTRIBUTE);

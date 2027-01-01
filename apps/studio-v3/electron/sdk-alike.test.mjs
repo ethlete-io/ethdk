@@ -13,6 +13,7 @@ import {
   homesOf,
   leavingOf,
   leavingOwnOf,
+  statesLeavingOf,
   mergedPairsOf,
   pairsToTry,
   sdkAlikeOf,
@@ -903,3 +904,44 @@ for (const [name, uses] of Object.entries(USES)) {
     }
   });
 }
+
+/** Two drawings of one component: its states once, and each value of an input in every state. */
+const statesOf = (own) => {
+  const states = { id: 'states', name: 'States' };
+  const table = { id: 'farbe', name: 'Farbe' };
+  const shotWith = (id, sections) => ({
+    id: `drawing-${id}`,
+    width: WIDTH,
+    bitmap: Buffer.concat(sections.map((_, at) => Buffer.alloc(WIDTH * 4, at * 20))),
+    sections: sections.map((section, y) => ({ ...section, x: 0, y, width: WIDTH, height: 1 })),
+  });
+
+  return statesLeavingOf(
+    [table, states],
+    [
+      shotWith(
+        'farbe',
+        ['rot', 'blau'].flatMap((line) =>
+          ['rest', ':hover'].map((column) => ({ id: `${line} ${column}`, line, column, own: own[line]?.[column] })),
+        ),
+      ),
+      shotWith('states', [{ id: 'rest' }, { id: ':hover', own: own.rest }]),
+    ],
+  );
+};
+const changed = (change) => ({ change, isHeld: false });
+
+test('a state that only something inside is in leaves every drawing', () => {
+  const held = { change: '', isHeld: true };
+  const own = { rest: held, rot: { ':hover': held }, blau: { ':hover': held } };
+  assert.deepEqual(statesOf(own), { farbe: { ids: [':hover'], cells: [] }, states: { ids: [':hover'], cells: [] } });
+});
+
+test('a state stands beside a value only where it changes the component in another way', () => {
+  const same = { rest: changed('rand'), rot: { ':hover': changed('rand') }, blau: { ':hover': changed('rand') } };
+  assert.deepEqual(statesOf(same), { farbe: { ids: [':hover'], cells: [] } });
+  assert.deepEqual(statesOf({ ...same, blau: { ':hover': changed('grund') } }), {
+    farbe: { ids: [], cells: ['rot :hover'] },
+  });
+  assert.deepEqual(statesOf({ ...same, rest: changed('schrift') }), {});
+});

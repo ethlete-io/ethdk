@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { openProduct } from './fixtures/split-canvas.mjs';
+import { openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 
@@ -41,6 +41,69 @@ for (const [name, { html, hasLabel, equal }] of Object.entries(PRODUCTS))
     );
     assert.equal(rowsOf('form-field').includes('labelMode=floating-outside'), !hasLabel);
     for (const row of equal) assert.ok(rows.includes(row), `${row} looks like the row at rest`);
+  });
+
+const STATES = [':hover', ':focus-visible', ':hover:active'];
+const REACTS =
+  '.ziel { padding: 8px; background: #eee; } .ziel:hover { background: #fc6; } .ziel:active { background: #c60; }';
+const USES_BUTTON = '<b>{{ name() }}</b> <button et-button type="button">Mehr</button>';
+
+/** `gone` and `kept` are the components whose view shows no state of the browser, and those that show at least the one under the pointer. */
+const REACTING = {
+  tischlerei: {
+    gone: ['scrollable'],
+    kept: [],
+    files: {
+      ...pageOf(
+        '<et-scrollable><a class="ziel" href="#a">Eiche</a><a class="ziel" href="#b">Buche</a></et-scrollable>',
+      ),
+      'pages/start/page.css': REACTS,
+    },
+  },
+  'shop with a look of its own': {
+    gone: [],
+    kept: ['own:sorte'],
+    files: {
+      ...SHOP,
+      'components/sorte/sorte.html': USES_BUTTON,
+      'components/sorte/sorte.css': ':host { display: block; padding: 8px; } :host(:hover) { background: #fea; }',
+    },
+  },
+  shop: {
+    gone: ['own:sorte'],
+    kept: ['button'],
+    files: {
+      ...SHOP,
+      'components/sorte/sorte.html': USES_BUTTON,
+      'components/sorte/sorte.css': ':host { display: block; padding: 8px; }',
+    },
+  },
+};
+
+for (const [name, { gone, kept, files }] of Object.entries(REACTING))
+  test(`${name}: a component shows the states of the browser only when it changes itself`, async (t) => {
+    const { output } = await openProduct(t, files);
+    const answers = () =>
+      Object.fromEntries(
+        [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => [
+          JSON.parse(json).part,
+          JSON.parse(json).rows,
+        ]),
+      );
+    await waitFor(() => [...gone, ...kept].every((part) => answers()[part]), 'the answers', 90_000).catch(
+      () => undefined,
+    );
+    if (process.env['STUDIO_SHOT_DIR']) console.log(name, JSON.stringify(answers()));
+    for (const part of gone) {
+      const rows = Object.values(answers()[part] ?? {}).flat();
+      for (const state of STATES) assert.ok(rows.includes(state), `${part} leaves ${state} to what it holds`);
+    }
+    for (const part of kept)
+      assert.ok(
+        Object.values(answers()[part] ?? { none: [':hover'] }).some((ids) => !ids.includes(':hover')) ||
+          !Object.keys(answers()[part]).length,
+        `${part} keeps its own look under the pointer`,
+      );
   });
 
 const glassOf = (html) =>

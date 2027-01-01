@@ -12,6 +12,7 @@ import { PAGE_PHONE_H } from '../app/design-devices';
 import { adoptedSiteOf, layoutCanvasOf } from '../app/logo-canvas';
 import { drawingsLayoutOf } from '../app/sdk-layout';
 import { areStatesForced } from './browser-states';
+import { OwnChange, ownChangesIn } from './own-change';
 import { USE_IDLE_ATTRIBUTE, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat, StartPage, TriedPair } from '../app/studio-state';
@@ -58,6 +59,7 @@ type RenderedSection = {
   line?: string;
   column?: string;
   tried?: string;
+  own?: OwnChange;
 };
 
 /** The rows with the content the presses opened, and the height of the device's screen. */
@@ -816,6 +818,12 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
   const left = frame.left + box.clientLeft;
   const top = frame.top + box.clientTop;
 
+  const changeOf = ownChangesIn();
+  const ownIn = (slot: HTMLElement) => {
+    const own = changeOf(slot);
+
+    return own && { own };
+  };
   const isWhole = (rect: Omit<RenderedSection, 'id'>) =>
     rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= box.clientWidth && rect.y + rect.height <= box.clientHeight;
   const cells = [
@@ -834,7 +842,7 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
       height: own.height + edge.top + edge.bottom,
     };
 
-    return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect, ...triedIn(use) }] : [];
+    return isWhole(rect) ? [{ id: `${line} ${column}`, line, column, ...rect, ...triedIn(use), ...ownIn(use) }] : [];
   });
   const rows = [...box.querySelectorAll<HTMLElement>(`${DRAWN_ROWS}:not([${USE_IDLE_ATTRIBUTE}])`)].flatMap((row) => {
     const own = row.getBoundingClientRect();
@@ -849,7 +857,7 @@ const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
       height: own.bottom - from + ROW_EDGE.top + ROW_EDGE.bottom,
     };
 
-    return isWhole(rect) ? [{ id: row.dataset['useRow'] ?? '', ...rect, ...triedIn(row) }] : [];
+    return isWhole(rect) ? [{ id: row.dataset['useRow'] ?? '', ...rect, ...triedIn(row), ...ownIn(row) }] : [];
   });
 
   return [...cells, ...rows];

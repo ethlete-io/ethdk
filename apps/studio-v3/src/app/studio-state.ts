@@ -345,6 +345,8 @@ export type StartPage = {
 /** What leaves a drawing because it looks like another row of it: the `ids` of its rows, columns and lines, and the `names` to add to the title at rest. */
 export type LeavingRows = {
   ids: string[];
+  /** Single cells of a table that leave, as `line column`. */
+  cells?: string[];
   names: Partial<Record<'rows' | 'columns' | 'lines', string>>;
   /** What the rows and columns that stay in a table of an own component stand for too. */
   notes?: string[];
