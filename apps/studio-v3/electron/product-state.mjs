@@ -342,7 +342,6 @@ const withUnreadableOf = (round, broken, { section, number, after, component, pa
       note: '',
       replies: [],
     }),
-    files: alternatives.length,
     alternatives,
   };
 };

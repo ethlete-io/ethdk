@@ -422,7 +422,7 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, component = fal
   };
 };
 
-/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path; with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; an only alternative is not `recommended`; `files` counts the alternative files. */
+/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path; with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; an only alternative is not `recommended`. */
 export function sectionRoundOf(
   files,
   { section, number, page, file = PAGE_FILE, after = false, component = false, gone = {} },
@@ -449,7 +449,6 @@ export function sectionRoundOf(
       ...(after ? { after: true } : {}),
       ...(component ? { component: true } : {}),
       number,
-      files: files.length,
       note: named.note || (parsed.find((one) => one.note)?.note ?? ''),
       replies: [...new Set(parsed.flatMap((one) => one.replies))],
       alternatives: parsed.map(({ alternative }) => ({
@@ -513,7 +512,7 @@ export const recommendsIn = (text) => {
   }
 };
 
-/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`; `files` counts the variant files. */
+/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`. */
 export function layoutRoundOf(files, number, { hasFoundations = true } = {}) {
   const needsLook = !hasFoundations && files.some(({ text, content }) => !content && bringsLook(text));
   const errors = [];
@@ -540,7 +539,6 @@ export function layoutRoundOf(files, number, { hasFoundations = true } = {}) {
   return {
     round: {
       number,
-      files: files.length,
       note: named.note || (variants.find((variant) => variant.note)?.note ?? ''),
       replies: [...new Set(variants.flatMap((variant) => variant.replies))],
       ...(files.some(({ content }) => content) ? { name: named.page.name } : {}),

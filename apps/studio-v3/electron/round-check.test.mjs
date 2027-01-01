@@ -37,7 +37,7 @@ test('a start page layout round of free pages gets no finding, whatever their nu
     base: 'sdk',
     pageId: 'start',
     page: null,
-    layoutRounds: [{ number: 1, files: 2, variants: [free('a'), free('b')] }],
+    layoutRounds: [{ number: 1, variants: [free('a'), free('b')] }],
     sectionRounds: [],
   };
   assert.deepEqual(roundFindingsOf({ state }), []);
@@ -141,7 +141,7 @@ test('a start page that shares nothing with the further pages of its product is 
     return roundFindingsOf({
       state: {
         pageId: 'start',
-        layoutRounds: [{ number: 1, files: 2, variants }],
+        layoutRounds: [{ number: 1, variants }],
         pages: [{ id: 'start' }, { id: furtherId }],
       },
     }).map(({ rule }) => rule);
@@ -228,7 +228,6 @@ test('a layout variant whose design template Studio refuses gets one design-refu
     layoutRounds: [
       {
         number: 2,
-        files: 2,
         variants: [
           {
             id: 'a',
@@ -419,10 +418,10 @@ test('a field the data lacks is named before the pick, with the file, for a page
   const setOf = (fields) => ({ id: 'titel', fields, images: [] });
   const findingsOf = (own) => {
     const variant = { id: 'a', name: 'A', recommended: true, page: { free: { html }, component: { dataSets: own } } };
-    const round = { number: 2, files: 2, variants: [variant, { ...variant, id: 'b', recommended: false }] };
+    const round = { number: 2, variants: [variant, { ...variant, id: 'b', recommended: false }] };
     const alternative = { id: 'c', name: 'C', recommended: true, free: { html }, component: { dataSets: own } };
     const dataSets = [setOf({ name: 'Name' })];
-    const section = { section: 'list', number: 1, files: 1, alternatives: [alternative] };
+    const section = { section: 'list', number: 1, alternatives: [alternative] };
 
     return [
       ...roundFindingsOf({ state: { dataSets, layoutRounds: [round] } }),
@@ -447,7 +446,7 @@ test('a field shown as a picture counts without a listing when each of its rows 
     const variant = { id: 'a', name: 'A', recommended: true, page: { free: { html }, component: {} } };
     const variants = [variant, { ...variant, id: 'b', recommended: false }];
 
-    return roundFindingsOf({ state: { dataSets, layoutRounds: [{ number: 1, files: 2, variants }] } });
+    return roundFindingsOf({ state: { dataSets, layoutRounds: [{ number: 1, variants }] } });
   };
   assert.deepEqual(findingsOf([{ film: 'clip-1' }, { film: '' }]), []);
   assert.equal(findingsOf([{ film: 'Ein Film' }]).length, 2);
@@ -461,7 +460,7 @@ test('the chat names what the person sees wrong in a variant, once each, and sta
       icons: { svgKey: 'set' },
       iconSvgs: { set: {} },
       dataSets: [{ id: 'termine', fields: { tag: 'Tag' }, images: [] }],
-      layoutRounds: [{ number: 1, files: 2, variants: [variant('a'), variant('b')] }],
+      layoutRounds: [{ number: 1, variants: [variant('a'), variant('b')] }],
     };
     const findings = roundFindingsOf({ state }).filter(({ variant: name }) => name === 'A');
     const unseen = markFindingsOf({

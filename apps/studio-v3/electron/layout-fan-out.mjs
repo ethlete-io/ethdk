@@ -312,7 +312,7 @@ export function layoutFanOutOf({
     const written = shownRounds.find((round) => round.number === active.number) ?? null;
     if (!rounds.get(folder).workers.length) return state;
     const round = {
-      ...(written ?? { number: active.number, files: 0, note: '', replies: [] }),
+      ...(written ?? { number: active.number, note: '', replies: [] }),
       variants: variantsWithPlaceholdersOf(rounds.get(folder), written?.variants ?? [], active.inWork),
     };
 

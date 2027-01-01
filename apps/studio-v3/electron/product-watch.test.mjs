@@ -263,7 +263,7 @@ for (const direct of [true, false]) {
     const state = {
       ...stateOfPage('start'),
       page: { name: 'Start', sections: [{ id: 'fuss' }] },
-      sectionRounds: [{ section: 'fuss', number: 1, files: 1, direct, alternatives }],
+      sectionRounds: [{ section: 'fuss', number: 1, direct, alternatives }],
     };
     let isWorkedOn = true;
     const watch = productWatchOf({

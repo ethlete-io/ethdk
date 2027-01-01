@@ -591,7 +591,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         const started = missingOf(entry, { landed: variants, label: 'Variante', drawing });
         if (landed && !started.length && !isEarly && !entry.rewritten?.length) continue;
         const round = {
-          ...(landed ?? { number: entry.number, files: 0, note: '', replies: [], ...pageNameIn(state) }),
+          ...(landed ?? { number: entry.number, note: '', replies: [], ...pageNameIn(state) }),
           variants: [...variants, ...started].sort(byFileOrder),
         };
         shown = {
@@ -636,7 +636,6 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             ...(entry.after ? { after: true } : {}),
             ...(entry.component ? { component: true } : {}),
             number: entry.number,
-            files: 0,
             note: '',
             replies: [],
           }),

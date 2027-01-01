@@ -48,7 +48,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
     const { product, state } = await stateOf(t, { files, page: split, round });
     assert.deepEqual(state.errors, []);
     const [{ alternatives, ...read }] = state.sectionRounds;
-    assert.deepEqual([read.section, read.number, read.files, read.after], [section, 1, 2, undefined]);
+    assert.deepEqual([read.section, read.number, read.after], [section, 1, undefined]);
     assert.deepEqual(
       alternatives.map((one) => [one.id, one.section.name, one.free.html, one.component.file]),
       ['a', 'b'].map((one) => [

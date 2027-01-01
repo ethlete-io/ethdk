@@ -39,7 +39,7 @@ test('a broken alternative file costs only itself: the others show and can be pi
     round.alternatives.filter((alternative) => !alternative.unreadable).map((alternative) => alternative.id),
     ['a', 'c'],
   );
-  assert.equal(round.files, 3);
+  assert.equal(round.alternatives.length, 3);
   assert.deepEqual(
     state.errors.filter((error) => error.startsWith(brokenFile)),
     state.quietErrors,
