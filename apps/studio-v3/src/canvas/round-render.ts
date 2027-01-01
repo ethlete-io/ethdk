@@ -110,6 +110,8 @@ type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
   sdkPart: NonNullable<StartPage['sdkParts']>[number] & {
     attribute?: string;
     pairs?: Readonly<Record<string, readonly TriedPair[]>>;
+    /** Measuring what each state changes takes long, so only the picture that is read for it asks for it. */
+    readsOwnChanges?: boolean;
   };
 };
 
@@ -812,15 +814,14 @@ const triedIn = (row: HTMLElement) => {
   return tried && { tried: tried.getAttribute(USE_TRIED_ATTRIBUTE) ?? '' };
 };
 
-const rowsAtRestOf = (box: HTMLElement): RenderedSection[] => {
+const rowsAtRestOf = (box: HTMLElement, changeOf: ReturnType<typeof ownChangesIn> | null): RenderedSection[] => {
   if (!isAtRest(box)) return [];
   const frame = box.getBoundingClientRect();
   const left = frame.left + box.clientLeft;
   const top = frame.top + box.clientTop;
 
-  const changeOf = ownChangesIn();
   const ownIn = (slot: HTMLElement) => {
-    const own = changeOf(slot);
+    const own = changeOf?.(slot);
 
     return own && { own };
   };
@@ -1090,7 +1091,8 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           ),
         );
       })
-      .then((frames) => ({
+      .then((frames) => ({ frames, changeOf: sdkPart.readsOwnChanges ? ownChangesIn() : null }))
+      .then(({ frames, changeOf }) => ({
         frames: frames.map(({ id: frameId, optionId, device, w, h }): RenderedFrame => {
           const element = boxOf(frameId);
           const rect = element?.getBoundingClientRect();
@@ -1110,7 +1112,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
                     height: element.clientHeight,
                   }
                 : null,
-            sections: element ? rowsAtRestOf(element) : [],
+            sections: element ? rowsAtRestOf(element, changeOf) : [],
             hiddenRows:
               element?.querySelectorAll(`:is(${DRAWN_ROWS}, ${DRAWN_CELLS})[${USE_IDLE_ATTRIBUTE}]`).length ?? 0,
           };

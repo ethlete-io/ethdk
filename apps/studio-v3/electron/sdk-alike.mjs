@@ -697,7 +697,7 @@ export const sdkAlikeOf = ({
     const shots = [];
     for (let picture = 0; picture < 2; picture++) {
       if (picture && !(await isReady())) return null;
-      shots.push((await renderSdkPart(state, page, part)).shots);
+      shots.push((await renderSdkPart(state, page, { ...part, readsOwnChanges: !picture })).shots);
       if (!hasAllRows(folder, part, shots[picture])) return null;
     }
 
