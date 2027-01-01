@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { tempDir } from '../../../tools/scripts/temp-dir.mjs';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 
@@ -19,6 +21,40 @@ test(
     );
   },
 );
+
+test(
+  'a real run whose Studio ends before CDP answers stops with its last error lines',
+  { timeout: 30_000 },
+  async (t) => {
+    const dir = tempDir('studio-v3-run-launch-');
+    const launcher = join(dir, 'dies.mjs');
+    const [brief, out] = ['brief.txt', 'out'].map((name) => join(dir, name));
+    await writeFile(launcher, "console.error('sandbox helper is not configured');\nprocess.exit(133);\n");
+    await writeFile(brief, 'Eine Seite.');
+    const script = fileURLToPath(new URL('../e2e/real-run.mjs', import.meta.url));
+    const run = [script, '--brief', brief, '--out', out, '--record', join(dir, 'records'), '--launcher', launcher];
+    const child = spawn(process.execPath, run, { stdio: 'ignore' });
+    t.after(() => child.kill());
+    const code = await new Promise((done) => child.once('exit', done));
+
+    assert.equal(code, 1);
+    assert.match(
+      await readFile(join(out, 'summary.md'), 'utf8'),
+      /ended with 133 before it answered:\nsandbox helper is not configured/u,
+    );
+  },
+);
+
+test('waitFor names the last error of its check when it ends', async () => {
+  let tries = 0;
+  const check = () => Promise.reject(new Error(`port refused ${++tries}`));
+
+  await assert.rejects(waitFor(check, 'CDP', 120), (error) => {
+    assert.equal(error.message, `timed out: CDP; last error: port refused ${tries}`);
+
+    return tries > 1;
+  });
+});
 
 test('waitFor tries a check that throws before it returns a promise again', async () => {
   let tries = 0;

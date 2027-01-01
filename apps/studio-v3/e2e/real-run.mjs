@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { appendFile, chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -18,6 +17,7 @@ const { values: args } = parseArgs({
     pages: { type: 'string' },
     steps: { type: 'string' },
     'flash-log': { type: 'string' },
+    launcher: { type: 'string' },
   },
 });
 
@@ -30,13 +30,17 @@ if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent
 
 if (args.agent === 'fake') await import('../electron/fixtures/agent-free-path.mjs');
 const { chromium } = await import('playwright');
+const { freePort } = await import('../electron/free-port.mjs');
+const { endOf, waitFor: waitForAnswer } = await import('../electron/fixtures/canvas-app.mjs');
 const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
 const { dragIntoView } = await import('../electron/fixtures/drag-into-view.mjs');
 const { NotPossible, recordingFrom, stepActionsOf, stepsOf, stepsSummaryOf } = await import('./real-run-steps.mjs');
 
 const human = process.env.RUN_ANSWERS ? JSON.parse(await readFile(process.env.RUN_ANSWERS, 'utf8')) : {};
 const pictureDir = process.env.RUN_PICTURES;
-const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
+const headless = args.launcher
+  ? resolve(args.launcher)
+  : fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 const out = resolve(args.out);
 const furtherSteps = args.steps ? stepsOf(await readFile(resolve(args.steps), 'utf8')) : [];
@@ -47,15 +51,6 @@ const work = join(homedir(), '.cache', 'studio-run-work', `${basename(out)}-${Da
 const project = join(work, 'project');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const freePort = () =>
-  new Promise((done, fail) => {
-    const server = createServer();
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => done(port));
-    });
-  });
 
 const steps = [];
 const furtherRecords = [];
@@ -465,17 +460,16 @@ try {
     env.CLAUDE_CONFIG_DIR = join(work, 'claude-config');
     env.CODEX_HOME = join(work, 'codex-config');
   }
-  app = spawn('node', [headless, `--remote-debugging-port=${cdp}`], { env, stdio: 'ignore', detached: true });
-  const waitFor = async (check, what, ms = 90_000) => {
-    const end = Date.now() + ms;
-    for (;;) {
-      const value = await (async () => check())().catch(() => null);
-      if (value) return value;
-      if (Date.now() > end) throw new Error(`timed out: ${what}`);
-      await sleep(300);
-    }
-  };
-  browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdp}`), 'CDP');
+  app = spawn('node', [headless, `--remote-debugging-port=${cdp}`], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    detached: true,
+  });
+  const { failureOf, lastLines } = endOf(app);
+  const waitFor = (check, what, ms) => waitForAnswer(check, what, ms, failureOf);
+  browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdp}`), 'CDP').catch((error) => {
+    throw error === failureOf() ? error : new Error(`${error.message}\nlast lines of Studio:\n${lastLines()}`);
+  });
   const page = await waitFor(
     async () =>
       browser

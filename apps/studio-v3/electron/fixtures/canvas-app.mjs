@@ -14,24 +14,29 @@ const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', 
 
 const LATE_ANSWER_MS = 30_000;
 
-const answerBy = async (check, end) => {
+const answerBy = async (check, end, onError) => {
   let timer;
   const noAnswer = new Promise((resolve) => {
     timer = setTimeout(resolve, end - Date.now(), null);
   });
-  const answer = (async () => check())().catch(() => null);
+  const answer = (async () => check())().catch((error) => {
+    onError(error);
+
+    return null;
+  });
 
   return Promise.race([answer, noAnswer]).finally(() => clearTimeout(timer));
 };
 
 export const waitFor = async (check, what, ms = 90_000, failureOf = () => undefined) => {
   const end = Date.now() + ms;
+  let reason = '';
   for (;;) {
-    const value = await answerBy(check, end + LATE_ANSWER_MS);
+    const value = await answerBy(check, end + LATE_ANSWER_MS, (error) => (reason = `; last error: ${error.message}`));
     if (value) return value;
     const failure = failureOf();
     if (failure) throw failure;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    if (Date.now() > end) throw new Error(`timed out: ${what}${reason}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 };
@@ -69,18 +74,19 @@ export const canvasProductOf = async (dir) => {
 const ERROR_LINES = 10;
 const LAST_OUTPUT_MS = 1_000;
 
-const endOf = (app) => {
+/** Follows the error output of the started `app`: `failureOf` gives the error once it ended, `lastLines` its last lines. */
+export const endOf = (app) => {
   let errors = '';
   let failure;
   app.stderr.setEncoding('utf8').on('data', (chunk) => (errors = (errors + chunk).slice(-4_000)));
+  const lastLines = () => errors.trim().split('\n').slice(-ERROR_LINES).join('\n');
   const end = (code, signal) => {
-    const last = errors.trim().split('\n').slice(-ERROR_LINES).join('\n');
-    failure ??= new Error(`Studio ended with ${signal ?? code} before it answered:\n${last}`);
+    failure ??= new Error(`Studio ended with ${signal ?? code} before it answered:\n${lastLines()}`);
   };
   app.once('close', end);
   app.once('exit', (code, signal) => setTimeout(end, LAST_OUTPUT_MS, code, signal).unref());
 
-  return () => failure;
+  return { failureOf: () => failure, lastLines };
 };
 
 const stopsIn = new Map();
@@ -123,7 +129,7 @@ export const launchCanvasApp = async (t, { dir, project, args = [], exactPixels 
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
-  const failureOf = endOf(app);
+  const { failureOf } = endOf(app);
   let output = '';
   app.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
   const stop = async () => {
