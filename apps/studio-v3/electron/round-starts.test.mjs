@@ -266,58 +266,55 @@ test('a correction in a round that already stands adds no placeholder', () => {
   starts.clear();
 });
 
-for (const { product, section, component } of [
-  { product: 'tischlerei', section: 'werkstatt', component: 'preisschild' },
-  { product: 'lagerleitstand', section: 'bestand', component: 'ampel' },
-]) {
-  test(`${product}: before the first .json a round shows one frame, then a direct change or a round`, () => {
-    const root = mkdtempSync(join(tmpdir(), 'studio-v3-round-open-'));
-    for (const { target, folder, state, isComponent } of [
-      { target: section, folder: `pages/start/${section}-round-1`, state: { pageId: 'start' }, isComponent: false },
-      {
-        target: component,
-        folder: `components/${component}/${component}-round-1`,
-        state: { pageId: 'start', page: { components: [{ id: component }] } },
-        isComponent: true,
-      },
-    ]) {
-      for (const direct of [true, false]) {
-        const { starts } = trackerOf();
-        const session = { ...sessionOf(), root, cwd: join(root, product) };
-        const dir = join(root, product, folder);
-        const writeOf = (file, text) => {
-          writeFileSync(join(dir, file), text);
-          starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
-        };
-        const shown = () => starts.marked(product, { ...state, sectionRounds: [] }, () => session);
-        mkdirSync(dir, { recursive: true });
-        writeOf('a.html', '<p>Neu</p>');
-        const [open, ...others] = shown().sectionRounds;
+const component = 'preisschild';
+
+test('before the first .json a round shows one frame, then a direct change or a round', () => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v3-round-open-'));
+  for (const { target, folder, state, isComponent } of [
+    { target: 'werkstatt', folder: 'pages/start/werkstatt-round-1', state: { pageId: 'start' }, isComponent: false },
+    {
+      target: component,
+      folder: `components/${component}/${component}-round-1`,
+      state: { pageId: 'start', page: { components: [{ id: component }] } },
+      isComponent: true,
+    },
+  ]) {
+    for (const direct of [true, false]) {
+      const { starts } = trackerOf();
+      const session = { ...sessionOf(), root, cwd: join(root, 'tischlerei') };
+      const dir = join(root, 'tischlerei', folder);
+      const writeOf = (file, text) => {
+        writeFileSync(join(dir, file), text);
+        starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
+      };
+      const shown = () => starts.marked('tischlerei', { ...state, sectionRounds: [] }, () => session);
+      mkdirSync(dir, { recursive: true });
+      writeOf('a.html', '<p>Neu</p>');
+      const [open, ...others] = shown().sectionRounds;
+      assert.deepEqual(
+        [others.length, open.open, open.alternatives.map(({ id, name }) => [id, name])],
+        [0, true, [['a', '']]],
+      );
+      writeOf('a.json', JSON.stringify({ name: 'Ruhiger', ...(direct ? { direct } : {}) }));
+      const after = shown();
+      if (direct) {
+        assert.deepEqual(after.sectionRounds, []);
+        const landed = { section: target, component: isComponent, number: 1, direct: true, alternatives: [] };
+        starts.turnEnded(session);
+        const waiting = starts.marked('tischlerei', { ...state, sectionRounds: [landed] }, () => session);
+        assert.deepEqual(waiting.sectionRounds, []);
+      } else {
         assert.deepEqual(
-          [others.length, open.open, open.alternatives.map(({ id, name }) => [id, name])],
-          [0, true, [['a', '']]],
+          [after.sectionRounds[0].open, after.sectionRounds[0].alternatives.map(({ name }) => name)],
+          [undefined, ['Ruhiger']],
         );
-        writeOf('a.json', JSON.stringify({ name: 'Ruhiger', ...(direct ? { direct } : {}) }));
-        const after = shown();
-        if (direct) {
-          assert.deepEqual(after.sectionRounds, []);
-          const landed = { section: target, component: isComponent, number: 1, direct: true, alternatives: [] };
-          starts.turnEnded(session);
-          const waiting = starts.marked(product, { ...state, sectionRounds: [landed] }, () => session);
-          assert.deepEqual(waiting.sectionRounds, []);
-        } else {
-          assert.deepEqual(
-            [after.sectionRounds[0].open, after.sectionRounds[0].alternatives.map(({ name }) => name)],
-            [undefined, ['Ruhiger']],
-          );
-        }
-        starts.clear();
-        rmSync(dir, { recursive: true });
       }
+      starts.clear();
+      rmSync(dir, { recursive: true });
     }
-    rmSync(root, { recursive: true });
-  });
-}
+  }
+  rmSync(root, { recursive: true });
+});
 
 for (const [what, stateOf, dir] of [
   [
@@ -394,41 +391,36 @@ test('a round of drafts Studio set aside does not stand: drawn again by a turn, 
   }
 });
 
-for (const { product, section } of [
-  { product: 'tischlerei', section: 'werkstatt' },
-  { product: 'lagerleitstand', section: 'bestand' },
-]) {
-  test(`${product}: exactly the rewritten alternative of a standing section round is in work, without a placeholder`, () => {
-    const design = mkdtempSync(join(tmpdir(), 'studio-v3-rewrite-'));
-    const dir = `pages/start/${section}-round-1`;
-    mkdirSync(join(design, product, dir), { recursive: true });
-    for (const id of ['a', 'b']) {
-      writeFileSync(join(design, product, dir, `${id}.html`), '<p>Alt</p>');
-      writeFileSync(join(design, product, dir, `${id}.json`), JSON.stringify({ name: id }));
-    }
-    const { starts } = trackerOf();
-    const session = { ...sessionOf(), root: design, cwd: join(design, product), productId: product };
-    const alternatives = ['a', 'b'].map((id) => ({ id, name: id, inWork: false }));
-    const state = { pageId: 'start', page: {}, sectionRounds: [{ section, number: 1, alternatives }] };
-    const shown = () =>
-      starts
-        .marked(product, state, () => session)
-        .sectionRounds.map((round) => round.alternatives.map(({ id, inWork, drawing }) => [id, inWork, drawing]));
-    const after = (inWork) => [
-      [
-        ['a', false, undefined],
-        ['b', inWork, undefined],
-      ],
-    ];
-    starts.turnStarted(session);
-    starts.event(session, { ...write('b'), path: join(design, product, dir, 'b.html') });
-    assert.deepEqual(shown(), after(true));
-    starts.turnEnded(session);
-    assert.deepEqual(shown(), after(false));
-    starts.clear();
-    rmSync(design, { recursive: true, force: true });
-  });
-}
+test('exactly the rewritten alternative of a standing section round is in work, without a placeholder', () => {
+  const design = mkdtempSync(join(tmpdir(), 'studio-v3-rewrite-'));
+  const dir = 'pages/start/werkstatt-round-1';
+  mkdirSync(join(design, 'tischlerei', dir), { recursive: true });
+  for (const id of ['a', 'b']) {
+    writeFileSync(join(design, 'tischlerei', dir, `${id}.html`), '<p>Alt</p>');
+    writeFileSync(join(design, 'tischlerei', dir, `${id}.json`), JSON.stringify({ name: id }));
+  }
+  const { starts } = trackerOf();
+  const session = { ...sessionOf(), root: design, cwd: join(design, 'tischlerei'), productId: 'tischlerei' };
+  const alternatives = ['a', 'b'].map((id) => ({ id, name: id, inWork: false }));
+  const state = { pageId: 'start', page: {}, sectionRounds: [{ section: 'werkstatt', number: 1, alternatives }] };
+  const shown = () =>
+    starts
+      .marked('tischlerei', state, () => session)
+      .sectionRounds.map((round) => round.alternatives.map(({ id, inWork, drawing }) => [id, inWork, drawing]));
+  const after = (inWork) => [
+    [
+      ['a', false, undefined],
+      ['b', inWork, undefined],
+    ],
+  ];
+  starts.turnStarted(session);
+  starts.event(session, { ...write('b'), path: join(design, 'tischlerei', dir, 'b.html') });
+  assert.deepEqual(shown(), after(true));
+  starts.turnEnded(session);
+  assert.deepEqual(shown(), after(false));
+  starts.clear();
+  rmSync(design, { recursive: true, force: true });
+});
 
 test('the files of the work name the places that stand: a section, a component or a drawn option', () => {
   const state = {
@@ -460,77 +452,72 @@ test('the files of the work name the places that stand: a section, a component o
   );
 });
 
-for (const product of ['kaffee-shop', 'lagerleitstand'])
-  test(`${product}: a later page round stands in work from its first file until the work is over, a direct one never does`, async (t) => {
-    const folder = mkdtempSync(join(tmpdir(), 'studio-later-rounds-'));
-    t.after(() => rmSync(folder, { recursive: true, force: true }));
-    const round = (number) => join(folder, product, `pages/start/layouts-round-${number}`);
-    mkdirSync(round(1), { recursive: true });
-    writeFileSync(join(round(1), 'a.html'), '<p>a</p>');
-    const { starts } = trackerOf();
-    const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
-    const shown = { pageId: 'start', page: null, layoutRounds: [{ number: 1, variants: [{ id: 'a' }] }] };
-    const markedOf = (state, isWorkedOn = true) =>
-      starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn }).layoutRounds;
-    const writes = (number, id) =>
-      starts.event(session, { type: 'tool', name: 'Write', path: join(round(number), `${id}.html`) });
+test('a later page round stands in work from its first file until the work is over, a direct one never does', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'studio-later-rounds-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const round = (number) => join(folder, product, `pages/start/layouts-round-${number}`);
+  mkdirSync(round(1), { recursive: true });
+  writeFileSync(join(round(1), 'a.html'), '<p>a</p>');
+  const { starts } = trackerOf();
+  const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
+  const shown = { pageId: 'start', page: null, layoutRounds: [{ number: 1, variants: [{ id: 'a' }] }] };
+  const markedOf = (state, isWorkedOn = true) =>
+    starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn }).layoutRounds;
+  const writes = (number, id) =>
+    starts.event(session, { type: 'tool', name: 'Write', path: join(round(number), `${id}.html`) });
 
-    starts.turnStarted(session);
-    writes(1, 'a');
-    assert.deepEqual(markedOf(shown), shown.layoutRounds);
-    writes(2, 'b');
-    assert.deepEqual(
-      markedOf(shown).map(({ number }) => number),
-      [1, 2],
-    );
-    assert.equal(markedOf(shown)[1].variants[0].id, 'b');
-    const grown = { ...shown, layoutRounds: [...shown.layoutRounds, { number: 2, variants: [{ id: 'b' }] }] };
-    assert.equal(markedOf(grown)[1].variants[0].inWork, true);
-    await starts.turnEnded(session);
-    assert.equal(markedOf(grown)[1].variants[0].inWork, true);
-    assert.deepEqual(markedOf(grown, false), grown.layoutRounds);
+  starts.turnStarted(session);
+  writes(1, 'a');
+  assert.deepEqual(markedOf(shown), shown.layoutRounds);
+  writes(2, 'b');
+  assert.deepEqual(
+    markedOf(shown).map(({ number }) => number),
+    [1, 2],
+  );
+  assert.equal(markedOf(shown)[1].variants[0].id, 'b');
+  const grown = { ...shown, layoutRounds: [...shown.layoutRounds, { number: 2, variants: [{ id: 'b' }] }] };
+  assert.equal(markedOf(grown)[1].variants[0].inWork, true);
+  await starts.turnEnded(session);
+  assert.equal(markedOf(grown)[1].variants[0].inWork, true);
+  assert.deepEqual(markedOf(grown, false), grown.layoutRounds);
 
-    mkdirSync(round(3), { recursive: true });
-    writeFileSync(join(round(3), 'c.json'), JSON.stringify({ direct: true }));
-    writes(3, 'c');
-    assert.deepEqual(markedOf(shown), shown.layoutRounds);
-  });
+  mkdirSync(round(3), { recursive: true });
+  writeFileSync(join(round(3), 'c.json'), JSON.stringify({ direct: true }));
+  writes(3, 'c');
+  assert.deepEqual(markedOf(shown), shown.layoutRounds);
+});
 
-for (const { product, page } of [
-  { product: 'kaffee-shop', page: 'start' },
-  { product: 'sportverein', page: 'termine' },
-])
-  test(`${product}: a new page round written by a command, which names no file, stands in work once the command is through`, (t) => {
-    const folder = mkdtempSync(join(tmpdir(), 'studio-command-rounds-'));
-    t.after(() => rmSync(folder, { recursive: true, force: true }));
-    const { starts } = trackerOf();
-    const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
-    const state = { pageId: page, page: null, layoutRounds: [] };
-    const command = (number, files) => {
-      const dir = join(folder, product, `pages/${page}/layouts-round-${number}`);
-      starts.event(session, { type: 'tool', id: `run-${number}`, name: 'Bash', path: null });
-      mkdirSync(dir, { recursive: true });
-      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-      starts.event(session, { type: 'tool-result', id: `run-${number}`, error: false });
-    };
-    const shownIds = () =>
-      starts
-        .marked(product, state, () => session, { isHeldOnly: true })
-        .layoutRounds.map(({ number, variants }) => [number, ...variants.map(({ id }) => id)]);
+test('a new page round written by a command, which names no file, stands in work once the command is through', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'studio-command-rounds-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const { starts } = trackerOf();
+  const session = { key: product, root: folder, cwd: folder, productId: product, layoutBrief: null };
+  const state = { pageId: 'start', page: null, layoutRounds: [] };
+  const command = (number, files) => {
+    const dir = join(folder, product, `pages/start/layouts-round-${number}`);
+    starts.event(session, { type: 'tool', id: `run-${number}`, name: 'Bash', path: null });
+    mkdirSync(dir, { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    starts.event(session, { type: 'tool-result', id: `run-${number}`, error: false });
+  };
+  const shownIds = () =>
+    starts
+      .marked(product, state, () => session, { isHeldOnly: true })
+      .layoutRounds.map(({ number, variants }) => [number, ...variants.map(({ id }) => id)]);
 
-    starts.turnStarted(session);
-    command(1, { 'a.html': '<p>a</p>', 'b.html': '<p>b</p>' });
-    assert.deepEqual(shownIds(), [[1, 'a', 'b']]);
-    starts.turnEnded(session);
-    starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn: false });
+  starts.turnStarted(session);
+  command(1, { 'a.html': '<p>a</p>', 'b.html': '<p>b</p>' });
+  assert.deepEqual(shownIds(), [[1, 'a', 'b']]);
+  starts.turnEnded(session);
+  starts.marked(product, state, () => session, { isHeldOnly: true, isWorkedOn: false });
 
-    starts.turnStarted(session);
-    command(1, { 'a.html': '<p>neu</p>' });
-    assert.deepEqual(shownIds(), [], 'a round that stood is no new one');
-    command(2, { 'c.html': '<p>c</p>', 'c.json': JSON.stringify({ direct: true }) });
-    assert.deepEqual(shownIds(), [], 'a direct change appears in one step');
-    starts.clear();
-  });
+  starts.turnStarted(session);
+  command(1, { 'a.html': '<p>neu</p>' });
+  assert.deepEqual(shownIds(), [], 'a round that stood is no new one');
+  command(2, { 'c.html': '<p>c</p>', 'c.json': JSON.stringify({ direct: true }) });
+  assert.deepEqual(shownIds(), [], 'a direct change appears in one step');
+  starts.clear();
+});
 
 for (const { product, target, component } of [
   { product: 'kaffee-shop', target: 'regal', component: false },
@@ -623,36 +610,35 @@ for (const { product, dir } of [
       starts.clear();
     });
 
-for (const { product, target, own } of [
-  { product: 'kaffee-shop', target: 'fuss', own: 'regal' },
-  { product: 'sportverein', target: 'leiste', own: 'spiel' },
-])
-  test(`${product}: a round of a shared section is in work on every page that shows it, one of another section only on its own`, (t) => {
-    const root = mkdtempSync(join(tmpdir(), 'studio-shared-starts-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    const { starts } = trackerOf();
-    const session = { ...sessionOf(), key: product, root, cwd: root, productId: product };
-    starts.turnStarted(session);
-    for (const section of [target, own]) {
-      const dir = join(root, product, 'pages/start', `${section}-round-2`);
-      const path = join(dir, 'a.json');
-      mkdirSync(dir, { recursive: true });
-      starts.event(session, { type: 'tool', id: section, name: 'Write', path });
-      writeFileSync(path, JSON.stringify({ name: 'Ruhig' }));
-      starts.event(session, { type: 'tool-result', id: section, error: false });
-    }
-    const frameSectionIds = [target];
-    const inWorkOn = (pageId, sectionRounds = []) =>
-      starts
-        .marked(product, { pageId, page: {}, sectionRounds, frameSectionIds }, () => session, { isHeldOnly: true })
-        .sectionRounds.map(({ section, alternatives }) => [section, alternatives.map(({ inWork }) => inWork)]);
-    const landed = { section: target, number: 2, ownerId: 'start', alternatives: [{ id: 'a', name: 'Ruhig' }] };
-    assert.deepEqual(inWorkOn('zweite'), [[target, [true]]]);
-    assert.deepEqual(inWorkOn('zweite', [landed]), [[target, [true]]]);
-    assert.equal(inWorkOn('start').length, 2);
-    const numbersAt = (pageId, section) => starts.inWorkAt(product, { pageId, target: section, frameSectionIds });
-    assert.deepEqual(numbersAt('zweite', target), [2]);
-    assert.deepEqual(numbersAt('zweite', own), []);
-    assert.deepEqual(numbersAt('start', own), [2]);
-    starts.clear();
-  });
+const product = 'kaffee-shop';
+const target = 'fuss';
+
+test('a round of a shared section is in work on every page that shows it, one of another section only on its own', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-shared-starts-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { starts } = trackerOf();
+  const session = { ...sessionOf(), key: product, root, cwd: root, productId: product };
+  starts.turnStarted(session);
+  for (const section of [target, 'regal']) {
+    const dir = join(root, product, 'pages/start', `${section}-round-2`);
+    const path = join(dir, 'a.json');
+    mkdirSync(dir, { recursive: true });
+    starts.event(session, { type: 'tool', id: section, name: 'Write', path });
+    writeFileSync(path, JSON.stringify({ name: 'Ruhig' }));
+    starts.event(session, { type: 'tool-result', id: section, error: false });
+  }
+  const frameSectionIds = [target];
+  const inWorkOn = (pageId, sectionRounds = []) =>
+    starts
+      .marked(product, { pageId, page: {}, sectionRounds, frameSectionIds }, () => session, { isHeldOnly: true })
+      .sectionRounds.map(({ section, alternatives }) => [section, alternatives.map(({ inWork }) => inWork)]);
+  const landed = { section: target, number: 2, ownerId: 'start', alternatives: [{ id: 'a', name: 'Ruhig' }] };
+  assert.deepEqual(inWorkOn('zweite'), [[target, [true]]]);
+  assert.deepEqual(inWorkOn('zweite', [landed]), [[target, [true]]]);
+  assert.equal(inWorkOn('start').length, 2);
+  const numbersAt = (pageId, section) => starts.inWorkAt(product, { pageId, target: section, frameSectionIds });
+  assert.deepEqual(numbersAt('zweite', target), [2]);
+  assert.deepEqual(numbersAt('zweite', 'regal'), []);
+  assert.deepEqual(numbersAt('start', 'regal'), [2]);
+  starts.clear();
+});

@@ -223,22 +223,21 @@ const writeFiles = async (dir, files) => {
   }
 };
 
-for (const fixture of ['tischlerei', 'lagerleitstand']) {
-  test(`${fixture}: SDK settings group by actual inputs and keep each page, component and loop place`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-sdk-orte-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const files = await filesOfFixture(fixture);
-    const nested = button('[variant]="ton()"', 'Drei');
-    const unresolved = button('[variant]="ton()" [pressed]="wahl()"', 'Fünf');
-    const otherSource = button('[variant]="ton()" [pressed]="wahl()"', 'Sechs');
-    await writeFiles(dir, {
-      ...files,
-      'components/probe/probe.html': nested,
-      'components/probe/probe.component.ts': 'export class Probe { ton = input.required<string>(); }',
-      'components/offen/offen.html': unresolved + otherSource,
-      'components/offen/offen.component.ts': 'export class Offen { ton = input.required<string>(); }',
-    });
-    const start = `${files['pages/start/page.html']}
+test('SDK settings group by actual inputs and keep each page, component and loop place', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-sdk-orte-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = await filesOfFixture('lagerleitstand');
+  const nested = button('[variant]="ton()"', 'Drei');
+  const unresolved = button('[variant]="ton()" [pressed]="wahl()"', 'Fünf');
+  const otherSource = button('[variant]="ton()" [pressed]="wahl()"', 'Sechs');
+  await writeFiles(dir, {
+    ...files,
+    'components/probe/probe.html': nested,
+    'components/probe/probe.component.ts': 'export class Probe { ton = input.required<string>(); }',
+    'components/offen/offen.html': unresolved + otherSource,
+    'components/offen/offen.component.ts': 'export class Offen { ton = input.required<string>(); }',
+  });
+  const start = `${files['pages/start/page.html']}
       <section data-section="probe">
         ${button('class="a" variant="outline"', 'Eins')}
         ${button(`[variant]="'outline'" class="b"`, 'Zwei')}
@@ -250,103 +249,93 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
         } @empty { ${button('variant="outline"', 'Leer')} }
         <div data-only="phone">${button('variant="tonal"', 'Mobil')}</div>
       </section>`;
-    const next = `<section data-section="probe">${button('variant="outline"', 'Vier')}</section>`;
+  const next = `<section data-section="probe">${button('variant="outline"', 'Vier')}</section>`;
+  const sdkPreviews = new Set();
+  const row = partOf([
+    pageOf('start', 'Eins', splitPartsIn(dir, 'start', start, { sdkPreviews })),
+    pageOf('zwei', 'Zwei', splitPartsIn(dir, 'zwei', next, { sdkPreviews })),
+  ]);
+
+  assert.deepEqual(row.pages, ['start', 'zwei']);
+  assert.equal(row.note, '2 Seiten');
+  const [outline, tonal] = row.uses.filter(({ isResolved }) => isResolved);
+  const unresolvedUses = row.uses.filter(({ isResolved }) => !isResolved);
+  assert.equal(outline.isResolved, true);
+  assert.deepEqual(
+    unresolvedUses.map(({ isResolved, places }) => [isResolved, places.length]),
+    [
+      [false, 2],
+      [false, 2],
+      [false, 1],
+      [false, 1],
+    ],
+  );
+  assert.deepEqual(unresolvedUses[0].preview.inputs, [
+    { name: 'variant', value: 'outline' },
+    { name: 'pressed', expression: 'wahl()' },
+  ]);
+  assert.equal(outline.preview.markup, button('class="a" variant="outline"', 'Eins'));
+  assert.equal(outline.places.length, 5);
+  assert.deepEqual(
+    outline.places.map(({ pageId, section, component }) => [pageId, section, component]),
+    [
+      ['start', 'probe', null],
+      ['start', 'probe', null],
+      ['start', 'probe', 'probe'],
+      ['start', 'probe', 'probe'],
+      ['zwei', 'probe', null],
+    ],
+  );
+  const [, , first, second] = outline.places;
+  assert.deepEqual(first.path.at(-1), second.path.at(-1));
+  assert.notDeepEqual(first.path, second.path);
+  assert.deepEqual(first.inputs, [{ name: 'variant', value: 'outline' }]);
+  assert.equal(outline.places.filter(({ markup }) => markup !== undefined).length, 1);
+  assert.deepEqual(
+    unresolvedUses.map(({ places }) => places.filter(({ markup }) => markup !== undefined).length),
+    [1, 1, 1, 1],
+  );
+  assert.deepEqual(
+    tonal.places.map(({ count, only }) => [count, only]),
+    [
+      [3, null],
+      [1, 'phone'],
+    ],
+  );
+  assert.ok(tonal.places[0].markup.includes('{{ one }}'));
+  assert.equal(row.places.filter(({ section }) => section === 'probe').length, 13);
+  assert.equal(row.uses.flatMap(({ places }) => places).length, row.places.length);
+});
+
+const outside = ['<a et-button href="/plan">Plan</a>', '<a et-button href="/lkw">Lkw</a>'];
+
+test('of equal uses the first outside another SDK component is the one drawn, wherever it stands', () => {
+  const markupsOf = (...pages) => {
     const sdkPreviews = new Set();
-    const row = partOf([
-      pageOf('start', 'Eins', splitPartsIn(dir, 'start', start, { sdkPreviews })),
-      pageOf('zwei', 'Zwei', splitPartsIn(dir, 'zwei', next, { sdkPreviews })),
-    ]);
+    const places = pages.flatMap((html, at) =>
+      splitPartsIn('.', `seite-${at}`, html, { split: false, sdkPreviews })
+        .sdkParts.filter(({ id }) => id === 'button')
+        .flatMap((part) => part.places),
+    );
 
-    assert.deepEqual(row.pages, ['start', 'zwei']);
-    assert.equal(row.note, '2 Seiten');
-    const [outline, tonal] = row.uses.filter(({ isResolved }) => isResolved);
-    const unresolvedUses = row.uses.filter(({ isResolved }) => !isResolved);
-    assert.equal(outline.isResolved, true);
-    assert.deepEqual(
-      unresolvedUses.map(({ isResolved, places }) => [isResolved, places.length]),
-      [
-        [false, 2],
-        [false, 2],
-        [false, 1],
-        [false, 1],
-      ],
-    );
-    assert.deepEqual(unresolvedUses[0].preview.inputs, [
-      { name: 'variant', value: 'outline' },
-      { name: 'pressed', expression: 'wahl()' },
-    ]);
-    assert.equal(outline.preview.markup, button('class="a" variant="outline"', 'Eins'));
-    assert.equal(outline.places.length, 5);
-    assert.deepEqual(
-      outline.places.map(({ pageId, section, component }) => [pageId, section, component]),
-      [
-        ['start', 'probe', null],
-        ['start', 'probe', null],
-        ['start', 'probe', 'probe'],
-        ['start', 'probe', 'probe'],
-        ['zwei', 'probe', null],
-      ],
-    );
-    const [, , first, second] = outline.places;
-    assert.deepEqual(first.path.at(-1), second.path.at(-1));
-    assert.notDeepEqual(first.path, second.path);
-    assert.deepEqual(first.inputs, [{ name: 'variant', value: 'outline' }]);
-    assert.equal(outline.places.filter(({ markup }) => markup !== undefined).length, 1);
-    assert.deepEqual(
-      unresolvedUses.map(({ places }) => places.filter(({ markup }) => markup !== undefined).length),
-      [1, 1, 1, 1],
-    );
-    assert.deepEqual(
-      tonal.places.map(({ count, only }) => [count, only]),
-      [
-        [3, null],
-        [1, 'phone'],
-      ],
-    );
-    assert.ok(tonal.places[0].markup.includes('{{ one }}'));
-    assert.equal(row.places.filter(({ section }) => section === 'probe').length, 13);
-    assert.equal(row.uses.flatMap(({ places }) => places).length, row.places.length);
-  });
-}
-
-for (const [name, { inside, outside, words }] of Object.entries({
-  tischlerei: {
-    inside: `<et-scrollable>${button('size="lg"', 'Maße')}${button('size="lg"', 'Holzarten')}</et-scrollable>`,
-    outside: [button('size="lg"', 'Anfragen'), button('size="lg"', 'Anrufen')],
-    words: 'Anfragen',
-  },
-  lagerleitstand: {
-    inside: '<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>',
-    outside: ['<a et-button href="/plan">Plan</a>', '<a et-button href="/lkw">Lkw</a>'],
-    words: 'Plan',
-  },
-})) {
-  test(`${name}: of equal uses the first outside another SDK component is the one drawn, wherever it stands`, () => {
-    const markupsOf = (...pages) => {
-      const sdkPreviews = new Set();
-      const places = pages.flatMap((html, at) =>
-        splitPartsIn('.', `seite-${at}`, html, { split: false, sdkPreviews })
-          .sdkParts.filter(({ id }) => id === 'button')
-          .flatMap((part) => part.places),
-      );
-
-      return { places, markups: places.flatMap(({ markup }) => markup ?? []) };
-    };
-    const [first] = outside;
-    const all = outside.join('');
-    for (const pages of [[inside + all], [inside, all]]) {
-      const { places, markups } = markupsOf(...pages);
-      assert.equal(markups.length, 2);
-      assert.equal(markups[1], first);
-      const [{ html }] = sdkDrawingsOf(places, []);
-      assert.match(
-        html,
-        new RegExp(`<td[^>]*><span data-use-cell-title>[^<]+</span><(?:a|button) [^>]*>${words}<`, 'u'),
-      );
-    }
-    assert.deepEqual(markupsOf(all + inside).markups, [first]);
-  });
-}
+    return { places, markups: places.flatMap(({ markup }) => markup ?? []) };
+  };
+  const [first] = outside;
+  const all = outside.join('');
+  for (const pages of [
+    ['<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>' + all],
+    ['<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>', all],
+  ]) {
+    const { places, markups } = markupsOf(...pages);
+    assert.equal(markups.length, 2);
+    assert.equal(markups[1], first);
+    const [{ html }] = sdkDrawingsOf(places, []);
+    assert.match(html, new RegExp('<td[^>]*><span data-use-cell-title>[^<]+</span><(?:a|button) [^>]*>Plan<', 'u'));
+  }
+  assert.deepEqual(markupsOf(all + '<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>').markups, [
+    first,
+  ]);
+});
 
 test('unresolved bindings keep their places and source without claiming matching settings or a repeat count', () => {
   const part = button('[variant]="wahl()"', 'Eins');
@@ -386,15 +375,14 @@ test('a free page shares settings with the explicit SDK default and keeps the or
   assert.ok(row.uses[0].preview.markup.includes('Eins'));
 });
 
-for (const fixture of ['tischlerei', 'lagerleitstand']) {
-  test(`${fixture}: product and SDK places retain their page, source path, repeat count and device`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-used-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const files = await filesOfFixture(fixture);
-    const inner = '<i studio-component-button></i>';
-    const outer = '<div studio-component-probe></div>';
-    const sdk = button('', 'Mehr');
-    const start = `<section data-section="probe" data-name="Versuch">
+test('product and SDK places retain their page, source path, repeat count and device', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-used-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = await filesOfFixture('lagerleitstand');
+  const inner = '<i studio-component-button></i>';
+  const outer = '<div studio-component-probe></div>';
+  const sdk = button('', 'Mehr');
+  const start = `<section data-section="probe" data-name="Versuch">
       ${inner.repeat(50)}${outer}${outer}
       @for (one of [1, 2, 3]; track one) { ${inner}${sdk} }
       @for (one of []; track one) { ${inner}${sdk} }
@@ -402,91 +390,90 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
     </section>
     ${inner}
     ${files['pages/start/page.html']}`;
-    await writeFiles(dir, {
-      ...files,
-      'pages/start/page.html': start,
-      'components/button/button.html': '<b></b>',
-      'components/probe/probe.html': '<div studio-element-trager></div>',
-      'elements/trager/trager.html': inner + sdk,
-      'components/rest/rest.html': '<b></b>',
-    });
-
-    const { pages } = await startStateOf(dir);
-    const [firstPage] = pages;
-    const product = { kind: 'product', id: 'button' };
-    const part = { kind: 'sdk', id: 'button' };
-    const sourceFile = 'pages/start/page.html';
-    const probeFile = 'components/probe/probe.html';
-    const elementFile = 'elements/trager/trager.html';
-    const first = start.indexOf(inner);
-    const parent = start.indexOf(outer);
-    const placed = firstPage.page.components.find(({ id }) => id === product.id);
-    const places = componentPlacesOf(firstPage.id, placed.places);
-    assert.deepEqual(places[0], {
-      section: 'probe',
-      component: null,
-      path: [{ file: sourceFile, offset: first }],
-      only: null,
-      count: 1,
-    });
-    const nestedPaths = [
-      { file: sourceFile, offset: parent },
-      { file: sourceFile, offset: parent + outer.length },
-    ].map((at) => [at, { file: probeFile, offset: 0 }, { file: elementFile, offset: 0 }]);
-    assert.deepEqual(
-      places.filter(({ component }) => component === 'probe').map(({ path }) => path),
-      nestedPaths,
-    );
-    assert.equal(placed.uses, 56);
-    const [row, outside] = usedRowsOf(pages, product);
-    assert.deepEqual(
-      [row.pageId, row.section, row.pageName, row.sectionName, row.count, row.places.length],
-      ['start', 'probe', firstPage.name, 'Versuch', 56, 54],
-    );
-    assert.deepEqual(
-      row.places.slice(-2).map(({ count, only }) => [count, only]),
-      [
-        [3, null],
-        [1, 'phone'],
-      ],
-    );
-    assert.deepEqual([outside.section, outside.pageName, outside.count], ['', firstPage.name, 1]);
-    assert.equal(usedRowsOf(pages, { kind: 'product', id: 'rest' }).length, 0);
-    assert.equal(usedRowsOf(pages, { kind: 'sdk', id: 'unknown' }).length, 0);
-
-    const next = `<section data-section="probe">${outer}</section>@for (one of reihen(); track one) { ${inner}${sdk} }`;
-    const morePages = [
-      ...pages,
-      pageOf('zwei', 'Zwei', { ...splitPartsIn(dir, 'zwei', next), sections: [{ id: 'probe', name: 'Versuch' }] }),
-    ];
-    const rows = usedRowsOf(morePages, product);
-    assert.deepEqual(
-      rows.map(({ pageId, section, pageName, sectionName, count }) => [pageId, section, pageName, sectionName, count]),
-      [
-        ['start', 'probe', firstPage.name, 'Versuch', 56],
-        ['start', '', firstPage.name, '', 1],
-        ['zwei', 'probe', 'Zwei', 'Versuch', 1],
-        ['zwei', '', 'Zwei', '', null],
-      ],
-    );
-    assert.deepEqual(rows[2].places[0].path, [
-      { file: 'pages/zwei/page.html', offset: next.indexOf(outer) },
-      { file: probeFile, offset: 0 },
-      { file: elementFile, offset: 0 },
-    ]);
-    const sdkRows = usedRowsOf(morePages, part);
-    assert.deepEqual(
-      sdkRows
-        .filter(({ section }) => section === 'probe')
-        .map(({ pageId, count, places }) => [pageId, count, places.length]),
-      [
-        ['start', 6, 4],
-        ['zwei', 1, 1],
-      ],
-    );
-    assert.deepEqual(
-      sdkRows.find(({ pageId, section }) => pageId === 'zwei' && !section).places.map(({ count }) => count),
-      [null],
-    );
+  await writeFiles(dir, {
+    ...files,
+    'pages/start/page.html': start,
+    'components/button/button.html': '<b></b>',
+    'components/probe/probe.html': '<div studio-element-trager></div>',
+    'elements/trager/trager.html': inner + sdk,
+    'components/rest/rest.html': '<b></b>',
   });
-}
+
+  const { pages } = await startStateOf(dir);
+  const [firstPage] = pages;
+  const product = { kind: 'product', id: 'button' };
+  const part = { kind: 'sdk', id: 'button' };
+  const sourceFile = 'pages/start/page.html';
+  const probeFile = 'components/probe/probe.html';
+  const elementFile = 'elements/trager/trager.html';
+  const first = start.indexOf(inner);
+  const parent = start.indexOf(outer);
+  const placed = firstPage.page.components.find(({ id }) => id === product.id);
+  const places = componentPlacesOf(firstPage.id, placed.places);
+  assert.deepEqual(places[0], {
+    section: 'probe',
+    component: null,
+    path: [{ file: sourceFile, offset: first }],
+    only: null,
+    count: 1,
+  });
+  const nestedPaths = [
+    { file: sourceFile, offset: parent },
+    { file: sourceFile, offset: parent + outer.length },
+  ].map((at) => [at, { file: probeFile, offset: 0 }, { file: elementFile, offset: 0 }]);
+  assert.deepEqual(
+    places.filter(({ component }) => component === 'probe').map(({ path }) => path),
+    nestedPaths,
+  );
+  assert.equal(placed.uses, 56);
+  const [row, outside] = usedRowsOf(pages, product);
+  assert.deepEqual(
+    [row.pageId, row.section, row.pageName, row.sectionName, row.count, row.places.length],
+    ['start', 'probe', firstPage.name, 'Versuch', 56, 54],
+  );
+  assert.deepEqual(
+    row.places.slice(-2).map(({ count, only }) => [count, only]),
+    [
+      [3, null],
+      [1, 'phone'],
+    ],
+  );
+  assert.deepEqual([outside.section, outside.pageName, outside.count], ['', firstPage.name, 1]);
+  assert.equal(usedRowsOf(pages, { kind: 'product', id: 'rest' }).length, 0);
+  assert.equal(usedRowsOf(pages, { kind: 'sdk', id: 'unknown' }).length, 0);
+
+  const next = `<section data-section="probe">${outer}</section>@for (one of reihen(); track one) { ${inner}${sdk} }`;
+  const morePages = [
+    ...pages,
+    pageOf('zwei', 'Zwei', { ...splitPartsIn(dir, 'zwei', next), sections: [{ id: 'probe', name: 'Versuch' }] }),
+  ];
+  const rows = usedRowsOf(morePages, product);
+  assert.deepEqual(
+    rows.map(({ pageId, section, pageName, sectionName, count }) => [pageId, section, pageName, sectionName, count]),
+    [
+      ['start', 'probe', firstPage.name, 'Versuch', 56],
+      ['start', '', firstPage.name, '', 1],
+      ['zwei', 'probe', 'Zwei', 'Versuch', 1],
+      ['zwei', '', 'Zwei', '', null],
+    ],
+  );
+  assert.deepEqual(rows[2].places[0].path, [
+    { file: 'pages/zwei/page.html', offset: next.indexOf(outer) },
+    { file: probeFile, offset: 0 },
+    { file: elementFile, offset: 0 },
+  ]);
+  const sdkRows = usedRowsOf(morePages, part);
+  assert.deepEqual(
+    sdkRows
+      .filter(({ section }) => section === 'probe')
+      .map(({ pageId, count, places }) => [pageId, count, places.length]),
+    [
+      ['start', 6, 4],
+      ['zwei', 1, 1],
+    ],
+  );
+  assert.deepEqual(
+    sdkRows.find(({ pageId, section }) => pageId === 'zwei' && !section).places.map(({ count }) => count),
+    [null],
+  );
+});

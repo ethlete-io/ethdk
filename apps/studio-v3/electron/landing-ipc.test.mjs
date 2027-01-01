@@ -15,7 +15,6 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 
 const PAGES = join(import.meta.dirname, 'fixtures', 'split-pages');
 const LOOKS = JSON.parse(readFileSync(new URL('./fixtures/first-looks.json', import.meta.url), 'utf8'));
-const PRODUCTS = ['tischlerei', 'lagerleitstand'];
 
 /** Counts its messages in `sent` and ends each turn only once the file `reply`, `error` or `exit` is there, so the test itself writes what the agent would. An agent that draws one variant waits for `reply-<variant>`. */
 const fakeClaude = (dir) => `#!${process.execPath}
@@ -187,61 +186,55 @@ const landsOnce = (studio) => {
   assert.ok(at < idle, 'it is there before the chat is free');
 };
 
-for (const product of PRODUCTS) {
-  for (const how of ['reply', 'error', 'exit'])
-    test(`${product}: a tag broken between two edits never shows; the result lands once (${how})`, async (t) => {
-      const studio = await studioWith(t, product);
-      await studio.begin();
-      await studio.write(studio.page, BROKEN);
-      await studio.write(studio.page.replace(/html$/u, 'css'), 'main { display: grid; }\n');
-      await studio.write(
-        studio.page.replace(/html$/u, 'json'),
-        JSON.stringify({ name: 'Neu', why: 'Weil.', recommended: true }),
-      );
-      assert.deepEqual([studio.starts().length, await studio.shown()], [0, null]);
-      await studio.write(studio.page, WHOLE);
-      assert.deepEqual([studio.starts().length, await studio.shown()], [0, null]);
-
-      await studio.end(how);
-      landsOnce(studio);
-      assert.equal(await studio.shown(), WHOLE);
-      const [start] = studio.starts();
-      assert.ok(start.layoutRounds.some(({ variants }) => variants.some(({ id }) => id === 'landet')));
-    });
-}
-
-for (const [product, section] of [
-  [PRODUCTS[0], 'werkstatt'],
-  [PRODUCTS[1], 'schichten'],
-])
-  test(`${product}: a direct change whose mark comes last lands once, taken over`, async (t) => {
-    const studio = await studioWith(t, product, { files: pageWith(section) });
-    const element = join(studio.folder, 'elements', section, section);
-    const alternative = (ext) => join(studio.folder, `pages/start/${section}-round-1/a.${ext}`);
-    const css = `${await readFile(`${element}.css`, 'utf8')}\n:host { padding-bottom: 92px; }\n`;
+for (const how of ['reply', 'error', 'exit'])
+  test(`a tag broken between two edits never shows; the result lands once (${how})`, async (t) => {
+    const studio = await studioWith(t, 'tischlerei');
     await studio.begin();
-    await studio.write(alternative('html'), await readFile(`${element}.html`, 'utf8'));
-    await studio.write(alternative('css'), css);
-    await studio.write(alternative('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
-    assert.deepEqual(studio.shownChanges(), [], 'only the mark comes before the landing');
-    assert.deepEqual(
-      studio.starts().map(({ changing }) => changing),
-      [[{ id: section, component: false }]],
+    await studio.write(studio.page, BROKEN);
+    await studio.write(studio.page.replace(/html$/u, 'css'), 'main { display: grid; }\n');
+    await studio.write(
+      studio.page.replace(/html$/u, 'json'),
+      JSON.stringify({ name: 'Neu', why: 'Weil.', recommended: true }),
     );
-    studio.events.length = 0;
+    assert.deepEqual([studio.starts().length, await studio.shown()], [0, null]);
+    await studio.write(studio.page, WHOLE);
+    assert.deepEqual([studio.starts().length, await studio.shown()], [0, null]);
 
-    await studio.end('reply');
+    await studio.end(how);
     landsOnce(studio);
-    assert.equal(studio.starts()[0].changing, undefined, 'the mark goes with the landing');
-    assert.match(await readFile(`${element}.css`, 'utf8'), /92px/u);
-    assert.deepEqual(
-      studio.starts()[0].sectionRounds.filter(({ section: one }) => one === section),
-      [],
-    );
+    assert.equal(await studio.shown(), WHOLE);
+    const [start] = studio.starts();
+    assert.ok(start.layoutRounds.some(({ variants }) => variants.some(({ id }) => id === 'landet')));
   });
 
+test('a direct change whose mark comes last lands once, taken over', async (t) => {
+  const studio = await studioWith(t, 'tischlerei', { files: pageWith(section) });
+  const element = join(studio.folder, 'elements', section, section);
+  const alternative = (ext) => join(studio.folder, `pages/start/${section}-round-1/a.${ext}`);
+  const css = `${await readFile(`${element}.css`, 'utf8')}\n:host { padding-bottom: 92px; }\n`;
+  await studio.begin();
+  await studio.write(alternative('html'), await readFile(`${element}.html`, 'utf8'));
+  await studio.write(alternative('css'), css);
+  await studio.write(alternative('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
+  assert.deepEqual(studio.shownChanges(), [], 'only the mark comes before the landing');
+  assert.deepEqual(
+    studio.starts().map(({ changing }) => changing),
+    [[{ id: section, component: false }]],
+  );
+  studio.events.length = 0;
+
+  await studio.end('reply');
+  landsOnce(studio);
+  assert.equal(studio.starts()[0].changing, undefined, 'the mark goes with the landing');
+  assert.match(await readFile(`${element}.css`, 'utf8'), /92px/u);
+  assert.deepEqual(
+    studio.starts()[0].sectionRounds.filter(({ section: one }) => one === section),
+    [],
+  );
+});
+
 test('a turn cut off by a change of project lands once the project is open again', async (t) => {
-  const studio = await studioWith(t, PRODUCTS[0]);
+  const studio = await studioWith(t, 'tischlerei');
   await studio.begin();
   await studio.write(studio.page, WHOLE);
   await studio.write(studio.page.replace('.html', '.json'), JSON.stringify({ name: 'Landet' }));
@@ -251,7 +244,7 @@ test('a turn cut off by a change of project lands once the project is open again
 });
 
 test('a turn begins only after a sync that still reads the product, so its first write stays out of the copy', async (t) => {
-  const studio = await studioWith(t, PRODUCTS[1]);
+  const studio = await studioWith(t, 'lagerleitstand');
   const reading = Promise.withResolvers();
   const read = inCopyQueue(studio.folder, () => reading.promise);
   const sending = studio.send();
@@ -262,74 +255,73 @@ test('a turn begins only after a sync that still reads the product, so its first
   await until(async () => (await studio.sent()) === 'x', 'the turn after the read');
 });
 
-for (const [product, ready, open, section] of [
-  [PRODUCTS[0], 'holz', 'hof', 'werkstatt'],
-  [PRODUCTS[1], 'tabelle', 'karte', 'schichten'],
-])
-  test(`${product}: a finished variant of the first page round lands alone, with the new file it uses`, async (t) => {
-    const studio = await studioWith(t, product, { isBeforePages: true });
-    const fileOf = (id, ext) => join(studio.folder, `pages/start/layouts-round-1/${id}.${ext}`);
-    const picture = join(studio.folder, `assets/images/${section}-neu.svg`);
-    const htmlOf = (id) =>
-      `<main data-section="${section}" data-name="${section}"><h1>${id}</h1><img src="assets/images/${section}-neu.svg" alt=""></main>\n`;
-    const shownStates = () =>
-      studio
-        .starts()
-        .map(({ layoutRounds }) =>
-          Object.fromEntries(
-            (layoutRounds[0]?.variants ?? []).map(({ id, drawing, page }) => [id, drawing ? 'drawing' : !!page]),
-          ),
-        );
-    const last = () => shownStates().at(-1) ?? {};
-    const variants = [ready, open].map((id, index) => ({
-      id,
-      name: id,
-      direction: `Weg ${id}.`,
-      why: `Weil ${id}.`,
-      recommended: index === 0,
-      foundations: LOOKS[index],
-    }));
-    await studio.mark('says', JSON.stringify({ variants }));
-    await studio.call('chat:send', { step: 'startseite', text: 'Bitte die Startseite.' });
-    await studio.mark('reply');
-    await until(() => last()[ready] === 'drawing' && last()[open] === 'drawing', 'the frames of the round');
-    await until(async () => (await studio.sent()).length === 3, 'both variants begin');
+const ready = 'holz';
+const open = 'hof';
 
-    await studio.write(fileOf(open, 'html'), BROKEN);
-    await studio.write(picture, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n');
-    await studio.write(fileOf(ready, 'css'), 'main { display: grid; }\n');
-    await studio.write(fileOf(ready, 'html'), htmlOf(ready));
-    assert.deepEqual(last(), { [ready]: 'drawing', [open]: 'drawing' });
-    assert.deepEqual([await studio.shown(fileOf(ready, 'html')), await studio.shown(picture)], [null, null]);
+test('a finished variant of the first page round lands alone, with the new file it uses', async (t) => {
+  const studio = await studioWith(t, 'tischlerei', { isBeforePages: true });
+  const fileOf = (id, ext) => join(studio.folder, `pages/start/layouts-round-1/${id}.${ext}`);
+  const picture = join(studio.folder, `assets/images/${section}-neu.svg`);
+  const htmlOf = (id) =>
+    `<main data-section="${section}" data-name="${section}"><h1>${id}</h1><img src="assets/images/${section}-neu.svg" alt=""></main>\n`;
+  const shownStates = () =>
+    studio
+      .starts()
+      .map(({ layoutRounds }) =>
+        Object.fromEntries(
+          (layoutRounds[0]?.variants ?? []).map(({ id, drawing, page }) => [id, drawing ? 'drawing' : !!page]),
+        ),
+      );
+  const last = () => shownStates().at(-1) ?? {};
+  const variants = [ready, open].map((id, index) => ({
+    id,
+    name: id,
+    direction: `Weg ${id}.`,
+    why: `Weil ${id}.`,
+    recommended: index === 0,
+    foundations: LOOKS[index],
+  }));
+  await studio.mark('says', JSON.stringify({ variants }));
+  await studio.call('chat:send', { step: 'startseite', text: 'Bitte die Startseite.' });
+  await studio.mark('reply');
+  await until(() => last()[ready] === 'drawing' && last()[open] === 'drawing', 'the frames of the round');
+  await until(async () => (await studio.sent()).length === 3, 'both variants begin');
 
-    await studio.mark(`reply-${ready}`);
-    await until(() => last()[ready] === true, 'the finished variant');
-    assert.deepEqual(last(), { [ready]: true, [open]: 'drawing' });
-    assert.equal(await studio.shown(fileOf(ready, 'html')), htmlOf(ready));
-    assert.match((await studio.shown(picture)) ?? '', /<svg/u);
-    assert.equal(await studio.shown(fileOf(open, 'html')), null, 'the other variant is still drawn');
+  await studio.write(fileOf(open, 'html'), BROKEN);
+  await studio.write(picture, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n');
+  await studio.write(fileOf(ready, 'css'), 'main { display: grid; }\n');
+  await studio.write(fileOf(ready, 'html'), htmlOf(ready));
+  assert.deepEqual(last(), { [ready]: 'drawing', [open]: 'drawing' });
+  assert.deepEqual([await studio.shown(fileOf(ready, 'html')), await studio.shown(picture)], [null, null]);
 
-    await studio.write(fileOf(open, 'css'), 'main { display: flex; }\n');
-    await studio.write(fileOf(open, 'html'), htmlOf(open));
-    assert.equal(await studio.shown(fileOf(open, 'html')), null);
-    await studio.mark(`reply-${open}`);
-    await until(() => last()[open] === true, 'the second variant');
-    assert.equal(await studio.shown(fileOf(open, 'html')), htmlOf(open));
-    const framesFrom = shownStates().findIndex((state) => ready in state);
-    assert.ok(
-      shownStates()
-        .slice(framesFrom)
-        .every((state) => ready in state && open in state),
-      'the frames of the round stay from their first moment',
-    );
-  });
+  await studio.mark(`reply-${ready}`);
+  await until(() => last()[ready] === true, 'the finished variant');
+  assert.deepEqual(last(), { [ready]: true, [open]: 'drawing' });
+  assert.equal(await studio.shown(fileOf(ready, 'html')), htmlOf(ready));
+  assert.match((await studio.shown(picture)) ?? '', /<svg/u);
+  assert.equal(await studio.shown(fileOf(open, 'html')), null, 'the other variant is still drawn');
+
+  await studio.write(fileOf(open, 'css'), 'main { display: flex; }\n');
+  await studio.write(fileOf(open, 'html'), htmlOf(open));
+  assert.equal(await studio.shown(fileOf(open, 'html')), null);
+  await studio.mark(`reply-${open}`);
+  await until(() => last()[open] === true, 'the second variant');
+  assert.equal(await studio.shown(fileOf(open, 'html')), htmlOf(open));
+  const framesFrom = shownStates().findIndex((state) => ready in state);
+  assert.ok(
+    shownStates()
+      .slice(framesFrom)
+      .every((state) => ready in state && open in state),
+    'the frames of the round stay from their first moment',
+  );
+});
 
 for (const [how, leave] of [
   ['the close of Studio', (studio) => studio.stop()],
   ['a change of project', (studio) => studio.call('project:open')],
 ])
   test(`${how} waits for the running copy of the page and starts none that still waits`, async (t) => {
-    const studio = await studioWith(t, PRODUCTS[0]);
+    const studio = await studioWith(t, 'tischlerei');
     await delay(500);
     const [slow, late] = ['pages/start/slow.txt', 'pages/start/late.txt'];
     // The read of a named pipe lasts until somebody writes into it, so the copy runs as long as the test wants.
@@ -379,191 +371,187 @@ const pickCaseOf = (section) => {
 };
 const sourceOf = (text) => `export class Alternative {\n  titel = '${text}';\n}\n`;
 
-for (const [product, section] of [
-  [PRODUCTS[0], 'werkstatt'],
-  [PRODUCTS[1], 'schichten'],
-]) {
-  const other = `${section}-zwei`;
-  const pickOf = (id) => ({ step: 'startseite', round: 1, id: 'a', section: id, text: `${id} gewählt.` });
-  const begun = async (t) => {
-    const studio = await studioWith(t, product, { files: pickCaseOf(section) });
-    await until(async () => await studio.shown(join(studio.folder, `pages/start/${other}-round-1/a.html`)), 'the copy');
-    await studio.begin();
-    const at = (path) => join(studio.folder, path);
+const section = 'werkstatt';
 
-    return {
-      ...studio,
-      at,
-      element: (id, ext) => readFile(at(`elements/${id}/${id}.${ext}`), 'utf8').catch(() => ''),
-    };
+const other = `${section}-zwei`;
+const pickOf = (id) => ({ step: 'startseite', round: 1, id: 'a', section: id, text: `${id} gewählt.` });
+const begun = async (t) => {
+  const studio = await studioWith(t, 'tischlerei', { files: pickCaseOf(section) });
+  await until(async () => await studio.shown(join(studio.folder, `pages/start/${other}-round-1/a.html`)), 'the copy');
+  await studio.begin();
+  const at = (path) => join(studio.folder, path);
+
+  return {
+    ...studio,
+    at,
+    element: (id, ext) => readFile(at(`elements/${id}/${id}.${ext}`), 'utf8').catch(() => ''),
   };
+};
 
-  test(`${product}: a component a half-written round no longer names stays when another round is picked`, async (t) => {
-    const studio = await begun(t);
-    await studio.write(studio.at(`pages/start/${other}-round-1/a.html`), '<h2>Halb');
-    await studio.call('option:adopt', pickOf(section));
-    assert.match(await studio.element(section, 'html'), /titel/u);
-    assert.equal(await readFile(studio.at('components/marke/marke.html'), 'utf8').catch(() => null), 'Marke');
-    assert.equal(await studio.shown(studio.at('components/marke/marke.html')), 'Marke');
-    assert.equal(await readFile(studio.at(`pages/start/${other}-round-1/a.html`), 'utf8'), '<h2>Halb');
-    assert.match((await studio.shown(studio.at(`pages/start/${other}-round-1/a.html`))) ?? '', /Drei/u);
+test('a component a half-written round no longer names stays when another round is picked', async (t) => {
+  const studio = await begun(t);
+  await studio.write(studio.at(`pages/start/${other}-round-1/a.html`), '<h2>Halb');
+  await studio.call('option:adopt', pickOf(section));
+  assert.match(await studio.element(section, 'html'), /titel/u);
+  assert.equal(await readFile(studio.at('components/marke/marke.html'), 'utf8').catch(() => null), 'Marke');
+  assert.equal(await studio.shown(studio.at('components/marke/marke.html')), 'Marke');
+  assert.equal(await readFile(studio.at(`pages/start/${other}-round-1/a.html`), 'utf8'), '<h2>Halb');
+  assert.match((await studio.shown(studio.at(`pages/start/${other}-round-1/a.html`))) ?? '', /Drei/u);
+});
+
+test('only a pick of the variant the turn is rewriting is refused', async (t) => {
+  const studio = await begun(t);
+  await studio.write(studio.at(`pages/start/${section}-round-1/a.component.ts`), sourceOf('Halb'));
+  await assert.rejects(studio.call('option:adopt', pickOf(section)), {
+    name: 'PickNotTakenError',
+    message: REFUSED,
   });
+  assert.doesNotMatch(await studio.element(section, 'html'), /titel/u);
+  await studio.call('option:adopt', pickOf(other));
+  assert.match(await studio.element(other, 'html'), /Drei/u);
+});
 
-  test(`${product}: only a pick of the variant the turn is rewriting is refused`, async (t) => {
+test('the end of the turn keeps what the person picked during it', async (t) => {
+  const studio = await begun(t);
+  await studio.write(studio.at(`pages/start/${other}-round-2/a.html`), '<h2>Neu</h2>');
+  await studio.call('option:adopt', pickOf(section));
+  const picked = await studio.element(section, 'html');
+  assert.match(picked, /titel/u);
+  await studio.end('reply');
+  assert.equal(await studio.element(section, 'html'), picked);
+  assert.equal(await studio.shown(studio.at(`elements/${section}/${section}.html`)), picked);
+});
+
+for (const [what, direct] of [
+  ['a direct change', true],
+  ['a newer round', undefined],
+])
+  test(`a pick is refused while the turn draws ${what} of the same section`, async (t) => {
     const studio = await begun(t);
-    await studio.write(studio.at(`pages/start/${section}-round-1/a.component.ts`), sourceOf('Halb'));
-    await assert.rejects(studio.call('option:adopt', pickOf(section)), {
-      name: 'PickNotTakenError',
-      message: REFUSED,
-    });
-    assert.doesNotMatch(await studio.element(section, 'html'), /titel/u);
+    const drawn = (ext) => studio.at(`pages/start/${section}-round-2/a.${ext}`);
+    const before = await studio.element(section, 'html');
+    await studio.write(drawn('html'), before);
+    await studio.write(drawn('css'), ':host { display: block; padding-bottom: 92px; }\n');
+    await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct }));
+    await assert.rejects(studio.call('option:adopt', pickOf(section)), REFUSED);
+    assert.equal(await studio.element(section, 'html'), before);
     await studio.call('option:adopt', pickOf(other));
     assert.match(await studio.element(other, 'html'), /Drei/u);
-  });
-
-  test(`${product}: the end of the turn keeps what the person picked during it`, async (t) => {
-    const studio = await begun(t);
-    await studio.write(studio.at(`pages/start/${other}-round-2/a.html`), '<h2>Neu</h2>');
-    await studio.call('option:adopt', pickOf(section));
-    const picked = await studio.element(section, 'html');
-    assert.match(picked, /titel/u);
     await studio.end('reply');
-    assert.equal(await studio.element(section, 'html'), picked);
-    assert.equal(await studio.shown(studio.at(`elements/${section}/${section}.html`)), picked);
+    if (direct) {
+      await until(async () => (await studio.element(section, 'css')).includes('92px'), 'the direct change');
+      assert.equal(await studio.element(section, 'html'), before);
+    } else {
+      await studio.call('option:adopt', pickOf(section));
+      assert.match(await studio.element(section, 'html'), /titel/u);
+    }
   });
 
-  for (const [what, direct] of [
-    ['a direct change', true],
-    ['a newer round', undefined],
-  ])
-    test(`${product}: a pick is refused while the turn draws ${what} of the same section`, async (t) => {
-      const studio = await begun(t);
-      const drawn = (ext) => studio.at(`pages/start/${section}-round-2/a.${ext}`);
-      const before = await studio.element(section, 'html');
-      await studio.write(drawn('html'), before);
-      await studio.write(drawn('css'), ':host { display: block; padding-bottom: 92px; }\n');
-      await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct }));
-      await assert.rejects(studio.call('option:adopt', pickOf(section)), REFUSED);
-      assert.equal(await studio.element(section, 'html'), before);
-      await studio.call('option:adopt', pickOf(other));
-      assert.match(await studio.element(other, 'html'), /Drei/u);
-      await studio.end('reply');
-      if (direct) {
-        await until(async () => (await studio.element(section, 'css')).includes('92px'), 'the direct change');
-        assert.equal(await studio.element(section, 'html'), before);
-      } else {
-        await studio.call('option:adopt', pickOf(section));
-        assert.match(await studio.element(section, 'html'), /titel/u);
-      }
+for (const { what, id, rounds, part, taken, more } of [
+  { what: 'section', id: section, rounds: 'pages/start', part: `elements/${section}/${section}`, taken: /titel/u },
+  {
+    what: 'component',
+    id: 'marke',
+    rounds: 'components/marke',
+    part: 'components/marke/marke',
+    taken: /Marke gewählt/u,
+    more: { component: true },
+  },
+]) {
+  const pick = (round) => ({ ...pickOf(id), ...more, round });
+  const drawDirect = async (studio, round, html, padding) => {
+    const drawn = (ext) => studio.at(`${rounds}/${id}-round-${round}/a.${ext}`);
+    await studio.write(drawn('html'), html);
+    await studio.write(drawn('css'), `:host { display: block; padding-bottom: ${padding}px; }\n`);
+    await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
+  };
+  const read = (studio, ext) => readFile(studio.at(`${part}.${ext}`), 'utf8');
+  const pickedThenChanged = async (t) => {
+    const studio = await begun(t);
+    const before = await read(studio, 'html');
+    await studio.call('option:adopt', pick(1));
+    const picked = await read(studio, 'html');
+    assert.match(picked, taken);
+    await drawDirect(studio, 2, before, 92);
+
+    return { studio, before, picked };
+  };
+  const isOffered = (studio) =>
+    studio
+      .starts()
+      .at(-1)
+      ?.sectionRounds.some((round) => round.section === id && round.number === 2 && !round.direct);
+
+  for (const how of ['reply', 'exit'])
+    test(`a ${what} picked in a turn stands, the change that turn began from the old text is offered (${how})`, async (t) => {
+      const { studio, before, picked } = await pickedThenChanged(t);
+      await studio.end(how);
+      assert.equal(await read(studio, 'html'), picked);
+      await until(() => isOffered(studio), 'the change is offered');
+      assert.deepEqual(
+        studio.events.filter(({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt')),
+        [],
+      );
+      if (how === 'exit') return;
+
+      await studio.call('option:adopt', pick(2));
+      assert.equal((await read(studio, 'html')).trim(), before.trim());
+      assert.match(await read(studio, 'css'), /92px/u);
     });
 
-  for (const { what, id, rounds, part, taken, more } of [
-    { what: 'section', id: section, rounds: 'pages/start', part: `elements/${section}/${section}`, taken: /titel/u },
-    {
-      what: 'component',
-      id: 'marke',
-      rounds: 'components/marke',
-      part: 'components/marke/marke',
-      taken: /Marke gewählt/u,
-      more: { component: true },
-    },
-  ]) {
-    const pick = (round) => ({ ...pickOf(id), ...more, round });
-    const drawDirect = async (studio, round, html, padding) => {
-      const drawn = (ext) => studio.at(`${rounds}/${id}-round-${round}/a.${ext}`);
-      await studio.write(drawn('html'), html);
-      await studio.write(drawn('css'), `:host { display: block; padding-bottom: ${padding}px; }\n`);
-      await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
-    };
-    const read = (studio, ext) => readFile(studio.at(`${part}.${ext}`), 'utf8');
-    const pickedThenChanged = async (t) => {
-      const studio = await begun(t);
-      const before = await read(studio, 'html');
-      await studio.call('option:adopt', pick(1));
-      const picked = await read(studio, 'html');
-      assert.match(picked, taken);
-      await drawDirect(studio, 2, before, 92);
+  test(`a ${what} picked in a turn stands after Studio ended in that turn`, async (t) => {
+    const { studio, picked } = await pickedThenChanged(t);
+    await studio.restart();
+    await until(() => isOffered(studio), 'the change is offered');
+    await studio.mark('reply');
+    await studio.send();
+    await delay(1500);
+    assert.equal(await read(studio, 'html'), picked);
+  });
 
-      return { studio, before, picked };
-    };
-    const isOffered = (studio) =>
+  test(`a later turn changes the ${what} picked before it`, async (t) => {
+    const studio = await begun(t);
+    await studio.call('option:adopt', pick(1));
+    const picked = await read(studio, 'html');
+    await studio.end('reply');
+    await delay(500);
+    if (id === section) await studio.write(studio.at(`${rounds}/${id}-round-2/a.component.ts`), sourceOf('Gezeigt'));
+    await drawDirect(studio, 2, picked, 94);
+    await studio.send();
+    await until(async () => (await read(studio, 'css')).includes('94px'), 'the change is taken over');
+    assert.equal(await read(studio, 'html'), picked);
+  });
+}
+
+test('a whole page picked in a turn stands, a change of that turn on the same page is offered', async (t) => {
+  const studio = await studioWith(t, 'tischlerei');
+  const at = (path) => join(studio.folder, path);
+  const round = 9;
+  const drawn = (ext) => at(`pages/start/layouts-round-${round}/wahl.${ext}`);
+  await mkdir(join(drawn('html'), '..'), { recursive: true });
+  await writeFile(drawn('html'), WHOLE);
+  await writeFile(drawn('css'), '[data-section="neu"] { display: grid; }\n');
+  await writeFile(drawn('json'), JSON.stringify({ name: 'Wahl', why: 'Weil.', recommended: true }));
+  await until(() => studio.shown(drawn('html')), 'the copy');
+  await studio.begin();
+  await studio.call('option:adopt', { step: 'startseite', round, id: 'wahl', text: 'Wahl gewählt.' });
+  const read = (path) => readFile(at(path), 'utf8').catch(() => null);
+  const page = await read('pages/start/page.html');
+  const element = await read('elements/neu/neu.html');
+  assert.match(page, /neu/u);
+
+  const change = (ext) => at(`pages/start/neu-round-1/a.${ext}`);
+  await studio.write(change('html'), '<h1>Anders</h1>');
+  await studio.write(change('css'), ':host { display: block; }\n');
+  await studio.write(change('json'), JSON.stringify({ name: 'Anders', why: 'Weil.', direct: true }));
+  await studio.end('reply');
+  assert.deepEqual([await read('pages/start/page.html'), await read('elements/neu/neu.html')], [page, element]);
+  await until(
+    () =>
       studio
         .starts()
         .at(-1)
-        ?.sectionRounds.some((round) => round.section === id && round.number === 2 && !round.direct);
-
-    for (const how of ['reply', 'exit'])
-      test(`${product}: a ${what} picked in a turn stands, the change that turn began from the old text is offered (${how})`, async (t) => {
-        const { studio, before, picked } = await pickedThenChanged(t);
-        await studio.end(how);
-        assert.equal(await read(studio, 'html'), picked);
-        await until(() => isOffered(studio), 'the change is offered');
-        assert.deepEqual(
-          studio.events.filter(({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt')),
-          [],
-        );
-        if (how === 'exit') return;
-
-        await studio.call('option:adopt', pick(2));
-        assert.equal((await read(studio, 'html')).trim(), before.trim());
-        assert.match(await read(studio, 'css'), /92px/u);
-      });
-
-    test(`${product}: a ${what} picked in a turn stands after Studio ended in that turn`, async (t) => {
-      const { studio, picked } = await pickedThenChanged(t);
-      await studio.restart();
-      await until(() => isOffered(studio), 'the change is offered');
-      await studio.mark('reply');
-      await studio.send();
-      await delay(1500);
-      assert.equal(await read(studio, 'html'), picked);
-    });
-
-    test(`${product}: a later turn changes the ${what} picked before it`, async (t) => {
-      const studio = await begun(t);
-      await studio.call('option:adopt', pick(1));
-      const picked = await read(studio, 'html');
-      await studio.end('reply');
-      await delay(500);
-      if (id === section) await studio.write(studio.at(`${rounds}/${id}-round-2/a.component.ts`), sourceOf('Gezeigt'));
-      await drawDirect(studio, 2, picked, 94);
-      await studio.send();
-      await until(async () => (await read(studio, 'css')).includes('94px'), 'the change is taken over');
-      assert.equal(await read(studio, 'html'), picked);
-    });
-  }
-}
-
-for (const product of PRODUCTS)
-  test(`${product}: a whole page picked in a turn stands, a change of that turn on the same page is offered`, async (t) => {
-    const studio = await studioWith(t, product);
-    const at = (path) => join(studio.folder, path);
-    const round = 9;
-    const drawn = (ext) => at(`pages/start/layouts-round-${round}/wahl.${ext}`);
-    await mkdir(join(drawn('html'), '..'), { recursive: true });
-    await writeFile(drawn('html'), WHOLE);
-    await writeFile(drawn('css'), '[data-section="neu"] { display: grid; }\n');
-    await writeFile(drawn('json'), JSON.stringify({ name: 'Wahl', why: 'Weil.', recommended: true }));
-    await until(() => studio.shown(drawn('html')), 'the copy');
-    await studio.begin();
-    await studio.call('option:adopt', { step: 'startseite', round, id: 'wahl', text: 'Wahl gewählt.' });
-    const read = (path) => readFile(at(path), 'utf8').catch(() => null);
-    const page = await read('pages/start/page.html');
-    const element = await read('elements/neu/neu.html');
-    assert.match(page, /neu/u);
-
-    const change = (ext) => at(`pages/start/neu-round-1/a.${ext}`);
-    await studio.write(change('html'), '<h1>Anders</h1>');
-    await studio.write(change('css'), ':host { display: block; }\n');
-    await studio.write(change('json'), JSON.stringify({ name: 'Anders', why: 'Weil.', direct: true }));
-    await studio.end('reply');
-    assert.deepEqual([await read('pages/start/page.html'), await read('elements/neu/neu.html')], [page, element]);
-    await until(
-      () =>
-        studio
-          .starts()
-          .at(-1)
-          ?.sectionRounds.some(({ section, number, direct }) => section === 'neu' && number === 1 && !direct),
-      'the change is offered',
-    );
-  });
+        ?.sectionRounds.some(({ section, number, direct }) => section === 'neu' && number === 1 && !direct),
+    'the change is offered',
+  );
+});

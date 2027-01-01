@@ -8,12 +8,12 @@ import { canvasOf, returnedRoundRowOf } from '../src/app/shell-canvas.ts';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 
-for (const [index, product] of PICKS.entries())
+for (const product of PICKS)
   test(`${product.name}: returning reveals the new page round while a new-section round is already open`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-v3-return-round-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const folder = join(root, product.name);
-    const other = PICKS[1 - index];
+    const other = PICKS.find((one) => one !== product);
     const away = join(root, other.name);
     await writeSectionPick(folder, product);
     await writeSectionPick(away, other);

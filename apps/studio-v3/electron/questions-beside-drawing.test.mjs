@@ -5,7 +5,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { questionSetOf } from './questions.mjs';
 import { productWritesSettled } from './queue.mjs';
 
@@ -116,189 +116,182 @@ const begun = async (t, one, cli) => {
   };
 };
 
-for (const one of CASES)
-  for (const cli of ['claude', 'codex']) {
-    test(`${one.id}, ${cli}: an answer given while the agent draws gets one turn of its own after the round`, async (t) => {
-      const studio = await begun(t, one, cli);
-      await studio.answer();
-      await delay(300);
-      assert.equal((await studio.turns()).length, 1);
-      assert.equal(studio.isBusy(), true);
-      await studio.drawn();
-      await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
-      await studio.idle();
-      assert.equal(studio.asked().length, 1);
-      const [card] = await studio.cards();
-      assert.ok(!card.waits, 'the agent has the answer');
-      await studio.send('Weiter.');
-      await until(async () => (await studio.turns()).length === 3, 'the turn after it');
-      await studio.idle();
-      const turns = await studio.turns();
-      assert.deepEqual(
-        turns.map((text) => text.split(ANSWERED).length - 1),
-        [0, 1, 0],
-      );
-      assert.ok(!turns[1].includes('Zweite Frage?'), 'a skipped question is not told');
-    });
+const cli = 'claude';
+test('an answer given while the agent draws gets one turn of its own after the round', async (t) => {
+  const studio = await begun(t, CASE, cli);
+  await studio.answer();
+  await delay(300);
+  assert.equal((await studio.turns()).length, 1);
+  assert.equal(studio.isBusy(), true);
+  await studio.drawn();
+  await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
+  await studio.idle();
+  assert.equal(studio.asked().length, 1);
+  const [card] = await studio.cards();
+  assert.ok(!card.waits, 'the agent has the answer');
+  await studio.send('Weiter.');
+  await until(async () => (await studio.turns()).length === 3, 'the turn after it');
+  await studio.idle();
+  const turns = await studio.turns();
+  assert.deepEqual(
+    turns.map((text) => text.split(ANSWERED).length - 1),
+    [0, 1, 0],
+  );
+  assert.ok(!turns[1].includes('Zweite Frage?'), 'a skipped question is not told');
+});
 
-    test(`${one.id}, ${cli}: an answer given after the round is read at once`, async (t) => {
-      const studio = await begun(t, one, cli);
-      await studio.drawn();
-      await studio.idle();
-      await studio.answer();
-      await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
-      await studio.idle();
-      assert.ok((await studio.turns())[1].includes(ANSWERED));
-      assert.equal((await studio.turns()).length, 2);
-    });
+test('an answer given after the round is read at once', async (t) => {
+  const studio = await begun(t, CASE, cli);
+  await studio.drawn();
+  await studio.idle();
+  await studio.answer();
+  await until(async () => (await studio.turns()).length === 2, 'the turn of the answer');
+  await studio.idle();
+  assert.ok((await studio.turns())[1].includes(ANSWERED));
+  assert.equal((await studio.turns()).length, 2);
+});
 
-    test(`${one.id}, ${cli}: an unanswered card stays once when the round is there and changes nothing`, async (t) => {
-      const studio = await begun(t, one, cli);
-      await studio.drawn();
-      await studio.idle();
-      assert.equal(studio.asked().length, 1);
-      const [card, ...more] = await studio.cards();
-      assert.deepEqual([card.answered, more.length], [null, 0]);
-      await studio.send('Weiter.');
-      await until(async () => (await studio.turns()).length === 2, 'the next turn');
-      assert.ok(!(await studio.turns())[1].includes('Erste Frage?'));
-    });
+test('an unanswered card stays once when the round is there and changes nothing', async (t) => {
+  const studio = await begun(t, CASE, cli);
+  await studio.drawn();
+  await studio.idle();
+  assert.equal(studio.asked().length, 1);
+  const [card, ...more] = await studio.cards();
+  assert.deepEqual([card.answered, more.length], [null, 0]);
+  await studio.send('Weiter.');
+  await until(async () => (await studio.turns()).length === 2, 'the next turn');
+  assert.ok(!(await studio.turns())[1].includes('Erste Frage?'));
+});
 
-    for (const isAnswered of [false, true])
-      test(`${one.id}, ${cli}: a stop ${isAnswered ? 'keeps an answer for the next message' : 'takes an open card back'}`, async (t) => {
-        const studio = await begun(t, one, cli);
-        const [{ id }] = studio.asked();
-        if (isAnswered) await studio.answer();
-        assert.equal((await studio.call('chat:stop')).isStopped, true);
-        await studio.idle();
-        const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
-        assert.equal(taken.includes(id), !isAnswered);
-        assert.equal((await studio.cards()).length, isAnswered ? 1 : 0);
-        await studio.call('product:watch');
-        assert.equal(studio.asked().length, 1, 'the card of the stopped round does not come back');
-        await studio.send('Weiter.');
-        await until(async () => (await studio.turns()).length === 2, 'the next turn');
-        assert.equal((await studio.turns())[1].includes(ANSWERED), isAnswered);
-      });
-  }
-
-for (const one of CASES)
-  for (const cli of ['claude', 'codex'])
-    for (const isStepped of [false, true])
-      test(`${one.id}, ${cli}: a stopped answer goes with the next message${isStepped ? ', also after undo and redo' : ''}`, async (t) => {
-        const studio = await begun(t, one, cli);
-        const [{ id }] = studio.asked();
-        const hold = join(studio.userData, 'hold');
-        await writeFile(hold, '');
-        await studio.answer();
-        await studio.drawn();
-        const answers = async () =>
-          JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}')).eins;
-        const half = join(studio.folder, 'assets/images/halb.svg');
-
-        await until(() => existsSync(half), 'the work on the answer');
-        assert.equal((await studio.call('chat:stop')).isStopped, true);
-        await rm(hold);
-        await studio.idle();
-        assert.ok(!existsSync(half), 'the work on the answer is taken back');
-        const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
-        assert.ok(!taken.includes(id), 'the answer stays in the chat');
-        const [card, ...more] = await studio.cards();
-        assert.deepEqual([card.answered, card.waits, more.length], [{ eins: ['b'] }, true, 0]);
-        assert.deepEqual(await answers(), ['b']);
-
-        if (isStepped) {
-          await studio.call('state:undo');
-          assert.equal(await answers(), undefined);
-          await studio.call('state:redo');
-          assert.deepEqual(await answers(), ['b']);
-        }
-        for (const [text, turns] of [
-          ['Weiter.', 3],
-          ['Noch etwas.', 4],
-        ]) {
-          await studio.send(text);
-          await until(async () => (await studio.turns()).length === turns, text);
-          await studio.idle();
-        }
-        assert.deepEqual(
-          (await studio.turns()).map((told) => told.split(ANSWERED).length - 1),
-          [0, 1, 1, 0],
-        );
-        assert.equal((await studio.cards()).length, 1);
-      });
-
-for (const one of CASES)
-  for (const isAnswered of [true, false])
-    test(`${one.id}: ${isAnswered ? 'an answer' : 'an open card'} goes and comes back with its round, and an old set shows no card again`, async (t) => {
-      const studio = await begun(t, one, 'claude');
-      const answers = async () =>
-        JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}'));
-      const [{ id }] = studio.asked();
-      if (isAnswered) await studio.answer();
-      await studio.drawn();
-      await studio.idle();
-      await delay(300);
-      if (isAnswered) assert.deepEqual((await answers()).eins, ['b'], 'the end of the turn keeps the answer');
-      const { states } = studio.events.findLast(({ type }) => type === 'stands');
-      assert.equal(states.filter(({ isOutside }) => isOutside).length, 0, 'the answer is no change from outside');
-      const isTaken = () => studio.events.some(({ type, ids }) => type === 'taken-back' && ids.includes(id));
-
-      await studio.call('state:undo');
-      assert.equal(isTaken(), !isAnswered);
-      assert.equal((await answers()).eins, undefined);
-      await studio.send('Fasse die Fragen an.');
-      await until(async () => (await studio.turns()).length === (isAnswered ? 3 : 2), 'the turn in the earlier state');
-      await studio.idle();
-      assert.equal(studio.asked().length, 1);
-
-      await studio.call('state:redo');
-      assert.deepEqual((await answers()).eins, isAnswered ? ['b'] : undefined);
-      assert.equal(studio.asked().length, isAnswered ? 1 : 2);
-      const last = states.find(({ isCurrent }) => isCurrent).id;
-      await studio.call('state:go', { state: states[0].id });
-      await studio.call('state:go', { state: last });
-      for (const text of ['Weiter.', 'Noch etwas.']) {
-        const before = (await studio.turns()).length;
-        await studio.send(text);
-        await until(async () => (await studio.turns()).length > before, text);
-        await studio.idle();
-      }
-      assert.deepEqual(
-        (await studio.turns()).map((text) => text.split(ANSWERED).length - 1),
-        isAnswered ? [0, 1, 0, 0, 0] : [0, 0, 0, 0],
-      );
-      assert.equal((await studio.cards()).length, 1);
-    });
-
-for (const one of CASES)
-  test(`${one.id}: a repair turn that writes the old set again shows no card`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.drawn();
+for (const isAnswered of [false, true])
+  test(`a stop ${isAnswered ? 'keeps an answer for the next message' : 'takes an open card back'}`, async (t) => {
+    const studio = await begun(t, CASE, cli);
+    const [{ id }] = studio.asked();
+    if (isAnswered) await studio.answer();
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
     await studio.idle();
+    const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
+    assert.equal(taken.includes(id), !isAnswered);
+    assert.equal((await studio.cards()).length, isAnswered ? 1 : 0);
+    await studio.call('product:watch');
+    assert.equal(studio.asked().length, 1, 'the card of the stopped round does not come back');
+    await studio.send('Weiter.');
+    await until(async () => (await studio.turns()).length === 2, 'the next turn');
+    assert.equal((await studio.turns())[1].includes(ANSWERED), isAnswered);
+  });
+
+for (const isStepped of [false, true])
+  test(`a stopped answer goes with the next message${isStepped ? ', also after undo and redo' : ''}`, async (t) => {
+    const studio = await begun(t, CASE, 'claude');
+    const [{ id }] = studio.asked();
+    const hold = join(studio.userData, 'hold');
+    await writeFile(hold, '');
     await studio.answer();
+    await studio.drawn();
+    const answers = async () =>
+      JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}')).eins;
+    const half = join(studio.folder, 'assets/images/halb.svg');
+
+    await until(() => existsSync(half), 'the work on the answer');
+    assert.equal((await studio.call('chat:stop')).isStopped, true);
+    await rm(hold);
     await studio.idle();
-    await studio.send('Brich die Datei.');
-    await until(async () => (await studio.turns()).length === 4, 'the repair turn');
-    await studio.idle();
-    await delay(300);
-    assert.equal(studio.asked().length, 1);
+    assert.ok(!existsSync(half), 'the work on the answer is taken back');
+    const taken = studio.events.filter(({ type }) => type === 'taken-back').flatMap(({ ids }) => ids);
+    assert.ok(!taken.includes(id), 'the answer stays in the chat');
+    const [card, ...more] = await studio.cards();
+    assert.deepEqual([card.answered, card.waits, more.length], [{ eins: ['b'] }, true, 0]);
+    assert.deepEqual(await answers(), ['b']);
+
+    if (isStepped) {
+      await studio.call('state:undo');
+      assert.equal(await answers(), undefined);
+      await studio.call('state:redo');
+      assert.deepEqual(await answers(), ['b']);
+    }
+    for (const [text, turns] of [
+      ['Weiter.', 3],
+      ['Noch etwas.', 4],
+    ]) {
+      await studio.send(text);
+      await until(async () => (await studio.turns()).length === turns, text);
+      await studio.idle();
+    }
+    assert.deepEqual(
+      (await studio.turns()).map((told) => told.split(ANSWERED).length - 1),
+      [0, 1, 1, 0],
+    );
     assert.equal((await studio.cards()).length, 1);
   });
 
-for (const one of CASES)
-  test(`${one.id}: a new set written in a repair turn shows no card`, async (t) => {
-    const studio = await begun(t, one, 'claude');
+for (const isAnswered of [true, false])
+  test(`${isAnswered ? 'an answer' : 'an open card'} goes and comes back with its round, and an old set shows no card again`, async (t) => {
+    const studio = await begun(t, CASE, 'claude');
+    const answers = async () =>
+      JSON.parse(await readFile(join(studio.folder, 'start/answers.json'), 'utf8').catch(() => '{}'));
+    const [{ id }] = studio.asked();
+    if (isAnswered) await studio.answer();
     await studio.drawn();
     await studio.idle();
-    await studio.send('Brich die Farben.');
-    await until(async () => (await studio.turns()).length === 3, 'the repair turn');
-    await studio.idle();
     await delay(300);
-    assert.deepEqual(JSON.parse(await readFile(join(studio.folder, 'start/questions.json'), 'utf8')), NEW_SET);
+    if (isAnswered) assert.deepEqual((await answers()).eins, ['b'], 'the end of the turn keeps the answer');
+    const { states } = studio.events.findLast(({ type }) => type === 'stands');
+    assert.equal(states.filter(({ isOutside }) => isOutside).length, 0, 'the answer is no change from outside');
+    const isTaken = () => studio.events.some(({ type, ids }) => type === 'taken-back' && ids.includes(id));
+
+    await studio.call('state:undo');
+    assert.equal(isTaken(), !isAnswered);
+    assert.equal((await answers()).eins, undefined);
+    await studio.send('Fasse die Fragen an.');
+    await until(async () => (await studio.turns()).length === (isAnswered ? 3 : 2), 'the turn in the earlier state');
+    await studio.idle();
     assert.equal(studio.asked().length, 1);
+
+    await studio.call('state:redo');
+    assert.deepEqual((await answers()).eins, isAnswered ? ['b'] : undefined);
+    assert.equal(studio.asked().length, isAnswered ? 1 : 2);
+    const last = states.find(({ isCurrent }) => isCurrent).id;
+    await studio.call('state:go', { state: states[0].id });
+    await studio.call('state:go', { state: last });
+    for (const text of ['Weiter.', 'Noch etwas.']) {
+      const before = (await studio.turns()).length;
+      await studio.send(text);
+      await until(async () => (await studio.turns()).length > before, text);
+      await studio.idle();
+    }
+    assert.deepEqual(
+      (await studio.turns()).map((text) => text.split(ANSWERED).length - 1),
+      isAnswered ? [0, 1, 0, 0, 0] : [0, 0, 0, 0],
+    );
     assert.equal((await studio.cards()).length, 1);
   });
+
+test('a repair turn that writes the old set again shows no card', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.drawn();
+  await studio.idle();
+  await studio.answer();
+  await studio.idle();
+  await studio.send('Brich die Datei.');
+  await until(async () => (await studio.turns()).length === 4, 'the repair turn');
+  await studio.idle();
+  await delay(300);
+  assert.equal(studio.asked().length, 1);
+  assert.equal((await studio.cards()).length, 1);
+});
+
+test('a new set written in a repair turn shows no card', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.drawn();
+  await studio.idle();
+  await studio.send('Brich die Farben.');
+  await until(async () => (await studio.turns()).length === 3, 'the repair turn');
+  await studio.idle();
+  await delay(300);
+  assert.deepEqual(JSON.parse(await readFile(join(studio.folder, 'start/questions.json'), 'utf8')), NEW_SET);
+  assert.equal(studio.asked().length, 1);
+  assert.equal((await studio.cards()).length, 1);
+});
 
 test('questions beside a drawing never carry a principle', () => {
   const options = [

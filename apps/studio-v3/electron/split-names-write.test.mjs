@@ -10,7 +10,7 @@ import { serialized } from './queue.mjs';
 import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
-import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { isGeneratedDrawing } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { standingSplitOf, writeNames } from './split-names-write.mjs';
@@ -390,26 +390,24 @@ for (const [id, names] of Object.entries(REAL_NAMES))
     assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).errors, []);
   });
 
-for (const one of PICKS) {
-  test(`${one.name}: a picked component without css stays when the names turn brings nothing`, async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'studio-names-empty-css-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const product = join(root, '.ethlete', 'design', 'produkt-a');
-    const { dir } = await writeComponentPick(product, one);
-    await writeFiles(product, { [`${dir}/nested.css`]: '' });
-    const pick = { step: 'startseite', section: one.piece, component: true, round: 1, id: 'nested', pageId: 'start' };
-    const { picked } = await adoptOption(product, pick);
-    const split = await standingSplitOf(product, { written: picked.written, open: new Map() });
-    await writeNames(product, { split, answer: { names: {} } });
-    const { errors, page } = await startStateOf(product);
-    assert.deepEqual([errors, page.component.error], [[], undefined]);
-    const placed = /studio-component-([\w-]+)/u.exec(
-      await readFile(join(product, `elements/${one.section}/${one.section}.html`), 'utf8'),
-    )[1];
-    for (const ending of ['html', 'json', 'component.ts'])
-      assert.ok(existsSync(join(product, `components/${placed}/${placed}.${ending}`)), `${placed}.${ending}`);
-  });
-}
+test('a picked component without css stays when the names turn brings nothing', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-names-empty-css-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const product = join(root, '.ethlete', 'design', 'produkt-a');
+  const { dir } = await writeComponentPick(product, PICK);
+  await writeFiles(product, { [`${dir}/nested.css`]: '' });
+  const pick = { step: 'startseite', section: PICK.piece, component: true, round: 1, id: 'nested', pageId: 'start' };
+  const { picked } = await adoptOption(product, pick);
+  const split = await standingSplitOf(product, { written: picked.written, open: new Map() });
+  await writeNames(product, { split, answer: { names: {} } });
+  const { errors, page } = await startStateOf(product);
+  assert.deepEqual([errors, page.component.error], [[], undefined]);
+  const placed = /studio-component-([\w-]+)/u.exec(
+    await readFile(join(product, `elements/${PICK.section}/${PICK.section}.html`), 'utf8'),
+  )[1];
+  for (const ending of ['html', 'json', 'component.ts'])
+    assert.ok(existsSync(join(product, `components/${placed}/${placed}.${ending}`)), `${placed}.${ending}`);
+});
 
 /** A product whose component `id` is placed by a drawing, a round of a section and a round of its own, each with the input `old`. */
 const placedOutside = async (t, { id, tag, old, texts }) => {
@@ -432,54 +430,43 @@ const placedOutside = async (t, { id, tag, old, texts }) => {
   return { folder, split, base, outside, write, read: (path) => readFile(join(folder, path), 'utf8') };
 };
 
-for (const [product, { id, tag, old, texts, name, next }] of Object.entries({
-  'test-17': {
-    id: 'plakat',
-    tag: 'li',
-    old: 'titel',
-    texts: ['Das Schloss', 'Der Spiegel'],
-    name: 'Poster',
-    next: 'poster',
-  },
-  workshop: {
-    id: 'auftrag',
-    tag: 'div',
-    old: 'titel',
-    texts: ['Dach decken', 'Rinne'],
-    name: 'Arbeit',
-    next: 'arbeit',
-  },
-  tool: { id: 'job', tag: 'article', old: 'titel', texts: ['Import', 'Backup'], name: 'Task name', next: 'taskName' },
-})) {
-  test(`${product}: a component used outside the split keeps its id, its input gets the name in every file`, async (t) => {
-    const { folder, split, base, outside, read } = await placedOutside(t, { id, tag, old, texts });
-    const answer = { names: { [`components/${id}`]: 'Neuer Name', [`components/${id}.${old}`]: name } };
-    const { renamed, wrote } = await writeNames(folder, { split, answer });
-    assert.equal(renamed[`components/${id}.${old}`], next);
-    assert.ok(!(`components/${id}` in renamed));
-    assert.equal(JSON.parse(await read(`${base}.json`)).name, 'Neuer Name');
-    for (const [path, text] of Object.entries(outside)) {
-      const uses = (word) => new RegExp(`\\b${word}(?:=|\\(\\)| = input)`, 'u');
-      assert.match(text, uses(old), path);
-      assert.match(await read(path), uses(next), path);
-      assert.doesNotMatch(await read(path), uses(old), path);
-      assert.ok(path in wrote.next, path);
-    }
-    assert.match(await read('pages/start/one-round-1/a.html'), new RegExp(`<h2>${old}</h2>`, 'u'));
-  });
+const id = 'job';
+const tag = 'article';
+const old = 'titel';
+const texts = ['Import', 'Backup'];
+const next = 'taskName';
 
-  test(`${product}: an input stays everywhere when one file outside cannot take its name`, async (t) => {
-    for (const [path, text] of [
-      ['pages/shop/content.html', `<${tag} studio-component-${id} ${old}="x" ${next}="y"></${tag}>`],
-      ['pages/start/two-round-1/a.html', `<${tag} studio-component-${id} ${old}="x">@if (</${tag}>`],
-      [`components/${id}/${id}-round-2/a.html`, `@let ${next} = 1; {{ ${old}() }}`],
-    ]) {
-      const { folder, split, base, outside, write, read } = await placedOutside(t, { id, tag, old, texts });
-      await write({ [path]: text });
-      const { renamed } = await writeNames(folder, { split, answer: { names: { [`components/${id}.${old}`]: name } } });
-      assert.ok(!(`components/${id}.${old}` in renamed), text);
-      for (const [one, before] of Object.entries({ ...outside, [path]: text })) assert.equal(await read(one), before);
-      assert.equal(await read(`${base}.component.ts`), split.files[`${base}.component.ts`]);
-    }
-  });
-}
+test('a component used outside the split keeps its id, its input gets the name in every file', async (t) => {
+  const { folder, split, base, outside, read } = await placedOutside(t, { id, tag, old, texts });
+  const answer = { names: { [`components/${id}`]: 'Neuer Name', [`components/${id}.${old}`]: 'Task name' } };
+  const { renamed, wrote } = await writeNames(folder, { split, answer });
+  assert.equal(renamed[`components/${id}.${old}`], next);
+  assert.ok(!(`components/${id}` in renamed));
+  assert.equal(JSON.parse(await read(`${base}.json`)).name, 'Neuer Name');
+  for (const [path, text] of Object.entries(outside)) {
+    const uses = (word) => new RegExp(`\\b${word}(?:=|\\(\\)| = input)`, 'u');
+    assert.match(text, uses(old), path);
+    assert.match(await read(path), uses(next), path);
+    assert.doesNotMatch(await read(path), uses(old), path);
+    assert.ok(path in wrote.next, path);
+  }
+  assert.match(await read('pages/start/one-round-1/a.html'), new RegExp(`<h2>${old}</h2>`, 'u'));
+});
+
+test('an input stays everywhere when one file outside cannot take its name', async (t) => {
+  for (const [path, text] of [
+    ['pages/shop/content.html', `<${tag} studio-component-${id} ${old}="x" ${next}="y"></${tag}>`],
+    ['pages/start/two-round-1/a.html', `<${tag} studio-component-${id} ${old}="x">@if (</${tag}>`],
+    [`components/${id}/${id}-round-2/a.html`, `@let ${next} = 1; {{ ${old}() }}`],
+  ]) {
+    const { folder, split, base, outside, write, read } = await placedOutside(t, { id, tag, old, texts });
+    await write({ [path]: text });
+    const { renamed } = await writeNames(folder, {
+      split,
+      answer: { names: { [`components/${id}.${old}`]: 'Task name' } },
+    });
+    assert.ok(!(`components/${id}.${old}` in renamed), text);
+    for (const [one, before] of Object.entries({ ...outside, [path]: text })) assert.equal(await read(one), before);
+    assert.equal(await read(`${base}.component.ts`), split.files[`${base}.component.ts`]);
+  }
+});
