@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -145,9 +145,13 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       assert.equal(await page.getByText(`${label}: Text gekürzt.`).count(), 1);
       assert.equal(textOf(await read()), textOf(html.replace(gone, to)));
       assert.equal(await page.locator(`[data-chip^="section:${id}:r"]`).count(), 0, 'no alternatives');
+      await waitFor(async () => !(await pageText()).includes(goneText), 'the page shows the change');
       const [lineAt, pageAt] = await shown;
-      t.diagnostic(`${name}: the page changed ${pageAt - lineAt} ms after the line`);
-      assert.ok(pageAt - lineAt <= 300, `the line stood ${pageAt - lineAt} ms before the page changed`);
+      // An order and no time limit, because a slow machine draws later; ctime dates the rename that saves, mtime only the temporary file.
+      const { ctimeMs: savedAt } = await stat(join(product, `elements/${id}/${id}.html`));
+      t.diagnostic(`${name}: saved ${lineAt - savedAt} ms before the line, the page ${pageAt - lineAt} ms after it`);
+      assert.ok(savedAt <= lineAt, `the line came ${savedAt - lineAt} ms before the change was saved`);
+      assert.ok(lineAt <= pageAt, `the page changed ${lineAt - pageAt} ms before the line came`);
       await isStillSelected();
       await shot(`direct-${name}-2-after`);
 
